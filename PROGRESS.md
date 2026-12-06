@@ -8,7 +8,26 @@
 
 | 작업 ID | 담당 | 목표 / 완료 조건 | 파일 범위 | branch / checkout | 상태·다음 행동 |
 |---|---|---|---|---|---|
-| CC-20261206-01 | Claude Code | R-320 액티브 전력 소모 제거 + 카드 비용 전력 4 / 관련 EditMode·서버 컴파일·AiChecks | R-320 카드 묶음(cards.json, 에셋, R320Rules, ActiveEffectService, CombatLogFormatter, Validator, 테스트, 문서) | main / C:/Project_333 | 진행 중 |
+| CC-20261206-02 | Claude Code | R-320 기본 HP 20 → 10 / 관련 EditMode·서버 컴파일 | R-320 카드 묶음(cards.json, 에셋, R320Rules, Validator, R320Tests, 문서) | main / C:/Project_333 | 진행 중 |
+
+## 2026-12-06 — R-320 비용 전력 4 · 액티브 무비용 (CC-20261206-01)
+
+- **요청(사용자 확정)**: `R-320` 카드 비용 전력 3 → **4**. 액티브(1턴 1회, 같은 열 반대 행 기계 종족 유닛 HP 20 회복)의 전력 1 소모 제거. 발동 횟수·대상 조건·행동불가 차단·AI 판단(대상 HP 감소 시에만)은 유지.
+- **변경**:
+  - `R320Rules.cs`: `PlayPowerCost = 4`, `ActivePowerCost`/`ActiveCost` 삭제, `SpecialEffectText` = `액티브: 1턴에 1번, 같은 열의 기계 종족의 체력을 20 회복한다`.
+  - `cards.json`·`ScriptableObjects/StarterTen/Cards/R-320.asset`: 비용 전력 4, 특수효과 문구 동일하게 변경.
+  - `ActiveEffectService.cs`: R-320 비용 판정은 항상 통과, 자원 차감·`BattleResourceChangeEvent` 기록 제거(→ 서버 `ResourceSpent` 전투기록도 생성되지 않음).
+  - `CombatLogFormatter.cs`: 발동 줄 `… 액티브 발동`(비용 문구 제거). `CombatLogCompactRowModel.cs` 주석 갱신(1행 병합은 `[액티브 +회복]`).
+  - `CardDatabaseValidator.cs`: 비용 오류 문구를 상수 기반으로 변경(검사값은 `PlayPowerCost` 사용).
+  - 테스트: `R320Tests`(비용 4, 무비용 발동·자원/이벤트 불변, 자원 0에서도 발동, 로그 문구), `CombatLogCompactRowTests`(ResourceSpent 없는 R-320 병합), `Server/Project333.AiChecks/ActiveEffectChecks.cs`(전력 불변).
+  - 문서: `card_catalog.md`, `card_details.md`, `active_effects.md`, `combat_log_attack_preview.md`, `conversation_decisions.md`.
+- **사용자 조치 필요**: `CardArtwork/R-320.png`에 이전 비용 **3**과 `전력 1 소모` 문구가 인쇄돼 있음 → 사용자가 그림 교체(에이전트 미수정).
+- **검증**:
+  - 서버 `dotnet build … --artifacts-path .\TempBuild\AgentCheck` 오류 0(기존 경고 118).
+  - `AiChecks --active-effects-only` PASS(R-320 양 좌석 무비용 +20 회복, GigaFactory·발전소 포함).
+  - `C:\After333Validation` EditMode 필터 실행(`R320Tests`, `CombatLogCompactRowTests`, `CardDatabaseValidatorTests`, `PowerPlantTests`, `GigaFactoryTests`, `CombatLogAttackPreviewTests`) **150/150 통과**. 전체 회귀·실기기 미실행.
+  - 수정 파일 기준 `git diff --check` 새 경고 없음.
+- **반영 필요**: 온라인 반영 시 **서버 재배포와 `cards.json`을 함께** 올리고 클라이언트 재빌드 필요(DB 마이그레이션 불필요). 배포·재시작은 하지 않음. (예약 해제.)
 
 ## 2026-12-05 — 손패 카드 정적 정의 캐시 Play 진입 시 초기화 (AG-20261205-04)
 
