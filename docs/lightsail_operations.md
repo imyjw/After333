@@ -1,15 +1,17 @@
 # Lightsail 운영과 백업
 
-정리2026-10-20. 10월15–19일 사용자가 실행해 제공한 결과를 정리한 운영 안내다. 오늘 원격 서버·DNS·DB·예약 작업을 변경하거나 재시험하지 않았다. [현재 확인 범위](current_project_status.md)를 함께 본다.
+갱신: 2026-11-15 (새 서울 Lightsail `3.39.162.215` 재구축 반영). 10월 15–19일 원본 운영 안내 및 2026-11-15 재구축(`AG-20261115-06`) 결과를 기준으로 정리한 문서다. [현재 확인 범위](current_project_status.md)를 함께 본다.
 
 ## 연결 구조
 
 ```text
-클라이언트 HTTPS/WSS → api.after333.com (DNS only)
+클라이언트 HTTPS/WSS → api.after333.com (DNS only → 3.39.162.215)
   → 서울 Lightsail의 Caddy :443 (HTTP :80은 인증/리다이렉트)
-  → ASP.NET Core8 http://127.0.0.1:7333
+  → ASP.NET Core8 http://127.0.0.1:7333 (/opt/after333/current)
   → PostgreSQL18 localhost:5432 / project333_live
 ```
+
+이전 Lightsail(`3.35.103.194`)은 삭제되었으며 현재 운영 인스턴스는 `3.39.162.215`(Ubuntu 24.04.5 LTS x86_64, 초기 릴리스 `/opt/after333/releases/Lightsail_20261115` → `/opt/after333/current`)다.
 
 Cloudflare Tunnel을 실행하던 Windows PowerShell은 이전 운영 방식이다. Cloudflare에서 DNS를 관리하는 것과 HTTP 트래픽이 Cloudflare 프록시를 지나는 것은 별개다. 운영 DNS에 프록시를 다시 켜거나 이전 터널을 켜면 현재 검증한 직접 경로와 달라진다. 시험용 `api-staging.after333.com`을 운영URL 대신 쓰지 않는다.
 
@@ -77,5 +79,14 @@ Lightsail 이전 이후에는 예전 Windows 로컬 `DeploymentSettings-20260909
 `5432` 포트를 외부에 개방하지 않으며, 상세 명령어와 단계별 절차는 [관리자 선물함 문서](gift_inbox.md#lightsail-운영-dbproject333_live-선물-지급-절차--2026-10-31-갱신)를 따른다.
 
 ## 배포·장애·원복
+
+새 Lightsail(`3.39.162.215`)도 기존과 동일한 `/opt/after333/releases/<ReleaseName>` → `/opt/after333/current` 심볼릭 링크, `/home/ubuntu/after333-upload`, `after333.service`, `LightsailDefaultKey-ap-northeast-2.pem` 구조로 구축되어 있어 **기존 6단계 재배포·원복 절차를 그대로 사용할 수 있다**. 다만 인스턴스 재구축으로 호스트 키가 바뀌었으므로 다음 2가지를 먼저 확인한다.
+
+1. **`known_hosts` 갱신 (최초 1회)**: `api.after333.com`에 대해 이전 인스턴스의 호스트 키가 남아 있으면 `ssh` / `scp`가 `REMOTE HOST IDENTIFICATION HAS CHANGED` 오류로 차단된다. Windows PowerShell에서 아래 명령으로 이전 키를 제거한 뒤 새 호스트 키를 등록한다.
+   ```powershell
+   ssh-keygen -R api.after333.com
+   ```
+   (`3.39.162.215` 직접 접속은 `LightsailDefaultKey-ap-northeast-2.pem` 인증이 확인되어 있다.)
+2. **재배포 전 운영 DB 백업**: 현재 Windows 예약 작업 `After333-Encrypted-DB-Backup`은 `BackupPostgresToMybox.ps1`을 가리키고 있으므로, 운영 Lightsail(`project333_live`)을 즉시 백업할 때는 기존 `LightsailMigration_20261013\BackupLightsailToMybox.ps1` 및 `GetLightsailScheduledBackupStatus.ps1`을 사용한다(예약 작업도 필요 시 Lightsail용 래퍼로 맞춘다).
 
 유효한 최신 백업과 릴리스·outbox를 보존한 후 변경한다. 서버 중단으로 미완료 전투는 무승패 취소하며, 이미 확정된 결과는 내구성 저널에서 멱등 반영된다. 예전 노트북 서버와 Lightsail이 각자 다른 DB로 동시에 쓰지 않도록 한다. 전환 뒤 새 데이터가 생긴 상태에서는 DNS만 옛 노트북으로 되돌리지 않는다. 최신DB와 outbox를 보존·검증해 역이관하는 별도 복구 절차가 필요하다. 오늘 이 절차를 실행한 것은 아니다.

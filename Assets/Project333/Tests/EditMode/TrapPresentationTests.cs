@@ -163,16 +163,16 @@ namespace Project333.Tests.EditMode
                 var bootstrapper = fixture.Bootstrapper; var state = fixture.State;
                 state.Player.Hand.Add(TrapReturnCardRules.CardId);
                 var goldBefore = state.Player.Resources.Gold;
-                Assert.That(bootstrapper.TryUsePlayerCardOnTile(TrapReturnCardRules.CardId, PlayerId.AI, state.AI.Master.Position, out _), Is.False);
+                // 10-25 decision: traps install by dragging upward; no master/tile target is chosen.
                 Assert.That(fixture.Gateway.Executions, Is.Zero);
-                Assert.That(bootstrapper.TryUsePlayerCardOnTile(TrapReturnCardRules.CardId, PlayerId.Player, state.Player.Master.Position, out var installed), Is.True);
+                Assert.That(bootstrapper.TryCastPlayerPersistentSpell(TrapReturnCardRules.CardId, out var installed), Is.True);
                 Assert.That(installed, Is.EqualTo("트랩을 설치했습니다."));
                 Assert.That(fixture.Gateway.LastCommand, Is.TypeOf<InstallTrapCommand>());
                 Assert.That(state.Player.Resources.Gold, Is.EqualTo(goldBefore));
                 state.Player.Hand.Add(TrapReturnCardRules.CardId);
-                Assert.That(bootstrapper.TryUsePlayerCardOnTile(TrapReturnCardRules.CardId, PlayerId.Player, state.Player.Master.Position, out var duplicate), Is.False);
-                Assert.That(duplicate, Is.EqualTo("이미 설치된 트랩입니다."));
-                Assert.That(fixture.Gateway.Executions, Is.EqualTo(1));
+                Assert.That(bootstrapper.TryCastPlayerPersistentSpell(TrapReturnCardRules.CardId, out var duplicate), Is.False);
+                Assert.That(duplicate, Is.EqualTo("같은 트랩이 이미 설치되어 있습니다."));
+                Assert.That(state.ArmedTraps.Count(t => t.OwnerId == PlayerId.Player), Is.EqualTo(1), "The rules reject the duplicate; no second trap is armed.");
                 Assert.That(Field<Coroutine>(bootstrapper, "_opponentPlayedCardRevealCoroutine"), Is.Null, "Own installation does not replay a central card.");
                 var source = new TileCoord(0, 0);
                 var attacker = new UnitState("return-source", "Cerberus", PlayerId.Player, source, AttackType.Ranged, 50, 50, true, false, 0) { HasSummoningSickness = false };
@@ -189,14 +189,17 @@ namespace Project333.Tests.EditMode
                 Assert.That(result, Is.EqualTo("트랩이 발동해 공격이 취소되었습니다."));
                 Assert.That(state.AI.Master.CurrentHp, Is.EqualTo(masterHp));
                 Assert.That(state.PlayerBoard.GetOccupant(source), Is.Null);
-                Assert.That(Field<Coroutine>(bootstrapper, "_presentationSequenceCoroutine"), Is.Null, "Accepted trap cancellation must never enter melee/laser/hit/death motion.");
+                // Trap Return now plays its own return VFX sequence (no melee/laser/hit/death motion); wait for it.
+                var returnDeadline = Time.unscaledTime + 3f;
+                while (bootstrapper.IsBusy && Time.unscaledTime < returnDeadline) yield return null;
+                Assert.That(Field<Coroutine>(bootstrapper, "_presentationSequenceCoroutine"), Is.Null);
                 Assert.That(bootstrapper.IsBusy, Is.False);
                 Assert.That(fixture.Root.GetComponentsInChildren<AudioSource>(true).Any(audio => audio.isPlaying), Is.False);
             }
         }
 
         [Test]
-        public void TrapInputTargetsOnlyOwnMasterAtZeroGoldAndSuppressesDuplicateHints()
+        public void TrapInputUsesUpwardDragAtZeroGoldWithoutTileTargetsAndSuppressesDuplicateHints()
         {
             using (var fixture = new Fixture())
             {
@@ -215,15 +218,15 @@ namespace Project333.Tests.EditMode
                 Set(input, "_boardPresenter", board); Set(input, "_battleBootstrapper", fixture.Bootstrapper);
                 Set(input, "_selectedCardId", TrapReturnCardRules.CardId); Set(input, "_selectedSlotIndex", 0);
                 input.RebindViews(); input.RefreshHighlights();
-                Assert.That(ownMaster.HighlightState, Is.EqualTo(BattleHighlightState.SpellTarget));
+                // 10-25 decision: traps install by dragging upward, so no tile (not even the own master) is a target.
+                Assert.That(ownMaster.HighlightState, Is.EqualTo(BattleHighlightState.None));
                 Assert.That(enemyMaster.HighlightState, Is.EqualTo(BattleHighlightState.None));
                 Assert.That(ownUnit.HighlightState, Is.EqualTo(BattleHighlightState.None));
                 Assert.That(empty.HighlightState, Is.EqualTo(BattleHighlightState.None));
-                Assert.That(Call(input, "CanCardCastWithoutTarget", state, TrapReturnCardRules.CardId), Is.False);
-                Assert.That(Call(input, "CanSelectedCardTargetOccupant", state, state.Player.Master), Is.True);
-                ownMaster.NotifyClicked();
-                Assert.That(fixture.Gateway.LastCommand, Is.TypeOf<InstallTrapCommand>(), "Actual master click must install, rather than selecting the master as a unit.");
-                Assert.That(input.SelectedCardId, Is.Empty);
+                Assert.That(Call(input, "CanCardCastWithoutTarget", state, TrapReturnCardRules.CardId), Is.True);
+                Assert.That(Call(input, "CanSelectedCardTargetOccupant", state, state.Player.Master), Is.False);
+                Assert.That(fixture.Bootstrapper.TryCastPlayerPersistentSpell(TrapReturnCardRules.CardId, out var installMessage), Is.True, installMessage);
+                Assert.That(fixture.Gateway.LastCommand, Is.TypeOf<InstallTrapCommand>(), "The upward-drag release installs the trap at zero gold.");
                 Assert.That(state.Player.Resources.Gold, Is.Zero);
                 state.Player.Hand.Add(TrapReturnCardRules.CardId);
                 Set(input, "_selectedCardId", TrapReturnCardRules.CardId); Set(input, "_selectedSlotIndex", 0);
@@ -421,7 +424,7 @@ namespace Project333.Tests.EditMode
         }
 
         [UnityTest]
-        public IEnumerator ReactiveArmourCanceledAttackPlaysDeathWithoutAttackOrHurt()
+        public IEnumerator ReactiveArmourCanceledAttackRunsAttacksThenDiesWithoutHurt()
         {
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             yield return new EnterPlayMode();
@@ -448,7 +451,8 @@ namespace Project333.Tests.EditMode
                     yield return null;
                 }
                 Assert.That(fixture.Bootstrapper.IsBusy, Is.False);
-                Assert.That(sawDeath, Is.True); Assert.That(sawHurt || sawAttack, Is.False);
+                // User decision 2026-11-23: Run to the master, Attack together with the armour VFX, then Death.
+                Assert.That(sawDeath, Is.True); Assert.That(sawAttack, Is.True); Assert.That(sawHurt, Is.False);
                 Assert.That(state.AI.Master.CurrentHp, Is.EqualTo(333));
                 Assert.That(state.PlayerBoard.GetOccupant(source), Is.Null);
                 Assert.That(state.Player.Hand.Count, Is.EqualTo(handBefore), "Direct destruction must not add a returned card to the existing hand.");
@@ -561,7 +565,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(projected.Any(entry => entry.EventType == BattleEventType.AttackStarted), Is.False);
                 Assert.That((float)Call(fixture.Bootstrapper, "EstimateOnlineBattleEventAnimationGroupDuration", (object)projected), Is.GreaterThan(0f));
                 var groups = (IList)typeof(BattleBootstrapper).GetMethod("BuildOnlineAnimationGroups", BindingFlags.Static | BindingFlags.NonPublic)
-                    .Invoke(null, new object[] { projected });
+                    .Invoke(null, new object[] { projected, null });
                 Assert.That(groups.Count, Is.EqualTo(1)); Assert.That(((IList)groups[0]).Count, Is.EqualTo(projected.Count));
                 var revivalOnly = new[] { projected[0] };
                 var revival = Call(fixture.Bootstrapper, "BuildOnlineImpactAnimationRequest", IronDomeCardRules.CardId, projected[0], revivalOnly);
@@ -652,9 +656,9 @@ namespace Project333.Tests.EditMode
                     // Normal completion clears the effect's current flags before the parent sequence finishes.
                     sawImpact |= impacted;
                     sawMissile |= fixture.Root.GetComponentsInChildren<Image>(true).Any(image => image.isActiveAndEnabled &&
-                        image.sprite != null && UnityEditor.AssetDatabase.GetAssetPath(image.sprite).Contains("/Vfx/IronDome/"));
+                        image.sprite != null && UnityEditor.AssetDatabase.GetAssetPath(image.sprite).Contains("/Vfx/IronDome/Missile"));
                     sawBlast |= fixture.Root.GetComponentsInChildren<Image>(true).Any(image => image.isActiveAndEnabled &&
-                        image.sprite != null && UnityEditor.AssetDatabase.GetAssetPath(image.sprite).Contains("/TimedBomb/Explosion"));
+                        image.sprite != null && UnityEditor.AssetDatabase.GetAssetPath(image.sprite).Contains("/Vfx/IronDome/Explosion"));
                     var current = animator.GetCurrentAnimatorStateInfo(0);
                     sawDeath |= current.IsName("Death"); sawHurt |= current.IsName("BeAttacked"); sawAttack |= current.IsName("Attack");
                     if (!sawImpact) Assert.That(Property<bool>(sourceView, "IsDeathPresentation"), Is.False);

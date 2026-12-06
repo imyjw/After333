@@ -97,6 +97,7 @@ namespace Project333.Tests.EditMode
                 "복제",
                 "봉인 2",
                 "은신",
+                "치명타",
                 "비행",
                 "주문력 +4",
                 "무적",
@@ -105,7 +106,7 @@ namespace Project333.Tests.EditMode
                 Is.EqualTo("상대의 일반 공격과 단일 대상 마법의 대상이 되지 않으며 전열을 막지 않는다. 은신 상태에서 일반 공격 시 해당 공격의 모든 타격이 치명타가 되고 은신이 해제된다. 피해를 받으면 은신이 해제된다."));
             Assert.That(titles, Does.Not.Contain("로봇"));
             Assert.That(entries.Single(entry => entry.Title == "주문력 +4").Description,
-                Is.EqualTo("마법 데미지를 입힐 때, 주문력만큼의 추가 마법 데미지를 준다."));
+                Is.EqualTo("마법 데미지를 입힐 때, 주문력만큼 증폭된 마법 데미지를 입힙니다."));
             Assert.That(
                 entries.Single(entry => entry.Title == "3연타").Description,
                 Is.EqualTo("공격·반격 시 3번 데미지를 가한다."));
@@ -153,7 +154,7 @@ namespace Project333.Tests.EditMode
 
             AssertPowerConsumption(abilities, 4);
             Assert.That(abilities.Count(entry => entry.Title == "방전"), Is.EqualTo(1));
-            Assert.That(attached.Count(entry => entry.Title == "방전"), Is.EqualTo(drained ? 1 : 0));
+            Assert.That(attached.Count(entry => entry.Title == "방전:모든 행동 불가 및 모든 효과·방어력 무효화, 받는 데미지 3배"), Is.EqualTo(drained ? 1 : 0));
             Assert.That(attached.All(entry => string.IsNullOrEmpty(entry.Description)), Is.True);
             Assert.That(occupant.IsDrained, Is.EqualTo(drained), "Tooltip projection must not mutate battle truth.");
             Assert.That(occupant.SciencePowerUpkeep, Is.EqualTo(4));
@@ -171,7 +172,7 @@ namespace Project333.Tests.EditMode
 
             Assert.That(abilities.Any(entry => entry.Title.StartsWith("전력소모:") || entry.Title == "방전"), Is.False);
             Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null, occupant, null)
-                .Count(entry => entry.Title == "방전"), Is.EqualTo(drained ? 1 : 0));
+                .Count(entry => entry.Title == "방전:모든 행동 불가 및 모든 효과·방어력 무효화, 받는 데미지 3배"), Is.EqualTo(drained ? 1 : 0));
         }
 
         [Test]
@@ -272,6 +273,105 @@ namespace Project333.Tests.EditMode
 
             Assert.That(entries.Any(entry => entry.Title == "속공"), Is.True);
             Assert.That(entries.Any(entry => entry.Title == "용사의 성장" || entry.Title == "무적"), Is.False);
+        }
+
+        [Test]
+        public void Build_BlueDragon_IncludesFlyingAndFreezeTooltipsInOrder()
+        {
+            var definition = new UnitCardDefinition(
+                "BlueDragon",
+                "블루 드래곤",
+                new ResourceSet(9, 0, 0, 0),
+                AttackType.Ranged,
+                40,
+                50,
+                true,
+                false,
+                0,
+                damageType: DamageType.Magic,
+                hasFlying: true);
+
+            var previewEntries = OccupantSpecialEffectTooltipCatalog.Build(definition);
+            Assert.That(previewEntries.Select(entry => entry.Title), Is.EqualTo(new[] { "비행", "빙결" }));
+
+            var occupant = new UnitState(
+                "bd-1",
+                "BlueDragon",
+                PlayerId.Player,
+                new TileCoord(0, 0),
+                AttackType.Ranged,
+                40,
+                50,
+                true,
+                false,
+                0,
+                damageType: DamageType.Magic,
+                hasFlying: true);
+            var boardEntries = OccupantSpecialEffectTooltipCatalog.Build(definition, occupant);
+            Assert.That(boardEntries.Select(entry => entry.Title), Is.EqualTo(new[] { "비행", "빙결" }));
+            Assert.That(boardEntries[1].Description, Is.EqualTo("일반 공격·반격·액티브 발동·이동·전열 차단 불가"));
+        }
+
+        [Test]
+        public void Build_AcupointSealCard_IncludesStunTooltip()
+        {
+            var definition = new ScriptedSpellCardDefinition(
+                AcupointSealRules.CardId,
+                "점혈",
+                new ResourceSet(0, AcupointSealRules.QiCost, 0, 0),
+                AcupointSealRules.EffectId);
+
+            var previewEntries = OccupantSpecialEffectTooltipCatalog.Build(definition);
+            Assert.That(previewEntries.Select(entry => entry.Title), Is.EqualTo(new[] { "스턴" }));
+            Assert.That(previewEntries[0].Description, Is.EqualTo("일반 공격·반격·액티브 발동 불가"));
+        }
+
+        [Test]
+        public void Build_FlashbangCard_IncludesHidingAndStunTooltips()
+        {
+            var definition = new ScriptedSpellCardDefinition(
+                FlashbangRules.CardId,
+                FlashbangRules.DisplayName,
+                new ResourceSet(0, 0, FlashbangRules.PowerCost, 0),
+                FlashbangRules.EffectId);
+
+            var previewEntries = OccupantSpecialEffectTooltipCatalog.Build(definition);
+            Assert.That(previewEntries.Select(entry => entry.Title), Is.EqualTo(new[] { "은신", "치명타", "스턴" }));
+            Assert.That(previewEntries[2].Description, Is.EqualTo("일반 공격·반격·액티브 발동 불가"));
+        }
+
+        [Test]
+        public void Build_EveryHidingCard_AlwaysPairsCriticalRightAfterHiding()
+        {
+            var database = Project333.Runtime.Infrastructure.Data.JsonCardDefinitionDatabase.FromJson(
+                System.IO.File.ReadAllText("Assets/Project333/Resources/Project333/Data/cards.json"));
+            var hidingCards = database.Cards.Where(card => card.HasHiding).Select(card => card.Id).ToArray();
+            Assert.That(hidingCards, Is.Not.Empty);
+            foreach (var id in hidingCards)
+            {
+                var titles = OccupantSpecialEffectTooltipCatalog.Build(database.CreateProvider().GetRequired(id))
+                    .Select(entry => entry.Title).ToList();
+                var hiding = titles.IndexOf("은신");
+                Assert.That(hiding, Is.GreaterThanOrEqualTo(0), id);
+                Assert.That(titles[hiding + 1], Is.EqualTo("치명타"), id);
+            }
+            var critical = OccupantSpecialEffectTooltipCatalog.Build(database.CreateProvider().GetRequired(hidingCards[0]))
+                .Single(entry => entry.Title == "치명타");
+            Assert.That(critical.Description, Is.EqualTo("방어력 등 피해 계산을 마친 최종 피해를 2배로 준다."));
+        }
+
+        [Test]
+        public void Build_EmpCard_IncludesDrainedTooltip()
+        {
+            var definition = new ScriptedSpellCardDefinition(
+                EmpRules.CardId,
+                EmpRules.DisplayName,
+                new ResourceSet(0, 0, EmpRules.PowerCost, 0),
+                EmpRules.EffectId);
+
+            var previewEntries = OccupantSpecialEffectTooltipCatalog.Build(definition);
+            Assert.That(previewEntries.Select(entry => entry.Title), Is.EqualTo(new[] { "전력소모", "방전" }));
+            Assert.That(previewEntries[1].Description, Does.Contain("방어력을 0으로 취급"));
         }
     }
 }

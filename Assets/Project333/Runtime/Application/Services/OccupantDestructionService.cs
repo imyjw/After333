@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Domain.Board;
 using Project333.Runtime.Domain.Cards;
+using Project333.Runtime.Domain.Resources;
 
 namespace Project333.Runtime.Application.Services
 {
@@ -50,9 +51,17 @@ namespace Project333.Runtime.Application.Services
                 return;
             }
 
-            if (TryEnterDemonKingRevivalSeal(battleState, occupant))
+            if (TryEnterDemonKingRevivalSeal(battleState, occupant) ||
+                TryTriggerPhoenixRevival(battleState, occupant))
             {
                 ResolveDestructionQueue(battleState, null);
+                return;
+            }
+
+            // 소생 stays on its tile, but its death effects still resolve.
+            if (occupant.TryTriggerRevive())
+            {
+                ResolveDestructionQueue(battleState, occupant);
                 return;
             }
 
@@ -70,7 +79,13 @@ namespace Project333.Runtime.Application.Services
                 foreach (var occupant in new List<OccupantState>(board.EnumerateOccupants()))
                 {
                     if (occupant.Kind == OccupantKind.Master || occupant.IsSealbound) continue;
-                    if (TryEnterDemonKingRevivalSeal(battleState, occupant)) continue;
+                    if (TryEnterDemonKingRevivalSeal(battleState, occupant) ||
+                        TryTriggerPhoenixRevival(battleState, occupant)) continue;
+                    if (occupant.TryTriggerRevive())
+                    {
+                        removed.Add(occupant); // Not removed from the board; queued only for death effects.
+                        continue;
+                    }
                     board.Remove(occupant.Position);
                     removed.Add(occupant);
                 }
@@ -93,7 +108,17 @@ namespace Project333.Runtime.Application.Services
             while (pendingEffects.Count > 0)
             {
                 var source = pendingEffects.Dequeue();
-                if (source.Kind == LegacyEffectKind.DrawCards)
+                if (source.IsMimicDeathGold)
+                {
+                    var opponent = battleState.GetOpponent(source.OwnerId);
+                    var gained = new ResourceSet(0, 0, 0, source.Amount);
+                    opponent.Resources.Add(gained);
+                    battleState.RecordResourceChange(new BattleResourceChangeEvent(
+                        opponent.Id,
+                        source.CardId,
+                        gained));
+                }
+                else if (source.Kind == LegacyEffectKind.DrawCards)
                 {
                     // Resolve the whole death-effect batch before deciding simultaneous
                     // master defeat, including fatigue caused by multiple legacies.
@@ -139,8 +164,15 @@ namespace Project333.Runtime.Application.Services
                                 continue;
                             }
 
-                            if (TryEnterDemonKingRevivalSeal(battleState, occupant))
+                            if (TryEnterDemonKingRevivalSeal(battleState, occupant) ||
+                                TryTriggerPhoenixRevival(battleState, occupant))
                             {
+                                continue;
+                            }
+
+                            if (occupant.TryTriggerRevive())
+                            {
+                                QueueLegacyEffect(occupant, pendingEffects, queuedSources);
                                 continue;
                             }
 
@@ -163,6 +195,14 @@ namespace Project333.Runtime.Application.Services
                        battleState.TurnNumber);
         }
 
+        private static bool TryTriggerPhoenixRevival(
+            BattleState battleState,
+            OccupantState occupant)
+        {
+            return occupant != null &&
+                   occupant.TryTriggerPhoenixRevival(battleState.TurnNumber);
+        }
+
         // Shared with AI candidate ordering. Destruction resolution calls this after removal,
         // so current HP and board membership must not be part of this predicate.
         public static bool HasActiveDestructionEffect(OccupantState occupant)
@@ -182,7 +222,8 @@ namespace Project333.Runtime.Application.Services
             Queue<LegacySource> pendingEffects,
             ISet<OccupantState> queuedSources)
         {
-            if (!HasActiveLegacyEffect(occupant) ||
+            var isMimicDeathGold = MimicRules.HasActiveDeathGoldReward(occupant);
+            if ((!HasActiveLegacyEffect(occupant) && !isMimicDeathGold) ||
                 !queuedSources.Add(occupant))
             {
                 return;
@@ -191,7 +232,8 @@ namespace Project333.Runtime.Application.Services
             pendingEffects.Enqueue(new LegacySource(
                 occupant.OwnerId,
                 occupant.RuntimeId,
-                occupant.CardId));
+                occupant.CardId,
+                isMimicDeathGold));
         }
 
         private static void ApplyNuclearExplosion(
@@ -231,13 +273,15 @@ namespace Project333.Runtime.Application.Services
             public LegacySource(
                 PlayerId ownerId,
                 string runtimeId,
-                string cardId)
+                string cardId,
+                bool isMimicDeathGold = false)
             {
                 OwnerId = ownerId;
                 RuntimeId = runtimeId ?? string.Empty;
                 CardId = cardId ?? string.Empty;
-                Kind = LegacyRules.GetEffectKind(CardId);
-                Amount = LegacyRules.GetAmount(CardId);
+                IsMimicDeathGold = isMimicDeathGold;
+                Kind = isMimicDeathGold ? LegacyEffectKind.None : LegacyRules.GetEffectKind(CardId);
+                Amount = isMimicDeathGold ? MimicRules.DeathOpponentGoldGain : LegacyRules.GetAmount(CardId);
             }
 
             public PlayerId OwnerId { get; }
@@ -245,6 +289,7 @@ namespace Project333.Runtime.Application.Services
             public string RuntimeId { get; }
 
             public string CardId { get; }
+            public bool IsMimicDeathGold { get; }
             public LegacyEffectKind Kind { get; }
             public int Amount { get; }
         }

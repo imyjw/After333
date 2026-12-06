@@ -64,6 +64,11 @@ public sealed class BattleEventDto
 
     public int RemainingTriggersAfter { get; set; }
 
+    // Fixed-count multi-trigger effects: trigger n of TriggerCount (combat log "(n/total)"). 0 = none.
+    public int TriggerIndex { get; set; }
+
+    public int TriggerCount { get; set; }
+
     public string TargetRuntimeId { get; set; } = string.Empty;
 
     public string TargetCardId { get; set; } = string.Empty;
@@ -83,6 +88,15 @@ public sealed class BattleEventDto
     public int HpBefore { get; set; }
 
     public int HpAfter { get; set; }
+
+    // 치명타 damage packet (normal attack from Hiding). Missing in older payloads means false.
+    public bool IsCritical { get; set; }
+
+    // 불굴 triggered by this damage packet. Missing in older payloads means false.
+    public bool IsEndureTriggered { get; set; }
+
+    // Damage packet that hit but removed no HP (grey "0"). Missing in older payloads means false.
+    public bool IsBlocked { get; set; }
 
     public bool IsDraw { get; set; }
 

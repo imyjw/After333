@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Project333.Runtime.Presentation.Tutorial;
 using UnityEngine;
@@ -87,7 +87,7 @@ namespace Project333.Runtime.Presentation.Draft
             ConfigureTutorialDeckList(_runtimeDeckPanelText);
             if (_runtimeDeckSummaryText != null)
                 _runtimeDeckSummaryText.text = $"{(count >= 33 ? "Battle Ready" : "Drafting")}   {count}/33 Cards";
-            RefreshDeckListViewport();
+            RefreshDeckListViewport(_tutorialPracticeDeck);
             if (_serverWalletText != null)
                 AccountWalletView.Attach(_serverWalletText, true, false)?.Render(true, 0, 0);
             var isDeckBuilding = IsDeckBuildingScene();
@@ -112,8 +112,8 @@ namespace Project333.Runtime.Presentation.Draft
         {
             if (text == null) return;
             DeckListCardHoldPreview.Configure(text, _tutorialPracticeDeck, ResolveCardAsset,
-                "No drafted deck yet.", "•  ", upgradeLevelOverride: 0,
-                previewReleased: HandleTutorialDeckPreviewReleased);
+                "No drafted deck yet.", upgradeLevelOverride: 0,
+                previewReleased: HandleTutorialDeckPreviewReleased, namesAndCostsOnly: true, showCosts: false);
         }
     }
 }

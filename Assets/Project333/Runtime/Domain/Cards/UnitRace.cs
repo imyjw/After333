@@ -8,6 +8,7 @@ namespace Project333.Runtime.Domain.Cards
     {
         Robot = 1, Goblin = 2, Human = 3, Dragon = 4,
         Vampire = 5, Undead = 6, Orc = 7, Beast = 8, Elf = 9,
+        Elemental = 10, // 정령 (2026-11-30, 프로스트)
     }
 
     public static class UnitRaceCollection

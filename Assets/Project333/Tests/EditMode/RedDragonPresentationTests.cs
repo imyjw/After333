@@ -99,14 +99,16 @@ namespace Project333.Tests.EditMode
                     var origin = left.GetVisualWorldPosition();
                     var completion = new Completion(); effect.StartCoroutine(Complete(sequence, completion));
                     var deadline = Time.realtimeSinceStartup + 8f;
+                    var attackerSawBeAttacked = false;
                     while (!completion.Done && Time.realtimeSinceStartup < deadline)
                     {
                         var animator = (Animator)typeof(TileTextView).GetField("_occupantVisualAnimator", Hidden).GetValue(left);
-                        Assert.That(animator.GetCurrentAnimatorStateInfo(0).IsName("BeAttacked"), Is.False,
-                            "Counterattack damage must not append a hurt motion to the initiating attacker.");
+                        attackerSawBeAttacked |= animator.GetCurrentAnimatorStateInfo(0).IsName("BeAttacked");
                         yield return null;
                     }
                     Assert.That(completion.Done, Is.True);
+                    // User decision 2026-11-24: counterattack damage plays the initiating attacker's BeAttacked.
+                    Assert.That(attackerSawBeAttacked, Is.True, "Counterattack damage plays the attacker's hurt motion.");
                     Assert.That(left.GetComponent<AudioSource>(), Is.Not.Null, "Counter damage keeps its shared hit sound.");
                     AssertState(left, "Idle");
                     Assert.That(Vector3.Distance(left.GetVisualWorldPosition(), origin), Is.LessThan(.01f));

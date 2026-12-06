@@ -19,19 +19,21 @@ static class AccountOperationChecks
     {
         // Reuse two accounts created by the synthetic run-start checks; never touch live data.
         await Sql("update user_wallets set resource_gold=1000,tickets=10 where account_id in (@a,@b)", ("a", a.Account.Id), ("b", b.Account.Id));
-        await Sql("insert into user_card_collection(account_id,card_id,copy_count,upgrade_level) values(@a,'firebolt',100,0) on conflict(account_id,card_id) do update set copy_count=100,upgrade_level=0", ("a", a.Account.Id));
+        await Sql("insert into user_card_collection(account_id,card_id,copy_count,upgrade_level) values(@a,'firebolt',500,0) on conflict(account_id,card_id) do update set copy_count=500,upgrade_level=0", ("a", a.Account.Id));
+        // Max level 3 (2026-12-01): firebolt reaches Lv.3 below; Firewall stays Lv.0 for the zero-balance check.
+        await Sql("insert into user_card_collection(account_id,card_id,copy_count,upgrade_level) values(@a,'Firewall',3,0) on conflict(account_id,card_id) do update set copy_count=3,upgrade_level=0", ("a", a.Account.Id));
         var ticketId = Guid.NewGuid().ToString("D");
         var ticket = new { requestId = ticketId, ticketCount = 1 };
         var purchases = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Send(http,a.SessionToken,"/wallet/purchase-ticket",ticket,ct)));
         Require(purchases.All(r => r.Status == HttpStatusCode.OK) && purchases.Count(r => !r.Body.Field("replayed").GetBoolean()) == 1, "Concurrent ticket retries must have one original and seven replays.");
-        await Totals(a.Account.Id,997,11,100,0,1);
+        await Totals(a.Account.Id,997,11,500,0,1);
         pass("eight authenticated concurrent ticket retries charge exactly 3 gold, grant one ticket and write one receipt/ledger entry");
 
         var upgradeId = Guid.NewGuid().ToString("D");
         var upgrade = new { requestId = upgradeId, cardId = "firebolt", expectedUpgradeLevel = 0 };
         var upgrades = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Send(http,a.SessionToken,"/cards/upgrade",upgrade,ct)));
         Require(upgrades.All(r => r.Status == HttpStatusCode.OK) && upgrades.Count(r => !r.Body.Field("replayed").GetBoolean()) == 1, "Concurrent upgrade retries must advance one level.");
-        await Totals(a.Account.Id,994,11,97,1,2);
+        await Totals(a.Account.Id,994,11,497,1,2);
         pass("eight authenticated concurrent upgrade retries consume 3 copies and 3 gold only once and stop at level 1");
 
         var snapshot = await Snapshot(db,a.Account.Id,ct);
@@ -48,15 +50,15 @@ static class AccountOperationChecks
         var levelRaces = await Task.WhenAll(Enumerable.Range(0,8).Select(_=>Send(http,a.SessionToken,"/cards/upgrade",
             new { requestId=Guid.NewGuid().ToString("D"),cardId="firebolt",expectedUpgradeLevel=1 },ct)));
         Require(levelRaces.Count(r=>r.Status==HttpStatusCode.OK)==1 && levelRaces.Count(r=>r.Status==HttpStatusCode.Conflict && Code(r.Body)=="card_upgrade_conflict")==7,"Different request ids from the same displayed level must not chain upgrades.");
-        // Migration0021: Lv.1 -> Lv.2 costs six copies and six Gold.
-        await Totals(a.Account.Id,988,11,91,2,3);
+        // Migration0027: Lv.1 -> Lv.2 costs 33 copies and 33 Gold.
+        await Totals(a.Account.Id,961,11,464,2,3);
         pass("eight different request ids for the same displayed upgrade level produce one upgrade and seven stale-level conflicts");
 
         snapshot=await Snapshot(db,a.Account.Id,ct);
         var replay=await Send(http,a.SessionToken,"/cards/upgrade",new {requestId=upgradeId,cardId=" FIREBOLT ",expectedUpgradeLevel=0},ct);
-        Require(replay.Status==HttpStatusCode.OK && replay.Body.Field("replayed").GetBoolean() && replay.Body.Field("wallet").Field("resourceGold").GetInt64()==988 && replay.Body.Field("upgradedCard").Field("upgradeLevel").GetInt32()==2 && replay.Body.Field("upgradeCost").Field("levelTo").GetInt32()==1,"Replay must retain original cost but return current wallet/collection, accepting canonical card spelling.");
+        Require(replay.Status==HttpStatusCode.OK && replay.Body.Field("replayed").GetBoolean() && replay.Body.Field("wallet").Field("resourceGold").GetInt64()==961 && replay.Body.Field("upgradedCard").Field("upgradeLevel").GetInt32()==2 && replay.Body.Field("upgradeCost").Field("levelTo").GetInt32()==1,"Replay must retain original cost but return current wallet/collection, accepting canonical card spelling.");
         var ticketReplay=await Send(http,a.SessionToken,"/wallet/purchase-ticket",ticket,ct);
-        Require(ticketReplay.Body.Field("wallet").Field("resourceGold").GetInt64()==988 && await Snapshot(db,a.Account.Id,ct)==snapshot,"Ticket replay returned stale balance or mutated data.");
+        Require(ticketReplay.Body.Field("wallet").Field("resourceGold").GetInt64()==961 && await Snapshot(db,a.Account.Id,ct)==snapshot,"Ticket replay returned stale balance or mutated data.");
         pass("older committed receipts replay after later spending with current wallet/card state and original cost, without stale-state rollback");
 
         foreach(var value in new object[] { new {ticketCount=1},new {ticketCount=1,requestId=""},new {ticketCount=1,requestId=Guid.Empty.ToString("D")},new {ticketCount=1,requestId="malformed"} })
@@ -86,7 +88,8 @@ static class AccountOperationChecks
         Require(await Snapshot(db,a.Account.Id,ct)==snapshot,"Late receipt failure did not roll back all economic writes.");
         Require((await Send(http,a.SessionToken,"/wallet/purchase-ticket",failedTicket,ct)).Status==HttpStatusCode.OK,"Rolled-back purchase id must be safely retryable.");
         Require((await Send(http,a.SessionToken,"/cards/upgrade",failedUpgrade,ct)).Status==HttpStatusCode.OK,"Rolled-back upgrade id must be safely retryable.");
-        await Totals(a.Account.Id,975,12,81,3,5);
+        // Migration0027: Lv.2 -> Lv.3 costs 333 copies and 333 Gold (after the 3-Gold ticket).
+        await Totals(a.Account.Id,625,12,131,3,5);
         pass("failure at receipt insert rolls back wallet, ticket/card grants, level and ledger; the same ids then succeed exactly once");
 
         var marker="operation-cancel-"+Guid.NewGuid().ToString("N");
@@ -125,9 +128,11 @@ static class AccountOperationChecks
         await Sql("update user_wallets set resource_gold=0 where account_id=@a",("a",a.Account.Id));
         snapshot=await Snapshot(db,a.Account.Id,ct);
         await Error("/wallet/purchase-ticket",new {requestId=Guid.NewGuid().ToString("D"),ticketCount=1},409,"insufficient_resource_gold");
-        await Error("/cards/upgrade",new {requestId=Guid.NewGuid().ToString("D"),cardId="firebolt",expectedUpgradeLevel=3},409,"insufficient_resource_gold");
+        await Error("/cards/upgrade",new {requestId=Guid.NewGuid().ToString("D"),cardId="Firewall",expectedUpgradeLevel=0},409,"insufficient_resource_gold");
+        await Error("/cards/upgrade",new {requestId=Guid.NewGuid().ToString("D"),cardId="firebolt",expectedUpgradeLevel=3},409,"max_level_reached");
+        await Error("/cards/upgrade",new {requestId=Guid.NewGuid().ToString("D"),cardId="firebolt",expectedUpgradeLevel=4},400,"invalid_expected_upgrade_level");
         Require((await Send(http,a.SessionToken,"/wallet/purchase-ticket",ticket,ct)).Status==HttpStatusCode.OK && (await Send(http,a.SessionToken,"/cards/upgrade",upgrade,ct)).Status==HttpStatusCode.OK && await Snapshot(db,a.Account.Id,ct)==snapshot,"Zero balance must block new requests but still replay committed ones.");
-        pass("insufficient balance rejects new operations while previously committed purchase and upgrade remain replayable without funds");
+        pass("insufficient balance and Lv.3 max level reject new operations while previously committed purchase and upgrade remain replayable without funds");
 
 
         const string resolvePath = "/account/operations/resolve";

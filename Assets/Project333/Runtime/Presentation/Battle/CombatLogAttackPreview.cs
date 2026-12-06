@@ -13,6 +13,7 @@ namespace Project333.Runtime.Presentation.Battle
     public sealed class CombatLogAttackPreview : MonoBehaviour
     {
         public const float MarkerSeconds = 3f;
+        public const float ShowAnimSeconds = 0.12f;
         public const int MaxTargetColumns = 5;
         private const float CardWidth = 384f, CardHeight = 528f, Gap = 128f;
         public static readonly Color IncreasedColor = new Color32(86, 240, 111, 255);
@@ -25,17 +26,28 @@ namespace Project333.Runtime.Presentation.Battle
             internal CombatLogSymbolGraphic Marker;
         }
         private RectTransform _root, _pair, _targetGrid;
+        private CanvasGroup _group;
         private CardPanel _left, _right;
         private readonly List<CardPanel> _gridPanels = new List<CardPanel>();
         private CombatLogSymbolGraphic _swords;
         private TMP_FontAsset _font;
         private float _shownAt;
         private float _markersExpireAt;
+        private float _baseLayoutScale = 1f;
+        private float _entranceElapsed;
         private Vector2 _lastSize;
         private Rect _lastSafe;
         public bool IsVisible => gameObject.activeSelf;
         public static Color StatColor(int current, int original) => current > original ? IncreasedColor :
             current < original ? DecreasedColor : Color.white;
+
+        // Spell cards carry no combat stats; their wand badge is shown only when the server captured a value.
+        public static bool ShouldShowSpellValue(BattleCombatLogCardSnapshotDto snapshot) =>
+            snapshot != null && !snapshot.HasCombatStats && snapshot.HasSpellValue &&
+            snapshot.CardId != BattleCombatLogCardSnapshotDto.CardBackCardId;
+
+        public static Color SpellValueColor(BattleCombatLogCardSnapshotDto snapshot) =>
+            snapshot != null && snapshot.IsSpellValueAmplified ? HandCardTextView.SpellPowerAmplifiedTextColor : Color.white;
 
         public static float GetTargetCardScaleForCount(int targetCount)
         {
@@ -54,7 +66,7 @@ namespace Project333.Runtime.Presentation.Battle
             var scaler = go.GetComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080); scaler.matchWidthOrHeight = 1f;
             var group = go.GetComponent<CanvasGroup>(); group.interactable = false; group.blocksRaycasts = false;
-            var preview = go.AddComponent<CombatLogAttackPreview>(); preview._root = (RectTransform)go.transform; preview._font = font;
+            var preview = go.AddComponent<CombatLogAttackPreview>(); preview._root = (RectTransform)go.transform; preview._group = group; preview._font = font;
             var shade = Node(go.transform, "Backdrop").gameObject.AddComponent<Image>();
             shade.color = new Color(.015f, .025f, .035f, .76f); shade.raycastTarget = false;
             shade.rectTransform.anchorMin = Vector2.zero; shade.rectTransform.anchorMax = Vector2.one;
@@ -91,7 +103,7 @@ namespace Project333.Runtime.Presentation.Battle
             }
             Bind(_left, attacker, "공격자 · " + Owner(attackerOwner));
             Bind(_right, defender, "피격자 · " + Owner(defenderOwner));
-            Canvas.ForceUpdateCanvases(); RefreshLayout();
+            Canvas.ForceUpdateCanvases(); RefreshLayout(); BeginEntranceAnimation();
         }
         public void ShowSingle(BattleCombatLogCardSnapshotDto card, PlayerId owner)
         {
@@ -105,7 +117,7 @@ namespace Project333.Runtime.Presentation.Battle
             _right.Root.gameObject.SetActive(false);
             if (_swords != null) _swords.gameObject.SetActive(false);
             Bind(_left, card.WithOutcome(0, false), Owner(owner));
-            Canvas.ForceUpdateCanvases(); RefreshLayout();
+            Canvas.ForceUpdateCanvases(); RefreshLayout(); BeginEntranceAnimation();
         }
         public void ShowDirected(BattleCombatLogCardSnapshotDto source, PlayerId sourceOwner, IReadOnlyList<BattleCombatLogCardSnapshotDto> targets)
         {
@@ -175,7 +187,7 @@ namespace Project333.Runtime.Presentation.Battle
                     Bind(panel, targets[i], Owner(targets[i].OwnerId));
                 }
             }
-            Canvas.ForceUpdateCanvases(); RefreshLayout();
+            Canvas.ForceUpdateCanvases(); RefreshLayout(); BeginEntranceAnimation();
         }
         public void Show(BattleCombatLogEntryDto entry)
         {
@@ -249,12 +261,19 @@ namespace Project333.Runtime.Presentation.Battle
             var hasArt = CardArtworkLibrary.TryGetArtwork(snapshot.CardId, out var sprite);
             p.Artwork.sprite = hasArt ? sprite : null; p.Artwork.color = hasArt ? Color.white : new Color(.04f, .07f, .1f);
             p.Name.text = snapshot.CardId; p.Name.gameObject.SetActive(!hasArt);
-            p.Attack.gameObject.SetActive(snapshot.HasCombatStats);
+            var showSpellValue = ShouldShowSpellValue(snapshot);
+            p.Attack.gameObject.SetActive(snapshot.HasCombatStats || showSpellValue);
             p.Hp.gameObject.SetActive(snapshot.HasCombatStats);
             if (snapshot.HasCombatStats)
             {
                 p.Attack.text = snapshot.Attack.ToString(); p.Attack.color = StatColor(snapshot.Attack, snapshot.OriginalAttack);
                 p.Hp.text = snapshot.Hp.ToString(); p.Hp.color = StatColor(snapshot.Hp, snapshot.OriginalMaxHp);
+            }
+            else if (showSpellValue)
+            {
+                // Same wand badge as the hand card: server-captured value, blue when SpellPower amplified it.
+                p.Attack.text = snapshot.SpellValue.ToString();
+                p.Attack.color = SpellValueColor(snapshot);
             }
             p.Role.text = role;
             if (snapshot.Died)
@@ -290,6 +309,33 @@ namespace Project333.Runtime.Presentation.Battle
         {
             UpdateMarkerVisibility(Time.unscaledTime);
             if (_root.rect.size != _lastSize || Screen.safeArea != _lastSafe) RefreshLayout();
+            UpdateEntranceAnimation(Time.unscaledDeltaTime);
+        }
+
+        private void BeginEntranceAnimation()
+        {
+            if (_group == null) _group = GetComponent<CanvasGroup>();
+            if (!UnityEngine.Application.isPlaying)
+            {
+                _entranceElapsed = ShowAnimSeconds;
+                if (_group != null) _group.alpha = 1f;
+                if (_pair != null) _pair.localScale = Vector3.one * _baseLayoutScale;
+                return;
+            }
+
+            _entranceElapsed = 0f;
+            if (_group != null) _group.alpha = 0f;
+            if (_pair != null) _pair.localScale = Vector3.one * (_baseLayoutScale * 0.94f);
+        }
+
+        internal void UpdateEntranceAnimation(float deltaTime)
+        {
+            if (_entranceElapsed >= ShowAnimSeconds) return;
+            _entranceElapsed = Mathf.Min(ShowAnimSeconds, _entranceElapsed + Mathf.Max(0f, deltaTime));
+            var t = Mathf.Clamp01(_entranceElapsed / ShowAnimSeconds);
+            var eased = 1f - (1f - t) * (1f - t) * (1f - t);
+            if (_group != null) _group.alpha = eased;
+            if (_pair != null) _pair.localScale = Vector3.one * (_baseLayoutScale * Mathf.Lerp(0.94f, 1f, eased));
         }
         internal void UpdateMarkerVisibility(float now)
         {
@@ -305,7 +351,11 @@ namespace Project333.Runtime.Presentation.Battle
             var pairWidth = Mathf.Max(2 * CardWidth + Gap, _pair.sizeDelta.x);
             var pairHeight = Mathf.Max(CardHeight + 72, _pair.sizeDelta.y);
             var scale = Mathf.Min(1.2f, Mathf.Max(1, safeWidth - 64) / pairWidth, Mathf.Max(1, safeHeight - 100) / pairHeight);
-            _pair.localScale = Vector3.one * scale;
+            _baseLayoutScale = scale;
+            var animScale = _entranceElapsed >= ShowAnimSeconds
+                ? 1f
+                : Mathf.Lerp(0.94f, 1f, 1f - Mathf.Pow(1f - Mathf.Clamp01(_entranceElapsed / ShowAnimSeconds), 3f));
+            _pair.localScale = Vector3.one * (scale * animScale);
             _pair.anchoredPosition = new Vector2((_lastSafe.center.x / Mathf.Max(1, Screen.width) - .5f) * _lastSize.x,
                 (_lastSafe.center.y / Mathf.Max(1, Screen.height) - .5f) * _lastSize.y);
             LayoutStats(_left); LayoutStats(_right);

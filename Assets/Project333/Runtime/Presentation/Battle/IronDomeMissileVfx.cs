@@ -9,14 +9,23 @@ namespace Project333.Runtime.Presentation.Battle
     // flight and blast retain the confirmed bodies until the orchestrator starts Death.
     public sealed class IronDomeMissileVfx : MonoBehaviour
     {
-        public const string MissileResourcePath = "Project333/Vfx/IronDome/Missile";
+        // Pixel-art interceptor (2026-11-23): MissileSheet frames 0-1 = missile with flickering exhaust,
+        // frame 2 = trail smoke puff; Explosion = 16 frames (0-1 the nose sticks in, 4 = peak).
+        public const string MissileResourcePath = "Project333/Vfx/IronDome/MissileSheet";
+        public const string ExplosionResourcePath = "Project333/Vfx/IronDome/Explosion";
         public const int ExplosionFrameCount = 16;
         public const float FlightDurationSeconds = .5f;
         public const float ExplosionDurationSeconds = TimedBombPresentationVfx.ExplosionDuration;
         public const float ImpactDelaySeconds = FlightDurationSeconds + ExplosionDurationSeconds * 4f / ExplosionFrameCount;
         public const float TailDurationSeconds = ExplosionDurationSeconds * 12f / ExplosionFrameCount;
         public const float DurationSeconds = FlightDurationSeconds + ExplosionDurationSeconds;
-        private static Sprite s_missile;
+        public const float StuckDurationSeconds = ExplosionDurationSeconds * 2f / ExplosionFrameCount;
+        private const int TrailPuffCount = 10;
+        private const float TrailSpawnInterval = .04f;
+        private const float TrailLifetime = .4f;
+        // Missile cells are 32 native px; the nose tip sits 11.5 px right of the cell centre.
+        private const float NoseOffsetInCell = 11.5f / 32f;
+        private static Sprite[] s_missileFrames;
         private static Sprite[] s_explosionFrames;
         private static Dictionary<string, Rect> s_manifest;
         private static readonly Dictionary<Sprite, Rect> s_bounds = new Dictionary<Sprite, Rect>();
@@ -34,6 +43,13 @@ namespace Project333.Runtime.Presentation.Battle
         private RectTransform _root;
         private Image _missile;
         private Image _explosion;
+        private readonly Image[] _trail = new Image[TrailPuffCount];
+        private readonly float[] _trailBornAt = new float[TrailPuffCount];
+        private readonly Vector2[] _trailPosition = new Vector2[TrailPuffCount];
+        private int _nextTrail;
+        private float _lastTrailAt;
+        private Vector2 _endPosition;
+        private float _endRotation, _missileSize;
         private float _startedAt, _impactStartedAt, _endsAt;
         private bool _playing, _hasImpacted;
 
@@ -71,11 +87,16 @@ namespace Project333.Runtime.Presentation.Battle
             _startedAt = Time.unscaledTime; _endsAt = _startedAt + DurationSeconds;
             _hasImpacted = false; _playing = true;
             if (!UpdateLayout(0f)) { Cancel(); return 0f; }
-            _missile.sprite = s_missile; _missile.color = Color.white; _missile.gameObject.SetActive(true);
+            _missile.sprite = s_missileFrames[0]; _missile.color = Color.white; _missile.gameObject.SetActive(true);
+            for (var i = 0; i < TrailPuffCount; i++) { _trailBornAt[i] = -10f; _trail[i].gameObject.SetActive(false); }
+            _nextTrail = 0; _lastTrailAt = _startedAt;
             _explosion.gameObject.SetActive(false); _root.gameObject.SetActive(true);
             var overlay = _root.GetComponent<Canvas>(); overlay.overrideSorting = true; overlay.sortingOrder = 4908;
             return DurationSeconds;
         }
+
+        // Interceptor arc: rises above the straight line (peak at mid-flight) and dives into the target body.
+        internal static float ArcHeight(Vector2 direction) => Mathf.Clamp(direction.magnitude * .3f, 30f, 240f);
 
         internal static bool TryBuildLayout(Rect masterBody, Rect attackerBody, float progress,
             out Vector2 missilePosition, out float rotationDegrees, out float missileCellSize, out float explosionCellSize)
@@ -84,15 +105,16 @@ namespace Project333.Runtime.Presentation.Battle
             if (masterBody.width <= 0f || masterBody.height <= 0f || attackerBody.width <= 0f || attackerBody.height <= 0f) return false;
             var direction = attackerBody.center - masterBody.center;
             if (direction.sqrMagnitude <= .0001f) return false;
-            missilePosition = Vector2.Lerp(masterBody.center, attackerBody.center, Mathf.Clamp01(progress));
-            rotationDegrees = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
+            var p = Mathf.Clamp01(progress);
+            var arc = ArcHeight(direction);
+            missilePosition = Vector2.Lerp(masterBody.center, attackerBody.center, p) + Vector2.up * (arc * 4f * p * (1f - p));
+            var tangent = direction + Vector2.up * (arc * (4f - 8f * p));
+            rotationDegrees = Mathf.Atan2(tangent.y, tangent.x) * Mathf.Rad2Deg;
             missileCellSize = Mathf.Clamp(Mathf.Max(masterBody.width, attackerBody.width) * 1.2f, 40f, 220f);
-            // The peak of the reused 512-cell burst fills roughly 90% of its cell.
-            // Its visible disk covers the attacker's actual body, not its empty cell.
+            // The peak frame fills roughly 90% of its 512 cell; its disk covers the attacker's body.
             explosionCellSize = Mathf.Max(attackerBody.width, attackerBody.height) * 2.6f;
             return true;
         }
-
         private bool MatchesConfirmedView(int index)
         {
             var view = _views[index]; var tile = _tiles[index];
@@ -102,13 +124,17 @@ namespace Project333.Runtime.Presentation.Battle
 
         private static bool LoadSprites()
         {
-            if (s_missile == null) s_missile = Resources.Load<Sprite>(MissileResourcePath);
+            if (s_missileFrames == null || s_missileFrames.Length != 3)
+            {
+                s_missileFrames = Resources.LoadAll<Sprite>(MissileResourcePath);
+                Array.Sort(s_missileFrames, (a, b) => string.CompareOrdinal(a.name, b.name));
+            }
             if (s_explosionFrames == null || s_explosionFrames.Length != ExplosionFrameCount)
             {
-                s_explosionFrames = Resources.LoadAll<Sprite>(TimedBombPresentationVfx.ExplosionResourcePath);
+                s_explosionFrames = Resources.LoadAll<Sprite>(ExplosionResourcePath);
                 Array.Sort(s_explosionFrames, (a, b) => string.CompareOrdinal(a.name, b.name));
             }
-            return s_missile != null && s_explosionFrames.Length == ExplosionFrameCount;
+            return s_missileFrames.Length == 3 && s_explosionFrames.Length == ExplosionFrameCount;
         }
 
         private void EnsureOverlay(Canvas canvas)
@@ -118,6 +144,7 @@ namespace Project333.Runtime.Presentation.Battle
                 var host = new GameObject("IronDomeMissileOverlay", typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup));
                 host.SetActive(false); _root = host.GetComponent<RectTransform>();
                 var group = host.GetComponent<CanvasGroup>(); group.blocksRaycasts = false; group.interactable = false;
+                for (var i = 0; i < TrailPuffCount; i++) _trail[i] = CreateImage("IronDomeSmoke" + i);   // behind the missile
                 _missile = CreateImage("IronDomeMissile"); _explosion = CreateImage("IronDomeExplosion");
             }
             _root.SetParent(canvas.transform, false); _root.anchorMin = Vector2.zero; _root.anchorMax = Vector2.one;
@@ -169,6 +196,14 @@ namespace Project333.Runtime.Presentation.Battle
                 out var position, out var rotation, out var missileSize, out var explosionSize)) return false;
             _missile.rectTransform.anchoredPosition = position;
             _missile.rectTransform.sizeDelta = Vector2.one * missileSize;
+            _missileSize = missileSize;
+            if (flightProgress >= 1f)
+            {
+                // Stuck: keep the dive angle and push the cell back so the nose tip sits in the body centre.
+                var dive = Quaternion.Euler(0, 0, rotation) * Vector3.right;
+                _endRotation = rotation;
+                _endPosition = position - (Vector2)dive * (missileSize * NoseOffsetInCell);
+            }
             _missile.rectTransform.localScale = Vector3.one;
             _missile.rectTransform.localRotation = Quaternion.Euler(0, 0, rotation);
             _explosion.rectTransform.anchoredPosition = _projectedBodies[1].center;
@@ -224,11 +259,22 @@ namespace Project333.Runtime.Presentation.Battle
             if (!_playing) return;
             var elapsed = Mathf.Max(0f, Time.unscaledTime - _startedAt);
             if (!UpdateLayout(Mathf.Clamp01(elapsed / FlightDurationSeconds))) { Cancel(); return; }
+            UpdateTrail(elapsed);
             if (elapsed < FlightDurationSeconds)
             {
+                _missile.sprite = s_missileFrames[Mathf.FloorToInt(elapsed * 20f) % 2];
                 _missile.gameObject.SetActive(true); _explosion.gameObject.SetActive(false); return;
             }
-            _missile.gameObject.SetActive(false); _explosion.gameObject.SetActive(true);
+            // The nose sticks into the body for the first two explosion frames, shaking slightly.
+            var stuck = !_hasImpacted && elapsed < FlightDurationSeconds + StuckDurationSeconds;
+            if (stuck)
+            {
+                var shake = Mathf.Sin(elapsed * 90f) * _missileSize * .02f;
+                _missile.rectTransform.anchoredPosition = _endPosition + new Vector2(shake, 0f);
+                _missile.rectTransform.localRotation = Quaternion.Euler(0, 0, _endRotation);
+                _missile.sprite = s_missileFrames[0];
+            }
+            _missile.gameObject.SetActive(stuck); _explosion.gameObject.SetActive(true);
             if (!_hasImpacted)
             {
                 // Hold the growing blast on a slow frame until Death can begin at its peak.
@@ -240,6 +286,31 @@ namespace Project333.Runtime.Presentation.Battle
             _explosion.sprite = s_explosionFrames[Mathf.Min(ExplosionFrameCount - 1,
                 4 + Mathf.FloorToInt(age * ExplosionFrameCount / ExplosionDurationSeconds))];
             _explosion.color = new Color(1, 1, 1, Mathf.Clamp01((_endsAt - Time.unscaledTime) / .2f));
+        }
+
+        private void UpdateTrail(float elapsed)
+        {
+            var now = Time.unscaledTime;
+            if (elapsed < FlightDurationSeconds && now - _lastTrailAt >= TrailSpawnInterval)
+            {
+                // Drop a puff just behind the exhaust.
+                var back = Quaternion.Euler(0, 0, _missile.rectTransform.localEulerAngles.z) * Vector3.left;
+                _trailPosition[_nextTrail] = _missile.rectTransform.anchoredPosition + (Vector2)back * (_missileSize * .3f);
+                _trailBornAt[_nextTrail] = now; _nextTrail = (_nextTrail + 1) % TrailPuffCount; _lastTrailAt = now;
+            }
+            for (var i = 0; i < TrailPuffCount; i++)
+            {
+                var age = now - _trailBornAt[i];
+                var puff = _trail[i];
+                if (age < 0f || age >= TrailLifetime) { puff.gameObject.SetActive(false); continue; }
+                var t = age / TrailLifetime;
+                puff.sprite = s_missileFrames[2];
+                puff.rectTransform.anchoredPosition = _trailPosition[i] + Vector2.up * (_missileSize * .15f * t);
+                puff.rectTransform.sizeDelta = Vector2.one * (_missileSize * (.35f + .45f * t));
+                puff.rectTransform.localRotation = Quaternion.identity;
+                puff.color = new Color(1f, 1f, 1f, 1f - t);
+                puff.gameObject.SetActive(true);
+            }
         }
 
         internal bool TryBeginExplosion()
@@ -269,6 +340,6 @@ namespace Project333.Runtime.Presentation.Battle
             { if (UnityEngine.Application.isPlaying) Destroy(_root.gameObject); else DestroyImmediate(_root.gameObject); }
         }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetCache() { s_missile = null; s_explosionFrames = null; s_manifest = null; s_bounds.Clear(); }
+        private static void ResetCache() { s_missileFrames = null; s_explosionFrames = null; s_manifest = null; s_bounds.Clear(); }
     }
 }

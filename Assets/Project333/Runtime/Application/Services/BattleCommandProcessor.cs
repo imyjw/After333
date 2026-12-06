@@ -156,7 +156,8 @@ namespace Project333.Runtime.Application.Services
                     break;
 
                 case ActivateEffectCommand active:
-                    ActiveEffectService.Activate(battleState, actorId, active.SourceCoord, active.OccupantRuntimeId);
+                    ActiveEffectService.Activate(battleState, actorId, active.SourceCoord, active.OccupantRuntimeId,
+                        active.HasTarget, active.TargetCoord);
                     break;
 
                 case MoveOccupantCommand moveOccupantCommand:

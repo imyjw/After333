@@ -34,11 +34,11 @@ namespace Project333.Tests.EditMode
         [TearDown]
         public void CleanupCardFixtures() => BoardAnimationControllerTestUtility.Cleanup();
 
-        [TestCase("Idle", 6, 6f, true)]
+        // 2026-12: user redrew Gwangma in the standard 12fps pixel style (Idle 4 / BeAttacked 8 / Death 7 frames).
         [TestCase("Attack", 6, 12f, false)]
-        [TestCase("BeAttacked", 6, 15f, false)]
+        [TestCase("BeAttacked", 8, 12f, false)]
         [TestCase("Run", 6, 12f, true)]
-        [TestCase("Death", 6, 8f, false)]
+        [TestCase("Death", 7, 12f, false)]
         public void ControllerMotion_HasDistinct512FramesAndAuthoredDuration(string state, int count, float fps, bool loop)
         {
             var clip = BoardAnimationControllerTestUtility.Clip("Gwangma", state);
@@ -64,15 +64,19 @@ namespace Project333.Tests.EditMode
                 sheets.Add(BoardAnimationControllerTestUtility.Frames(BoardAnimationControllerTestUtility.Clip("Gwangma", state))[0].texture);
             Assert.That(sheets.Count, Is.EqualTo(5));
             var idle = BoardAnimationControllerTestUtility.Frames(BoardAnimationControllerTestUtility.Clip("Gwangma", "Idle"));
+            // Drained is only required for "전력 소모:n" cards (user rule 2026-12-03); Gwangma has none.
+            var drainedState = AssetDatabase.LoadAssetAtPath<UnityEditor.Animations.AnimatorController>("Assets/Unit/Gwangma/Gwangma.controller")
+                .layers[0].stateMachine.states.Select(s => s.state).SingleOrDefault(s => s.name == "Drained");
+            if (drainedState == null) return;
             var drained = BoardAnimationControllerTestUtility.Frames(BoardAnimationControllerTestUtility.Clip("Gwangma", "Drained"));
             Assert.That(drained.Length, Is.EqualTo(1));
             Assert.That(drained[0], Is.SameAs(idle[0]));
         }
-        [TestCase("Idle", 6, 1)]
+        [TestCase("Idle", 4, 1)]
         [TestCase("Attack", 6, 1)]
-        [TestCase("BeAttacked", 6, 1)]
+        [TestCase("BeAttacked", 8, 1)]
         [TestCase("Run", 6, 1)]
-        [TestCase("Death", 6, 1)]
+        [TestCase("Death", 7, 1)]
         [TestCase("CrossSlashAtlas", 4, 2)]
         public void Atlas_ImportsWithAlphaAndWithoutPixelArtFiltering(string name, int columns, int rows)
         {
@@ -81,7 +85,7 @@ namespace Project333.Tests.EditMode
             Assert.That((float)texture.width / columns, Is.EqualTo((float)texture.height / rows).Within(0.01f), "Atlas cells must be square; half-pixel boundaries are valid.");
             if (rows == 1)
             {
-                Assert.That(texture.width, Is.EqualTo(3072));
+                Assert.That(texture.width, Is.EqualTo(columns * 512));
                 Assert.That(texture.height, Is.EqualTo(512));
             }
             Assert.That(texture.filterMode, Is.EqualTo(FilterMode.Point));

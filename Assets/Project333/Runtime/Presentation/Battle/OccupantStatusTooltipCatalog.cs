@@ -4,6 +4,7 @@ using Project333.Runtime.Application.Services;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Domain.Cards;
 using Project333.Runtime.Domain.Effects;
+using Project333.Runtime.Domain.Resources;
 using Project333.Runtime.Infrastructure.Data;
 
 namespace Project333.Runtime.Presentation.Battle
@@ -13,13 +14,22 @@ namespace Project333.Runtime.Presentation.Battle
     {
         public static IReadOnlyList<OccupantSpecialEffectTooltip> BuildAttached(
             CardDefinition definition, OccupantState occupant, BattleState battleState)
+            => BuildAttached(definition, occupant, battleState, null);
+
+        public static IReadOnlyList<OccupantSpecialEffectTooltip> BuildAttached(
+            CardDefinition definition, OccupantState occupant, BattleState battleState,
+            Func<string, CardDefinition> cardDefinitionResolver)
         {
             if (occupant == null) throw new ArgumentNullException(nameof(occupant));
             var entries = new List<OccupantSpecialEffectTooltip>();
             AddStatBuffs(entries, occupant);
+            if (occupant.NanoMachineHealAmount > 0)
+                Add(entries, $"나노머신: 내 턴 종료 시 체력 +{occupant.NanoMachineHealAmount} 회복", OccupantTooltipKind.Buff);
+            if (occupant.IsInClosedDoorTraining)
+                entries.Add(new OccupantSpecialEffectTooltip(ClosedDoorTrainingRules.StatusTitle,
+                    ClosedDoorTrainingRules.DescribeStatus(occupant.ClosedDoorTurnEndsRemaining), OccupantTooltipKind.State));
 
-            var berserkerBonus = occupant.HasBerserker && !occupant.EffectsSuppressed
-                ? Math.Max(0, occupant.MaxHp - occupant.CurrentHp) : 0;
+            var berserkerBonus = occupant.BerserkerAttackBonus;
             if (berserkerBonus > 0)
                 Add(entries, $"버서커: 공격력 +{berserkerBonus}", OccupantTooltipKind.Buff);
             var packBonus = battleState == null ? 0
@@ -28,15 +38,15 @@ namespace Project333.Runtime.Presentation.Battle
                 Add(entries, $"웨어울프: 공격력 +{packBonus}", OccupantTooltipKind.Buff);
 
             if (occupant.IsDrained)
-                Add(entries, "방전", OccupantTooltipKind.Debuff);
+                Add(entries, "방전:모든 행동 불가 및 모든 효과·방어력 무효화, 받는 데미지 3배", OccupantTooltipKind.Debuff);
             if (occupant.IsErasure)
                 Add(entries, "망각", OccupantTooltipKind.Debuff);
             if (occupant.IsStunned)
-                Add(entries, "스턴", OccupantTooltipKind.Debuff);
+                Add(entries, "스턴:공격·반격·액티브 불가", OccupantTooltipKind.Debuff);
             if (occupant.IsFrozen)
-                Add(entries, "빙결", OccupantTooltipKind.Debuff);
+                Add(entries, "빙결:공격·반격·액티브 발동·이동·전열 차단 불가", OccupantTooltipKind.Debuff);
             if (occupant.IsUnderHuanShu)
-                Add(entries, "환술", OccupantTooltipKind.Debuff);
+                Add(entries, "환술:공격 시 무작위 대상을 공격한다.", OccupantTooltipKind.Debuff);
             if (occupant.IsFalloutTarget && occupant.FalloutStacks > 0)
                 Add(entries, "낙진: 양쪽 턴 시작마다 10의 고정 피해를 입는다.", OccupantTooltipKind.Debuff);
 
@@ -45,8 +55,14 @@ namespace Project333.Runtime.Presentation.Battle
                 Add(entries, "마왕 부활 대기", OccupantTooltipKind.State);
             else if (occupant.IsSealbound)
                 Add(entries, "봉인", OccupantTooltipKind.State);
+            // Current Hiding state (not merely the trait): cleared once revealed by attacking or damage.
+            if (occupant.IsHiding)
+                Add(entries, "은신", OccupantTooltipKind.Buff);
+            if (occupant.HasGrantedFlying)
+                Add(entries, "비행", OccupantTooltipKind.Buff);
             if (occupant.InvincibleEffects.Count > 0)
                 Add(entries, "무적", OccupantTooltipKind.Buff);
+            AddArmedTraps(entries, occupant, battleState, cardDefinitionResolver);
             return entries;
         }
 
@@ -64,6 +80,7 @@ namespace Project333.Runtime.Presentation.Battle
                 Add(entries, $"주문력 +{auraPower}", OccupantTooltipKind.Influence);
 
             var amplificationCount = 0;
+            var manaPotionBonus = 0;
             // Same area source shares one compact label; identical damage packets retain their count.
             var areas = new Dictionary<string, List<string>>(StringComparer.Ordinal);
             foreach (var effect in battleState.PersistentEffects)
@@ -72,6 +89,11 @@ namespace Project333.Runtime.Presentation.Battle
                 if (effect.EffectId == MagicAmplificationCircleRules.EffectId && effect.OwnerId == occupant.OwnerId)
                 {
                     amplificationCount++;
+                    continue;
+                }
+                if (effect.EffectId == ManaPotionRules.EffectId && effect.OwnerId == occupant.OwnerId)
+                {
+                    manaPotionBonus += effect.SpellPowerBonus;
                     continue;
                 }
                 if (effect.RemainingTriggers <= 0) continue;
@@ -88,12 +110,23 @@ namespace Project333.Runtime.Presentation.Battle
                          occupant.Position.Column >= effect.TargetStartColumn &&
                          occupant.Position.Column < effect.TargetStartColumn + BiochemicalBombRules.AreaWidth)
                     Group(areas, "생화학폭탄", AreaValue(battleState, effect));
+                else if (effect.EffectId == WhitePhosphorusGrenadeRules.EffectId)
+                {
+                    var targetOwner = effect.TargetsOwnerBoard ? effect.OwnerId : battleState.GetOpponent(effect.OwnerId).Id;
+                    if (targetOwner == occupant.OwnerId &&
+                        effect.TargetStartColumn >= 0 &&
+                        effect.TargetStartColumn <= WhitePhosphorusGrenadeRules.MaxStartColumn &&
+                        WhitePhosphorusGrenadeRules.ContainsColumn(effect.TargetStartColumn, occupant.Position.Column))
+                        Group(areas, "백린 수류탄", AreaValue(battleState, effect));
+                }
                 else if (effect.EffectId == TimedBombRules.EffectId && effect.OwnerId != occupant.OwnerId)
                     Group(areas, "시한폭탄", AreaValue(battleState, effect));
             }
             if (amplificationCount > 0)
                 Add(entries, $"마법 증폭진: 주문력 +{amplificationCount * MagicAmplificationCircleRules.SpellPowerBonus}",
                     OccupantTooltipKind.Influence);
+            if (manaPotionBonus > 0)
+                Add(entries, $"마나포션: 주문력 +{manaPotionBonus}", OccupantTooltipKind.Influence);
             foreach (var group in areas)
                 Add(entries, group.Key + ": " + string.Join(", ", CombineIdenticalLines(group.Value)),
                     OccupantTooltipKind.Influence);
@@ -115,6 +148,13 @@ namespace Project333.Runtime.Presentation.Battle
                     amplification += MagicAmplificationCircleRules.SpellPowerBonus;
             if (amplification > 0)
                 Add(entries, $"마법 증폭진: 주문력 +{amplification}", OccupantTooltipKind.Influence);
+            var potion = 0;
+            foreach (var effect in battle.PersistentEffects)
+                if (effect != null && !effect.IsExpired && effect.OwnerId == owner &&
+                    effect.EffectId == ManaPotionRules.EffectId)
+                    potion += effect.SpellPowerBonus;
+            if (potion > 0)
+                Add(entries, $"마나포션: 주문력 +{potion}", OccupantTooltipKind.Influence);
             return entries;
         }
 
@@ -126,7 +166,7 @@ namespace Project333.Runtime.Presentation.Battle
             var trackedMagic = 0;
             var sourceOrder = new List<string>();
             var totals = new Dictionary<string, int[]>(StringComparer.Ordinal);
-            var chieftainSources = new HashSet<string>(StringComparer.Ordinal);
+            var auraSources = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
             foreach (var buff in occupant.CombatStatBuffs)
             {
                 trackedAttack += buff.AttackBonus;
@@ -143,8 +183,20 @@ namespace Project333.Runtime.Presentation.Battle
                 values[1] += buff.MaxHpBonus;
                 values[2] += buff.PhysicalDefenseBonus;
                 values[3] += buff.MagicDefenseBonus;
-                if (buff.SourceCardId == "OrcChieftain" && !string.IsNullOrWhiteSpace(buff.SourceRuntimeId))
-                    chieftainSources.Add(buff.SourceRuntimeId);
+                if ((buff.SourceCardId == "OrcChieftain" ||
+                     buff.SourceCardId == OrcWarchiefRules.CardId ||
+                     buff.SourceCardId == OrcShamanRules.CardId ||
+                     buff.SourceCardId == "Sangun" ||
+                     buff.SourceCardId == "MurimGrandStrategist") &&
+                    !string.IsNullOrWhiteSpace(buff.SourceRuntimeId))
+                {
+                    if (!auraSources.TryGetValue(buff.SourceCardId, out var set))
+                    {
+                        set = new HashSet<string>(StringComparer.Ordinal);
+                        auraSources.Add(buff.SourceCardId, set);
+                    }
+                    set.Add(buff.SourceRuntimeId);
+                }
             }
             foreach (var source in sourceOrder)
             {
@@ -152,8 +204,8 @@ namespace Project333.Runtime.Presentation.Battle
                 var text = StatDescription(values[0], values[1], values[2], values[3]);
                 if (text.Length == 0) continue;
                 var name = SourceName(source);
-                if (source == "OrcChieftain" && chieftainSources.Count > 1)
-                    name += " ×" + chieftainSources.Count;
+                if (auraSources.TryGetValue(source, out var set) && set.Count > 1)
+                    name += " ×" + set.Count;
                 Add(entries, name + ": " + text, OccupantTooltipKind.Buff);
             }
             var fallback = StatDescription(
@@ -183,10 +235,17 @@ namespace Project333.Runtime.Presentation.Battle
                 "Hero" => "용사",
                 "RobotFusion" => "로봇 합체",
                 "Daehwandan" => "대환단",
+                "BioEnhancer" => "생체 강화제",
+                "LifeInjector" => "라이프 인젝터",
                 "PlasmaShield" => "플라즈마 쉴드",
                 "ManaShield" => "마나쉴드",
                 "DemonKing" => "마왕 부활",
                 "OrcChieftain" => "오크 족장",
+                // 2026-11-30: these auras showed their raw CardId in the long-press tooltip.
+                OrcWarchiefRules.CardId => OrcWarchiefRules.DisplayName,
+                OrcShamanRules.CardId => OrcShamanRules.DisplayName,
+                "Sangun" => "영물:산군",
+                "MurimGrandStrategist" => "무림맹 총군사",
                 _ => string.IsNullOrWhiteSpace(sourceCardId) ? "능력치 변화" : sourceCardId,
             };
         }
@@ -201,6 +260,91 @@ namespace Project333.Runtime.Presentation.Battle
                 Add(entries, "천라지망", OccupantTooltipKind.Debuff);
                 return;
             }
+        }
+
+        private static void AddArmedTraps(List<OccupantSpecialEffectTooltip> entries, OccupantState occupant,
+            BattleState battle, Func<string, CardDefinition> cardDefinitionResolver)
+        {
+            if (battle == null || occupant.Kind != OccupantKind.Master || occupant.OwnerId != PlayerId.Player)
+                return;
+            foreach (var trap in battle.ArmedTraps)
+            {
+                if (trap == null || trap.OwnerId != PlayerId.Player) continue;
+                var trapDefinition = cardDefinitionResolver?.Invoke(trap.CardId);
+                var title = $"발동 대기: {ResolveTrapDisplayName(trap.CardId, trapDefinition)}";
+                var description = ResolveTrapDescription(trap);
+                entries.Add(new OccupantSpecialEffectTooltip(title, description, OccupantTooltipKind.State));
+            }
+        }
+
+        private static string ResolveTrapDisplayName(string cardId, CardDefinition trapDefinition)
+        {
+            if (trapDefinition != null && !string.IsNullOrWhiteSpace(trapDefinition.DisplayName))
+                return trapDefinition.DisplayName;
+            return cardId switch
+            {
+                TrapReturnCardRules.CardId => TrapReturnCardRules.DisplayName,
+                TrapMirrorFieldCardRules.CardId => TrapMirrorFieldCardRules.DisplayName,
+                ReboundingQiCardRules.CardId => ReboundingQiCardRules.DisplayName,
+                IllusionArrayCardRules.CardId => IllusionArrayCardRules.DisplayName,
+                ExplosiveReactiveArmourCardRules.CardId => ExplosiveReactiveArmourCardRules.DisplayName,
+                IronDomeCardRules.CardId => IronDomeCardRules.DisplayName,
+                SummonTrapCardRules.CardId => SummonTrapCardRules.DisplayName,
+                _ => string.IsNullOrWhiteSpace(cardId) ? "트랩" : cardId,
+            };
+        }
+
+        private static string ResolveTrapDescription(ArmedTrapState trap)
+        {
+            var cost = FormatActivationCost(trap.ActivationCost);
+            var trigger = FormatTrapTrigger(trap.TriggerType);
+            var effect = FormatTrapEffect(trap);
+            var detail = !string.IsNullOrEmpty(trigger) && !string.IsNullOrEmpty(effect)
+                ? $"{trigger}, {effect}"
+                : (!string.IsNullOrEmpty(trigger) ? trigger : effect);
+            return string.IsNullOrEmpty(detail) ? $"발동 비용: {cost}" : $"발동 비용: {cost} · {detail}";
+        }
+
+        private static string FormatActivationCost(ResourceSet cost)
+        {
+            var items = new List<string>(4);
+            if (cost.Mana > 0) items.Add($"마나 {cost.Mana}");
+            if (cost.Qi > 0) items.Add($"기 {cost.Qi}");
+            if (cost.Power > 0) items.Add($"전력 {cost.Power}");
+            if (cost.Gold > 0) items.Add($"골드 {cost.Gold}");
+            return items.Count > 0 ? string.Join(", ", items) : "무료";
+        }
+
+        private static string FormatTrapTrigger(TrapTriggerType triggerType)
+        {
+            return triggerType switch
+            {
+                TrapTriggerType.EnemyUnitAttacksMaster => "상대방 유닛이 내 마스터 공격 시",
+                TrapTriggerType.EnemyUnitAttacksUnit => "상대방 유닛이 내 유닛 공격 시",
+                TrapTriggerType.EnemyUnitAttacksOccupant => "상대방 유닛이 내 소환물 공격 시",
+                TrapTriggerType.EnemyMeleeUnitAttacksMaster => "상대방 유닛이 내 마스터 근접 공격 시",
+                TrapTriggerType.EnemyRangedUnitAttacksMaster => "상대방 원거리 유닛이 내 마스터 공격 시",
+                TrapTriggerType.EnemyUnitSummoned => "상대방이 유닛 소환 시",
+                _ => string.Empty,
+            };
+        }
+
+        private static string FormatTrapEffect(ArmedTrapState trap)
+        {
+            return trap.EffectType switch
+            {
+                TrapEffectType.ReturnAttackerToHand => "공격 취소 후 그 유닛을 패로 복귀",
+                TrapEffectType.ReflectAttackerAttackAsMagic => "공격 취소 후 공격력만큼 마법 피해 반사",
+                TrapEffectType.DestroyAttacker => "공격 취소 후 그 유닛 파괴",
+                TrapEffectType.CancelAttackAndDamageAttackerPhysical => trap.EffectAmount > 0
+                    ? $"공격 취소 후 그 유닛에게 물리 피해 {trap.EffectAmount}"
+                    : "공격 취소 후 그 유닛에게 물리 피해",
+                TrapEffectType.DamageSummonedUnitPhysical => trap.EffectAmount > 0
+                    ? $"물리 피해 {trap.EffectAmount}"
+                    : "물리 피해",
+                TrapEffectType.RedirectAttackToRandomEnemyOccupant => "공격 취소 후 무작위 상대 소환물을 공격",
+                _ => string.Empty,
+            };
         }
 
         private static string AreaValue(BattleState battle, PersistentEffectState effect)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Domain.Board;
 using UnityEngine;
@@ -31,7 +32,7 @@ namespace Project333.Runtime.Presentation.Battle
         internal float RemainingDurationSeconds => _playing
             ? Mathf.Max(0f, DurationSeconds - (Time.unscaledTime - _startedAt)) : 0f;
 
-        internal float Play(BoardPresenter board, PlayerId targetOwnerId)
+        internal float Play(BoardPresenter board, PlayerId targetOwnerId, IReadOnlyList<TileCoord> subsetCoords = null)
         {
             Cancel();
             if (!isActiveAndEnabled || board == null ||
@@ -69,7 +70,13 @@ namespace Project333.Runtime.Presentation.Battle
             _viewCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
             EnsureOverlay(canvas);
             if (!UpdateLayout()) { Cancel(); return 0f; }
-            foreach (var image in _images) { image.sprite = _frames[0]; image.color = Color.white; }
+            for (var index = 0; index < _images.Length; index++)
+            {
+                var active = subsetCoords == null || ContainsCoord(subsetCoords, index % BoardState.ColumnCount, index / BoardState.ColumnCount);
+                _images[index].gameObject.SetActive(active);
+                _images[index].sprite = _frames[0];
+                _images[index].color = Color.white;
+            }
             _root.gameObject.SetActive(true);
             var overlay = _root.GetComponent<Canvas>();
             overlay.overrideSorting = true;
@@ -77,6 +84,13 @@ namespace Project333.Runtime.Presentation.Battle
             _startedAt = Time.unscaledTime;
             _playing = true;
             return DurationSeconds;
+        }
+
+        private static bool ContainsCoord(IReadOnlyList<TileCoord> coords, int column, int row)
+        {
+            for (var i = 0; i < coords.Count; i++)
+                if (coords[i].Column == column && coords[i].Row == row) return true;
+            return false;
         }
 
         private void EnsureOverlay(Canvas canvas)

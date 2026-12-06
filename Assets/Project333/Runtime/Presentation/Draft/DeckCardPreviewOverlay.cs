@@ -138,7 +138,11 @@ namespace Project333.Runtime.Presentation.Draft
                 _definition, CurrentUpgradeLevel, out stats, _handCard != null ? _handCard.SpellPower : 0);
             if (statsOverride.HasValue) { stats = statsOverride.Value; hasStats = true; }
             _attack.text = stats.Attack.ToString();
+            _attack.color = hasStats && stats.IsSpellPowerAmplified
+                ? Project333.Runtime.Presentation.Hand.HandCardTextView.SpellPowerAmplifiedTextColor
+                : Color.white;
             _hp.text = stats.Hp.ToString();
+            _hp.color = Color.white;
             _attack.gameObject.SetActive(hasStats);
             _hp.gameObject.SetActive(hasStats && stats.HasHp);
         }
@@ -153,8 +157,9 @@ namespace Project333.Runtime.Presentation.Draft
             _layoutDirty = false;
             _layoutSize = size;
             if (size.x <= 1 || size.y <= 1) size = new Vector2(1920, 1080);
-            var layout = CardPreviewTooltipLayout.Calculate(size.x, size.y, 384, 528,
-                VisibleCount(_abilities), VisibleCount(_attached), VisibleCount(_influences), MeasureTooltip);
+            var layout = CardPreviewTooltipLayout.Calculate(size.x, size.y, 576, 792,
+                VisibleCount(_abilities), VisibleCount(_attached), VisibleCount(_influences), MeasureTooltip,
+                preferredPanelWidth: 442f, preferredPanelHeight: 151f);
             SetPreviewRect(_artwork.rectTransform, layout.Card);
             TemporaryReplicateHourglass.Present(ref _temporaryReplicateHourglass, _artwork, _shownTemporary);
             LayoutPanels(_abilities, layout.Abilities, layout.TextScale);
@@ -248,7 +253,7 @@ namespace Project333.Runtime.Presentation.Draft
                 image.raycastTarget = false;
                 node.GetComponent<UnityEngine.UI.Outline>().effectDistance = new Vector2(2, -2);
                 panels.Add(new TooltipPanel { Root = node.GetComponent<RectTransform>(),
-                    Title = CreateText(node.transform, "Title", 24), Description = CreateText(node.transform, "Description", 17) });
+                    Title = CreateText(node.transform, "Title", 28), Description = CreateText(node.transform, "Description", 21) });
             }
             for (var i = 0; i < panels.Count; i++)
             {
@@ -281,8 +286,8 @@ namespace Project333.Runtime.Presentation.Draft
         {
             var panel = zone == CardPreviewTooltipZone.Ability ? _abilities[index] :
                 zone == CardPreviewTooltipZone.Attached ? _attached[index] : _influences[index];
-            panel.Title.fontSize = Mathf.Max(1, Mathf.RoundToInt(24 * scale));
-            panel.Description.fontSize = Mathf.Max(1, Mathf.RoundToInt(17 * scale));
+            panel.Title.fontSize = Mathf.Max(1, Mathf.RoundToInt(28 * scale));
+            panel.Description.fontSize = Mathf.Max(1, Mathf.RoundToInt(21 * scale));
             var textWidth = Mathf.Max(1, width - 24 * scale);
             float Height(UnityEngine.UI.Text text)
             {
@@ -291,7 +296,7 @@ namespace Project333.Runtime.Presentation.Draft
             }
             var titleHeight = Height(panel.Title);
             return panel.Description.gameObject.activeSelf
-                ? Mathf.Max(116 * scale, titleHeight + Height(panel.Description) + 24 * scale)
+                ? Mathf.Max(151 * scale, titleHeight + Height(panel.Description) + 24 * scale)
                 : titleHeight + 16 * scale;
         }
 
@@ -309,8 +314,8 @@ namespace Project333.Runtime.Presentation.Draft
             {
                 var panel = panels[i];
                 SetPreviewRect(panel.Root, boxes[i]);
-                panel.Title.fontSize = Mathf.Max(1, Mathf.RoundToInt(24 * scale));
-                panel.Description.fontSize = Mathf.Max(1, Mathf.RoundToInt(17 * scale));
+                panel.Title.fontSize = Mathf.Max(1, Mathf.RoundToInt(28 * scale));
+                panel.Description.fontSize = Mathf.Max(1, Mathf.RoundToInt(21 * scale));
                 var width = Mathf.Max(1, boxes[i].Width - 24 * scale);
                 var settings = panel.Title.GetGenerationSettings(new Vector2(width, 0));
                 var titleHeight = panel.Title.cachedTextGeneratorForLayout.GetPreferredHeight(panel.Title.text, settings) / panel.Title.pixelsPerUnit;

@@ -23,11 +23,17 @@ namespace Project333.Runtime.Presentation.Tutorial
         private Button _previousButton, _nextButton, _skipButton, _chapterSelectionButton;
         private GameObject _selectionModal;
         private int _lastIdleFrame = -1;
+        private Sprite[] _validGuideIdleFrames;
         private bool _returning;
         public TutorialSession Session => _session;
 
         public void Configure(Sprite[] guideIdleFrames, Sprite guideGoldFrame)
-        { _guideIdleFrames = guideIdleFrames ?? Array.Empty<Sprite>(); _guideGoldFrame = guideGoldFrame; }
+        {
+            _guideIdleFrames = guideIdleFrames ?? Array.Empty<Sprite>();
+            _validGuideIdleFrames = null;
+            _lastIdleFrame = -1;
+            _guideGoldFrame = guideGoldFrame;
+        }
         public void ConfigureReturnAction(Action returnAction) { _returnAction = returnAction; }
         public void ConfigurePracticeCatalog(CardDefinitionCatalogAsset catalog) { _practiceCardCatalog = catalog; }
         private void Awake() { Initialize(); }
@@ -62,18 +68,53 @@ namespace Project333.Runtime.Presentation.Tutorial
             RefreshPracticeHighlightLayouts();
             RefreshChapterOneVisualAids();
         }
+        private Sprite[] EnsureValidGuideIdleFrames()
+        {
+            if (_validGuideIdleFrames != null) return _validGuideIdleFrames;
+            if (_guideIdleFrames == null || _guideIdleFrames.Length == 0)
+            {
+                _validGuideIdleFrames = Array.Empty<Sprite>();
+                return _validGuideIdleFrames;
+            }
+
+            var validCount = 0;
+            for (var i = 0; i < _guideIdleFrames.Length; i++)
+            {
+                if (_guideIdleFrames[i] != null) validCount++;
+            }
+
+            if (validCount == _guideIdleFrames.Length)
+            {
+                _validGuideIdleFrames = _guideIdleFrames;
+                return _validGuideIdleFrames;
+            }
+
+            var filtered = new Sprite[validCount];
+            var writeIndex = 0;
+            for (var i = 0; i < _guideIdleFrames.Length; i++)
+            {
+                if (_guideIdleFrames[i] != null) filtered[writeIndex++] = _guideIdleFrames[i];
+            }
+
+            _validGuideIdleFrames = filtered;
+            return _validGuideIdleFrames;
+        }
         private void RefreshGuidePortrait()
         {
             if (_guidePortrait == null) return;
             if (_guideGoldFrame != null && _session != null && (!_session.IsComplete || IsReviewingDialogue) && !_session.IsExited &&
                 (DisplayedDialogueStep.Cue == TutorialCue.Gold || DisplayedDialogueStep.Cue == TutorialCue.GoldDungeonReward))
                 _guidePortrait.sprite = _guideGoldFrame;
-            else if (_guideIdleFrames.Length > 0)
+            else
             {
-                // Match the user's authored four-frame battle Idle at 12fps.
-                var frame = Mathf.FloorToInt(Time.unscaledTime * 12f) % _guideIdleFrames.Length;
-                if (frame != _lastIdleFrame || _guidePortrait.sprite == _guideGoldFrame)
-                { _guidePortrait.sprite = _guideIdleFrames[frame]; _lastIdleFrame = frame; }
+                var idleFrames = EnsureValidGuideIdleFrames();
+                if (idleFrames.Length > 0)
+                {
+                    // Match the user's authored battle Idle at 12fps, skipping any missing sprite slots.
+                    var frame = Mathf.FloorToInt(Time.unscaledTime * 12f) % idleFrames.Length;
+                    if (frame != _lastIdleFrame || _guidePortrait.sprite == _guideGoldFrame || _guidePortrait.sprite == null)
+                    { _guidePortrait.sprite = idleFrames[frame]; _lastIdleFrame = frame; }
+                }
             }
         }
         private void OnDestroy()
@@ -94,7 +135,7 @@ namespace Project333.Runtime.Presentation.Tutorial
         private void StartPractice()
         { if (CanPractice && _session.PerformAction(TutorialAction.StartRun)) PresentStep(); }
         private bool CanPractice => !IsReviewingDialogue && CanNavigateDialogue;
-        private bool CanNavigateDialogue => (_practiceBattle == null || !_practiceBattle.IsTutorialResolving) && (_practiceCollection == null || !_practiceCollection.IsTutorialFlipAnimating) && !_returning && _selectionModal == null && !_session.IsExited && IsPracticeSceneReady;
+        private bool CanNavigateDialogue => (_practiceBattle == null || !_practiceBattle.IsTutorialResolving) && !_returning && _selectionModal == null && !_session.IsExited && IsPracticeSceneReady;
         private void OnTutorialOfferSelected(int cardIndex)
         { if (CanPractice && _session.PerformAction(TutorialAction.PickCard, cardIndex)) PresentStep(); }
         private void OnTutorialPreviewReleased(bool isDeckList, int cardIndex)

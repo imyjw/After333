@@ -56,26 +56,21 @@ namespace Project333.Tests.EditMode
             Assert.That(unit.InvincibleDuration, Is.EqualTo(InvincibleDurationType.None));
             Assert.That(unit.TurnStartResourceGain.Mana + unit.TurnStartResourceGain.Qi + unit.TurnStartResourceGain.Power + unit.TurnStartResourceGain.Gold, Is.Zero);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(unit), Is.True);
-            Assert.That(CardLevelStatRules.ApplyAttackBonus(CardId, unit.Attack, 13), Is.EqualTo(54));
-            Assert.That(CardLevelStatRules.ApplyHpBonus(CardId, unit.Health, 13), Is.EqualTo(79));
+            Assert.That(CardLevelStatRules.ApplyAttackBonus(CardId, unit.Attack, 3), Is.EqualTo(53));
+            Assert.That(CardLevelStatRules.ApplyHpBonus(CardId, unit.Health, 3), Is.EqualTo(76));
         }
 
         [Test]
-        public void BoardVisualsReuseExistingOrcWarriorControllerAndIdleSprite()
+        public void BoardVisualsUseDedicatedControllerAndIdleSprite()
         {
+            // Dedicated OrcChieftain art replaced the shared OrcWarrior visuals (user-created Assets/Unit/OrcChieftain).
             var warrior = AssetDatabase.LoadAssetAtPath<UnitCardDefinitionAsset>("Assets/Project333/ScriptableObjects/StarterTen/Cards/OrcWarrior.asset");
             var asset = Card();
             Assert.That(warrior, Is.Not.Null);
-            Assert.That(asset.BoardAnimatorController, Is.SameAs(warrior.BoardAnimatorController));
-            Assert.That(asset.BoardSprite, Is.SameAs(warrior.BoardSprite));
-            Assert.That(AssetDatabase.GetAssetPath(asset.BoardAnimatorController), Is.EqualTo("Assets/Unit/Orc/OrcWarrior.controller"));
-            Assert.That(AssetDatabase.AssetPathToGUID("Assets/Unit/Orc/OrcWarrior.controller"), Is.EqualTo("75813b0ae4b9707408f36e04f4ef1b3b"));
-            Assert.That(AssetDatabase.AssetPathToGUID("Assets/Project333/ScriptableObjects/StarterTen/Cards/OrcWarrior.asset"), Is.EqualTo("b48afcfbd15842e40b3ce6378c3d6ac3"));
-            Assert.That(AssetDatabase.GetAssetPath(asset.BoardSprite), Is.EqualTo("Assets/Unit/Orc/Idle.png"));
+            Assert.That(asset.BoardAnimatorController, Is.Not.SameAs(warrior.BoardAnimatorController));
+            Assert.That(AssetDatabase.GetAssetPath(asset.BoardAnimatorController), Is.EqualTo("Assets/Unit/OrcChieftain/OrcChieftain.controller"));
+            Assert.That(AssetDatabase.GetAssetPath(asset.BoardSprite), Is.EqualTo("Assets/Unit/OrcChieftain/Idle.png"));
             Assert.That(asset.BoardSprite.name, Is.EqualTo("Idle_0"));
-            Assert.That(AssetDatabase.TryGetGUIDAndLocalFileIdentifier(asset.BoardSprite, out string guid, out long localId), Is.True);
-            Assert.That(guid, Is.EqualTo("838b0d7542aff694f8fd33c87e250d51"));
-            Assert.That(localId, Is.EqualTo(-1592338960L));
         }
 
         [Test]

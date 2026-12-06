@@ -8,6 +8,68 @@ namespace Project333.Runtime.Application.Services
 {
     internal static class BattleValuePopupRecorder
     {
+        // Marks the packets [startIndex, endIndex) as trigger n of a fixed-count effect whose
+        // remaining counter is already updated for this trigger.
+        public static void AssignTriggerProgress(
+            BattleState battleState,
+            int startIndex,
+            int endIndex,
+            int totalTriggers,
+            int remainingAfterTrigger)
+        {
+            if (battleState?.ValuePopupEvents == null ||
+                !TriggerProgress.TryResolve(totalTriggers, remainingAfterTrigger, out var triggerIndex))
+            {
+                return;
+            }
+
+            var end = Math.Min(endIndex, battleState.ValuePopupEvents.Count);
+            for (var index = Math.Max(0, startIndex); index < end; index++)
+            {
+                battleState.ValuePopupEvents[index]?.AssignTriggerProgress(triggerIndex, totalTriggers);
+            }
+        }
+
+        // User decision 2026-12-04: fixed-count multi-trigger spells must record a combat-log tick
+        // even when 0 damage popups were logged for that trigger (e.g. empty target zone or fully blocked).
+        public static void RecordTriggerFallbackIfNoDamageLogged(
+            BattleState battleState,
+            int startIndex,
+            int endIndex,
+            string? sourceCardId,
+            PlayerId sourceOwnerId,
+            int totalTriggers,
+            int remainingAfterTrigger,
+            bool isTurnEnd)
+        {
+            if (battleState == null ||
+                string.IsNullOrWhiteSpace(sourceCardId) ||
+                !TriggerProgress.TryResolve(totalTriggers, remainingAfterTrigger, out var triggerIndex))
+            {
+                return;
+            }
+
+            if (battleState.ValuePopupEvents != null)
+            {
+                var end = Math.Min(endIndex, battleState.ValuePopupEvents.Count);
+                for (var index = Math.Max(0, startIndex); index < end; index++)
+                {
+                    var popup = battleState.ValuePopupEvents[index];
+                    if (popup != null && !popup.IsHealing && !popup.IsInvinciblePrevented && popup.Amount > 0)
+                    {
+                        return;
+                    }
+                }
+            }
+
+            battleState.RecordPersistentTriggerEvent(new BattlePersistentTriggerEvent(
+                sourceCardId!,
+                sourceOwnerId,
+                triggerIndex,
+                totalTriggers,
+                isTurnEnd));
+        }
+
         public static void RecordDamage(
             BattleState battleState,
             OccupantState occupant,
@@ -16,7 +78,8 @@ namespace Project333.Runtime.Application.Services
             DamageType damageType = DamageType.None,
             PlayerId? sourceOwnerId = null,
             string? sourceRuntimeId = null,
-            string? sourceCardId = null)
+            string? sourceCardId = null,
+            bool isCritical = false)
         {
             if (battleState == null || occupant == null || actualDamage < 0)
             {
@@ -24,10 +87,10 @@ namespace Project333.Runtime.Application.Services
             }
 
             var invinciblePrevented = actualDamage == 0 && occupant.IsInvincible;
-            if (actualDamage == 0 && !invinciblePrevented)
-            {
-                return;
-            }
+            // User decision 2026-11-27: zero-damage packets are kept so players see the hit was blocked.
+            // 불굴 at HP 1 also loses no HP but is shown and logged as an Endure trigger instead.
+            var endureTriggered = occupant.ConsumeEndureTriggeredByLastDamage();
+            var blocked = actualDamage == 0 && !invinciblePrevented && !endureTriggered;
 
             var hpAfter = Math.Max(0, occupant.CurrentHp);
             battleState.ValuePopupEvents.Add(new BattleValuePopupEvent(
@@ -43,7 +106,10 @@ namespace Project333.Runtime.Application.Services
                 damageType: damageType,
                 hpBefore: hpAfter + actualDamage,
                 hpAfter: hpAfter,
-                isInvinciblePrevented: invinciblePrevented));
+                isInvinciblePrevented: invinciblePrevented,
+                isCritical: isCritical && !invinciblePrevented && !blocked,
+                isEndureTriggered: endureTriggered,
+                isBlocked: blocked));
         }
 
         public static int HealAndRecord(

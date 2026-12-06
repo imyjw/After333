@@ -44,6 +44,60 @@ namespace Project333.Tests.EditMode
             Assert.That(target.CurrentHp, Is.EqualTo(55));
             Assert.That(state.ValuePopupEvents.Where(e => e.Cause == BattleValueChangeCause.NormalAttack)
                 .Select(e => e.Amount), Is.EqualTo(new[] {10, 10, 10, 5, 5, 5}));
+            // 2026-11-25: the damage packets carry the 치명타 flag for the yellow "-n!" number.
+            Assert.That(state.ValuePopupEvents.Where(e => e.Cause == BattleValueChangeCause.NormalAttack)
+                .Select(e => e.IsCritical), Is.EqualTo(new[] {true, true, true, false, false, false}));
+        }
+
+        [Test]
+        public void CriticalFlagReachesOnlineEventsAndClientPopups()
+        {
+            var state = State();
+            var attacker = Unit(state, PlayerId.Player, 0, 0, hiding: true, attackType: AttackType.Ranged);
+            var target = Unit(state, PlayerId.AI, 0, 0, attackType: AttackType.Ranged);
+            Attack(state, attacker, target);
+            var packet = state.ValuePopupEvents.Single(e => e.Cause == BattleValueChangeCause.NormalAttack);
+            Assert.That(packet.IsCritical, Is.True);
+            var dto = new BattleEventDto
+            {
+                EventType = BattleEventType.DamageApplied, TargetOwnerId = PlayerId.AI,
+                TargetCoord = new TileCoordDto { Column = 0, Row = 0 }, Amount = packet.Amount, IsCritical = true,
+                DamageType = DamageType.Physical
+            };
+            var build = typeof(Project333.Runtime.Presentation.Battle.BattleBootstrapper).GetMethod("BuildOnlineValuePopupEvents",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            var popups = (System.Collections.Generic.List<BattleValuePopupEvent>)build.Invoke(null, new object[] { new[] { dto } });
+            Assert.That(popups.Single().IsCritical, Is.True);
+        }
+
+        // Bug 2026-11-27: the online client re-creates server events in its own seat perspective and
+        // dropped the new flags there, so "-n!" and the 불굴 popup never showed online.
+        [TestCase(PlayerId.Player)]
+        [TestCase(PlayerId.AI)]
+        public void OnlineSeatProjectionKeepsCriticalAndEndureFlags(PlayerId localSeat)
+        {
+            var host = new UnityEngine.GameObject("CriticalProjection");
+            try
+            {
+                var connection = host.AddComponent<Project333.Runtime.Presentation.Online.OnlineBattleConnectionTester>();
+                var hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                typeof(Project333.Runtime.Presentation.Online.OnlineBattleConnectionTester)
+                    .GetField("_localPlayerId", hidden).SetValue(connection, localSeat);
+                var wire = new BattleEventDto
+                {
+                    EventType = BattleEventType.DamageApplied, SourceOwnerId = PlayerId.Player, TargetOwnerId = PlayerId.AI,
+                    TargetCoord = new TileCoordDto { Column = 0, Row = 0 }, Amount = 24, IsCritical = true,
+                    IsEndureTriggered = true, DamageType = DamageType.Physical
+                };
+                var projected = (System.Collections.Generic.List<BattleEventDto>)typeof(Project333.Runtime.Presentation.Online.OnlineBattleConnectionTester)
+                    .GetMethod("ProjectBattleEventsToLocalPerspective", hidden).Invoke(connection, new object[] { new[] { wire } });
+                Assert.That(projected.Single().IsCritical, Is.True);
+                Assert.That(projected.Single().IsEndureTriggered, Is.True);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+            }
         }
 
         [Test]

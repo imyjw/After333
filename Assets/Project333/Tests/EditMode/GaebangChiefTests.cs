@@ -39,20 +39,11 @@ namespace Project333.Tests.EditMode
                 definition.HasShielder || definition.HasLifeSteal || definition.HasHiding || definition.HasFlying || definition.HasPiercing, Is.False);
         }
 
+        // User 2026-12-01 standard: Lv.1 HP +3, Lv.2 HP +3, Lv.3 ATK +3 (max level 3).
         [TestCase(0, 10, 60)]
-        [TestCase(1, 10, 61)]
-        [TestCase(2, 10, 62)]
-        [TestCase(3, 11, 62)]
-        [TestCase(4, 11, 63)]
-        [TestCase(5, 11, 64)]
-        [TestCase(6, 12, 64)]
-        [TestCase(7, 12, 65)]
-        [TestCase(8, 12, 66)]
-        [TestCase(9, 13, 66)]
-        [TestCase(10, 13, 67)]
-        [TestCase(11, 13, 68)]
-        [TestCase(12, 13, 69)]
-        [TestCase(13, 14, 69)]
+        [TestCase(1, 10, 63)]
+        [TestCase(2, 10, 66)]
+        [TestCase(3, 13, 66)]
         public void ActualSummon_ForBothOwnersAndGold0_1_3_KeepsPrintedUpgradeSeparate(int level, int attack, int hp)
         {
             foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
@@ -77,16 +68,16 @@ namespace Project333.Tests.EditMode
         [TestCase(PlayerId.AI)]
         public void GoldGainSpendAndPermanentBuffs_UpdateImmediatelyWithoutAccumulatingOrConsumingGold(PlayerId owner)
         {
-            var unit = Summon(13, owner, 3, out var state); var resources = state.GetPlayer(owner).Resources;
+            var unit = Summon(3, owner, 3, out var state); var resources = state.GetPlayer(owner).Resources;
             unit.ApplyCombatStatBuff("fixture-buff", attackBonus: 4, maxHpBonus: 2);
-            Assert.That(unit.Attack, Is.EqualTo(48)); Assert.That(unit.BaseAttack, Is.EqualTo(18));
-            resources.Add(new ResourceSet(0, 0, 0, 2)); Assert.That(unit.Attack, Is.EqualTo(68));
-            resources.Spend(new ResourceSet(0, 0, 0, 4)); Assert.That(unit.Attack, Is.EqualTo(28));
-            for (var i = 0; i < 10; i++) Assert.That(unit.Attack, Is.EqualTo(28));
+            Assert.That(unit.Attack, Is.EqualTo(47)); Assert.That(unit.BaseAttack, Is.EqualTo(17));
+            resources.Add(new ResourceSet(0, 0, 0, 2)); Assert.That(unit.Attack, Is.EqualTo(67));
+            resources.Spend(new ResourceSet(0, 0, 0, 4)); Assert.That(unit.Attack, Is.EqualTo(27));
+            for (var i = 0; i < 10; i++) Assert.That(unit.Attack, Is.EqualTo(27));
             Assert.That(resources.Gold, Is.EqualTo(1)); Assert.That(unit.CombatStatBuffs.Count, Is.EqualTo(1));
-            state.GetOpponent(owner).Resources.Add(new ResourceSet(0, 0, 0, 20)); Assert.That(unit.Attack, Is.EqualTo(28));
-            resources.Spend(new ResourceSet(0, 0, 0, 1)); Assert.That(unit.Attack, Is.EqualTo(18));
-            Assert.That(unit.OriginalAttack, Is.EqualTo(14));
+            state.GetOpponent(owner).Resources.Add(new ResourceSet(0, 0, 0, 20)); Assert.That(unit.Attack, Is.EqualTo(27));
+            resources.Spend(new ResourceSet(0, 0, 0, 1)); Assert.That(unit.Attack, Is.EqualTo(17));
+            Assert.That(unit.OriginalAttack, Is.EqualTo(13));
         }
 
         [TestCase("Drained")]
@@ -97,7 +88,7 @@ namespace Project333.Tests.EditMode
         {
             foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
             {
-                var unit = Summon(13, owner, 3, out var state);
+                var unit = Summon(3, owner, 3, out var state);
                 unit.ApplyCombatStatBuff("fixture-buff", attackBonus: 2, maxHpBonus: 4); unit.CurrentHp = 65;
                 switch (status)
                 {
@@ -106,19 +97,19 @@ namespace Project333.Tests.EditMode
                     case "Erasure": new ErasureService().Apply(state, unit); break;
                     case "Death": unit.CurrentHp = 0; break;
                 }
-                Assert.That(unit.Attack, Is.EqualTo(status == "Erasure" ? 14 : 16));
-                Assert.That(unit.OriginalAttack, Is.EqualTo(14)); Assert.That(unit.HasRace(UnitRace.Human), Is.True);
+                Assert.That(unit.Attack, Is.EqualTo(status == "Erasure" ? 13 : 15));
+                Assert.That(unit.OriginalAttack, Is.EqualTo(13)); Assert.That(unit.HasRace(UnitRace.Human), Is.True);
                 state.GetPlayer(owner).Resources.Add(new ResourceSet(0, 0, 0, 1));
-                Assert.That(unit.Attack, Is.EqualTo(status == "Erasure" ? 14 : 16));
+                Assert.That(unit.Attack, Is.EqualTo(status == "Erasure" ? 13 : 15));
                 if (status == "Drained") unit.IsDrained = false;
                 else if (status == "Sealbound") Assert.That(unit.ResolveSealboundOwnerTurnStart(), Is.True);
                 else if (status == "Death") continue;
                 else
                 {
-                    Assert.That(unit.CombatStatBuffs, Is.Empty); Assert.That(unit.MaxHp, Is.EqualTo(69)); Assert.That(unit.CurrentHp, Is.EqualTo(65));
+                    Assert.That(unit.CombatStatBuffs, Is.Empty); Assert.That(unit.MaxHp, Is.EqualTo(66)); Assert.That(unit.CurrentHp, Is.EqualTo(65));
                     continue;
                 }
-                Assert.That(unit.Attack, Is.EqualTo(56)); Assert.That(unit.BaseAttack, Is.EqualTo(16));
+                Assert.That(unit.Attack, Is.EqualTo(55)); Assert.That(unit.BaseAttack, Is.EqualTo(15));
             }
         }
 
@@ -126,37 +117,37 @@ namespace Project333.Tests.EditMode
         [TestCase(PlayerId.AI)]
         public void ActualGu_UsesNewOwnersCurrentGoldWithoutChangingUpgradeOrCombatBuffs(PlayerId originalOwner)
         {
-            var chief = Summon(13, originalOwner, 3, out var state); var controller = state.GetOpponent(originalOwner).Id;
+            var chief = Summon(3, originalOwner, 3, out var state); var controller = state.GetOpponent(originalOwner).Id;
             chief.ApplyCombatStatBuff("fixture-buff", attackBonus: 2, maxHpBonus: 4); chief.CurrentHp = 65;
             SetGold(state.GetPlayer(controller).Resources, 1); state.GetPlayer(controller).Resources.Add(new ResourceSet(0, 10, 0, 0));
             state.SetActivePlayer(controller); state.GetPlayer(controller).Hand.Add(GuRules.CardId, "gu-selected", false);
             new SpellService(Database().CreateProvider()).CastScriptedSpell(state, controller, GuRules.CardId, originalOwner, chief.Position, "gu-selected");
-            Assert.That(chief.OwnerId, Is.EqualTo(controller)); Assert.That(chief.Attack, Is.EqualTo(26));
-            Assert.That(chief.BaseAttack, Is.EqualTo(16)); Assert.That(chief.OriginalAttack, Is.EqualTo(14));
+            Assert.That(chief.OwnerId, Is.EqualTo(controller)); Assert.That(chief.Attack, Is.EqualTo(25));
+            Assert.That(chief.BaseAttack, Is.EqualTo(15)); Assert.That(chief.OriginalAttack, Is.EqualTo(13));
             Assert.That(chief.CurrentHp, Is.EqualTo(65)); Assert.That(chief.CombatStatBuffs.Count, Is.EqualTo(1));
             Assert.That(state.GetBoard(controller).GetOccupant(chief.Position), Is.SameAs(chief));
             Assert.That(state.GetPlayer(controller).Resources.Gold, Is.EqualTo(1)); Assert.That(state.GetPlayer(originalOwner).Resources.Gold, Is.EqualTo(3));
-            state.GetPlayer(originalOwner).Resources.Add(new ResourceSet(0, 0, 0, 10)); Assert.That(chief.Attack, Is.EqualTo(26));
-            state.GetPlayer(controller).Resources.Add(new ResourceSet(0, 0, 0, 1)); Assert.That(chief.Attack, Is.EqualTo(36));
+            state.GetPlayer(originalOwner).Resources.Add(new ResourceSet(0, 0, 0, 10)); Assert.That(chief.Attack, Is.EqualTo(25));
+            state.GetPlayer(controller).Resources.Add(new ResourceSet(0, 0, 0, 1)); Assert.That(chief.Attack, Is.EqualTo(35));
         }
 
         [TestCase(PlayerId.Player)]
         [TestCase(PlayerId.AI)]
         public void AiCopyAndOppositeViewerProjection_RebindIndependentOwnerResourcesAndDoNotDoubleBonus(PlayerId owner)
         {
-            var chief = Summon(13, owner, 3, out var state); var clone = AiBattleStateCopy.Create(state);
+            var chief = Summon(3, owner, 3, out var state); var clone = AiBattleStateCopy.Create(state);
             var copied = clone.GetBoard(owner).GetOccupant(chief.Position);
-            Assert.That(copied.Attack, Is.EqualTo(44)); Assert.That(copied.BaseAttack, Is.EqualTo(14));
-            clone.GetPlayer(owner).Resources.Spend(new ResourceSet(0, 0, 0, 2)); Assert.That(copied.Attack, Is.EqualTo(24));
-            Assert.That(chief.Attack, Is.EqualTo(44)); Assert.That(AiBattleStateCopy.PositionKey(clone), Is.Not.EqualTo(AiBattleStateCopy.PositionKey(state)));
+            Assert.That(copied.Attack, Is.EqualTo(43)); Assert.That(copied.BaseAttack, Is.EqualTo(13));
+            clone.GetPlayer(owner).Resources.Spend(new ResourceSet(0, 0, 0, 2)); Assert.That(copied.Attack, Is.EqualTo(23));
+            Assert.That(chief.Attack, Is.EqualTo(43)); Assert.That(AiBattleStateCopy.PositionKey(clone), Is.Not.EqualTo(AiBattleStateCopy.PositionKey(state)));
             var enemy = state.GetOpponent(owner).Id; var view = new BattleStateViewFactory().CreateForPlayer(state, "chief", enemy);
             var wire = view.Occupants.Single(occupant => occupant.RuntimeId == chief.RuntimeId);
-            Assert.That(wire.Attack, Is.EqualTo(44)); Assert.That(wire.BaseAttack, Is.EqualTo(14));
+            Assert.That(wire.Attack, Is.EqualTo(43)); Assert.That(wire.BaseAttack, Is.EqualTo(13));
             var projected = BattleStateViewProjector.CreateLocalPerspectiveState(view); var received = projected.AIBoard.GetOccupant(chief.Position);
             Assert.That(received.RuntimeId, Is.EqualTo(chief.RuntimeId)); Assert.That(received.OwnerId, Is.EqualTo(PlayerId.AI));
-            Assert.That(received.Attack, Is.EqualTo(44)); Assert.That(received.BaseAttack, Is.EqualTo(14));
-            projected.AI.Resources.Spend(new ResourceSet(0, 0, 0, 3)); Assert.That(received.Attack, Is.EqualTo(14));
-            Assert.That(chief.Attack, Is.EqualTo(44));
+            Assert.That(received.Attack, Is.EqualTo(43)); Assert.That(received.BaseAttack, Is.EqualTo(13));
+            projected.AI.Resources.Spend(new ResourceSet(0, 0, 0, 3)); Assert.That(received.Attack, Is.EqualTo(13));
+            Assert.That(chief.Attack, Is.EqualTo(43));
         }
 
         [TestCase(PlayerId.Player, 0)]
@@ -167,22 +158,22 @@ namespace Project333.Tests.EditMode
         [TestCase(PlayerId.AI, 3)]
         public void ActualMeleePhysicalAttack_UsesCurrentGoldAndOrdinaryCounterWithoutSpendingGold(PlayerId owner, int gold)
         {
-            var chief = Summon(13, owner, gold, out var state); chief.HasSummoningSickness = false;
+            var chief = Summon(3, owner, gold, out var state); chief.HasSummoningSickness = false;
             var target = new UnitState("chief-victim", "fixture", state.GetOpponent(owner).Id, new TileCoord(0, 0), AttackType.Melee,
                 5, 100, true, false, 0, physicalDefense: 2); target.HasSummoningSickness = false;
             state.GetOpponentBoard(owner).Place(target.Position, target);
             new AttackService().Attack(state, owner, chief.Position, target.Position);
-            Assert.That(target.CurrentHp, Is.EqualTo(100 - (14 + gold * 10 - 2))); Assert.That(chief.CurrentHp, Is.EqualTo(64));
+            Assert.That(target.CurrentHp, Is.EqualTo(100 - (13 + gold * 10 - 2))); Assert.That(chief.CurrentHp, Is.EqualTo(61));
             Assert.That(state.GetPlayer(owner).Resources.Gold, Is.EqualTo(gold)); Assert.That(chief.CombatStatBuffs, Is.Empty);
-            Assert.That(state.ValuePopupEvents.Single(evt => evt.Cause == BattleValueChangeCause.NormalAttack).Amount, Is.EqualTo(12 + gold * 10));
+            Assert.That(state.ValuePopupEvents.Single(evt => evt.Cause == BattleValueChangeCause.NormalAttack).Amount, Is.EqualTo(11 + gold * 10));
             Assert.That(state.ValuePopupEvents.Single(evt => evt.Cause == BattleValueChangeCause.Counterattack).Amount, Is.EqualTo(5));
         }
 
         [Test]
         public void VeryLargeResourceValues_DoNotWrapDerivedAttackNegativeOrMutateGold()
         {
-            var chief = Summon(13, PlayerId.Player, int.MaxValue, out var state);
-            Assert.That(chief.Attack, Is.EqualTo(int.MaxValue)); Assert.That(chief.BaseAttack, Is.EqualTo(14));
+            var chief = Summon(3, PlayerId.Player, int.MaxValue, out var state);
+            Assert.That(chief.Attack, Is.EqualTo(int.MaxValue)); Assert.That(chief.BaseAttack, Is.EqualTo(13));
             Assert.That(state.Player.Resources.Gold, Is.EqualTo(int.MaxValue));
         }
 

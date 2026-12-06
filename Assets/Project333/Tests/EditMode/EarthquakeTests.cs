@@ -47,7 +47,7 @@ namespace Project333.Tests.EditMode
         {
             var upgrades = new InMemoryCardUpgradeLevelProvider();
             upgrades.SetUpgradeLevel(owner, EarthquakeRules.CardId, level);
-            upgrades.SetUpgradeLevel(state.GetOpponent(owner).Id, EarthquakeRules.CardId, level == 13 ? 0 : 13);
+            upgrades.SetUpgradeLevel(state.GetOpponent(owner).Id, EarthquakeRules.CardId, level == CardUpgradeRules.MaxLevel ? 0 : CardUpgradeRules.MaxLevel);
             if (runtimeId == null) runtimeId = state.GetPlayer(owner).Hand.Add(EarthquakeRules.CardId).RuntimeId;
             state.GetPlayer(owner).Resources.Add(new ResourceSet(0, 0, 0, 3));
             new SpellService(Provider(), upgrades).CastScriptedSpell(state, owner, EarthquakeRules.CardId, runtimeId);
@@ -55,7 +55,7 @@ namespace Project333.Tests.EditMode
         private static IEnumerable<TestCaseData> AllLevels()
         {
             foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
-                for (var level = 0; level <= 13; level++) yield return new TestCaseData(owner, level);
+                for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++) yield return new TestCaseData(owner, level);
         }
 
         [Test]
@@ -113,7 +113,7 @@ namespace Project333.Tests.EditMode
             var discard = state.GetPlayer(owner).Discard.Count;
             var beforeGold = state.GetPlayer(owner).Resources.Gold;
             Cast(state, owner, level, selected.RuntimeId);
-            var damage = 10 + level;
+            var damage = 10 + 3 * level; // User 2026-12-01: +3 base damage per level.
             Assert.That(unit.CurrentHp, Is.EqualTo(500 - (damage - 4)));
             Assert.That(building.CurrentHp, Is.EqualTo(500 - (damage * 3 - 4)), "Multiply before defense, not after.");
             Assert.That(state.GetPlayer(enemy).Master.CurrentHp, Is.EqualTo(333 - damage));
@@ -153,7 +153,8 @@ namespace Project333.Tests.EditMode
             if (status == "erasure") target.ApplyErasure();
             Cast(state, PlayerId.Player);
             Assert.That(target.CurrentHp, Is.EqualTo(hp));
-            if (status == "sealed") Assert.That(state.ValuePopupEvents.Any(e => e.RuntimeId == target.RuntimeId), Is.False);
+            // User decision 2026-11-27: a hit that removes no HP is kept as a blocked grey "0".
+            if (status == "sealed") Assert.That(state.ValuePopupEvents.Single(e => e.RuntimeId == target.RuntimeId).IsBlocked, Is.True);
             if (status == "invincible") Assert.That(state.ValuePopupEvents.Single(e => e.RuntimeId == target.RuntimeId).IsInvinciblePrevented, Is.True);
         }
 

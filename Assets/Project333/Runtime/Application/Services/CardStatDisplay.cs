@@ -6,17 +6,19 @@ namespace Project333.Runtime.Application.Services
 {
     public readonly struct CardStatDisplay
     {
-        private CardStatDisplay(int attack, int hp, bool hasHp)
+        private CardStatDisplay(int attack, int hp, bool hasHp, bool isSpellPowerAmplified = false)
         {
             Attack = attack;
             Hp = hp;
             HasHp = hasHp;
+            IsSpellPowerAmplified = isSpellPowerAmplified;
         }
 
         // The lower-left badge shows occupant attack or a spell's damage/effect magnitude.
         public int Attack { get; }
         public int Hp { get; }
         public bool HasHp { get; }
+        public bool IsSpellPowerAmplified { get; }
 
         public static bool TryCreate(CardDefinition definition, int upgradeLevel,
             out CardStatDisplay stats, int spellPower = 0)
@@ -39,18 +41,66 @@ namespace Project333.Runtime.Application.Services
                     stats = new CardStatDisplay(
                         DaehwandanCardRules.GetAttackBonus(spell.EffectAmount, upgradeLevel), 0, false);
                     return true;
+                case ScriptedSpellCardDefinition spell when spell.CardId == BioEnhancerRules.CardId &&
+                    spell.EffectId == BioEnhancerRules.EffectId:
+                    stats = new CardStatDisplay(
+                        BioEnhancerRules.GetAttackBonus(spell.EffectAmount, upgradeLevel), 0, false);
+                    return true;
+                case ScriptedSpellCardDefinition spell when spell.CardId == LifeInjectorRules.CardId &&
+                    spell.EffectId == LifeInjectorRules.EffectId:
+                    stats = new CardStatDisplay(
+                        LifeInjectorRules.GetHealthBonus(spell.EffectAmount, upgradeLevel), 0, false);
+                    return true;
+                case ScriptedSpellCardDefinition spell when FastingPillRules.IsHealCard(spell.CardId, spell.EffectId):
+                    stats = new CardStatDisplay(
+                        HPPotionRules.GetHealAmount(spell.EffectAmount, upgradeLevel), 0, false);
+                    return true;
+                case ScriptedSpellCardDefinition spell when spell.CardId == ManaPotionRules.CardId &&
+                    spell.EffectId == ManaPotionRules.EffectId:
+                    stats = new CardStatDisplay(
+                        ManaPotionRules.GetSpellPowerBonus(spell.EffectAmount, upgradeLevel), 0, false);
+                    return true;
+                case ScriptedSpellCardDefinition spell when spell.CardId == NanoMachineRules.CardId &&
+                    spell.EffectId == NanoMachineRules.EffectId:
+                    stats = new CardStatDisplay(
+                        NanoMachineRules.GetHealAmount(spell.EffectAmount, upgradeLevel), 0, false);
+                    return true;
                 default:
-                    if (!TryGetSpellDamage(definition, upgradeLevel, spellPower, out var damage))
+                    if (!TryGetSpellDamage(definition, upgradeLevel, spellPower, out var damage, out var isSpellPowerAmplified))
                         return false;
-                    stats = new CardStatDisplay(damage, 0, false);
+                    stats = new CardStatDisplay(damage, 0, false, isSpellPowerAmplified);
                     return true;
             }
+        }
+
+        // Spell/trap cards only: the same wand-badge value a hand card shows (combat log previews, 2026-12-03).
+        public static bool TryGetSpellBadge(CardDefinition definition, int upgradeLevel, int spellPower,
+            out int value, out bool isSpellPowerAmplified)
+        {
+            value = 0;
+            isSpellPowerAmplified = false;
+            if (definition == null || definition is UnitCardDefinition || definition is BuildingCardDefinition ||
+                !TryCreate(definition, upgradeLevel, out var stats, spellPower))
+            {
+                return false;
+            }
+
+            value = stats.Attack;
+            isSpellPowerAmplified = stats.IsSpellPowerAmplified;
+            return true;
         }
 
         public static bool TryGetSpellDamage(CardDefinition definition, int upgradeLevel,
             int spellPower, out int damage)
         {
+            return TryGetSpellDamage(definition, upgradeLevel, spellPower, out damage, out _);
+        }
+
+        public static bool TryGetSpellDamage(CardDefinition definition, int upgradeLevel,
+            int spellPower, out int damage, out bool isSpellPowerAmplified)
+        {
             damage = 0;
+            isSpellPowerAmplified = false;
             int baseDamage;
             DamageType damageType;
             switch (definition)
@@ -63,7 +113,8 @@ namespace Project333.Runtime.Application.Services
                     baseDamage = spell.Damage;
                     damageType = spell.DamageType;
                     break;
-                case TrapSpellCardDefinition trap when trap.EffectType == Project333.Runtime.Domain.Effects.TrapEffectType.DamageSummonedUnitPhysical:
+                case TrapSpellCardDefinition trap when trap.EffectType == Project333.Runtime.Domain.Effects.TrapEffectType.DamageSummonedUnitPhysical ||
+                    trap.EffectType == Project333.Runtime.Domain.Effects.TrapEffectType.CancelAttackAndDamageAttackerPhysical:
                     baseDamage = trap.Damage;
                     damageType = DamageType.Physical;
                     break;
@@ -71,6 +122,7 @@ namespace Project333.Runtime.Application.Services
                     return false;
             }
 
+            isSpellPowerAmplified = damageType == DamageType.Magic && spellPower > 0;
             damage = SpellPowerRules.AddBonus(
                 CardLevelSpellRules.ApplyDamageBonus(baseDamage, upgradeLevel), damageType, spellPower);
             return true;
@@ -103,6 +155,35 @@ namespace Project333.Runtime.Application.Services
             {
                 var bonus = DaehwandanCardRules.GetAttackBonus(daehwandan.EffectAmount, upgradeLevel);
                 return $"사용 시 내 마스터의 공격력을 {bonus} 증가시킨다.";
+            }
+            if (definition is ScriptedSpellCardDefinition bioEnhancer && bioEnhancer.CardId == BioEnhancerRules.CardId &&
+                bioEnhancer.EffectId == BioEnhancerRules.EffectId && !string.IsNullOrEmpty(baseText))
+            {
+                var bonus = BioEnhancerRules.GetAttackBonus(bioEnhancer.EffectAmount, upgradeLevel);
+                return $"선택한 유닛(마스터 제외)의 공격력을 {bonus} 증가시킨다.";
+            }
+            if (definition is ScriptedSpellCardDefinition lifeInjector && lifeInjector.CardId == LifeInjectorRules.CardId &&
+                lifeInjector.EffectId == LifeInjectorRules.EffectId && !string.IsNullOrEmpty(baseText))
+            {
+                var bonus = LifeInjectorRules.GetHealthBonus(lifeInjector.EffectAmount, upgradeLevel);
+                return $"선택한 유닛의 최대 체력을 {bonus} 증가시킨다.";
+            }
+            if (definition is ScriptedSpellCardDefinition hpPotion &&
+                FastingPillRules.IsHealCard(hpPotion.CardId, hpPotion.EffectId) && !string.IsNullOrEmpty(baseText))
+            {
+                return HPPotionRules.DescribeEffect(HPPotionRules.GetHealAmount(hpPotion.EffectAmount, upgradeLevel));
+            }
+            if (definition is ScriptedSpellCardDefinition manaPotion && manaPotion.CardId == ManaPotionRules.CardId &&
+                manaPotion.EffectId == ManaPotionRules.EffectId && !string.IsNullOrEmpty(baseText))
+            {
+                return ManaPotionRules.DescribeEffect(
+                    ManaPotionRules.GetSpellPowerBonus(manaPotion.EffectAmount, upgradeLevel));
+            }
+            if (definition is ScriptedSpellCardDefinition nanoMachine && nanoMachine.CardId == NanoMachineRules.CardId &&
+                nanoMachine.EffectId == NanoMachineRules.EffectId && !string.IsNullOrEmpty(baseText))
+            {
+                var heal = NanoMachineRules.GetHealAmount(nanoMachine.EffectAmount, upgradeLevel);
+                return $"선택한 유닛(마스터 제외)은 내 턴 종료 시 체력을 {heal} 회복한다.";
             }
             if (definition is ScriptedSpellCardDefinition manaShield && manaShield.CardId == ManaShieldRules.CardId &&
                 manaShield.EffectId == ManaShieldRules.EffectId && !string.IsNullOrEmpty(baseText))

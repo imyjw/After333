@@ -74,7 +74,7 @@ namespace Project333.Tests.EditMode
                     AssertState(source, "Idle"); AssertState(target, "Idle"); fixture.AssertHiddenAndSilent();
                     Assert.That(source.GetComponent<TileView>().CurrentOccupant.CurrentHp, Is.EqualTo(100));
                     Assert.That(target.GetComponent<TileView>().CurrentOccupant.CurrentHp, Is.EqualTo(100), "The provided cue cannot mutate authoritative HP.");
-                    Assert.That(fixture.Root.GetComponentsInChildren<TMP_Text>(true).Count(t => t.name == "ValuePopupText" && t.text == "50"), Is.LessThanOrEqualTo(1));
+                    Assert.That(fixture.Root.GetComponentsInChildren<TMP_Text>(true).Count(t => t.name == "ValuePopupText" && t.text == "-50"), Is.LessThanOrEqualTo(1));
                 }
                 finally { fixture.Dispose(); }
             }
@@ -257,7 +257,7 @@ namespace Project333.Tests.EditMode
             }
             internal Image Projectile => Root.GetComponentsInChildren<Image>(true).SingleOrDefault(i => i.name == "ManaCannonProjectile");
             internal Image Impact => Root.GetComponentsInChildren<Image>(true).SingleOrDefault(i => i.name == "ManaCannonImpact");
-            internal int PopupCount => Root.GetComponentsInChildren<TMP_Text>(true).Count(t => t.name == "ValuePopupText" && t.text == "50");
+            internal int PopupCount => Root.GetComponentsInChildren<TMP_Text>(true).Count(t => t.name == "ValuePopupText" && t.text == "-50");
             internal void WarmResources()
             {
                 foreach (var name in new[] { "ProjectileFrames", "ImpactFrames", "AttackSound", "ImpactSound" })

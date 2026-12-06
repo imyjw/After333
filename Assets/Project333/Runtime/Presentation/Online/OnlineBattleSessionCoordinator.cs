@@ -29,6 +29,7 @@ namespace Project333.Runtime.Presentation.Online
         private OnlineBattleConnectionTester _connectionTester;
         private OnlineBattleSessionPhase _phase = OnlineBattleSessionPhase.Idle;
         private string _lastError = string.Empty;
+        private bool _isDisposing;
 
         public static OnlineBattleSessionCoordinator Instance => s_instance;
 
@@ -41,18 +42,19 @@ namespace Project333.Runtime.Presentation.Online
         public string LastError => _lastError;
 
         public bool HasAuthoritativeBattle =>
-            _connectionTester != null && _connectionTester.HasAuthoritativeBattleState;
+            !_isDisposing && _connectionTester != null && _connectionTester.HasAuthoritativeBattleState;
 
         public bool HasActiveBattle =>
-            _connectionTester != null && _connectionTester.HasActiveAuthoritativeBattle;
+            !_isDisposing && _connectionTester != null && _connectionTester.HasActiveAuthoritativeBattle;
 
         public bool CanSendBattleCommands =>
             HasActiveBattle && _connectionTester.IsReadyForCommands;
 
         public bool IsMatchmaking =>
-            _phase == OnlineBattleSessionPhase.Matchmaking ||
-            _phase == OnlineBattleSessionPhase.Reconnecting ||
-            _phase == OnlineBattleSessionPhase.Cancelling;
+            !_isDisposing &&
+            (_phase == OnlineBattleSessionPhase.Matchmaking ||
+             _phase == OnlineBattleSessionPhase.Reconnecting ||
+             _phase == OnlineBattleSessionPhase.Cancelling);
 
         public static OnlineBattleSessionCoordinator GetOrCreate()
         {
@@ -70,7 +72,10 @@ namespace Project333.Runtime.Presentation.Online
             }
 
             var sessionObject = new GameObject(PersistentObjectName);
-            DontDestroyOnLoad(sessionObject);
+            if (UnityEngine.Application.isPlaying)
+            {
+                DontDestroyOnLoad(sessionObject);
+            }
             sessionObject.AddComponent<OnlineBattleConnectionTester>();
             return sessionObject.AddComponent<OnlineBattleSessionCoordinator>();
         }
@@ -80,12 +85,18 @@ namespace Project333.Runtime.Presentation.Online
             if (TutorialRuntimeIsolation.IsActive) return;
             if (s_instance != null && s_instance != this)
             {
-                Destroy(gameObject);
+                if (UnityEngine.Application.isPlaying)
+                {
+                    Destroy(gameObject);
+                }
                 return;
             }
 
             s_instance = this;
-            DontDestroyOnLoad(gameObject);
+            if (UnityEngine.Application.isPlaying)
+            {
+                DontDestroyOnLoad(gameObject);
+            }
             _connectionTester = GetComponent<OnlineBattleConnectionTester>();
             if (_connectionTester == null)
             {
@@ -197,13 +208,34 @@ namespace Project333.Runtime.Presentation.Online
                 return false;
             }
 
+            MarkAndDestroySessionObject();
+            return true;
+        }
+
+        public void DisposeEndedSession()
+        {
+            if (TutorialRuntimeIsolation.IsActive || _isDisposing || HasActiveBattle || IsMatchmaking)
+            {
+                return;
+            }
+
+            MarkAndDestroySessionObject();
+        }
+
+        private void MarkAndDestroySessionObject()
+        {
+            _isDisposing = true;
+            _connectionTester?.MarkDisposing();
             SetPhase(OnlineBattleSessionPhase.Idle);
-            if (this != null)
+            if (s_instance == this)
+            {
+                s_instance = null;
+            }
+
+            if (this != null && UnityEngine.Application.isPlaying)
             {
                 Destroy(gameObject);
             }
-
-            return true;
         }
 
         private void SetPhase(OnlineBattleSessionPhase nextPhase)

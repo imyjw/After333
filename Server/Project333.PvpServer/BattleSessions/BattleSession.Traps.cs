@@ -9,13 +9,37 @@ public sealed partial class BattleSession
 {
     private void CompleteTrapAwareAttackPresentation(BattleEventDto attackEvent, List<BattleEventDto> events)
     {
-        if (_battleFlowController?.CurrentBattleState?.LastAttackResolution?.WasCancelledByTrap == true)
+        var resolution = _battleFlowController?.CurrentBattleState?.LastAttackResolution;
+        if (resolution?.WasCancelledByTrap == true)
             events.Remove(attackEvent);
         else
             ApplyResolvedAttackTarget(attackEvent, events);
 
+        if (resolution?.WasRedirectedByTrap == true)
+        {
+            // Place the triggered trap cue BEFORE AttackStarted so the client's animation grouping
+            // keeps AttackStarted paired with all subsequent DamageApplied/OccupantRemoved packets.
+            var trapEvents = new List<BattleEventDto>();
+            AppendTrapEvents(trapEvents);
+            var attackIndex = events.IndexOf(attackEvent);
+            if (attackIndex >= 0) events.InsertRange(attackIndex, trapEvents);
+            else events.AddRange(trapEvents);
+            return;
+        }
+
         // Publish the successful trigger before damage and missing-occupant feedback.
+        var firstNew = events.Count;
         AppendTrapEvents(events);
+        // 반탄강기·미러 필드 presentation needs the protected unit: name its tile in SourceCoord (unused for traps).
+        if (resolution?.WasCancelledByTrap != true) return;
+        for (var index = firstNew; index < events.Count; index++)
+        {
+            var trapEvent = events[index];
+            if (trapEvent?.EventType == BattleEventType.TrapTriggered &&
+                (string.Equals(trapEvent.SourceCardId, Project333.Runtime.Infrastructure.Data.ReboundingQiCardRules.CardId, StringComparison.Ordinal) ||
+                 string.Equals(trapEvent.SourceCardId, Project333.Runtime.Infrastructure.Data.TrapMirrorFieldCardRules.CardId, StringComparison.Ordinal)))
+                trapEvent.SourceCoord = ToServerTileCoord(resolution.ResolvedTargetCoord);
+        }
     }
 
     private void CompleteTrapAwareSummonPresentation(List<BattleEventDto> events,
@@ -83,7 +107,8 @@ public sealed partial class BattleSession
     {
         return !string.IsNullOrWhiteSpace(runtimeId) && events.Any(candidate =>
             candidate?.EventType == BattleEventType.TrapTriggered &&
-            string.Equals(candidate.SourceCardId, Project333.Runtime.Infrastructure.Data.TrapMirrorFieldCardRules.CardId, StringComparison.Ordinal) &&
+            (string.Equals(candidate.SourceCardId, Project333.Runtime.Infrastructure.Data.TrapMirrorFieldCardRules.CardId, StringComparison.Ordinal) ||
+             string.Equals(candidate.SourceCardId, Project333.Runtime.Infrastructure.Data.ReboundingQiCardRules.CardId, StringComparison.Ordinal)) &&
             string.Equals(candidate.TargetRuntimeId, runtimeId, StringComparison.Ordinal));
     }
 
@@ -102,6 +127,7 @@ public sealed partial class BattleSession
         IReadOnlyList<BattleEventDto> events,
         ServerBattleSnapshot? beforeSnapshot)
     {
+        var consumedTrapRuntimeIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var trapEvent in events.Where(candidate =>
                      candidate?.EventType == BattleEventType.TrapInstalled ||
                      candidate?.EventType == BattleEventType.TrapTriggered))
@@ -132,8 +158,54 @@ public sealed partial class BattleSession
                     entry.TargetPreviews = new List<BattleCombatLogCardSnapshotDto> { targetPreview.Clone() };
                 }
             }
+            else
+            {
+                // Store canonical installed card for owner/replay; ProjectCombatLogForViewer hides it from opponent.
+                var installedTrap = FindNewlyInstalledTrap(
+                    _battleFlowController?.CurrentBattleState,
+                    sourceOwnerId,
+                    beforeSnapshot,
+                    consumedTrapRuntimeIds);
+                if (installedTrap != null)
+                {
+                    consumedTrapRuntimeIds.Add(installedTrap.RuntimeId);
+                    entry.SourceCardId = installedTrap.CardId;
+                    entry.SourcePreview = BattleCombatLogCardSnapshotDto.CreateSpellCard(
+                        installedTrap.CardId,
+                        sourceOwnerId,
+                        installedTrap.RuntimeId);
+                }
+            }
             AppendCombatLogRecord(entry);
         }
+    }
+
+    private static ArmedTrapState? FindNewlyInstalledTrap(
+        BattleState? state,
+        PlayerId ownerId,
+        ServerBattleSnapshot? beforeSnapshot,
+        HashSet<string> consumedTrapRuntimeIds)
+    {
+        if (state == null)
+        {
+            return null;
+        }
+
+        foreach (var trap in state.ArmedTraps)
+        {
+            if (trap == null || trap.OwnerId != ownerId || string.IsNullOrWhiteSpace(trap.RuntimeId) ||
+                consumedTrapRuntimeIds.Contains(trap.RuntimeId))
+            {
+                continue;
+            }
+
+            if (beforeSnapshot == null || !beforeSnapshot.ArmedTrapRuntimeIds.Contains(trap.RuntimeId))
+            {
+                return trap;
+            }
+        }
+
+        return null;
     }
 
     private BattleCombatLogCardSnapshotDto? CreateTrapTargetPreview(
@@ -175,7 +247,8 @@ public sealed partial class BattleSession
             preview.Attack = state.LastSummonedAttack;
         }
 
-        if (string.Equals(trapEvent.SourceCardId, Project333.Runtime.Infrastructure.Data.TrapReturnCardRules.CardId, StringComparison.Ordinal))
+        if (string.Equals(trapEvent.SourceCardId, Project333.Runtime.Infrastructure.Data.TrapReturnCardRules.CardId, StringComparison.Ordinal) ||
+            string.Equals(trapEvent.SourceCardId, Project333.Runtime.Infrastructure.Data.IllusionArrayCardRules.CardId, StringComparison.Ordinal))
         {
             return preview.WithOutcome(0, false);
         }

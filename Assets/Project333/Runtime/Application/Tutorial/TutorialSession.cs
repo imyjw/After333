@@ -5,6 +5,7 @@ using Project333.Runtime.Infrastructure.Data;
 
 namespace Project333.Runtime.Application.Tutorial
 {
+    // ShowUpgradeTable/RestoreCardArtwork are retired with the level table (2026-12-02); kept so later values do not shift.
     public enum TutorialAction { None, StartRun, PreviewOffer, PickCard, PreviewDeck, CompleteDeck, StartGoldDungeon, SelectMulliganCard, ConfirmMulligan, ExpandHand, SelectGoblin, SummonGoblin, SelectManaPond, SummonManaPond, EndTurn, AttemptBlockedAttack, SummonArcherAndEndTurn, RangedMasterAttack, MeleeCounterattack, EndTurnForGolem, AttackGolem, CastPracticeFireball, PreviewOccupant, MovePracticeUnit, SwapPracticeUnits, AttemptBuildingMove, FinishPracticeBattle, SelectUpgradeCard, ShowUpgradeTable, RestoreCardArtwork, UpgradePracticeCard }
     public enum TutorialCue
     {
@@ -155,14 +156,14 @@ namespace Project333.Runtime.Application.Tutorial
             new TutorialStep("이제 보유 카드를 살펴보세. 여기에서는 가지고 있는 카드의 수와 강화 레벨을 확인하고, 카드를 강화할 수 있네.", TutorialCue.CollectionIntro),
             new TutorialStep("강화할 수 있는 카드도 있고, 강화할 수 없는 카드도 있지. 원하는 카드를 누르면 상세 창이 열리네. 고블린 카드를 눌러보게.", TutorialCue.CollectionEligibility, TutorialAction.SelectUpgradeCard),
             new TutorialStep("상세 창에서는 현재 능력치와 효과, 보유 수량, 다음 강화에 필요한 카드와 골드를 확인할 수 있네.", TutorialCue.CollectionDetail),
-            new TutorialStep("카드 그림을 눌러보게. 그림 뒤에 강화 레벨별 정보를 적어두었네.", TutorialCue.UpgradeTableFlip, TutorialAction.ShowUpgradeTable),
-            new TutorialStep("이 표는 강화할 때마다 레벨별로 늘어나는 능력치를 보여주네. 예를 들어 Lv.0에서 Lv.1이 될 때는 Hp+1, Lv.2에서 Lv.3이 될 때는 ATK+1이 오르지.", TutorialCue.UpgradeTableExplanation),
+            new TutorialStep("오른쪽 아래의 Level Up 버튼을 보게. 강화하면 오르는 능력치와 필요한 골드가 버튼에 적혀 있네.", TutorialCue.UpgradeTableFlip),
+            new TutorialStep("버튼의 둘째 줄이 이번 강화로 오르는 능력치라네. 예를 들어 고블린은 Lv.0에서 Lv.1이 될 때 체력+3, Lv.2에서 Lv.3이 될 때 공격력+3이 오르지.", TutorialCue.UpgradeTableExplanation),
             new TutorialStep("모든 카드가 같은 방식으로 강해지는 것은 아니네. 공격력이나 체력, 마법의 효과 수치 등 무엇이 늘어나는지 확인하게.", TutorialCue.UpgradeVariations),
-            new TutorialStep("같은 영역을 다시 누르면 카드 이미지로 돌아오네.", TutorialCue.UpgradeTableReturn, TutorialAction.RestoreCardArtwork),
+            new TutorialStep("강화에 필요한 카드 수는 레벨 아래의 막대에서 확인할 수 있네.", TutorialCue.UpgradeTableReturn),
             new TutorialStep("강화에는 해당 카드와 골드가 함께 필요하네. 이번에는 고블린을 레벨 0에서 레벨 1로 강화해보세.", TutorialCue.UpgradePracticeIntro),
-            new TutorialStep("필요한 것은 고블린 카드 3장과 3골드라네. 모두 연습용으로 준비해두었으니 강화 버튼을 눌러보게.", TutorialCue.UpgradePracticeCost, TutorialAction.UpgradePracticeCard),
-            new TutorialStep("강화에 쓴 카드와 골드가 줄고, 고블린의 체력이 1 늘었군! 이제 다음 전투부터는 내 고블린의 체력이 증가한 상태로 전투를 진행할 것이네.", TutorialCue.UpgradePracticeResult),
-            new TutorialStep("최대 강화 레벨은 13이고, 더 높은 레벨로 강화할수록 필요한 강화 재료와 비용도 달라지네. 상세 창에서 다음 비용과 증가량을 확인하면 되네.", TutorialCue.UpgradeMaximum),
+            new TutorialStep("필요한 것은 고블린 카드 3장과 3골드라네. 모두 연습용으로 준비해두었으니 Level Up 버튼을 눌러보게.", TutorialCue.UpgradePracticeCost, TutorialAction.UpgradePracticeCard),
+            new TutorialStep("강화에 쓴 카드와 골드가 줄고, 고블린의 체력이 3 늘었군! 이제 다음 전투부터는 내 고블린의 체력이 증가한 상태로 전투를 진행할 것이네.", TutorialCue.UpgradePracticeResult),
+            new TutorialStep("최대 강화 레벨은 3이고, 더 높은 레벨로 강화할수록 필요한 강화 재료와 비용도 달라지네. 상세 창에서 다음 비용과 증가량을 확인하면 되네.", TutorialCue.UpgradeMaximum),
             new TutorialStep("방금 한 연습 강화는 실제 카드에 적용되지 않으니 안심하게. 실제 게임에서 강화하면 그 카드의 강화 정보가 영구적으로 유지되네.", TutorialCue.UpgradeAccountIsolation),
             new TutorialStep("이제 덱을 만들고, 자원을 모으고, 마스터를 지키며 싸우는 법을 배웠네.", TutorialCue.TutorialConclusion),
             new TutorialStep("강한 카드 한 장만 바라보지 말게. 자원과 배치, 공격할 순서까지 잘 생각해야 승리를 얻을 수 있지.", TutorialCue.TutorialStrategy),
@@ -281,8 +282,6 @@ namespace Project333.Runtime.Application.Tutorial
                 case TutorialAction.AttemptBuildingMove:
                 case TutorialAction.FinishPracticeBattle:
                 case TutorialAction.SelectUpgradeCard:
-                case TutorialAction.ShowUpgradeTable:
-                case TutorialAction.RestoreCardArtwork:
                 case TutorialAction.UpgradePracticeCard:
                     StepIndex++;
                     return true;

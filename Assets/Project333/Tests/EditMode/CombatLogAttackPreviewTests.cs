@@ -120,9 +120,9 @@ namespace Project333.Tests.EditMode
             try
             {
                 var e=Example();var entries=new List<BattleCombatLogEntryDto>{e};
-                for(var i=0;i<34;i++)entries.Add(new BattleCombatLogEntryDto{EntryType=BattleCombatLogEntryType.TurnStarted,TurnNumber=i+1});
+                for(var i=0;i<100;i++)entries.Add(new BattleCombatLogEntryDto{EntryType=BattleCombatLogEntryType.TurnStarted,TurnNumber=i+1});
                 entries.Add(e);Call(b,"ReplaceCombatLogEntries",entries);
-                Assert.That(b.TryGetCombatLogAttackPreview(32,out var latest),Is.True);Assert.That(latest,Is.SameAs(e));
+                Assert.That(b.TryGetCombatLogAttackPreview(98,out var latest),Is.True);Assert.That(latest,Is.SameAs(e));
                 Assert.That(b.TryGetCombatLogAttackPreview(0,out _),Is.False);
                 Call(b,"ReplaceCombatLogEntries",(object)new[]{new BattleCombatLogEntryDto{EntryType=BattleCombatLogEntryType.Attack}});
                 Assert.That(b.TryGetCombatLogAttackPreview(0,out _),Is.False);
@@ -484,9 +484,12 @@ namespace Project333.Tests.EditMode
                     Assert.That(card.Find("ResultMarker").gameObject.activeSelf,Is.False);
                 }
 
-                // 4. TrapInstalled (#40) has no preview; TrapTriggered (#41) has directed preview
-                var trapInstalled=new BattleCombatLogEntryDto{EntryType=BattleCombatLogEntryType.TrapInstalled,SourceOwnerId=PlayerId.Player};
-                Assert.That(trapInstalled.HasHoldPreview,Is.False);
+                // 4. TrapInstalled (#40): hidden when SourcePreview is null, single-card preview for installer when populated; TrapTriggered (#41) has directed preview
+                var hiddenTrapInstalled=new BattleCombatLogEntryDto{EntryType=BattleCombatLogEntryType.TrapInstalled,SourceOwnerId=PlayerId.AI};
+                Assert.That(hiddenTrapInstalled.HasHoldPreview,Is.False);
+                var ownTrapInstalled=new BattleCombatLogEntryDto{EntryType=BattleCombatLogEntryType.TrapInstalled,SourceOwnerId=PlayerId.Player,SourceCardId="ExplosiveReactiveArmour",SourcePreview=BattleCombatLogCardSnapshotDto.CreateSpellCard("ExplosiveReactiveArmour",PlayerId.Player)};
+                Assert.That(ownTrapInstalled.HasHoldPreview,Is.True);
+                Assert.That(ownTrapInstalled.TryGetSingleCardPreview(out var trapInstallSrc,out var trapInstallOwner)&&trapInstallOwner==PlayerId.Player&&trapInstallSrc.CardId=="ExplosiveReactiveArmour"&&!trapInstallSrc.HasCombatStats,Is.True);
                 var trapTarget=new BattleCombatLogCardSnapshotDto{CardId="Goblin",OwnerId=PlayerId.AI,HasCombatStats=true,Attack=2,OriginalAttack=2,Hp=5,MaxHp=5,OriginalMaxHp=5,DamageTaken=5,Died=true};
                 var trapTriggered=new BattleCombatLogEntryDto
                 {
@@ -540,6 +543,81 @@ namespace Project333.Tests.EditMode
             var skull=UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Project333/Resources/Project333/UI/CombatLog/Skull.png");
             Assert.That(skull,Is.Not.Null);
             Assert.That(UnityEditor.AssetDatabase.AssetPathToGUID("Assets/Project333/Resources/Project333/UI/CombatLog/Skull.png"),Is.EqualTo("b5ff22930279cfb46a948783b7a926fa"));
+        }
+        [Test]
+        public void CombatLogTextViewPositionsScrollAreaRightOfPlayerTileImagesAndBelowOpponentHand()
+        {
+            var canvas=new GameObject("Canvas",typeof(RectTransform),typeof(Canvas));
+            var canvasRect=(RectTransform)canvas.transform;
+            canvasRect.sizeDelta=new Vector2(1920f,1080f);
+
+            var opponentHandGo=new GameObject("OpponentHandCanvas",typeof(RectTransform),typeof(Canvas),typeof(Project333.Runtime.Presentation.Hand.OpponentHandPresenter));
+            var opponentHand=opponentHandGo.GetComponent<Project333.Runtime.Presentation.Hand.OpponentHandPresenter>();
+            Set(opponentHand,"_topPadding",-24f);
+            Set(opponentHand,"_cardSize",new Vector2(120f,160f));
+
+            var boardGo=new GameObject("BoardPresenter",typeof(BoardPresenter));
+            var boardPresenter=boardGo.GetComponent<BoardPresenter>();
+            var playerBoardRoot=new GameObject("PlayerBoardRoot").transform;
+            playerBoardRoot.SetParent(boardGo.transform,false);
+            var tileGo=new GameObject("Tile_00",typeof(TileView),typeof(TileTextView));
+            tileGo.transform.SetParent(playerBoardRoot,false);
+            var tileCanvas=new GameObject("TileCanvas",typeof(RectTransform),typeof(Canvas));
+            tileCanvas.transform.SetParent(tileGo.transform,false);
+            var tileCanvasRect=(RectTransform)tileCanvas.transform;
+            tileCanvasRect.sizeDelta=new Vector2(1920f,1080f);
+            var tileBgGo=new GameObject("TileBackground",typeof(RectTransform),typeof(Image));
+            tileBgGo.transform.SetParent(tileCanvas.transform,false);
+            var tileBgRect=(RectTransform)tileBgGo.transform;
+            tileBgRect.anchorMin=new Vector2(0.5f,0.5f);
+            tileBgRect.anchorMax=new Vector2(0.5f,0.5f);
+            tileBgRect.pivot=new Vector2(0.5f,0.5f);
+            tileBgRect.anchoredPosition=new Vector2(-374f,392f);
+            tileBgRect.sizeDelta=new Vector2(188f,188f);
+            var tileTextGo=new GameObject("TileText",typeof(RectTransform),typeof(TextMeshProUGUI));
+            tileTextGo.transform.SetParent(tileCanvas.transform,false);
+            var tileTextView=tileGo.GetComponent<TileTextView>();
+            Set(tileTextView,"_text",tileTextGo.GetComponent<TMP_Text>());
+            Set(boardPresenter,"_playerBoardRoot",playerBoardRoot);
+            boardPresenter.RebuildTileRegistry();
+
+            var textGo=new GameObject("CombatLogText",typeof(RectTransform),typeof(TextMeshProUGUI));
+            textGo.transform.SetParent(canvas.transform,false);
+            var text=textGo.GetComponent<TMP_Text>();
+            text.font=Font();
+            text.rectTransform.anchorMin=new Vector2(0f,0.5f);
+            text.rectTransform.anchorMax=new Vector2(0f,0.5f);
+            text.rectTransform.pivot=new Vector2(0f,0.5f);
+            text.rectTransform.anchoredPosition=new Vector2(700f,300f);
+            text.rectTransform.sizeDelta=new Vector2(1000f,177f);
+
+            var viewGo=new GameObject("CombatLogTextView");
+            var view=viewGo.AddComponent<CombatLogTextView>();
+            Set(view,"_text",text);
+            Set(view,"_opponentHandPresenter",opponentHand);
+            Set(view,"_boardPresenter",boardPresenter);
+            Set(view,"_spacingBelowOpponentHand",15.5f);
+            Set(view,"_spacingRightOfPlayerTiles",20f);
+            try
+            {
+                view.SetLog("플레이어가 스켈레톤 아처 유닛을 소환했다.");
+                var scrollRect=text.GetComponentInParent<ScrollRect>(true);
+                Assert.That(scrollRect,Is.Not.Null);
+                var scrollTransform=(RectTransform)scrollRect.transform;
+                Assert.That(scrollTransform.anchorMin,Is.EqualTo(new Vector2(0.5f,1f)));
+                Assert.That(scrollTransform.anchorMax,Is.EqualTo(new Vector2(0.5f,1f)));
+                Assert.That(scrollTransform.pivot,Is.EqualTo(new Vector2(0f,1f)));
+                Assert.That(scrollTransform.anchoredPosition.x,Is.EqualTo(-374f+94f+20f).Within(0.01f));
+                Assert.That(scrollTransform.anchoredPosition.y,Is.EqualTo(-14f).Within(0.01f));
+                Assert.That(scrollTransform.sizeDelta,Is.EqualTo(new Vector2(1000f,177f)));
+            }
+            finally
+            {
+                Object.DestroyImmediate(viewGo);
+                Object.DestroyImmediate(boardGo);
+                Object.DestroyImmediate(opponentHandGo);
+                Object.DestroyImmediate(canvas);
+            }
         }
     }
 }

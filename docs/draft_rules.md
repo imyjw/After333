@@ -91,7 +91,7 @@ Confirmed:
 
 2026-09-30: Nuclear is enabled in draft after registration of the user's card artwork. As a Legendary card, it participates in the opening offer only; later offers and copy limits retain the existing rules. Random reward eligibility is also enabled under the existing upgradeable-card policy and rarity weights.
 
-2026-10-01 사용자 확정: 트랩: 리턴(`TrapReturn`)은 중립 Rare 마법으로 드래프트에 포함한다. 설치 무료·발동 전투 골드 4이며 Rare 확률과 비레전더리 최대 3장 규칙은 유지한다. 덱에 3장을 넣을 수 있어도 동일 소유자의 같은 CardId는 동시에 하나만 설치할 수 있다. 강화 불가지만 사용자 지정 예외로 랜덤 보상에도 포함한다. 미러 필드에는 이 비강화 보상 예외를 적용하지 않는다.
+2026-10-01 사용자 확정: 트랩-리턴(`TrapReturn`)은 중립 Rare 마법으로 드래프트에 포함한다. 설치 무료·발동 전투 골드 4이며 Rare 확률과 비레전더리 최대 3장 규칙은 유지한다. 덱에 3장을 넣을 수 있어도 동일 소유자의 같은 CardId는 동시에 하나만 설치할 수 있다. 강화 불가지만 사용자 지정 예외로 랜덤 보상에도 포함한다. 미러 필드에는 이 비강화 보상 예외를 적용하지 않는다.
 
 - 2026-10-01: FireSpear / 파이어스피어 (Fantasy, Common, Mana3) is enabled in shared draft and the Unity card catalog. Existing Common odds and non-Legendary three-copy limits remain unchanged.
 - 2026-10-03 변경: PlasmaShield / 플라즈마 쉴드 (ScienceCivilization, Common, Power1) is registered in shared draft (rewards/card packs excluded; not upgradeable) and the native Unity catalog. Common probabilities and the existing three-copy limit are unchanged.
@@ -153,6 +153,6 @@ See [pve_ai_decks.md](./pve_ai_decks.md) for all ten lists and maintenance rules
 - A completed hold does not pick the card; a new short click/tap still picks normally. Leaving, moving beyond the drag threshold, hiding/replacing the offer, or losing app focus cancels the hold.
 - Reuses the deck-list preview overlay and account upgrade stats. Offer identity and server pick/save rules are unchanged.
 
-2026-10-01 트랩 - 반응 장갑(`ExplosiveReactiveArmour`): 과학문명 Rare 마법, 드래프트 포함·랜덤 보상 제외·강화 불가. 설치 무료·발동 전력4(부족분 골드 대체), 상대 일반 근거리 유닛이 내 마스터를 근접 공격할 때만 발동한다. 기존 Rare 확률과 비레전더리 최대3장 규칙을 따르며 동일 CardId는 동시에 하나만 설치할 수 있다. 리턴의 비강화 보상 예외는 적용하지 않는다.
+2026-10-01 트랩-반응 장갑(`ExplosiveReactiveArmour`): 과학문명 Rare 마법, 드래프트 포함·랜덤 보상 제외·강화 불가. 설치 무료·발동 전력4(부족분 골드 대체), 상대 일반 근거리 유닛이 내 마스터를 근접 공격할 때만 발동한다. 기존 Rare 확률과 비레전더리 최대3장 규칙을 따르며 동일 CardId는 동시에 하나만 설치할 수 있다. 리턴의 비강화 보상 예외는 적용하지 않는다.
 
-2026-10-01 트랩 - 아이언 돔(`IronDome`): 과학문명 Rare 마법, 드래프트 포함·랜덤 보상 제외·강화 불가. 설치 무료·발동 전력4(부족분 골드 대체), 상대 일반 원거리 유닛이 내 실제 마스터를 공격할 때만 발동한다. 기존 Rare 확률과 비레전더리 최대3장 규칙을 따르며 동일 CardId는 동시에 하나만 설치할 수 있다. 반응 장갑과 별도 CardId이므로 함께 설치할 수 있고, 공통 설치 순서에 따라 해당 공격 방식에 맞는 트랩을 검사한다. 리턴의 비강화 보상 예외는 적용하지 않는다.
+2026-10-01 트랩-아이언 돔(`IronDome`): 과학문명 Rare 마법, 드래프트 포함·랜덤 보상 제외·강화 불가. 설치 무료·발동 전력4(부족분 골드 대체), 상대 일반 원거리 유닛이 내 실제 마스터를 공격할 때만 발동한다. 기존 Rare 확률과 비레전더리 최대3장 규칙을 따르며 동일 CardId는 동시에 하나만 설치할 수 있다. 반응 장갑과 별도 CardId이므로 함께 설치할 수 있고, 공통 설치 순서에 따라 해당 공격 방식에 맞는 트랩을 검사한다. 리턴의 비강화 보상 예외는 적용하지 않는다.

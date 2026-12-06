@@ -34,6 +34,34 @@ namespace Project333.Tests.EditMode
         [UnityTearDown] public IEnumerator LeavePlayMode(){Time.timeScale=1;if(UnityEngine.Application.isPlaying)yield return new ExitPlayMode();}
 
         [Test]
+        public void TileBottomAnchorAlignsShieldBottomWithTileBottomEdge()
+        {
+            var tileGo = new GameObject("Tile", typeof(RectTransform), typeof(TileTextView));
+            var bgGo = new GameObject("TileBackground", typeof(RectTransform), typeof(Image));
+            try
+            {
+                var tileRect = tileGo.GetComponent<RectTransform>();
+                tileRect.sizeDelta = new Vector2(180f, 180f);
+                tileRect.position = new Vector3(100f, 200f, 0f);
+                bgGo.transform.SetParent(tileGo.transform, false);
+                var bgRect = bgGo.GetComponent<RectTransform>();
+                bgRect.anchorMin = Vector2.zero;
+                bgRect.anchorMax = Vector2.one;
+                bgRect.offsetMin = Vector2.zero;
+                bgRect.offsetMax = Vector2.zero;
+
+                var view = tileGo.GetComponent<TileTextView>();
+                var anchor = PlasmaShieldVfx.GetTileBottomCenterWorldPosition(view);
+                var expected = bgRect.TransformPoint(new Vector3(bgRect.rect.center.x, bgRect.rect.yMin, 0f));
+                Assert.That(Vector3.Distance(anchor, expected), Is.LessThan(0.01f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(tileGo);
+            }
+        }
+
+        [Test]
         public void InputLegalityWhiteHintsAndHoverMatchNonMasterUnitAndBuildingTargets()
         {
             using(var f=new Fixture(false))
@@ -123,7 +151,7 @@ namespace Project333.Tests.EditMode
                 f.Cancel();using(var baseline=f.Pixels())
                 {
                     Assert.That(f.Play(owner,1,0),Is.EqualTo(PlasmaShieldVfx.DurationSeconds));
-                    var anchor=view.GetVisualNormalizedWorldPosition(new Vector2(.5f,1f/32f));
+                    var anchor=PlasmaShieldVfx.GetTileBottomCenterWorldPosition(view);
                     for(var frame=0;frame<PlasmaShieldVfx.FrameCount;frame++)
                     {
                         f.SampleFlight(frame/PlasmaShieldVfx.FramesPerSecond+.001f);
@@ -137,7 +165,7 @@ namespace Project333.Tests.EditMode
                     body.rectTransform.localScale=Vector3.Scale(savedScale,new Vector3(2f,.5f,1));
                     f.SampleFlight(.25f);
                     Assert.That(f.Image.rectTransform.sizeDelta,Is.EqualTo(Vector2.one*512f));
-                    Assert.That(Vector3.Distance(f.Image.rectTransform.position,view.GetVisualNormalizedWorldPosition(new Vector2(.5f,1f/32f))),Is.LessThan(.02f));
+                    Assert.That(Vector3.Distance(f.Image.rectTransform.position,PlasmaShieldVfx.GetTileBottomCenterWorldPosition(view)),Is.LessThan(.02f));
                     body.rectTransform.localScale=savedScale;
                     f.SampleFlight(.25f);
                     using(var formed=f.Pixels("Fixed-"+owner+"-"+cardId))

@@ -1,16 +1,228 @@
-﻿# Antigravity를 위한 최근 개발 인계
+# Antigravity를 위한 최근 개발 인계
 
-갱신: **2026-10-26 KST**. 사용자가 10-24에 공통 에이전트 문서를 요청한 뒤 진행한 개발을 현재 소스 기준으로 묶었다. 이전 채팅이나 Codex 메모리 없이 읽을 수 있는 시작점이다. 작업 규칙은 [AGENTS.md](../AGENTS.md), 전체 기능·우선순위는 [PROGRESS.md](../PROGRESS.md)가 기준이다. 이 문서가 새 기능 구현·배포 지시는 아니다.
+갱신: **2026-12-04 KST**. 사용자가 10-24에 공통 에이전트 문서를 요청한 뒤 진행한 개발을 현재 소스 기준으로 묶었다. 이전 채팅이나 다른 에이전트 메모리 없이 읽을 수 있는 시작점이다. 작업 규칙은 [AGENTS.md](../AGENTS.md)(Claude Code는 [CLAUDE.md](../CLAUDE.md) 경유), 전체 기능·우선순위는 [PROGRESS.md](../PROGRESS.md)가 기준이다. 이 문서가 새 기능 구현·배포 지시는 아니다.
 
 ## 처음 읽는 순서
 
 1. `C:/Project_333`를 연다. `Documents/New project`는 옛 프로토타입이다.
-2. 루트 `AGENTS.md` → `PROGRESS.md` → [작업 선호·보류 사항](conversation_decisions.md#작업-선호와-보류-사항--이어서-작업할-때-먼저-읽기) → 이 문서를 읽는다.
-3. `git branch --show-current`, `git log -1 --oneline`, `git status --short`, `git diff --stat`, `git worktree list`로 실제 checkout을 확인한다. 현재 작업 기준 커밋은 `main`의 **41641a3**(10-26, `261026 15:55`)이며 이후 공통 연출 등 미커밋 변경이 있다. 과거 문서의 `99b4c50`은 10-24 작업 당시 기준이다.
-4. 이번 문서 작업 최초 조사 시 미커밋 자산은 `Assets/Battle_VSlice.unity`, `Assets/Thaleah_PixelFont/Materials/ThaleahFat_TTF SDF.asset` 2개였고 staged·untracked는 없었다. 이후 Editor/사용자 작업으로 달라질 수 있다. 두 자산과 새 문서 diff를 사용자 변경으로 보존하고 현재 status를 다시 확인한다.
-5. 새 작업 범위를 PROGRESS 예약표에 남긴 뒤 해당 기능 문서·소스·테스트만 읽는다. 같은 checkout은 한 명만 쓴다. 두 도구가 병렬로 구현하려면 [협업 절차](agent_collaboration.md)를 따라 별도 worktree를 준비한다. 등록된 과거 detached worktree를 새 활성 프로젝트로 추정하거나 정리하지 않는다.
+2. 루트 `AGENTS.md`(Claude Code는 `CLAUDE.md` 포함) → `PROGRESS.md` → [작업 선호·보류 사항](conversation_decisions.md#작업-선호와-보류-사항--이어서-작업할-때-먼저-읽기) → 이 문서를 읽는다.
+3. `git branch --show-current`, `git log -1 --oneline`, `git status --short`, `git diff --stat`, `git worktree list`로 실제 checkout을 확인한다. 현재 작업 기준 커밋은 `main`의 **85ab1ec**(2026-11-08, `캡스톤디자인전시회.ver`)이며 이후 11-09~12-04 작업의 미커밋 변경이 있다. 과거 기록의 `41641a3`(10-26)과 `99b4c50`(10-24)은 당시 시점 기준이다.
+4. 최초 인계 시점(10-26) 기준 미커밋 자산 2건은 과거 기록이며, 현재 checkout에는 그 이후 누적된 사용자·에이전트 미커밋 변경이 있으므로 항상 실제 `git status --short`를 다시 확인하고 기존 변경을 보존한다.
+5. 새 작업 범위를 PROGRESS 예약표(`AG-`/`CDX-`/`CC-YYYYMMDD-NN`)에 남긴 뒤 해당 기능 문서·소스·테스트만 읽는다. 같은 checkout은 한 번에 한 에이전트만 쓴다. 여러 도구가 병렬로 구현하려면 [협업 절차](agent_collaboration.md)를 따라 별도 worktree를 준비한다. 등록된 과거 detached worktree를 새 활성 프로젝트로 추정하거나 정리하지 않는다.
 
 Unity **6000.3.12f1**, uGUI, 서버 ASP.NET Core/.NET8, PostgreSQL18, HTTP/WSS 서버 권위 구조는 그대로다. 새 도구가 `AGENTS.md`를 자동으로 읽었다고 가정하지 말고 읽은 파일과 적용할 규칙을 첫 응답에서 확인한다.
+
+## 2026-12-03 ~ 2026-12-04 전투기록 컴팩트 개편 · 다회 발동 · 자산/밸런스 요약
+
+- **운영 서버 최신 배포 (2026-12-04 07:43 KST)**: Lightsail `/opt/after333/releases/Lightsail_20261204_074154` 전환·기동 및 `/health` 정상 확인(마이그레이션 `0027`, 다회 발동 `PersistentEffectTriggered`, 폐관수련 정방향 `1/7~7/7`, 백린 수류탄 턴 경계 중복 제거 포함). 이후 2026-12-04 08:00~14:50 변경(`AG-20261204-03~14`)은 모두 클라이언트 전용(서버 보관 33건 유지).
+- **전투기록 컴팩트 카드형 행 개편 및 개선 (`AG-20261203-01`, `AG-20261204-01~14`)**:
+  - `CombatLogCompactRowModel.cs` · `CombatLogRowItemView.cs` · `CombatLogTextView.cs`로 4px 진영 컬러 띠(승패 직결 핵심 행은 `5.5px`·밝은 풀 알파로 선명하게 강조), 22×22 아이콘, 텍스트 바로 옆 인라인 배지(`고블린 [-3] → 마스터 [-20]`, 자원 아이콘+밀착 수치), 롱프레스 미리보기(0.12초 페이드+확대 연출) 구현.
+  - 다회 발동 마법 전체(파이어월·생화학폭탄·백린 수류탄·시한폭탄·폐관수련·만년설삼·초소형 발전기) 매 발동 `(n/전체)` 표시 및 0타격 틱 `PersistentEffectTriggered (49)` 추가; 폐관수련은 매 턴 종료 `(1/7~7/7)` + 기+2 `(2/7·4/7·6/7)` 정방향 통일.
+  - 단일 행동 다중 기록 1행 병합 + 연속 전력 유지비(`전력 유지비 ×N`) · 연속 카드 드로우(`카드 드로우 ×N`) · 연속 동일 유닛 이동(`이동 ×N`) 1행 압축 + 동시 낙진 피해(`낙진 피해 [N대상 -D]`+하위 행) 및 원자력 발전소 폭발 피해 사망 행 아래 하위 들여쓰기 지원.
+  - UI/배치/설정/성능 개선: 최상단 중앙 **좌측 전투기록**(약 70% 너비 `240~392px`, 긴 행 2줄 이상 자동 줄바꿈, 외곽 미세 프레임) · **우측 상대 핸드**(`0.54×~0.94×` 동적 도킹), 설정 화면(`전투기록 창`[`숨김`/`축소`/`확대`]·`글자`·`배경 투명도`), 상·하단 스크롤 페이드+자동 숨김 미니 스크롤바, 반투명 2단 `최신으로`/`새 기록 +N` 플로팅 버튼(`72×26`/`86×26`+하단 꺾쇠), 새 행 0.45초 하이라이트, 광역/공격/원자력발전소/낙진 하위 행 들여쓰기, 롱프레스 불가 행 배경 연하게 구분(`0.62×`), 보관 상한 분리(서버 33건 유지·클라이언트 99건), 턴 구분선 접힘/펼침 꺾쇠+요약, 행 짧은 탭 시 해당 행의 전장 소환물 중 생존 중인 소환물들의 현재 실제 `TileView`만 황금 펄스(전원 사망·비전장 행 미표시), 전투 종료 후 60초 자동 복귀+화면 클릭 즉시 이동(`'화면을 터치하면 계속합니다'` 문구 미표시)+`전투기록 보기`/`계속하기` 복기 토글, 온라인 연출 중 스포일러 지연 반영, 증분 행 바인드 스킵·`LateUpdate` 캐싱·정적 한글 폰트 우선 재사용. [상세](combat_log_attack_preview.md), [목록](combat_log_catalog.md).
+- **기타 12-03 변경 요약**: `플라잉 아이` 12/12·`플라잉 아이즈` 35/35·`아미 방장` 기 5·`A-111` 15/15(`CC-20261203-04/05`), 전투기록 스펠 미리보기 효과 수치 표시(`CC-20261203-06`), 손패 카드 불투명 사본 메모리 축소(`CC-20261203-08`), 전투 유닛·건물 시트 ASTC 6×6 및 최대 크기 4096(`CC-20261203-10`), `OwnedCards` 상세 창 5종 개선 및 키워드 굵게 해제(`AG-20261202-02/03`).
+
+## 2026-11-29 ~ 2026-12-02 신규 카드·강화 Lv.3 개편·보유 카드 UI 요약
+
+- **최신 카드 현황 (`cards.json` 116종 / 유닛 59·건물 10·마법 47[트랩 7] / 네이티브 카탈로그 113종 / 드래프트 On 113종 / 강화 가능 88종·불가 28종 / `includeInRewards` On 88종 / 실제 랜덤 보상 86종)**:
+  - **신규 유닛 10종 추가 (드래프트·보상 On)**:
+    - `유니콘`(`Unicorn`, 판타지 레어 야수, 마나 4, 20/30, 근거리/마법, 관통, `UnicornHornVfx`)
+    - `오크 대족장`(`OrcWarchief`, 판타지 유니크 오크, 마나 8, 60/70, 방어 10/10, 근거리/물리, 불굴 + 아군 오크 ATK +30 오라, 하얀 검기 VFX)
+    - `오크 주술사`(`OrcShaman`, 판타지 언커먼 오크, 마나 4, 20/20, 방어 0/10, 원거리/마법, 아군 오크 HP +10 오라, `OrcShamanDarkOrbVfx`)
+    - `미믹`(`Mimic`, 판타지 커먼 무종족, 마나 1, 30/30, 근거리/물리, 파괴 시 상대 골드 +1)
+    - `오우거`(`Orge`, 판타지 커먼 무종족, 마나 4, 30/50[2026-12-05 ATK 40→30], 근거리/물리)
+    - `트롤`(`Troll`, 판타지 커먼 무종족, 마나 6, 40/60[2026-12-05 ATK 60→40], 방어 10/0, 근거리/물리)
+    - `샐러맨더`(`Salamander`, 판타지 커먼 야수, 마나 3, 30/30, 근거리/물리, Attack 3~6프레임 `SalamanderFireBreathVfx`)
+    - `프로스트`(`Frost`, 판타지 언커먼 **정령(`Elemental`)**, 마나 3, 상대에게 피해를 입힌 후 2턴 빙결, `FrostPresentationAssets`)
+    - `이그니스`(`Ignis`, 판타지 언커먼 **정령(`Elemental`)**, 마나 3)
+    - `크라켄`(`Kraken`, 중립 언커먼 야수, 골드 4, `KrakenPresentationAssets`, `SplitAttackEffectVfx`)
+  - **밸런스·정리**: `영물:산군`(30/30), `화산파 장로`(ATK 30), `케르베로스`(ATK 10, 특수효과 표기 `3연타`), `탱크`·`공중전함`·`스텔스 폭격기` 등 10종 밸런스 조정, `OrcChieftian` → `OrcChieftain` 경로 통일.
+- **카드 강화 최대 Lv.3 개편 (2026-12-01, 마이그레이션 `0027_card_upgrade_max_level_three.sql`)**:
+  - 최대 레벨 `13 → 3`, 목표 Lv.1/2/3 비용은 동일 카드·계정 골드 각각 **`3 / 33 / 333`**.
+  - 표준 증가량(`DemonKing`·`Hero` 포함): **Lv.1 HP+3, Lv.2 HP+3, Lv.3 ATK+3**(누적 +3/+6). `A-212`·`Cerberus`·`A-413`은 Lv.3 ATK+1(+1/+6). 건물 10종·`ScoutDrone`은 매 레벨 HP+3(+9). 강화 가능 마법 19종은 매 레벨 효과/피해 수치 +3(+9).
+  - 기존 계정의 Lv.4–13 카드는 마이그레이션 `0027`에서 Lv.0 초기화(미환급), Lv.0–3 유지. [상세](meta_rules.md#card-upgrade-costs).
+- **보유 카드 가로형 상세 창 개편 (2026-12-02, `OwnedCardsSceneController.DetailWindow.cs`)**:
+  - 둥근 모서리(반지름 40)·희귀도별 배경 그라데이션·2중 테두리, 유닛/건물 Idle 애니메이션(`BodyBounds` 자동 맞춤), 마법 전용 이미지(`Resources/Project333/SpellDetail/<CardId>.png` 우선), `기본+강화` 초록 합산 표기, 보유 카드 진행 막대, 좌우 카드 넘기기, 강화 가능 시 `Level Up` 버튼 맥동·성공 연출, 튜토리얼 강화 실습 동기화. [상세](owned_cards_ui.md).
+
+## 2026-11-27 ~ 2026-11-28 신규 카드·밸런스·UI·VFX 요약
+
+- **최신 카드 현황 (`cards.json` 106종 / 네이티브 카탈로그 `StarterTenCardCatalog.asset` 103종 / 드래프트 On 103종 / `includeInRewards` On 78종 / 실제 랜덤 보상 76종 / 강화 가능 78종)**:
+  - **신규 카드 (4종 추가, 모두 과학문명·드래프트 On·보상 On)**:
+    - `A-113`(`A-113`, 커먼 기계 유닛, 전력 5, 40/30, 근거리/물리, 이동 가능, `관통, 전력소모:1`, 표준 강화, `Assets/Unit/A-113/` + 관통/단일 화염포 VFX 2종 `A113FlamethrowerVfx`)
+    - `R-320`(`R-320`, 커먼 기계 유닛, 전력 3, 3/20, 근거리/물리, 이동 가능, 전력 소모 없음, 표준 강화, `Assets/Unit/R-320/` 6종[`Repair` 포함], 액티브: 1턴 1회 전력 1 소모 → 같은 열 기계 종족 유닛 왼쪽 이동·`Repair` 재생·HP 20 회복; 카드 일러스트 `CardArtwork/R-320.png`는 미등록)
+    - `정찰 드론`(`ScoutDrone`, 커먼 기계 유닛, 전력 2, 10/10, 근거리/물리, 이동 가능, 전력 소모 없음, 매 레벨 HP +1 → Lv.13 `10/23`, `Assets/Unit/ScoutDrone/` 6종[`Scan` 포함], 내 턴 시작 시 드로우+1 및 비차단 `Scan` 애니메이션 재생)
+    - `기가 팩토리`(`GigaFactory`, 레어 건물, 전력 3, 0/20, 공격·이동 불가, 전력 소모 없음, 매 레벨 HP +1 → Lv.13 `0/33`, `Assets/Building/GigaFactory/` 3종, 액티브: 1턴 1회 전력 1 + 내 전장 기계족 유닛 존재 시 대상 1기 선택 → 전장 버프 제외·본인 강화 레벨 반영 카드 손패 복사; `ActivateEffectCommand` 선택 대상 `HasTarget`/`TargetCoord` 확장)
+  - **기존 카드 변경**:
+    - `용사`(`Hero`): 소속 판타지 → **중립**, 비용 마나 3 → **골드 3**, 희귀도 유니크 → **레전더리**, 드래프트·보상 **On** 공개, `Assets/Unit/Hero/` 5종 애니메이션·`Hero.asset` 카탈로그 등록 및 전용 성검 검기 VFX(`HeroHolySlashSheet.png`) 연결.
+    - `화산파 장로`(`HuashanElder`): 비용 기 5 → **기 6**.
+- **전투·덱 빌딩 UI 및 VFX 개선**:
+  - `랜덤 머신` 턴 시작 당첨 애니메이션 비차단화(턴 즉시 시작), `백린 수류탄` 지속 2×2 작은 불꽃 루프 VFX(`WhitePhosphorusTileFlameVfx`), `플라즈마 쉴드`(`PlasmaShieldVfx`) 타일 하단 정렬, 주먹 공격 4종(`소림 1대제자`·`아미 1대제자`·`A-111`·`Skeleton`) 공통 주먹 타격 VFX(`CommonFistImpactSheet.png`), `블루드래곤` 턴 종료 일직선 아이스브레스 VFX(`BlueDragonIceBreathVfx`), `천살성` 버서커 부여 전용 VFX(`KillingStarVfx`).
+  - 액티브 버튼을 `EndTurnButton`과 동일 크기(`125×100`, `lossyScale` 비율 보정)로 확대(`BattlePlayerInputController.cs`).
+  - 덱 빌딩 전설 카드 제시 시 회전하는 황금빛 방사형 광선 12줄 + 중앙 글로우를 제시되는 **3장 카드 모두**의 뒤쪽에 개별 적용(`DraftSceneEffectsController.cs`).
+
+## 2026-11-23 ~ 2026-11-26 신규 카드·밸런스·UI·VFX 요약
+
+- **최신 카드 현황 (`cards.json` 102종 / 네이티브 카탈로그 `StarterTenCardCatalog.asset` 98종 / 드래프트 On 98종 / 보상 플래그 On 73종)**:
+  - **2026-11-26 ~ 2026-11-27 추가**: `무형지독`(`FormlessPoision`, 무림 유니크 마법), `무림맹 총군사`(`MurimGrandStrategist`, 무림 레어 인간 유닛), `트랩-진법`(`IllusionArray`, 무림 언커먼 트랩 마법, 기 4, 공격 취소 후 무작위 상대 소환물 공격·반격, 강화 불가, 드래프트 On·보상 Off).
+  - **신규 유닛·마법 (13종 추가)**:
+    - `벽곡단`(`FastingPill`, 무림 커먼 마법, 기 1, 단일 유닛/마스터 HP +10 회복, 매 레벨 +1 → Lv.13 23, 드래프트·보상 On)
+    - `비급:흡성대법`(`StarAbsorbingTome`, 무림 레어 마법, 유닛 기 4 / 마스터 기 8, 영구 흡혈 부여, 강화 불가, 드래프트 On·보상 Off)
+    - `폐관수련`(`ClosedDoorTraining`, 무림 커먼 마법, 기 3, 7 전역 턴 종료 동안 내 마스터 행동 불가 + 내 턴 시작 기 +2, 강화 불가, 드래프트 On·보상 Off)
+    - `A-112`(`A-112`, 과학문명 커먼 기계 유닛, 전력 4, 60/30, 근거리/물리, 이동 가능, 전력 소모:1, 표준 강화, 드래프트·보상 On)
+    - `스텔스 폭격기`(`StealthBomber`, 과학문명 언커먼 기계 유닛, 전력 4, 40/4, 원거리/물리, **이동 가능**(2026-11-26 변경), 은신·비행·전력 소모:3, 건물 공격 후 생존·미억제 시 재은신, 표준 강화, 드래프트·보상 On, `StealthBomberMissile` VFX)
+    - `A-413`(`A-413`, 2026-11-26 CardId `A413` → `A-413` 통일, 과학문명 커먼 기계 유닛, 전력 5, 10/10, 원거리/물리, 이동 가능, 3연타·전력 소모:1, 전용 강화 Lv.3/13 ATK +1·나머지 HP +1 → Lv.13 12/21, 드래프트·보상 On, `A413BulletBurst` 6발 예광탄 + `RifleBurst.wav`)
+    - `탱크`(`Tank`, 과학문명 언커먼 기계 유닛, 전력 8, 80/80, 방어 10/0, 원거리/물리, 이동 가능, 전력 소모:3, 표준 강화, 드래프트·보상 On, `TankShell` VFX)
+    - `장갑차`(`ArmoredVehicle`, 과학문명 커먼 기계 유닛, 전력 3, 15/25, 방어 20/0, 근거리/물리, 이동 가능, 전력 소모:1, 표준 강화, 드래프트·보상 On)
+    - `대공포`(`AntiAircraftGun`, 과학문명 커먼 기계 유닛, 전력 3, 20/20, 원거리/물리, 이동 불가, 전력 소모 없음, 비행 대상 최종 피해 3배, 표준 강화, 드래프트·보상 On, `AntiAircraftGunShell` VFX)
+    - `알라의 요술봉`(`RPG`, 과학문명 커먼 마법 `DamageSpell`, 전력 4, 단일 소환물 물리 피해 40, 매 레벨 +1 → Lv.13 53, 드래프트·보상 On)
+    - `빙결 수류탄`(`CryoGrenade`, 과학문명 커먼 마법 `ScriptedSpell`, 전력 1, 양쪽 전장 2×2 타일 선택 → 전역 2턴 종료 빙결 부여(비중첩·더 긴 잔여 턴 유지), 강화 불가, 드래프트 On·보상 Off, 8프레임 2×2 중앙 `CryoGrenadeVfx`)
+    - `백린 수류탄`(`WhitePhosphorusGrenade`, 과학문명 커먼 마법 `ScriptedSpell`, 전력 3, 양쪽 전장 2×2 타일 선택 → 전역 10턴 종료마다 물리 피해 20, 매 레벨 +1 → Lv.13 33, 중첩 가능, 드래프트·보상 On, 시전 8프레임 2×2 중앙 `WhitePhosphorusGrenadeVfx` + 턴 종료마다 선택 2×2 타일 `RedDragonEndTurnFlamesVfx`)
+  - **기존 카드 변경**:
+    - `화산파1대제자`(`Huashan_1st_Disciple`): 비용 기 2 → **기 3**.
+    - `영약:공청석유`(`StalactiteMilk`): 비용 기 3 → **기 5**.
+    - `제트팩`(`Jetpack`): 부여 비행 상태 롱프레스 툴팁(`비행` 버프) 보완.
+- **전투 UI·VFX·덱 빌딩/상점 연출**:
+  - **주문력 UI 표시 (AG-20261125-02/03)**: 마법 일반 공격 유닛의 타일 스탯바·미리보기 공격력과 손패 마법 피해 카드 수치에 아군 주문력 합산값을 파란색(`#389EFF`)으로 표시.
+  - **공격 VFX 고정 크기 기본 원칙 (2026-11-25 확정)**: 별도 요청이 없으면 모든 신규 공격·효과 VFX는 대상 소환물 크기에 비례해 변하지 않고 **타일 기준 고정 크기**로 재생. `케르베로스` 4프레임 물기(`CerberusBiteVfx`), `엘프 장궁수` 직선 화살(`Arrow.png`)·`엘프 장로` 관통 2구간 꺾임/직선 화살(`ElfElderArrow.png`) 추가.
+  - **덱 빌딩 씬(`DeckBuilding_VSlice`) & 상점 카드팩(`ShopCardPackRevealView`) 연출 (AG-20261126-03~07)**:
+    - 덱 빌딩 3장 제시 카드에 희귀도 테두리 오러(`DraftCardRarityAuraView`: 레어 파랑, 유니크 진한 빨강 2중 글로우, 레전더리 황금; **테두리 궤도 스파크 없음**, **대각선 광택 스윕 없음**) + 3장 동시 부상 등장 + 전설 첫 제시 황금 광선 버스트 + 클릭 플래시·비선택 디밍·우측 덱 패널 곡선 흡수 트레일·덱 패널 펄스 + 호버/터치 포커스 + 33/33 완성 황금 스파크 버스트(`DraftSceneEffectsController`) 적용.
+    - 상점 카드팩 연출(`ShopCardPackRevealView`): 테두리 궤도 스파크 제거, 유니크 빨강 오러 2중 글로우 강화, **유니크·레전더리 대각선 광택 스윕(`FoilMask` + `FoilSweepBar`) 유지**.
+
+## 2026-11-17 ~ 2026-11-22 신규 카드·종족·UI·연출 요약
+
+- **카드 현황 (`cards.json` 86종 / 네이티브 카탈로그 82종 / 드래프트 On 82종 / 강화 가능 63종 / 실제 랜덤 보상 61종)**:
+  - 신규 유닛·마법 등록:
+    - `영물:산군`(`Sangun`, 무림 언커먼 야수 유닛, 기 4, 40/40, 근거리/물리, 자신 포함 아군 야수 ATK +10 오라, 표준 강화, 드래프트·보상 On)
+    - `섬광탄`(`Flashbang`, 과학문명 커먼 마법, 전력 1, 상대 전장 전체 은신 해제 및 턴 종료까지 스턴 부여, 강화 불가, 드래프트 On·보상 Off, `FlashbangVfx` 6프레임 상대 전장 중앙 연출)
+    - `소림 장로`(`ShaolinElder`, 무림 언커먼 인간 유닛, 기 6, 20/50, 방어 15/15, 근거리/물리, 불굴, 표준 강화, 드래프트·보상 On)
+    - `불사조`(`Phoenix`, 중립 레어 야수 유닛, 골드 6, 30/20, 근거리/마법, 비행, 1턴 1회 사망 시 제자리 기본+강화 능력치로 부활·임시 버프/상태이상 초기화, 표준 강화, 드래프트·보상 On)
+    - `천살성`(`KillingStar`, 무림 언커먼 마법, 기 4, 버서커 없는 아군·상대 유닛(마스터 제외, 2026-11-30 변경) 하나에게 부여 당시 현재 HP를 기준(`GrantedBerserkerBaselineHp`)으로 하는 버서커 부여, 망각·부활 시 제거, 강화 불가, 드래프트 On·보상 Off)
+    - `화산파1대제자`(`Huashan_1st_Disciple`, 무림 커먼 인간 유닛, 기 2, 20/20, 근거리/물리, 관통, 표준 강화, 드래프트·보상 On)
+    - `화산파 장로`(`HuashanElder`, 무림 언커먼 인간 유닛, 기 6(2026-11-27 변경), 40/40, 근거리/물리, 관통·속공, 표준 강화, 드래프트·보상 On)
+    - `살수`(`Assassin`, 무림 커먼 인간 유닛, 기 4, 25/10, 근거리/물리, 은신 + 일반 공격으로 다른 유닛 처치 후 생존 시 `ReenterHiding()`, 표준 강화, 드래프트·보상 On)
+    - `살문주`(`MasterAssassin`, 무림 커먼 인간 유닛, 기 7, 35/20, 근거리/물리, 은신 + 일반 공격으로 다른 유닛 처치 시 전투 골드 +1 획득 및 생존 시 `ReenterHiding()`, 표준 강화, 드래프트·보상 On)
+    - `영약:공청석유`(`StalactiteMilk`, 무림 레어 마법, 기 3, 선택한 아군·상대 단일 유닛(마스터·건물·봉인·적 은신 제외) 체력 완전 회복 + 모든 상태이상 7종(스턴·빙결·환술·낙진·방전·망각·천라지망) 해제, 강화 불가, 드래프트 On·보상 Off)
+    - `개방 거지`(`GaebangBeggar`, 무림 커먼 인간 유닛, 기 2, 10/5, 근거리/물리, 상대 마스터에게 실제 피해 > 0을 입힐 때 전투 골드 +1, 표준 강화, 드래프트·보상 On, `Assets/Unit/GaebangBeggar/` 보드 애니메이션 연결)
+    - `EMP`(`EMP`, 과학문명 커먼 마법, 전력 1, 비지정 즉시 마법으로 상대 전장의 전력 소모 > 0인 모든 소환물(유닛·건물, 마스터·봉인·소멸 제외) 방전, 롱프레스 `방전` 특수효과 툴팁 표시, 강화 불가, 드래프트 On·보상 Off, `EmpVfx` 8프레임 상대 전장 중앙 폭발 연출)
+    - `공중전함`(`SkyBattleship`, 과학문명 언커먼 기계 유닛, 전력 10, 100/80, 원거리/물리, 비행·전력 소모:5, 표준 강화 Lv.13 104/89, 드래프트·보상 On)
+    - `생체 강화제`(`BioEnhancer`, 과학문명 커먼 마법, 전력 3, 선택한 아군·상대 단일 유닛(마스터 제외) 공격력 +10, 중첩 가능, 매 레벨 효과 수치 +1 → Lv.13 +23, 드래프트·보상 On)
+    - `라이프 인젝터`(`LifeInjector`, 과학문명 커먼 마법, 전력 3, 선택한 아군·상대 단일 유닛(마스터 포함) 최대 체력 +10 및 현재 체력 +10, 중첩 가능, 매 레벨 효과 수치 +1 → Lv.13 +23, 드래프트·보상 On)
+    - `나노머신`(`NanoMachine`, 과학문명 언커먼 마법, 전력 3, 선택한 아군·상대 단일 유닛(마스터 제외) 소유자 턴 종료 시마다 체력 +10 회복, 중첩 가능, 매 레벨 효과 수치 +1 → Lv.13 +23, 드래프트·보상 On)
+    - `랜덤 박스`(`RandomBox`, 중립 언커먼 마법, FREE, 비지정 즉시, 마나 33%/기 33%/전력 34% 확률로 3 획득, 강화 불가, 드래프트 On·보상 Off, 화면 중앙 `Idle → Open → Open_Mana/Qi/Power` `RandomBoxVfx` 연출 및 온라인 `SpellCast.EffectId` 결과 토큰 동기화)
+    - `랜덤 머신`(`RandomMachine`, 중립 언커먼 건물, 골드 3, 0/20, 방어 0/0, 공격·이동 불가, 매 레벨 HP +1 Lv.13 0/33, 드래프트·보상 On, 내 턴 시작 시 마나 33%/기 33%/전력 34%로 3 생산 및 `Assets/Building/RandomMachine/` `Win_Mana/Win_Qi/Win_Power` 재생 완료 후 자원 반영)
+  - 기존 카드 변경:
+    - `청룡`(`GreenDragon`), `마법 증폭진`(`MagicAmplificationCircle`), `객잔`(`Inn`) 드래프트 공개(`includeInDraft: true`; 청룡·객잔은 보상도 `true`), `객잔` 턴 시작 효과를 골드 +1에서 **기 +1**로 변경.
+    - `엘프 장궁수`(`ElfLongbowScout`): 특수효과 `관통` 제거 → `속공` 부여.
+    - `웨어울프`(`Werewolf`): 희귀도 `Rare → Uncommon` 변경 및 PvE AI 고정 덱 8개 쿼터 동기화.
+    - `점혈`(`AcupointSeal`): 효과·롱프레스 툴팁 표기 `기절 → 스턴` 통일, `AcupointSeal.asset` 카탈로그 등록 및 핸드 대상 지정 시전 수정.
+    - `블루 드래곤`(`BlueDragon`): 롱프레스 창에 `비행`에 이어 `빙결` 특수효과 툴팁 추가.
+- **종족 표시명 `'로봇' → '기계'` 변경 (AG-20261121-10)**:
+  - 직렬화 호환을 위해 내부 식별자 `UnitRace.Robot`(=1) / `cards.json` `"Robot"`과 카드 이름 `로봇 합체`·`로봇 공장`은 유지하고, `OwnedCardsSceneController.FormatUnitRaces` 종족 표시명 및 `로봇 합체`·`로봇 공장` 효과/전투 안내 문구·문서를 **`기계`**로 변경(현재 기계 종족 유닛: `A-111`, `A-212`, `A-301`, `공중전함`).
+- **UI·연출·협업**:
+  - 드래프트 씬(`Draft_VSlice`) 톱니바퀴 설정 메뉴 최상단 빨간색 `포기` 버튼(`POST /runs/abandon` 서버 권위 즉시 3패 및 보상 상자 수령) 추가, 드래프트 `HeaderPanel`/`ServerWalletPanel` 배치 통일, `게임 메뉴` 모달 `NoticeTheme.Dialog` 통일.
+  - 롱프레스 미리보기 창 카드 이미지(+50%, `660×930`/`576×792`)·툴팁 창(+30%, `442×151`)·폰트(`28/21`) 확대, 전장 부착 상태이상 툴팁을 `방전` (`'방전:모든 행동 불가 및 모든 효과·방어력 무효화, 받는 데미지 3배'`), `스턴` (`'스턴:공격·반격·액티브 불가'`), `빙결` (`'빙결:공격·반격·액티브 발동·이동·전열 차단 불가'`), `환술` (`'환술:공격 시 무작위 대상을 공격한다.'`)로 변경.
+  - 임시 복제 핸드 카드 시인성 보강(`HandCardTextView.TemporaryReplicate.cs` 청백색 환영 틴트 `#C8F0FF` + `0.80 ↔ 1.00` 2초 주기 알파 맥동 + 드래그/선택 시 `1.0` 복원, `TemporaryReplicateHourglass.cs` 모래시계 폭 `9.5% → 13.5%` 확대).
+  - 공격 VFX: `청룡` 대지 융기(`GreenDragonEarthEruptionVfx`), `영물:산군`·`웨어울프` 할퀴기(`SangunClawSlashVfx`), 근거리 유닛 8종(`고블린`·`스켈레톤`·`오크 전사`·`오크 광전사`·`오크 족장`·`소림 장로`·`금광 채굴꾼`·`개방 거지`) + `마스터` 고정 크기 하얀 대각선 검흔(`WhiteDiagonalSlashSheet`), `화산파1대제자`·`화산파 장로`(관통 비행) 및 `살수`·`살문주`(공격·반격 비관통) 하얀 검기(`HuashanSwordQi`), `공중전함` 함포빔(`SkyBattleshipCannonAttack`).
+  - 신규 픽셀 아트 기준([pixel_art_style_guide.md](pixel_art_style_guide.md), `Tools/Art/PixelStyle/after333_pixel_style.py`) 및 3에이전트(`Codex · Antigravity · Claude Code`, `CLAUDE.md` 포인터) 협업 절차 정비. 상세 항목별 로그는 [PROGRESS.md](../PROGRESS.md)를 확인한다.
+
+## 2026-11-15 트랩 설치 시 본인에게만 전투 기록 트랩명·프리뷰 및 내 마스터 롱프레스 트랩 툴팁 표시 (AG-20261115-07)
+
+- **배경**: 트랩 설치 후 발동 전까지 설치한 본인도 어떤 트랩이 장전되어 있는지 기억에 의존해야 했던 UX를 `1 + 2-A` 방식으로 개선(상대 시점 비공개 규칙 유지).
+- **수정**:
+  - `BattleSession.Traps.cs` / `BattleSession.cs`: `TrapInstalled` 원본 전투 기록에 `beforeSnapshot.ArmedTrapRuntimeIds`와 `ArmedTraps` 차이를 통해 `SourceCardId` 및 마법 카드 `SourcePreview`를 저장하고, `ProjectCombatLogForViewer`에서 상대 시점에만 `SourceCardId`/`SourcePreview`를 마스킹.
+  - `BattleCombatLogEntryDto.cs` / `TutorialCombatLogRecorder.cs` / `BattleCombatLogEntryFormatter.cs` / `BattleBootstrapper.cs`: 본인 설치 로그에 단일 카드 롱프레스 프리뷰(`HasHoldPreview`) 및 `"플레이어가 {트랩명}을/를 설치"` 포맷 적용, 로컬/튜토리얼 경로에서도 본인만 식별·상대는 비공개 유지.
+  - `OccupantStatusTooltipCatalog.cs` / `TileTextView.cs`: 내 마스터 롱프레스 툴팁(`BuildAttached`)에 `BattleState.ArmedTraps`의 본인 트랩을 `"발동 대기: {트랩명}"` + 발동 비용/조건/효과(강화 피해 포함)로 표시(상대 마스터/일반 유닛 제외).
+- **검증**: `Project333.PvpServer` Release 빌드, `Project333.AiChecks --combat-log-previews-only` 통과, 격리 Unity EditMode(`BattleCombatLogEntryFormatterTests` 26/26, `CombatLogAttackPreviewTests` 22/22, `TrapCombatLogTests` 5/5, `TrapOnlineStateTests` 10/10, `TutorialCombatLogRecorderTests` 7/7 통과; 기존 미커밋 `"낙진"`/`TrapPresentationTests` 입력 6건 실패는 본 작업과 무관). 실서버(`3.39.162.215`) 재배포 및 클라이언트 재빌드 미실시.
+
+## 2026-11-15 새 AWS Lightsail(`3.39.162.215`) 재구축 · 최신 릴리스 배포 · 운영 DB/백업 복구 (AG-20261115-06)
+
+- **배경**: 기존 Lightsail(`3.35.103.194`) 삭제 후 AWS 무료 플랜/크레딧 기간(`2027-04-03` / `2027-10-03`) 동안 새 서울 Lightsail(Ubuntu 24.04.5 LTS x86_64, `3.39.162.215`)을 재구축.
+- **구축·배포**: `.NET 8`, `PostgreSQL 18.7`, `Caddy v2.11.9` 설치 후 보관본(`After333-ServerFiles-20261019T063129Z-f509ef8b.tar.gz.age`)에서 운영 설정(`server.production.env` `0600 root`, `Caddyfile`, `after333.service`, `99-after333-production.conf`, `backup_live_database.sh`)을 복원하고 `PublishServer_Release.ps1` 최신 릴리스를 `/opt/after333/current`에 배포.
+- **DB·DNS·검증**: 최신 백업(`After333-DB-20261115-083037-a09bd2e9.dump.age`)을 `project333_live`에 복원(`tables=34`, `migrations=25` / `0025_single_login_family`, `accounts=49`) 후 `caddy`/`after333` 기동(`Restart=no`). Cloudflare DNS(`api`, `api-staging` → `3.39.162.215`, `DNS only`) 전환·노트북 서버 중지(`StopLaptopServer.ps1`)·Let's Encrypt 인증서 발급·`known_hosts` 갱신 완료. `TestServerEndpoint.ps1 -BaseUrl https://api.after333.com` 통과 및 `BackupLightsailToMybox.ps1` 1회 실측(`20261115-101747-5542108c`) MYBOX 업로드/라운드트립 검증 통과. Lightail 방화벽 SSH(22)는 `Any IP`에서 `My IP` 제한 권장.
+
+## 2026-11-15 Lightsail → 노트북 로컬 서버·DB 이관 및 시작/종료 스크립트 구축 (AG-20261115-05)
+
+- **DB 이관**: 기존 로컬 `project333` 사전 백업(`local-pre-lightsail-restore-20261115.dump`) 후 Lightsail `project333_live` 최신 백업(`20261115-083037-a09bd2e9`, `.dump.age` SHA256 검증 + MYBOX 저장 + 임시 평문 덤프 삭제)을 노트북 `project333` DB로 `pg_restore` 완료(`tables=34`, `migrations=25` / `0025_single_login_family`, `accounts=49`).
+- **추가 스크립트**:
+  - `Server/Project333.PvpServer/Tools/StartLaptopServer.ps1`: `%LOCALAPPDATA%\After333\Server\DeploymentSettings-20260909.clixml`의 DPAPI 설정을 읽어 `http://127.0.0.1:7333` (`PublicServerUrl=https://api.after333.com`) 서버를 전경/`-Background`/`-PrintOnly`로 실행 및 사전 점검.
+  - `Server/Project333.PvpServer/Tools/StopLaptopServer.ps1`: 상태 파일·`7333` 포트 `Project333.PvpServer` 프로세스만 안전 종료(`Cloudflared`·`postgresql-x64-18` 서비스 유지).
+- **검증**: `StartLaptopServer.ps1 -Background` → `TestServerEndpoint.ps1 -BaseUrl http://127.0.0.1:7333 -ExpectedRequiredClientVersion 0.1.0-dev`(`/health`, `/server/status` `ReverseProxy/ready=True`, `migrations=25`, `cards=61`, WebSocket `/battle`) → `StopLaptopServer.ps1`(`Port7333ListenersAfterStop=0`) 통과. 외부 Cloudflare DNS 전환·Lightsail 인스턴스/고정 IP 삭제·예약 백업 전환은 사용자 직접 수행 필요.
+
+## 2026-11-15 드래그 공격 중 빨간색 포물선 화살표 애니메이션 추가 (AG-20261115-04)
+
+- **요청**: 내 소환물 타일에서 드래그로 공격하는 동안, 공격 타일(출발지)에서 현재 터치/포인터 위치(목적지)까지 포물선을 그리는 빨간색 화살표 애니메이션을 표시.
+- **수정**:
+  - `DragAttackArrowView.cs`(및 `.meta`): `ScreenSpaceOverlay`(`sortingOrder = 4960`, `ScaleWithScreenSize`, `blocksRaycasts = false`, `raycastTarget = false`)에 2차 베지어 포물선을 계산하고, 출발 링 + 포물선을 따라 연속 흐름 애니메이션을 타는 빨간 셰브론 12개 + 접선 방향으로 회전·맥동하는 빨간 화살촉(합법 타깃 위에서 강조)을 렌더링.
+  - `BattlePlayerInputController.cs`: 드래그 시작/이동/`LateUpdate`에서 `DragAttackArrowView` 표시·갱신 및 종료/취소/`OnDestroy` 시 숨김·정리 연결.
+  - `BattlePlayerInputControllerTests.cs`: 포물선 상향 아치·빨간색·애니메이션 위상 진행·레이캐스트 비차단·종료/취소 시 숨김 회귀 테스트 추가.
+- **검증**: 격리 Unity 6000.3.12f1 EditMode `BattlePlayerInputControllerTests` + `FirewallDragPreviewTests` **67/67 통과**(`TempBuild/DragAttackArrow_20261115/editmode.xml`). 클라이언트 앱 빌드 시 반영(서버·DB·씬 변경 없음).
+
+## 2026-11-15 전투 씬(`Battle_VSlice`) 소환물 → 상대 소환물 드래그 공격 추가 (AG-20261115-03)
+
+- **요청**: 기존 탭-탭 공격(내 소환물 터치 → 상대 소환물 터치)을 유지하고, 내 소환물 타일을 누른 채 상대 소환물 타일로 드래그해 놓아 공격하는 방식 추가.
+- **수정**:
+  - `TileView.cs`: `DragStarted`, `Dragged`, `DragEnded`, `DragCancelled` 이벤트 및 `NotifyDrag*` 추가.
+  - `TileLongPressRelay.cs`: `IBeginDragHandler`, `IDragHandler`, `IEndDragHandler` 추가(`InputButton.Left`만 허용). 길게 누르기 미리보기 중 또는 즉시 드래그 시 미리보기를 닫고(`HidePreviewAndResetState`) 드래그 뒤 클릭 오발생을 억제하며(`_suppressCurrentPressClick`), 비활성화 시 `NotifyDragCancelled()` 호출.
+  - `BattlePlayerInputController.cs`: 아군 타일 드래그 바인딩·강조(`Selected` / `AttackTarget` / `DragHoverTarget`)·점유 적 타일 드롭 시 `TryAttackWithPlayerOccupant` 실행·비대상 드롭 시 선택/강조 깔끔 해제 및 공용 타일 히트 헬퍼(`ResolveHoveredTileView`) 공유.
+  - `BattlePlayerInputControllerTests.cs`: 탭-탭 유지, 드래그 하이라이트·공격·취소, 공격 불가 상태 차단, `TileLongPressRelay` 드래그/클릭 억제/후속 탭 테스트 추가.
+- **검증**: 격리 Unity 6000.3.12f1 EditMode `BattlePlayerInputControllerTests` + `FirewallDragPreviewTests` **66/66 통과**(`TempBuild/DragAttackFix_20261115/editmode.xml`). 클라이언트 앱 빌드 시 반영(서버·DB·씬 변경 없음).
+
+## 2026-11-15 PvP 매칭/재접속 진입 시 Battle_VSlice가 NO ACTIVE BATTLE 상태로 고립되던 버그 수정 (AG-20261115-02)
+
+- **배경/원인**: 2026-11-09 09:25 KST(`85ab1ec` / `20261108-224542-5f826052`)에서 `Battle_VSlice` 진입 후 보드가 비고 `NO ACTIVE BATTLE.`, 자원 `0 0 0 0`, 마스터 미표시, 설정창 `게임 항복` 없음 상태로 멈춘 뒤 재접속 시 정상 복구된 현상 분석. `OnlineBattleConnectionTester.HandleEnvelope(StateView)`가 `ApplyStateView` 내부 예외 등으로 `_currentProjectedBattleState == null`인 상태에서도 `_hasReceivedFirstStateView = true` 및 `HidePvpMatchmakingOverlay()`를 무조건 호출해 매칭 오버레이를 닫아 버리는 결함과, 첫 `StateView` 전 `DrainQueuedMessages()` 소켓 오류/종료 시 `ShowPvpMatchmakingFailureIfNeeded()` 미호출, `BattleBootstrapper`의 종료 중 `OnlineBattleSessionCoordinator` 같은 프레임 재할당 여지를 확인했다. (`85ab1ec` 당시에는 `AG-20261110-01` 이전의 소켓/세션 정리 누락도 병존.)
+- **수정**:
+  - `OnlineBattleConnectionTester.cs`: `ApplyStateView` 반환값을 `bool`로 바꾸고 투영/초기 표시 실패 시 `_hasReceivedFirstStateView`와 `HidePvpMatchmakingOverlay`를 차단하고 실패 안내 + 오버레이 복귀 UI를 유지. `HandlePreStateTransportFailure`로 첫 `StateView` 전 `ConnectionClosed`/`Error`도 오버레이 `"돌아가기"` 실패 상태로 전환, `IsDisposing`/`MarkDisposing()` 추가.
+  - `OnlineBattleSessionCoordinator.cs`, `BattleBootstrapper.cs`: `MarkAndDestroySessionObject()`·`_isDisposing`으로 종료/취소 즉시 `IsDisposing` 표기 및 `AutoAssignOnlineConnectionTester` 제외 처리, `StartOnlineMatchmakingBattleWithDeckCardIds`의 `TryAttachToBattle` 실패 시 종료된 세션 정리, `ShowOnlineToast` 비활성 오브젝트 코루틴 가드 추가.
+  - `OnlineBattleConnectionTesterTests.cs`: 회귀 테스트 3건 추가.
+- **검증**: 격리 Unity 6000.3.12f1 EditMode 5개 클래스 **72/72 통과**(`TempBuild/PvpBattleEmptyStateFix_20261115/editmode.xml`), 대상 diff `git diff --check` 통과. 클라이언트 앱 재빌드 시 반영(서버·DB 변경 없음).
+
+## 2026-11-15 반복 PvP 매칭 중 양쪽 기기 모두 매칭 대기 화면에서 멈추던 버그 수정 (AG-20261110-01)
+
+- **원인**:
+  1. 이전 전투 종료 후 `Draft_VSlice`로 돌아올 때 `OnlineBattleSessionCoordinator`가 이전 전투 WebSocket을 닫지 않고 유지했고, 다음 매칭 시작 시 `"상대를 찾는 중입니다..."` 오버레이를 먼저 띄운 뒤 `WebSocketBattleMessageSender.DisconnectAsync()`가 `ReceiveLoopAsync`와 겹친 상태에서 타임아웃 없는 `_socket.CloseAsync(..., CancellationToken.None)`를 호출해 유휴/반개방 소켓에서 `ConnectAsync()` 진입 자체가 막힐 수 있었다.
+  2. 서버에서도 대기 취소/연결 종료 시 Close 프레임 응답과 `finally`의 DB 정리 사이에 인메모리 `BattleSessionManager` 상태와 DB `pvp_match_connections`가 어긋날 수 있었으며, `ResolveMatchForQueueAsync`가 DB `'active'` 행만 보고 죽은 대기 연결·예약을 걸러내지 않아 상대가 빈/분리된 `1/2` 방에 배정될 수 있었다.
+- **수정**:
+  - `WebSocketBattleMessageSender.cs`: `DisconnectAsync()`를 `CloseOutputAsync` + 1.5초(`DisconnectCloseTimeout`) 제한 대기로 바꾸고 의도적 종료 중 `ErrorReceived` 억제를 추가.
+  - `OnlineBattleConnectionTester.cs`: `DisconnectAsync()` 시 즉시 이벤트 구독 해제 및 큐 정리(`DetachSender`, `ClearQueuedTransportMessages`), `_connectRequestGeneration`으로 취소 후 지연 연결 방지, 새 연결 시 `_defaultAutomaticallyReconnectDuringBattle` 및 좌석/큐 상태 초기화.
+  - `OnlineBattleSessionCoordinator.cs`, `BattleBootstrapper.cs`: 전투 종료 후 `Draft_VSlice` 복귀 시 소켓 종료 및 `DisposeEndedSession()` 호출.
+  - `BattleSession.cs`, `BattleSessionManager.cs`, `PvpMatchReservations.cs`, `Program.cs`: `PvpMatchmakingLivenessProbe`로 자문 락 내부에서 인메모리상 이미 닫힌 대기 연결·예약을 먼저 정리(`PruneDeadWaitingStateAsync`)하고, `JoinMatch` 시작 시 닫힌 대기 연결을 선제 해제(`SnapshotDeadWaitingConnectionsForAccount`)하며, `ResolveMatchForQueueAsync` 실패/취소 시 `ReleaseReservationsForConnectionAsync` 보조 정리를 추가.
+- **검증**: `.NET 8` 서버 Release 빌드 오류 0, `Project333.AiChecks --opening-gold-only` 통과, 격리 `RunIsolatedRunAuthorityChecks.ps1` **132개 검증 + 재시작 검증 통과**(신규 stale 대기방 정리 및 2계정 3라운드 연속 취소/재매칭 WebSocket 검사 포함), 격리 Unity EditMode 온라인 관련 5개 클래스 **69/69 통과**(`TempBuild/PvpMatchmakingFix_20261115/editmode_v2.xml`). 클라이언트 앱 재빌드 + 서버 재배포 시 반영(DB 마이그레이션 없음).
+
+## 2026-11-09 전투 씬(`Battle_VSlice`) `CombatLogText`를 아군 타일 이미지 오른쪽 및 상대 핸드 아래에 배치
+
+- 요청(AG-20261109-05 / AG-20261109-06): 전투 씬에서 `CombatLogText`가 내 타일들의 타일 이미지 오른쪽에 위치하고 동시에 상대 핸드 밑에 배치되도록 조정.
+- 수정: `OpponentHandPresenter.CardBottomDistanceFromTop`(`_topPadding + _cardSize.y`), `TileTextView.GetTileImageRectTransform()`, `BoardPresenter.TryGetPlayerTilesRightEdgeWorldPosition(out var rightEdgeWorld)`을 추가하고, `CombatLogTextView.ApplyRightOfPlayerTilesBelowOpponentHandLayout`에서 `CombatLogScrollArea`(및 `CombatLogText`)를 `anchorMin = anchorMax = (0.5, 1)`, `pivot = (0, 1)`로 설정해 가로 시작점(`anchoredPosition.x`)은 아군 전열 타일 이미지 우측 끝 + `_spacingRightOfPlayerTiles`(`20`, 1080p 기준 `-260`), 세로 상단(`anchoredPosition.y`)은 상대 핸드 하단 아래(`-(CardBottomDistanceFromTop + _spacingBelowOpponentHand) = -151.5`)에 맞춰 배치하도록 수정. `Assets/Battle_VSlice.unity`의 `CombatLogText` 및 `CombatLogTextView` 직렬화 값도 동기화.
+- 검증: 격리 Unity 6000.3.12f1 EditMode `CombatLogAttackPreviewTests` **41/41 통과**(`TempBuild/CombatLogRightOfPlayerTiles_20261109/editmode.xml`).
+
+## 2026-11-09 시작 화면(`GameStart_VSlice`) 게임 시작 버튼의 `'-3'`과 티켓 아이콘 사이 여백 제거
+
+- 요청(AG-20261109-04): 시작 화면 게임 시작 버튼에서 `'-3'`과 티켓 아이콘 사이의 여백이 너무 커서 `"게임 시작 (-3[티켓아이콘])"` 형태로 밀착 표시되도록 조정.
+- 수정: `GameStartSceneController.cs`의 `RefreshStartButtonLabelPresentation` 및 `LayoutStartButtonTicketCostWidgets`에서 접두 문구의 후행 공백을 제거(`"게임 시작 (-3"`)하고, `resizeTextForBestFit = false` + `effectiveFontSize` 직접 적용, 앞 라벨 `TextAnchor.MiddleRight` / 닫는 괄호 `TextAnchor.MiddleLeft` 정렬 및 `gap = 0f`으로 `'-3'`과 티켓 아이콘이 바로 맞닿도록 수정.
+- 검증: 격리 Unity 6000.3.12f1 EditMode `GameStartRewardRecoveryTests` **10/10 통과**.
+
+## 2026-11-09 신규 계정 생성 시 기본 게임 티켓 3개 지급
+
+- 요청(AG-20261109-03): 계정을 새로 생성하면 한 런을 시작할 수 있도록 기본적으로 게임 티켓 3개를 가진 채 생성.
+- 수정: `GuestAuthService.cs`에 `DefaultNewAccountTickets = 3`을 추가하고 `RegisterGameIdAsync` 및 `AuthenticateGoogleAsync`에서 `ResolveInt("PROJECT333_NEW_ACCOUNT_TICKETS", DefaultNewAccountTickets)`로 기본 티켓 3개를 지급하도록 변경, `docs/meta_rules.md` 및 `SingleLoginSessionChecks.cs` 갱신.
+- 검증: `.NET 8` 서버 Release 빌드 오류 0, 격리 PostgreSQL 18 + 루프백 서버 `RunIsolatedRunAuthorityChecks.ps1 -SingleLoginOnly` **14/14 통과**. 운영 서버 재배포 시 반영(환경 파일에 `PROJECT333_NEW_ACCOUNT_TICKETS=0`이 설정되어 있지 않은지 함께 확인).
+
+## 2026-11-09 덱 빌딩 씬(`DeckBuilding_VSlice`) 현재 덱 목록 `CardName`에서 `'- '` 접두사 제거
+
+- 요청(AG-20261109-02): 덱 빌딩 씬의 현재 덱 목록 `CardName`에서 `'- '` 접두사를 제거해 `'1x 레드 드래곤'` 형식으로 표시.
+- 수정: `DraftDeckListFormatter.BuildNameAndCostRows`에서 `linePrefix`를 `"- "` 대신 `string.Empty`로 전달하도록 변경하고 `DeckListCardHoldPreviewTests` 기대값을 갱신.
+- 검증: 격리 Unity 6000.3.12f1 EditMode `DeckListCardHoldPreviewTests` **35/35 통과**.
+
+## 2026-11-09 시작 화면(`GameStart_VSlice`) 게임 시작 버튼의 `'Tickets'` 텍스트를 티켓 아이콘 이미지로 대체
+
+- 요청(AG-20261109-01): 시작 화면의 `'게임 시작 (-3 Tickets)'` 버튼에서 `'Tickets'` 텍스트를 게임 티켓 아이콘 이미지로 대체.
+- 수정: `GameStartSceneController.cs` 및 `GameStartSceneController.TutorialPractice.cs`에 `RefreshStartButtonLabelPresentation`을 추가해 새 런 시작 상태일 때 `"게임 시작 (-3 "` + `ServerTicketIcon128` 스프라이트 + `")"`를 버튼 중앙에 인라인 배치하고, 이어하기/보상/튜토리얼 상태에서는 아이콘과 닫는 괄호를 숨기도록 구현.
+- 검증: 격리 Unity 6000.3.12f1 EditMode `GameStartRewardRecoveryTests` **10/10 통과**.
+
+## 2026-11-08 시작 화면(`GameStart_VSlice`) `ServerSettingsPanel` 기본 비활성화 처리
+
+- 요청(AG-20261108-05): 시작 화면에서 `ServerSettingsPanel`이 보이지 않도록 숨김 처리.
+- 수정: `GameStartSceneController.cs`에 `_showServerSettingsPanel`(기본 `false`)을 추가해 `RefreshServerSettingsPanelUi` 및 `ApplyServerSettingsPanelVisual`이 `_showServerSettingsPanel && _useServerAccount`를 따르도록 변경하고, `Assets/GameStart_VSlice.unity`의 `ServerSettingsPanel` `m_IsActive: 0`을 반영.
+- 검증: 격리 Unity 6000.3.12f1 EditMode `AccountLoginGateLayoutTests` **9/9 통과**.
 
 ## 2026-11-08 튜토리얼 승리 직후 두 대사에서 개방방주 대사창 화면 하단 배치
 

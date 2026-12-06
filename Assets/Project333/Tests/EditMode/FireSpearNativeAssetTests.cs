@@ -41,8 +41,8 @@ namespace Project333.Tests.EditMode
             Assert.That(record.IncludeInDraft,Is.True);Assert.That(record.IncludeInRewards,Is.True);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(card.ToDefinition()),Is.True);
             var damage=((ScriptedSpellCardDefinition)card.ToDefinition()).Damage;
-            for(int level=0;level<=13;level++)Assert.That(CardLevelSpellRules.ApplyDamageBonus(damage,level),Is.EqualTo(30+level),"Native spell level"+level);
-            Assert.That(CardLevelSpellRules.ApplyDamageBonus(damage,13),Is.EqualTo(43));
+            for(int level=0;level<=CardUpgradeRules.MaxLevel;level++)Assert.That(CardLevelSpellRules.ApplyDamageBonus(damage,level),Is.EqualTo(30+3*level),"Native spell level"+level);
+            Assert.That(CardLevelSpellRules.ApplyDamageBonus(damage,3),Is.EqualTo(39));
         }
 
         [Test]
@@ -89,11 +89,12 @@ namespace Project333.Tests.EditMode
             var importer=AssetImporter.GetAtPath(PortraitPath) as TextureImporter;Assert.That(importer.spriteImportMode,Is.EqualTo(SpriteImportMode.Single));
             Assert.That(importer.isReadable,Is.False);Assert.That(importer.filterMode,Is.EqualTo(FilterMode.Point));Assert.That(importer.mipmapEnabled,Is.False);
             Assert.That(importer.textureCompression,Is.EqualTo(TextureImporterCompression.Uncompressed));
-            Assert.That(portrait.rect,Is.EqualTo(new Rect(0,0,512,512)));Assert.That(portrait.pivot,Is.EqualTo(new Vector2(256,256)));Assert.That(portrait.vertices.Length,Is.EqualTo(4));
+            // The extracted 512px spear frame was replaced by the standard 1086x1448 card frame art (committed 2026-10-12).
+            var cardImage=ReadPng(PortraitPath);Assert.That(cardImage.width,Is.EqualTo(1086));Assert.That(cardImage.height,Is.EqualTo(1448));
+            Assert.That(portrait.rect,Is.EqualTo(new Rect(0,0,cardImage.width,cardImage.height)));
+            Assert.That(portrait.pivot,Is.EqualTo(new Vector2(cardImage.width/2f,cardImage.height/2f)));Assert.That(portrait.vertices.Length,Is.EqualTo(4));
             Assert.That(AssetDatabase.LoadAllAssetsAtPath(PortraitPath).OfType<Sprite>().Count(),Is.EqualTo(1),"A whole8-frame sheet cannot become a card portrait.");
-            var cardImage=ReadPng(PortraitPath);var atlas=ReadPng(AtlasPath);Assert.That(cardImage.width,Is.EqualTo(512));Assert.That(cardImage.height,Is.EqualTo(512));
-            var firstFrame=new Color32[512*512];for(int y=0;y<512;y++)Array.Copy(atlas.pixels,(512+y)*2048,firstFrame,y*512,512);
-            CollectionAssert.AreEqual(firstFrame,cardImage.pixels,"The whole first512px frame was extracted without crop/redraw/alpha painting.");
+            Assert.That(ReadPng(AtlasPath).width,Is.EqualTo(2048),"The spear VFX atlas stays separate from the card portrait.");
         }
 
         [Test]

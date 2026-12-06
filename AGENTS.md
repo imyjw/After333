@@ -1,6 +1,6 @@
 # After333 — 공통 에이전트 작업 규칙
 
-갱신: 2026-10-26. Codex와 Google Antigravity가 함께 읽는 기준이다. 이 파일은 UTF-8 **24,000 bytes 이하**로 유지한다. 현재 작업 상태는 [PROGRESS.md](PROGRESS.md), 긴 검증 이력은 [docs/codex_handoff.md](docs/codex_handoff.md)에 기록한다. 10-24 이후 변경의 최종 동작·수정 위치·반영 상태는 [최근 인계](docs/antigravity_handoff.md)에서 먼저 확인한다.
+갱신: 2026-12-02. Codex, Google Antigravity, Claude Code가 함께 읽는 기준이다(Claude Code는 루트 [CLAUDE.md](CLAUDE.md)의 `@AGENTS.md`로 이 파일을 참조). 이 파일은 UTF-8 **24,000 bytes 이하**로 유지한다. 현재 작업 상태는 [PROGRESS.md](PROGRESS.md), 긴 검증 이력은 [docs/codex_handoff.md](docs/codex_handoff.md)에 기록한다. 10-24 이후 변경의 최종 동작·수정 위치·반영 상태는 [최근 인계](docs/antigravity_handoff.md)에서 먼저 확인한다.
 
 ## 1. 시작점과 문서 우선순위
 
@@ -17,7 +17,7 @@
 | 온라인·계정 | `battle_modes.md`, `online_pvp_prototype.md`, `single_device_login.md`, `google_auth_setup.md` |
 | 구매·보상·선물·광고 | 해당 `account_operation_retries.md`, `shop_card_packs.md`, `gift_inbox.md`, `rewarded_ads.md` |
 | 튜토리얼·UI·음향 | 해당 `tutorial_implementation.md` / `tutorial_script_ko.md`, `editable_scene_layouts.md`, `audio_settings.md` / `background_music.md` |
-| 애니메이션 | `unit_animation_authoring.md`, 해당 카드 presentation 문서 |
+| 애니메이션·스프라이트 제작 | `unit_animation_authoring.md`, `pixel_art_style_guide.md`(새 그림 필수), 해당 카드 presentation 문서 |
 | 배포·백업 | `lightsail_operations.md`, `mybox_database_backup.md`, `postgres_restore_runbook.md` |
 
 `implementation_contract.md`는 추출된 계약이며 이전 whitelist/범위의 명시적 예외가 있다. `special_effects.md`는 비교용 참고이며 전투 규칙을 대체하지 않는다.
@@ -31,7 +31,7 @@
 - 마나/기/전력은 각 문명의 자원. 부족분은 전투 골드로 **1:1** 대체. 전투 골드와 계정 골드는 별개. 피해·파괴 턴 시작 효과를 자원 차감보다 먼저 처리하며 이미 죽은 소환물에는 유지비를 청구하지 않는다.
 - 근접/원거리와 물리/마법/고정 피해를 구별한다. 전열 보호·반격·방어력·상태·트랩은 공유 서비스의 규칙을 따른다. 보통 소환한 턴에는 공격 불가(속공 예외), 건물 이동 불가. UI 문구만으로 새 효과를 구현하지 않는다.
 - 일반 전투는 사람 우선 매칭, **20초** 후 서버 AI 대체. 골드 던전은 **유료 런당 최대 3회**, 자정 초기화 없음; 승리 계정 골드10/패배0, 런 성적 불변. 재접속 유예는 서버가 끊김을 감지한 뒤 **70초**.
-- 강화 최대 Lv.13. 목표 Lv.1/2/3/4/5 카드·계정 골드 비용 각각 **3/6/10/20/30**, Lv.6–13 각각 **33**. 증가량은 카드별 사용자 확정표를 따른다.
+- 강화 최대 **Lv.3**(2026-12-01). 목표 Lv.1/2/3 카드·계정 골드 비용 각각 **3/33/333**. 표준 Lv.1·2 HP+3, Lv.3 ATK+3; 마법 매 레벨 +3; 그 외는 카드별 확정표(`meta_rules.md`). 새 카드는 강화 가능 여부와 Lv.1–3 증가량을 매번 사용자에게 묻는다.
 - 카드팩은 계정 골드33에 보상 가능한 카드10장. 커먼/언커먼/레어/유니크/전설 **40/30/18/9/3%**, 독립 추첨·중복 가능. 드래프트 확률과 혼동하지 않는다.
 - 튜토리얼 6단계는 실제 UI를 재사용하되 고정된 로컬 연습 상태로 동작한다. 계정 재화·강화·실제 런·운영 서버를 변경하지 않으며 필수 실습 완료 후 진행한다.
 
@@ -132,7 +132,7 @@ New-Item -ItemType Directory -Path $testOutput -Force | Out-Null
 - 경제 트랜잭션·멱등 operation/receipt·영속 결과 outbox를 유지한다. 클라이언트 승수/보상 제출을 다시 허용하지 않는다. 구매/강화 복구는 자동 처리하며 수동 복구 버튼·연결 복구 안내를 임의 추가하지 않는다.
 - 서버 장애/점검 중 미완료 전투는 무승패 취소, 확정 결과는 멱등 전달. 모드별 도전 환급은 `battle_modes.md`. 단일 로그인 교체 자체로 패배를 만들지 않는다.
 - **카드 변경은 한 묶음**: `cards.json` + 해당 ScriptableObject/카탈로그 + Domain/Data의 Rules/validator + 생성 도구 + 서버 링크/DTO + 테스트 + 카드/규칙 문서를 함께 대조한다. 복사된 `Builds/**/Data/cards.json`을 원본처럼 편집하지 않는다. 최종 랜덤 보상은 `RewardCardEligibility`까지 확인한다.
-- 새 카드 강화 가능 여부와 Lv.1–13 증가량, 새 유닛 종족(없음 포함)은 사용자 확정이 필요하다. 기존 답은 다시 묻지 않고 이름/그림/유사 카드로 추측하지 않는다. 종족은 효과와 별개이며 망각으로 제거하지 않는다. 건물/마법에는 유닛 종족을 추가하지 않는다. 확정 예: Cerberus HP+1(Lv.1–12), ATK+1(Lv.13만); ManaPond HP+1(Lv.1–13), ATK 증가 없음.
+- 새 카드 강화 가능 여부와 Lv.1–3 증가량, 새 유닛 종족(없음 포함)은 사용자 확정이 필요하다. 기존 답은 다시 묻지 않고 이름/그림/유사 카드로 추측하지 않는다. 종족은 효과와 별개이며 망각으로 제거하지 않는다. 건물/마법에는 유닛 종족을 추가하지 않는다. 확정 예(2026-12-01): Cerberus HP+3(Lv.1–2), ATK+1(Lv.3); ManaPond HP+3(Lv.1–3), ATK 증가 없음.
 - C# 기존 스타일: 4칸 들여쓰기, PascalCase 타입/공개 멤버, camelCase 인자/지역변수, `_camelCase` private 필드. MonoBehaviour 설정은 `[SerializeField] private`. 파일명/클래스명과 `Project333.*` namespace를 유지하고 주변 파일 스타일을 따른다. DTO/enum 숫자/직렬화 필드/CardId 변경은 호환성을 먼저 확인한다(`firebolt`, `A-111` 같은 기존 ID 보존).
 - Domain/공유 Services에 UnityEngine·Editor 의존성을 넣지 않는다. Unity 객체 조작은 메인 스레드에서 하고 씬 종료/disable 시 비동기 작업·이벤트·코루틴을 정리한다. 연출 완료가 서버 판정을 대신하지 않는다.
 - `.meta` GUID와 사용자 수동 자산/씬 편집을 보존한다. 새 자산과 `.meta`는 함께 관리한다. Visible Meta Files/Force Text 설정을 유지한다. 일괄 재생성·자동 정렬·씬 YAML 정리로 무관한 변경을 만들지 않는다.
@@ -141,14 +141,14 @@ New-Item -ItemType Directory -Path $testOutput -Force | Out-Null
 - 비밀번호·token·SSH/암호화/서명 개인키·DB 덤프·실사용자 로그를 코드/문서/커밋에 넣지 않는다. 진단에는 값 대신 이름·구성 여부·마스킹된 요약을 사용한다.
 - 랭크/MMR/시즌, 유료 결제, 새 로그인 제공자, 다중 타일 규칙 등 미확정 기능을 추가하지 않는다. **GitHub Actions, 서버 자동 시작/재시작, 전투 기록 자동 정리**는 사용자 보류다.
 
-## 7. 두 에이전트 협업 절차
+## 7. 다중 에이전트 협업 절차 (Codex · Antigravity · Claude Code)
 
 1. 시작 전 `git status --short`, `git diff --stat`, 현재 branch/HEAD와 `PROGRESS.md`를 확인한다. 사용자 수정과 다른 에이전트 작업을 구별하고 읽은 파일의 변경 여부를 쓰기 직전에 재확인한다.
-2. 작업 ID·담당 에이전트·목표·파일 범위·branch/worktree·완료 조건을 PROGRESS의 작업 예약표에 기록한다. 같은 checkout의 기록/편집은 순서대로 한다. 문서 예약은 실제 lock이 아니므로 기록만 믿고 겹쳐 쓰지 않는다.
+2. 작업 ID(`AG-YYYYMMDD-NN` / `CDX-YYYYMMDD-NN` / `CC-YYYYMMDD-NN`)·담당 에이전트·목표·파일 범위·branch/worktree·완료 조건을 PROGRESS의 작업 예약표에 기록한다. 같은 checkout의 기록/편집은 순서대로 한다. 문서 예약은 실제 lock이 아니므로 기록만 믿고 겹쳐 쓰지 않는다.
 3. 같은 checkout은 **한 번에 한 에이전트만 쓰기**. 다른 에이전트는 읽기/리뷰. 실제 동시 구현은 공통 기준 커밋 후 별도 worktree/branch를 사용한다(미커밋 파일은 새 worktree에 자동 복사되지 않음). 두 Unity Editor가 같은 프로젝트 폴더를 동시에 열지 않는다.
-4. `*.unity`, `*.prefab`, `*.asset`, `*.meta`, `cards.json`, package lock, 마이그레이션 순번, AGENTS/PROGRESS는 공동 충돌 지점이다. 담당자를 한 명으로 정하고 합칠 때 GUID/참조/순번을 다시 검사한다. 공유 문서는 한 명이 통합하며 worktree별 예약표가 자동 동기화된다고 가정하지 않는다.
+4. `*.unity`, `*.prefab`, `*.asset`, `*.meta`, `cards.json`, package lock, 마이그레이션 순번, AGENTS/CLAUDE/PROGRESS는 공동 충돌 지점이다. 담당자를 한 명으로 정하고 합칠 때 GUID/참조/순번을 다시 검사한다. 공유 문서는 한 명이 통합하며 worktree별 예약표가 자동 동기화된다고 가정하지 않는다.
 5. 다른 사람의 변경을 reset/clean/stash/checkout으로 지우지 않는다. 광범위 `git add .`를 하지 않는다. 커밋·push는 사용자가 요청할 때만 하며 기능별 필요한 자산/테스트/마이그레이션도 함께 선택한다.
 6. 완료 후 관련 검증, `git diff --check`(기존 경고와 새 경고 구별), diff/status와 `.meta` 누락을 확인한다. PROGRESS에 변경 요약·결정·검증 결과/미검증·다음 행동을 남기고 예약을 해제한다. 상세 증거는 관련 docs/handoff에 링크하고 긴 로그를 복제하지 않는다.
 7. 상태를 **소스 완료 / 격리 검증 / 실기기 확인 / 운영 배포**로 나누고 날짜·BuildId·migration을 확인된 범위에서만 기록한다. 차기 에이전트가 같은 검사를 불필요하게 반복하지 않도록 실패/수정/최종 결과도 남긴다.
 
-추가 운용·커밋 정리 안내: [docs/agent_collaboration.md](docs/agent_collaboration.md). 채팅 이력·메모리·도구 권한은 두 제품 사이에 자동 공유되지 않는다. 공통 문서와 실제 diff가 인계의 기준이다.
+추가 운용·커밋 정리 안내: [docs/agent_collaboration.md](docs/agent_collaboration.md). 채팅 이력·메모리·도구 권한은 에이전트 제품 사이에 자동 공유되지 않는다. 공통 문서와 실제 diff가 인계의 기준이다.

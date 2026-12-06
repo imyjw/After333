@@ -200,6 +200,11 @@ namespace Project333.Runtime.Application.Gateways
                     var activeMessage = CreateBaseMessage(serverActorId, OnlineBattleCommandType.ActivateEffect);
                     activeMessage.SourceCoord = TileCoordDto.FromDomain(active.SourceCoord);
                     activeMessage.OccupantRuntimeId = active.OccupantRuntimeId;
+                    if (active.HasTarget)
+                    {
+                        activeMessage.HasTarget = true;
+                        activeMessage.TargetCoord = TileCoordDto.FromDomain(active.TargetCoord);
+                    }
                     return activeMessage;
 
                 case MoveOccupantCommand moveOccupantCommand:

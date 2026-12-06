@@ -1,9 +1,10 @@
-# After333 전투기록(Combat Log) 전체 46종 목록 및 시각화 기준
+# After333 전투기록(Combat Log) 전체 목록 및 시각화 기준
 
-갱신: **2026-11-03 KST**. 현재 코드에 정의된 **전투기록 46종**을 선택·확장하기 쉽도록 번호(1~46번)를 붙여 정리한 기준 문서다.
+갱신: **2026-12-04 KST**. 현재 코드에 정의된 **전투기록 48종**(`BattleCombatLogEntryType` enum `1..49`, `EndureTriggered (47)`·`TimedBombCountdown (48)`·`PersistentEffectTriggered (49)` 포함)과 컴팩트 카드형 행 UI·다회 발동 표기 기준 문서다.
 
-- **전투기록 종류 정의**: [`BattleCombatLogEntryDto.cs`](../Assets/Project333/Runtime/Application/Online/BattleCombatLogEntryDto.cs) (`BattleCombatLogEntryType` enum `1..46`)
-- **실제 표시 문구 포매터**: [`BattleCombatLogEntryFormatter.cs`](../Assets/Project333/Runtime/Presentation/Battle/BattleCombatLogEntryFormatter.cs), [`CombatLogFormatter.cs`](../Assets/Project333/Runtime/Application/Services/CombatLogFormatter.cs)
+- **전투기록 종류 정의**: [`BattleCombatLogEntryDto.cs`](../Assets/Project333/Runtime/Application/Online/BattleCombatLogEntryDto.cs) (`BattleCombatLogEntryType` enum `1..49`)
+- **실제 표시 포매터 및 컴팩트 행 UI**: [`BattleCombatLogEntryFormatter.cs`](../Assets/Project333/Runtime/Presentation/Battle/BattleCombatLogEntryFormatter.cs), [`CombatLogCompactRowModel.cs`](../Assets/Project333/Runtime/Presentation/Battle/CombatLogCompactRowModel.cs), [`CombatLogRowItemView.cs`](../Assets/Project333/Runtime/Presentation/Battle/CombatLogRowItemView.cs), [`CombatLogTextView.cs`](../Assets/Project333/Runtime/Presentation/Battle/CombatLogTextView.cs)
+- **보관 상한 (2026-12-04)**: 서버(`BattleSession.MaximumCombatLogEntries`)는 DB 스냅샷 용량 보호를 위해 **`33건`** 유지, 클라이언트(`BattleBootstrapper`·`OnlineBattleConnectionTester`)는 증분 누적으로 최대 **`99건`** 보관(재접속 시 서버 최신 33건 복원).
 - **현재 시각화 구현 상태**:
   - **1번 소환물 간 공격(`Attack`)**: 2장 대립 + 교차 검 + 3초 피해/처치 표시 **시각화 구현됨** ([상세 문서](combat_log_attack_preview.md))
   - **2번 유닛 소환(`UnitSummoned`), 3번 건물 건설(`BuildingConstructed`), 10번 액티브 효과 발동(`ActiveEffectActivated`), 21~34번 상태 부여·해제(14종)**: 화면 중앙 1장 단독 카드 + 소유자 라벨(`플레이어`/`상대방`) + 당시 공격력/체력 색상 표시 **시각화 구현됨** ([상세 문서](combat_log_attack_preview.md#단독-카드-전투기록-누르기-미리보기-2-3-10-2134번--2026-10-30))
@@ -137,3 +138,31 @@
    - **1순위**: **7번 마법 카드 사용(`SpellCast`) + 11번 마법 피해(`Damage`)** — 사용한 마법 카드와 피해받은 소환물(및 피해량/처치 결과)을 함께 보여줄 수 있어 이미 구현된 **1번 소환물 간 공격 시각화**와 가장 자연스럽게 이어진다.
    - **2순위**: **8번 공격력 증가(`AttackBuffApplied`)** 및 **12번 체력 회복(`Healing`)**
    - **3순위**: **21~34번 상태 부여·해제** 및 **41번 트랩 발동(`TrapTriggered`)**
+
+---
+
+## 9. 다회 발동 효과의 `(발동/전체)` 표시 (2026-12-03, 2026-12-04 확장)
+
+사용자 결정(CC-20261203-03, AG-20261204-01): 횟수가 고정된 다회 발동 효과의 기록 끝에 `(발동한 횟수/전체 발동 횟수)`를 붙인다. 숫자는 서버가 기록 항목의 `TriggerIndex`/`TriggerCount`에 넣으며(0이면 표시 안 함), 클라이언트 [`BattleCombatLogEntryFormatter`](../Assets/Project333/Runtime/Presentation/Battle/BattleCombatLogEntryFormatter.cs)와 [`CombatLogCompactRowModel`](../Assets/Project333/Runtime/Presentation/Battle/CombatLogCompactRowModel.cs)가 문구·배지로 표시한다. 서버는 `PersistentEffectState.TotalTriggers`(시전 때 저장)와 남은 횟수로 순번을 만든다.
+
+| 카드 | 전체 | 표시되는 기록 |
+|---|---:|---|
+| 파이어월 | 3 | 대상 타격 시 11번 `Damage`(사용 즉시 1, 다음 턴 시작 2·3) / 대상 0명·피해 0인 틱은 **48번 지속 효과 발동** `PersistentEffectTriggered (49)`에 `(1/3)`·`(2/3)`·`(3/3)` |
+| 생화학폭탄 | 4 | 대상 타격 시 11번 `Damage`(전역 턴 시작마다) / 대상 0명·피해 0인 틱은 `PersistentEffectTriggered (49)`에 `(1/4)`..`(4/4)` |
+| 백린 수류탄 | 10 | 대상 타격 시 11번 `Damage`(전역 턴 종료마다) / 대상 0명·피해 0인 틱은 `PersistentEffectTriggered (49)`에 `(1/10)`..`(10/10)` |
+| 시한폭탄 | 3 | **47번 시한폭탄 카운트다운** `TimedBombCountdown (48)`: `(1/3)`, `(2/3)`(카드 1장 미리보기). 폭발 피해 11번 `Damage`에 `(3/3)`(0명 타격 시 `PersistentEffectTriggered (49)` `(3/3)`) |
+| 영약: 만년설삼 / 초소형 발전기 | 3 | 17번 `ResourceGained`(내 턴 시작마다 `(1/3)`..`(3/3)`) |
+| 폐관수련 | 7(턴 종료) | **매 턴 종료마다** `PersistentEffectTriggered (49)`에 `(1/7)`..`(7/7)`(카드 1장 미리보기) + 내 턴 시작 17번 `ResourceGained` 기+2 줄도 **발동 후 경과한 턴 종료 수/7**(`(2/7)`·`(4/7)`·`(6/7)`) |
+
+- 2026-12-04(AG-20261204-01): 대상이 없어 피해 줄이 생기지 않은 발동 및 폐관수련의 매 턴 종료도 `PersistentEffectTriggered (49)`(카드 1장 롱프레스 미리보기 포함)로 매 발동 기록한다. 피해 줄이 1건 이상 기록된 틱에는 중복 발동 줄을 남기지 않는다.
+- 횟수가 정해지지 않은 효과(뉴클리어 낙진, 건물·유닛의 매 턴 효과 등)는 표시하지 않는다.
+- 새 enum 값은 문자열로 직렬화되므로, 새 서버 배포 시 새 클라이언트를 함께 배포해야 한다(이전 기록·이전 스냅샷은 번호 없이 그대로 표시).
+
+## 10. 스펠 카드 미리보기의 효과 수치 (2026-12-03)
+
+사용자 요청(CC-20261203-06): 전투기록 시각화 창의 스펠 카드도 손패 카드처럼 왼쪽 아래 지팡이 위치에 효과 수치(피해량·회복량·증가량)를 표시한다.
+
+- 서버가 카드 스냅샷 `BattleCombatLogCardSnapshotDto`에 `HasSpellValue`/`SpellValue`/`IsSpellValueAmplified`를 넣는다. 값은 손패와 같은 `CardStatDisplay` 규칙(시전자 강화 레벨 + 주문력)으로 만든다(`CardStatDisplay.TryGetSpellBadge`).
+- 마법 카드 사용 줄과 그 마법의 즉시 피해 줄은 시전 직전에 계산한 값(`CardSpellDamage`)을 쓴다. 지속 효과의 이후 발동·트랩 등 나머지는 기록 시점의 주문력을 쓴다.
+- 주문력으로 늘어난 값은 손패와 같은 파란색, 나머지는 흰색. 수치가 없는 스펠(마나석 등)과 카드 뒷면, 이전 기록은 표시하지 않는다.
+- 튜토리얼 연습 전투 기록(`TutorialCombatLogRecorder`)도 강화 레벨 0으로 같은 값을 붙인다.

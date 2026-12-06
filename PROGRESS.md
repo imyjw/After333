@@ -1,13 +1,3352 @@
 ﻿# After333 — 공통 진행 현황
 
-갱신: **2026-10-30 KST**, 담당: Codex. 소스 기준 `main` / HEAD `41641a3`(10-26 커밋) + 이후 미커밋 자산·문서 변경. 이 파일은 Codex·Antigravity의 현재 상태 요약이며 이전 대화나 실서비스 전수 검증을 대신하지 않는다. 공통 작업 규칙은 [AGENTS.md](AGENTS.md). Antigravity 첫 사용은 [최근 개발 인계](docs/antigravity_handoff.md) → [협업 절차](docs/agent_collaboration.md)를 읽는다.
+갱신: **2026-12-04 KST**, 담당: Antigravity. 소스 기준 `main` / HEAD `85ab1ec`(2026-11-08 `캡스톤디자인전시회.ver`) + 이후 미커밋 소스·자산·문서 변경. 이 파일은 Codex·Antigravity·Claude Code의 현재 상태 요약이며 이전 대화나 실서비스 전수 검증을 대신하지 않는다. 공통 작업 규칙은 [AGENTS.md](AGENTS.md)(Claude Code는 [CLAUDE.md](CLAUDE.md) 경유). 새 에이전트 첫 사용은 [최근 개발 인계](docs/antigravity_handoff.md) → [협업 절차](docs/agent_collaboration.md)를 읽는다.
 
 ## 진행 중 작업 예약
 
-현재 이 문서에 등록된 활성 작업 없음. 실제 다른 작업자의 활동까지 확인한 뜻은 아니다. 새 작업자는 현재 checkout·사용자 변경을 확인한 뒤 아래에 범위를 예약한다.
+현재 이 문서에 등록된 활성 작업 없음. 실제 다른 작업자의 활동까지 확인한 뜻은 아니다. 새 작업자는 현재 checkout·사용자 변경을 확인한 뒤 아래에 범위를 예약한다(`AG-`/`CDX-`/`CC-YYYYMMDD-NN`).
 
 | 작업 ID | 담당 | 목표 / 완료 조건 | 파일 범위 | branch / checkout | 상태·다음 행동 |
 |---|---|---|---|---|---|
+| CC-20261206-01 | Claude Code | R-320 액티브 전력 소모 제거 + 카드 비용 전력 4 / 관련 EditMode·서버 컴파일·AiChecks | R-320 카드 묶음(cards.json, 에셋, R320Rules, ActiveEffectService, CombatLogFormatter, Validator, 테스트, 문서) | main / C:/Project_333 | 진행 중 |
+
+## 2026-12-05 — 손패 카드 정적 정의 캐시 Play 진입 시 초기화 (AG-20261205-04)
+
+- **원인**: `HandCardTextView`가 `Resources/Project333/Data/cards.json`을 정적 필드(`s_runtimeCardDefinitionProvider` / `s_runtimeCardDefinitionProviderLoadAttempted`)에 캐시하면서 `[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]`에서 초기화하지 않아, `cards.json` 변경 후 도메인 리로드 없이 Play에 진입할 때 소환 판정(`BattleBootstrapperConfigResolver`, 매번 새로 로드)은 `40`으로 동작하는데 손패 숫자만 이전 캐시(`60`)로 남을 수 있었다. (`Troll.png` 아트 자체에는 숫자가 없고 `cards.json`·`Troll.asset` 모두 `40/60` 확인.)
+- **수정(클라이언트 전용)**:
+  - `HandCardTextView.cs`: `ResetOpaqueRuntimeArtworkCache()`(`SubsystemRegistration`)에서 `s_runtimeCardDefinitionProvider = null`, `s_runtimeCardDefinitionProviderLoadAttempted = false`를 함께 초기화.
+  - `TrollTests.cs`: `HandCardTextView` 캐시 초기화 후 `Troll` 공격력 `40` / 체력 `60` 로드 검증 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `hand_troll_cache.xml`): `TrollTests`·`OrgeTests` **2/2 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**. (예약 해제.)
+
+## 2026-12-05 — 전투기록 숨김 버튼 설정 메뉴 이동 (AG-20261205-03)
+
+- **요청(사용자 확정)**:
+  - 전투 화면 위 전투기록 `숨김` 버튼을 전투씬 설정 메뉴로 이동.
+- **수정(클라이언트 전용)**:
+  - `After333CombatLogSettings.cs`: `IsHidden`(`After333.CombatLog.Hidden`, `PlayerPrefs` 저장), `SetHidden(bool)`, `SetWindowMode(bool hidden, bool expanded)` 추가.
+  - `GlobalSettingsMenuController.cs`: 설정 메뉴(`AudioPanel`)의 `전투기록 창` 행에 `CombatLogHiddenButton`(`숨김`)을 추가해 `숨김` / `축소` / `확대` 3버튼(`90×48`, `-272/-172/-72`)으로 정렬하고 실시간 반영.
+  - `CombatLogTextView.cs`: 전투 화면 위 플로팅 `CombatLogCollapseToggleButton`(`숨김`/`기록 +N`) 제거, `After333CombatLogSettings.IsHidden` 변경에 따라 스크롤 영역·외곽 프레임·스크롤 페이드·미니 스크롤바·`최신으로` 버튼 즉시 숨김/복원.
+  - `CombatLogCompactRowTests.cs`: 설정 `숨김`/`축소`/`확대` 버튼 전환 및 전투 화면 플로팅 숨김 버튼 미생성·설정 연동 숨김/복원 검증 갱신.
+  - 문서: `docs/combat_log_attack_preview.md`, `docs/antigravity_handoff.md`, `docs/conversation_decisions.md` 갱신.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `combatlog_hide_settings.xml`): `CombatLogCompactRowTests`·`EffectsVolumeTests`·`ScrollReadingPositionTests` **26/26 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**. (예약 해제.)
+
+## 2026-12-05 — 트롤·오우거 공격력 조정 (AG-20261205-02)
+
+- **요청(사용자 확정)**:
+  - `트롤`(`Troll`) 기본 공격력 `60 → 40`(40/60, 물리 방어 10), `오우거`(`Orge`) 기본 공격력 `40 → 30`(30/50).
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Data/cards.json`: `Troll.attack = 40`, `Orge.attack = 30`.
+  - `Assets/Project333/ScriptableObjects/StarterTen/Cards/Troll.asset`, `Orge.asset`: `_attack` 각각 `40`, `30` 반영.
+  - `Assets/Project333/Runtime/Infrastructure/Data/CardDatabaseValidator.cs`: `ValidateTroll`·`ValidateOrge` 공격력 기대값 및 오류 메시지 갱신.
+  - `Assets/Project333/Tests/EditMode/TrollTests.cs`, `OrgeTests.cs`: JSON·ScriptableObject 공격력 기대값 갱신.
+  - 문서: `docs/card_catalog.md`, `docs/antigravity_handoff.md`, `docs/conversation_decisions.md` 갱신.
+- **검증**:
+  - 서버 Release 빌드(`Project333.PvpServer.csproj`): **오류 0**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `troll_orge_atk.xml`): `OrgeTests`·`TrollTests`·`CardDatabaseValidatorTests` **86/86 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**.
+  - **반영 필요**: `cards.json` 및 `CardDatabaseValidator.cs` 변경으로 온라인 반영 시 **서버 재배포**와 **클라이언트 재빌드**가 필요(DB 마이그레이션 불필요). (예약 해제.)
+
+## 2026-12-05 — 튜토리얼 개방 방주 Idle 하얀 깜빡임 · 덱 빌딩 대사 진행 시 제시 이펙트 반복 수정 (AG-20261205-01)
+
+- **원인**:
+  1. `Assets/Unit/GaebangChief/Idle.png` 및 `Idle.anim`이 3프레임(`Idle_0`~`Idle_2`)으로 변경되었으나 `Assets/Tutorial_VSlice.unity`의 `TutorialSceneController._guideIdleFrames`에 기존 4번째 프레임(`fileID: -1935143525`)이 Missing(`null`) 참조로 남아 있어 12fps 순환 시 4프레임마다 `Image.sprite = null`(하얀 사각형)이 반복 표시됐다.
+  2. 덱 빌딩 튜토리얼에서 개방 방주 대사의 `다음` 버튼을 누를 때마다 `TutorialSceneController.PresentRealScene`이 같은 제시 카드 3장에 대해 `DraftOverlayPresenter.ShowOffer`를 다시 호출했고, `ShowOffer`가 매번 `RarityAura.PlayEntrance()`와 `PlayLegendaryOpeningBurst()`를 무조건 재실행했다.
+- **수정(클라이언트 전용)**:
+  - `Assets/Tutorial_VSlice.unity`: `_guideIdleFrames`에서 누락된 4번째 참조(`-1935143525`) 제거(사용자 `GaebangChief` 아트·애니메이션 파일 미수정).
+  - `TutorialSceneController.cs`, `TutorialSceneController.View.cs`: `EnsureValidGuideIdleFrames()`로 `null` 슬롯을 자동 제외해 향후 스프라이트 프레임 수가 바뀌어도 `GuidePortrait`가 `null`(흰 사각형)을 표시하지 않도록 방어.
+  - `DraftOverlayPresenter.cs`: `_lastPresentedOfferKey`(`PickNumber`, `IsLegendaryOpeningOffer`, 후보 카드 ID 목록)를 기록해 오버레이가 이미 표시된 상태에서 동일한 제시 카드가 다시 들어오면 `PlayEntrance()` 및 `PlayLegendaryOpeningBurst()`를 재실행하지 않도록 수정(`Hide`/`ShowValidationMessage`/`PlayDeckCompleteCelebration` 시 초기화, 새 제시 카드에서는 정상 재생).
+  - 테스트: `TutorialSceneControllerTests.TutorialSceneGuideIdleFramesHaveNoMissingSpritesAndControllerSkipsNullSlots`, `DeckBuildingTutorialNextDialogueDoesNotReplayOfferEntranceEffects`, `DraftCardRarityAuraTests.DraftOverlayPresenter_ShowOffer_SameOfferDoesNotReplayEntranceOrLegendaryBurst` 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `tutorial_idle_and_draft_fx.xml`): `TutorialSceneControllerTests`·`DraftCardRarityAuraTests` **32/32 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**. (예약 해제.)
+
+## 2026-12-04 — 전투 종료 안내 문구 제거 · 전투기록 탭 타일 위치 생존 소환물만 표시 (AG-20261204-15)
+
+- **요청(사용자 확정)**:
+  - 전투 종료 화면의 `'화면을 터치하면 계속합니다'` 문구 제거.
+  - 전투기록 행 탭 시 타일 위치 표시는 행의 모든 소환물이 살아 있을 때만 표시하지 않고, **하나라도 살아 있으면 살아 있는 해당 소환물들이 현재 위치한 타일들만** 반짝이도록 수정.
+- **수정(클라이언트 전용)**:
+  - `BattleOutcomeBannerView.cs` / `BattleOutcomeBannerTests.cs`: `ContinueHintLabel` 제거(화면 클릭 즉시 드래프트 이동·60초 타이머·`전투기록 보기`/`계속하기` 동작은 유지).
+  - `BattleBootstrapper.CombatHistory.cs`: `HighlightCombatLogOccupants`에서 사망·부재 `RuntimeId`를 만나면 전체를 중단(`return 0`)하지 않고 건너뛰어(`continue`), `CurrentBattleState` 및 `TileView.CurrentOccupant`에 살아 있는 소환물들의 현재 타일만 펄스 재생(전원 사망·비전장 행은 0 반환·미표시).
+  - `CombatLogCompactRowModel.cs`: `CollectLocateRuntimeIds`·`PopulateLocateRuntimeIdsForRange`·`TryBuildGroupedFalloutRows`에서 사망한 쪽(`SourceRemoved`/`TargetRemoved`/`preview.Died`)만 제외하고 생존한 관련 전장 소환물의 `RuntimeId`는 유지(`DestroyedByMark`도 출처가 생존 전장 소환물이면 유지).
+  - `CombatLogCompactRowTests.cs`: `NuclearPlantSubRows_MoveCompression_FalloutGrouping_Frame_HideToggle_AndTapLocateSurvivingWork`에서 처치 행 생존 공격자 유지, 전원 사망 시 0, 일부 생존(1사망+1생존) 시 생존 타일 1개만 반짝임, 전원 생존 시 2개 모두 반짝임 검증.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `combatlog_locate_surviving.xml`): `CombatLogCompactRowTests` **16/16 PASS** (`UnityExit=0, failed=0, skipped=0`); 직전 `BattleOutcomeBannerTests`+`CombatLogCompactRowTests` **20/20 PASS**.
+  - 수정 파일 기준 `git diff --check` **0 경고**. (예약 해제.)
+
+## 2026-12-04 — 전투기록 3·4·5·6번 개선 · 원자력발전소 폭발 하위 행 · 탭 타일 위치 표시 버그 수정 (AG-20261204-14)
+
+- **요청(사용자 확정)**:
+  - 3(외곽 미세 프레임)·4(연속 동일 유닛 이동 압축 + 낙진 동시 피해 그룹화)·5(롱프레스 카드 미리보기 0.12초 등장 연출)·6(전투기록 창 숨김/펼침 미니 토글) 적용.
+  - 원자력 발전소 폭발 피해 행들을 원자력 발전소 사망 행 아래 하위 행으로 들여쓰기.
+  - 전투기록 행 탭 시 죽은 소환물·엉뚱한 타일이 반짝이던 버그 수정(관련 소환물이 **모두** 아직 살아 있을 때만 현재 실제 위치 타일 반짝임).
+- **원인(탭 타일 위치 표시 버그)**:
+  1. `CombatLogTextView.BuildRowBindSignature`에 `model.SourceIndex`가 빠져 있어 99건 초과 트림·턴 접기/펼치기·행 압축 시 풀링된 `CombatLogRowItemView._sourceIndex`가 갱신되지 않고 다른 기록 항목을 가리켜 엉뚱한 타일을 반짝였다.
+  2. `BattleBootstrapper.HighlightCombatLogOccupantTiles`가 행에 포함된 소환물 중 **일부만 살아 있어도**(예: 공격자 사망·마스터 생존, 처치 행) 살아있는 쪽 타일을 반짝였고, `CardDrawn`·마법·손패 복사 카드의 `SourcePreview`(마스터 등)까지 전장 소환물로 오인해 엉뚱한 타일을 반짝였다.
+- **수정(모두 클라이언트 전용)**:
+  - **탭 타일 위치 표시 버그 수정** (`CombatLogCompactRowModel.cs`, `CombatLogRowItemView.cs`, `CombatLogTextView.cs`, `BattleBootstrapper.CombatHistory.cs`):
+    - `CombatLogCompactRowModel.LocateRuntimeIds` 및 `CollectLocateRuntimeIds`로 실제 전장 소환물(`HasCombatStats == true`, 미사망, 카드 뒷면·드로우·트랩 설치·마법 틱·마스터 기본 자원·손패 복사 제외)의 `RuntimeId`만 행 모델에 직접 보관하고, 행/병합 단계에서 하나라도 사망(`TargetRemoved`/`SourceRemoved`)한 기록은 비운다.
+    - `BuildRowBindSignature`에 `SourceIndex`와 `LocateRuntimeIds`를 포함하고, `CombatLogRowItemView`가 탭 시 해당 행의 `LocateRuntimeIds`를 직접 `HighlightCombatLogOccupants`로 전달.
+    - `BattleBootstrapper.HighlightCombatLogOccupants`가 요구된 **모든** `RuntimeId`가 `CurrentBattleState`에 살아 있는지 먼저 전원 검증한 뒤(하나라도 사망 시 0 반환·아무 타일도 반짝이지 않음), `BoardPresenter`에서 해당 `RuntimeId`를 실제로 표시 중인 `TileView`만 찾아 펄스 재생.
+  - **원자력 발전소 폭발 하위 들여쓰기** (`CombatLogCompactRowModel.ApplySubRowGrouping`): `ValueCause == NuclearPowerPlant` 또는 `SourceCardId == "NuclearPowerPlant"` 피해 행을 직전 사망 행 아래 `IsSubRow = true`로 들여쓰기.
+  - **#3 외곽 미세 프레임** (`CombatLogTextView.cs`): `CombatLogFrameBackdrop`(배경 투명도 설정 연동) + `CombatLogFrameBorder`(1px 라운드 테두리) 추가.
+  - **#4 연속 이동 압축 + 낙진 동시 피해 그룹화** (`CombatLogCompactRowModel.cs`): 같은 유닛의 좌표 연결된 연속 이동 2건 이상을 `유닛 이동 [×N]` 1행으로 압축(`TryBuildCompressedMoveRow`); 같은 보드의 동시 낙진 피해 2건 이상을 `낙진 피해 [N대상 -D]` 상위 행 + 피해 대상 하위 행들로 묶음(`TryBuildGroupedFalloutRows`).
+  - **#5 롱프레스 미리보기 0.12초 등장 연출** (`CombatLogAttackPreview.cs`): Play Mode에서 `Show`/`ShowSingle`/`ShowDirected` 시 `0.12초` ease-out cubic 페이드인(`0 → 1`) + 미세 확대(`0.94 → 1.0`) 적용(EditMode는 즉시 완료 유지).
+  - **#6 전투기록 숨김/펼침 미니 토글** (`CombatLogTextView.cs`): 우상단 `숨김` 버튼으로 전투기록 창·프레임·페이드를 접어 좌상단 `기록`(숨김 중 새 기록 도착 시 `기록 +N`) 버튼 하나만 남겼다가 다시 펼칠 수 있게 추가.
+  - **테스트**: `CombatLogCompactRowTests.NuclearPlantSubRows_MoveCompression_FalloutGrouping_Frame_HideToggle_AndTapLocateAllAliveWork` 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `ag14_editmode.xml`): `CombatLogCompactRowTests`·`CombatLogAttackPreviewTests`·`ScrollReadingPositionTests`·`OpponentHandPresenterTests` **42/42 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**. (예약 해제.)
+
+## 2026-12-04 — 전투 종료 드래프트 자동 복귀 60초 연장 · 화면 클릭 즉시 이동 (AG-20261204-13)
+
+- **요청(사용자 확정)**:
+  - 전투 종료 후 드래프트 자동 복귀 시간을 **1분(60초)**으로 늘리고, `전투기록 보기` 버튼이 아닌 화면을 클릭하면 즉시 드래프트 씬으로 이동.
+- **수정(클라이언트 전용)**:
+  - `BattleOutcomeBannerView.cs`: `AutoReturnDelaySeconds = 60f` 및 중단·일시정지 가능한 `BattleOutcomeReturnWait : CustomYieldInstruction` 추가; `BattleOutcomeReviewControls` 오버레이에 `ReviewCombatLogButton` 뒤쪽 전체 화면 투명 버튼(`DismissScreenButton`)과 `"화면을 터치하면 계속합니다"` 안내 문구(`ContinueHintLabel`) 배치.
+    - `전투기록 보기` 외 화면 클릭 → `RequestContinue()` 즉시 `BattleOutcomeReturnWait` 종료 → 드래프트 씬 이동.
+    - `전투기록 보기` 클릭 → 배너·어둠·전체화면 클릭 버튼 비활성화, 60초 타이머 일시 정지, 전투기록/보드 자유 조작; `계속하기` 클릭 시 즉시 드래프트 씬 이동.
+  - `BattleBootstrapper.cs`: `ReturnToDraftSceneAfterDelay`가 `BattleOutcomeReturnWait(Mathf.Max(_returnToDraftSceneDelaySeconds, BattleOutcomeBannerView.AutoReturnDelaySeconds))`를 대기하도록 변경.
+  - 테스트: `BattleOutcomeBannerTests.cs`, `OpponentCardRevealQueueTests.cs`, `CombatLogCompactRowTests.cs`에 60초 대기·복기 일시정지·화면 클릭/`계속하기` 즉시 종료 검증 반영.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `ag13_editmode.xml`): `BattleOutcomeBannerTests`·`BattleOutcomeAudioTests`·`CombatLogCompactRowTests` **22/22 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**. (예약 해제.)
+
+## 2026-12-04 — 전투기록 추가 개선 1·2·3·4·7·8번 일괄 적용 (AG-20261204-12)
+
+- **요청(사용자 확정)**:
+  - 1(상·하단 스크롤 페이드+자동 숨김 미니 스크롤바)·2(턴 구분선 접힘/펼침 표시)·3(승패 직결 핵심 행 좌측 컬러바만 더 선명하게)·4(설정 `전투기록 배경` 투명도 3단계)·7(전투 종료 후 전투기록 복기 지원)·8(연속 동일 드로우 1행 압축) 적용.
+- **수정(모두 클라이언트 전용, 서버 재배포·DB 마이그레이션 불필요)**:
+  - **#1 상·하단 스크롤 페이드 + 자동 숨김 미니 스크롤바** (`CombatLogTextView.cs`): 위/아래로 더 스크롤할 내용이 있을 때만 경계 그라데이션 페이드(`CombatLogTopScrollFade`·`CombatLogBottomScrollFade`)를 표시하고, 스크롤 시 우측 끝 3px 반투명 미니 스크롤바(`CombatLogMiniScrollbar`)가 나타났다가 1.1초 후 서서히 숨겨짐.
+  - **#2 턴 구분선 접힘/펼침 아이콘** (`CombatLogRowItemView.cs`): 턴 구분선 우측 끝에 `TurnCollapseChevron`(`DownChevron` 0° 펼침 / 90° 접힘)을 추가해 접기/펼치기 가능 여부와 상태를 직관적으로 표시.
+  - **#3 결정적 핵심 행 좌측 컬러바 강조** (`CombatLogCompactRowModel.IsKeyEvent`, `CombatLogRowItemView.cs`): 처치(`TargetRemoved`/`SourceRemoved`/`Skull`/`DestroyedByMark`/`OccupantRemoved`), 트랩 발동(`TrapTriggered`), 불굴(`EndureTriggered`), 마왕 부활(`DemonKingRevived`), 마스터 실제 피격 행의 좌측 컬러바만 `5.5px`·밝은 풀 알파(`1.0`)로 강조하고 일반 행은 차분하게(`3.5px`·`alpha 0.50`) 유지.
+  - **#4 설정 `전투기록 배경` 투명도 3단계** (`After333CombatLogSettings.cs`, `GlobalSettingsMenuController.cs`, `CombatLogTextView.cs`, `CombatLogRowItemView.cs`): `AudioPanel`(높이 `980f`)에 `연하게(0.62×)` / `보통(1.0×)` / `진하게(1.22×)` 버튼 추가(`PlayerPrefs` 저장·실시간 반영).
+  - **#7 전투 종료 후 전투기록 복기 지원** (`BattleOutcomeBannerView.cs`, `BattleBootstrapper.cs`): 승패 배너 자체의 비차단 `CanvasGroup`을 유지한 채 별도 형제 오버레이(`BattleOutcomeReviewControls`, sortingOrder `12050`) 하단 중앙에 `전투기록 보기` 버튼을 배치; 탭 시 결과 어둠/배너를 숨기고 드래프트 자동 복귀(`ReturnToDraftSceneAfterDelay`)를 일시 정지해 전투기록 스크롤·롱프레스 복기를 자유롭게 허용하며 `계속하기` 탭 시 즉시 진행(튜토리얼 격리 모드 제외).
+  - **#8 연속 동일 드로우 1행 압축** (`CombatLogCompactRowModel.TryBuildCompressedCardDrawRow`): 같은 소유자의 연속 `CardDrawn` 2건 이상을 `카드 드로우 ×N [드로우 +M]` 1행으로 압축하고, 롱프레스 시 뽑은 카드들 전체 미리보기(`CustomHoldPreviewEntry`, 출처 없으면 카드 뒷면 폴백) 지원.
+  - **테스트**: `CombatLogCompactRowTests.cs`에 1·2·3·4·7·8번 통합 검증 및 설정 투명도 버튼 검증 추가; `CombatLogAttackPreviewTests.cs`의 구 상단 좌표 기대값(`-151.5f → -14f`) 최신화.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `ag12_editmode.xml`): `CombatLogCompactRowTests`·`CombatLogAttackPreviewTests`·`ScrollReadingPositionTests`·`EffectsVolumeTests`·`BattleOutcomeBannerTests`·`OpponentHandPresenterTests` **54/54 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**. (예약 해제.)
+
+## 2026-12-04 — 전투기록 자원 배지 아이콘-텍스트 간격 축소 (AG-20261204-11)
+
+- **원인**: `CombatLogRowItemView.InlineBadgeView`가 `+3 (1/3)` 같은 짧은 글리프 문자열에도 `Mathf.Max(measured, text.Length * 9f)`로 폭을 과다 확장한 상태에서 중앙 정렬(`Midline`)을 적용해 아이콘과 텍스트 사이에 큰 빈 간격이 생겼다.
+- **수정(클라이언트 전용)**:
+  - `CombatLogRowItemView.cs`: `measured > 1f`일 때 실제 TMP 측정 폭(`Mathf.Ceil(measured) + 2f`)을 그대로 사용하고, 아이콘이 함께 표시될 때는 텍스트를 좌측 정렬(`MidlineLeft`)로 맞추며 배지 내부 간격을 `3px → 2px`(추가 세그먼트 `2px → 1.5px`)로 축소.
+  - `CombatLogCompactRowTests.cs`: `영약:만년설삼` `+3 (1/3)` 배지의 `MidlineLeft` 정렬 및 밀착 폭 검증 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `ag11_editmode.xml`): `CombatLogCompactRowTests` **14/14 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**. (예약 해제.)
+
+## 2026-12-04 — 전투기록 너비 70% 축소 · 긴 행 자동 다중 줄바꿈 · 상대 핸드 크기 확대 조정 (AG-20261204-10)
+
+- **요청(사용자 확정)**:
+  - 전투기록 너비를 현재의 약 70% 수준으로 축소하고, 텍스트/배지가 길어 잘릴 행은 잘리지 않도록 한 행 안에서 2줄 이상으로 자동 줄바꿈하며, 줄어든 전투기록 너비에 따라 늘어난 우측 공간에 맞춰 상대 핸드 크기도 조정.
+- **수정(클라이언트 전용)**:
+  - `CombatLogTextView.cs`: 최대 행 너비 `560 → 392px`(약 70%), 중앙 공간 좌측 비율 `54% → 38%`, 최소 폭 `320 → 240px`으로 축소; 폭이 바뀔 때 `SyncCompactRowContainerWidth()`가 즉시 행을 재렌더링해 줄바꿈 높이를 갱신.
+  - `CombatLogRowItemView.cs`: `HorizontalLayoutGroup` 대신 직접 플로우 배치(재사용 버퍼, 무할당)로 개편 — 한 줄에 들어가면 기존과 동일한 단일 행 높이(`34px`/`30px`)를 유지하고, 넘치면 공격 대상(`SecondaryText`)·배지(`ResultBadge`) 또는 긴 문구 자체를 `TextWrappingModes.Normal` + `TextOverflowModes.Overflow`로 2줄 이상 자연스럽게 줄바꿈하며 행 높이(`RowHeight`)를 자동 확장(턴 접기 요약 줄도 동일하게 줄바꿈 지원).
+  - `OpponentHandPresenter.cs`: 늘어난 우측 여유 공간에 맞춰 도킹 기본 배율을 `0.78× → 0.94×`로 상향하고, 실제 확보된 우측 폭(`zoneWidth / 520f`)에 비례해 `0.54× ~ 0.94×` 사이로 자동 조정(10장에서도 전투기록·상대 타일과 비겹침 유지).
+  - 테스트: `CombatLogCompactRowTests.LongRow_WrapsToMultipleLinesInsteadOfClippingAtNarrowWidth` 추가, `OpponentHandPresenterTests`에 `<= 392.5px` 폭·`0.80×~0.94×` 상대 핸드 확대 및 비겹침 검증 반영.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `ag10_editmode.xml`): `OpponentHandPresenterTests`·`CombatLogCompactRowTests`·`ScrollReadingPositionTests` **18/18 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**. (예약 해제.)
+
+## 2026-12-04 — 전투씬 최상단 중앙 좌측 전투기록 · 우측 상대 핸드 나란히 배치 (AG-20261204-09)
+
+- **요청(사용자 확정)**:
+  - 전투씬 최상단에서 내 타일과 상대 타일 사이 중앙 공간의 **왼쪽에 전투기록**, **오른쪽에 상대 핸드**를 배치(공간 부족 시 상대 핸드 크기 축소 허용).
+- **수정(클라이언트 전용)**:
+  - `BoardPresenter.cs`: `TryGetOpponentTilesLeftEdgeWorldPosition` 추가 및 공용 `_tileEdgeCorners` 재사용(할당 제거).
+  - `CombatLogTextView.cs`: 전투기록 상단 위치를 상대 핸드 아래(`-151.5px`)에서 화면 최상단 여백(`-_topEdgeMargin = -14px`)으로 끌어올리고, 내 타일 우측 경계 ~ 상대 타일 좌측 경계 사이 폭의 최대 `54%`(최소 `320px`, 최대 `560px`) 안에 좌측 배치; `TryGetRightEdgeWorldPosition` 제공. 확대 모드 높이도 최상단 여백 기준으로 확장.
+  - `OpponentHandPresenter.cs`: 보드가 존재할 때 `TryComputeDockedZone`으로 전투기록 우측 경계(+`16px`) ~ 상대 타일 좌측 경계(-`14px`) 사이 우측 공간에 자동 도킹; 기본 도킹 배율 `_dockedHandScale = 0.78f`, 좁은 화면이나 장수가 많을 때(최대 10장) 최소 `_minDockedHandScale = 0.52f`까지 자동 축소·간격 압축해 양쪽과 겹치지 않도록 보장(보드 없는 단독 테스트는 기존 중앙 배치 유지).
+  - `OpponentHandPresenterTests.cs`: `TopCenterLayout_PlacesCombatLogOnTopLeftAndOpponentHandOnTopRightWithoutOverlap` 추가(10장 기준 전투기록 우측·상대 타일 좌측 비겹침 검증).
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `ag09_editmode.xml`): `OpponentHandPresenterTests`·`CombatLogCompactRowTests`·`ScrollReadingPositionTests` **17/17 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**. (예약 해제.)
+
+## 2026-12-04 — 플로팅 버튼 크기 축소 · 미니 카드 힌트 삭제 및 롱프레스 불가 행 배경 연하게 조정 (AG-20261204-08)
+
+- **요청(사용자 확정)**:
+  - `최신으로` / `새 기록 +N` 플로팅 버튼 크기를 축소.
+  - 전투기록 행 우측 끝 미니 카드 표시(`PreviewHint`)를 삭제하고, 롱프레스가 불가능한 행의 배경색을 살짝 옅게 조정.
+- **수정(클라이언트 전용)**:
+  - `CombatLogTextView.cs`: 플로팅 버튼 크기를 `98×36` / `114×36` → **`72×26` / `86×26`**으로 축소(글자 `10.5pt`, 아래 방향 꺾쇠 `11×6`, 모서리 반지름 `9`, 테두리 `1px`, 글로우 `4px`, 부유 폭 `±0.75px`).
+  - `CombatLogRowItemView.cs`: `PreviewHint` 오브젝트 및 예약 우측 여백(`18px`) 완전 제거; `!_hasHoldPreview` 일반 행은 배경 알파를 `0.62`배(예: `0.80 → 0.50`, `0.58 → 0.36`)로 살짝 옅게 표시해 롱프레스 가능 행과 자연스럽게 구분.
+  - `CombatLogCompactRowTests.cs`: `PreviewHint` 미생성, 롱프레스 불가 행의 옅은 배경 알파, 플로팅 버튼 높이(`<= 28f`) 검증 갱신.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `ag08_editmode.xml`): `CombatLogCompactRowTests`·`ScrollReadingPositionTests` **14/14 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**. (예약 해제.)
+
+## 2026-12-04 — 전투기록 `최신으로` / `새 기록 +N` 플로팅 버튼 디자인 개선 (AG-20261204-07)
+
+- **요청(사용자 확정)**:
+  - 플로팅 버튼의 단순한 외형을 개선하고, 투명도를 넣으며 텍스트 아래쪽에 아래 방향을 가리키는 `>` 모양 꺾쇠 화살표를 어울리는 색상으로 추가.
+- **수정(클라이언트 전용)**:
+  - `OwnedCardRoundedSprites.cs`: 안티앨리어싱된 아래 방향 꺾쇠 화살표 프로시저럴 스프라이트 `DownChevron()` 추가.
+  - `CombatLogTextView.cs`: `CreateJumpToLatestButton`을 반투명 유리 느낌의 2단 필 버튼(`98×36` / 새 기록 시 `114×36`)으로 개편 — 외곽 글로우(`OuterGlow`), 반투명 짙은 남색 배경(`alpha 0.72` / 새 기록 `0.80`), 상단 미세 광택(`TopSheen`), 반투명 하늘색 테두리(`BorderRing`), 상단 굵은 텍스트(`Label`), 텍스트 아래쪽 어울리는 하늘빛 아래 방향 꺾쇠 화살표(`DownArrow`, 플레이 중 미세 상하 부유 모션) 적용.
+  - `CombatLogCompactRowTests.cs`: 반투명 배경·`DownArrow`·`BorderRing`·`TopSheen`·`OuterGlow` 생성 검증 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `ag07_editmode.xml`): `CombatLogCompactRowTests`·`ScrollReadingPositionTests` **14/14 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**. (예약 해제.)
+
+## 2026-12-04 — 전투기록 가로폭 확장 롤백 · 설정 이동 · 추가 개선 1·2·4·5·8·10번 (AG-20261204-06)
+
+- **요청(사용자 확정)**:
+  - 이전 가로 폭 확장은 롤백하고, 확대/축소 토글은 전투기록 위가 아닌 설정 화면으로 이동.
+  - 추가 개선안 **1(증분 행 갱신)·2(연출 타이밍 동기화)·4(전력 유지비 연속 압축)·5(과거 턴 접기/펼치기+요약)·8(행 탭→타일 펄스)·10(글자 크기 설정)** 적용.
+- **수정(모두 클라이언트 전용, 서버 재배포·DB 마이그레이션 불필요)**:
+  - **가로 폭 확장 롤백 + 설정 이동**: `BoardPresenter.cs`에서 `TryGetOpponentTilesLeftEdgeWorldPosition` 제거, `CombatLogTextView.cs`에서 `ExpandToggleButton` 및 가로폭 확장 제거(`MaxCompactRowWidth = 560f` 복원); `After333CombatLogSettings.cs`(+.meta) 신설 및 `GlobalSettingsMenuController.cs` `AudioPanel`(높이 `900f`)에 `전투기록 창(축소/확대)` · `전투기록 글자(작게/보통/크게)` 버튼 추가(`PlayerPrefs` 저장·실시간 반영).
+  - **#1 증분 행 바인드 스킵**: `CombatLogTextView.cs` · `CombatLogRowItemView.cs`에 바인드 시그니처 비교(`MatchesBindSignature`, `BindCount`)를 추가해 변경 없는 기존 행의 `Bind` 및 레이아웃 재계산 생략.
+  - **#2 온라인 연출 중 스포일러 방지**: `BattleBootstrapper.CombatHistory.cs` · `BattleBootstrapper.cs`에 `DeferOrApplyOnlineCombatLogEntries` / `FlushPendingOnlineCombatLogEntries` 추가 — 공격/마법 연출 재생 중 새 온라인 전투기록을 보류했다가 연출 완료 즉시 반영.
+  - **#4 전력 유지비 연속 행 압축**: `CombatLogCompactRowModel.cs`(`TryBuildCompressedPowerUpkeepRow`) · `CombatLogRowItemView.cs`(`CustomHoldPreviewEntry`)에서 같은 소유자의 연속 전력 유지비 2기 이상을 `전력 유지비 ×N [⚡-X 🪙-Y]` 1행으로 압축(롱프레스 시 대상 유닛 카드 미리보기).
+  - **#5 과거 턴 접기/펼치기 + 턴 요약**: `CombatLogCompactRowModel.cs`(`ApplyTurnFoldingAndSummaries`) · `CombatLogRowItemView.cs` · `CombatLogTextView.cs`(`ToggleTurnCollapsed`)에서 턴 구분선 탭 시 해당 턴 행을 접고 `N턴 · 내/상대 턴 — 행동 A · 피해 -D · 처치 K` 요약 표시.
+  - **#8 행 짧은 탭 → 생존 소환물 타일 황금 펄스**: `CombatLogRowItemView.cs`(0.25초 미만·무드래그 탭 감지) → `CombatLogTextView.HandleRowTapped` → `BattleBootstrapper.HighlightCombatLogOccupantTiles` → `TileTextView.PlayCombatLogLocatePulse()`(0.65초 황금 테두리 펄스).
+  - **#10 글자 크기 3단계(`작게` 0.86× / `보통` 1.0× / `크게` 1.15×)**: `After333CombatLogSettings.TextScale`에 맞춰 `CombatLogRowItemView`의 폰트·아이콘·배지·행 높이 실시간 조정.
+  - **테스트·문서**: `CombatLogCompactRowTests.cs`에 설정 이동·#1·#2·#4·#5·#8·#10 단위 테스트 6종 추가; `docs/combat_log_attack_preview.md`, `docs/conversation_decisions.md`, `docs/antigravity_handoff.md` 갱신.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `ag06_editmode.xml`): `CombatLogCompactRowTests`·`CombatLogAttackPreviewTests`·`ScrollReadingPositionTests`·`MultiTriggerCombatLogProgressTests`·`EffectsVolumeTests` **68/68 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**, `After333CombatLogSettings.cs.meta` 존재 확인. (예약 해제.)
+
+## 2026-12-04 — 전투기록 시스템 개선 1~8번 일괄 적용 (AG-20261204-05)
+
+- **요청(사용자 확정)**:
+  - 전투기록 개선안 1~8번 모두 적용(1번은 테스트 후 필요 시 쉽게 롤백 가능하도록 분리 유지).
+- **수정**:
+  - **① 가로 폭 확장 + 확대/축소 토글** (`BoardPresenter.TryGetOpponentTilesLeftEdgeWorldPosition`, `CombatLogTextView.cs`의 `#region Arena Width & Expand Toggle (Item 1)` 및 `_enableExpandedArenaLayout`): 양쪽 보드 사이 중앙 폭을 계산해 최대 760px까지 확장하고, 우상단 `확대`/`축소` 버튼으로 뷰포트 높이를 중앙 빈 영역 아래까지 토글(Inspector 플래그 하나로 즉시 롤백 가능).
+  - **② `최신으로` / `새 기록 +N` 플로팅 버튼** (`CombatLogTextView.cs`): 위로 스크롤된 상태에서만 우하단에 표시, 새 항목 도착 시 미읽음 수 누적, 탭하면 즉시 맨 아래로 이동하고 초기화.
+  - **③ 새 행 하이라이트** (`CombatLogTextView.cs`, `CombatLogRowItemView.PlayNewEntryHighlight`): 초기 로드 이후 새로 추가된 일반 행에 0.45초 부드러운 강조 플래시.
+  - **④ 광역 마법 · 일반 공격 부가 효과 하위 행 들여쓰기** (`CombatLogCompactRowModel.IsSubRow`, `CombatLogRowItemView.cs`): 광역 마법 피해/상태 행과 공격 부가 효과(흡혈·관통·불굴·은신 해제·영웅 성장·마왕 부활·쉴더/환술 전환)를 14px 들여쓰기 + 좌측 L자 연결선 + 30px 높이로 구분.
+  - **⑤ 롱프레스 가능 행 시각 힌트** (`CombatLogRowItemView.cs`): `HasHoldPreview` 행 우측 끝에 은은한 미니 카드 프레임(`PreviewHint`, `OwnedCardRoundedSprites.Ring(3, 2)`) 표시(홀드 시 금색 강조).
+  - **⑥ 전투기록 보관 개수 확대(클라이언트 `33 → 99건`, 서버 `33건` 유지)**: 클라이언트 `BattleBootstrapper.MaxCombatLogEntries`·`OnlineBattleConnectionTester.MaxCombatLogEntries`만 `99`로 확대하고, 서버 `BattleSession.MaximumCombatLogEntries`는 DB 스냅샷 용량 증가 방지를 위해 `33` 유지(일반 진행은 증분 전송이라 클라이언트에서 최대 99건 누적, 재접속 시 서버 최신 33건 복원; `CombatLogAttackPreviewTests` 기대값 갱신).
+  - **⑦ 턴 구분선 시인성 강화** (`CombatLogRowItemView.cs`): 높이 `26f`, 글자 `15.5f`, 진영별 은은한 틴트 배경 띠 + 밝아진 구분선(`alpha 0.36`).
+  - **⑧ `LateUpdate` 캐싱 + 정적 한글 폰트 재사용** (`CombatLogTextView.cs`): 화면·부모·보드·손패·확대 상태 시그니처가 바뀔 때만 레이아웃 갱신; `ResolveRuntimeKoreanFontAsset`이 이미 로드된 정적 `NotoSansKR-Regular SDF` 등 한글 폰트를 우선 재사용하고, 없을 때만 경량 36pt/512×512 폴백 생성.
+  - **테스트**: `CombatLogCompactRowTests.cs`에 1~7번 통합 검증 테스트 추가, `CombatLogAttackPreviewTests.cs` 99건 상한 반영.
+- **검증**:
+  - 서버 빌드(`PvpServer`, `AiChecks`, `--artifacts-path .\TempBuild\AgentCheck`) 오류 0, `AiChecks --combat-log-previews-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `combatlog_v2_all8_editmode.xml`): 6개 테스트 클래스 **87/87 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**.
+  - 참고: 1~8번 전부 클라이언트 전용 변경으로 정리되어 서버 재배포 없이 Play Mode에서 즉시 반영됨(서버 `BattleSession.MaximumCombatLogEntries = 33` 유지). (예약 해제.)
+
+## 2026-12-04 — 단일 행동 다중 전투기록 1행 병합 확장 (AG-20261204-04)
+
+- **요청(사용자 확정)**:
+  - 광역 마법과 일반 공격+부가 효과를 제외한 모든 단일 행동 다중 전투기록을 1행으로 병합.
+- **수정(클라이언트 표시 전용, 서버 재배포 불필요)**:
+  - `CombatLogCompactRowModel.cs`: `TryMergeSingleActionFollowUps` 추가 —
+    - ① 액티브: 발전소(`액티브 🪙-1 ⚡+2`), R-320(`R-320 → {기계 유닛} [액티브 ⚡-1 +회복]`), 기가 팩토리(`기가 팩토리 → {기계 카드/카드} [액티브 ⚡-1 획득]`) 1행 병합(롱프레스 미리보기 유지).
+    - ② 소환/건설 + 즉시 상태(`은신`, `봉인 N턴`): `{유닛} 소환 [은신]` 1행 병합.
+    - ③ 단일 마법(광역 마법 `Meteor`/`Earthquake`/`Nuclear`/`Firewall`/`TimedBomb`/`BiochemicalBomb`/`Flashbang`/`CryoGrenade`/`WhitePhosphorusGrenade`/`EMP` 제외): 피해·회복·ATK 버프·파괴 표식·자원(마정석)·드로우(욕망의 항아리)·단일 상태(점혈/환술/망각) 1행 병합.
+    - ⑥ 트랩 발동 + 직후 피해: `{트랩} → {대상} [반사 -20]` / `[반사 💀]` 1행 병합.
+    - ⑦ 전력 유지비 분할 지불(전력 + 골드 대체): `[⚡ 아이콘] {유닛} [⚡-1 🪙-1]` 1행 병합.
+  - `CombatLogCompactRowTests.cs`: `SingleActionMultiRowEvents_MergeIntoOneRowWhileAreaSpellsAndAttackExtrasStaySeparate` 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `single_action_merge_editmode.xml`): 4개 테스트 클래스 **52/52 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**. (예약 해제.)
+
+## 2026-12-04 — 발전소 등 액티브 효과 + 자원 변동 1행 단일 배지 병합 (AG-20261204-03)
+
+- **요청(사용자 확정)**:
+  - 발전소 액티브 발동 시 `액티브` / `골드 -1` / `전력 +2` 3행으로 나뉘던 전투기록을 `발전소 [액티브 🪙-1 ⚡+2]` 1행 단일 배지로 병합.
+- **수정(클라이언트 표시 전용, 서버 재배포 불필요)**:
+  - `CombatLogCompactRowModel.cs`: `CombatLogBadgeSegment`·`ExtraBadgeSegments` 추가, `BuildRows`에서 `ActiveEffectActivated` 직후 같은 소유자·같은 카드의 연속 `ResourceSpent`/`ResourceGained` 항목을 단일 행의 `ExtraBadgeSegments`로 병합(원래 `ActiveEffectActivated`의 `SourceIndex`와 롱프레스 미리보기 유지).
+  - `CombatLogRowItemView.cs`: `InlineBadgeView`가 하나의 배지 알약 안에서 추가 `[아이콘 + 수치]` 세그먼트를 풀링·자동 폭 계산(최대 `240f`)으로 나란히 렌더링하도록 확장.
+  - `CombatLogCompactRowTests.cs`: `PowerPlantActiveAndResourceChanges_MergeIntoSingleRowWithMultiSegmentBadge` 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `active_merge_editmode.xml`): `CombatLogCompactRowTests`·`CombatLogAttackPreviewTests`·`ScrollReadingPositionTests` **28/28 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**. (예약 해제.)
+
+## 2026-12-04 — 폐관수련 진행도 `(경과 턴 종료 수/7)` 정방향 통일 (AG-20261204-02)
+
+- **요청(사용자 확정)**:
+  - 폐관수련의 기존 `(남은 턴 종료 수/7)`(`(5/7)`·`(3/7)`·`(1/7)`) 역방향 표기를 제거하고, 매 턴 종료 기록(`(1/7)`~`(7/7)`)과 내 턴 시작 기 `+2` 줄(`(2/7)`·`(4/7)`·`(6/7)`) 모두 `(발동 후 턴 종료된 횟수/7)` 정방향으로 통일.
+- **수정**:
+  - `ClosedDoorTrainingRules.TryGetTurnEndsProgress`: `TriggerProgress.TryResolve(TurnEnds, turnEndsRemaining, out turnEndsElapsed)`로 변경해 `1..7` 경과 턴 종료 수를 반환.
+  - `TurnStartService.cs`·`EndTurnService.cs`·`BattleCombatLogEntryDto.cs`: 양쪽 모두 `ClosedDoorTrainingRules.TryGetTurnEndsProgress` 단일 규칙 사용.
+  - 테스트·문서: `MultiTriggerCombatLogProgressTests.cs`(`ClosedDoorTrainingProgressIsElapsedTurnEndsOutOfSeven`, `ClosedDoorTrainingQiLinesCarryTwoFourSixOfSevenAcrossTheLock`), `Server/Project333.AiChecks/CombatLogPreviewChecks.cs`(`BattleSession`에서 턴 종료 `1..7/7` + 기+2 `2·4·6/7` 검증), `docs/combat_log_catalog.md`, `docs/conversation_decisions.md`.
+- **검증**:
+  - 서버 빌드(`PvpServer`, `AiChecks`, `--artifacts-path .\TempBuild\AgentCheck`) 오류 0, `AiChecks --combat-log-previews-only` 및 `--opening-gold-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `closeddoor_elapsed_editmode.xml`): 8개 테스트 클래스 **90/90 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**.
+  - 주의: 온라인 대전(로컬 `127.0.0.1:7333` 또는 운영 Lightsail `api.after333.com`)의 전투기록은 서버가 생성하므로, 이전 빌드 서버(`2026-12-03` 빌드 등)에 붙어 있으면 새 `PersistentEffectTriggered`와 `(1/7)`~`(7/7)`이 나오지 않고 기존 `(5/7)`·`(3/7)`만 표시된다. 새 서버 빌드/재시작 후 반영. (예약 해제.)
+
+## 2026-12-04 — 다회 발동 마법 매 발동 전투기록 및 `(n/전체)` 배지 보장 (AG-20261204-01)
+
+- **요청(사용자 확정)**:
+  - 폐관수련이 매 턴 종료마다 `(발동한 횟수/전체 발동 횟수)` 배지가 있는 전투기록을 남기지 않던 문제와, 파이어월·생화학폭탄·백린 수류탄 등 다회 발동 마법이 대상 0명(또는 피해 0)인 틱에 전투기록에 남지 않던 문제를 수정해 **모든 고정 횟수 다회 발동 마법이 발동될 때마다 전투기록에 표시**되도록 보강.
+- **원인**:
+  - 기존 CC-20261203-03 구현은 시한폭탄(`TimedBombCountdown`)만 별도 비피해 줄을 추가했고, 파이어월·생화학폭탄·백린 수류탄은 피해 팝업(`Amount > 0`)이 없으면 기록을 생략했으며, 폐관수련은 매 턴 종료 카운터 감소에 대한 기록이 없었다. 또한 `BattleSession.cs`의 턴 종료/턴 시작 `ValueCause == Spell` 필터가 서로 겹쳐 `WhitePhosphorusGrenade`/`TimedBomb` 피해가 턴 경계에서 중복될 수 있었다.
+- **수정**:
+  - 도메인·공용 서비스: `BattleState.cs`에 `BattlePersistentTriggerEvent`·`PersistentTriggerEvents` 추가; `BattleValuePopupRecorder.RecordTriggerFallbackIfNoDamageLogged` 추가; `FirewallEffectService.cs`(시전 1/3 및 턴 시작 2·3/3)·`TurnStartService.cs`(생화학폭탄 1~4/4, 시한폭탄 폭발 3/3)·`EndTurnService.cs`(백린 수류탄 1~10/10, 폐관수련 매 턴 종료 1~7/7)·`SpellService.cs` 연동.
+  - 공용 DTO·서버·튜토리얼: `BattleCombatLogEntryDto.cs`에 `BattleCombatLogEntryType.PersistentEffectTriggered = 49`(단일 카드 롱프레스 미리보기 지원) 추가; `Server/Project333.PvpServer/BattleSessions/BattleSession.cs`에서 턴 종료/턴 시작/마법 시전 경로에 `AppendPersistentTriggerCombatLogs` 연동 및 `TurnEnded`/`TurnStarted`의 `ValueCause == Spell` 중복 필터 분리; `TutorialCombatLogRecorder.cs`에 `TimedBombCountdown` 및 `PersistentEffectTriggered` 수집 추가.
+  - UI·문서: `BattleCombatLogEntryFormatter.cs` 및 `CombatLogCompactRowModel.cs`에 `PersistentEffectTriggered` 표시(`{카드명} 발동` + `(n/전체)` 배지, 폐관수련은 상태 아이콘/보라 배지, 그 외 지속 마법은 마법 아이콘/파랑 배지) 추가; `docs/combat_log_catalog.md` 9절 갱신.
+  - 테스트: `MultiTriggerCombatLogProgressTests.cs`(폐관수련 1~7/7, 빈 열 파이어월 1~3/3 및 타격 시 중복 없음, 빈 구역 백린 1~10/10, 빈 구역 생화학 1~4/4, 튜토리얼 시한폭탄/지속 발동 기록, 포맷·미리보기), `CombatLogCompactRowTests.cs`(컴팩트 행 아이콘·배지·미리보기), `Server/Project333.AiChecks/CombatLogPreviewChecks.cs`(`RunMultiTriggerPersistentTickChecks` 실제 `BattleSession` 검증).
+- **검증**:
+  - 서버 컴파일(`PvpServer`, `AiChecks`, `--artifacts-path .\TempBuild\AgentCheck`) 오류 0, `AiChecks --combat-log-previews-only` 및 `--opening-gold-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `multitrigger_all_editmode.xml`): 8개 테스트 클래스 **88/88 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**.
+  - 상태: 소스 완료 + 격리 검증 완료. 미검증: Play Mode / 실기기 확인, 로컬/운영 서버 재빌드·재시작(온라인 대전에서 새 서버 로그를 보려면 서버 재빌드·재시작 필요). (예약 해제.)
+
+## 2026-12-03 — 전투씬 전투 기록 컴팩트 카드형 행 리스트 개편 (안 2, AG-20261203-01)
+
+- **요청(사용자 확정)**:
+  - 전투 기록을 **안 2(컴팩트 카드형 행 리스트)**로 개편하고 5종 간소화 규칙 모두 적용: ① `플레이어의`/`상대방의` 문구 제거 → 아군(파랑)/상대(빨강) 컬러 띠+카드명 색상 ② 타일 좌표 생략 ③ 전후 체력(`70→50`) 대신 변화량/결과 배지(`-20`, `+20`, `Skull`, `방어`) ④ 공격·피해 유형 글자 대신 아이콘+피해 색상(물리 주황·마법 파랑·고정 흰색) ⑤ 일반 `턴 종료` 생략 및 `N턴 · 내 턴/상대 턴` 구분선 통합(제한시간 초과 유지, 직전 처치와 중복되는 `OccupantRemoved` 생략).
+- **수정**:
+  - 신규 액션 아이콘 8종(`Assets/Project333/Resources/Project333/UI/CombatLog/Icon{Spell,Summon,Build,Move,Trap,Status,Draw,Buff}.png` + `.meta`, `64×64` 투명 PNG) 및 기존 `CrossedSwords`/`DamageBurst`/`HealIcon`/`Skull`/`Mana`/`Qi`/`Power`/`Gold`/`PhysicalDefense` 재사용.
+  - 신규 모델·행 뷰: `Assets/Project333/Runtime/Presentation/Battle/CombatLogCompactRowModel.cs`(+`.meta`), `CombatLogRowItemView.cs`(+`.meta`).
+  - 연동: `BattleBootstrapper.CombatHistory.cs`(`CombatLogEntries`/`CombatLogLines`/`ResolveCombatLogCardName` 노출), `CombatLogHoldTarget.cs`(`BeginEntryHold` 추가 및 행 하이라이트 콜백 연동), `CombatLogTextView.cs`(`CombatLogRowContainer` 풀링 렌더링, 화면 우측 여백 자동 폭 맞춤, 과거 기록 읽기 위치 보존, 기존 TMP 링크/텍스트 호환 유지).
+  - 테스트·문서: `Assets/Project333/Tests/EditMode/CombatLogCompactRowTests.cs`(+`.meta`), `docs/combat_log_attack_preview.md`.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `combatlog-compact-editmode.xml`): `CombatLogCompactRowTests`, `CombatLogAttackPreviewTests`, `ScrollReadingPositionTests`, `BattleCombatLogEntryFormatterTests`, `CombatLogSpellValuePreviewTests`, `MultiTriggerCombatLogProgressTests`, `TrapCombatLogTests`, `TutorialCombatLogRecorderTests` 총 **85/85 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 신규 `.meta` 누락 0건, 수정 파일 기준 `git diff --check` **0 경고**.
+  - 클라이언트 표시 전용 변경(서버 재배포·DB 마이그레이션 불필요). 미검증: Play Mode / 실기기 전투 중 시각·스크롤·롱프레스 육안 확인(예약 해제).
+
+## 2026-12-03 — 오래된 기대값 EditMode 테스트 정리 (CC-20261203-11)
+
+- **요청**: CC-20261203-10 검증에서 기존부터 실패하던 40건 수정.
+- **먼저 한 일**: 검증 사본이 프로젝트와 111개 파일 달라 `Assets/Unit`·`Building`·`Project333`를 robocopy `/MIR`로 동기화 후 재실행(같은 실패 + NuclearPowerPlant 1건 추가).
+- **테스트만 고친 34건(현재 자산·데이터가 맞음)**: 카드 수 63/53 → 118/115, 트랩 5 → 7(ReboundingQi·IllusionArray 포함, 목록 비교로 변경; IronDome·Mirror·SummonTrap·Trap). 카드 그림이 표준 1086×1448 카드 프레임으로 교체된 것 반영(IronDome 크기·모서리, Mirror 알파, SummonTrap SHA256, FireSpear 초상). 오크 광전사·족장 전용 컨트롤러/Idle. 로봇 목록은 최초 3종 포함 여부로. 사용자가 다시 그린 광마·레드 드래곤(12fps, Idle 4/피격 8·7/사망 7) 및 개방 방주 Idle 3컷 프레임 기대값, 개방 방주·마나 캐논 BeAttacked 실제 2컷 피격 모션, 방전 전기 아크 시트(11-08 교체)의 중앙 비움 규칙 제거. FireSpear 마법 피해 15 → 30(`CardBalanceRevisionTests` 기준).
+- **검증**: 15개 클래스 195건 중 187 → 개방 방주 보정 후 남은 실패 **7건 = 실제 자산·데이터 문제(미수정, 사용자 결정 대기)**: Drained 상태 없음 — 광마(1)·레드 드래곤(2)·좀비(1)·원자력 발전소(1, 사용자 미커밋 컨트롤러 수정으로 삭제됨, HEAD엔 있음), A-301 Run 상태 없음(1, 11-08부터), 오크 족장 카드 에셋 효과 문구가 `cards.json` 확정 문구와 다름(1). `unit_animation_authoring.md`는 Drained(Idle 첫 컷 1fps 유지)를 필수로 기술하고, 코드는 없는 상태를 대체 재생하지 않는다.
+- **문서 불일치**: `conversation_decisions.md` 파이어스피어 "마법 피해15"는 이후 밸런스 개편(30) 이전 기록. (예약 없이 진행, 기록으로 대체.)
+- **후속(사용자 결정 2026-12-03)**: `Drained`는 특수효과 `전력 소모:n` 카드만 필수, 원거리 공격 유닛은 `Run` 불필요 → `ReleasedCardVisualTests`(카드 데이터로 판정)·`RedDragonAnimatorAssetTests`·`GwangmaPresentationTests`(Drained 있으면 Idle 첫 컷 유지만 검사) 반영. 오크 족장 `OrcChieftain.asset` `_effectText`를 `cards.json` 확정 문구로 맞춤. 문서: `conversation_decisions.md`(새 결정 절, 파이어스피어 피해 30), `unit_animation_authoring.md` 상태 목록. 검증: 4개 클래스 63건 중 62 PASS. 남은 1건: **A-301은 `전력 소모:1`인데 방전 클립이 `Disabled` 상태 이름이라 `Drained`로 재생되지 않음**(코드에 `Disabled` 매핑 없음) → 사용자 승인으로 `Assets/Unit/A-301/A-301.controller` 상태 이름 `Disabled` → `Drained`(클립 `Disabled.anim` 8컷 12fps 반복 그대로). 검증: `ReleasedCardVisualTests` 전부 PASS. 함께 돌린 `A301CombatPresentationTests` 실패 3건(사망 클립 길이, 발사 시 UnitHit, Idle 8컷 기대 → 현재 6컷)은 12-01 `maxlv3_full3.xml`과 같은 메시지의 기존 실패 → 이어서 테스트 정리: A-301 클립은 10-12 커밋으로 다시 그려짐(Idle 6·Attack 6·Death 8컷, 12fps), 피격음은 사용자 요청으로 `LaserShot` 종료 뒤 재생(PROGRESS "공격 효과음이 끝난 뒤" 항목) → 프레임·길이는 현재 클립 기준, 발사 순간엔 대상 소리 없음 + 완료 전 UnitHit 재생 확인, 사망 대기는 실제 Death 클립 길이 기준. `A301CombatPresentationTests` **9/9 PASS**.
+
+## 2026-12-03 — 전투 유닛·건물 시트 ASTC 6×6, 최대 크기 4096 (CC-20261203-10)
+
+- **사용자 결정**: CC-20261203-09 검토 후 ASTC 6×6 채택(블루 드래곤 Attack 4×4/6×6 비교 HTML은 `TempBuild/AstcCompare/`), 축소 임포트 52장 최대 크기 4096. iOS 출시 대비 iOS도 함께.
+- **변경**: 전투 카탈로그가 로드하는 비압축 시트 244장 `.png.meta`에 Android·iOS override `textureFormat: 50`(ASTC 6×6, 품질 50). 2048 초과로 비정수 축소되던 52장(그중 압축 시트 20장 포함) Default Max Size 4096. 총 264개 `.meta`. Default 플랫폼 압축·필터·스프라이트 분할·GUID·internalID 변경 없음(전 파일 diff 집계 확인). Unity 재저장으로 빈 `indices`/`customData` 표기, 14개 파일 `spriteCustomMetadata` 빈 항목 추가.
+- **방법**: 검증 사본에서 `TextureImporter` API로 적용(Android 대상 재임포트로 ASTC 인코딩 성공 확인) → diff 검토 → 프로젝트로 `.meta` 복사. 임시 스크립트 삭제. 먼저 검증 사본의 오래된 PNG/meta 54개를 프로젝트 기준으로 동기화.
+- **테스트**: `GaebangChiefAssetTests`·`ManaCannonAssetTests`의 "Android override 꺼짐" 기대를 새 규칙으로 갱신(`Assets/Unit`·`Assets/Building` 시트는 Android·iPhone ASTC 6×6, 그 외 연출 시트는 기존대로 override 없음).
+- **검증**: 유닛 스프라이트·픽셀을 다루는 EditMode 56개 클래스(ASTC가 적용된 Android 대상) 548개 중 501 통과. 실패 47건 중 40건은 이전 실행에서도 실패(카드 수 53/63, 옛 설명·그림 크기 기대 등), 6건은 위 테스트 규칙 갱신으로 해결(재실행 16/19, 남은 3건은 기존 실패), 1건은 아래 기존 문제. 빌드·실기기·화면 확인 미실행.
+- **발견 → 수정(사용자 요청)**: `GaebangBranch/Idle.png`가 사용자 미커밋 변경으로 4칸(2048×512)으로 다시 분할됐는데 `Idle.anim`은 앞 4키만 새 `Idle_0~3`이고 나머지 15키·바인딩은 삭제된 ID였음. `Idle.anim`을 새 4프레임 12fps 반복(키 0/0.0833/0.1667/0.25 + 0.3333 마지막 프레임 유지, 길이 0.3333)으로 정리. 카드 `_boardSprite`는 이미 새 `Idle_0`. 검증: `ReleasedCardVisualTests`·`BoardAnimatorControllerPlaybackTests` 26/29, GaebangBranch 2건 PASS, 실패 3건(A-301 Run, Zombie Drained, 로봇 목록)은 기존 실패. 속도(12fps)는 다른 동작과 맞춘 값이라 Play로 확인 필요.
+- **주의**: 검증 사본(`C:\After333Validation`)의 활성 빌드 대상이 Android로 바뀜 → 그 사본에서 픽셀을 읽는 테스트는 ASTC 복원 픽셀을 본다. 사용자 Editor는 다음에 열 때 264장을 다시 임포트한다(ASTC 인코딩으로 시간 걸림). 문서: `pixel_art_style_guide.md` Import 표. (예약 해제.)
+
+## 2026-12-03 — 전투 텍스처 압축 검토, 결정 대기 (CC-20261203-09)
+
+- **범위**: 코드·자산 변경 없음. 검증 사본에서만 임시 Editor 스크립트로 ASTC 품질 측정 후 삭제.
+- **대상**: 전투 씬이 카탈로그로 로드하는 텍스처 305장(전부 Point, Android override 14장). 비압축 244장 = RGBA32 약 **979MB**. 시트 면적의 약 90%가 완전 투명(셀별 보이는 영역 8~15%, 블루 드래곤 57%). 기준 8배 시트도 8×8 격자 정렬이 아니어서 무손실 블록 압축은 불가. 52장은 maxTextureSize 2048 때문에 이미 비정수 배율(0.8·0.57 등)로 줄어들어 임포트되는 중.
+- **추정**: ASTC 4×4 약 245MB(축소 해제 시 271MB), 6×6 약 109MB, 투명 영역 제거(Sprite Atlas) 무압축 약 270MB, Atlas+4×4 약 68MB.
+- **품질 실측(512 셀, Normal 품질)**: 유료 팩 픽셀(고블린·A-111·플라잉 아이) 4×4 PSNR 66~73dB, 6×6 53~57dB, 오차>16 픽셀 0%. 고해상도(블루 드래곤·마나 연못) 4×4 40~42dB(오차>16 0.1%), 6×6 34dB(3%). 불꽃 연출 4×4 알파 경계 161px 변화. 1:1 비교 이미지에서 4×4 차이 육안 구분 어려움.
+- **다음 행동**: 사용자 결정(권장: 전투 유닛·건물 시트 Android override ASTC 4×4 → 실기기 확인 → Resources 연출 시트 확대). runtime 픽셀 읽기는 모두 `isReadable && !packed` 가드라 압축·Atlas로 깨지지 않음.
+
+## 2026-12-03 — 손패 카드 그림 사본 메모리 축소 (CC-20261203-08)
+
+- **요청**: CC-20261203-07 분석(렉 시점 RSS 2.4GB·저메모리 킬 확인)의 1번 수정 "손패 사본부터".
+- **수정(`HandCardTextView.cs`)**: 불투명 사본은 유지하되 긴 변 1024px 상한(`OpaqueRuntimeArtworkMaxSide`), 텍스처 CPU 버퍼 직접 수정(`GetPixelData`, 6.3MB 관리 배열 제거) 후 `Apply(false, true)`로 CPU 사본 제거, 축소 시에만 원본을 잠시 Bilinear 샘플링 후 복원, 마지막 손패 뷰 `OnDestroy` 때 사본+`HandCardEdgeGlow` 캐시 해제(자체 생성 사본만 파괴, 원본 자산 보호), 파괴된 캐시 항목은 다시 생성. 1086×1448 기준 장당 약 12.6MB → 약 3MB(GPU만).
+- **테스트**: 새 `HandCardOpaqueArtworkMemoryTests`(+meta) 6개 — 크기 상한·비율, 불투명 알파, 사본 GPU 전용·형태·재사용, Point 원본 필터 복원, 해제 후 재생성·원본 보존, 마지막 뷰에서만 해제.
+- **문서**: `docs/compact_battle_hand.md` 끝 절.
+- **검증**: 격리 Unity EditMode(`C:\After333Validation`, 바꾼 2개 파일 복사, 나머지 코드 동일 확인) 손패 관련 8개 클래스 **81/84**(`TestResults/handcopy2.xml`). 새 테스트 6/6 PASS. 실패 3건(`HandPresenterLayoutTests.SavedBattleScene_LegacySnapshot…` 250/225, `SpellCardUsePresentationTests` 2건 'Driver' 비활성 로그 기대)은 12-01 `maxlv3_baseline/full3.xml`에서도 같은 메시지로 실패한 기존 문제. 첫 실행은 테스트가 internal 상수를 직접 참조해 컴파일 오류 → 리플렉션으로 수정 후 통과. Play 화면·실기기 메모리 재측정·빌드 미실행. (예약 해제.)
+
+## 2026-12-03 — 전투 중 가끔 느려짐 원인 분석, 읽기 전용 (CC-20261203-07)
+
+- **요청**: PVP 중 내 폰만 애니메이션·전체가 느려지고 앱 재시작 시 해결되는 현상의 원인 분석. 코드 수정 없음.
+- **유력 원인(순위, 추정 포함)**: ① `HandCardTextView.OpaqueRuntimeSpriteCache`(:70, :1627-1717)가 손패에 나온 카드마다 1086×1448 RGBA32 읽기 가능 사본(약 12.6MB/카드)을 만들고 해제하지 않음 → 세션 동안 메모리 누적. ② `TileTextView`/`HandCardTextView`/`BattlePlayerInputController` LateUpdate의 매 프레임 재계산·문자열 할당·`Shadow.effectColor` 무조건 dirty → 상시 부하·발열·GC. ③ 전투 기록 런타임 동적 폰트(씬 `_koreanFontAsset` 미할당, 90pt SDFAA 다중 아틀라스, 정적 유지). ④ 온라인 메시지마다 `Debug.Log`+스택트레이스.
+- **제외**: timeScale(사용처 없음), 이벤트 중복 등록, 소켓 수신 루프, 전투 기록 33개 상한, VFX 재사용 구조, 최근 방어력 띠·아이스브레스·전투 기록 변경.
+- **시간 기반 보강(렉 12-02 21:37)**: 폰 빌드는 BuildId `20261202-120550-b7be6bbb`(21:05 KST, 릴리스, APK 691MB) → 앱은 켜진 지 약 25분 이내. 12-03 작업(아이스브레스·방어력 띠·(n/전체)·스펠 수치)은 빌드 이후라 확정 제외. 추가 발견: `Battle_VSlice` BattleBootstrapper `_cardCatalogAsset`이 카탈로그 전체를 참조해 비압축 유닛 시트 244장(RGBA32 약 954MB 추정)을 덱과 무관하게 로드 → 큰 기본 메모리 + 손패 사본 증가 조합이 1순위. 확인: 폰 연결 후 `dumpsys activity exit-info`(종료 시 PSS)·`dumpsys batterystats --history`(온도).
+- **실기기 확인(adb 읽기 전용, 12-03 01:43)**: 렉 난 프로세스는 21:26:20 시작·21:37:32 사용자 제거, RSS **2.4GB**. **21:37:03~07 백그라운드 앱 12개 LOW_MEMORY 종료**(게임은 계속 전면) → 렉 시점 메모리 압박 확인. 온도 AP 35~36°C·충전 안 함 → 발열 배제. 현재 게임 프로세스 GL mtrack 1.6GB(대부분 GPU 텍스처). 원인: 큰 기본 텍스처 + 정적 캐시에 남는 전투 중 증가(손패 사본, 비압축 연출 시트, 카드 그림, 런타임 폰트).
+- **상세·확인 방법·수정 방향**: 세션 공유 노트 `battle_slowdown_analysis.md`(저장소 밖). 다음 행동: `adb shell dumpsys meminfo`로 전투별 메모리 추이 확인 후 사용자가 수정 범위 결정. 검증·실기기 측정 미실행. (예약 없이 진행, 기록으로 대체.)
+
+## 2026-12-03 — 전투기록 시각화 스펠 카드 효과 수치 표시 (CC-20261203-06)
+
+- **사용자 요청**: 알라의 요술봉·생화학폭탄처럼 효과 수치가 있는 스펠 카드가 전투기록 시각화 창에서 왼쪽 아래(지팡이) 수치를 표시하지 않음 → 표시.
+- **원인**: 스펠 스냅샷은 `HasCombatStats = false`라 미리보기가 ATK/HP 글자를 모두 숨겼고, 수치 자체도 기록되지 않았다.
+- **수정**: 공용 DTO `BattleCombatLogCardSnapshotDto`에 `HasSpellValue/SpellValue/IsSpellValueAmplified`·`WithSpellValue`(이전 기록은 false → 숨김). `CardStatDisplay.TryGetSpellBadge`(손패와 같은 계산: 시전자 강화 레벨 + 주문력, 유닛·건물 제외). 서버 `BattleSession.AppendCombatLogRecord`가 모든 기록의 스펠 미리보기에 값을 붙이고(`AttachSpellValue`), 마법 사용 줄과 그 마법의 즉시 피해 줄은 시전 직전 값(`CardSpellDamage`)을 사용. 클라이언트 `CombatLogAttackPreview.Bind`가 스펠이면 지팡이 위치(Attack 글자)에 값 표시(주문력 증폭 시 손패와 같은 파랑, HP 숨김; 수치 없는 스펠·카드 뒷면은 숨김). `TutorialCombatLogRecorder`도 강화 0으로 값 부착. 비공개: 상대 트랩 설치 미리보기는 서버가 이미 제거하므로 노출 없음.
+- **테스트**: 새 `CombatLogSpellValuePreviewTests`(+meta) 5개 — 손패 값과 일치(RPG 40, 생화학 25 고정·주문력 무시, 파이어월 주문력 파랑, 유닛·마나석 제외), 단일/대상 미리보기 표시·색, 복사·JSON·이전 기록·카드 뒷면, 튜토리얼 파이어볼 30.
+- **문서**: `combat_log_catalog.md` 10절.
+- **검증**: 서버 컴파일 오류 0. `AiChecks --combat-log-previews-only` PASS. 격리 Unity EditMode(바꾼 4개 파일+테스트 복사) 신규·전투기록 미리보기·튜토리얼 기록·카드 수치·다회 발동 5개 클래스 **86/86 PASS**(`TestResults/spellvalue.xml`; 첫 실행은 튜토리얼 기록기 변수 이름 충돌 컴파일 오류 → 수정 후 통과). 실제 전투 화면(Play)·실기기 미확인. 새 필드는 서버가 채우므로 온라인 대전에서는 새 서버 배포 후부터 보인다. (예약 없이 진행, 기록으로 대체.)
+
+## 2026-12-03 — 플라잉 아이 12/12·플라잉 아이즈 35/35·아미 방장 기 5 (CC-20261203-05)
+
+- **사용자 결정**: 플라잉 아이 ATK/HP 10/10 → 12/12, 플라잉 아이즈 30/30 → 35/35, 아미 방장 비용 기 6 → 기 5. 그 외 값은 그대로.
+- **수정**: `cards.json` 3종, `Cards/FlyingEye.asset`·`FlyingEyes.asset`(`_attack`/`_health`)·`EmeiAbbot.asset`(`_qi`), `FlyingEyeRules`/`FlyingEyesRules` `BaseAttack`/`BaseHealth`, `CardDatabaseValidator`(플라잉 아이(즈) 오류 문구를 Rules 상수로, 아미 방장 기 5), 테스트 `FlyingEyeTests`/`FlyingEyesTests`/`CardDatabaseValidatorTests`, 문서 `card_catalog.md`·`card_details.md`(아미 방장)·`card_authoring_checklist.md`·`conversation_decisions.md`. 서버는 Domain/Data 링크·`cards.json` 복사로 반영, DTO 변경 없음.
+- **검증**: 격리 Unity EditMode(`C:\After333Validation`, 바꾼 10개 파일 복사) 플라잉 아이(즈)·카드 검증기·카드 에셋·강화·종족·툴팁·정찰 드론 274/274 PASS(`TestResults/flyingeye_emei.xml`). 서버 컴파일 오류 0. 전체 EditMode·Play·실기기 미실행. (예약 해제.)
+
+## 2026-12-03 — A-111 능력치 15/15 (CC-20261203-04)
+
+- **사용자 결정**: A-111 기본 ATK/HP 13/13 → 15/15. 비용·전력 소모 1·속공·종족·표준 강화는 그대로.
+- **수정**: `cards.json` A-111 `attack`/`health` 15, `Cards/A-111.asset` `_attack`/`_health` 15. A-111 전용 Rules/검증기 상수 없음(검증기·서버 코드 변경 불필요, 서버는 publish 때 `cards.json` 복사). 문서 `card_catalog.md`(행), `card_details.md`(기본 ATK/HP), `conversation_decisions.md`. `card_details.md`의 옛 Lv.13 결과 줄은 이전 체계 기록이라 그대로 둠.
+- **검증**: 격리 Unity EditMode(`C:\After333Validation`, `cards.json`·`A-111.asset` 복사) A-111을 쓰는 14개 테스트 클래스 361개 중 357 PASS(`TestResults/a111_15.xml`). 실패 4건은 A-111 능력치와 무관한 기존 기대값/사본 자산 문제: `OwnedCardsPresentationTests.NuclearDetail_…`(뉴클리어 전력 15 변경 후 기대값 13 잔존), `ReleasedCardVisualTests` A-301 `Run`·좀비 `Drained` 상태 없음, 기계 출시 목록 기대값(3종 고정, 실제 10종 이상). 서버 컴파일 오류 0. 전체 EditMode·Play·실기기 미실행.
+
+## 2026-12-03 — 다회 발동 카드 전투 기록 `(발동/전체)` (CC-20261203-03)
+
+- **사용자 결정**: 횟수가 고정된 다회 발동 효과의 전투 기록 끝에 `(n/전체)`. 대상: 파이어월 3(즉시 1 + 턴 시작 2), 생화학폭탄 4, 백린 수류탄 10, 시한폭탄 3(카운트다운 줄 `(1/3)`·`(2/3)` 새로 추가, 폭발 피해 줄 `(3/3)`), 영약: 만년설삼·초소형 발전기 3. 폐관수련 기+2 줄은 후속 결정으로 `(남은 턴 종료 수/7)`(내 턴에 사용 시 `(5/7)`·`(3/7)`·`(1/7)`). 횟수가 정해지지 않은 효과(낙진, 건물·유닛 매 턴 효과)는 제외.
+- **수정**: Domain — 새 `TriggerProgress.cs`(+meta), `PersistentEffectState.TotalTriggers`(시전 때 저장, 0=번호 없음), `BattleValuePopupEvent`·`BattleResourceChangeEvent`에 `TriggerIndex/TriggerCount`, `BattleTimedBombCountdownEvent.TotalTriggers`, `ClosedDoorTrainingRules.TryGetTurnEndsProgress`(그 턴 시작 때 마스터의 남은 턴 종료 수를 그대로, 전체 7). Services — `SpellService`(5곳 전체 횟수 저장, 파이어월은 `triggerCount+1`), `FirewallEffectService`·`TurnStartService`(시한폭탄·생화학·자원 지속·폐관수련)·`EndTurnService`(백린)에서 남은 횟수로 순번 부여, `AiBattleStateCopy` 복사. 공용 DTO `BattleCombatLogEntryDto`에 `TriggerIndex/TriggerCount`·`HasTriggerProgress`, 새 enum `TimedBombCountdown = 48`(카드 1장 미리보기). 서버 — `Messages/BattleEventDto` 필드, `BattleSession`(피해·자원·카운트다운 기록, 기록 복제, 스냅샷 `TotalTriggers` 저장/복원; 이전 스냅샷은 0 → 번호 없음). 클라이언트 — `BattleCombatLogEntryFormatter`가 서버 필드로 ` (n/전체)` 추가, 카운트다운 문구 `○○의 시한폭탄 카운트다운`, `OnlineBattleConnectionTester` 시점 변환 복사에 필드 추가.
+- **테스트**: 새 `MultiTriggerCombatLogProgressTests`(+meta) — 실제 `cards.json`으로 각 카드 발동 순번/전체, 폐관수련 규칙과 7턴 종료 동안 기+2 줄이 5·3·1/7인지, 문구·잘못된 값 무시, 카운트다운 미리보기, JSON 왕복·이전 기록 호환.
+- **문서**: `conversation_decisions.md`, `combat_log_catalog.md` 9절.
+- **검증**: 서버 컴파일(`--artifacts-path .\TempBuild\AgentCheck`) 오류 0. 격리 Unity EditMode(`C:\After333Validation`, 바꾼 15개 파일+meta 복사) 신규·전투 기록 문구·파이어월·백린·시한폭탄·생화학·폐관수련·SpellTests·AI 지속 위험 9개 클래스 **118/118 PASS**(`TestResults/multitrigger.xml`). `AiChecks --combat-log-previews-only` PASS. `AiChecks --timed-bomb-only`는 혼합 효과 검사에서 실패 — 카운트다운보다 낙진 피해가 먼저 오는데, 턴 시작 순서(낙진→시한폭탄)는 HEAD부터 같아 이번 변경과 무관한 기존 불일치(`TimedBombChecks.cs`에는 다른 작업자의 미커밋 수정 있음, 손대지 않음). 폐관수련 `(남은/7)` 변경 후: 서버 컴파일 오류 0, 격리 EditMode(바꾼 5개 파일 복사) 신규·폐관수련·SpellTests·전투 기록 문구 4개 클래스 **61/61 PASS**(`TestResults/multitrigger2.xml`). 전체 EditMode·Play 화면·실기기 미확인.
+- **주의**: 새 enum 값은 문자열로 직렬화되므로 운영 반영 시 새 서버와 새 클라이언트를 함께 배포해야 한다. 로컬(오프라인) 문자열 기록 경로(`CombatLogFormatter`)는 바꾸지 않았다. (예약 해제.)
+
+## 2026-12-03 — 블루 드래곤 아이스브레스 뒤 Idle 복귀·테스트 갱신 (CC-20261202-27)
+
+- **증상**: 턴 종료 아이스브레스 연출 뒤 블루 드래곤이 Attack 마지막 프레임에서 멈춤(판정은 정상). 다음 공격 때만 Idle로 돌아옴.
+- **원인**: `BlueDragonIceBreathVfx.Play()`가 `sourceView.PlayAttackAnimation()`만 호출했다. `BlueDragon.controller`에는 전이가 없고 `Attack.anim`은 비반복이라, 일반 공격처럼 연출 코드가 `PlayIdleAnimation()`을 부르지 않으면 마지막 프레임에 남는다.
+- **수정**: `TileTextView.PlayAttackAnimationThenIdle()` 추가. 정찰 드론 Scan과 같은 one-shot 경로로, 클립 길이(0.5s) 뒤 `ApplyPassiveAnimationState`를 호출하고 다른 동작이 오면 취소된다. `PlayAttackAnimation()`은 대기 중인 one-shot 복귀를 먼저 취소한다. `BlueDragonIceBreathVfx`가 새 메서드를 사용한다. Animator·스프라이트 자산은 변경하지 않았다.
+- **테스트 추가**: `BlueDragonPresentationTests`의 `IceBreathAttack_ReturnsToIdleAfterTheNonLoopingAttackClip`, `CombatAttack_CancelsPendingIceBreathIdleReturn`, `IceBreathVfx_UsesSelfRestoringAttackOnTheSourceDragon`.
+- **기존 테스트 갱신(사용자 요청)**: 사용자 수정 자산 기준으로 갱신했다. 컨트롤러 상태 4개(Run 없음), 모든 클립 12fps, Idle 5·BeAttacked 6·Death 8 키프레임이다. 시트 폭은 프레임 수×512로 바꿨다(3072 고정값 제거). Drained 클립 테스트와 drained 변형은 제거했다. BlueDragon은 전력 유지비가 없어 EMP 방전 대상이 아니고, 컨트롤러에도 Drained 상태가 없다. `CancelCombat_*`는 `AnimateVisualTravel`이 비활성 뷰를 건너뛰므로 타일을 활성화하도록 고쳤다.
+- **자산 재슬라이스(사용자 승인)**: 사용자가 `Idle.png`를 1536×512(3칸), `BeAttacked.png`를 1024×512(2칸)로 바꿨는데 `.meta` 슬라이스(5/6개)와 클립 키(5/6개)가 그대로라 텍스처 밖 프레임이 null이었다. `Idle.png.meta`에서 Idle_3·4, `BeAttacked.png.meta`에서 BeAttacked_2–5 슬라이스와 `nameFileIdTable` 항목을 제거했다. `Idle.anim`은 3키·0.25s(반복), `BeAttacked.anim`은 2키·0.1667s(12fps 유지, 이전 0.5s)로 줄였다. 텍스처 GUID와 남은 스프라이트 fileID는 그대로이고, 제거한 fileID를 참조하는 다른 자산은 없다. 테스트 기대값도 Idle 3·BeAttacked 2프레임으로 맞췄다.
+- **검증**: 격리 Unity EditMode `BlueDragonPresentationTests`·`BlueDragonIceBreathVfxTests`·`BlueDragonPlaybackSmokeTests`·`BoardAnimatorControllerPlaybackTests`·`StunFreezeVfxAssetTests` 31개 중 30 PASS(`C:\After333Validation\TestResults\bluedragon_reslice.xml`). 남은 1건 `BodyBoundsUseOnlyMetadata...`는 검증 사본 `BodyBounds.asset`(12-02 생성)의 `Hero`/`BeAttacked_1` 빈 범위 항목 때문으로, BlueDragon과 무관한 기존 실패다(미수정).
+- **미확인**: 실제 전투 화면(Play)·실기기. 사용자 Editor가 바뀐 `.meta`를 다시 임포트하면 `BodyBounds.asset`이 갱신될 수 있다. (예약 해제.)
+
+## 2026-12-03 — 소환물 롱프레스 창 물리·마법 방어력 띠 (CC-20261203-01)
+
+- **사용자 결정**: 전장 소환물 롱프레스 창의 카드 **아래**에 현재 적용된 물리·마법 방어력 칸 추가. 아이콘은 사용자가 준 빨간 방패(물리)·하늘색 방패(마법).
+- **수정**: 아이콘 Resources/Project333/BattleUI/StatIcons/PhysicalDefense.png·MagicDefense.png(+폴더·.meta, Sprite·Point·무압축). CardPreviewTooltipLayout.Calculate에 선택 인자 cardFooterHeight/cardFooterGap과 결과 CardFooter 추가(카드 블록에 포함돼 카드와 함께 축소, 붙은 상태 띠보다 위; 기본 0이라 손패·덱 목록 창은 변화 없음). TileTextView에 DefenseStatsStrip(툴팁 판 색·금색 테두리, 왼쪽 물리/오른쪽 마법 아이콘+숫자): 값은 EffectivePhysicalDefense/EffectiveMagicDefense(방전 시 0), 원래 값보다 높으면 초록·낮으면 빨강·같으면 흰색. 기준 높이 84(카드 930 기준)·간격 10.
+- **테스트**: CardPreviewTooltipLayoutTests에 띠 위치·축소·겹침 검사 추가, 신규 CardPreviewDefenseStripTests(아이콘 Sprite 로드·색 규칙).
+- **검증**: 격리 Unity EditMode 두 테스트 클래스 **23/23 PASS**(TestResults/defensestrip.xml). 전체 EditMode·Play 화면·실기기 미확인. (예약 해제.)
+
+## 2026-12-03 — 정찰 드론(`ScoutDrone`) 비행 추가 (CC-20261203-02)
+
+- **사용자 결정**: 정찰 드론에 특수효과 `비행` 추가. 비용·능력치·종족(기계)·강화(매 레벨 HP+3)·턴 시작 드로우는 그대로.
+- **수정(한 묶음)**: `cards.json` ScoutDrone `hasFlying: true`·`specialEffectText: "내 턴 시작 시 드로우+1\n비행"`(스텔스 폭격기처럼 키워드 줄 추가), `Cards/ScoutDrone.asset` `_hasFlying: 1`·같은 문구, `ScoutDroneRules.SpecialEffectText`, `CardDatabaseValidator.ValidateScoutDrone`(비행 필수, 금지 목록에서 제외). 툴팁은 공용 `HasFlying` 경로(`OccupantSpecialEffectTooltipCatalog`)라 코드 변경 없음. 서버는 Domain/Data 링크와 `cards.json` publish 복사로 반영되며 DTO 변경 없음.
+- **테스트**: `ScoutDroneTests`에 JSON 레코드·정의·에셋 정의 `HasFlying`, 특수효과 문구, 툴팁 `비행` 확인 추가.
+- **문서**: `card_catalog.md`(행), `card_details.md`(특수효과 줄, 강화 현재값 Lv.3 10/19 병기), `conversation_decisions.md`.
+- **검증**: 격리 Unity EditMode(`C:\After333Validation`, 바꾼 5개 파일 복사) `ScoutDroneTests`·`FlyingTests`·`CardDatabaseValidatorTests`·`OccupantSpecialEffectTooltipCatalogTests`·`UnitRaceTests`·`CardUpgradeRulesTests` 253/253 PASS(`TestResults/scoutdrone_flying.xml`). 서버 컴파일(`--artifacts-path .\TempBuild\AgentCheck`) 오류 0. 전체 EditMode·Play 화면·서버 오프라인 검사·실기기 미실행. 사용자 Editor는 새 `cards.json`/에셋을 다시 임포트해야 반영된다. (예약 해제.)
+
+## 2026-12-02 — 신규 유닛 `플라잉 아이`(`FlyingEye`)·`플라잉 아이즈`(`FlyingEyes`) (CC-20261202-26)
+
+- **사용자 확정**: 둘 다 중립 커먼·종족 없음·근거리 물리·방어 0/0·이동 가능·비행, 표준 강화(Lv.1·2 HP+3, Lv.3 ATK+3), 덱 빌딩·보상 On. 플라잉 아이 골드 2·10/10·`내 턴 시작 시 카드 1장 드로우`, 플라잉 아이즈 골드 4·30/30·`내 턴 시작 시 카드 2장 드로우`. 표시 이름은 이후 결정으로 띄어 씀(`플라잉 아이`/`플라잉 아이즈`).
+- **수정(한 묶음)**: `cards.json` 2종, 새 `FlyingEyeRules.cs`/`FlyingEyesRules.cs`(+meta), `CardDatabaseValidator`(`ValidateFlyingEye`/`ValidateFlyingEyes`), `TurnStartService`(정찰 드론과 같은 턴 시작 드로우 경로·기본 드로우 뒤·망각/방전/봉인 미발동), 카드 에셋 `Cards/FlyingEye(s).asset`(+meta), `StarterTenCardCatalog`(115종). 사용자 제공 `Assets/Unit/FlyingEye(s)` PNG에 512×512 슬라이스 `.png.meta`(FlyingEyes는 에디터가 만든 GUID 유지), 5종 `.anim`(12fps, Idle/Run 반복)과 `FlyingEye(s).controller`를 정찰 드론 구조로 작성. 서버는 Domain 와일드카드 링크로 자동 포함. 상태 이상 `BodyBounds`는 사용자 Editor 임포트 때 자동 재생성되도록 두었다.
+- **테스트**: 새 `FlyingEyeTests`·`FlyingEyesTests`(데이터·강화·에셋·카탈로그·그림·5모션·턴 시작 드로우/봉인/망각/상대 턴 미발동), 개수 갱신 `ExplosiveReactiveArmourRegistrationTests`(118/115), `UnitRaceTests`(61/60), `CardUpgradeRulesTests` 잠금 목록에 2종 추가.
+- **문서**: `card_catalog.md`(행·집계), `unit_races.md`, `card_authoring_checklist.md`, `conversation_decisions.md`.
+- **검증**: 서버 컴파일 오류 0. 격리 Unity EditMode 신규 카드·카드 검증·개수·종족·강화·툴팁·정찰 드론 묶음 269개 중 268 PASS(`flyingeyes.xml`), 남은 1건(강화 잠금 목록) 수정 후 69/69 PASS(`flyingeyes2.xml`). 전체 EditMode는 사용자 요청으로 중단(미실행). 실제 전투 화면(Play)·서버 오프라인 검사·실기기 미확인. (예약 해제.)
+
+## 2026-12-02 — 뉴클리어·지진·메테오 오프라인 검사 기대값 정리 (CC-20261202-25)
+
+- **사용자 요청**: 뉴클리어 Sealbound 검사 수정.
+- **원인**: 게임 규칙은 정상. 2026-11-27 사용자 결정(CC-20261127-04 "막힌 피해 0도 회색 0으로 표시")으로 봉인 유닛에도 피해 0의 blocked `DamageApplied`가 남는데, 검사는 그 전 기준("봉인 유닛 이벤트 없음")이었다. 지진·메테오 검사도 같은 기대값이었다. 이어서 뉴클리어 복원 검사 마지막 기대값이 12-01 최대 Lv.3 변경 때 Lv.13 값(마스터 67·건물 274)으로 남아 있었다.
+- **수정**: `Server/Project333.AiChecks/NuclearChecks.cs`·`EarthquakeChecks.cs`·`MeteorChecks.cs` — 봉인 유닛은 HP·낙진 불변이고 이벤트가 있으면 blocked 0 `DamageApplied`만 허용(실패 메시지에 실제 값 표시). 뉴클리어 복원 후 턴 시작 기대값을 Lv.3 기준(마스터 75, 건물 282)으로. 게임 코드·데이터 변경 없음.
+- **검증**: `AiChecks --nuclear-only`, `--earthquake-only`, `--meteor-only` 모두 **PASS**(빌드 오류 0). 전체 `AiChecks`(필터 없이)는 실행하지 않음. (예약 해제.)
+
+## 2026-12-02 — 파이어월 밸런스 테스트 기대값 (CC-20261202-24)
+
+- **사용자 요청**: 파이어월 테스트 기대값을 마나 4로.
+- **수정**: `CardBalanceRevisionTests` `Firewall` 기대 비용 마나 3→4(현재 `cards.json`·`Firewall.asset` 모두 마나 4, 카드 데이터·문서 변경 없음).
+- **검증**: 격리 Unity EditMode `CardBalanceRevisionTests` **11/11 PASS**(`firewall4.xml`). (예약 해제.)
+
+## 2026-12-02 — 뉴클리어 비용 전력 15 (CC-20261202-23)
+
+- **사용자 요청**: 뉴클리어 카드 비용을 전력 15로.
+- **수정(한 묶음)**: `cards.json` `Nuclear.cost.power` 13→15, `StarterTen/Cards/Nuclear.asset` `_power` 15, `NuclearRules.PowerCost` 15, `CardDatabaseValidator`가 하드코딩 13 대신 `NuclearRules.PowerCost` 사용(서버 링크 공유). 테스트 `CardBalanceRevisionTests`, `NuclearTests`(정의 비용 15, 테스트 이름 PowerFifteen). 다른 테스트·AI 검사는 `PowerCost` 상수를 따름. 문서 `battle_rules`, `card_catalog`, `card_details`, `card_authoring_checklist`, `nuclear_fallout`, `conversation_decisions`.
+- **검증**: 서버 컴파일(`TempBuild\AgentCheck`) 오류 0. 격리 Unity EditMode 뉴클리어·카드 검증·밸런스·미리보기·연출 묶음 235개 중 233 PASS(`nuclear15.xml`), 남은 실패 중 Nuclear 정의 기대값은 수정 후 통과(`nuclear15b.xml`), **Firewall mana 기대 3 vs 실제 4는 이번 변경과 무관한 기존 불일치**. 오프라인 `AiChecks --nuclear-only`는 `Sealbound received Nuclear damage`에서 실패하나, 비용 13으로 되돌린 기준 빌드에서도 같은 위치에서 실패해 기존 문제로 확인.
+- **주의**: 카드 그림 `CardArtwork/Nuclear.png`에 비용 `13`이 인쇄돼 있어 사용자 교체 필요(그림 미수정). 서버도 같은 검증기를 쓰므로 운영 반영 시 새 서버 빌드와 새 `cards.json`을 함께 배포해야 함. 운영 배포·실기기 미확인. (예약 해제.)
+
+## 2026-12-02 — 덱 빌딩·드래프트 현재 덱 희귀도 막대, 덱 빌딩 패널 확대 (CC-20261202-22)
+
+- **사용자 요청**: 보유 카드 현재 런 덱의 희귀도 표시를 덱 빌딩·드래프트 현재 덱의 수량 왼쪽에 표시. 덱 빌딩 현재 덱의 너비·높이를 가능하면 키움.
+- **수정**:
+  - 새 `Presentation/CardRarityColors.cs`(+meta): 희귀도 색 공용화, 보유 카드 `ResolveRarityColor`가 이를 사용(색 불변).
+  - `DeckListColumnsView.cs`: 줄마다 `RarityStrip`(첫 줄 가운데, `Nx` 왼쪽, 입력 없음) 추가, 이름은 막대 오른쪽부터. `showCosts: false`면 비용 열 없이 이름이 전체 폭 사용. `DeckListCardHoldPreview.Configure`에 `showCosts` 추가.
+  - 드래프트 씬(`DraftSceneController.cs`, `.TutorialPractice.cs`): 현재 덱 3개 표시와 튜토리얼 연습 덱을 `•  ` 글자 대신 줄 보기(비용 열 없음)로 변경, 스크롤 높이 계산 3곳을 줄 높이(`DeckListContentHeight`)로 바꿈.
+  - 덱 빌딩(`DraftOverlayPresenter.cs`): 현재 덱 패널 너비 최소 460(씬 값 384, 화면 40% 상한 유지), 높이는 위 140·아래 24 여백 사이를 채움(1920×1080 기준 384×700→460×916). 뽑기 카드 영역은 기존 계산대로 남은 폭에 맞춰 약간 작아짐. 씬 파일 미수정.
+  - 테스트: `DeckListCardHoldPreviewTests` 2건(막대 위치·색, 비용 숨김), `DraftCardRarityAuraTests` 1건(패널 크기), `TutorialSceneControllerTests` 드래프트 덱 확인을 줄 기준으로 수정. 문서 `deck_building_pixel_ui.md`, `draft_pixel_ui.md`, `conversation_decisions.md`.
+- **검증**: 격리 Unity EditMode 덱 목록·드래프트·튜토리얼 씬·편집 가능 씬·보유 카드 묶음 **123/123 PASS**(`deckrarity2.xml`). 두 씬 화면 캡처는 편집 모드에서 메인 캔버스가 그려지지 않아 시각 확인 못 함(임시 캡처 테스트 삭제). 서버 변경 없음.
+- **미검증/주의**: 실제 화면(Play)·실기기·사용자 Editor 미확인 — 특히 덱 빌딩 뽑기 카드가 패널 확대로 조금 작아진 모습과 드래프트 덱 줄 모습은 Play에서 확인 필요. (예약 해제.)
+
+## 2026-12-02 — 현재 런 덱 이름·수량 글자 (CC-20261202-21)
+
+- **사용자 요청**: 현재 런 덱의 카드 이름과 수량 글자를 더 키우고 흰색으로.
+- **수정**: `OwnedCardsSceneController.Collection.cs` 이름·`×n` 글자 20→24(`RunDeckRowFontSize`), 이름 크림색→흰색, 줄 높이 44→50. 제목·요약은 그대로. 테스트 `OwnedCardsCollectionTests` 색·크기 확인 추가. 문서 `owned_cards_ui.md`, `conversation_decisions.md`.
+- **검증**: 격리 Unity EditMode 보유 카드 묶음 **55/55 PASS**(`decktext.xml`), 캡처 확인 후 임시 테스트 삭제. 실기기·사용자 Editor 미확인. (예약 해제.)
+
+## 2026-12-02 — 런 덱 강화 화살표 흔들림 폭·잔상 높이 축소 (CC-20261202-20)
+
+- **사용자 요청**: 흔들림 폭 ±2px, 잔상이 올라가는 높이 6px로.
+- **수정**: `OwnedCardUpgradeArrowMotion` `BobAmplitude` 3→2, `EchoRise` 10→6(주기 1.8초 유지). 테스트 `OwnedCardsCollectionTests` 값 확인 보강. 문서 `owned_cards_ui.md`, `conversation_decisions.md`.
+- **검증**: 격리 Unity EditMode `OwnedCardsCollectionScreenTests` **14/14 PASS**(`arrowsize.xml`). 실제 움직임은 Play 미확인. (예약 해제.)
+
+## 2026-12-02 — 런 덱 강화 화살표 흔들림 느리게 (CC-20261202-19)
+
+- **사용자 요청**: 화살표 흔들림 속도를 조금 느리게.
+- **수정**: `OwnedCardUpgradeArrowMotion.Period` 1.2→1.8초(흔들림·잔상 같은 주기, 폭 ±3px·잔상 10px 유지). 문서 `owned_cards_ui.md`, `conversation_decisions.md`.
+- **검증**: 격리 Unity EditMode `OwnedCardsCollectionScreenTests` **14/14 PASS**(`arrowslow.xml`). 실제 움직임은 Play 미확인. (예약 해제.)
+
+## 2026-12-02 — 현재 런 덱 강화 가능 화살표 애니메이션 (CC-20261202-18)
+
+- **사용자 요청**: 정적인 초록 위쪽 화살표를 애니메이션으로.
+- **수정**: 새 `OwnedCardUpgradeArrowMotion.cs`(+meta) — 화살표(`Motion`)가 ±3px 위아래로 흔들리고, 뒤의 흐린 잔상(`Echo`, 투명도 .55→0)이 1.2초마다 10px 위로 퍼지며 사라짐(감속). 모든 줄이 같은 시계(unscaled)로 함께 움직이고 Play에서만 동작(편집 모드는 정지·잔상 숨김). `OwnedCardsSceneController.Collection.cs` — `UpgradeArrow` 아래 `Echo`/`Motion`에 같은 화살표 모양을 만들고 컴포넌트 연결. 테스트 `OwnedCardsCollectionTests` 1건 추가·1건 보강. 문서 `owned_cards_ui.md`, `conversation_decisions.md`.
+- **검증**: 처음 두 번은 사용자 Editor가 열린 상태에서 커밋 메모리 한계로 batchmode가 충돌(코드 문제 아님). Editor를 닫은 뒤 격리 Unity EditMode 보유 카드·상세 창·튜토리얼 씬·편집 가능 씬 묶음 **125/125 PASS**(`arrowmotion3.xml`), 임시 캡처 테스트 삭제. 실제 움직임(Play)은 캡처로 볼 수 없어 미확인. 실기기·사용자 Editor 미확인. (예약 해제.)
+
+## 2026-12-02 — 현재 런 덱 강화 가능 표시 (CC-20261202-17)
+
+- **사용자 결정**: 추천안 1번 — 현재 런 덱에서 지금 강화 가능한 카드에 초록 위쪽 화살표 + 초록 테두리.
+- **수정**: `OwnedCardsSceneController.Collection.cs` — 줄마다 `UpgradeFrame`(초록 2px 둥근 테두리)·`UpgradeArrow`(`×n` 왼쪽 초록 삼각형+막대 화살표)를 만들고 `IsUpgradeReady`(격자 초록 테두리와 같은 기준: 다음 레벨 카드 수·계정 골드 충분, Lv.3 미만)일 때만 켬. 카드 목록을 다시 만들 때(불러오기·강화로 수량/골드 변경) 런 덱도 다시 그림. 테스트 `OwnedCardsCollectionTests` 1건 추가(준비/미준비/골드 부족). 문서 `owned_cards_ui.md`, `conversation_decisions.md`.
+- **검증**: 격리 Unity EditMode 보유 카드·상세 창·튜토리얼 씬 묶음 **107/107 PASS**(`deckready.xml`), 캡처에서 준비된 줄만 화살표·테두리 표시 확인 후 임시 테스트 삭제. 실기기·사용자 Editor 미확인. (예약 해제.)
+
+## 2026-12-02 — 현재 런 덱 `×n` 흰색 (CC-20261202-16)
+
+- **사용자 요청**: 보유 카드 씬 현재 런 덱의 카드 수 `×n` 색을 주황에서 흰색으로. 강화 가능 카드 표시는 추천만 요청(미구현).
+- **수정**: `OwnedCardsSceneController.Collection.cs` `Count` 글자 `CollectionGold`→흰색. 테스트 `OwnedCardsCollectionTests` 색 확인 추가. 문서 `owned_cards_ui.md`, `conversation_decisions.md`.
+- **검증**: 격리 Unity EditMode 보유 카드 묶음 **55/55 PASS**(`deckcount.xml`), 캡처에서 흰색 확인 후 임시 테스트 삭제. 실기기·사용자 Editor 미확인. (예약 해제.)
+
+## 2026-12-02 — 트랩 카드 한글 이름 `트랩-이름` 통일 (CC-20261202-15)
+
+- **사용자 결정**: 트랩 7장의 한글 이름 형식(`트랩-이름` / `트랩 - 이름` / `트랩: 리턴`)을 `트랩-이름`으로 통일.
+- **수정**: `트랩: 리턴`→`트랩-리턴`, `트랩 - 반응 장갑`→`트랩-반응 장갑`, `트랩 - 아이언 돔`→`트랩-아이언 돔`, `트랩 - 서먼 트랩`→`트랩-서먼 트랩`. 한 묶음으로 `cards.json` displayName, StarterTen `TrapReturn`/`ExplosiveReactiveArmour`/`IronDome`/`SummonTrap.asset` `_displayName`, 각 `*CardRules.DisplayName`(검증기·서버 링크가 대조) 변경. CardId·효과 문구 불변. 테스트 `TrapRegistrationTests`, `SummonTrapRegistrationTests`, `TrapCombatLogTests`, `TutorialCombatLogRecorderTests`, `OccupantStatusTooltipCatalogTests` 이름 갱신, `TrapReturnVfx.cs` 주석. 현재 규칙 문서 11개(battle_rules, card_catalog, card_details, card_authoring_checklist, iron_dome, reactive_armour_presentation, pve_ai, special_effects, draft_rules, meta_rules, common_hit_sound) 이름 갱신. 과거 날짜 기록(PROGRESS·conversation_decisions·codex_handoff)은 그대로 둠.
+- **검증**: 서버 컴파일만 `dotnet build`(Release, `TempBuild\AgentCheck`) 오류 0. 격리 Unity EditMode 카드·트랩 묶음 249개 중 **241 PASS / 8 FAIL**(`trapname.xml`): `CardDatabaseValidatorTests` 전부 통과(데이터=Rules 이름 일치), 에셋=데이터 이름 비교 통과. 실패 8건은 이름과 무관한 기존 오래된 기대값 — 카드 수 63/카탈로그 53(현재 116/113), `IronDome`·`SummonTrap` 그림 크기·해시(작업 트리의 미커밋 그림 변경). 이 실패 때문에 `TrapRegistrationTests`/`SummonTrapRegistrationTests`의 이름 줄(카드 수 확인 뒤)은 실행되지 않았다.
+- **주의**: 서버도 같은 검증기를 쓰므로 운영 반영 시 새 서버 빌드와 새 `cards.json`을 함께 배포해야 한다(한쪽만 바꾸면 시작 검증 실패). 운영 배포·실기기·사용자 Editor 미확인. (예약 해제.)
+
+## 2026-12-02 — 격자 카드 보유 막대 배경 (CC-20261202-14)
+
+- **사용자 요청**: 5×2 카드 아래 보유 막대의 배경 막대가 패널 색과 같아 안 보이니 어두운 회색으로.
+- **수정**: `OwnedCardsSceneController.Layout.cs` `CopyBar` 배경 반투명 검정(0,0,0,.45)→불투명 어두운 회색(.27,.29,.32)(`GridCopyBarTrackColor`). 차오른 막대 노랑/초록은 그대로. 테스트 `OwnedCardsCollectionTests` 확인 추가. 문서 `owned_cards_ui.md`, `conversation_decisions.md`.
+- **검증**: 격리 Unity EditMode 묶음 **123/123 PASS**(`track.xml`). 임시 캡처 첫 페이지에는 꽉 찬 막대만 있어 덜 찬 막대 모습은 화면으로 보지 못함(색 값은 테스트로 확인). 실기기·사용자 Editor 미확인. (예약 해제.)
+
+## 2026-12-02 — 미보유 카드 밝기 (CC-20261202-13)
+
+- **사용자 요청**: 미보유 카드가 너무 어두우니 밝게.
+- **수정**: `OwnedCardsSceneController.cs` 미보유 그림 색 (.4, .4, .44, .75)→(.7, .7, .74, .95). 테스트 `OwnedCardsCollectionTests`(밝기 범위 .6–.8). 문서 `owned_cards_ui.md`, `conversation_decisions.md`.
+- **검증**: 격리 Unity EditMode 묶음 **123/123 PASS**(`dim.xml`), 1920×1080 캡처에서 보유 카드보다 약간 어둡게 구분되는 것 확인 후 임시 테스트 삭제. 실기기·사용자 Editor 미확인. (예약 해제.)
+
+## 2026-12-02 — 카드 슬롯 둥근 모서리, 5×2 높이 맞춤 (CC-20261202-12)
+
+- **사용자 요청**: `CardSlot_00~` 모서리를 둥글게. 5×2에서 카드가 작아진 이유 질문 — 카드 칸 비율(300:494)이 고정이라 5열을 패널 높이 크기로 놓으려면 약 1,299px가 필요했는데 화살표 여백(좌우 72) 뒤 격자 너비가 약 1,238px라 너비가 먼저 한계였음. 높이에 맞춰 키우기로.
+- **수정**: `OwnedCardsSceneController.Layout.cs` — 슬롯에 둥근 스프라이트(반지름 12, 초록 강화 테두리 유지), 격자 좌우 여백 72→60, 페이지 화살표 폭 52→44·가장자리 8, 열 간격 16→6(`GridColumnGap`). `OwnedCardsResponsiveGrid.cs` — 간격을 받는 `Configure` 추가. 테스트 `OwnedCardsCollectionTests` 1건 추가. 문서 `owned_cards_ui.md`, `conversation_decisions.md`. 씬 파일 미수정.
+- **검증**: 격리 Unity EditMode 보유 카드·상세 창·튜토리얼 씬·편집 가능 씬 묶음 **123/123 PASS**(`slot.xml`). 임시 캡처 1920×1080에서 카드 약 237×390→248×410(높이 기준), 2400×1080도 확인 후 임시 테스트 삭제. 서버 변경 없음.
+- **미검증/주의**: 실기기·사용자 Editor 미확인. 16:9보다 좁은 화면(4:3 등)은 다시 너비 기준으로 작아질 수 있다. (예약 해제.)
+
+## 2026-12-02 — 보유 카드 격자 5×2 (CC-20261202-11)
+
+- **사용자 요청**: 카드 배열을 4×2가 아니라 5×2로.
+- **수정**: `OwnedCardsSceneController.cs` `GridColumnCount` 4→5(한 페이지 10장, 저장된 `CardSlot_10..11`은 실행 중 숨김), `OwnedCardsResponsiveGrid.cs` 기본 열 5, 주석. 테스트 `OwnedCardsPresentationTests`(10칸·5열), `OwnedCardsCollectionTests`(페이지 계산 10장), `OwnedCardsDetailWindowTests`(화살표 페이지 경계 9→10번째). 문서 `owned_cards_ui.md`, `editable_scene_layouts.md`, `conversation_decisions.md`. 씬 파일 미수정.
+- **검증**: 격리 Unity EditMode 보유 카드·상세 창·튜토리얼 씬·편집 가능 씬 묶음 **122/122 PASS**(`five.xml`). 임시 캡처 1920×1080·2400×1080에서 5×2 표시(1920 기준 카드 약 237×390, 전체 12쪽) 확인 후 임시 테스트 삭제. 서버 변경 없음.
+- **미검증/주의**: 실기기·사용자 Editor 미확인. 이제 패널 너비가 카드 크기를 정해 4×2 때(약 248×410)보다 카드가 약간 작다. (예약 해제.)
+
+## 2026-12-02 — OwnedCardsPanel 둥근 모서리 (CC-20261202-10)
+
+- **사용자 요청**: OwnedCardsPanel 모서리도 RunDeckPanel처럼 둥글게.
+- **수정**: `OwnedCardsSceneController.Layout.cs` — 패널에 RunDeckPanel과 같은 둥근 스프라이트(반지름 18) 적용, 씬의 사각 금색 `Outline`은 실행·materialize 시 끄고 같은 금색 2px 둥근 테두리(`PanelFrame`, 입력 없음)로 대체. 씬 파일 미수정. 테스트 `OwnedCardsCollectionTests` 1건 추가. 문서 `owned_cards_ui.md`, `conversation_decisions.md`.
+- **검증**: 격리 Unity EditMode 보유 카드·상세 창·튜토리얼 씬·편집 가능 씬 묶음 **122/122 PASS**(`round.xml`). 임시 캡처 1920×1080에서 네 모서리 둥근 금색 테두리 확인 후 임시 테스트 삭제. 서버 변경 없음.
+- **미검증/주의**: 실기기·사용자 Editor 미확인. (예약 해제.)
+
+## 2026-12-02 — 보유 카드 PageText 제거, 패널 아래까지 확장·카드 확대 (CC-20261202-09)
+
+- **사용자 요청**: `PageText`를 없애고 `PageDots`만 남긴다. 화면 아래 빈 공간을 없애고 OwnedCardsPanel 높이를 키운 만큼 4×2 카드도 키운다.
+- **수정**: `OwnedCardsSceneController.Layout.cs` — OwnedCardsPanel 아래 경계 .085→.02(`CollectionPanelBottom`), `PageText` 숨김, 격자 아래 여백 74→48, 카드 칸 최대 240×395→300×494, `StatusText`(불러오기·강화·튜토리얼 안내)를 패널 안 왼쪽 아래로 이동(가장 큰 글씨 20, 최소 14). `.Collection.cs` — 페이지 점 .014–.044(가운데), 오른쪽 `RunDeckPanel`도 아래 경계 .02로 맞춤, 튜토리얼에서도 2쪽 이상이면 페이지 점 표시. 씬 파일 미수정. 테스트 `OwnedCardsCollectionTests` 1건 추가·1건 수정. 문서 `owned_cards_ui.md`, `editable_scene_layouts.md`, `conversation_decisions.md`.
+- **검증**: 격리 Unity EditMode 보유 카드·상세 창·튜토리얼 씬·편집 가능 씬 묶음 **121/121 PASS**(`panel.xml`). 임시 캡처로 1920×1080 카드 약 218×360→248×410, 2400×1080에서 페이지 점과 카드가 겹치지 않음 확인 후 임시 테스트 삭제. 서버 변경 없음.
+- **미검증/주의**: 실기기·사용자 Editor 미확인. 캡처에는 상태 문구가 비어 있어 `StatusText` 실제 표시 위치는 Play에서 확인 필요. (예약 해제.)
+
+## 2026-12-02 — 보유 카드 보유 수·강화 안내 문구 제거, 카드 확대 (CC-20261202-08)
+
+- **사용자 요청**: 보유 카드 수를 세지 않으므로 `CollectionOwnedCount`를 없애고 빈 공간만큼 4×2 카드를 키운다. `UpgradeLegend`가 `초록 테두리 · 강화 가능` 문구만 표시하면 없앤다(확인: 문구 표시 외 기능 없음).
+- **수정**: `OwnedCardsSceneController.Collection.cs`(보유 수 라벨·갱신 코드 삭제, 예전 사본은 숨김, 페이지 점 .062–.085), `.Layout.cs`(`UpgradeLegend` 생성 중단·숨김, 격자 위/아래 여백 84/84→16/74, 페이지 글자 .01–.06), `Editor/Project333OwnedCardsVisualBuilder.cs`(레이아웃 도구가 `UpgradeLegend`를 만들지 않음). 씬 파일 미수정: 저장된 `UpgradeLegend` 오브젝트는 실행·materialize 시 꺼지고, 참조가 없어 사용자가 Hierarchy에서 지워도 된다. 초록 테두리는 유지. 테스트 `OwnedCardsCollectionTests` 1건 추가·1건 수정. 문서 `owned_cards_ui.md`, `conversation_decisions.md`.
+- **검증**: 격리 Unity EditMode 보유 카드·상세 창·튜토리얼 씬·편집 가능 씬 묶음 **120/120 PASS**(`legend.xml`). 임시 캡처로 1920×1080 카드 약 195×320→218×360, 2400×1080에서 페이지 점·글자와 겹치지 않음 확인 후 임시 테스트 삭제. 서버 변경 없음.
+- **미검증/주의**: 실기기·사용자 Editor 미확인. (예약 해제.)
+
+## 2026-12-02 — 보유 카드 문명 탭·필터 버튼 HeaderPanel 이동 (CC-20261202-07)
+
+- **사용자 요청**: 전체/판타지/무림/과학문명/중립 탭과 필터 버튼을 HeaderPanel로 옮긴다.
+- **수정**: `OwnedCardsSceneController.Collection.cs` — `CivilizationTabs`(.135–.505)와 `FilterButton`(.515–.595)을 `HeaderPanel` 안 제목과 지갑 사이에 생성하고, 이전에 카드 영역 아래 만들어진 사본은 HeaderPanel로 옮긴다. `보유 N / M종`은 카드 영역 위쪽 유지. 씬 파일 미수정. 테스트 `OwnedCardsCollectionTests`(탭·필터를 HeaderPanel에서 찾음, `TabsAndFilterSitInTheHeader` 추가). 문서 `owned_cards_ui.md`, `editable_scene_layouts.md`, `conversation_decisions.md`.
+- **검증**: 격리 Unity EditMode 보유 카드·상세 창·튜토리얼 씬·편집 가능 씬 묶음 **119/119 PASS**(`hdr.xml`). 임시 캡처로 1920×1080·2400×1080에서 제목·지갑·시작 화면 버튼과 겹치지 않음과 필터 창이 헤더를 덮는 것을 확인한 뒤 임시 테스트 삭제. 서버 변경 없음.
+- **미검증/주의**: 실기기·사용자 Editor 미확인. 4:3처럼 더 좁은 화면은 캡처하지 않았다. (예약 해제.)
+
+## 2026-12-02 — 보유 카드 화면 개편: 문명 탭·필터·4×2·현재 런 덱 패널 (CC-20261202-06)
+
+- **사용자 결정**: 컬렉션 책 형태의 화면 구조를 참고하되 After333 스타일로 적용. 한 페이지 8장(4×2), 문명 탭(전체/판타지/무림/과학문명/중립), 위쪽 `보유 N / M종`, 아래쪽 `전체 N종` 제거, 정렬 문명→총비용→이름, 카드 아래 별·재료 막대, 미보유 흐리게+필터 숨기기, 필터(종류·희귀도·비용 자원·보유 여부·강화 가능·종족; 이름 검색 보류), 오른쪽 패널은 현재 런 덱(읽기 전용), 페이지 점·넘김 효과, 격자 꾹 누르기 미리보기.
+- **수정**:
+  - 새 파일(+meta): `OwnedCardCollectionQuery.cs`(필터·정렬, uGUI 무관), `OwnedCardsSceneController.Collection.cs`(탭·보유 수·필터 창·현재 런 덱 패널·페이지 점·넘김·격자 미리보기).
+  - 수정: `OwnedCardsSceneController.cs`(4×2, 슬롯 캡션·막대·흐림·꾹 누르기, 런 덱 데이터, 필터에 가려진 카드도 런 덱에서 열기), `.Layout.cs`(왼쪽 영역 .025–.745, 옛 제목·힌트·하단 총수 숨김, 막대), `OwnedCardsResponsiveGrid.cs`(열×행 일반화), `GlobalSettingsMenuController.cs`(Back이 필터 창을 먼저 닫음). 씬 파일은 미수정(저장된 9~12번째 슬롯은 실행 중 숨김).
+  - 테스트: 새 `OwnedCardsCollectionTests.cs`(+meta; 정렬·필터 규칙 2건, 화면 7건), `OwnedCardsPresentationTests`(8칸·4열·오른쪽 패널), `OwnedCardsDetailWindowTests`(화살표 페이지 기준 8장).
+  - 문서: `owned_cards_ui.md`(새 절), `owned_cards_pixel_ui.md`, `editable_scene_layouts.md`, `conversation_decisions.md`.
+- **검증**: 격리 Unity EditMode 보유 카드·상세 창·튜토리얼 씬·편집 가능 씬 묶음 **142/142 PASS**(`coll.xml`), 글꼴 수정 후 컬렉션 10/10(`coll2.xml`). 임시 캡처로 1920×1080·2400×1080 격자(전체/판타지 탭)·필터 창 확인 후 임시 테스트 삭제. 서버 변경 없음.
+- **미검증/주의**: 실기기·사용자 Editor 미확인. 4×2라도 카드 높이에 맞춰 크기가 정해져 좌우 여백이 남는다. (예약 해제.)
+## 2026-12-02 — 상세 창 Level Up 버튼 증가량·비용 한 줄 통합 (CC-20261202-05)
+
+- **사용자 요청**: Level Up 버튼의 2번째 줄(증가량)과 3번째 줄(비용)을 한 줄로 합치고 글씨·아이콘을 키운다.
+- **수정**: `OwnedCardsSceneController.DetailWindow.cs` — `IncreaseText`를 `GoldCostRow`로 옮겨 `증가량 · 골드 아이콘 · 비용` 한 줄(글씨 22/24→30, 아이콘 30→40, 8자 이상 증가량은 24), 제목 영역 .55–.95. AG-20261202-02의 버튼 스프라이트·색상은 유지. 테스트 `OwnedCardsDetailWindowTests` 1건 추가. 문서 `owned_cards_ui.md`, `conversation_decisions.md`.
+- **후속(같은 날)**: 두 줄 간격과 증가량–비용 간격 축소(제목 .47–.85, 둘째 줄 .15–.49, 줄 간격 5·여백 2). 격리 66/66 PASS(`lvl2.xml`), 캡처 확인.
+- **후속 2**: 두 줄 중심 간격 34%→30%(제목 .45–.83, 둘째 줄 .17–.51), 첫 줄 글씨 30→34. 격리 66/66 PASS(`lvl3.xml`), 캡처 확인.
+- **후속 3**: 첫 줄 글씨 34→36.
+- **후속 4**: 오른쪽 위 위쪽 화살표를 첫 줄 `Level Up` 오른쪽에 나란히(40, 글자와 함께 가운데 정렬). 테스트 1건 추가, 격리 67/67 PASS(`arr.xml`), 캡처 확인.
+- **후속 5**: `Level Up` 글자는 버튼 정중앙 고정, 화살표는 그 오른쪽, 간격 8→4. 격리 27/27 PASS(`arr2.xml`), 캡처 확인.
+- **후속 6**: 화살표 40→32(80%), 간격 4→2. 격리 27/27 PASS(`arr3.xml`), 캡처 확인.
+- **후속 7**: 화살표 32→30, 간격 2→1.
+- **검증**: 격리 Unity EditMode 상세 창·보유 카드·모델 묶음 **88/88 PASS**(`lvl.xml`), 캡처로 준비/카드 부족/마법/MAX 상태 버튼 확인. `git diff --check` 0. 미검증: 실기기·사용자 Editor. (예약 해제.)
+## 2026-12-02 — 보유카드 상세 창 5종 UI·연출 개선 (AG-20261202-03)
+
+- **요청(사용자 확정)**:
+  1. 긴 효과 문구 스크롤 힌트 (내용이 넘칠 때만 하단 어두운 페이드 + 작은 `▼`, 하단 도달 시 숨김)
+  2. 최대 Lv.3 전용 레벨 마커 (`Lv.N` 아래 3칸 별 마커 `★`, 강화 불가 카드 숨김)
+  3. 보유 카드 게이지 완료 연출 (`CopyProgress >= 1` 시 막대 색상 초록빛 `#5CE67A` + 은은한 빛 스윕 쉬머)
+  4. 강화 성공 시 좌측 유닛 상승 파동 (2중 황금 링 + 하단 글로우 상승 파동 + 획득 별 팝)
+  5. 특수효과 키워드 설명 확인 (효과 박스 내 강조된 키워드를 0.4초 꾹 누르면 `DeckCardPreviewOverlay` 카드 롱프레스 창 표시, 드래그 스크롤 유지)
+- **수정**:
+  - 신규 컴포넌트: `Assets/Project333/Runtime/Presentation/OwnedCards/OwnedCardProgressShimmer.cs`(+`.meta`), `OwnedCardKeywordHoldPreview.cs`(+`.meta`).
+  - 기존 파일 갱신: `OwnedCardEffectTextFormatter.cs`(`FindHighlightedKeywordRanges`), `OwnedCardRoundedSprites.cs`(`BottomFadeGradient`, `HorizontalShimmerBand`, `SoftCircleRing`), `OwnedCardsSceneController.DetailWindow.cs`(5종 UI·레이아웃·이벤트 연결), `OwnedCardsSceneController.DetailEffects.cs`(좌측 상승 파동 및 획득 별 팝), `OwnedCardsDetailWindowTests.cs`(신규 검증 3건 추가), `docs/owned_cards_ui.md`.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `ownedcards-polish5-editmode.xml`): `OwnedCardsDetailWindowTests`, `OwnedCardDetailModelTests`, `OwnedCardsPresentationTests` 총 **81/81 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 신규 `.meta` 누락 0건, 수정 파일 기준 `git diff --check` **0 경고**.
+  - 클라이언트 UI 전용 변경(서버 재배포 불필요). 미검증: Play Mode / 실기기 시각·터치 스크롤 및 키워드 롱프레스 체감 확인(예약 해제).
+
+## 2026-12-02 — 상세 창 터치 공격 연출·막대 트랙·칩 위치·영어 특수효과 한글화 (CC-20261202-04)
+
+- **사용자 결정**: 삼각형 무대 짧게 터치 → 유닛만 공격 애니메이션 1회(건물·마법은 반응 없음; 후속 결정으로 건물 피격 재생 제거). 스탯 칸 이름 22. 카드 종류 칩을 희귀도 왼쪽에 나란히. 보유 카드 막대에 100% 반투명 트랙 표시. 스탯 아이콘은 사용자가 직접 제작(Claude 시안·생성 스크립트 삭제). 남은 영어 특수효과 문구 한글화.
+- **수정**:
+  - UI: `OwnedCardsSceneController.DetailWindow.cs`(무대 `HoldPreviewArea`에 탭 버튼, 칩 위치, 라벨 22, 막대 트랙+외곽선·최소 표시 폭), `.DetailEffects.cs`(`PlayDetailTapAnimation` → 클립 길이 후 Idle 복귀).
+  - 카드 문구(한 묶음): `cards.json` OrcBerserker `버서커`, Gwangma `버서커,\n2연타`(에셋과 동일), Microreactor `지속 마법: 다음 3번의 내 턴 시작 후 종료됩니다.`, 소림/아미 1대 제자·방장·OrcWarchief `불굴`. 에셋 `OrcBerserker.asset`·`OrcWarchief.asset`, Domain `OrcBerserkerRules`/`OrcWarchiefRules.SpecialEffectText`. `CardDatabaseValidator.cs`(서버도 링크)는 한글(버서커/불굴)과 영어 모두 허용, 해당 카드 고정 문구는 `불굴`. 전투 판정 플래그(`hasBerserker`/`hasEndure`)는 그대로. `Microreactor.asset`의 `_endConditionText`(전투 상태 동기화 값)는 변경하지 않음.
+  - 테스트: `OrcBerserkerAssetTests`·`OrcBerserkerTests`·`OrcWarchiefTests` 기대 문구, `OwnedCardDetailModelTests`(영어 특수효과 없음), `OwnedCardsDetailWindowTests`(칩 위치·라벨·막대 트랙, PlayMode 탭 공격).
+  - 문서: `owned_cards_ui.md`, `card_authoring_checklist.md`, `card_details.md`, `conversation_decisions.md`.
+- **동시 작업 주의**: 같은 시간대에 Antigravity가 같은 파일(`DetailWindow.cs`)에 Level Up 버튼 스프라이트(AG-20261202-02)를 적용했다. 두 변경이 모두 파일에 남아 있음을 확인했다. 회색 버튼 위쪽의 밝은 띠는 그 Disabled 스프라이트 디자인이다.
+- **검증**: 서버 `Project333.PvpServer` Release 빌드 오류 0, `AiChecks --opening-gold-only` PASS(한글 문구 `cards.json` 로드). 격리 Unity EditMode: 카드 데이터·검증기·툴팁·상세 창 묶음 230건 중 229 PASS(실패 1건 `OrcBerserkerAssetTests.BoardVisualsReuse…`는 이전 기준 실행부터 실패하던 기존 실패), 최종 상세 창 묶음 83/83 PASS(`tap2.xml`). 캡처로 칩·라벨·막대 트랙 확인.
+- **미검증/주의**: 실기기·사용자 Editor 미확인. `cards.json`·검증기 변경은 서버 배포 시 함께 반영해야 서버 시작 검증과 표시 문구가 맞는다.
+## 2026-12-02 — 보유카드 상세 창 Level Up 버튼 시안 C(클린 소프트 베벨) 적용 (AG-20261202-02)
+
+- **요청**: 보유카드 씬 카드 상세 창에 어울리는 Level Up 버튼 시안 3종 제작 후, 사용자 선택 **시안 C(클린 소프트 베벨)** 적용.
+- **수정**:
+  - 스프라이트 에셋(`Assets/Project333/Resources/Project333/OwnedCards/`, `OwnedCards.meta`): `LevelUpButton_Ready.png` · `LevelUpButton_Pressed.png` · `LevelUpButton_Disabled.png`(각 `512×230`, 9-slice `border=48`, Bilinear, Uncompressed) + `LevelUpButton_Arrow.png`(`88×88`) 및 각 `.meta` 추가. (시안 원본은 `TempBuild/LevelUpButtonDrafts/` 보존)
+  - UI 연결: `Assets/Project333/Runtime/Presentation/OwnedCards/OwnedCardsSceneController.DetailWindow.cs` — `Resources.Load<Sprite>` 캐시, `Image.Type.Sliced` + `Selectable.Transition.SpriteSwap`(Ready/Pressed/Disabled 3상태 전환), 우상단 화살표 배지 스프라이트 적용, Ready 상태 증가량(`#B4FFAA`)·골드(`#FFE276`) 텍스트 색상 정리, 스프라이트 미존재 시 기존 절차형 폴백 유지.
+  - 테스트·문서: `Assets/Project333/Tests/EditMode/OwnedCardsDetailWindowTests.cs`(Ready/Pressed/Disabled/Arrow 스프라이트 및 `SpriteSwap` 검증 추가), `docs/owned_cards_ui.md`.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `ownedcards-levelup-editmode.xml`): `OwnedCardsDetailWindowTests`, `OwnedCardDetailModelTests`, `OwnedCardsPresentationTests` 총 **75/75 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 신규 `.meta` 누락 0건, 수정 파일 기준 `git diff --check` **0 경고**.
+  - 클라이언트 UI 전용 변경(서버 재배포 불필요). 미검증: Play Mode / 실기기 눌림(Pressed)·글로우 연출 육안 확인(예약 해제).
+
+## 2026-12-02 — 핵심 living 문서 2026-12-02 최신 소스 기준 일괄 동기화 (AG-20261202-01)
+
+- **요청**: 문서들을 최신 내용으로 업데이트.
+- **대조 기준(실제 소스·데이터 실측)**:
+  - `cards.json` **116종**(유닛 59·건물 10·마법 47[트랩 7]; 판타지 39·과학문명 35·무림 31·중립 11; Common 53·Uncommon 30·Rare 19·Unique 7·Legendary 7), 네이티브 카탈로그 **113종**, 드래프트 On **113종** / Off **3종**(`DemonKing`·`RobotFusion`·`RobotFactory`).
+  - 강화 최대 **Lv.3**(2026-12-01, 마이그레이션 `0027_card_upgrade_max_level_three.sql`): 가능 **88종**(유닛 59·건물 10·마법 19) / 불가 **28종**, 목표 Lv.1/2/3 비용 **3/33/333**(동일 카드 & 계정 골드), `includeInRewards=true` **88종** / 실제 랜덤 보상 **86종**(2026-11-23 `TrapReturn` 예외 제거로 강화 불가 전원 제외).
+  - 정령(`Elemental`) 종족 신설(`Frost`·`Ignis`), 신규 유닛 10종(11-29~12-01) 및 12-02 보유 카드 가로형 상세 창 개편 반영.
+- **수정**:
+  - `AGENTS.md`: 갱신일 `2026-12-02` 및 §6 새 카드 강화 안내를 `Lv.1–3`(Cerberus `HP+3/ATK+1`, ManaPond `HP+3`)으로 갱신(UTF-8 24,000 bytes 이하 유지).
+  - `docs/README.md`, `docs/current_project_status.md`, `docs/antigravity_handoff.md`: 최신 카드·강화 Lv.3·마이그레이션 `0027`·보유 카드 가로형 상세 창 요약 동기화(과거 날짜별 증거 절 보존).
+  - `docs/card_catalog.md`: 상단 요약·§2 전체 현황 표(116종) 및 보상 정책(`TrapReturn` 예외 제거) 동기화.
+  - `docs/unit_races.md`: 상단 유닛 수 집계(`59종` / 네이티브 `58종`, 정령 종족 2종 포함) 동기화.
+  - `docs/meta_rules.md`: 최신 현황(116/113/88/86), `TrapReturn` 예외 제거, 비강화 마법 28종 목록 동기화.
+  - `docs/game_design.md`, `docs/card_authoring_checklist.md`, `docs/conversation_decisions.md`: 최신 카드 수·Lv.3 강화 절차·보유 카드 가로형 상세 창·유닛 종족 59종 반영.
+- **검증**:
+  - 문서 전용 갱신(코드·자산·DB 미변경). `AGENTS.md` UTF-8 크기 제한 확인 및 수정 문서 11건 `git diff --check` **0 경고** 확인(예약 해제).
+
+## 2026-11-30 — 신규 유닛 카드 `샐러맨더`(`Salamander`) 추가, 애니메이션 및 `Fire.png` 불꽃 VFX 연결 (AG-20261130-01)
+
+- **요청(사용자 확정)**:
+  - 이름 `샐러맨더`, CardId `Salamander`, 판타지 커먼 유닛(종족 `야수`), 마나 3, 근거리 물리 ATK 30 / HP 30 / 물리·마법 방어력 0/0 / 이동 가능, 효과 없음, 표준 강화(Lv.3/6/9/13 ATK+1, 그 외 HP+1; Lv.13 `34/39`), 드래프트 On·보상 On.
+  - `Assets/Unit/Salamander/`의 스프라이트(`Idle` 4f/`Run` 6f/`Attack` 6f/`Death` 7f; `BeAttacked.png`는 폴더에 없어 존재하는 4종 연결) 및 `CardArtwork/Salamander.png` 연결.
+  - `Assets/Unit/Salamander/Fire.png`(4f, `2048×512`)를 공격 시 `Attack` 애니메이션의 3, 4, 5, 6프레임(12fps 기준 `2/12s`~`6/12s`) 동안 샐러맨더가 내뿜는 불꽃 VFX로 연결.
+- **수정**:
+  - 애니메이션·에셋: `Assets/Unit/Salamander/{Idle,Run,Attack,Death}.{png.meta,anim,anim.meta}`(기존 `.png.meta` GUID 보존, `512×512` 슬라이스, 2048px 초과 시트 `maxTextureSize: 4096`), `Salamander.controller`(+`.meta`, 4상태), `Assets/Project333/Resources/Project333/Units/Salamander/Fire.png`(+`.meta`, `Salamander.meta`, 4프레임 슬라이스), `Assets/Project333/ScriptableObjects/StarterTen/Cards/Salamander.asset`(+`.meta`), `StarterTenCardCatalog.asset`(109→110종), `BodyBounds.asset`(`Salamander`·`unit:Assets/Unit/Salamander` 각 23프레임 추가).
+  - 불꽃 VFX: `Assets/Project333/Runtime/Presentation/Battle/SalamanderFireBreathVfx.cs`(+`.meta`, Attack 3~6프레임 구간에 `Fire[0..3]` 4프레임 12fps 동기화·공격자 전방 배치 및 반격 슬롯 지원), `BattleBootstrapper.cs`(`_salamanderFireBreathVfx`, `CancelCombatPresentation`, `GetSalamanderFireBreathVfx`, `TryPlayClawSlashVfx` 연결).
+  - 데이터·검증·테스트·문서: `cards.json`(112→113종), `CardDatabaseValidator.cs`(`ValidateSalamander`), `Assets/Project333/Tests/EditMode/SalamanderTests.cs`(+`.meta`), `UnitRaceTests.cs`(56/55), `CardUpgradeRulesTests.cs`, `ExplosiveReactiveArmourRegistrationTests.cs`(113/110), `docs/card_catalog.md`, `docs/unit_races.md`.
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` 및 `--orc-berserker-only` **PASS**(113종/드래프트 110/강화 85/보상 83).
+  - 격리 Unity EditMode(`C:\After333Validation`, `salamander-editmode.xml`): `SalamanderTests`, `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `UnitRaceTests`, `ExplosiveReactiveArmourRegistrationTests` 총 **248/248 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 신규 `.meta` 누락 0건, 수정 파일 기준 `git diff --check` **0 경고**.
+  - 미검증: Play Mode / 실기기 애니메이션·불꽃 VFX 위치/타이밍 육안 확인 및 운영 서버 재배포(신규 카드 추가이므로 온라인 적용 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-29 — 신규 유닛 카드 `트롤`(`Troll`) 추가 및 5종 애니메이션 연결 (AG-20261129-08)
+
+- **요청(사용자 확정)**:
+  - 이름 `트롤`, CardId `Troll`, 판타지 커먼 유닛(종족 없음), 마나 6, 근거리 물리 ATK 60 / HP 60 / 물리·마법 방어력 10/0 / 이동 가능, 효과 없음, 표준 강화(Lv.3/6/9/13 ATK+1, 그 외 HP+1; Lv.13 `64/69`), 드래프트 On·보상 On.
+  - `Assets/Unit/Troll/`의 5종 스프라이트(`Idle` 4f/`Run` 6f/`Attack` 6f/`BeAttacked` 2f/`Death` 7f) 및 `CardArtwork/Troll.png` 연결.
+- **수정**:
+  - 애니메이션·에셋: `Assets/Unit/Troll/{Idle,Run,Attack,BeAttacked,Death}.{png.meta,anim,anim.meta}`(기존 `.png.meta` GUID 보존, `512×512` 슬라이스, 2048px 초과 시트 `maxTextureSize: 4096`), `Troll.controller`(+`.meta`, 5상태), `Assets/Project333/ScriptableObjects/StarterTen/Cards/Troll.asset`(+`.meta`), `StarterTenCardCatalog.asset`(108→109종), `BodyBounds.asset`(`Troll`·`unit:Assets/Unit/Troll` 각 25프레임 추가).
+  - 데이터·검증·테스트·문서: `cards.json`(111→112종), `CardDatabaseValidator.cs`(`ValidateTroll`), `Assets/Project333/Tests/EditMode/TrollTests.cs`(+`.meta`), `UnitRaceTests.cs`(55/54), `CardUpgradeRulesTests.cs`, `ExplosiveReactiveArmourRegistrationTests.cs`(112/109), `docs/card_catalog.md`, `docs/unit_races.md`.
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` 및 `--orc-berserker-only` **PASS**(112종/드래프트 109/강화 84/보상 82).
+  - 격리 Unity EditMode(`C:\After333Validation`, `troll_editmode.xml`, `-nographics`): `TrollTests`, `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `UnitRaceTests`, `ExplosiveReactiveArmourRegistrationTests` 총 **247/247 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 신규 `.meta` 누락 0건, 수정 파일 기준 `git diff --check` **0 경고**.
+  - 미검증: Play Mode / 실기기 애니메이션·전투 육안 확인 및 운영 서버 재배포(신규 카드 추가이므로 온라인 적용 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-29 — `유니콘`(`Unicorn`) 최종 5종 애니메이션 교체 및 `UnicornHornVfx` 발사 위치·타이밍 동기화 (AG-20261129-03)
+
+- **요청**: 사용자가 최종 완성한 유니콘 5종 애니메이션(`Idle` 4f, `Run` 6f, `Attack` 5f, `BeAttacked` 2f, `Death` 7f)을 유니콘 카드에 교체 연결하고, 새 `Attack` 시트에 맞춰 `UnicornHornVfx` 발사 위치·타이밍을 동기화.
+- **수정**:
+  - `Assets/Unit/Unicorn/{Idle,Run,Attack,BeAttacked,Death}.{png,png.meta,anim}` 교체(기존 `.png.meta`·`.anim.meta`·`Unicorn.controller`·`Unicorn.asset` GUID 및 `Idle_0` fileID 보존).
+  - `Assets/Project333/Resources/Project333/StatusEffects/BodyBounds.asset`: `unit:Assets/Unit/Unicorn` 항목을 새 24프레임 기준으로 갱신.
+  - `Assets/Project333/Runtime/Presentation/Battle/UnicornHornVfx.cs`: 새 `Attack[3]`(수평 푸른 뿔 발사 절정, 12fps 기준 3프레임 뒤)에 맞춰 `WindupDuration = 0.25f`, `MuzzleAnchor = (0.84f, 0.424f)`, `StandOff = 0.36f`로 조정.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `unicorn_final_editmode.xml`, `-nographics`): `UnicornCardAndVfxTests`, `PiercingTests`, `CardDatabaseValidatorTests` **110/110 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**.
+  - 미검증: Unity Play Mode / 실기기 시각 확인 (예약 해제).
+
+## 2026-11-29 — 신규 유닛 카드 `오우거`(`Orge`) 추가 및 5종 애니메이션 연결 (AG-20261129-07)
+
+- **요청(사용자 확정)**:
+  - 이름 `오우거`, CardId `Orge`, 판타지 커먼 유닛(종족 없음), 마나 4, 근거리 물리 ATK 40 / HP 50 / 물리·마법 방어력 0/0 / 이동 가능, 효과 없음, 표준 강화(Lv.3/6/9/13 ATK+1, 그 외 HP+1; Lv.13 `44/59`), 드래프트 On·보상 On.
+  - `Assets/Unit/Orge/`의 5종 스프라이트(`Idle` 4f/`Run` 6f/`Attack` 6f/`BeAttacked` 2f/`Death` 7f) 및 `CardArtwork/Orge.png` 연결.
+- **수정**:
+  - 애니메이션·에셋: `Assets/Unit/Orge/{Idle,Run,Attack,BeAttacked,Death}.{png.meta,anim,anim.meta}`(기존 `.png.meta` GUID 보존, `512×512` 슬라이스, 2048px 초과 시트 `maxTextureSize: 4096`), `Orge.controller`(+`.meta`, 5상태), `Assets/Project333/ScriptableObjects/StarterTen/Cards/Orge.asset`(+`.meta`), `StarterTenCardCatalog.asset`(107→108종), `BodyBounds.asset`(`Orge`·`unit:Assets/Unit/Orge` 각 25프레임 추가).
+  - 데이터·검증·테스트·문서: `cards.json`(110→111종), `CardDatabaseValidator.cs`(`ValidateOrge`), `Assets/Project333/Tests/EditMode/OrgeTests.cs`(+`.meta`), `UnitRaceTests.cs`(54/53), `CardUpgradeRulesTests.cs`, `ExplosiveReactiveArmourRegistrationTests.cs`(111/108), `docs/card_catalog.md`, `docs/unit_races.md`.
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` 및 `--orc-berserker-only` **PASS**(111종/드래프트 108/강화 83/보상 81).
+  - 격리 Unity EditMode(`C:\After333Validation`, `orge_editmode.xml`, `-nographics`): `OrgeTests`, `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `UnitRaceTests`, `ExplosiveReactiveArmourRegistrationTests` 총 **246/246 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 신규 `.meta` 누락 0건, 수정 파일 기준 `git diff --check` **0 경고**.
+  - 미검증: Play Mode / 실기기 애니메이션·전투 육안 확인 및 운영 서버 재배포(신규 카드 추가이므로 온라인 적용 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-29 — 신규 유닛 카드 `미믹`(`Mimic`) 추가, 6종 애니메이션 연결 및 파괴 시 상대 골드+1 효과 구현 (AG-20261129-06)
+
+- **요청(사용자 확정)**:
+  - 이름 `미믹`, CardId `Mimic`, 판타지 커먼 유닛(종족 없음), 마나 1, 근거리 물리 ATK 30 / HP 30 / 물리·마법 방어력 0/0 / 이동 가능, 효과 `파괴될 시, 상대에게 골드+1`, 표준 강화(Lv.3/6/9/13 ATK+1, 그 외 HP+1; Lv.13 `34/39`), 드래프트 On·보상 On.
+  - `Assets/Unit/Mimic/`의 6종 스프라이트(`Idle` 4f/`Run` 6f/`Attack` 6f/`BeAttacked` 2f/`Death` 7f/`Summon` 6f) 및 `CardArtwork/Mimic.png` 연결.
+- **수정**:
+  - 애니메이션·에셋: `Assets/Unit/Mimic/{Idle,Run,Attack,BeAttacked,Death,Summon}.{png.meta,anim,anim.meta}`(기존 `.png.meta` GUID 보존, `512×512` 슬라이스, 2048px 초과 시트 `maxTextureSize: 4096`), `Mimic.controller`(+`.meta`, 6상태), `CardArtwork/Mimic.png.meta`, `Assets/Project333/ScriptableObjects/StarterTen/Cards/Mimic.asset`(+`.meta`), `StarterTenCardCatalog.asset`(106→107종), `BodyBounds.asset`(`Mimic`·`unit:Assets/Unit/Mimic` 각 31프레임 추가).
+  - 도메인·효과·데이터·검증: `Assets/Project333/Runtime/Domain/Cards/MimicRules.cs`(+`.meta`), `OccupantDestructionService.cs`(전투 사망·피해 사망·직접 파괴·전체 파괴 경로 공통으로 파괴 시 상대 전투 골드+1 지급 및 `BattleResourceChangeEvent` 기록; 망각·방전·봉인 중 미발동), `cards.json`(109→110종), `CardDatabaseValidator.cs`(`ValidateMimic`).
+  - 테스트·문서: `Assets/Project333/Tests/EditMode/MimicTests.cs`(+`.meta`), `UnitRaceTests.cs`(53/52), `CardUpgradeRulesTests.cs`, `ExplosiveReactiveArmourRegistrationTests.cs`(110/107), `docs/card_catalog.md`, `docs/unit_races.md`.
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` 및 `--orc-berserker-only` **PASS**(110종/드래프트 107/강화 82/보상 80).
+  - 격리 Unity EditMode(`C:\After333Validation`, `mimic_editmode.xml`, `-nographics`): `MimicTests`, `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `UnitRaceTests`, `ExplosiveReactiveArmourRegistrationTests` 총 **246/246 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 신규 `.meta` 누락 0건, 수정 파일 기준 `git diff --check` **0 경고**.
+  - 미검증: Play Mode / 실기기 애니메이션·전투 육안 확인 및 운영 서버 재배포(신규 카드 및 파괴 효과 추가이므로 온라인 적용 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-29 — `마법 증폭진`(`MagicAmplificationCircle`) 3종 애니메이션 연결 (AG-20261129-02)
+
+- **요청**: `TempBuild/MagicAmplificationCirclePixel/`의 `Idle`(6컷, 외곽 룬 띠 고정·중심 코어 일렁임 + 육망성 미세 일렁임), `BeAttacked`(2컷), `Death`(2컷) 스프라이트를 `Assets/Building/MagicAmplificationCircle/`에 연결.
+- **수정**:
+  - `Assets/Building/MagicAmplificationCircle/{Idle,BeAttacked,Death}.{png,anim}` + `.meta` (기존 `Idle.png.meta` GUID `e49ea29a206f0144a913d2faf2e31b03` 보존), `MagicAmplificationCircle.controller` + `.meta`.
+  - `Assets/Project333/ScriptableObjects/StarterTen/Cards/MagicAmplificationCircle.asset` (`_boardSprite` = `Idle_0`, `_boardAnimatorController` = `MagicAmplificationCircle.controller`).
+  - `Assets/Project333/Resources/Project333/StatusEffects/BodyBounds.asset` (`VisualKey: MagicAmplificationCircle` 10프레임 추가).
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `magic_circle_editmode.xml`, `-nographics`): `CardDatabaseValidatorTests`, `ExplosiveReactiveArmourRegistrationTests` **102/102 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**.
+  - 미검증: Unity Play Mode / 실기기 시각 확인 (예약 해제).
+
+## 2026-11-29 — `오크 주술사`(`OrcShaman`) 공격 VFX(지팡이 끝 검붉은 오러 → 검붉은 에너지볼 발사·피격 폭발) 제작 및 연결 (AG-20261129-05)
+
+- **요청**: 오크 주술사 공격 시 지팡이 끝에서 검붉은 오러가 나오고 검붉은 에너지볼을 공격 대상에게 날리는 전용 VFX 제작·연결.
+- **수정**:
+  - VFX 스프라이트 시트·생성기: `Tools/Art/PixelStyle/Vfx/OrcShaman/orc_shaman_vfx.py`로 8배 도트·ENDESGA 64 검붉은 팔레트 3종 시트 생성 및 `Assets/Project333/Resources/Project333/Units/OrcShaman/`(+`OrcShaman.meta`) 배치 — `StaffAura.png`(4f, `768×192`), `DarkOrb.png`(4f, `768×192`), `DarkBurst.png`(6f, `1536×256`), 모두 Point/Uncompressed Multiple 슬라이스.
+  - 전투 연출 연결: `Assets/Project333/Runtime/Presentation/Battle/OrcShamanPresentationAssets.cs`(+`.meta`, `Attack.png` 실측 지팡이 끝 좌표 `(312, 108)→(400, 60)`/512 반영), `OrcShamanDarkOrbVfx.cs`(+`.meta`, 지팡이 끝 오러 응집 → Attack 2프레임 발사 → 대상 피격 검붉은 충격파·파편 폭발, `sortingOrder = 4906`), `BattleBootstrapper.cs`(`GetOrcShamanDarkOrbVfx`, 공격 시간·피격 딜레이·취소 연동).
+  - 테스트: `Assets/Project333/Tests/EditMode/OrcShamanTests.cs`(`OrcShamanAttackVfx_LoadsStaffAuraDarkOrbAndDarkBurstSheets` 추가).
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `orc_shaman_vfx_editmode.xml`, `-nographics`): `OrcShamanTests` **3/3 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 신규 `.meta` 누락 0건, 수정 파일 기준 `git diff --check` **0 경고**.
+  - 클라이언트 연출 전용 추가(서버 재배포 불필요). 미검증: Play Mode / 실기기 공격 VFX 육안 확인(예약 해제).
+
+## 2026-11-29 — 신규 유닛 카드 `오크 주술사`(`OrcShaman`) 추가, 4종 애니메이션·오크족 체력+10 오라 구현 (AG-20261129-04)
+
+- **요청(사용자 확정)**:
+  - 이름 `오크 주술사`, CardId `OrcShaman`, 판타지 언커먼 유닛(`오크(Orc)`), 마나 4, 원거리 마법 ATK 20 / HP 20 / 물리·마법 방어력 0/10 / 이동 가능, 효과 `내 전장의 오크족들의 체력+10`, 표준 강화(Lv.3/6/9/13 ATK+1, 그 외 HP+1; Lv.13 기본 `24/29`·자기 오라 포함 HP `39`), 드래프트 On·보상 On.
+  - `Assets/Unit/OrcShaman/`의 4종 스프라이트(`Idle` 2f/`Attack` 3f/`BeAttacked` 2f/`Death` 5f) 및 `CardArtwork/OrcShaman.png` 연결.
+- **수정**:
+  - 애니메이션·에셋: `Assets/Unit/OrcShaman.meta`, `Assets/Unit/OrcShaman/{Idle,Attack,BeAttacked,Death}.{png.meta,anim,anim.meta}`(`512×512` 슬라이스, `Death` `maxTextureSize: 4096`), `OrcShaman.controller`(+`.meta`, 4상태), `CardArtwork/OrcShaman.png.meta`, `Assets/Project333/ScriptableObjects/StarterTen/Cards/OrcShaman.asset`(+`.meta`), `StarterTenCardCatalog.asset`(105→106종), `BodyBounds.asset`(`OrcShaman`·`unit:Assets/Unit/OrcShaman` 각 12프레임 추가).
+  - 도메인·오라·데이터·검증: `Assets/Project333/Runtime/Domain/Cards/OrcShamanRules.cs`(+`.meta`), `BoardState.cs`·`OccupantState.cs`(아군 오크족 HP+10 중첩 오라 및 망각/사망/제거 해제), `cards.json`(108→109종), `CardDatabaseValidator.cs`(`ValidateOrcShaman`).
+  - 테스트·문서: `Assets/Project333/Tests/EditMode/OrcShamanTests.cs`(+`.meta`), `UnitRaceTests.cs`(52/51), `CardUpgradeRulesTests.cs`, `ExplosiveReactiveArmourRegistrationTests.cs`(109/106), `docs/card_catalog.md`, `docs/unit_races.md`.
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` 및 `--orc-berserker-only` **PASS**(109종/드래프트 106/강화 81/보상 79).
+  - 격리 Unity EditMode(`C:\After333Validation`, `-nographics`): `OrcShamanTests`(2/2), `OrcWarchiefTests`, `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `UnitRaceTests`, `ExplosiveReactiveArmourRegistrationTests` 총 **247/247 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 신규 `.meta` 누락 0건, 수정 파일 기준 `git diff --check` **0 경고**.
+  - 미검증: Play Mode / 실기기 애니메이션·전투 육안 확인 및 운영 서버 재배포(신규 카드 및 오라 로직 추가이므로 온라인 적용 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-29 — 신규 유닛 카드 `오크 대족장`(`OrcWarchief`) 추가, 5종 애니메이션·공통 하얀색 검기 VFX·오크족 ATK+30 오라 구현 (AG-20261129-03)
+
+- **요청(사용자 확정)**:
+  - 이름 `오크 대족장`, CardId `OrcWarchief`, 판타지 유니크 유닛(`오크(Orc)`), 마나 8, 근거리 물리 ATK 60 / HP 70 / 물리·마법 방어력 10/10 / 이동 가능, 효과 `내 전장의 모든 오크족들의 공격력+30`, 특수효과 `불굴`(`hasEndure: true`, `specialEffectText: "Endure"`), 표준 강화(Lv.3/6/9/13 ATK+1, 그 외 HP+1; Lv.13 기본 `64/79`·자기 오라 포함 ATK `94`), 드래프트 On·보상 On.
+  - `Assets/Unit/OrcWarchief/`의 5종 스프라이트(`Idle` 2f/`Run` 4f/`Attack` 4f/`BeAttacked` 2f/`Death` 5f) 애니메이션 연결 및 공격 시 공통 하얀색 검기 VFX(`WhiteDiagonalSlashSheet`) 적용.
+- **수정**:
+  - 애니메이션·에셋: `Assets/Unit/OrcWarchief/{Idle,Run,Attack,BeAttacked,Death}.{png.meta,anim,anim.meta}`(기존 `.png.meta` GUID 보존, `512×512` 슬라이스, `Death` `maxTextureSize: 4096`), `OrcWarchief.controller`(+`.meta`, 5상태), `Assets/Project333/ScriptableObjects/StarterTen/Cards/OrcWarchief.asset`(+`.meta`, 기존 `CardArtwork/OrcWarchief.png` 사용), `StarterTenCardCatalog.asset`(104→105종), `BodyBounds.asset`(`OrcWarchief`·`unit:Assets/Unit/OrcWarchief` 각 17프레임 추가).
+  - 도메인·오라·VFX·데이터·검증: `Assets/Project333/Runtime/Domain/Cards/OrcWarchiefRules.cs`(+`.meta`), `BoardState.cs`·`OccupantState.cs`(아군 오크족 ATK+30 중첩 오라 및 망각/사망/제거 해제), `SangunClawSlashVfx.cs`(`UsesWhiteDiagonalSlashVfx`에 `OrcWarchief` 추가), `cards.json`(107→108종), `CardDatabaseValidator.cs`(`ValidateOrcWarchief`).
+  - 테스트·문서: `Assets/Project333/Tests/EditMode/OrcWarchiefTests.cs`(+`.meta`), `UnitRaceTests.cs`(51/50), `CardUpgradeRulesTests.cs`, `ExplosiveReactiveArmourRegistrationTests.cs`(108/105), `docs/card_catalog.md`, `docs/unit_races.md`.
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` 및 `--orc-berserker-only` **PASS**(108종/드래프트 105/강화 80/보상 78).
+  - 격리 Unity EditMode(`C:\After333Validation`, `-nographics`): `OrcWarchiefTests`(2/2), `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `UnitRaceTests`, `ExplosiveReactiveArmourRegistrationTests` 총 **244/244 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 신규 `.meta` 누락 0건, 수정 파일 기준 `git diff --check` **0 경고**.
+  - 미검증: Play Mode / 실기기 애니메이션·검기 VFX 육안 확인 및 운영 서버 재배포(신규 카드 및 오라 로직 추가이므로 온라인 적용 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-29 — `OrcChieftian` → `OrcChieftain` 경로 정리 후속 참조·문서 동기화 (AG-20261129-02)
+
+- **요청**: 사용자가 Unity 에디터에서 `Assets/Unit/OrcChieftian` 폴더 및 `OrcChieftian.controller`를 `OrcChieftain`으로 이름 변경한 데 맞춰, 남은 문자열 참조와 문서를 `OrcChieftain`으로 정리.
+- **확인·수정**:
+  - GUID·연결 확인: `Assets/Unit/OrcChieftain/OrcChieftain.controller.meta`(`a5694ea0cb45e6a4fa208a62beea55b8`) 및 `Idle.png.meta`(`4a5557155f5039047be519731b949e6f`)가 `Cards/OrcChieftain.asset`의 `_boardAnimatorController`/`_boardSprite` GUID와 정확히 일치하며, `BodyBounds.asset`도 `OrcChieftain` / `unit:Assets/Unit/OrcChieftain`(각 17프레임)으로 자동 갱신됨을 확인.
+  - 테스트·문서: `Assets/Project333/Tests/EditMode/CounterattackIdleRecoveryTests.cs`(`Assets/Unit/OrcChieftain/`), `docs/unit_animation_authoring.md`, `docs/card_details.md`, `docs/card_authoring_checklist.md`, `docs/pixel_art_style_guide.md`.
+- **검증**:
+  - `Assets/Project333`·`Assets/Unit` 내 `OrcChieftian` 잔여 참조 **0건**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `orc_chieftain_rename_editmode.xml`, `-nographics`): `CounterattackIdleRecoveryTests` **3/3 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**. 클라이언트 에셋·테스트·문서 전용 정리(서버 재배포 불필요).
+
+## 2026-11-29 — 신규 유닛 카드 `유니콘`(`Unicorn`) 등록, 5종 애니메이션 연결 및 뿔 에너지 관통/단일 VFX 적용 (AG-20261129-01)
+
+- **요청(사용자 확정)**:
+  - `유니콘`(`Unicorn`, 판타지/유닛/레어, 마나 4, 야수, ATK 20/HP 30, 근거리·마법, 방어 0/0, 이동 가능, 특수효과 `관통`, 강화 가능 Lv.3/6/9/13 ATK+1·그 외 HP+1, 드래프트·보상 등장) 신규 추가.
+  - 사용자 수정 `TempBuild/UnicornPixel/` 5종(`Idle` 4f, `Run` 4f, `Attack` 5f, `BeAttacked` 2f, `Death` 6f) 애니메이션 연결.
+  - 공격 시 뿔 형상 파란 에너지 VFX 적용: 전열+후열 모두 존재하면 후열까지 관통(`UnicornHornPierceVfx`, `5376×224`), 전열 또는 후열 1기만 있으면 해당 유닛까지만 도달(`UnicornHornSingleVfx`, `3072×192`).
+- **수정**:
+  - 애니메이션·VFX·에셋: `Assets/Unit/Unicorn/{Idle,Run,Attack,BeAttacked,Death}.{png,anim}`, `Unicorn.controller`, `Assets/Project333/Resources/Project333/Presentation/Unicorn/{UnicornHornPierceVfx,UnicornHornSingleVfx}.png`, `Assets/Project333/ScriptableObjects/StarterTen/Cards/Unicorn.asset`, `StarterTenCardCatalog.asset`(103→104), `BodyBounds.asset`.
+  - 데이터·연출: `Assets/Project333/Resources/Project333/Data/cards.json`(106→107, `hasPiercing: true`), `Assets/Project333/Runtime/Presentation/Battle/UnicornHornVfx.cs`, `BattleBootstrapper.cs`(`IsBreathCard`·`PlayBreathStrike`·`GetBreathContactPosition`·`CancelActivePresentations`에 `UnicornHornVfx` 연결).
+  - 테스트·문서: `Assets/Project333/Tests/EditMode/UnicornCardAndVfxTests.cs` 신규 추가, `UnitRaceTests.cs`(유닛 50/49, `Unicorn` 야수), `ExplosiveReactiveArmourRegistrationTests.cs`(107/104), `CardUpgradeRulesTests.cs`(`Unicorn` 강화 목록 추가), `docs/card_catalog.md`, `docs/unit_races.md`.
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` 및 `--unit-races-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `-nographics`): 1차 7개 스위트 `269/270 PASS`(강화 목록 `Unicorn` 누락 1건 확인) → `CardUpgradeRulesTests.cs` 보완 후 `UnicornCardAndVfxTests` + `CardUpgradeRulesTests` **80/80 PASS**(`UnityExit=0, failed=0, skipped=0`, 합계 270/270 기준 통과).
+  - 수정 파일 기준 `git diff --check` **0 경고**.
+  - 미검증: Play Mode / 실기기 확인 및 운영 서버 재배포(신규 카드 추가이므로 온라인 반영 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-28 — `케르베로스`(`Cerberus`) 기본 공격력 15 → 10 변경 (AG-20261128-11)
+
+- **요청**: `케르베로스`(`Cerberus`)의 기본 공격력을 `10`으로 수정(직전 `15`에서 재조정, 체력 `66` 유지).
+- **수정**:
+  - 데이터·에셋: `Assets/Project333/Resources/Project333/Data/cards.json`(`Cerberus` `attack: 10`), `Assets/Project333/ScriptableObjects/StarterTen/Cards/Cerberus.asset`(`_attack: 10`).
+  - 테스트·문서: `Assets/Project333/Tests/EditMode/CardUpgradeRulesTests.cs`(Lv.0~12 ATK `10`, Lv.13 ATK `11`), `docs/card_catalog.md`(`10 / 66 / 0 / 0`), `docs/card_details.md`(기본 `10 / 66`, Lv.13 `ATK 11 / HP 78`, JSON `"attack": 10`).
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `cerberus_balance_editmode.xml`, `-nographics`): `CardUpgradeRulesTests`, `CardDatabaseValidatorTests` **161/161 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**.
+  - 미검증: Play Mode / 실기기 확인 및 운영 서버 재배포(온라인 반영 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-28 — 10종 카드 밸런스 일괄 수정 (AG-20261128-10)
+
+- **요청(사용자 확정)**:
+  - `탱크`(`Tank`): 전력 소모 `3 → 2`, ATK/HP `80/80 → 60/60`
+  - `공중전함`(`SkyBattleship`): 전력 소모 `5 → 3`, HP `80 → 60`
+  - `스텔스 폭격기`(`StealthBomber`): 전력 소모 `3 → 2`
+  - `A-212`(`A-212`): ATK `6 → 10`
+  - `대공포`(`AntiAircraftGun`): HP `20 → 30`
+  - `A-301`(`A-301`): ATK `33 → 30`
+  - `레드 드래곤`(`RedDragon`): ATK `50 → 40`
+  - `케르베로스`(`Cerberus`): ATK `9 → 15`
+  - `오크 광전사`(`OrcBerserker`): ATK `20 → 30`
+  - `골렘`(`Golem`): HP `30 → 20`
+- **수정**:
+  - 데이터·규칙·에셋·검증·생성기: `Assets/Project333/Resources/Project333/Data/cards.json`, `Assets/Project333/ScriptableObjects/StarterTen/Cards/{Tank,SkyBattleship,StealthBomber,A-212,AntiAircraftGun,A-301,RedDragon,Cerberus,OrcBerserker,Golem}.asset`, `Assets/Project333/Runtime/Domain/Cards/{TankRules,StealthBomberRules,AntiAircraftGunRules,OrcBerserkerRules}.cs`, `Assets/Project333/Runtime/Infrastructure/Data/CardDatabaseValidator.cs`, `Assets/Project333/Editor/Project333DraftPoolExpansionGenerator.cs`(`CreateRedDragon`).
+  - 테스트·문서: `Server/Project333.AiChecks/OrcBerserkerChecks.cs`, `Assets/Project333/Tests/EditMode/{TankTests,SkyBattleshipTests,StealthBomberTests,AntiAircraftGunTests,A212Tests,OrcBerserkerTests,OrcBerserkerAssetTests,CardBalanceRevisionTests,CardDatabaseValidatorTests,CardUpgradeRulesTests}.cs`, `docs/card_catalog.md`, `docs/card_details.md`, `docs/battle_rules.md`.
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` 및 `--orc-berserker-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `ten_card_balance_editmode.xml`, `-nographics`): 11개 스위트 **249/251 PASS**(변경 10종 관련 테스트 전부 PASS; 실패 2건은 무관한 기존 불일치: `CardBalanceRevisionTests`의 `Firewall` 마나 3 vs 현재 4, `OrcBerserkerAssetTests.BoardVisualsReuseExistingOrcWarriorControllerAndIdleSprite`의 전용 `OrcBerserker.controller` 교체).
+  - 수정 파일 기준 `git diff --check` **0 경고**.
+  - 미검증: Play Mode / 실기기 확인 및 운영 서버 재배포(카드 수치·유지비 변경이므로 온라인 전투 반영 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-28 — `화산파 장로`(`HuashanElder`) 기본 공격력 40 → 30 변경 (AG-20261128-09)
+
+- **요청**: `화산파 장로`(`HuashanElder`)의 기본 공격력을 `40`에서 `30`으로 수정(체력 `40` 유지).
+- **수정**:
+  - 데이터·에셋·검증: `Assets/Project333/Resources/Project333/Data/cards.json`(`HuashanElder` `attack: 30`), `Assets/Project333/ScriptableObjects/StarterTen/Cards/HuashanElder.asset`(`_attack: 30`), `Assets/Project333/Runtime/Infrastructure/Data/CardDatabaseValidator.cs`(`ValidateHuashanElder` ATK `30` 검증 및 오류 메시지 갱신).
+  - 테스트·문서: `Assets/Project333/Tests/EditMode/CardDatabaseValidatorTests.cs`(`huashanElder.Attack == 30`), `docs/card_catalog.md`(`30 / 40 / 0 / 0`), `docs/card_details.md`(Lv.0 `30 / 40`, Lv.13 `34/49`), `docs/battle_rules.md`(`화산파 장로` `30/40` 및 직전 변경된 `영물:산군` `30/30` 동기화).
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `huashan_elder_balance_editmode.xml`, `-nographics`): `CardDatabaseValidatorTests`, `HuashanSwordQiPresentationTests` **88/88 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**.
+  - 미검증: Play Mode / 실기기 확인 및 운영 서버 재배포(카드 수치 변경이므로 온라인 전투 반영 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-28 — `영물:산군`(`Sangun`) 기본 ATK/HP 40/40 → 30/30 변경 (AG-20261128-08)
+
+- **요청**: `영물:산군`(`Sangun`)의 기본 공격력·체력을 `40 / 40`에서 `30 / 30`으로 수정.
+- **수정**:
+  - 도메인·데이터·에셋·검증: `Assets/Project333/Runtime/Domain/Cards/SangunRules.cs`(`BaseAttack = 30`, `BaseHealth = 30`), `Assets/Project333/Resources/Project333/Data/cards.json`(`Sangun` `attack: 30`, `health: 30`), `Assets/Project333/ScriptableObjects/StarterTen/Cards/Sangun.asset`(`_attack: 30`, `_health: 30`), `Assets/Project333/Runtime/Infrastructure/Data/CardDatabaseValidator.cs`(오류 메시지 문구 `ATK 30, HP 30` 동기화).
+  - 테스트·문서: `Assets/Project333/Tests/EditMode/SangunTests.cs`(기본 `30/30`, 자기 오라 적용 `40/30`, 2기 중첩 `50/30` 기대치 갱신), `docs/card_catalog.md`, `docs/card_details.md`(기본 `30/30`, Lv.13 기본 `34/39` · 자기 오라 포함 ATK `44`).
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `sangun_balance_editmode.xml`, `-nographics`): `SangunTests`, `CardDatabaseValidatorTests` **86/86 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 수정 파일 기준 `git diff --check` **0 경고**.
+  - 미검증: Play Mode / 실기기 확인 및 운영 서버 재배포(카드 수치 변경이므로 온라인 전투 반영 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-28 — 핵심 프로젝트 문서 최신화 (AG-20261128-07)
+
+- **요청**: 문서들의 내용을 최신 상태(2026-11-28, `cards.json` 106종 / 카탈로그 103종 기준)로 일괄 업데이트.
+- **수정**:
+  - `docs/card_catalog.md`: 최종 갱신일·헤더 요약 및 2절 전체 현황 표(86→106종, 유닛 49/건물 10/마법 47, 문명별·희귀도별·드래프트 103/3·보상 76·강화 78/28·카탈로그 103), `로봇 공장` 후보 목록(기계+드래프트 On 13종) 동기화.
+  - `docs/card_details.md`: 1절 전체 현황 수량(106종/103종) 갱신 및 누락 신규 카드 4종(`A-113`, `R-320`, `정찰 드론`, `기가 팩토리`) 상세 명세 추가.
+  - `docs/unit_races.md`: 최신 대조 기준일(2026-11-28) 및 JSON 유닛 49종 / 네이티브 유닛 48종(미등록은 `DemonKing` 1종, `Hero` 공개 완료) 요약 동기화.
+  - `docs/antigravity_handoff.md`: 갱신일(2026-11-28 KST) 및 `2026-11-27 ~ 2026-11-28` 신규 카드 4종·`용사`/`화산파 장로` 변경·VFX/UI 개선 요약 절 추가.
+  - `AGENTS.md`: 갱신일(2026-11-28) 갱신(UTF-8 24,000 bytes 이하 유지).
+  - `PROGRESS.md`: 상단 갱신일(2026-11-28 KST) 갱신 및 작업 기록 반영(예약 해제).
+- **검증**: `audit_docs.py`로 `cards.json`(106종) vs `card_catalog.md`·`card_details.md`·`unit_races.md` 누락 0건 확인, `AGENTS.md` UTF-8 바이트 상한 확인 및 `git diff --check` 0 경고 확인. 문서 전용 수정(빌드·배포 불필요).
+
+## 2026-11-28 — 신규 건물 카드 `기가 팩토리`(`GigaFactory`) 추가, 3종 애니메이션 연결 및 기계족 선택→핸드 복사 액티브 구현 (AG-20261128-06)
+
+- **요청(사용자 확정)**: 이름 `기가 팩토리`, CardId `GigaFactory`, 과학문명 레어 건물, 전력 3, HP 20 / 방어 0/0 / 일반 공격 불가, 전력 소모 없음, 강화 매 레벨 HP +1(Lv.13 `0/33`), 드래프트 On·보상 On, `TempBuild/GigaFactoryPixel`의 3종 애니메이션(`Idle` 4f/`BeAttacked` 2f/`Death` 2f) 연결 및 액티브(`1턴에 1번, 내 전장의 기계족 유닛을 선택한다. 전력 1을 소모하고, 선택한 유닛 카드를 얻는다.` — 전력 1 + 내 전장 기계족 유닛 존재 조건 미충족 시 거절, 전장 버프 제외·본인 강화 레벨만 반영된 카드 복사).
+- **수정**:
+  - 건물 스프라이트·Animator·카드 에셋: `Assets/Building/GigaFactory/`(+`.meta`, `Idle`/`BeAttacked`/`Death` PNG+`.png.meta`+`.anim`+`.anim.meta`, `GigaFactory.controller`+`.meta`), `Assets/Project333/ScriptableObjects/StarterTen/Cards/GigaFactory.asset`(+`.meta`, 기존 `CardArtwork/GigaFactory.png` 사용), `StarterTenCardCatalog.asset`(103종), `BodyBounds.asset`(`GigaFactory`·`building:Assets/Building/GigaFactory` 각 8프레임 추가).
+  - 도메인·규칙·명령·서비스·AI·서버: `GigaFactoryRules.cs`(+`.meta`), `cards.json`(106종), `CardLevelStatRules.cs`(`GrantsHpAtEveryLevel`에 `GigaFactory` 추가), `CardDatabaseValidator.cs`(`ValidateGigaFactory`), `ActivateEffectCommand.cs`(선택 대상 `HasTarget`/`TargetCoord` 지원), `ActiveEffectService.cs`(`RequiresTargetSelection`, 전력 1·골드 1:1 대체 및 아군 기계족 존재 조건 검증, 선택 카드 `Hand.Add` 및 `BattleCardGenerationEvent` 기록), `BattleCommandProcessor.cs`, `AiActionGenerator.cs`, `AiPositionEvaluator.cs`, `CombatLogFormatter.cs`, `BattleCombatLogEntryFormatter.cs`, `OnlineBattleGateway.cs`, `Server/Project333.PvpServer/BattleSessions/BattleSession.cs`(`TargetCoord` 역직렬화 및 `CardGenerated` 전투 기록 emit).
+  - 입력 UI: `BattleBootstrapper.cs`(`TryActivatePlayerEffect` 대상 오버로드), `BattlePlayerInputController.cs`(액티브 버튼 클릭 시 전력 1·기계족 존재 사전 검사 후 거절 토스트 또는 대상 선택 모드 진입, 아군 기계족 타일 하이라이트·클릭 시 복사 실행·그 외 클릭 시 취소).
+  - 테스트·문서: `Assets/Project333/Tests/EditMode/GigaFactoryTests.cs`(+`.meta`, `A-112` Lv.2 + 라이프 인젝터 전장 버프 시나리오 및 입력 UI 흐름 검증 포함), `CardUpgradeRulesTests.cs`, `ExplosiveReactiveArmourRegistrationTests.cs`(106/103), `Server/Project333.AiChecks/ActiveEffectChecks.cs`(양쪽 좌석 서버 기가 팩토리 검증 추가), `docs/active_effects.md`, `docs/card_catalog.md`.
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --active-effects-only` / `--opening-gold-only` **전부 PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `giga_factory_editmode.xml`, `-nographics`): `GigaFactoryTests`, `R320Tests`, `PowerPlantTests`, `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `ExplosiveReactiveArmourRegistrationTests`(2건) **190/190 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 신규 `.meta` 누락 0건, 수정 파일 기준 `git diff --check` **0 경고**.
+  - 미검증: Play Mode / 실기기 기가 팩토리 대상 선택 UI·애니메이션 육안 확인 및 운영 서버 재배포(신규 카드 및 `ActivateEffect` 대상 좌표 확장 추가이므로 온라인 적용 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-28 — 신규 유닛 카드 `정찰 드론`(`ScoutDrone`) 추가, 6종 애니메이션 연결 및 턴 시작 드로우·비차단 `Scan` 연출 구현 (AG-20261128-05)
+
+- **요청(사용자 확정)**: 이름 `정찰 드론`, CardId `ScoutDrone`, 과학문명 커먼 유닛(`기계(Robot)`), 전력 2, 근거리 물리 ATK 10 / HP 10 / 방어 0/0 / 이동 가능, 전력 소모 없음, 효과 `내 턴 시작 시 드로우+1`, 강화 가능(매 레벨 HP+1 → Lv.13 `10/23`), 드래프트 On·보상 On, `TempBuild/ReconDronePixel/`의 6종 애니메이션(`Idle` 4f/`Run` 4f/`Attack` 4f/`BeAttacked` 2f/`Death` 5f/`Scan` 6f) 연결 및 내 턴 시작 시 플레이어 행동을 방해하지 않는 비차단 `Scan` 애니메이션 재생.
+- **수정**:
+  - 유닛 스프라이트·Animator·카드 에셋: `Assets/Unit/ScoutDrone/`(+`ScoutDrone.meta`, 6종 PNG+`.png.meta`[`Death`/`Scan` `maxTextureSize: 4096`]+`.anim`+`.anim.meta`, `ScoutDrone.controller` 6상태+`.meta`), `Assets/Project333/Resources/Project333/CardArtwork/ScoutDrone.png.meta`, `Assets/Project333/ScriptableObjects/StarterTen/Cards/ScoutDrone.asset`(+`.meta`), `StarterTenCardCatalog.asset`(102종), `BodyBounds.asset`(`ScoutDrone`·`unit:Assets/Unit/ScoutDrone` 각 25프레임 추가).
+  - 도메인·규칙·서비스: `Assets/Project333/Runtime/Domain/Cards/ScoutDroneRules.cs`(+`.meta`), `cards.json`(105종), `CardLevelStatRules.cs`(`GrantsHpAtEveryLevel`에 `ScoutDrone` 추가), `CardDatabaseValidator.cs`(`ValidateScoutDrone`), `TurnStartService.cs`(`ResolveScoutDroneTurnStartDraws` — 생존·비망각·비봉인 정찰 드론마다 턴 시작 드로우+1; `AreaSpellEffectEvents` 보존 목록에 `EndTurnService.BlueDragonIceBreathEffectId`도 함께 보강).
+  - 비차단 `Scan` 연출: `TileTextView.cs`(`PlayScanAnimation` — 입력/전투 차단 없이 `Scan` 클립 재생 후 `Idle` 복귀, 이동·공격·피격·사망 등 다른 액션 발생 시 즉시 취소), `BattleBootstrapper.cs`(`TriggerScoutDroneTurnStartScan` — 로컬/온라인 턴 시작 시 `IsBusy` 영향 없이 비차단 재생).
+  - 테스트·문서: `Assets/Project333/Tests/EditMode/ScoutDroneTests.cs`(+`.meta`), `UnitRaceTests.cs`(유닛 49/네이티브 48), `ExplosiveReactiveArmourRegistrationTests.cs`(105/102), `CardUpgradeRulesTests.cs`, `docs/card_catalog.md`, `docs/unit_races.md`.
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` / `--unit-races-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `scout_drone_editmode.xml`, `-nographics`): `ScoutDroneTests`, `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `UnitRaceTests`, `ExplosiveReactiveArmourRegistrationTests` **242/242 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 신규 `.meta` 누락 0건, 수정 파일 기준 `git diff --check` **0 경고**.
+  - 미검증: Play Mode / 실기기 턴 시작 `Scan` 비차단 재생·드로우 육안 확인 및 운영 서버 재배포(신규 카드 및 `TurnStartService` 드로우 효과 추가이므로 온라인 적용 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-28 — 천살성(`KillingStar`) 버서커 부여 전용 VFX 제작 및 대상 유닛 연출 연결 (AG-20261128-04)
+
+- **요청**: 천살성(`KillingStar`) 카드 사용 시 대상 유닛에 적용되는 전용 VFX 제작 및 연결.
+- **수정**:
+  - VFX 리소스·연출: `Assets/Project333/Resources/Project333/SpellEffects/KillingStar/KillingStarSheet.png`(+`KillingStar.meta`, `.png.meta`, 8프레임 `4096×512`, `512×512` 셀, `maxTextureSize: 4096`, Point/Uncompressed, 생성기 `Tools/Art/PixelStyle/Vfx/KillingStar/killing_star_vfx.py`), `Assets/Project333/Runtime/Presentation/Battle/KillingStarVfx.cs`(+`.meta`, 대상 유닛/마스터 셀 중앙 오버레이, 11fps 8컷 + 0.12s 페이드, `sortingOrder = 4908`, `HasCurrentVisibleTarget`·`Cancel` 정리).
+  - 전투 연출 연결: `BattleBootstrapper.cs`(`PlayKillingStar`, `ConfigureKillingStarCast`, 로컬 플레이어·로컬 AI·온라인 `SpellCast` 공통 연결, 온라인 완료 추적 및 불필요 피격 반응 제외, `CancelActivePresentations` 취소 연동).
+  - 테스트: `Assets/Project333/Tests/EditMode/KillingStarVfxTests.cs`(+`.meta`, 8프레임 리소스 로드·규격 및 `BattleBootstrapper` EffectId/Duration 라우팅 검증).
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `killing_star_vfx_editmode.xml`, `-nographics`): `KillingStarVfxTests` **2/2 PASS** (`UnityExit=0, failed=0, skipped=0`).
+  - 신규 `.meta` 누락 0건, 수정 파일 기준 `git diff --check` **0 경고**.
+  - 클라이언트 연출 전용 변경(서버 재배포 불필요, 기존 온라인 서버에서도 `SpellCast` 이벤트로 즉시 재생). 미검증: Play Mode / 실기기 천살성 시전 연출 육안 확인(예약 해제).
+
+## 2026-11-28 — 덱 빌딩 전설 카드 제시 방사형 광선 + 글로우 VFX를 3장 모두에 적용 (AG-20261128-05)
+
+- **요청**: 덱 빌딩 전설 카드 제시 시 회전하는 황금빛 방사형 광선 12줄 + 중앙 글로우가 중앙 카드 뒤에서만 퍼져 보이므로 제시되는 3장의 카드 모두에 적용.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Draft/DraftSceneEffectsController.cs`: 단일 `_openingBurstRoot`를 카드별 풀링 버스트 목록(`_openingBursts`)으로 확장하고 `PlayLegendaryOpeningBurst(RectTransform optionsRoot, IReadOnlyList<RectTransform> optionCardRects)` 오버로드 및 `ActiveLegendaryOpeningBurstCount` 프로퍼티를 추가. 각 카드의 `RectTransform` 중심을 매 프레임 추적해 3장 뒤쪽에 동일하게 12줄 방사형 광선(`38×320`) + 중앙 글로우(`460×520`)를 동기 재생.
+  - `Assets/Project333/Runtime/Presentation/Draft/DraftOverlayPresenter.cs`: `ShowOffer`의 전설 오프닝 분기에서 제시되는 3장 옵션 버튼의 `RectTransform` 목록을 `PlayLegendaryOpeningBurst`에 전달.
+  - `Assets/Project333/Tests/EditMode/DraftCardRarityAuraTests.cs`: 전설 오프닝 시 `ActiveLegendaryOpeningBurstCount == 3`, 각 버스트(`LegendaryOpeningBurst_0..2`)의 12줄 광선+글로우(13개 `Image`, 전부 비-Raycast) 및 종료 후 비활성화를 검증.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `draft_legendary_burst_editmode.xml`, `-nographics`): `DraftCardRarityAuraTests` **3/3 PASS** (`UnityExit=0, failed=0, skipped=0`), `git diff --check` **0 경고**.
+  - 클라이언트 연출 전용 수정(서버 재배포 불필요). 미검증: Play Mode / 실기기 덱 빌딩 전설 제시 화면 육안 확인(예약 해제).
+
+## 2026-11-28 — 액티브 버튼 크기를 턴 종료 버튼(`EndTurnButton`)과 동일하게 조정 (AG-20261128-04)
+
+- **요청**: 액티브 특수효과 소환물의 액티브 버튼이 너무 작아 턴 종료 버튼(`EndTurnButton`)과 버튼 이미지 크기를 동일하게 수정.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs`: `internal RectTransform EndTurnButtonRect` 노출.
+  - `Assets/Project333/Runtime/Presentation/Battle/BattlePlayerInputController.cs`: 기존 타일 내부 비율 스트레치(`0.2~0.8`, `0.12~0.4`) 대신 `EndTurnButton`의 실제 `RectTransform` 크기(`125×100`, `lossyScale` 비율 보정 포함, 미연결 시 기본 `125×100`)와 동일하게 설정하고, 라벨 폰트 크기(`12~28`, 내부 여백 `10×8`)를 조정.
+  - `Assets/Project333/Tests/EditMode/BattlePlayerInputControllerTests.cs`: 실제 `Battle_VSlice.unity` 씬에서 액티브 버튼 크기가 `EndTurnButton`과 일치함을 검증.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `active_btn_size_editmode.xml`, `-nographics`): `BattlePlayerInputControllerTests` 액티브 버튼 4/4 **PASS** (`UnityExit=0, failed=0, skipped=0`), `git diff --check` **0 경고**.
+  - 클라이언트 UI 전용 수정(서버 재배포 불필요). 미검증: Play Mode / 실기기 화면 육안 확인(예약 해제).
+
+## 2026-11-28 — 블루드래곤 턴 종료 일직선 아이스브레스 VFX 제작 및 연결 (AG-20261128-03)
+
+- **요청**: 블루드래곤이 턴 종료 시 마주보는 상대방 전열·후열 소환물들을 향해 일직선으로 아이스브레스를 내뿜어 얼리는 VFX 제작 및 연결.
+- **수정**:
+  - VFX 리소스·연출: `Assets/Project333/Resources/Project333/Presentation/BlueDragon/BlueDragonIceBreathVfx.png`(+`.meta`, 6프레임 `5376×224`, `896×224` 셀, `maxTextureSize: 8192`, Point/Uncompressed, 생성기 `Tools/Art/PixelStyle/Vfx/BlueDragonIceBreath/blue_dragon_ice_breath_vfx.py`), `Assets/Project333/Runtime/Presentation/Battle/BlueDragonIceBreathVfx.cs`(+`.meta`, 블루드래곤 입 `MouthAnchor(0.90, 0.52)`에서 마주보는 상대 전열→후열을 일직선으로 관통·플레이어/AI 양방향 자동 회전·반전 및 블루드래곤 공격 모션 연동).
+  - 서비스·서버·전투 연출 연결: `EndTurnService.cs`(`BlueDragonIceBreathEffectId = "blueDragonEndIceBreath"` 추가, 마주보는 상대 열에 실제 빙결된 소환물이 1기 이상일 때 `AreaSpellEffectEvents` 기록), `Server/Project333.PvpServer/BattleSessions/BattleSession.cs`(턴 종료 영역 이벤트 emit 윈도우에 `BlueDragonIceBreathEffectId` 포함), `BattleBootstrapper.cs`(`PlayBlueDragonEndTurnIceBreath`, 로컬/온라인 턴 종료 시퀀스·종료 대기·취소 처리 연결).
+  - 테스트: `Assets/Project333/Tests/EditMode/BlueDragonIceBreathVfxTests.cs`(+`.meta`, 6프레임 리소스 로드·규격 및 마주보는 상대 존재/빈 열 조건별 큐 기록 검증).
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `bluedragon_ice_breath_fix_editmode.xml`, `-nographics`): `BlueDragonIceBreathVfxTests` **3/3 PASS** (`UnityExit=0, failed=0, skipped=0`; 타일별 독립 Canvas 투영·빈 후열 폴백·`_root` 활성화 후 `LateUpdate` 배치 수정 및 미재배포/구버전 온라인 서버 `TurnEnded` 폴백 큐 합성·온라인 트래킹/가짜 피격 제외 보강 포함).
+  - 신규 `.meta` 누락 0건, 수정 파일 기준 `git diff --check` **0 경고**.
+  - 미검증: Play Mode / 실기기 블루드래곤 턴 종료 아이스브레스 위치·타이밍 육안 확인(구버전/운영 서버 접속 중에도 클라이언트 폴백으로 즉시 재생되도록 보강 완료, 예약 해제).
+
+## 2026-11-28 — 신규 유닛 카드 `R-320` 추가, 6종 애니메이션 연결 및 수리 액티브 효과 구현 (AG-20261128-02)
+
+- **요청(사용자 확정)**: 이름 `R-320`, CardId `R-320`, 과학문명 커먼 유닛(`기계(Robot)`), 전력 3, 근거리 물리 ATK 3 / HP 20 / 방어 0/0 / 이동 가능, 전력 소모 없음, 표준 강화(Lv.3/6/9/13 ATK+1, 그 외 HP+1 → Lv.13 `7/29`), 드래프트 On·보상 On, `TempBuild/RepairRobotPixel`의 6종 애니메이션(`Idle` 4f/`Run` 4f/`Attack` 4f/`BeAttacked` 2f/`Death` 5f/`Repair` 6f) 연결 및 액티브(`1턴에 1번, 전력을 1 소모하고 같은 열의 기계 종족의 체력을 20 회복한다` — 발동 시 같은 열 기계 유닛 왼쪽으로 이동해 `Repair` 애니메이션 재생 후 복귀).
+- **수정**:
+  - 유닛 스프라이트·Animator·카드 에셋: `Assets/Unit/R-320/`(+`R-320.meta`, 6종 PNG+`.png.meta`[`Death`/`Repair` `maxTextureSize: 4096`]+`.anim`+`.anim.meta`, `R-320.controller` 6상태+`.meta`), `Assets/Project333/ScriptableObjects/StarterTen/Cards/R-320.asset`(+`.meta`), `StarterTenCardCatalog.asset`(101종), `BodyBounds.asset`(`R-320`·`unit:Assets/Unit/R-320` 각 25프레임 추가). 카드 일러스트(`CardArtwork/R-320.png`)는 아직 미등록.
+  - 도메인·서비스·AI·서버: `Assets/Project333/Runtime/Domain/Cards/R320Rules.cs`(+`.meta`), `cards.json`(104종), `CardDatabaseValidator.cs`(`ValidateR320`), `ActiveEffectService.cs`(같은 열 반대 행 생존·효과 적용 가능 `UnitRace.Robot` 유닛 조건, 전력 1·골드 1:1 대체, HP 20 회복·팝업 및 `r320_repair` 큐 이벤트 기록), `AiActionGenerator.cs`(대상 기계 유닛이 피해 입은 경우에만 발동), `CombatLogFormatter.cs`, `BattleCombatLogEntryFormatter.cs`, `Server/Project333.PvpServer/BattleSessions/BattleSession.cs`(`ExecuteActiveEffectCommand`에서 `AreaSpellEffectTriggered`/`HealingApplied` 및 회복 전투 로그 emit).
+  - 연출·입력: `TileTextView.cs`(`PlayRepairAnimation`, `GetRepairAnimationDurationSeconds`, `SetVisualFacingRightOverride`, `RestoreVisualLayout` 방향 복구), `BattleBootstrapper.cs`(`PlayR320RepairSequence` — 대상 기계 유닛 왼쪽 이동 → 우측 바라보며 `Repair` 재생 → 복귀, 로컬 플레이어·로컬 AI·온라인 공통), `BattlePlayerInputController.cs`(유닛 액티브 보유 시 이동/공격 선택·교환과 액티브 버튼 공존 처리).
+  - 테스트·문서: `Assets/Project333/Tests/EditMode/R320Tests.cs`(+`.meta`), `CardUpgradeRulesTests.cs`, `UnitRaceTests.cs`(유닛 48/네이티브 47), `ExplosiveReactiveArmourRegistrationTests.cs`(104/101), `Server/Project333.AiChecks/ActiveEffectChecks.cs`(양쪽 좌석 서버 수리 검증 추가), `Server/Project333.AiChecks/Program.cs`(`--active-effects-only`/`--unit-races-only` 조기 분기), `docs/active_effects.md`, `docs/card_catalog.md`, `docs/unit_races.md`.
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --active-effects-only` / `--opening-gold-only` / `--unit-races-only` **전부 PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `-nographics`): `PowerPlantTests`, `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `UnitRaceTests`, `ExplosiveReactiveArmourRegistrationTests`(2건) **241/241 PASS** + `R320Tests` **5/5 PASS** (총 **246/246 PASS**, `failed=0, skipped=0`).
+  - 신규 `.meta` 누락 0건, 수정 파일 기준 `git diff --check` **0 경고**.
+  - 미검증: Play Mode / 실기기 수리 이동·애니메이션 육안 확인, 카드 일러스트(`CardArtwork/R-320.png`) 추가, 운영 서버 재배포(신규 카드 및 서버 액티브 이벤트 추가이므로 온라인 적용 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-28 — 신규 유닛 카드 `A-113`(화염포 옵티머스) 추가 및 관통/단일 화염포 VFX 2종 연결 (AG-20261128-01)
+
+- **요청(사용자 확정)**: 이름 `A-113`, CardId `A-113`, 과학문명 커먼 유닛(`기계(Robot)`), 전력 5, 근거리 물리 ATK 40 / HP 30 / 방어 0/0 / 이동 가능, 특수효과 `관통, 전력소모:1`, 표준 강화(Lv.3/6/9/13 ATK+1, 그 외 HP+1 → Lv.13 `44/39`), 드래프트 On·보상 On, 화염포 옵티머스 5종 애니메이션(`Idle` 4f/`Run` 4f/`Attack` 4f/`Death` 5f/`BeAttacked` 2f) 및 전열+후열 관통/단일 화염포 VFX 2종 연결.
+- **수정**:
+  - 유닛 스프라이트·Animator: `Assets/Unit/A-113/`(+`A-113.meta`, `Idle`/`Run`/`Attack`/`Death`/`BeAttacked` PNG+`.anim`+`.meta`, `A-113.controller`+`.meta`, 생성기 `Tools/Art/PixelStyle/Characters/FlameOptimus/flame_optimus_sprites.py`).
+  - 화염포 VFX 리소스·연출: `Assets/Project333/Resources/Project333/Presentation/A-113/`(+`A-113.meta`, `FlameOptimusSingleVfx.png` 6f `3072×192`, `FlameOptimusPierceVfx.png` 6f `5376×224` `maxTextureSize: 8192`), `Assets/Project333/Runtime/Presentation/Battle/A113FlamethrowerVfx.cs`(+`.meta`), `BattleBootstrapper.cs`(`IsBreathCard`/`PlayBreathStrike`/`GetBreathContactPosition`/`CancelActivePresentations` 연결 — 전열+후열 모두 존재·비망각 시 관통 긴 화염포, 단일 대상 또는 반격 시 단일 화염포 재생).
+  - 데이터·에셋·검증·문서: `cards.json`(103종), `Cards/A-113.asset`(+`.meta`, 기존 `CardArtwork/A-113.png` 사용), `StarterTenCardCatalog.asset`(100종), `BodyBounds.asset`(`A-113`·`unit:Assets/Unit/A-113` 19프레임씩 추가), `CardDatabaseValidator.cs`(`ValidateA113`), `docs/card_catalog.md`, `docs/unit_races.md`.
+  - 테스트: `A113CardAndVfxTests.cs`(+`.meta`), `CardUpgradeRulesTests.cs`, `UnitRaceTests.cs`(유닛 47/네이티브 46), `ExplosiveReactiveArmourRegistrationTests.cs`(103/100).
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `-nographics`): `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `UnitRaceTests` **220/220 PASS** + `A113CardAndVfxTests` 리플렉션 필드명 수정 후 **3/3 PASS** (총 **223/223 PASS**, `failed=0, skipped=0`).
+  - `git diff --check` **0 경고**, 신규 `.meta` 파일 누락 0건.
+  - 미검증: Play Mode / 실기기 전투 화면 육안 확인 및 운영 서버 재배포(신규 카드 추가이므로 온라인 적용 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-27 — `용사`(`Hero`) 전용 화려한 성검 검기 VFX 연결 (AG-20261127-07)
+
+- **요청**: 공통 하얀색 검기를 업그레이드한 용사 전용 하얀색·노란색 화려한 검기 VFX(`TempBuild/HeroHolySlashVfx/HeroHolySlashSheet.png`, 6프레임 `3072×512`)를 `용사`(`Hero`) 공격 시 적용.
+- **수정**:
+  - 리소스 등록: `Assets/Project333/Resources/Project333/Presentation/Hero/HeroHolySlashSheet.png`(+ `Hero.meta`, `.png.meta`, Point 필터·비압축·`maxTextureSize: 4096`).
+  - `Assets/Project333/Runtime/Presentation/Battle/SangunClawSlashVfx.cs`: `HeroHolySlashSheetResourcePath = "Project333/Presentation/Hero/HeroHolySlashSheet"`, `HeroHolySlashDurationSeconds = 0.38f`, `HeroHolySlashBaseSize = 132f` 추가.
+  - `Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs`: `TryPlayClawSlashVfx`에 `cardId == HeroRules.CardId` 분기 연결(일반 공격·반격·로컬/온라인 전투 공통, 공격 방향 자동 좌우 반전·타일 고정 크기).
+  - `Assets/Project333/Tests/EditMode/HeroTests.cs`: `HeroHolySlashVfx_LoadsSixSquareFramesAndDedicatedRouting` 회귀 검증 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `hero_holy_slash_vfx_editmode.xml`, `-nographics`): `HeroTests.HeroHolySlashVfx_LoadsSixSquareFramesAndDedicatedRouting` + `SangunTests` **3/3 PASS** (`ExitCode=0, failed=0, skipped=0`).
+  - `git diff --check` **0 경고**, 신규 `.meta` 2건 확인.
+  - 클라이언트 연출 전용 수정(서버 재배포 불필요). 미검증: Play Mode / 실기기 전투 화면 육안 확인(예약 해제).
+
+## 2026-11-27 — `용사`(`Hero`) 드래프트·보상 공개 및 보드 애니메이션·카드 에셋 연결 (AG-20261127-08)
+
+- **요청**: `CardArtwork/Hero.png` 추가 후 `용사`(`Hero`)를 드래프트 및 랜덤 보상에 공개하고, `TempBuild/HolySwordHeroPixel`의 5종 스프라이트(`Idle`, `Run`, `Attack`, `BeAttacked`, `Death`)를 용사 카드에 연결.
+- **수정**:
+  - 보드 스프라이트·애니메이션·Animator: `Assets/Unit/Hero/`(+`Hero.meta`)에 5종 시트(`Idle` 4컷, `Run` 4컷, `Attack` 4컷, `BeAttacked` 3컷, `Death` 5컷·`maxTextureSize: 4096`) + Point/Uncompressed 512×512 슬라이스 `.meta`, 12fps `.anim` 5종(+`.meta`, Idle/Run 루프), `Hero.controller`(+`.meta`) 생성.
+  - 카드 일러스트·에셋·카탈로그: `Assets/Project333/Resources/Project333/CardArtwork/Hero.png.meta`(Sprite Single) 생성, `Assets/Project333/ScriptableObjects/StarterTen/Cards/Hero.asset`(+`.meta`, `Idle_0` + `Hero.controller` 연결) 생성 및 `StarterTenCardCatalog.asset` 99번째 카드로 등록.
+  - 데이터·검증·테스트·문서: `cards.json`(`includeInDraft: true`, `includeInRewards: true`), `CardDatabaseValidator.cs`, `CardDatabaseValidatorTests.cs`, `HeroTests.cs`(에셋·카탈로그·일러스트·Animator 5상태 검증 추가), `UnitRaceTests.cs`(네이티브 유닛 45), `ExplosiveReactiveArmourRegistrationTests.cs`(카탈로그 99), `docs/card_catalog.md`, `docs/card_details.md`.
+- **검증**:
+  - `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `hero_release_editmode.xml`): `HeroTests`, `CardDatabaseValidatorTests`, `UnitRaceTests`, `ExplosiveReactiveArmourRegistrationTests`(2건) **161/161 PASS** (`failed=0, skipped=0`), `git diff --check` **0 경고**.
+  - 미검증: Play Mode / 실기기 소환·전투 애니메이션 확인 및 운영 서버 재배포(드래프트·보상 풀 변경이므로 온라인 적용 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-27 — `용사`(`Hero`) 스펙 변경 (중립 · 레전더리 · 골드 3) (AG-20261127-07)
+
+- **요청**: `용사`(`Hero`) 카드의 소속을 판타지 → 중립, 비용을 마나 3 → 골드 3, 희귀도를 유니크 → 레전더리로 수정(드래프트/보상 Off·능력치·효과·강화는 유지).
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Data/cards.json`: `Hero` `affiliation: "Neutral"`, `rarity: "Legendary"`, `cost: { "gold": 3 }`.
+  - `Assets/Project333/Runtime/Domain/Cards/HeroRules.cs`: `ManaCost` → `GoldCost = 3`.
+  - `Assets/Project333/Runtime/Infrastructure/Data/CardDatabaseValidator.cs`, `Assets/Project333/Tests/EditMode/CardDatabaseValidatorTests.cs`, `Assets/Project333/Tests/EditMode/HeroTests.cs`: 중립·레전더리·골드 3 검증 및 소환 자원 갱신.
+  - `docs/battle_rules.md`, `docs/card_catalog.md`(판타지 → 중립 표 이동), `docs/card_details.md`: 스펙 동기화.
+- **검증**:
+  - `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `hero_spec_editmode.xml`): `HeroTests` + `CardDatabaseValidatorTests` **101/101 PASS** (`failed=0, skipped=0`), `git diff --check` **0 경고**.
+  - 미검증: 운영 서버 재배포(카드 데이터 변경이며 현재 드래프트·보상 Off 상태 유지).
+
+## 2026-11-27 — 주먹 공격 유닛 4종(`소림 1대제자`·`아미 1대제자`·`A-111`·`Skeleton`) 공통 주먹 타격 VFX 연결 (AG-20261127-06)
+
+- **요청**: 사용자가 첫 프레임을 추가해 7프레임(`3584×512`)으로 수정한 `TempBuild/CommonFistImpactVfx/CommonFistImpactSheet.png`를 소림 1대제자(`Shaolin_1st_Disciple`), 아미 1대제자(`Emei_1st_Disciple`), `A-111`, `Skeleton` 공격 시 공통 타격 VFX로 연결.
+- **수정**:
+  - 리소스 등록: `Assets/Project333/Resources/Project333/Presentation/Common/CommonFistImpactSheet.png`(+`.meta`, Point 필터·비압축·`maxTextureSize: 4096`, `3584×512` 7프레임).
+  - `Assets/Project333/Runtime/Presentation/Battle/SangunClawSlashVfx.cs`: `CommonFistImpactSheetResourcePath`, `CommonFistImpactFrameCount = 7`, `CommonFistImpactDurationSeconds = 0.42f`, `CommonFistImpactBaseSize = 118f`, `UsesCommonFistImpactVfx(cardId)`(`Shaolin_1st_Disciple`, `Emei_1st_Disciple`, `A-111`, `Skeleton`) 추가 및 기존 `UsesWhiteDiagonalSlashVfx`에서 `"Skeleton"` 제외.
+  - `Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs`: `TryPlayClawSlashVfx`에 `UsesCommonFistImpactVfx` 분기 연결(일반 공격·반격·온라인/로컬 경로 공통, 공격 방향 자동 좌우 반전·타일 고정 크기).
+  - `Assets/Project333/Tests/EditMode/SangunTests.cs`: `CommonFistImpactSheet` 7프레임 로드(`3584×512`), 4종 매칭 및 `Skeleton`의 기존 대각선 검흔 제외 회귀 검증 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `common_fist_vfx_editmode.xml`, `-nographics`): `SangunTests`, `CerberusBiteVfxTests`, `A112CardAndVfxTests` **6/6 PASS** (`ExitCode=0, failed=0, skipped=0`).
+  - `git diff --check` **0 경고**, 신규 `.meta` 확인.
+  - 클라이언트 연출 전용 수정(서버 재배포 불필요). 미검증: Play Mode / 실기기 전투 화면 육안 확인(예약 해제).
+
+## 2026-11-27 — `플라즈마 쉴드`(`PlasmaShield`) VFX 타일 하단 정렬 수정 (AG-20261127-06)
+
+- **요청**: 플라즈마 보호막 VFX가 너무 높은 위치에서 재생되는 문제를 타일 하단과 보호막 하단이 맞닿도록 수정.
+- **원인**: `PlasmaShieldVfx.UpdateLayout`이 타일 사각형 하단이 아닌 소환물 비주얼 기준(`GetVisualNormalizedWorldPosition(0.5, 1/32)`, 타일 대비 +40 Y 오프셋 적용)에 `pivot (0.5, 0)`을 배치해 보호막이 위로 떠 있었음. 실제 `Formation.png` 8프레임의 하단 투명 여백은 0~1px.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Battle/PlasmaShieldVfx.cs`: `GetTileBottomCenterWorldPosition(TileTextView)`를 추가해 타일 사각형(`GetTileImageRectTransform()` → `ActiveEffectButtonAnchor` → `RectTransform`)의 하단 중앙 `(rect.center.x, rect.yMin)`에 보호막 하단(`pivot (0.5, 0)`)을 정확히 맞닿게 배치(고정 크기 `512×512` 및 스케일 독립성 유지).
+  - `Assets/Project333/Tests/EditMode/PlasmaShieldPresentationTests.cs`: 타일 하단 정렬 단위 테스트(`TileBottomAnchorAlignsShieldBottomWithTileBottomEdge`) 추가 및 PlayMode 앵커 기댓값 갱신.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `plasma_shield_bottom_editmode.xml`): `PlasmaShieldNativeAssetTests` + `PlasmaShieldPresentationTests` EditMode 4건 **10/10 PASS** (`failed=0, skipped=0`), `git diff --check` **0 경고**.
+  - 클라이언트 연출 전용 수정(서버 재배포 불필요). 미검증: Play Mode / 실기기 화면 육안 확인.
+
+## 2026-11-27 — `화산파 장로`(`HuashanElder`) 비용 기 5 → 기 6 변경 (AG-20261127-05)
+
+- **요청**: `화산파 장로`(`HuashanElder`) 카드 비용을 기 5에서 기 6으로 수정.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Data/cards.json`: `HuashanElder` `cost.qi` `5 → 6`.
+  - `Assets/Project333/ScriptableObjects/StarterTen/Cards/HuashanElder.asset`: `_cost._qi` `5 → 6`.
+  - `Assets/Project333/Runtime/Infrastructure/Data/CardDatabaseValidator.cs`, `Assets/Project333/Tests/EditMode/CardDatabaseValidatorTests.cs`: 기대 비용 기 6 갱신.
+  - `docs/battle_rules.md`, `docs/card_catalog.md`, `docs/card_details.md`, `docs/antigravity_handoff.md`: 비용 표기 기 6 동기화.
+- **검증**:
+  - `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `huashan_elder_qi6_editmode.xml`): `CardDatabaseValidatorTests` **84/84 PASS** (`failed=0, skipped=0`), `git diff --check` **0 경고**.
+  - 미검증: Play Mode / 실기기 확인 및 운영 서버 재배포(카드 데이터 변경이므로 온라인 반영 시 서버·클라이언트 동시 반영 필요).
+
+## 2026-11-27 — `백린 수류탄`(`WhitePhosphorusGrenade`) 지속 효과 타일 작은 불꽃 루프 VFX 추가 (AG-20261127-04)
+
+- **요청**: 백린 수류탄 효과가 남아 있는 타일을 한눈에 알 수 있도록 해당 타일에 작은 불꽃 애니메이션을 적용.
+- **수정**:
+  - 픽셀 아트 생성기·시트: `Tools/Art/PixelStyle/Vfx/WhitePhosphorusGrenade/white_phosphorus_tile_flame_vfx.py` 및 `Assets/Project333/Resources/Project333/Presentation/WhitePhosphorusGrenade/WhitePhosphorusTileFlameSheet.png`(+`.meta`, Point/Uncompressed, `3072×512`, 6프레임 512×512 심리스 루프, ENDESGA 64 8색, `after333_pixel_style.py check --vfx` PASS). 타일 중앙(유닛·건물 자리)을 비우고 네 모서리·앞쪽 가장자리에 작은 백린 불꽃과 흰 연기·불티 배치.
+  - 런타임 연출·보드 연결: `Assets/Project333/Runtime/Presentation/Battle/WhitePhosphorusTileFlameVfx.cs`(+`.meta`, 10fps 루프, 타일별 프레임 오프셋, `sortingOrder = 242`로 타일 위·소환물 아래 비차단 표시, 페이드 인/아웃·중첩 농도·턴 종료 발동 펄스 지원) 및 `BoardPresenter.cs` 연동(로컬·온라인·재접속 모두 `BattleState.PersistentEffects` 기준으로 자동 동기화).
+  - 테스트: `Assets/Project333/Tests/EditMode/WhitePhosphorusGrenadeTests.cs`에 시트·6프레임 규격 및 `WhitePhosphorusTileFlameVfx.CountAt` 2×2 범위·중첩·10턴 만료 검증 추가.
+- **검증**:
+  - `py Tools/Art/PixelStyle/after333_pixel_style.py check --vfx`: **PASS** (6 frames, 8 colors) 및 `preview.png` 시각 확인.
+  - 격리 Unity EditMode(`C:\After333Validation`, `wp_tile_flame_editmode.xml`): `WhitePhosphorusGrenadeTests` **3/3 PASS** (`failed=0, skipped=0`), 신규 `.meta` 2건 확인, `git diff --check` **0 경고**.
+  - 클라이언트 연출 전용 수정(서버 재배포 불필요). 미검증: Play Mode / 실기기 육안 확인(예약 해제).
+
+## 2026-11-27 — `A-112` 소환물 애니메이션을 광선검 옵티머스 5종 스프라이트로 교체 (AG-20261127-05)
+
+- **요청**: 새 `A-111`(120% 크기)과 동일한 옵티머스 SD 본체에 오른팔(스프라이트 상 왼쪽 팔) 끝에서 시안 플라즈마 광선검이 전개되는 5종 애니메이션(`TempBuild/A112Pixel/`, 생성기 `Tools/Art/PixelStyle/Characters/A112/a112_sprites.py`)을 `A-112` 카드에 적용.
+- **수정**:
+  - `Assets/Unit/A-112/{Idle,Run,Attack,Death,BeAttacked}.png`: `TempBuild/A112Pixel/` 5종 시트 반영(`Idle` 2f `1024×512`, `Run` 4f `2048×512`, `Attack` 4f `2048×512`, `Death` 5f `2560×512`, `BeAttacked` 2f `1024×512`).
+  - `Assets/Unit/A-112/{Idle,Run,Attack,Death,BeAttacked}.png.meta`: 기존 GUID 및 `internalID` 보존, 컷 수에 맞춰 `spriteSheet`·`nameFileIdTable` 정리(`Attack_3` 신규 슬라이스 `internalID: 100039615` 추가, `Death` `maxTextureSize: 4096` 유지).
+  - `Assets/Unit/A-112/{Idle,Run,Attack,Death}.anim`: 12fps 기준 새 컷 수(`Idle` 2f/Loop, `Run` 4f/Loop, `Attack` 4f, `Death` 5f)로 갱신(`A-112.controller`, `BeAttacked.anim`, `Cards/A-112.asset` GUID/참조 보존).
+  - `Assets/Project333/Resources/Project333/StatusEffects/BodyBounds.asset`: `A-112` 및 `unit:Assets/Unit/A-112` 항목을 새 17프레임 실제 알파 경계로 갱신.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `a112_optimus_editmode.xml`, `-nographics`): `Assets/Unit/A-112/*` 및 `BodyBounds.asset` 임포트 오류 0건, `CardDefinitionAssetTests`·`StunFreezeStatusEffectTests` **73/73 PASS** (`ExitCode=0, failed=0, skipped=0`).
+  - `git diff --check -- Assets/Unit/A-112 Assets/Project333/Resources/Project333/StatusEffects/BodyBounds.asset` **0 경고**, `.meta` 누락 0건.
+  - 클라이언트 그래픽 전용 수정(서버 재배포 불필요). 미검증: Play Mode / 실기기 전투 화면 육안 확인(예약 해제).
+
+## 2026-11-27 — `A-111` 소환물 애니메이션을 사용자 120% 확대 옵티머스 5종 스프라이트로 교체 (AG-20261127-04)
+
+- **요청**: 테슬라 옵티머스 모티브 12px SD 치비 캐릭터 시안(`TempBuild/OptimusPixel/`)을 사용자가 120%로 확대한 5종 스프라이트(`Idle`, `Run`, `Attack`, `Death`, `BeAttacked`)를 `A-111` 카드에 적용.
+- **수정**:
+  - `Assets/Unit/A-111/{Idle,Run,Attack,Death,BeAttacked}.png`: 사용자 120% 확대본(`TempBuild/OptimusPixel/`) 그대로 복사 적용(`Idle` 2f `1024×512`, `Run` 4f `2048×512`, `Attack` 4f `2048×512`, `Death` 5f `2560×512`, `BeAttacked` 2f `1024×512`).
+  - `Assets/Unit/A-111/Disabled.png`: 방전(`Drained`) 시 구 A-111로 되돌아가지 않도록 사용자 확대 `Death.png` 1번 프레임(무릎 꿇은 전원 차단 포즈)을 어둡게 톤 다운한 2프레임(`1024×512`) 시트로 동기화.
+  - `Assets/Unit/A-111/{Idle,Run,Attack,Death,BeAttacked}.png.meta`: 기존 GUID 및 `internalID`를 그대로 보존하면서 컷 수에 맞춰 `spriteSheet`·`nameFileIdTable`을 정리(`Death.png.meta` `maxTextureSize: 4096` 상향, `BeAttacked_1` `x: 508 → 512` 정렬).
+  - `Assets/Unit/A-111/{Idle,Run,Attack,Death}.anim`: 12fps 기준 새 컷 수(`Idle` 2f/Loop, `Run` 4f/Loop, `Attack` 4f, `Death` 5f)로 갱신(`A-111.controller`, `Drained.anim`, `BeAttacked.anim`, `Cards/A-111.asset` GUID/참조 보존).
+  - `Assets/Project333/Resources/Project333/StatusEffects/BodyBounds.asset`: `A-111` 및 `unit:Assets/Unit/A-111` 항목을 새 19프레임 실제 알파 경계로 갱신.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `a111_optimus_editmode.xml`, `-nographics`): `Assets/Unit/A-111/*` 및 `BodyBounds.asset` 임포트 오류 0건, `CardDefinitionAssetTests` **23/23 PASS**, `StunFreezeStatusEffectTests` **50/50 PASS**(총 **73/73 PASS**, `failed=0, skipped=0`; 함께 실행한 `DrainedStatusVfxAssetTests`/`ReleasedCardVisualTests`의 4건 실패는 기존 무관 레거시 단언).
+  - `git diff --check -- Assets/Unit/A-111 Assets/Project333/Resources/Project333/StatusEffects/BodyBounds.asset` **0 경고**, `.meta` 누락 0건.
+  - 클라이언트 그래픽 전용 수정(서버 재배포 불필요). 미검증: Play Mode / 실기기 전투 화면 육안 확인(예약 해제).
+
+## 2026-11-27 — `랜덤 머신`(`RandomMachine`) 당첨 애니메이션 비차단(턴 시작 즉시 진행) 변경 (AG-20261127-03)
+
+- **요청**: 내 턴 시작 시 랜덤 머신 당첨 애니메이션이 끝날 때까지 기다리지 않고 바로 내 턴이 시작되도록 변경.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs`: `EstimateImpactAnimationDuration`에서 `RandomMachineRules.IsOutcomeToken` 차단 대기 시간을 `0f`로 반환해 온라인 `StateView` 지연을 제거하고, `PlaySpellEffectAnimationSequence`에서 `PlayRandomMachineWinNonBlocking`으로 당첨 클립을 즉시 재생한 뒤 백그라운드 코루틴(`RestoreRandomMachineViewIdleAfterDelay`)이 클립 종료 시 동일 `VisualRuntimeId`·미사망 상태일 때만 `Idle`로 복귀하도록 변경.
+  - `Assets/Project333/Tests/EditMode/RandomMachineTests.cs`: `EstimateImpactAnimationDuration`이 `0f`를 반환하는 회귀 검증 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `random_machine_nonblocking_editmode.xml`): `RandomMachineTests` **10/10 PASS** (`failed=0, skipped=0`), `git diff --check` **0 경고**.
+  - 클라이언트 연출 전용 수정(서버 재배포 불필요). 미검증: Play Mode / 실기기 육안 확인(예약 해제).
+
+## 2026-11-27 — `알라의 요술봉`(`RPG`) RPG-7 발사·직선 비행·폭발 VFX 연결 (AG-20261127-02)
+
+- **요청**: `알라의 요술봉`(`RPG`) 카드 사용 시 화면 중앙 X · 사용 대상과 같은 Y축에 대상 방향으로 총구를 향한 RPG-7이 나타나 일직선으로 로켓을 발사·비행하고 대상 타일에서 폭발하는 VFX 연결.
+- **수정**:
+  - 리소스 시트 설치: `Assets/Project333/Resources/Project333/Presentation/Rpg/` (`RpgLauncherSheet.png` `4096×512` 4컷, `RpgRocketSheet.png` `2048×512` 4컷, `RpgExplosionSheet.png` `4096×512` 8컷 + Point/Uncompressed `.meta` + `Rpg.meta`).
+  - 연출 컴포넌트: `Assets/Project333/Runtime/Presentation/Battle/RpgLauncherVfx.cs`(+`.meta`) — 화면 중앙 X · 대상 타일 Y축에 대상 방향(`+1`/`-1`)으로 RPG-7 출현(`L0`, `0.24초`) → 발사(`L1`~`L3`) 및 로켓 직선 수평 비행(`R0`~`R3`, `0.32초`, 탄두 정렬 오프셋 `+31/64`) → 착탄 폭발(`E0`~`E7`, `0.57초`), 멀티 캔버스 투영 및 취소/비활성화 정리 포함.
+  - 전투 연결: `Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs` — 로컬 플레이어·로컬 AI·온라인 `SpellCast` 모두 `ResolveDamageSpellEffectId("RPG") → "rpg"` 경로로 연결, 착탄 시점(`ImpactDelaySeconds`)에 맞춰 지연 HP 갱신·피해 팝업·피격/사망 연출 동시 시작 및 폭발 잔여 시간 대기·취소 정리 추가.
+  - 테스트: `Assets/Project333/Tests/EditMode/RpgLauncherPresentationTests.cs`(+`.meta`) — 시트 규격/슬라이스, 좌·우 대상별 화면 중앙 출현·대상 Y축 정렬·직선 비행·착탄 폭발, `BattleBootstrapper` 온라인/효과 ID/지속시간 연결 검증.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `rpg_vfx_editmode.xml`, `-nographics`): `RpgLauncherPresentationTests`, `EmpPresentationTests` **6/6 PASS** (`failed=0, skipped=0`), `git diff --check` **0 경고**, 신규 `.meta` 누락 0건.
+  - 클라이언트 연출 전용 수정(서버 재배포 불필요). 미검증: Play Mode / 실기기 화면 육안 확인(예약 해제).
+
+## 2026-11-27 — 신규 트랩 카드 `트랩-진법`(`IllusionArray`) 추가 (AG-20261127-02)
+
+- **요청(사용자 확정)**: 이름 `트랩-진법`, CardId `IllusionArray`, 무림 언커먼 트랩 마법(`TrapSpell`), 설치 무료·발동 비용 기 4(부족분 전투 골드 1:1 대체), 특수효과 `트랩:상대 유닛이 공격 시 그 공격을 취소시키고 무작위 상대방 소환물을 공격하게 한다.`, 강화 불가, 드래프트 On·랜덤 보상 Off, 사용 대상 없음, 중첩 불가(동일 CardId 동시 1장), 상대 근거리 유닛이 상대의 다른 근거리 유닛을 공격하면 반격 발생.
+- **수정**:
+  - 도메인·서비스·AI: `TrapTriggerType.EnemyUnitAttacksOccupant`(6), `TrapEffectType.RedirectAttackToRandomEnemyOccupant`(6), `BattleAttackResolution.WasRedirectedByTrap`, `IllusionArrayCardRules.cs`(+`.meta`), `TrapService.cs`(`TrapAttackResolution` + 공격자 전장 유효 후보 무작위 리다이렉트), `AttackService.cs`(리다이렉트 후 `ResolveCombat` 정상 수행으로 근거리 반격·연타·관통·쉴더·은신 치명타·마스터 패배 일관 처리), `AiPositionEvaluator.cs`.
+  - 서버·연출·로그·툴팁: `Project333.PvpServer.csproj`(`IllusionArrayCardRules.cs` 링크), `BattleSession.Traps.cs`(`TrapTriggered` 이벤트를 `AttackStarted` 앞에 삽입해 온라인 공격·반격 애니메이션 그룹 유지 및 트랩 프리뷰 처리), `BattleBootstrapper.cs`(로컬 공격 리다이렉트 시 실제 대상·반격·트랩 공개 연출 연동), `BattleCombatLogEntryFormatter.cs`, `OccupantStatusTooltipCatalog.cs`, `TutorialCombatLogRecorder.cs`.
+  - 데이터·검증·카탈로그·문서: `cards.json`(102종, 트랩 7종), `CardDatabaseValidator.cs`, `ScriptableObjects/StarterTen/IllusionArray.asset`(+`.meta`), `StarterTenCardCatalog.asset`(98종), `docs/battle_rules.md`, `docs/card_catalog.md`, `docs/card_details.md`, `docs/antigravity_handoff.md`.
+  - 테스트: `IllusionArrayTests.cs`(+`.meta`), `CardUpgradeRulesTests.cs`(강화 불가 목록), `ExplosiveReactiveArmourRegistrationTests.cs`(102/98/7).
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `-nographics`): 8개 픽스처(`IllusionArrayTests`, `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `ExplosiveReactiveArmourRegistrationTests`, `MirrorTrapCombatTests`, `ReboundingQiTests`, `TrapCombatLogTests`, `HuanShuTests`) 268/269 통과(마스터 음수 HP `-5` 테스트 단언 1건 수정) 후 `IllusionArrayTests` 재실행 **22/22 PASS** (총 **269/269 PASS**, `failed=0, skipped=0`).
+  - 신규 `.meta` 3건 확인 및 `git diff --check` **0 경고**.
+  - 미검증: Play Mode / 실기기 연출 확인, 카드 일러스트(`CardArtwork/IllusionArray.png`) 미등록 상태, 운영 서버 재배포(신규 트랩 카드·서버 전투 로직 추가이므로 온라인 적용 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-27 — 신규 카드 `무림맹 총군사`(`MurimGrandStrategist`) 및 제갈공명 스프라이트·중첩 공격력+20 오라 추가 (AG-20261127-01)
+
+- **요청(사용자 확정)**: 이름 `무림맹 총군사`, CardId `MurimGrandStrategist`, 무림 레어 유닛(인간), 기 7, 근거리 물리 ATK 3 / HP 20 / 방어 0/0 / 이동 가능, 효과 `내 유닛들의 공격력+20`(아군 전장 모든 유닛·자기 자신 포함 출처별 중첩 버프, 마스터·건물·적 제외), 표준 강화(Lv.3/6/9/13 ATK+1, 그 외 HP+1), 드래프트 On·랜덤 보상 On, 제갈공명 모티브 스프라이트 반영.
+- **수정**:
+  - 유닛 스프라이트·Animator: `Assets/Unit/MurimGrandStrategist/`(`Idle`/`Run`/`Attack`/`BeAttacked`/`Death` PNG+`.anim`+`.meta`, `MurimGrandStrategist.controller`+`.meta`, 생성기 `Tools/Art/PixelStyle/Characters/ZhugeLiang/zhuge_liang_sprites.py`).
+  - 도메인·툴팁·검증: `MurimGrandStrategistRules.cs`(+`.meta`), `BoardState.cs`(`RefreshOrcChieftainAuras` / `Remove`에 중첩 오라 동기화 연결), `OccupantState.cs`(`ReconcileMurimGrandStrategistAuras` 및 망각 처리), `OccupantStatusTooltipCatalog.cs`(`무림맹 총군사 ×N` 중첩 툴팁), `CardDatabaseValidator.cs`(`ValidateMurimGrandStrategist`).
+  - 카드 데이터·카탈로그·문서: `cards.json`(101종), `ScriptableObjects/StarterTen/Cards/MurimGrandStrategist.asset`(+`.meta`), `StarterTenCardCatalog.asset`(97종), `docs/card_catalog.md`, `docs/card_details.md`, `docs/unit_races.md`.
+  - 테스트: `MurimGrandStrategistTests.cs`(+`.meta`), `CardUpgradeRulesTests.cs`, `UnitRaceTests.cs`(유닛 46 / 네이티브 유닛 44), `ExplosiveReactiveArmourRegistrationTests.cs`(101/97).
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `mgs_editmode.xml`, `-nographics`): `MurimGrandStrategistTests`, `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `UnitRaceTests` **222/222 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 수정 파일 대상 **0 경고** 및 신규 `.meta` 파일 생성 확인.
+  - 미검증: Play Mode / 실기기 확인, 카드 일러스트(`CardArtwork/MurimGrandStrategist.png`) 미등록 상태, 운영 서버 재배포(신규 카드·도메인 규칙 추가이므로 운영 반영 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-26 — 신규 카드 `무형지독`(`FormlessPoision`) 추가 (AG-20261126-15)
+
+- **요청(사용자 확정)**: 이름 `무형지독`, CardId `FormlessPoision`, 무림 유니크 마법(`ScriptedSpell`), 기 7, 선택한 단일 유닛(아군·상대, 마스터·건물·봉인·적 은신 제외)을 즉시 파괴(HP 0/직접 파괴), 강화 불가, 드래프트 On·랜덤 보상 Off.
+- **수정**:
+  - 도메인·서비스·AI·입력: `FormlessPoisionRules.cs`(+`.meta`), `SpellCardUseRules.RequiresBoardTarget`, `SpellService.CastScriptedSpell`(`OccupantDestructionService.DestroyOccupant`로 방어·불굴·무적 무시 즉시 파괴 및 부활/유산 처리), `AiActionGenerator`, `BattlePlayerInputController`(대상 하이라이트).
+  - 데이터·검증·카탈로그: `cards.json`(100종), `CardDatabaseValidator.cs`(`SupportedScriptedEffectIds` + `FormlessPoision` 검증), `ScriptableObjects/StarterTen/Cards/FormlessPoision.asset`(+`.meta`, 기존 `CardArtwork/FormlessPoision.png` 연결), `StarterTenCardCatalog.asset`(96종).
+  - 테스트·문서: `FormlessPoisionTests.cs`(+`.meta`), `CardUpgradeRulesTests.cs`(강화 불가 목록), `ExplosiveReactiveArmourRegistrationTests.cs`(100/96), `docs/battle_rules.md`, `docs/card_catalog.md`, `docs/card_details.md`, `docs/antigravity_handoff.md`.
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `formless_poision_editmode.xml`): `FormlessPoisionTests`, `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `ExplosiveReactiveArmourRegistrationTests` **181/181 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 수정 파일 대상 **0 경고** 및 신규 `.meta` 3건 확인. 미검증: Play Mode / 실기기 확인 및 운영 서버 재배포(신규 카드·서버 로직 추가이므로 운영 반영 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-26 — 엘프 장궁수·엘프 장로 화살 VFX 크기 70% 축소 (AG-20261126-14)
+
+- **요청**: 엘프 장궁수와 엘프 장로 공격 화살 VFX 크기를 현재의 70% 크기로 축소.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Battle/ElfArrowVfx.cs`: `ScoutArrowBaseWidth`를 `96f → 67.2f`, `ElderArrowBaseWidth`를 `104f → 72.8f`로 조정(높이도 원본 종횡비에 비례해 함께 70% 축소, 타일 기준 고정 크기 유지).
+  - `Assets/Project333/Tests/EditMode/ElfArrowVfxTests.cs`: 조정된 기준 폭(`67.2f`, `72.8f`) 검증 갱신.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `elf_arrow_70pct_editmode.xml`): `ElfArrowVfxTests` **3/3 PASS** (`failed=0, skipped=0`), `git diff --check` **0 경고**.
+  - 클라이언트 연출 전용 수정(서버 재배포 불필요). 미검증: Play Mode / 실기기 화면 육안 확인(예약 해제).
+
+## 2026-11-26 — `장갑차`(`ArmoredVehicle`) 기본 체력 35 → 25 변경 (AG-20261126-13)
+
+- **요청**: `장갑차`(`ArmoredVehicle`)의 기본 HP를 35에서 25로 변경(표준 강화 Lv.13 최종 `19 / 34`).
+- **수정**:
+  - `Assets/Project333/Runtime/Domain/Cards/ArmoredVehicleRules.cs`: `BaseHealth`를 `35 → 25`로 변경.
+  - `Assets/Project333/Resources/Project333/Data/cards.json`: `ArmoredVehicle`의 `health`를 `35 → 25`로 변경.
+  - `Assets/Project333/ScriptableObjects/StarterTen/Cards/ArmoredVehicle.asset`: `_health`를 `35 → 25`로 변경.
+  - `Assets/Project333/Runtime/Infrastructure/Data/CardDatabaseValidator.cs`, `Assets/Project333/Tests/EditMode/ArmoredVehicleTests.cs`: 기대 HP `25` 갱신.
+  - `docs/battle_rules.md`, `docs/card_catalog.md`, `docs/card_details.md`, `docs/card_authoring_checklist.md`, `docs/antigravity_handoff.md`: HP `25`(Lv.13 `34`) 동기화.
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `armored_vehicle_hp25_editmode.xml`): `ArmoredVehicleTests`, `CardDatabaseValidatorTests` **85/85 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 수정 파일 대상 **0 경고**. 미검증: Play Mode / 실기기 확인 및 운영 서버 재배포(카드 데이터 변경이므로 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-26 — `랜덤 머신`(`RandomMachine`) 턴 시작 시 `BeAttacked` 오재생 수정 (AG-20261126-12)
+
+- **문제**: `랜덤 머신` 소환 후 내 턴 시작 시 당첨 자원에 맞는 `Win_Mana`/`Win_Qi`/`Win_Power` 대신 `BeAttacked` 피격 애니메이션이 재생됨.
+- **원인**:
+  1. 온라인 경로(`BattleBootstrapper.BuildOnlineImpactAnimationRequest`): `Impacts.Count == 0`이고 `TargetCoord != null`인 `AreaSpellEffectTriggered` 이벤트에 대해 `!RandomMachineRules.IsOutcomeToken(request.SpellEffectId)` 예외가 빠져 있어, 랜덤 머신 타일에 가짜 `tookDamage: true` 임팩트가 합성되어 `PlayBeAttackedAnimation()`이 호출됨.
+  2. 로컬 경로(`BattleBootstrapper.BuildImpactAnimationRequest`): `PhaseType.TurnStart`의 `AreaSpellEvents` 분기 조건에 `RandomMachineRules.IsOutcomeToken(e.EffectId)`가 누락되어 `BuildAreaSpellSteps`가 실행되지 않음.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs`: 온라인 가짜 피해 임팩트 합성 예외에 `!RandomMachineRules.IsOutcomeToken(request.SpellEffectId)` 추가, 로컬 `TurnStart` 영역 스텝 조건에 `RandomMachineRules.IsOutcomeToken(e.EffectId)` 추가.
+  - `Assets/Project333/Tests/EditMode/RandomMachineTests.cs`: `random_machine:mana|qi|power` 온라인 이벤트에 대해 `SpellEffectId`/`SpellEffectTargets` 설정 및 `Impacts.Count == 0`(`BeAttacked` 미호출) 회귀 검증 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `random_machine_win_anim_editmode.xml`): `RandomMachineTests` **10/10 PASS** (`failed=0, skipped=0`), `git diff --check` **0 경고**.
+  - 클라이언트 전용 수정(서버 재배포 불필요). 미검증: Play Mode / 실기기 턴 시작 연출 육안 확인(예약 해제).
+
+## 2026-11-26 — `A413` → `A-413` 잔여 에셋·경로 정리 및 DB 마이그레이션 `0026_a413_card_id.sql` 추가 (AG-20261126-11)
+
+- **배경**: 사용자가 `Assets/Unit/A413` → `Assets/Unit/A-413` 및 `A413.asset` → `A-413.asset` 이름 변경 후, 덱 빌딩 진입 시 `Server draft card 'A413' is missing from the current catalog.` 오류 발생.
+- **원인**:
+  1. 연결된 서버의 `Data/cards.json` 또는 PostgreSQL DB(진행 중 드래프트 오퍼·픽·보유 카드·덱)에 변경 전 `'A413'` ID가 남아 있어 서버가 `'A413'`을 내려줬고, 클라이언트는 `'A-413'`만 보유해 불일치 발생.
+  2. 클라이언트 내 잔여 `A413` 경로/파일(`A413.controller`, `Resources/Project333/Units/A413`, `BodyBounds.asset` 중복 `VisualKey: A413` 17건, `A413PresentationAssets.cs`, `A413Tests.cs`, `UnitAttackSoundTimingTests.cs`) 미정리.
+- **수정**:
+  - `Assets/Unit/A-413/A-413.controller`(+`.meta`, GUID `56e64e45c3f64c63ae2d5b16a02e22bf` 보존, `m_Name: A-413`), `Assets/Project333/Resources/Project333/Units/A-413/`(+`.meta`): 파일/폴더명 `A-413` 통일.
+  - `Assets/Project333/Runtime/Presentation/Battle/A413PresentationAssets.cs`, `Assets/Project333/Tests/EditMode/A413Tests.cs`, `UnitAttackSoundTimingTests.cs`, `CardDatabaseValidator.cs`: 리소스 경로(`Project333/Units/A-413/...`), 에셋 경로(`Cards/A-413.asset`), 검증 메시지 `A-413` 통일(C# 클래스명 `A413*`는 하이픈 불가로 `A212*`/`A301*` 규칙과 동일 유지).
+  - `Assets/Project333/Resources/Project333/StatusEffects/BodyBounds.asset`: 중복 잔여 `VisualKey: A413` 17건 제거(`VisualKey: A-413` 17건 + `unit:Assets/Unit/A-413` 17건만 유지).
+  - `Server/Project333.PvpServer/Persistence/Migrations/0026_a413_card_id.sql`: `0024_elf_elder_card_id.sql` 패턴으로 기존 DB의 `'A413'`(보유 카드·덱·드래프트 픽·거래·모든 `jsonb` 오퍼/영수증/스냅샷·강화 지문)을 `'A-413'`으로 원자적 변환.
+  - `docs/card_details.md`, `Tools/Audio/A413RifleBurst/a413_rifle_burst.py`: 경로 표기 `A-413` 동기화.
+- **검증**:
+  - `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` **PASS**.
+  - 격리 PostgreSQL 18 + 실제 HTTP/WebSocket(`RunIsolatedRunAuthorityChecks.ps1 -SingleLoginOnly`): `0026_a413_card_id.sql` 포함 전체 마이그레이션 적용 및 **14/14 그룹 PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `a413_full_rename_editmode.xml`): `A413Tests` 등 7개 픽스처 **287/287 PASS** (`failed=0, skipped=0`), 잔여 `BodyBounds` `A413` 키 0건·잔여 경로 0건·`git diff --check` **0 경고**. 미검증: 사용자의 실제 로컬/운영 서버 재시작 및 덱 빌딩 재진입 확인(예약 해제).
+
+## 2026-11-26 — 주요 프로젝트 문서 최신 상태 일괄 동기화 (AG-20261126-10)
+
+- **요청**: 주요 문서 내용을 2026-11-26 최신 코드·데이터(`cards.json` 99종, 카탈로그 95종) 기준으로 업데이트.
+- **수정**:
+  - `AGENTS.md`, `PROGRESS.md`: 갱신일을 `2026-11-26`으로 갱신(`AGENTS.md` 24,000바이트 제한 유지).
+  - `docs/antigravity_handoff.md`: 갱신일 `2026-11-26 KST` 및 `2026-11-23 ~ 2026-11-26 신규 카드·밸런스·UI·VFX 요약` 섹션 추가(99종 카드·신규 마법/유닛·밸런스 변경·주문력 UI·타일 고정 크기 VFX·덱 빌딩 5종 VFX·상점 카드팩 연출).
+  - `docs/conversation_decisions.md`: 점검일 `2026-11-26` 갱신, 주문력 전투 UI 표시(2026-11-25) 및 덱 빌딩·상점 카드팩 희귀도 오러/광택 스윕 최종 확정(2026-11-26) 항목 반영.
+  - `docs/card_catalog.md`, `docs/card_details.md`: 헤더 집계를 `cards.json` **99종**(판타지 31·무림 28·과학 문명 31·중립 9; 유닛 45·건물 9·마법 45), 네이티브 카탈로그 **95종**, 드래프트 On **95종**/Off **4종**, `includeInRewards` On **72종**/Off **27종**으로 최신화하고 `card_details.md`에 누락됐던 7종(`벽곡단`, `비급:흡성대법`, `폐관수련`, `A-112`, `알라의 요술봉(RPG)`, `빙결 수류탄`, `백린 수류탄`) 상세 추가.
+  - `docs/battle_rules.md`: 신규 마법 3종(`알라의 요술봉(RPG)`, `빙결 수류탄(CryoGrenade)`, `백린 수류탄(WhitePhosphorusGrenade)`) 규칙 추가.
+  - `docs/shop_card_packs.md`: 2026-11-26 최신 개봉 연출 규칙(궤도 스파크 제거·유니크 2중 진한 빨강 오러·유니크/레전더리 대각선 광택 스윕 유지) 반영.
+- **검증**: `AGENTS.md` UTF-8 크기 24,000바이트 이하 확인, `card_catalog.md`·`card_details.md` 99종 전체 누락 0건 확인, `git diff --check` **0 경고**(문서 전용 동기화, 예약 해제).
+
+## 2026-11-26 — `스텔스 폭격기`(`StealthBomber`) 이동 불가 → 이동 가능(`canMove: true`) 변경 (AG-20261126-09)
+
+- **요청**: `스텔스 폭격기`(`StealthBomber`)를 이동 가능(`canMove: true`)으로 변경.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Data/cards.json`: `StealthBomber`의 `canMove`를 `false → true`로 변경.
+  - `Assets/Project333/ScriptableObjects/StarterTen/Cards/StealthBomber.asset`: `_canMove`를 `0 → 1`로 변경.
+  - `Assets/Project333/Runtime/Infrastructure/Data/CardDatabaseValidator.cs`, `Assets/Project333/Runtime/Domain/Cards/StealthBomberRules.cs`, `Assets/Project333/Tests/EditMode/StealthBomberTests.cs`: 이동 가능(`canMove: true`) 검증·기대값·주석 갱신.
+  - `docs/battle_rules.md`, `docs/card_catalog.md`, `docs/card_details.md`, `docs/card_authoring_checklist.md`: 이동 가능 표기 동기화.
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `stealth_bomber_canmove_editmode.xml`): `StealthBomberTests`, `StealthBomberMissileTests`, `CardDatabaseValidatorTests` **92/92 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 수정 파일 대상 **0 경고**. 미검증: Play Mode / 실기기 이동 조작 확인 및 운영 서버 재배포(예약 해제).
+
+## 2026-11-26 — `A413`의 `CardId`를 `A-413`으로 수정 (AG-20261126-08)
+
+- **요청**: `A413` 카드의 `CardId`를 `A-413`으로 수정(`A-111`/`A-112`/`A-212`/`A-301` 및 `CardArtwork/A-413.png`와 통일).
+- **호환성 확인**: `A413`은 2026-11-23 추가된 로컬 미커밋 카드이며 `Server/`·DB 마이그레이션에 기존 참조 없음. `.asset` 파일명·`.meta` GUID 및 `Assets/Unit/A413/`·`Resources/Project333/Units/A413/` 경로는 보존하고 `CardId` 값과 상태효과 `VisualKey`만 일괄 변경.
+- **수정**:
+  - `Assets/Project333/Runtime/Domain/Cards/A413Rules.cs`, `Assets/Project333/Runtime/Presentation/Battle/A413PresentationAssets.cs`: `CardId` 상수 `"A413" → "A-413"`.
+  - `Assets/Project333/Resources/Project333/Data/cards.json`, `Assets/Project333/ScriptableObjects/StarterTen/Cards/A413.asset`: `id` / `_cardId`를 `A-413`으로 변경.
+  - `Assets/Project333/Resources/Project333/StatusEffects/BodyBounds.asset`: `VisualKey: A413` 17건을 `VisualKey: A-413`으로 갱신(`unit:Assets/Unit/A413` 경로 키는 보존).
+  - `Assets/Project333/Tests/EditMode/CardUpgradeRulesTests.cs`, `UnitRaceTests.cs`, `UnitAttackSoundTimingTests.cs`, `OwnedCardsPresentationTests.cs`: 테스트 입력 `CardId`를 `"A-413"`으로 갱신.
+  - `docs/battle_rules.md`, `docs/card_catalog.md`, `docs/card_details.md`, `docs/card_authoring_checklist.md`, `docs/unit_races.md`: `A-413` CardId 및 `CardArtwork/A-413.png` 등록 상태 동기화.
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `a413_cardid_editmode.xml`): `A413Tests`, `A413BulletBurstTests`, `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `UnitRaceTests`, `UnitAttackSoundTimingTests`, `OwnedCardsPresentationTests` **287/287 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 수정 파일 대상 **0 경고**. 미검증: Play Mode / 실기기 화면에서 `A-413.png` 카드 아트 로드 및 전투 연출 확인(예약 해제).
+
+## 2026-11-26 — 유니크·레전더리 대각선 광택 스윕(Foil Shimmer) 덱 빌딩 제거 및 상점 카드팩 적용 (AG-20261126-07)
+
+- **요청**: 유니크/레전더리 대각선 광택 스윕(Foil Shimmer) 효과를 덱 빌딩 씬에서는 삭제하고, 상점 카드팩 연출에서만 유지.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Draft/DraftCardRarityAuraView.cs`: `FoilSweepBar`·쉬머 스프라이트·스윕 애니메이션 제거(선택 시 `PickFlashMask` 플래시·희귀도 테두리 오러·동시 부상·호버/터치 포커스 유지).
+  - `Assets/Project333/Runtime/Presentation/Shop/ShopCardPackRevealView.cs`: 카드 슬롯에 `RectMask2D` 기반 `FoilMask` + `FoilSweepBar` 추가, 유니크(로즈 화이트)·레전더리(골드 화이트) 카드에만 대각선 광택 스윕 재생(`raycastTarget = false`, `OnDestroy`에서 텍스처/스프라이트 해제).
+  - `Assets/Project333/Tests/EditMode/DraftCardRarityAuraTests.cs`, `Assets/Project333/Tests/EditMode/ShopCardPackRevealViewTests.cs`: 덱 빌딩 스윕 미존재(`RarityFoilMask == null`) 및 상점 카드팩 유니크/레전더리 `FoilMask` 활성(커먼/언커먼/레어 비활성) 검증 갱신.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `foil_shimmer_move_editmode.xml`): `ShopCardPackRevealViewTests`, `DraftCardRarityAuraTests`, `DraftSceneVisualStyleTests` **22/22 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 수정 파일 대상 **0 경고**. 미검증: Play Mode / 실기기 화면 육안 확인(예약 해제).
+
+## 2026-11-26 — 상점 카드팩·덱 빌딩 씬 유니크(빨간색) 오러 시인성 강화 (AG-20261126-06)
+
+- **요청**: 상점 카드팩 연출과 덱 빌딩 씬 3장 제시 카드의 희귀도 오러 VFX에서 유니크 카드의 빨간색 오러를 더 밝고 진한 빨간색으로 변경해 눈에 더 잘 띄게 개선.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Shop/ShopCardPackRevealView.cs`: 유니크 오러 색상을 더 채도 높은 진한 빨강(`#FF141A`)으로 조정, 외곽 테두리 두께(`28 → 38`)와 맥동 알파 하한(`0.62 → 0.88`)을 상향하고 안쪽 밝은 빨강 코어 림(`AuraCoreEdge0..3`, `#FF3D33`)을 2중 레이어로 추가.
+  - `Assets/Project333/Runtime/Presentation/Draft/DraftCardRarityAuraView.cs`: 유니크 오러 팔레트를 진한 빨강(`#FF141A`) + 밝은 빨강 코어(`#FF4238`) + `intensityBoost = 1.32f`로 상향, 외곽 두께 1.24배 확대 및 안쪽 코어 림(`AuraCoreEdgeTop/Bottom/Left/Right`) 2중 레이어 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `unique_red_aura_editmode.xml`): `ShopCardPackRevealViewTests`, `DraftCardRarityAuraTests`, `DraftSceneVisualStyleTests` **22/22 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 수정 파일 대상 **0 경고**. 미검증: Play Mode / 실기기 화면 육안 확인(예약 해제).
+
+## 2026-11-26 — 상점 카드팩·덱 빌딩 씬 희귀도 오러 테두리 궤도 스파크 제거 (AG-20261126-05)
+
+- **요청**: 상점 카드팩 연출과 덱 빌딩 씬 3장 제시 카드의 희귀도 오러 VFX에서 테두리 궤도 스파크 제거.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Shop/ShopCardPackRevealView.cs`: `AuraSpark0..9` 생성·배치·회전 애니메이션 및 `BorderPosition` 제거. 레어(파랑)/유니크(빨강)/레전더리(황금) 4면 테두리 오러(`AuraEdge0..3`)와 희귀도 라벨 색상은 유지(`CardSlot.HasAura`).
+  - `Assets/Project333/Runtime/Presentation/Draft/DraftCardRarityAuraView.cs`, `Assets/Project333/Runtime/Presentation/Draft/DraftSceneEffectsController.cs`: 전면 `RarityAuraFront` 및 `AuraSpark_0..9` 생성·궤도 애니메이션 제거. 4면 테두리 오러(`RarityAuraBack`), 대각선 광택 스윕, 동시 부상 등장, 호버/터치 포커스, 선택 플래시·디밍 유지.
+  - `Assets/Project333/Tests/EditMode/ShopCardPackRevealViewTests.cs`, `Assets/Project333/Tests/EditMode/DraftCardRarityAuraTests.cs`: 스파크 미생성(`SparkCount == 0`, `RarityAuraFront == null`) 및 희귀도 오러 유지 검증 갱신.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `no_orbit_sparks_editmode.xml`): `ShopCardPackRevealViewTests`, `DraftCardRarityAuraTests`, `DraftSceneVisualStyleTests` **22/22 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 수정 파일 대상 **0 경고**. 미검증: Play Mode / 실기기 육안 확인(예약 해제).
+
+## 2026-11-26 — 덱 빌딩 씬 VFX 5종 추가 (AG-20261126-04)
+
+- **요청**: 덱 빌딩 씬에 5종 VFX 적용(1번은 3장 모두 동시에 살짝 떠오르며 등장하도록 수정).
+  1. 3장 동시 부상/페이드인 등장 + 첫 전설 3장 제시 시 후면 황금 방사형 광선/블룸 버스트
+  2. 카드 선택 시 선택 카드 플래시 + 우측 덱 패널로 곡선 흡수 트레일 + 비선택 2장 페이드 + 덱 패널 흡수 펄스
+  3. 유니크/레전더리 카드 대각선 광택 스윕(Foil Shimmer, `RectMask2D` 클리핑)
+  4. 마우스 호버/터치 포커스 확대(`1.04` / 눌림 `0.985`) + 오러 밝기 강화
+  5. 33/33 덱 완성 시 우측 덱 패널 황금 테두리 맥동 + 방사형 스파크 버스트(`0.65s` 연출 후 전환)
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Draft/DraftCardRarityAuraView.cs`: 동시 부상 등장(`PlayEntrance`), 선택 플래시(`PlayPickFlash`), 비선택 디밍(`PlayNonSelectedDim`), 유니크/레전더리 대각선 광택 스윕(`RarityFoilMask` + `FoilSweepBar`), `IPointerEnter/Exit/Down/Up` 호버/터치 포커스 추가.
+  - `Assets/Project333/Runtime/Presentation/Draft/DraftSceneEffectsController.cs`(+ `.meta`): 전설 첫 제시 황금 광선 버스트, 카드 선택→덱 패널 곡선 흡수 트레일, 덱 패널 흡수 펄스, 33/33 완성 황금 스파크 버스트 구현.
+  - `Assets/Project333/Runtime/Presentation/Draft/DraftOverlayPresenter.cs`: 5종 VFX 트리거(`ShowOffer`, 클릭 피드백, `PlayDeckCompleteCelebration`, `Hide`) 연결.
+  - `Assets/Project333/Runtime/Presentation/Draft/DraftSceneController.cs`: 온라인(`SelectAuthoritativeDraftCardAsync`)·오프라인(`SelectDraftCard`) 33/33 완성 시 `PlayDeckCompleteCelebration` + `650ms` 연출 대기 후 씬 전환 연결.
+  - `Assets/Project333/Tests/EditMode/DraftCardRarityAuraTests.cs`: 5종 VFX 동작·색상·트레일→펄스 전환·33/33 버스트·비차단(`raycastTarget == false`) 검증 확장.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `draft_vfx_suite_editmode.xml`): `DraftCardRarityAuraTests`, `DraftSceneVisualStyleTests` **8/8 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 수정 파일 대상 **0 경고**, `.meta` 파일 3개 확인. 미검증: Play Mode / 실기기 화면에서 5종 연출 타이밍·밝기 육안 확인(예약 해제).
+
+## 2026-11-26 — 덱 빌딩 씬 랜덤 제시 카드 희귀도별 테두리 오러 VFX 추가 (AG-20261126-03)
+
+- **요청**: 덱 빌딩 씬(`DeckBuilding_VSlice` / `DraftOverlayPresenter`)에서 랜덤 제시되는 3장의 카드 중 레어·유니크·레전더리 카드 테두리에 각각 파란색·빨간색·황금색 오러 VFX 적용.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Draft/DraftCardRarityAuraView.cs`(+ `.meta`): 상점 카드팩 연출(`ShopCardPackRevealView`)과 동일한 희귀도 팔레트(레어=`#2E91FF` 파랑/스파크 4, 유니크=`#FF292B` 빨강/스파크 6, 레전더리=`#FFC70F` 황금/스파크 10, 커먼·언커먼 비표시)로 카드 실제 렌더링 영역(`CalculateRenderedSpriteRect`) 테두리를 따라 맥동하는 후면 4면 글로우 + 전면 궤도 스파크 오러 뷰 구현. 모든 그래픽 `raycastTarget = false`로 클릭·롱프레스 방해 없음.
+  - `Assets/Project333/Runtime/Presentation/Draft/DraftOverlayPresenter.cs`: `ShowOffer` / `ConfigureOption` / `ShowValidationMessage` / `LateUpdate`에 오러 부착·갱신·해제 및 반응형 레이아웃 동기화 연결(일반 드래프트·튜토리얼 연습 드래프트 공통 적용).
+  - `Assets/Project333/Tests/EditMode/DraftCardRarityAuraTests.cs`(+ `.meta`): 희귀도별 색상/스파크 매핑, 제시 갱신 시 활성/비활성 전환, `raycastTarget == false` 검증 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `draft_rarity_aura_editmode.xml`): `DraftCardRarityAuraTests`, `DraftSceneVisualStyleTests` **7/7 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 수정 파일 대상 **0 경고**, `.meta` 파일 생성 확인. 미검증: Play Mode / 실기기 화면에서 오러 두께·밝기 육안 확인(예약 해제).
+
+## 2026-11-26 — `영약:공청석유`(`StalactiteMilk`) 비용 기 3 → 기 5 변경 (AG-20261126-02)
+
+- **요청**: `영약:공청석유`(`StalactiteMilk`)의 비용을 기 3에서 기 5로 변경.
+- **수정**:
+  - `Assets/Project333/Runtime/Domain/Cards/StalactiteMilkRules.cs`: `QiCost`를 `3 → 5`로 변경.
+  - `Assets/Project333/Resources/Project333/Data/cards.json`: `StalactiteMilk`의 `cost.qi`를 `3 → 5`로 변경.
+  - `Assets/Project333/ScriptableObjects/StarterTen/Cards/StalactiteMilk.asset`: `_cost._qi`를 `3 → 5`로 변경.
+  - `Assets/Project333/Runtime/Infrastructure/Data/CardDatabaseValidator.cs`, `Assets/Project333/Tests/EditMode/StalactiteMilkTests.cs`: 기대 비용 `5` 갱신.
+  - `docs/battle_rules.md`, `docs/card_catalog.md`, `docs/card_details.md`: 비용 표기 `기 5` 동기화.
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `stalactite_milk_cost_editmode.xml`): `StalactiteMilkTests`, `CardDatabaseValidatorTests` **87/87 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 수정 파일 대상 **0 경고**. 미검증: Play Mode / 실기기 확인 및 운영 서버 재배포(카드 데이터 변경이므로 운영 반영 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-26 — 신규 카드 `백린 수류탄`(`WhitePhosphorusGrenade`) 추가 및 시전·턴 종료 화염 VFX 연결 (AG-20261126-01)
+
+- **요청(사용자 확정)**: 이름 `백린 수류탄`, CardId `WhitePhosphorusGrenade`, 과학문명 커먼 마법(`ScriptedSpell`), 전력 3, 양쪽 전장 2×2 타일 선택 → 전역 턴 10턴 동안 양쪽 턴 종료마다 해당 2×2 영역의 생존·비봉인 소환물(유닛·건물·마스터)에게 물리 피해 20(강화 매 레벨 +1 → Lv.13 33, 중첩 가능), 드래프트·보상 On.
+  - 시전 시 `TempBuild/WhitePhosphorusGrenadeVfx/WhitePhosphorusGrenadeSheet.png`(`4096×512`, 8프레임 `512×512`) 폭발 VFX를 선택한 2×2 타일 중앙에 타일 기준 고정 크기로 재생.
+  - 턴 종료 물리 피해 발동 시마다 `RedDragonEndTurnFlamesVfx`를 선택한 2×2(4칸) 타일에 재생.
+- **수정**:
+  - 도메인·서비스·AI·서버: `WhitePhosphorusGrenadeRules.cs`(+`.meta`), `SpellService.CastWhitePhosphorusGrenade`, `EndTurnService.ResolveWhitePhosphorusGrenadeEffects`(양쪽 턴 종료마다 발동·`ResolveTrigger` 10→0 차감·2×2 `TurnEndBurnEffectId` 영역 이벤트 기록), `TurnStartService`(턴 종료 영역 이벤트 보존), `SpellCardUseRules.RequiresBoardTarget`, `AiActionGenerator`, `Server/Project333.PvpServer/BattleSessions/BattleSession.cs`(`AppendAreaSpellEffectEvents`).
+  - 데이터·강화·검증·에셋: `cards.json`(99종), `CardUpgradeRules.cs`, `OwnedCardsUpgradeTableData.cs`, `CardDatabaseValidator.cs`(`SupportedScriptedEffectIds` + `ValidateWhitePhosphorusGrenade`), `CardArtwork/WhitePhosphorusGrenade.png.meta`, `ScriptableObjects/StarterTen/Cards/WhitePhosphorusGrenade.asset`(+`.meta`), `StarterTenCardCatalog.asset`(95종).
+  - 연출·입력·툴팁: `Resources/Project333/Presentation/WhitePhosphorusGrenade/WhitePhosphorusGrenadeSheet.png`(+`WhitePhosphorusGrenade.meta`, `.png.meta`), `WhitePhosphorusGrenadeVfx.cs`(+`.meta`), `RedDragonEndTurnFlamesVfx.cs`(`subsetCoords` 선택 타일 화염 지원), `BattlePlayerInputController.cs`(양쪽 전장 2×2 드래그 하이라이트·대상 정규화), `BattleBootstrapper.cs`(시전 VFX + 턴 종료 2×2 화염 VFX 로컬·AI·온라인 전 경로 연결), `OccupantStatusTooltipCatalog.cs`(2×2 구역 영향 툴팁).
+  - 테스트·문서: `WhitePhosphorusGrenadeTests.cs`(+`.meta`), `CardUpgradeRulesTests.cs`, `ExplosiveReactiveArmourRegistrationTests.cs`(99/95), `OwnedCardsPresentationTests.cs`, `docs/card_catalog.md` 갱신.
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `white_phosphorus_grenade_editmode.xml`): `WhitePhosphorusGrenadeTests`, `CryoGrenadeTests`, `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `ExplosiveReactiveArmourRegistrationTests`, `OwnedCardsPresentationTests`, `RedDragonPresentationTests` **222/222 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 수정 파일 대상 **0 경고** 및 신규 `.meta` 7건 확인 완료. 미검증: Play Mode / 실기기 확인 및 운영 서버 재배포(신규 카드·턴 종료 서버 로직 추가이므로 운영 반영 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-25 — `빙결 수류탄`(`CryoGrenade`) 2×2 타일 중앙 폭발 VFX 연결 (AG-20261125-11)
+
+- **요청**: `Assets/Spell/CryoGrenade/CryoGrenade.png`(`4096×512`, 8프레임 `512×512`) 폭발 VFX를 `빙결 수류탄` 사용 시 선택한 2×2 타일 중앙에서 재생되도록 연결.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Presentation/CryoGrenade/CryoGrenadeSheet.png` (+ `CryoGrenade.meta`, `.png.meta`): Point 필터·비압축 8프레임 시트 등록(원본 `Assets/Spell/CryoGrenade/CryoGrenade.png` 보존).
+  - `Assets/Project333/Runtime/Presentation/Battle/CryoGrenadeVfx.cs` (+ `.meta`): 선택한 2×2(4칸) 타일 앵커의 경계 중심에서 8프레임(`12fps`, `0.667초`) 폭발 VFX를 타일 영역 기준 고정 크기로 재생(대상 소환물 크기 비의존).
+  - `Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs`: 로컬 플레이어·로컬 AI·온라인 `SpellCast` 이벤트 3개 경로 모두 `ConfigureCryoGrenadeCast` 연결, `PlayImpactAnimationCoroutine`·`ResolveSpellEffectId`·`GetSpellEffectDuration`·`CancelActivePresentations` 반영.
+  - `Assets/Project333/Tests/EditMode/CryoGrenadeTests.cs`: VFX 시트 리소스(`4096×512`) 로드 및 8프레임 `512×512` 슬라이스 검증 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `cryo_grenade_vfx_editmode.xml`): `CryoGrenadeTests`, `FlashbangTests`, `FireSpearTests` **146/146 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 수정 파일 대상 **0 경고** 및 신규 `.meta` 3건 확인 완료. 미검증: Play Mode / 실기기 시각 확인(클라이언트 연출 전용 변경, 서버·DB 변경 없음, 예약 해제).
+
+## 2026-11-25 — 신규 카드 `빙결 수류탄`(`CryoGrenade`) 추가 (AG-20261125-10)
+
+- **요청(사용자 확정·범위 2×2 수정)**: 이름 `빙결 수류탄`, CardId `CryoGrenade`, 과학문명 커먼 마법(`ScriptedSpell`), 전력 1, 양쪽 전장의 모든 타일(빈 타일 포함) 대상 **2×2 타일** 선택 → 해당 범위 내 비봉인 소환물(유닛·건물·마스터, 은신 포함)에게 2턴 종료 동안 `빙결` 부여(중첩 불가·더 긴 남은 턴 유지), 롱프레스 특수효과 툴팁 `빙결`, 강화 불가, 드래프트 On·보상 Off.
+- **수정**:
+  - 도메인·서비스·AI: `CryoGrenadeRules.cs`(+`.meta`, 2×2 열 매핑 `0..3`), `SpellService.CastCryoGrenade`, `SpellCardUseRules.RequiresBoardTarget`, `AiActionGenerator` (`CryoGrenade` 2×2 후보 생성).
+  - UI·툴팁: `BattlePlayerInputController` (양쪽 전장 2×2 드래그 하이라이트·대상 타일 허용·시작 열 정규화), `OccupantSpecialEffectTooltipCatalog` (`빙결` 툴팁).
+  - 데이터·에셋·검증: `cards.json`(98종), `CardDatabaseValidator` (`SupportedScriptedEffectIds` + `ValidateCryoGrenade`), `CardArtwork/CryoGrenade.png.meta`, `ScriptableObjects/StarterTen/Cards/CryoGrenade.asset`(+`.meta`), `StarterTenCardCatalog.asset`(94종).
+  - 테스트·문서: `CryoGrenadeTests.cs`(+`.meta`), `CardUpgradeRulesTests.cs`, `ExplosiveReactiveArmourRegistrationTests.cs`(98/94), `docs/card_catalog.md` 갱신.
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `cryo_grenade_editmode.xml`): `CryoGrenadeTests`, `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `ExplosiveReactiveArmourRegistrationTests`, `OccupantSpecialEffectTooltipCatalogTests` **206/206 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 수정 파일 대상 **0 경고** 및 신규 `.meta` 4건 확인 완료. 미검증: Play Mode / 실기기 확인 및 운영 서버 재배포(신규 카드 추가이므로 운영 반영 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-25 — 신규 카드 `알라의 요술봉`(`RPG`) 추가 (AG-20261125-09)
+
+- **요청(사용자 확정)**: 이름 `알라의 요술봉`, CardId `RPG`, 과학문명 커먼 마법(`DamageSpell`), 전력 4, 단일 대상(아군/상대 유닛·건물·마스터) 즉시 물리 피해 40, 강화 가능(매 레벨 효과 수치 +1 → Lv.13 53), 드래프트·보상 On.
+- **수정**:
+  - 데이터·규칙·검증: `cards.json`(97종), `CardUpgradeRules.cs`(`RpgCardId = "RPG"` 강화 가능 추가), `CardDatabaseValidator.cs`(`ValidateRpg`).
+  - Unity 에셋: `Resources/Project333/CardArtwork/RPG.png.meta`, `ScriptableObjects/StarterTen/Cards/RPG.asset`(+`.meta`), `StarterTenCardCatalog.asset`(93종).
+  - 테스트·문서: `RpgCardTests.cs`(+`.meta`, Lv.0–13 강화·물리 방어·주문력 미증폭·유닛/건물/마스터 대상·에셋/카탈로그/아트 검증), `CardUpgradeRulesTests.cs`·`ExplosiveReactiveArmourRegistrationTests.cs`(97/93)·`OwnedCardsPresentationTests.cs`, `docs/card_catalog.md` 갱신.
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `rpg_card_editmode.xml`): `RpgCardTests`, `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `ExplosiveReactiveArmourRegistrationTests`, `OwnedCardsPresentationTests`, `CardStatDisplayTests` **254/254 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 수정 파일 대상 **0 경고** 및 신규 `.meta` 3건 확인 완료. 미검증: Play Mode / 실기기 확인 및 운영 서버 재배포(신규 카드 추가이므로 운영 반영 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-25 — `엘프 장궁수`·`엘프 장로` 직선·관통 꺾임 화살 VFX 연결 (AG-20261125-08)
+
+- **요청**:
+  1. 첨부 `Arrow.png`(`156×60`)로 `엘프 장궁수`(`ElfLongbowScout`) 공격 시 대상 소환물을 향해 일직선으로 날아가는 화살 VFX 추가.
+  2. 첨부 `ElfElderArrow.png`(`145×64`)로 `엘프 장로`(`ElfElder`) 공격 시 같은 열의 전열·후열에 소환물이 둘 다 있으면 전열을 향해 일직선으로 날아간 뒤 방향이 꺾여 후열로 일직선 비행하는 관통 화살 VFX, 하나만 있으면 그 소환물을 향해 일직선으로 날아가는 화살 VFX 추가(모두 대상 소환물 크기와 무관한 고정 타일 기준 크기).
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Presentation/ElfArrows/Arrow.png`, `ElfElderArrow.png` (+ `ElfArrows.meta`, 각 `.png.meta`): Point 필터·비압축 픽셀 아트 화살 리소스 등록.
+  - `Assets/Project333/Runtime/Presentation/Battle/ElfArrowVfx.cs`(+`.meta`): 직선 비행(`EvaluateStraightPoint`) 및 전열→후열 2구간 꺾임 관통 비행(`EvaluatePiercingPoint`) 구현, 타일 앵커 기준 고정 크기(`ScoutArrowBaseWidth = 96f`, `ElderArrowBaseWidth = 104f`, 원본 비율 유지, 대상 소환물 크기 비의존).
+  - `Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs`: `ElfArrowVfx` 필드·취소·지속시간 추정·원거리 넛지 생략·`PlayElfArrow`(엘프 장로가 미억제 상태이고 공격 열 전·후열에 모두 소환물이 있을 때 `pierceThroughColumn = true`) 및 착탄 지연(`elfArrowContactDelay`) 연결.
+  - `Assets/Project333/Tests/EditMode/ElfArrowVfxTests.cs`(+`.meta`): 양 화살 리소스 크기·로드, 직선 비행 공선성, 전열→후열 2구간 꺾임 궤적·방향 전환 검증 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `elf_arrow_vfx_editmode.xml`): `ElfArrowVfxTests`, `CerberusBiteVfxTests`, `AntiAircraftGunShellTests` **8/8 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 수정 파일 대상 **0 경고** 및 신규 `.meta` 5건 확인 완료. 미검증: Play Mode / 실기기 시각 확인(클라이언트 연출 전용 변경, 서버·DB 변경 없음, 예약 해제).
+
+## 2026-11-25 — `케르베로스`(`Cerberus`) 고정 크기 이빨 물기 VFX 연결 및 신규 VFX 기본 고정 크기 원칙 기록 (AG-20261125-07)
+
+- **요청**: 사용자 제공 4프레임 이빨 물기 애니메이션 스프라이트(`1024×256`, 투명 배경)를 `케르베로스`(`Cerberus`) 공격 시 `Attack` 애니메이션과 함께 공격당하는 대상에 재생되는 VFX로 연결하되, 대상 소환물 크기에 맞춰 크기가 변동되지 않도록 고정 크기로 설정. 앞으로 신규 VFX 적용 시에도 별도 요청이 없으면 기본적으로 대상 소환물 크기에 따라 변동되지 않도록 원칙 확정.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Presentation/Cerberus/BiteSheet.png`(+`Cerberus.meta`, `BiteSheet.png.meta`): 4프레임(`256×256` × 4) 픽셀 아트(Point, 비압축, 투명 배경) 시트 등록.
+  - `Assets/Project333/Runtime/Presentation/Battle/SangunClawSlashVfx.cs`: `CerberusBiteSheetResourcePath`, `CerberusBiteFrameCount` (`4`), `CerberusBiteDurationSeconds` (`0.5f`, `Attack.anim` 길이 일치), `CerberusBiteBaseSize` (`132f`) 추가. `PlayStrike`/`Strike`에 `frameCount` 인자를 추가하고 `useFixedTileSize` 기본값을 `true`(타일 앵커 기준 고정 크기)로 변경.
+  - `Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs`: `TryPlayClawSlashVfx`에 `Cerberus` 분기 연결(`useFixedTileSize: true`, `fixedBaseSize: 132f`, `frameCount: 4`, 일반 공격·반격·접촉 공격 공통). 기존 `Sangun`/`Werewolf` 호출은 `useFixedTileSize: false` 명시 유지.
+  - `Assets/Project333/Tests/EditMode/CerberusBiteVfxTests.cs`(+`.meta`): 시트 리소스 로드·4프레임 `256×256` 슬라이스·`Attack.anim` 길이 일치·`PlayStrike` 기본 `useFixedTileSize == true` 검증 추가.
+  - `docs/conversation_decisions.md`: **작업 선호와 보류 사항**에 신규 공격·효과 VFX 기본 고정 크기 원칙 기록.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `cerberus_bite_vfx_editmode.xml`): `CerberusBiteVfxTests`, `A112CardAndVfxTests`, `SangunTests`, `UnitAttackSoundTimingTests` **25/25 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 수정 파일 대상 **0 경고** 및 `.meta` 확인 완료. 미검증: Play Mode / 실기기 시각 확인(클라이언트 연출 전용 변경, 서버·DB 변경 없음, 예약 해제).
+
+## 2026-11-25 — 신규 유닛 카드 `A-112` 추가 및 고정 크기 광선검 검기 VFX 연결 (AG-20261125-06)
+
+- **요청(사용자 확정)**: 이름 `A-112`, CardId `A-112`, 과학문명 커먼 유닛, 전력 4, ATK 60 / HP 30, 근거리 물리, 방어 0/0, 이동 가능, 종족 기계(`Robot`), 특수효과 `전력 소모:1`, 표준 강화(Lv.3/6/9/13 ATK+1, 나머지 HP+1 → Lv.13 64/39), 드래프트·보상 On. `Downloads\A-112`의 5종 시트(`Idle` 4·`Run` 6·`Attack` 3·`BeAttacked` 2·`Death` 7)를 `A-112.controller`에 연결하고, 공격 시 대상 소환물 크기에 따라 변하지 않는 고정 크기 광선검 검기 VFX 연결.
+- **수정**:
+  - 데이터·검증: `cards.json`(96종), `CardDatabaseValidator.ValidateA112`.
+  - Unity 에셋: `Assets/Unit/A-112/`(`Idle`/`Run`/`Attack`/`BeAttacked`/`Death` PNG·`.anim`·`.meta`, `A-112.controller`+`.meta`), `Resources/Project333/CardArtwork/A-112.png.meta`, `Resources/Project333/Presentation/A-112/BeamSlashSheet.png`(+`.meta`, 6프레임 `3072×512`), `ScriptableObjects/StarterTen/Cards/A-112.asset`(+`.meta`) 및 `StarterTenCardCatalog.asset`(92종).
+  - 연출: `SangunClawSlashVfx.cs`(`A112BeamSlashSheetResourcePath`, `A112BeamSlashDurationSeconds` 0.36s, `A112BeamSlashBaseSize` 132f, `fixedBaseSize` 선택 인자 추가 — `target.GetTileAnchorWorldPosition` 기준 고정 타일 크기로 대상 소환물 크기와 무관하게 일정 크기 유지), `BattleBootstrapper.TryPlayClawSlashVfx`에 `A-112` 연결(일반 공격·반격 공통).
+  - 테스트·문서: `A112CardAndVfxTests.cs`(+`.meta`) 추가, `UnitRaceTests.cs`(45/43)·`CardUpgradeRulesTests.cs`·`OwnedCardsPresentationTests.cs`·`ExplosiveReactiveArmourRegistrationTests.cs`(96/92) 및 `docs/card_catalog.md`·`docs/unit_races.md` 갱신.
+- **검증**:
+  - 서버·오프라인 회귀: `Project333.PvpServer` & `Project333.AiChecks` Release 빌드 **오류 0**, `AiChecks --opening-gold-only` & `--daehwandan-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `a112_editmode.xml`): `A112CardAndVfxTests`, `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `UnitRaceTests`, `ExplosiveReactiveArmourRegistrationTests`, `OwnedCardsPresentationTests`, `SangunTests` **전원 PASS**(총 300/303 PASS; 실패 3건은 기존 `ReleasedCardVisualTests`의 `A-301`/`Zombie`/구 로봇 목록 3종 고정 테스트이며 `A-112`는 통과).
+  - `git diff --check` 수정 파일 **0 경고**. 미검증: Play Mode / 실기기 확인 및 운영 서버 재배포(신규 카드 추가이므로 운영 반영 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-25 — `화산파1대제자`(`Huashan_1st_Disciple`) 비용 기 2 → 기 3 수정 (AG-20261125-05)
+
+- **요청**: `화산파1대제자`(`Huashan_1st_Disciple`)의 소환 비용을 기 2에서 기 3으로 수정.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Data/cards.json`: `Huashan_1st_Disciple`의 `cost.qi`를 `2 → 3`으로 변경.
+  - `Assets/Project333/ScriptableObjects/StarterTen/Cards/Huashan_1st_Disciple.asset`: `_cost._qi`를 `2 → 3`으로 변경.
+  - `Assets/Project333/Runtime/Infrastructure/Data/CardDatabaseValidator.cs`: `ValidateHuashanFirstDisciple` 기대 비용을 `Qi == 3`으로 갱신.
+  - `Assets/Project333/Tests/EditMode/CardDatabaseValidatorTests.cs`: `huashan.Cost.Qi == 3` 단언 갱신.
+  - `docs/battle_rules.md`, `docs/card_catalog.md`, `docs/card_details.md`: 비용 표기 `기 3` 동기화.
+- **검증**:
+  - 서버 Release 빌드(`Project333.PvpServer.csproj`): **오류 0**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `huashan_cost_editmode.xml`): `CardDatabaseValidatorTests` **84/84 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 수정 파일 대상 **0 경고**. 미검증: 운영 서버 재배포 및 실기기 확인(카드 데이터 변경이므로 운영 반영 시 서버·클라이언트 동시 반영 필요, 예약 해제).
+
+## 2026-11-25 — `제트팩` 비행 부여 유닛 롱프레스 상태이상 툴팁에 `비행` 추가 (AG-20261125-04)
+
+- **요청**: `제트팩` 카드로 비행을 부여한 유닛의 롱프레스 창에서 특수효과 툴팁뿐 아니라 상태이상 툴팁(카드 하단)에도 `비행`을 표시.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Battle/OccupantStatusTooltipCatalog.cs`: `BuildAttached`에서 `occupant.HasGrantedFlying`이 참일 때 `"비행"` (`OccupantTooltipKind.Buff`) 항목을 추가(기본 비행 유닛 제외, 망각 시 `ClearGrantedFlying`으로 제거).
+  - `Assets/Project333/Tests/EditMode/JetpackTests.cs`, `Assets/Project333/Tests/EditMode/OccupantStatusTooltipCatalogTests.cs`: `제트팩` 부여 유닛의 상태이상 툴팁 `비행`(`Buff`) 표시, 망각 시 제거, 기본 비행 유닛(`불사조`) 미포함 검증 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `jetpack_flying_status_tooltip.xml`): `JetpackTests`, `OccupantStatusTooltipCatalogTests`, `OccupantSpecialEffectTooltipCatalogTests`, `TileCardPreviewTests` **79/79 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 수정 파일 대상 **0 경고**. 미검증: Play Mode / 실기기 표시 확인(클라이언트 UI 전용 변경, 서버·DB 변경 없음, 예약 해제).
+
+## 2026-11-25 — 전투 씬 마법 공격 유닛 스탯바 공격력을 합산값(`공격력+주문력`) 파란색 표시로 변경 (AG-20261125-03)
+
+- **요청(사용자 변경)**: 마법 일반 공격 유닛의 스탯바 공격력에 `+n`을 덧붙이지 않고, 핸드 마법 카드와 마찬가지로 `(원래 공격력 + 주문력)` 합산값을 파란색(`#389EFF`) 글씨로 표시(예: `마나의 샘` 주문력 20, `마나 위버` 공격력 1 → 파란색 `"21"`, 물리 공격인 `마스터`는 하얀색 `"3"` 유지).
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Battle/TileTextView.cs`: `FormatOccupantAttackStatText(occupant, battleState, out bool isSpellPowerAmplified)`가 주문력 증폭 대상 유닛일 때 `(baseAttack + spellPower).ToString()`을 반환하도록 변경하고, `BindStatBar` 및 타일 길게 누르기 카드 프리뷰(`RefreshPreviewStats`)에서 `isSpellPowerAmplified`일 때 공격력 텍스트 색상을 `SpellPowerStatTextColor`(`#389EFF`)로 표시(그 외에는 기존 색상 유지).
+  - `Assets/Project333/Tests/EditMode/SpellPowerStatPresentationTests.cs`: `마나의 샘(20)` + `마나 위버` 스탯바 실제 `TMP_Text`가 파란색 `"21"`로 표시되고 `마스터`는 하얀색 `"3"`, `불사조`는 `"50"`, `마나의 샘` 억제 또는 `마나 위버` 방전 시 `"1"`로 복귀하는지 검증 갱신.
+- **검증**:
+  - 서버 Release 빌드(`Project333.PvpServer.csproj`): **오류 0**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `spellpower_stat_ui_v2_editmode.xml`): `SpellPowerStatPresentationTests`, `CardStatDisplayTests`, `OccupantAttackReadyIndicatorTests`, `CardPreviewDetailsTests`, `TileCardPreviewTests` **84/84 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 수정 파일 대상 **0 경고**. 미검증: Play Mode / 실기기 표시 확인(클라이언트 앱 빌드 시 반영, 서버 로직 변경 없음, 예약 해제).
+
+## 2026-11-25 — 전투 씬 마법 공격 유닛 스탯바 `+{주문력}` 및 핸드 마법 피해 카드 증폭 수치 파란색 표시 (AG-20261125-02)
+
+- **요청**:
+  1. 일반 공격 시 마법 피해를 입히는 근접/원거리 유닛은 전투 씬 타일 스탯바에서 하얀색 공격력 오른쪽에 주문력이 `n > 0`일 때 파란색(`#389EFF`)으로 `+{n}`을 이어서 표시(예: `마나의 샘` 주문력 20, `마나 위버` 공격력 1 → `1+20`, 물리 공격인 `마스터`는 `3` 유지).
+  2. 핸드에서 주문력 증폭을 받는 마법 피해 마법 카드(`파이어볼`, `파이어월`, `파이어 스피어`, `메테오`)는 효과 수치 텍스트를 `(원래 효과 수치 + 주문력)` 값과 파란색(`#389EFF`)으로 표시하고, 고정 피해(`뉴클리어` 등)나 주문력 `0`일 때는 하얀색 유지.
+- **수정**:
+  - `Assets/Project333/Runtime/Application/Services/CardStatDisplay.cs`: `IsSpellPowerAmplified`(`damageType == DamageType.Magic && spellPower > 0`) 프로퍼티 및 `TryGetSpellDamage(..., out bool isSpellPowerAmplified)` 오버로드 추가.
+  - `Assets/Project333/Runtime/Presentation/Battle/TileTextView.cs`: `SpellPowerStatTextColor`(`#389EFF`) 및 `FormatOccupantAttackStatText(...)` 추가, `BindStatBar`에서 마법 일반 공격 유닛(`Kind == Unit`, `MaxAttacksPerTurn > 0`, `DamageType == Magic`, 근접/원거리, 비방전·비봉인)의 소유자 총 주문력이 양수일 때 기본 공격력(흰색 또는 상태 색상) 뒤에 `<color=#389EFF>+{주문력}</color>`를 표시하고 TMP RichText 폭 측정·레이아웃 정렬 적용.
+  - `Assets/Project333/Runtime/Presentation/Hand/HandCardTextView.cs`, `Assets/Project333/Runtime/Presentation/Draft/DeckCardPreviewOverlay.cs`: `SpellPowerAmplifiedTextColor`(`#389EFF`) 도입, `stats.IsSpellPowerAmplified`일 때 핸드 오버레이 효과 수치 및 핸드 길게 누르기 미리보기 효과 수치를 파란색으로 표시하고 그 외에는 하얀색 유지.
+  - `Assets/Project333/Tests/EditMode/SpellPowerStatPresentationTests.cs`(+`.meta`): `마나의 샘(20)` + `마나 위버(1+20)` / `불사조(30+20)` / `마스터(3)` / `고블린(20)` / 방전 시 `1` 복귀 및 핸드 `파이어볼(11→31 파란색)` / `파이어월(17→37 파란색)` / `뉴클리어(100 흰색)` / 주문력 0일 때 `파이어볼(11 흰색)` 검증 추가.
+- **검증**:
+  - 서버 Release 빌드(`Project333.PvpServer.csproj`): **오류 0**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `spellpower_stat_ui_editmode.xml`): `SpellPowerStatPresentationTests`, `CardStatDisplayTests`, `OccupantAttackReadyIndicatorTests`, `CardPreviewDetailsTests`, `TileCardPreviewTests` **84/84 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 수정 파일 대상 **0 경고** 및 `.meta` 확인 완료. 미검증: Play Mode / 실기기 표시 확인(클라이언트 앱 빌드 시 반영, 서버 로직 변경 없음, 예약 해제).
+
+## 2026-11-25 — `주문력` 특수효과 툴팁 문구 수정 (AG-20261125-01)
+
+- **요청**: `주문력` 특수효과 툴팁 문구를 `'마법 데미지를 입힐 때, 주문력만큼 증폭된 마법 데미지를 입힙니다.'`로 수정.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Battle/OccupantSpecialEffectTooltipCatalog.cs`: `SpellPowerTooltipDescription` 상수를 추가하여 소환물(`주문력 +n`)과 마법 카드(`마나포션`의 `주문력`) 양쪽 툴팁 설명을 `'마법 데미지를 입힐 때, 주문력만큼 증폭된 마법 데미지를 입힙니다.'`로 통일.
+  - `Assets/Project333/Tests/EditMode/OccupantSpecialEffectTooltipCatalogTests.cs`, `ManaPotionTests.cs`: 새 툴팁 문구 단언 반영.
+  - `docs/battle_rules.md`, `docs/card_authoring_checklist.md`, `docs/conversation_decisions.md`, `docs/implementation_contract.md`, `docs/special_effects.md`: 툴팁 문구 동기화.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_spellpower_tooltip.xml`): `OccupantSpecialEffectTooltipCatalogTests`, `ManaPotionTests`, `MagicAmplificationCircleTests`, `CardPreviewDetailsTests` **48/48 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 수정 파일 대상 **0 경고**. 미검증: Play Mode / 실기기 표시 확인(클라이언트 앱 빌드 시 반영, 서버·DB 변경 없음, 예약 해제).
+
+## 2026-11-24 — 전용 공격 효과음 보유 유닛 10종 모두 공격음 종료 후 피격 효과음 재생 통일 (AG-20261124-01)
+
+- **요청**: `A-212`처럼 전용 공격 효과음이 있는 유닛 10종(`A-212`, `개방 방주`, `A-301`, `마나 대포`, `블루 드래곤`, `광마`, `레드 드래곤`, `불사조`, `A-413`, `탱크`) 모두 공격 효과음이 끝난 뒤 공통 피격 효과음(`UnitHit.wav`)이 재생되도록 통일.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs`:
+    - `GetUnitAttackSoundEndOffset(string cardId)` 공통 헬퍼 추가(공격 애니메이션 시작 `t=0` 기준 각 유닛 전용 공격음 종료 시각 계산; 전용 공격음 없는 유닛은 `0f`).
+    - `PlayContactAttackExchange` / `GetContactEffectDuration`: `A-212` 전용이던 보류 로직을 `A-212`·`개방 방주`(`CoinPunch.wav`) 공통으로 일반화.
+    - `PlayLaserAttackExchange`(`A-301`) · `PlayManaCannonAttackExchange`(`마나 대포`): 착탄 시 데미지 팝업과 피격 모션은 즉시 표시하되 `UnitHit`(`PlayDamageSound`)는 `LaserShot` / `ManaShot+ManaExplosion` 종료 후 대상당 1회 재생.
+    - 일반 공격/반격 분기(`블루 드래곤`·`광마`·`레드 드래곤`·`불사조`·`A-413`·`탱크`): 공격자·반격자 전용 공격음 종료 시각까지 대기 후 `PlayBeAttackedAnimation()`(`UnitHit`) 재생.
+    - `EstimateAttackAnimationDuration`: 온라인 연출 길이 추정에도 전용 공격음 종료 시각 + 여유(`0.05s`) 반영.
+  - `Assets/Project333/Tests/EditMode/UnitAttackSoundTimingTests.cs`(+`.meta`): 10종 유닛 오프셋·실제 `AudioClip.length` 대조·비전용 유닛 `0f`·접촉 지속시간 검증 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_unit_attack_sound_timing.xml`): `UnitAttackSoundTimingTests`, `BattleCommonHitAudioTests`, `A212CombatPresentationTests`, `GaebangChiefCombatPresentationTests`, `A413BulletBurstTests`, `TankShellTests`, `RedDragonPresentationTests`, `PhoenixFlameBreathAssetTests` **48/48 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 및 `.meta` 점검 완료. 미검증: Play Mode / 실기기 청취 확인(클라이언트 앱 빌드 시 반영, 서버·DB 변경 없음, 예약 해제).
+
+## 2026-11-23 — `트랩: 리턴`(`TrapReturn`) 보상·카드팩 풀 제외 (AG-20261123-01)
+
+- **사용자 결정**: 강화 불가 카드인 `트랩: 리턴`(`TrapReturn`)이 랜덤 보상 및 상점 카드팩에 등장하지 않도록 기존 비강화 보상 예외를 제거하고 `includeInRewards: false`로 통일.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Data/cards.json`: `TrapReturn`의 `includeInRewards`를 `true → false`로 변경.
+  - `Assets/Project333/Runtime/Infrastructure/Data/CardDatabaseValidator.cs`: `TrapReturn` 검증을 `includeInRewards == false` 기준으로 갱신.
+  - `Server/Project333.PvpServer/Cards/RewardCardEligibility.cs`: `TrapReturn` 예외 분기 제거 → 모든 강화 불가 카드를 일관되게 보상·카드팩 풀에서 제외(실제 보상 풀 `63 → 62종`: 강화 가능 65종 중 개발 보류 3종 `마왕`·`용사`·`로봇 공장` 제외).
+  - `Assets/Project333/Tests/EditMode/TrapRegistrationTests.cs`, `Server/Project333.AiChecks/DaehwandanChecks.cs`: `TrapReturn`의 `IncludeInRewards == false` 및 `RewardCardEligibility.IsRewardableCard == false` 단언 반영.
+  - `docs/meta_rules.md`, `docs/card_catalog.md`: `TrapReturn` 보상 제외 정책 반영.
+- **검증**:
+  - 서버 Release 빌드(`Project333.PvpServer`, `Project333.AiChecks`): **오류 0**.
+  - 오프라인 회귀(`Project333.AiChecks.dll --daehwandan-only`, `--opening-gold-only`): **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `trapreturn_rewards_off.xml`): `CardDatabaseValidatorTests` + `CardUpgradeRulesTests` **161/161 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**. 미검증: 운영 서버 재배포 및 실기기 카드팩/보상 확인.
+
+## 2026-11-28 — 비급:흡성대법 대상 VFX (CC-20261128-01)
+
+- **요청**: 흡성대법을 사용했을 때 대상(흡혈을 받는 유닛)에 표시할 VFX.
+- **생성**: `Tools/Art/PixelStyle/Vfx/StarAbsorbing/star_absorbing_vfx.py` → `Resources/Project333/SpellEffects/StarAbsorbingTome/Absorb.png`(512 셀 10컷, 5×2 배치 2560×1024, Point, 최대 4096, +폴더/`.meta`). 12fps: 발밑 보라 진(이중 타원·눈금 회전) → 보라→진홍 기류 4갈래가 나선으로 몸에 빨려듦 → 진홍 내폭 섬광 → 진홍 고리가 몸 둘레로 퍼지며 핏방울 2개 상승(흡혈 표시)·소멸. 외곽선 없는 에너지 도트, 64px 셀을 유닛 시각 칸에 그대로 겹침(유닛 도트와 같은 크기·같은 발 기준선).
+- **연결**: `StarAbsorbingTomeVfx.cs`(마나 쉴드와 같은 시전 신호 방식, 마스터 대상도 표시, 시각 칸 크기, 불투명 후 0.12초 페이드) + `BattleBootstrapper`(플레이어 직접 시전·로컬 AI 시전·온라인 이벤트·효과 ID/시간 매핑·일반 피해 연출 제외·온라인 대기 카운터/`IsBusy`) + `OnlineBattleConnectionTester` 대기 조건. 판정·상태는 변경 없음.
+- **검증**: 격리 EditMode `StarAbsorbingTomeVfxTests`(시트 10컷 순서·크기·필터, 카드→효과 ID·시간 매핑) + 기존 `StarAbsorbingTomeTests`·`ManaShieldPresentationTests` **16/16 PASS**(`star_vfx.xml`). 미검증: Play 모드 실제 표시·온라인. 커밋 없음.
+
+## 2026-11-25 — 능력치 증가 오러 크기 통일 (CC-20261125-03)
+
+- **사용자 결정**: 공격력/체력 증가 오러(CC-20261123-07 재제작분)가 유닛 몸 크기에 맞춰 커지거나 작아지지 않게 **모든 유닛에서 같은 크기**로.
+- **수정**: `OccupantStatIncreaseVfx.cs` — 트랙마다 타일 시각 칸 한 변(`GetVisualNormalizedWorldPosition` (0,0)→(1,0), 다른 캐릭터 VFX와 같은 기준)을 `CellSide`로 저장하고, `StatIncreaseQiGraphic.PixelScale()`을 `CellSide / 64`(유닛 아트 1px = 오러 1px)로 고정. 위치는 그대로 몸 아래(발 기준선)·가로 중앙. `Present(..., cellSide)` 선택 인자(0이면 이전 몸 맞춤 방식으로 대체). 표준 크기 유닛은 이전과 거의 같은 크기, 큰 유닛도 같은 크기로 표시.
+- **테스트**: `StatIncreaseAuraAssetTests.AuraSizeIsUniformForSmallAndLargeBodies` 추가. 격리 EditMode `StatIncreaseAuraAssetTests`·`OccupantStatIncreasePresentationTests` **13/13 PASS**(`aura_uniform.xml`). 미검증: Play 모드 실제 표시. 커밋 없음.
+
+## 2026-11-25 — 대공포 카드 추가, 비행 대상 3배 피해, 포탄 VFX 연결 (CC-20261125-02)
+
+- **요청(사용자 확정)**: 이름 `대공포`, CardId `AntiAircraftGun`, 과학문명 커먼 유닛, 전력 3, 20/20, 원거리 물리, 방어 0/0, 이동 불가, 기계, 효과 `비행 소환물을 공격할 때 3배의 데미지를 입힌다.`, 특수효과 `이동 불가`, 표준 강화(Lv.13 24/29), 드래프트·보상 On. 사용자 수정 Idle(8컷)·Death(7컷), 사용자 제작 BeAttacked(2컷) 연결. 포탄은 포물선이 아니라 거의 일직선으로. 카드 이미지 `CardArtwork/AntiAircraftGun.png`는 사용자 제공.
+- **규칙 해석**: ×3은 대공포의 일반 공격에서 **원래 대상**이 활성 비행일 때 최종 피해(방어·비행 반감 후, 치명타 배수 전)에 적용 — 치명타 2배·방전 3배와 같은 "최종 피해 배수" 방식. 쉴더가 비행 대상을 막으면 쉴더가 3배 묶음을 받음(기존 쉴더 이전 규칙). 대공포가 방전·망각·봉인이면 무효. 원거리 유닛은 반격하지 않으므로 자신의 공격에만 적용. 전력 소모가 없어 `isScience: false`.
+- **수정**:
+  - 규칙: `AntiAircraftGunRules.cs`(+`.meta`), `DamageResolutionRules`에 선택 인자 `targetMultiplier`와 `GetTargetDamageMultiplier`, `AttackService` 일반 공격 3곳(직접·쉴더 없는 묶음·쉴더 이전용 원래 대상 묶음), `AiPositionEvaluator` 공격 평가 1곳. 다른 공격자는 항상 1.
+  - 데이터: `cards.json`(95종), `CardDatabaseValidator.ValidateAntiAircraftGun`.
+  - Unity: `Assets/Unit/AntiAircraftGun/`(Idle 8·Attack 5·BeAttacked 2·Death 7 PNG/`.anim`, `AntiAircraftGun.controller`), `Cards/AntiAircraftGun.asset` + 카탈로그(91), VFX `Resources/Project333/Units/AntiAircraftGun/Shell`(128px×2)·`FlakBurst`(256px×7).
+  - 연출: `AntiAircraftGunPresentationAssets`·`AntiAircraftGunShell` — Attack 1프레임(1/12초)에 포구(셀 0.848, 0.666)에서 발사, 직선 + 최고 0.08칸 사인 상승의 거의 일직선 경로(거리 비례 0.10–0.28초), 대상 피격점 0.08칸 위 대공 폭발 16fps, 폭발 시 피해 표시. `BattleBootstrapper` 연결(예상 시간, 원거리 넛지 생략).
+  - 테스트: `AntiAircraftGunTests`(메타·강화·에셋, 비행 대상 60 피해, 지상 대상 20, 망각 시 20), `AntiAircraftGunShellTests`(시트, 거의 직선 경로, 타이밍), 목록/개수 갱신(유닛 44·에셋 42, 카드 95/카탈로그 91/고유 91, 강화 목록).
+  - 문서: `battle_rules.md`·`card_catalog.md`·`card_details.md`(89번)·`unit_races.md`·`card_authoring_checklist.md`.
+- **검증**: 서버·AiChecks Release 빌드 오류 0. 격리 EditMode 19개 클래스 415개 중 3개 실패 — 모두 **기존 실패**로 이번 변경과 무관: `DamageTypeResolutionTests`의 레드 드래곤 2개(테스트는 공격력 40 기준인데 `cards.json`의 RedDragon 공격력은 HEAD부터 50), `CriticalHitTests.TurnStart_FirewallAndFalloutRevealHiding(False)`(기대 90/실제 80). 대공포 테스트 수정 후 재실행(`aag_card2.xml`, 대공포·비행·살수·검증기 6개 클래스) **157/157 PASS**. 미검증: Play 모드 연출·실기기, 서버 배포. 커밋 없음.
+- **후속 필요**: 위 기존 실패 테스트 3개는 현재 카드 수치와 맞지 않음(레드 드래곤 공격력 50 등) — 테스트 기대값 갱신 여부를 사용자 확인 후 정리.
+
+## 2026-11-25 — 대구경 대공포 Death 스프라이트 (CC-20261125-01)
+
+- **요청**: Death(사용자 "Make Death").
+- **생성**: `aa_gun_idle.frame()`에 그을림 색·탄약 상자 생략·포신 절단(snapped) 옵션 추가(기본값은 Idle과 바이트 동일 확인), `aa_gun_sprites.py`에 `death_frames()` → `TempBuild/AAGunPixel/Death.png`(512×512 6컷, 12fps 비반복) + `Death_64.png`: 피격 스파크·즉응탄 상자 화재 → 탄약 유폭 화구·황동 탄피 비산(상자 사라짐) → 불이 포가로 번지고 포신 33°로 처짐 → 포신이 날아가 짧은 잔해만 남아 처지고 전체 그을림 → 불타는 잔해·검은 연기 → 연기 나는 잔해. (포신을 낮게 눕히면 셀 밖으로 나가 절단 처리.)
+- `aa_gun_sprites.py`는 이제 Attack/Shell/FlakBurst가 이미 있으면 다시 쓰지 않음(`--overwrite-attack`으로만 재생성, 체크섬 동일 확인).
+- **검증**: `after333_pixel_style.py check` PASS(19색). BeAttacked·카드 미작성, `Assets/` 미변경, 커밋 없음.
+
+## 2026-11-24 — 대구경 대공포 Attack 스프라이트와 대공포탄 VFX (CC-20261124-10)
+
+- **요청**: Attack(사용자 "Make Attack").
+- **생성**: `aa_gun_idle.py`의 포신 조립에 주퇴(recoil) 옵션 추가(기본값은 Idle과 바이트 동일 확인) + `Tools/Art/PixelStyle/Characters/AAGun/aa_gun_sprites.py`(탱크의 불·연기 함수 재사용) → `TempBuild/AAGunPixel/`:
+  - `Attack.png` 5컷 12fps: 준비(포신 43°로 들어 올림·준비등) → 발사(포신·폐쇄기가 축을 따라 3px 후퇴, 축 방향 포구 화염 원뿔, 제퇴기 측면 분출, 받침 흙먼지) → 후퇴 유지(연기 고리, 폐쇄기에서 황동 탄피 배출) → 복좌(포신 전진, 연기 상승, 탄피 낙하) → 복귀(40°, 연기 한 줄기).
+  - VFX: `Shell.png`(16 아트 px 셀 = 128px ×2), `FlakBurst.png`(32 아트 px 셀 = 256px ×7, 대상 위 공중 폭발: 흰 섬광 → 검은 대공포 연기 속 화구·파편 줄기 → 검은 연기 구 → 흩어지는 연기). `flak_preview.gif` 검토용(포탄이 포물선으로 올라가 표적 위에서 폭발).
+- **기준값(이후 코드 연결용)**: 발사 = Attack 1컷(1/12초), 포구 출구 원본 (54.3, 21.4) = 셀 정규화 (0.849, 0.665). 미리보기 기준 포물선 비행 약 0.38초(두 칸 위로 정점), 폭발 16fps를 대상 피격점 약 0.2칸 위에.
+- **검증**: Attack(16색)·Idle(13색) PASS, Shell/FlakBurst는 `--vfx`에서 셀 크기만 불일치(의도한 작은 셀). `Assets/` 미변경, 커밋 없음.
+
+## 2026-11-24 — 대구경 대공포 Idle 스프라이트 (CC-20261124-09)
+
+- **요청**: 사용자 참고 사진(2차대전 중대구경 대공포 계열)으로 대구경 대공포 Idle.
+- **생성**: `Tools/Art/PixelStyle/Characters/AAGun/aa_gun_idle.py` → `TempBuild/AAGunPixel/Idle.png`(512×512 4컷, 12fps) + `Idle_64.png`. 오른쪽 보기, 탱크·장갑차와 같은 초록 계열: 십자형 사격 받침(측면 받침대·잭 패드), 중앙 받침대, 높은 포가(포이 보스·리벳 리브), 핸들 휠, 사수 좌석, 하늘로 약 40° 든 긴 포신(강철색 주퇴 실린더·포신 칼라·포구 제퇴기·포가 뒤 폐쇄기), 평형기 지지대 2개, 받침 위 즉응탄 상자(황동 탄피). Idle: 포신이 하늘을 살피듯 고각 39/40/41/40°, 고저 핸들 회전, 준비등 점멸. 그림 영역 약 55×43 아트 px.
+- **검증**: `after333_pixel_style.py check` PASS(13색). 하단 여백 2px. Unity/카드 미작성, `Assets/` 미변경, 커밋 없음.
+
+## 2026-11-24 — 장갑차 카드 추가와 애니메이션 연결 (CC-20261124-08)
+
+- **요청(사용자 확정)**: 이름 `장갑차`, CardId `ArmoredVehicle`, 과학문명 커먼 유닛, 전력 3, 15/35, 근거리 물리, 방어 20/0, 이동 가능, 기계, 특수효과 전력 소모:1, 효과 없음, 표준 강화(Lv.13 19/44), 드래프트·보상 On. 사용자 수정 애니메이션(Attack 6·Death 7컷)과 사용자 제작 BeAttacked(2컷) 연결. 카드 이미지 `CardArtwork/ArmoredVehicle.png`는 사용자 제공(미추적, Editor import 시 처리).
+- **수정**:
+  - 데이터/규칙: `cards.json`(94종), `ArmoredVehicleRules.cs`(+`.meta`), `CardDatabaseValidator.ValidateArmoredVehicle`. 강화는 기본 유닛 규칙.
+  - Unity: `Assets/Unit/ArmoredVehicle/`(Idle 4·Run 4·Attack 6·BeAttacked 2·Death 7 PNG/`.anim`, `ArmoredVehicle.controller` = Assassin의 5상태 구조에 새 클립), `Cards/ArmoredVehicle.asset`(근거리) + 카탈로그(90). 근접 공용 연출(이동 중 Run → 접촉 후 Attack)을 그대로 사용, 전용 코드 없음.
+  - 테스트: `ArmoredVehicleTests`(메타·강화·에셋·Run 반복·Attack 6/Death 7컷), 목록/개수 갱신(`CardUpgradeRulesTests`, `UnitRaceTests` 유닛 43·에셋 41, `OwnedCardsPresentationTests`, `ExplosiveReactiveArmourRegistrationTests` 94/90/고유 90).
+  - 문서: `battle_rules.md`·`card_catalog.md`·`card_details.md`(88번)·`unit_races.md`·`card_authoring_checklist.md`.
+- **검증**: 서버 Release 빌드 오류 0. 격리 EditMode(`apc_card.xml`, 9개 클래스) **315/315 PASS**. 미검증: Play 모드 연출·실기기, 서버 배포. 커밋 없음.
+
+## 2026-11-24 — 장갑차 Idle·Run·Death 스프라이트 (CC-20261124-07)
+
+- **요청**: 사용자가 Attack을 수정(6컷: 준비 자세 2컷 유지 후 돌진)한 상태에서 Idle·Death·Run 추가.
+- **생성**: `armored_car_sprites.py`에 자세 옵션(안테나 흔들림·포탑 오프셋/제거·그을림 색·바퀴 펑크) 추가 → `TempBuild/ArmoredCarPixel/`:
+  - `Idle.png` 4컷 12fps: 공회전 — 차체 1px 떨림, 배기 연기, 안테나 흔들림.
+  - `Run.png` 4컷 12fps 반복: 바퀴 회전, 차체 출렁임·앞 숙임, 바퀴 뒤 흙먼지, 짧은 속도선, 안테나 뒤로 젖힘, 배기.
+  - `Death.png` 6컷 12fps 비반복: 피격 스파크·엔진 화재 → 내부 폭발로 포탑이 들림 → 화구 속 포탑이 뒤로 날아감 → 바퀴 펑크로 내려앉은 그을린 차체(포탑 없음) → 불타는 잔해·검은 연기 → 연기 나는 잔해. 불·연기는 탱크와 같은 함수 사용.
+  - 사용자 수정 `Attack.png`는 `--overwrite-attack` 없이는 덮어쓰지 않음(체크섬 동일 확인).
+- **검증**: Idle(13색)·Run(16색) PASS, Death WARN(외곽선 없는 불·연기 가장자리, VFX 허용 범위). BeAttacked·카드 미작성, `Assets/` 미변경, 커밋 없음.
+
+## 2026-11-24 — 장갑차 Attack(돌진 충돌) 스프라이트 (CC-20261124-06)
+
+- **사용자 결정**: 광선검 로봇(CC-03~05)은 **중단**("그냥 하지마"). 산출물은 `TempBuild/`와 `Tools/Art/.../BladeRobot`, `Tools/Art/HighRes/BladeRobot`에 남아 있으나 사용하지 않음.
+- **요청**: 상대에게 돌진해 충돌 공격하는 장갑차의 Attack 애니메이션 스프라이트.
+- **생성**: `Tools/Art/PixelStyle/Characters/ArmoredCar/armored_car_sprites.py` → `TempBuild/ArmoredCarPixel/Attack.png`(512×512 5컷, 12fps) + `Attack_64.png`. 오른쪽 보기 차륜형 장갑차(탱크와 같은 초록 계열): 상자형 차체·경사 전면·조종수 관측창·측면 해치·리벳·마킹, 앞코 강철 충각판, 지붕 원격 무장 포탑(기관총), 안테나, 큰 바퀴 4개. 컷: 준비(뒤로 1px·주저앉음·배기 연기) → 돌진(+3px, 앞쪽 숙임, 바퀴 회전, 속도선·흙먼지) → 충돌(+5px, 충각판 앞 섬광·파편, 차체 1px 눌림) → 반동(+2px, 먼지·파편 낙하) → 정지. 근접 유닛이라 대상까지 이동은 전투 코드가 담당.
+- **검증**: `after333_pixel_style.py check` PASS(21색). Idle·BeAttacked·Death·카드 미작성, `Assets/` 미변경, 커밋 없음.
+
+## 2026-11-24 — 광선검 로봇 A-111/A-212 그래픽 버전 (CC-20261124-05)
+
+- **사용자 결정**: CC-04의 매끈한 고해상도 일러스트는 원한 것이 아님 — **A-111·A-212 같은 그래픽**(촘촘한 도트 메카)으로. CC-04의 "고해상도 일러스트" 해석은 철회.
+- **A-111 실측**: 화면 약 6px = 아트 1px(유료 팩 8배와 다름), 몸 약 28×40 아트 px, 약 180색, 아주 강한 명암(거의 검은 틈 + 밝은 강철), 1px 검정 외곽선, 육중한 메카 실루엣, 금색 건틀릿, 시안 바이저/코어.
+- **생성**: `Tools/Art/PixelStyle/Characters/BladeRobot/blade_robot_mech.py`(CC-04 화가 코드를 재사용해 크게 그림 → 아트 격자(54px)로 축소 → 선명화·명암 조정·질감 흔들림 → 54색 포스터화 → 1px 검정 외곽선 → ×6 확대, 512 셀, 하단 2 아트 px 여백) → `TempBuild/BladeRobotMech/BladeRobot_Attack.png`(512×512) + `_x2.png`(A-111과 나란히 비교). 포즈: 런지 베기, 금색 건틀릿 방출구의 시안 광선검과 짧은 궤적, 어두운 강철 몸체·금색 관절·시안 바이저/가슴 코어/정강이 라인.
+- **주의**: 이 로봇만 아트 픽셀 6배(A-111과 같음) — 8배 표준과 다름. `Assets/` 미변경, 커밋 없음.
+
+## 2026-11-24 — 광선검 로봇 고해상도 이미지 (CC-20261124-04)
+
+- **사용자 결정**: CC-20261124-03의 8배 도트 버전은 별로 — **이 로봇은 고해상도 그래픽으로 그린다**(픽셀 스타일 가이드의 예외, 이 로봇에 한정). 이번엔 이미지만.
+- **생성**: `Tools/Art/HighRes/BladeRobot/blade_robot_hd.py`(Pillow+numpy로 2048px에 그려 1024px로 축소: 판마다 좌상단 조명 그라데이션+경계 있는 그림자 면, 림 라이트, 패널 선, 남색 외곽선, 겹침 접촉 그림자; 시안 바이저·가슴 코어·강조선·광선검·베기 궤적은 가산 발광) → `TempBuild/BladeRobotHD/BladeRobot_Attack.png`(1024×1024 투명 배경) + `_preview.png`(어두운 배경). 포즈: 오른쪽을 향한 런지 베기, 앞팔 방출구에서 광선검, 위에서 내려온 궤적이 칼끝에서 끝남, 바닥 그림자.
+- **미정/주의**: 보드 스프라이트(512 셀, 다른 유닛은 도트)로 쓸지 카드 이미지로 쓸지 미정. 코드로 그린 벡터풍 일러스트라 손그림·AI 페인팅 수준의 질감은 아님. `Assets/` 미변경, 커밋 없음.
+
+## 2026-11-24 — 광선검 로봇 이미지 (CC-20261124-03)
+
+- **요청**: 팔에서 광선검이 나와 광선검으로 공격하는 로봇 이미지.
+- **생성**: `Tools/Art/PixelStyle/Characters/BladeRobot/blade_robot_concept.py` → `TempBuild/BladeRobotPixel/Concept.png`(512×512 2컷) + `Concept_64.png`. 오른쪽 보기 인간형 전투 로봇(흰/강철 장갑, 어두운 관절, 시안 바이저·가슴 코어, 투구 볏, 앞팔 블레이드 수납부). 0컷 준비 자세(블레이드 수납, 손목 방출구 발광), 1컷 공격 자세(앞다리 런지·뒷다리 밀기, 앞팔을 앞으로 뻗어 방출구에서 흰 코어+시안 광선검 연장, 위에서 아래로 쓸어내린 초승달 궤적). 이후 Idle/Attack 시트의 기준 포즈.
+- **검증**: `after333_pixel_style.py check` WARN(12색, 외곽선 없는 광선검·궤적 가장자리 — 무기 끝/VFX 허용 범위). `Assets/` 미변경, 커밋 없음.
+
+## 2026-11-24 — 탱크 발사 효과음 (CC-20261124-02)
+
+- **요청**: 탱크 공격 시 포탄 효과음.
+- **생성**: `Tools/Audio/TankCannon/tank_cannon_sound.py` → `TempBuild/TankAudio/CannonFire.wav`(1.4초, 48kHz 스테레오: 크랙·저역 폭음·낮아지는 붐·긴 럼블·약한 메아리 2회, 포성 시작 0.084초 = Attack 발사 프레임 1/12초) → `Resources/Project333/Units/Tank/Audio/CannonFire.wav`(+폴더/`.meta`, A-413 RifleBurst 가져오기 설정).
+- **연결**: `TankPresentationAssets.AttackSound`(볼륨 0.5), `TankShell`이 포탄 발사 시작 시 `After333SoundEffects.PlayOneShot`으로 재생, 취소 시 정지, 반격 발사에도 재생. 착탄 폭발음은 AGENTS.md의 공통 피격음(UnitHit) 규칙에 따라 추가하지 않음.
+- **검증**: 격리 EditMode `TankTests`·`TankShellTests` **4/4 PASS**(`tank_sound.xml`, 포성 시작 시각 검사 포함). 미검증: Play 모드 청취·볼륨 밸런스.
+- **참고(이 작업 범위 밖)**: 작업 중 `A413Rules.PowerCost`·`cards.json`·`A413Tests`의 A-413 비용이 6→5로 바뀐 것을 확인(기록 없는 외부 변경). `CardDatabaseValidator`의 A413 오류 문구("cost exactly 6 power")와 문서(`card_catalog`/`card_details`/`battle_rules`/체크리스트)는 아직 6으로 남아 있음 — 건드리지 않음.
+
+## 2026-11-24 — 탱크 카드 추가와 포탄 VFX 연결 (CC-20261124-01)
+
+- **요청(사용자 확정)**: 이름 `탱크`, CardId `Tank`, 과학문명 언커먼 유닛, 전력 8, 80/80, 원거리 물리, 방어 10/0, 이동 가능, 기계, 특수효과 전력 소모:3, 효과 없음, 표준 강화(Lv.13 84/89), 드래프트·보상 On. 탱크 애니메이션·VFX 연결. Death는 사용자 수정본(8컷, 마지막 2컷 연기 구름) 그대로, 카드 이미지 `CardArtwork/Tank.png`는 사용자 제공(미추적, `.meta`는 사용자 Editor import 시 `Project333CardArtworkImporter`가 처리).
+- **수정**:
+  - 데이터/규칙: `cards.json`(93종), `TankRules.cs`(+`.meta`), `CardDatabaseValidator.ValidateTank`. 강화는 기본 유닛 규칙.
+  - Unity: `Assets/Unit/Tank/`(Idle 4·Attack 5·BeAttacked 2(신규: 장갑 스파크+1px 흔들림)·Death 8 PNG/`.anim`, `Tank.controller`), `Cards/Tank.asset` + 카탈로그(89). VFX 시트 `Resources/Project333/Units/Tank/Shell`(128px×2)·`Explosion`(256px×7).
+  - 연출: `TankPresentationAssets`·`TankShell` — Attack 1프레임(1/12초)에 반동 위치 포구(셀 0.844, 0.289)에서 포탄 발사, 거리 비례 직선 비행(0.10–0.26초), 착탄 폭발 16fps. `BattleBootstrapper`: 예상 시간 반영, 원거리 넛지 생략, 착탄 후 피해 표시, 탱크 반격 시 별도 인스턴스로 발사.
+  - 도구: `tank_sprites.py`에 BeAttacked 추가, 사용자 수정 `Death.png`는 `--overwrite-death` 없이는 덮어쓰지 않음.
+  - 테스트: `TankTests`(메타·강화·에셋·Death 8컷), `TankShellTests`, 목록/개수 갱신(`CardUpgradeRulesTests`, `UnitRaceTests` 유닛 42·에셋 40, `OwnedCardsPresentationTests`, `ExplosiveReactiveArmourRegistrationTests` 93/89/고유 89).
+  - 문서: `battle_rules.md`·`card_catalog.md`·`card_details.md`(87번)·`unit_races.md`·`card_authoring_checklist.md`.
+- **검증**: 서버 Release 빌드 오류 0. 격리 EditMode(`C:\After333Validation`, `tank_card.xml`, Tank·A413·StealthBomber·강화·종족·검증기 등 12개 클래스) **348/348 PASS**. 새 파일 후행 공백 없음. 미검증: Play 모드 연출·실기기, 서버 배포.
+- **남은 일**: 기계+드래프트 On이라 `로봇 공장` 후보·`로봇 합체`·`EMP` 대상에 자동 포함. 커밋 없음.
+
+## 2026-11-23 — 탱크 Attack·Death 스프라이트와 포탄 VFX (CC-20261123-17)
+
+- **요청**: Attack 애니메이션 + 대상에게 포탄을 발사하는 VFX, Death 애니메이션.
+- **생성**: `Tools/Art/PixelStyle/Characters/Tank/tank_sprites.py`(`tank_idle.frame()`에 자세 옵션 추가: 포 반동·포탑 이동·처진 포신·불탄 색·안테나/큐폴라/적재함 생략, 기본값은 Idle과 바이트 동일 확인) → `TempBuild/TankPixel/`:
+  - `Attack.png` 5컷 12fps: 준비(차체 1px 낮춤) → 발사(포 2px 반동·포탑 1px 뒤로·큰 포구 화염·제퇴기 측면 분출·궤도 앞 흙먼지) → 반동 유지·연기 → 포 복귀·연기 상승 → 복귀(연기 한 줄기).
+  - `Death.png` 6컷 12fps 비반복: 피격 스파크·갑판 화재 → 포탑 링 폭발로 포탑이 들림 → 화염 속 포탑이 더 튐 → 포탑이 비뚤게 떨어지고 포신 처짐·차체 그을림 → 불타는 잔해·검은 연기 → 연기 나는 잔해.
+  - VFX: `Shell.png`(16 아트 px 셀 = 128px ×2, 예광 포탄), `Explosion.png`(32 아트 px 셀 = 256px ×7, 섬광 → 화구 → 연기). `shell_preview.gif` 검토용.
+- **기준값(이후 코드 연결용)**: 포탄 발사 = Attack 1컷(1/12초), 포구 출구 원본 (54, 45.5) = 셀 정규화 (0.844, 0.289)(정정: 처음 기록한 (55, 45.5)/(0.86, 0.29)는 1px 어긋남). 미리보기 기준 비행 0.16초, 폭발 16fps.
+- **검증**: Death·Idle PASS, Attack WARN(포구 화염·연기·먼지의 외곽선 없는 가장자리 — VFX 허용 범위), Shell/Explosion은 `--vfx`에서 셀 크기만 불일치(의도한 작은 셀). Unity 에셋·코드 미연결, `Assets/` 미변경, 커밋 없음.
+
+## 2026-11-23 — 탱크 Idle 스프라이트 (CC-20261123-16)
+
+- **요청**: 새 탱크 카드 준비, 먼저 Idle 애니메이션 스프라이트.
+- **생성**: `Tools/Art/PixelStyle/Characters/Tank/tank_idle.py` → `TempBuild/TankPixel/Idle.png`(512×512 4컷, 12fps 기준) + `Idle_64.png`. 오른쪽 보기 현대 전차: 초록 차체(사이드 스커트·볼트·전조등), 궤도(링크 무늬, 보기륜 6·기동륜/유도륜), 경사 포탑(조종수 큐폴라·관측창·전술 마킹·후부 적재함·안테나), 포방패·포신·배연기·포구 제퇴기, 후부 배기관. Idle: 궤도 고정, 차체·포탑·포 1px 하강(엔진 진동), 안테나 끝 흔들림, 배기 연기 상승. 그림 영역 약 48×28 아트 px.
+- **검증**: `after333_pixel_style.py check` PASS(11색). 하단 여백 2px. Unity 에셋/카드 데이터 미작성(`Assets/` 미변경). 포구 출구는 Idle 0컷 원본 약 (57, 44.5)(정정: 처음 기록한 (57, 39)는 잘못된 값).
+
+## 2026-11-23 — A-413 연사 효과음 후보 제작 (CC-20261123-15, 사용자 청취 대기)
+
+- **요청**: 원래 VFX 기준(6발, 1/24초 간격, 첫 발 1/12초)에 맞는 총소리를 직접 제작. 마음에 들면 Attack 애니메이션(8키)과 사격 간격을 원래(5컷, 1/24초)로 되돌린다.
+- **생성**: `Tools/Audio/A413RifleBurst/a413_rifle_burst.py` → `TempBuild/A413Audio/RifleBurst_synth.wav`(절차 합성: 크랙·짧은 저음 펀치·바디·노리쇠 클릭·짧은 잔향·탄피 소리) / `RifleBurst_resampled.wav`(사용자 녹음의 첫 발을 1/24초 간격으로 반복, 마지막 발은 원래 잔향). 둘 다 0.8초, 48kHz 스테레오, 6발이 목표 시각(0.083~0.292초)에 분리되어 찍힘(포락선 확인).
+- **수정(사용자 피드백)**: synth의 끝 탄피 소리 제거(총성 6발 부분은 동일, 이후는 잔향만).
+- **적용(사용자 선택: synth)**: `Resources/Project333/Units/A413/Audio/RifleBurst.wav`를 synth로 교체(같은 파일·`.meta` GUID 유지). `Attack.anim` 5키(0.4167초)로 되돌림, `A413PresentationAssets` 사격 간격 1/24초·발사 구간 1~3프레임으로 복귀(녹음 간격 상수 제거). 녹음 기반 후보 생성용 원본은 `TempBuild/A413Audio/A-413_recording_trimmed.wav`로 보존(도구 경로 변경).
+- **검증**: 격리 EditMode `A413Tests`·`A413BulletBurstTests` **13/13 PASS**(`a413_synth.xml`). 미검증: Play 모드 청취·볼륨(0.45) 밸런스.
+
+## 2026-11-23 — A-413 공격 효과음 (CC-20261123-14)
+
+- **요청**: 사용자 제공 `A-413.m4a`(다운로드 폴더)를 A-413 공격 시 재생.
+- **수정**: Unity가 m4a(AAC)를 가져오지 못해 Windows Media Foundation으로 WAV 변환 → 앞 0.091초를 잘라 첫 총성이 Attack 1키(0.083초)에 오도록 하고 1.2초에서 짧게 페이드아웃: `Resources/Project333/Units/A413/Audio/RifleBurst.wav`(+폴더/`.meta`, A-212 SawAttack 가져오기 설정). 녹음의 총성 6발(약 0.0914초 간격)에 맞춰 `A413PresentationAssets` 사격 간격을 녹음 간격으로(6발 이하), `Attack.anim`을 8키(준비→총구 화염 프레임 교대 6회→복귀, 0.667초)로 늘림(스프라이트 시트는 그대로). `A413BulletBurst`가 연사 시작 시 `After333SoundEffects.PlayOneShot`(볼륨 0.45)으로 재생, 취소 시 정지. 반격 연사에도 재생.
+- **검증**: 격리 EditMode `A413Tests`·`A413BulletBurstTests`·`StealthBomberMissileTests` **16/16 PASS**(`a413_sound.xml`). 미검증: 실제 Play 모드 청취·볼륨 밸런스.
+
+## 2026-11-23 — A-413(군용 로봇개) 카드 추가와 연사 VFX 연결 (CC-20261123-13)
+
+- **요청(사용자 확정)**: 이름 `A-413`, CardId `A413`, 과학문명 커먼 유닛, 전력 6, 10/10, 원거리 물리, 방어 0/0, 이동 가능, 기계, 특수효과 3연타·전력 소모:1, 효과 없음, 강화 Lv.3·13 ATK +1·나머지 HP +1(Lv.13 12/21), 드래프트·보상 On. 로봇개 애니메이션·VFX 연결. Death는 사용자 수정본(마지막 2컷 연기 구름) 그대로 사용.
+- **수정**:
+  - 데이터/규칙: `cards.json`(92종, `hitsPerAttack: 3`, `specialEffectText: "3연타\n전력 소모:1"`), `A413Rules.cs`(+`.meta`), `CardLevelStatRules` A413 전용 분기, `CardDatabaseValidator.ValidateA413` + 연타 문구 검사가 `Double/Triple Attack` 외에 `2연타`/`3연타`도 허용(`RequireAnyTextContains`).
+  - Unity: `Assets/Unit/A413/`(Idle 4·Attack 5·BeAttacked 2(신규, 1px 밀림+스파크)·Death 6 PNG/`.anim`, `A413.controller`), `Cards/A413.asset` + 카탈로그(88). VFX 시트 `Resources/Project333/Units/A413/Bullet`(128px×2)·`Impact`(128px×5).
+  - 연출: `A413PresentationAssets`·`A413BulletBurst` — Attack 1~3컷 총구 화염에 맞춰 연타 수×2발(3연타=6발, 최대 12) 예광탄을 총구(셀 0.71, 0.398)에서 대상 피격점으로 발사, 거리 비례 비행(0.08–0.22초), 착탄 불꽃 20fps. `BattleBootstrapper`: 예상 시간 반영, 원거리 넛지 생략, 마지막 착탄 후 피해 표시, A-413 반격 시에도 별도 인스턴스로 연사.
+  - 도구: `robot_dog_sprites.py`에 BeAttacked 추가, 사용자 수정 `Death.png`는 `--overwrite-death` 없이는 덮어쓰지 않음.
+  - 테스트: `A413Tests`(메타·에셋·강화 표·3연타 실제 피해 30), `A413BulletBurstTests`, 목록/개수 갱신(`CardUpgradeRulesTests`, `UnitRaceTests` 유닛 41·에셋 39, `OwnedCardsPresentationTests`, `ExplosiveReactiveArmourRegistrationTests` 92/88/고유 88).
+  - 문서: `battle_rules.md`·`card_catalog.md`·`card_details.md`(86번)·`unit_races.md`·`card_authoring_checklist.md`.
+- **검증**: 서버 Release 빌드 오류 0. 격리 EditMode(`C:\After333Validation`, `a413_card3.xml`, A413·StealthBomber·강화·종족·검증기·툴팁 등 14개 클래스) **377/377 PASS**. 새 파일 `git diff --check` 0. 미검증: 실제 전투 화면 연출(Play 모드)·실기기, 서버 배포.
+- **남은 일**: 카드 이미지 `CardArtwork/A413.png` 없음. 기계+드래프트 On이라 `로봇 공장` 후보·`로봇 합체`·`EMP` 대상에 자동 포함. 커밋 없음.
+
+## 2026-11-23 — 군용 로봇개 Attack·Death 스프라이트와 연사 VFX (CC-20261123-12)
+
+- **요청**: Attack 애니메이션 + 대상에게 총알을 연사하는 VFX, Death 애니메이션.
+- **생성**: `Tools/Art/PixelStyle/Characters/RobotDog/robot_dog_sprites.py`(Idle 부품 재사용, 같은 원점) → `TempBuild/RobotDogPixel/`:
+  - `Attack.png` 5컷 12fps: 준비(몸 1px 낮춤) → 발사A(큰 총구 화염·총 1px 반동·탄피) → 발사B(작은 화염·탄피) → 발사A → 복귀(총구 연기).
+  - `Death.png` 6컷 12fps 비반복: 스파크·LED 꺼짐 → 다리 꺾임 → 다리가 접히며 몸체가 바닥에 주저앉음(앞다리 앞으로, 뒷다리 뒤로), 총 마운트 파손·총신 처짐, 연기 상승 → 연기 소멸.
+  - VFX: `Bullet.png`(16 아트 px 셀 = 128px ×2, 예광탄), `Impact.png`(128px ×5, 흰 섬광 → 불똥 → 먼지). `burst_preview.gif`는 검토용(공격자→표적 6발 연사).
+- **기준값(이후 코드 연결용)**: 총구 = Attack 1·3컷 원본 (46, 37), 셀 정규화 (0.727, 0.414)(좌하단 기준). 발사 1~3컷, 1/24초 간격 6발, 탄 비행 약 0.12초, Impact 20fps.
+- **검증**: `after333_pixel_style.py check` Attack(21색)·Death(20색) PASS. Bullet/Impact는 `--vfx` 검사에서 셀 크기(512 기준)만 불일치 — 스텔스 폭격기 Missile처럼 의도한 작은 셀이며 다른 문제 없음.
+- **미완료**: Unity 에셋·VFX 런타임 코드(`BattleBootstrapper` 연결)는 카드 CardId가 정해지는 카드 추가 작업에서 함께 연결한다. `Assets/` 미변경, 커밋 없음.
+
+## 2026-11-23 — 군용 로봇개 Idle 스프라이트 (CC-20261123-11)
+
+- **요청**: 등에 총이 합체된 군용 로봇개 애니메이션 스프라이트, 먼저 Idle만. (이후 공격 시 등 총에서 여러 발 사격 VFX 예정)
+- **생성**: `Tools/Art/PixelStyle/Characters/RobotDog/robot_dog_idle.py` → `TempBuild/RobotDogPixel/Idle.png`(512×512 4컷, 12fps 기준) + `Idle_64.png`.
+- **2차(사용자 피드백 "허접, 개 같지 않음")**: 8배 도트 규칙은 유지하고 큰 유닛 크기(약 42×42 아트 px)로 다시 그림. 개 머리(뾰족 귀 2개, 이마 단차, 각진 주둥이, 검정 코, 입선, 아래턱, 빨간 눈), 목, 패널 이음·통풍구가 있는 초록 장갑 선체, 관절식 다리(허벅지 장갑·무릎/발목 관절·고무 발), 등 기둥 위 기관총(조준경, 소염기)과 탄약통. Idle: 발 고정, 선체·머리·총 1px 하강, 귀 까딱, 눈 깜빡임, 안테나 점멸.
+- **3차(사용자 참고 사진: 현대 군용 4족 로봇)**: 개 얼굴 제거, 다리 단축, 네 다리 동일 형태. 긴 상자형 차콜 몸체 + 앞쪽 센서 블록(유리판·렌즈 2개), 손잡이, 원형 고관절 액추에이터, 무릎이 뒤로 꺾이는 다리(굵은 허벅지 아래-뒤, 가는 정강이 아래-앞, 고무 볼 발; 손그림 격자 9×16), 등 위 낮은 마운트의 소총(조준경·소염기)과 탄약통, 뒤쪽 안테나. Idle: 다리 고정, 몸체·액추에이터·총 1px 하강, 상태 LED·안테나 점멸, 렌즈 반짝임 이동. 그림 영역 약 34×28 아트 px.
+- **검증**: `after333_pixel_style.py check` PASS(19색). 하단 여백 2px. Unity 에셋/카드 데이터는 아직 만들지 않음(`Assets/` 미변경). 총구는 원본 좌표 x≈45, y≈37–38(Idle 0컷)로 이후 사격 VFX 기준점 후보.
+
+## 2026-11-23 — 스텔스 폭격기 카드 추가 (CC-20261123-10)
+
+- **요청(사용자 확정)**: 스텔스 폭격기 `StealthBomber`, 과학문명 언커먼 유닛, 전력 4, 40/4, 원거리 물리, 방어 0/0, 이동 불가, 기계, 은신·비행·전력 소모:3, 효과 `건물을 공격하면 다시 은신한다.`, 표준 강화(Lv.3/6/9/13 ATK +1·나머지 HP +1, Lv.13 44/13), 드래프트·보상 On. BeAttacked는 사용자 제작(2컷).
+- **수정**:
+  - 데이터/규칙: `cards.json`(91종), `StealthBomberRules.cs`(+`.meta`), `AttackService` — 실제 대상(환술 반영)이 건물이면 공격·사망 처리 후 생존·효과 미억제 시 `ReenterHiding()`(트랩 취소·유닛/마스터 대상 제외). `CardDatabaseValidator.ValidateStealthBomber`. 강화는 기본 유닛 규칙 그대로.
+  - Unity: `Assets/Unit/StealthBomber/`(Idle 4·Attack 5·BeAttacked 2·Death 6컷 PNG + Multiple Sprite `.meta`, `.anim` 4개, `StealthBomber.controller`), `ScriptableObjects/StarterTen/Cards/StealthBomber.asset` + 카탈로그 등록(87종). 미사일 VFX(CC-20261123-09) CardId 일치.
+  - 테스트: `StealthBomberTests.cs`(+`.meta`, 메타·강화·보드 에셋·재은신 4케이스), `CardUpgradeRulesTests`·`UnitRaceTests`·`OwnedCardsPresentationTests` 목록, `ExplosiveReactiveArmourRegistrationTests` 카드 수 90→91·카탈로그 86→87.
+  - 문서: `battle_rules.md`·`card_catalog.md`·`card_details.md`(85번)·`unit_races.md`·`card_authoring_checklist.md`.
+- **영향**: 기계+드래프트 On이라 `로봇 공장` 생성 후보·`로봇 합체`·`EMP` 대상에 자동 포함.
+- **검증**: 서버 Release 빌드 오류 0. 격리 EditMode는 처음에 PC 커밋 메모리 부족으로 검증 Unity가 2회 크래시했으나, CC-20261123-13에서 메모리 여유(약 10GB) 확보 후 `StealthBomberTests`·`StealthBomberMissileTests` 포함 실행 **PASS**(이때 누락됐던 `UnitRaceTests` 유닛/에셋 수와 카탈로그 고유 수 단언도 함께 갱신).
+- **남은 일**: 카드 이미지 `CardArtwork/StealthBomber.png` 없음. `BodyBounds.asset`은 사용자 Editor가 새 폴더를 import할 때 자동 재생성됨(같은 메모리 위험). 서버 배포 전에는 온라인에 미반영.
+
+## 2026-11-23 — 스텔스 폭격기 Attack·Death 스프라이트와 미사일 VFX (CC-20261123-09)
+
+- **요청**: 사용자가 Idle을 아래로 옮김(아트 4px). Attack·Death와 공격 VFX — 폭격기 밑으로 미사일을 배출하고, 미사일이 목표로 날아가 폭발.
+- **수정**:
+  - 그림: `stealth_bomber_idle.py` 원점을 사용자 위치(y+4)로 맞춤(재생성 결과가 사용자 Idle과 픽셀 단위로 동일). `stealth_bomber_sprites.py` 신규 → `TempBuild/StealthBomberPixel/` `Attack.png`(5컷·12fps: 폭탄창 문 열림 → 미사일 내려옴 → 3컷에서 투하(기체 1px 반동) → 문 닫힘)·`Death.png`(6컷: 피격 섬광 → 기수 숙임·불 → 급강하·연기 → 지면 충돌 폭발 → 납작한 잔해 → 연기 나는 잔해, 지면선 유지)·`Missile.png`(3컷·24px 원본 셀: 불꽃 깜빡임 2컷 + 연기)·`Explosion.png`(8컷·48px 원본 셀: 섬광 → 불덩이 → 연기). 모두 8배 결·ENDESGA·알파 0/255, `check`는 비행 유닛 하단 여백 경고만. Idle/Attack/Death는 카드·`Assets/Unit` 폴더가 없어 TempBuild에만 둠. 미리보기 `_attack_mock.gif`(근사 합성)·`_death.gif`.
+  - VFX: `Missile`·`Explosion`을 `Resources/Project333/Units/StealthBomber/`에 Multiple Sprite(Point) `.meta`와 함께 넣음. `StealthBomberPresentationAssets.cs`·`StealthBomberMissile.cs`(+`.meta`) 신규 — Attack 4번째 컷(0.33초)부터 투하 지점(셀 0.5625, 0.125)에서 0.1초 낙하 → 점화 후 0.36초 곡선 비행(연기 꼬리) → 목표 피격 지점에서 폭발 8컷(16fps). 피해 표시는 명중(약 0.79초)에 맞춤. `BattleBootstrapper`: 일반 공격 경로에 연결, 원거리 앞으로 밀기 생략, 연출 시간 추정에 포함, 연출 취소 등록. **CardId는 임시로 `StealthBomber`** — 카드가 아직 없어 실제 전투에서는 아직 동작하지 않음. 카드 추가 시 ID 확인 필요.
+  - 테스트: `StealthBomberMissileTests.cs`(+`.meta`).
+- **검증**: 격리 EditMode(`bomber.xml`) `StealthBomberMissileTests`·`HuashanSwordQiPresentationTests`·`SkyBattleshipMuzzlePointTests` 11/11 PASS. 미검증: 카드가 없어 실제 전투(Play Mode) 미확인.
+
+## 2026-11-23 — 스텔스 폭격기 Idle 스프라이트 초안 (CC-20261123-08)
+
+- **요청**: 스텔스 폭격기 유닛 애니메이션 스프라이트 제작, 먼저 Idle.
+- **수정**: `Tools/Art/PixelStyle/Characters/StealthBomber/stealth_bomber_idle.py` 신규 → `TempBuild/StealthBomberPixel/Idle.png`(4컷·512 셀, 12fps 기준)·`Idle_64.png`. 위에서 약간 내려다본 전익기(코 오른쪽, 톱니 모양 뒷날개, 먼 날개 밝게·가까운 날개 어둡게, 가운데 등줄기·조종석 유리·등 흡입구), 약 50×27 아트 픽셀로 공중전함과 비슷한 크기, 공중에 떠 있음. 1px 위아래 흔들림 + 뒷날개 배기 깜빡임 + 가까운 날개 끝 빨간 항법등 점멸. ENDESGA 14색 + 검정 외곽선, 알파 0/255. `check` 결과 비행 유닛 하단 여백 경고만. 카드·`Assets/Unit` 폴더는 아직 없음(Assets 미반영).
+- **다음**: 사용자 확인 후 Run/Attack/BeAttacked/Death 제작, `Assets/Unit/StealthBomber/` 반영과 카드 연결은 별도 결정.
+
+## 2026-11-23 — 공격력·체력 증가 오러 VFX 픽셀 그림으로 교체 (CC-20261123-07)
+
+- **요청**: 소환물 공격력 증가(빨강)·체력 증가(초록)·둘 다(노랑) 오러가 그래픽적으로 별로 → 색깔별로 다시 제작.
+- **수정**:
+  - 그림: `Tools/Art/PixelStyle/Vfx/StatIncrease/stat_increase_vfx.py` → `Attack.png`(빨강: 가시 돋친 발밑 폭발 고리 + 양옆 불꽃 혀 + 머리 위로 솟는 ^ 화살표)·`Health.png`(초록: 부드러운 이중 고리 + 양옆 나선 잎 기운 + 떠오르는 + 십자)·`Both.png`(금색: 별빛 고리 + 양옆 빛기둥 + ^·십자·반짝이는 별), 각 10컷·40×52 원본 픽셀 8배(320×416 셀), ENDESGA, 알파 0/255, 외곽선 없음, 끝 컷은 디더로 흩어짐. 고리 뒤쪽 반은 몸 뒤로 숨김. `Resources/Project333/Presentation/StatIncrease/`에 Multiple Sprite(Point) `.meta`와 함께 넣음. 미리보기 `TempBuild/StatIncreaseVfx/_preview_*.png`.
+  - 코드: `OccupantStatIncreaseVfx.cs`의 `StatIncreaseQiGraphic`을 코드로 그리던 타원·리본 메시 대신 시트 컷 재생으로 교체(0.62초 동안 10컷). 시트의 몸 영역(원본 x13–27, 발 y44)을 소환물 불투명 몸 영역에 맞춰 크기 조정. 감지·추적·정렬(260, 스탯 표시 아래)·취소 로직과 공개 단계 지표(RippleAlpha 등)는 유지. 기존 미커밋 `Observe` 반환값 변경은 보존.
+  - 테스트: `StatIncreaseAuraAssetTests.cs`(+`.meta`, 시트 컷 수·크기·Point 필터·색 구분).
+- **검증**: 격리 EditMode(`stat_aura.xml`) `OccupantStatIncreasePresentationTests`(실제 렌더 캡처 포함)·`StatIncreaseAuraAssetTests`·`AttackIncreaseSoundTests` 14/14 PASS. 미검증: Play Mode 실제 전투에서 큰 유닛(드래곤 등) 크기감.
+
+## 2026-11-23 — 폐관수련 마스터 명상 VFX (CC-20261123-06)
+
+- **요청**: 폐관수련 동안 내 마스터가 눈을 감고 앉아 명상, 마스터를 어둡게, 마스터 주위에 초록 기운이 일렁임.
+- **수정**:
+  - 그림: `Tools/Art/PixelStyle/Vfx/ClosedDoorTraining/closed_door_training_vfx.py` → `Meditate.png`(2컷: 사용자 `Assets/Unit/Master/Idle.png`(12px 결) 기반 — 윗몸을 2칸 내리고 넓은 가부좌 무릎+가운데 모은 손, 눈을 어두운 갈색 감은 눈꺼풀 선으로; 1컷은 Idle 1컷 기반 숨쉬기)·`Aura.png`(6컷·8px 결: 발밑 초록 고리 + 몸 양옆 바깥 불꽃 모양 기운 4갈래 + 떠오르는 점, ENDESGA 초록 6색, 외곽선 없음), 알파 0/255. 마스터 Idle 그림이 바뀌면 스크립트 재실행 필요. `Resources/Project333/StatusEffects/ClosedDoorTraining/`에 Multiple Sprite(Point) `.meta`와 함께 넣음. 미리보기 `TempBuild/ClosedDoorTrainingVfx/_preview.gif`.
+  - 코드: `ClosedDoorTrainingVfx.cs`(+`.meta`) 신규 — `IsInClosedDoorTraining`인 동안 마스터 Idle 컷(Idle_0/1)이면 원래 그림을 투명하게 하고 명상 컷을 밝기 0.6으로 같은 셀에 표시, 피격·공격 등 다른 모션은 원래 그림을 0.6으로 어둡게, 초록 기운 10fps 반복. 상태가 끝나거나 사망·소환물 교체·비활성 시 원래 색 복원. `TileTextView`에 `RefreshClosedDoorTrainingVfx` 연결(LateUpdate/Refresh, OnDisable·ClearVisual·사망 취소, OnDestroy 정리).
+  - 테스트: `ClosedDoorTrainingVfxTests.cs`(+`.meta`, 시트·Idle 컷 판정).
+- **검증**: 격리 EditMode(`closed_door.xml`) `ClosedDoorTrainingVfxTests`·`HidingStatusVfxAssetTests`·`DrainedStatusVfxPresentationTests` 19/19 PASS. 미검증: Play Mode 실제 전투(양쪽 마스터 표시, 피격 시 모습).
+
+## 2026-11-23 — 트랩-미러 필드 발동 VFX (CC-20261123-05)
+
+- **요청**: 상대 유닛이 내 유닛을 공격할 때 내 유닛 앞에 거울 → 파란 빔이 거울로 발사 → 반사되어 상대 유닛에 피해.
+- **수정**:
+  - 그림: `Tools/Art/PixelStyle/Vfx/MirrorField/mirror_field_vfx.py` → `Mirror.png`(8컷·유닛 격자 512: 유닛 앞(셀 오른쪽, 유리 중심 원본 50,46)에 은테 타원 거울 — 빛줄기 → 반쯤 → 전체·섬광 → 반짝임 2컷 → 반사 섬광 → 금 → 파편, 검정 외곽선)·`Beam.png`(3컷·384×64 늘여 쓰는 파란 빔)·`Hit.png`(4컷·256 파란 착탄 폭발), ENDESGA, 알파 0/255, `check --vfx` PASS. `Resources/Project333/Presentation/MirrorField/`에 Multiple Sprite(Point) `.meta`와 함께 넣음. 미리보기 `TempBuild/MirrorFieldVfx/_mock_in_battle.gif`(근사 합성).
+  - 코드: `MirrorFieldVfx.cs`(+`.meta`) 신규 — 0–0.25초 거울 등장, 0.25초 공격자→거울 빔(0.12초에 뻗음), 0.5초 거울 섬광·반사 빔(0.18초에 뻗음), 0.75초 착탄 폭발+거울 금·파편(총 약 1.04초). 공격자가 왼쪽이면 거울·빔 시작점 좌우 반전. `BattleBootstrapper`: `MirrorFieldCue` 추가(반탄강기와 같은 경로: 로컬 `LastAttackResolution`, 온라인 `SourceCoord`), 피해 팝업을 반사 빔 착탄(0.75초)까지 대기. 서버 `CompleteTrapAwareAttackPresentation`: 미러 필드 트랩 이벤트에도 `SourceCoord`(공격 대상 칸) 기록.
+  - 테스트: `MirrorFieldVfxAssetTests.cs`(+`.meta`).
+- **검증**: 서버 Release 빌드 오류 0. 격리 EditMode(`mirror_vfx.xml`) `MirrorFieldVfxAssetTests`·`MirrorTrapCombatTests`·`ReboundingQiVfxAssetTests`·`ReboundingQiTests`·`TrapCombatLogTests` 66/66 PASS. 미검증: Play Mode·온라인 실제 발동(온라인 거울은 서버 배포 후 표시).
+
+## 2026-11-23 — 트랩-반탄강기 발동 VFX (CC-20261123-04)
+
+- **요청**: 상대 유닛이 내 유닛을 공격할 때 내 유닛에 노란 보호막 → 보호막에서 노란 장풍이 나가 상대 유닛에 피해.
+- **수정**:
+  - 그림: `Tools/Art/PixelStyle/Vfx/ReboundingQi/rebounding_qi_vfx.py` → `Shield.png`(8컷·유닛 격자 512: 금빛 기막 형성 → 반짝임 → 장풍 발사 섬광 → 깨져 흩어짐, 2px 테두리·짧은 격자무늬)·`Palm.png`(3컷·192: 엄지+네 손가락 손바닥 모양 장풍 + 꼬리 줄기)·`Hit.png`(4컷·256: 착탄 폭발·광선·충격파), 노랑·주황 ENDESGA, 외곽선 없음, 알파 0/255. `Resources/Project333/Presentation/ReboundingQi/`에 Multiple Sprite(Point) `.meta`와 함께 넣음. 미리보기 `TempBuild/ReboundingQiVfx/_mock_in_battle.gif`(근사 합성).
+  - 코드: `ReboundingQiVfx.cs`(+`.meta`) 신규 — 보호막 0–8/12초, 5/12초에 장풍 발사, 0.3초 비행, 착탄 후 히트 4컷(총 약 1.0초). `BattleBootstrapper`: `ReboundingQiCue` 추가(로컬은 `LastAttackResolution`의 실제 공격 대상, 온라인은 서버가 `TrapTriggered.SourceCoord`에 넣은 보호 대상 칸), 피해 팝업을 장풍 착탄(0.72초)까지 대기, 연출 길이 추정·취소 정리. 서버 `BattleSession.Traps.CompleteTrapAwareAttackPresentation`: 반탄강기 트랩 이벤트 `SourceCoord`에 공격 대상 칸 기록(기존 트랩 이벤트에선 쓰지 않던 필드, 구버전 서버면 클라이언트는 기존처럼 팝업만).
+  - 테스트: `ReboundingQiVfxAssetTests.cs`(+`.meta`).
+- **검증**: 서버 Release 빌드 오류 0. 격리 EditMode(`rebound_vfx.xml`) `ReboundingQiVfxAssetTests`·`ReboundingQiTests`·`MirrorTrapCombatTests`·`TrapReturnVfxAssetTests`·`IronDomeVfxTests` 72/72 PASS. 미검증: Play Mode·온라인 실제 발동(온라인 보호막은 서버 배포 후 표시).
+
+## 2026-11-23 — 트랩: 아이언 돔 미사일·폭발 VFX 새로 제작 (CC-20261123-03)
+
+- **요청**: 아이언 돔 발동 시 VFX. 내 마스터를 원거리 공격한 유닛에게 미사일이 날아가 꽂히며 폭발.
+- **확인**: 기존 `IronDomeMissileVfx`는 고해상도 `Vfx/IronDome/Missile.png`(1254px, 픽셀아트 아님)가 마스터→공격자로 직선 비행 후 시한폭탄 공용 폭발을 재사용.
+- **수정**:
+  - 그림: `Tools/Art/PixelStyle/Vfx/IronDome/iron_dome_vfx.py` → `MissileSheet.png`(3컷·256 셀: 흰·회색 동체+빨간 탄두+검정 외곽선, 배기 불꽃 깜빡임 2컷, 연기 1컷)·`Explosion.png`(16컷·512 셀 4×4: 0–1 탄두가 꽂히는 불꽃 → 2–4 화구가 커져 4컷 최대+충격파 고리 → 5–9 연기·파편 → 10–15 연기가 갈라져 사라짐), ENDESGA, 알파 0/255, `check --vfx`(한 줄 배열 기준) PASS. `Resources/Project333/Vfx/IronDome/`에 Multiple Sprite(Point) `.meta`와 함께 넣음. 기존 `Missile.png`는 쓰지 않지만 삭제하지 않음(사용자 결정 필요).
+  - 코드: `IronDomeMissileVfx` — 새 시트 사용, 직선 대신 위로 솟았다 내리꽂는 포물선(높이 = 거리×0.3, 30–240) + 진행 방향으로 회전, 배기 깜빡임, 연기 자취 10개, 착탄 후 0.125초 탄두가 몸에 꽂힌 채 흔들림. 기존 타이밍 계약(비행 0.5초, 4컷 최대에서 공격자 사망 시작, 확정 전 0–3컷 유지)은 그대로.
+  - 테스트: `IronDomeMissileAssetTests` 새 자산 기준으로 재작성(시한폭탄 폭발 불변 검사 유지), `IronDomeVfxTests` 포물선·새 폭발 경로로 갱신.
+- **검증**: 격리 EditMode(`irondome2.xml`) `IronDomeVfxTests`·`IronDomeMissileAssetTests` 15/15 PASS(검증 사본에 사용자 수정 `Assets/Unit/Master/*.png` 동기화 후). 같은 묶음의 `IronDomeRegistrationTests` 3건 실패는 카드 수(63/53 기대 vs 87/83)·카드 아트 크기(1254 기대) 낡은 기대값으로 이번 변경 무관. 미리보기 `TempBuild/IronDomeVfx/_mock_in_battle.gif`(근사 합성). 미검증: Play Mode 실제 전투.
+
+## 2026-11-22 — 신규 중립 언커먼 건물 `랜덤 머신`(`RandomMachine`) 및 턴 시작 당첨 애니메이션 추가 (AG-20261122-04)
+
+- **요청**: 중립 언커먼 건물 `랜덤 머신`(`CardId: RandomMachine`, 골드 3, HP 20, 방어 0/0, 공격·이동 불가, 매 레벨 HP +1, 드래프트·보상 On) 추가. 내 턴 시작 시 마나 33% / 기 33% / 전력 34% 확률로 3 생산. `TempBuild/SlotMachinePixel/new` 스프라이트로 `Idle` / `BeAttacked` / `Death` 및 턴 시작 당첨 자원에 따라 `Win_Mana` / `Win_Qi` / `Win_Power` 애니메이션 재생 완료 후 자원 반영.
+- **수정**:
+  - **규칙·서비스·데이터**: `RandomMachineRules.cs`(+`.meta`, `Mana 0..32` 33% / `Qi 33..65` 33% / `Power 66..99` 34%, 토큰 `random_machine:mana|qi|power`, Win 클립 1.0초), `TurnStartService.cs`(스레드 안전 난수 인젝션, `GainOccupantResources`에서 생존·효과 미억제 `RandomMachine` 추첨 + `BattleResourceChangeEvent` 및 `BattleAreaSpellEffectEvent` 기록), `AiBattleSimulation.cs`(결정론적 난수 전달), `AiPositionEvaluator.cs`(자원 생산 건물 판정 및 기대 가치 반영), `CardLevelStatRules.cs`(Lv.1~13 매 레벨 HP +1 → Lv.13 0/33), `cards.json`(86종), `CardDatabaseValidator.cs`, `StarterTen/Cards/RandomMachine.asset`(+`.meta`), `StarterTenCardCatalog.asset`(82종), `CardArtwork/RandomMachine.png.meta`.
+  - **건물 애니메이션·연출**: `Assets/Building/RandomMachine/`(+`.meta`, `Idle`/`BeAttacked`/`Death`/`Win_Mana`/`Win_Qi`/`Win_Power` 512×512 Multiple Sprite PNG + `.anim` + `RandomMachine.controller`), `TileTextView.cs`(`PlayRandomMachineWinAnimation` / `GetRandomMachineWinAnimationDurationSeconds`), `BattleBootstrapper.cs`(`ResolveAreaSpellEffectId` / `GetSpellEffectDuration` / `PlayRandomMachineWin` / `RestoreRandomMachineIdle` 연결로 로컬·온라인 모두 `Win_*` 1.0초 재생 완료 후 자원 UI 갱신 및 `Idle` 복귀).
+  - **테스트·문서**: `RandomMachineTests.cs`(+`.meta`) 신규, `CardUpgradeRulesTests.cs` / `OwnedCardsUpgradeTableDataTests.cs` / `ExplosiveReactiveArmourRegistrationTests.cs` 총량(`86`/`63`/`82`) 갱신, `docs/card_catalog.md` · `docs/card_details.md` · `docs/battle_rules.md` · `docs/antigravity_handoff.md` 동기화.
+- **검증**:
+  - 서버 Release 빌드: `Project333.PvpServer.csproj`, `Project333.AiChecks.csproj` **오류 0**.
+  - 오프라인 회귀: `Project333.AiChecks.dll --opening-gold-only`, `--combat-log-previews-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_randommachine.xml`): `RandomMachineTests`, `RandomBoxTests`, `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `OwnedCardsUpgradeTableDataTests`, `ExplosiveReactiveArmourRegistrationTests`, `OwnedCardsPresentationTests`, `TurnStartServiceTests`, `TurnStartTests` **295/295 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 및 `.meta` 누락 점검 완료. 미검증: Play Mode / 실기기 시각 확인 및 운영 서버 배포. (예약 해제.)
+
+## 2026-11-22 — 신규 중립 언커먼 마법 `랜덤 박스`(`RandomBox`) 및 화면 중앙 개봉 연출 추가 (AG-20261122-03)
+
+- **요청**: 중립 언커먼 마법 `랜덤 박스`(`CardId: RandomBox`, 비용 `FREE`, 대상 없음, 즉시 발동, 강화 불가, 덱 빌딩 On / 랜덤 보상 Off) 추가. 사용 즉시 마나 33% / 기 33% / 전력 34% 확률로 해당 자원 3 획득. `TempBuild/RandomBoxPixel` 스프라이트로 화면 중앙에서 `Idle → Open → Open_Mana / Open_Qi / Open_Power` 순차 연출 재생.
+- **수정**:
+  - **규칙·서비스·데이터**: `RandomBoxRules.cs`(+`.meta`, `Mana 0..32` 33% / `Qi 33..65` 33% / `Power 66..99` 34%, 결과 토큰 `random_box:mana|qi|power`), `SpellService.cs`(스레드 안전 난수 범위 인젝션·`RandomBoxRules.EffectId` 비지정 즉시 처리 및 `BattleResourceChangeEvent` 기록), `AiBattleSimulation.cs`(결정론적 난수 주입), `cards.json`(85종), `CardDatabaseValidator.cs`, `StarterTen/Cards/RandomBox.asset`(+`.meta`), `StarterTenCardCatalog.asset`(81종), `CardArtwork/RandomBox.png.meta`.
+  - **연출·서버 동기화**: `Resources/Project333/Presentation/RandomBox/{Idle,Open,Open_Mana,Open_Qi,Open_Power}.png`(+Point 무압축 `.meta` 6종), `RandomBoxVfx.cs`(+`.meta`, 화면 중앙 `sortingOrder=4908` 비차단 오버레이로 `Idle(0.60s) → Open(0.50s) → Open_{Mana|Qi|Power}(0.80s)` 총 `1.90s` 재생), `BattleBootstrapper.cs`(로컬 플레이어/AI 및 온라인 `SpellCast` 연출·취소 연결), `Server/Project333.PvpServer/BattleSessions/BattleSession.cs`(비지정 `RandomBox` 시전 시 `SpellCast.EffectId`에 당첨 결과 토큰 기록).
+  - **테스트·문서**: `RandomBoxTests.cs`(+`.meta`) 신규, `CardUpgradeRulesTests.cs` / `OwnedCardsUpgradeTableDataTests.cs` / `ExplosiveReactiveArmourRegistrationTests.cs` 총량(`85`/`81`/`23`) 갱신, `docs/card_catalog.md` · `docs/card_details.md` · `docs/battle_rules.md` · `docs/antigravity_handoff.md` 동기화.
+- **검증**:
+  - 서버 Release 빌드: `Project333.PvpServer.csproj`, `Project333.AiChecks.csproj` **오류 0**.
+  - 오프라인 회귀: `Project333.AiChecks.dll --opening-gold-only`, `--combat-log-previews-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_randombox.xml`): `RandomBoxTests`, `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `OwnedCardsUpgradeTableDataTests`, `ExplosiveReactiveArmourRegistrationTests`, `OwnedCardsPresentationTests` **246/246 PASS** (`failed=0, skipped=0`).
+  - `git diff --check` 및 `.meta` 누락 점검 완료. 미검증: Play Mode / 실기기 시각 확인 및 운영 서버 배포. (예약 해제.)
+
+## 2026-11-22 — 트랩: 리턴 발동 텔레포트 VFX (CC-20261122-27)
+
+- **요청**: 트랩: 리턴 발동 시 VFX. 상대 유닛이 내 마스터를 공격해 Attack 애니메이션이 재생된 뒤 VFX, 공격한 유닛이 하늘색 마나에 둘러싸이고 텔레포트하듯 사라짐.
+- **수정**:
+  - 그림: `Tools/Art/PixelStyle/Vfx/TrapReturn/trap_return_vfx.py` → `Surround.png`(6컷: 발밑·몸통 마나 고리, 위로 오르는 줄기·반짝임)·`Vanish.png`(6컷: 유닛 키 높이 빛기둥이 가늘어져 선 → 십자 섬광 → 반짝임이 위로 흩어짐), 유닛 격자(64px·8배, 접지 y=61)·ENDESGA 하늘색 5색·외곽선 없음·알파 0/255, `check --vfx` PASS. `Resources/Project333/Presentation/TrapReturn/`에 512 셀 Multiple Sprite(Point) `.meta`와 함께 넣음. 미리보기 `TempBuild/TrapReturnVfx/_preview.png`.
+  - 코드: `TrapReturnVfx.cs`(+`.meta`) 신규 — 공격 유닛이 제자리에서 Attack 클립 재생(길이는 유닛 클립, 없으면 0.4초) → 0.5초 동안 마나 고리 + 유닛을 하늘색으로 물들임 → 0.5초 동안 빛기둥과 함께 몸이 세로로 가늘어져(가로 0.6→0) 섬광 프레임에서 사라짐. 취소 시 크기·색 복원. `TileTextView`에 `OccupantVisualRoot` 접근자. `BattleBootstrapper`: 기존 철벽 돔/반응 장갑 방식으로 `TrapReturnCue` 추가(로컬 AI·플레이어 공격의 트랩 취소 경로 `BuildCancelledTrapImpact`, 온라인 `TrapTriggered` 이벤트 모두), 연출 대기·온라인 연출 길이 추정에 포함, 연출 취소 정리. 상대가 내 마스터를 칠 때와 내가 상대 마스터를 칠 때 모두 같은 연출.
+  - 테스트: `TrapReturnVfxAssetTests.cs`(+`.meta`).
+- **검증**: 격리 EditMode(`trap_return.xml`) 128건 중 126 PASS. 실패 2건 `TrapPresentationTests.OwnMasterInstallIsFreeDuplicateRejectedAndReturnedAttackerSkipsCombatPresentation`·`TrapInputTargetsOnlyOwnMasterAtZeroGoldAndSuppressesDuplicateHints`는 리턴 연출 연결을 되돌린 상태(`trap_baseline.xml`)에서도 똑같이 실패 → 이번 변경 이전부터의 실패(트랩 설치·대상 강조 기대값). 미검증: Play Mode 실제 전투·온라인 대전.
+
+## 2026-11-22 — 천라지망 표식 VFX 새로 제작 (CC-20261122-26)
+
+- **요청**: 천라지망 사용 시 상대 유닛에 표시되는 이미지가 화질이 낮고 별로 → 새 VFX.
+- **확인**: 기존 `SpellEffects/CheonraJimangMark.png`는 256×256 정지 이미지(색 약 7천 개, 흐린 가장자리), 장면값 150×180 크기로 늘려 표시(유닛 셀 96보다 큼) → 흐릿함.
+- **수정**:
+  - 그림: `Tools/Art/PixelStyle/Vfx/CheonraJimang/cheonra_jimang_vfx.py` → `TempBuild/CheonraJimangVfx/Loop.png`(4컷, 6fps 반복) + `_preview.png`. 유닛 격자(64px 원본·8배, 접지 y=61, 중심 x=32)에 맞춘 금빛 밧줄 그물 돔: 7px 간격 마름모 그물, 양옆 늑골, 바닥 쇠추 3개, 꼭대기 매듭에 붉은 天 인장 부적(7×10). 빛이 밧줄을 따라 흐르고 부적이 흔들리며 그물이 1px 조였다 풀림. ENDESGA 8색, 알파 0/255. `check --vfx` PASS. 첫 시안(5px 간격·늑골 5개)은 유닛을 가려 성기게 고침, 십자가처럼 보이던 인장을 天 모양으로 교체.
+  - 적용: `Resources/Project333/SpellEffects/CheonraJimangNet.png`(+512 셀 Multiple Sprite·Point `.meta`). `TileTextView`: 천라지망 표식이 새 시트를 6fps로 순환, 표식 크기를 유닛 시각 루트 크기로 맞춰 유닛 셀에 1:1로 겹침(카드별 시각 배율도 따라감). 시트가 없으면 기존 이미지·장면 크기로 대체. 기존 `CheonraJimangMark.png`는 삭제하지 않음(대체용).
+  - 테스트: `CheonraJimangNetAssetTests.cs`(+`.meta`).
+- **검증**: 격리 EditMode(`cheonra_net.xml`) `CheonraJimangNetAssetTests`·`ScriptedSpellEffectTests`·`HidingStatusVfxAssetTests` 33/33 PASS. 미검증: Play Mode 실제 전투 화면.
+
+## 2026-11-22 — 불사조 공격 화염 브레스 VFX (CC-20261122-25)
+
+- **요청**: 불사조 공격이 허술함 → 공격 시 화염을 뿜는 VFX.
+- **수정**:
+  - 그림: `Tools/Art/PixelStyle/Vfx/PhoenixFlame/phoenix_flame_vfx.py` → `PhoenixFlameSheet.png`(6컷, 48×16 원본·8배 = 384×128 셀, 왼쪽 부리 입구 x=2 → 오른쪽 대상 출구 x=46, 흰·노랑·주황 불꽃 7색, 외곽선 없음, 알파 0/255): 부리 앞 분출 → 절반 → 대상까지 + 착탄 불꽃 → 흔들림 → 꼬리가 부리에서 떨어짐 → 대상 주변 불씨. `Resources/Project333/Presentation/Phoenix/`에 Multiple Sprite(Point) `.meta`와 함께 넣음. 미리보기 `TempBuild/PhoenixFlameVfx/_mock_in_battle.png`(근사 합성).
+  - 코드: `PhoenixPresentationAssets.cs`·`PhoenixFlameBreath.cs`(+`.meta`) 신규(레드 드래곤 브레스와 같은 오버레이 방식, 부리 좌표는 Attack 컷별 실측: 부리 벌린 1–2컷 (0.72, 0.305/0.32), 시작 1/12초·지속 4/12초, 대상 앞 0.45칸에서 멈춰 불길이 보이게, 기존 `RedDragon/FireBreath` 효과음 재사용 0.35). `BattleBootstrapper`: 브레스 공격자 판정을 `IsBreathCard`(레드 드래곤·불사조)로 일반화하고 대기·총 길이·접근 위치·재생을 카드별 helper로 분기(레드 드래곤 값 불변), 반격·접촉 교환 반격에도 불사조 화염, 연출 취소 정리.
+  - 테스트: `PhoenixFlameBreathAssetTests.cs`(+`.meta`).
+- **검증**: 격리 EditMode(`phoenix_flame.xml`) `PhoenixFlameBreathAssetTests`·`RedDragonPresentationTests` 4/4 PASS, 컴파일 오류 없음. 미검증: Play Mode 실제 전투(불길 길이·높이·접근 거리 체감).
+
+## 2026-11-22 — 공중전함 함포빔 시작 위치를 낮춘 스프라이트에 맞춤 (CC-20261122-24)
+
+- **요청**: 사용자가 공중전함 애니메이션 스프라이트를 낮게 옮겨서 공격 빔 VFX 시작 위치가 함선과 맞지 않음 → 빔 시작 위치 수정.
+- **확인**: 생성기(`battlecruiser_sprites.py`) 원본과 비교하니 사용자 `Assets/Unit/SkyBattleship/Attack.png` 6컷 모두 정확히 64px(아트 8px) 아래로 이동(픽셀 일치). 기존 포구 좌표는 원본에선 포구 픽셀, 현재 시트에선 빈칸.
+- **수정**: `SkyBattleshipPresentationAssets` 충전 포구 `(460, 312) → (460, 376)`, 발사 포구 `(448, 316) → (448, 380)`(셀 위 기준 픽셀). 테스트 `SkyBattleshipMuzzlePointTests.cs`(+`.meta`) 신규: 각 컷에서 포구 좌표가 불투명 픽셀인지 확인(스프라이트를 다시 옮기면 실패).
+- **검증**: 격리 EditMode(`skybattleship_muzzle.xml`) `SkyBattleshipMuzzlePointTests`·`SkyBattleshipCannonPresentationTests` 7/7 PASS. 검증 사본에 SkyBattleship 유닛 폴더·`GreenDragonEarthEruptionVfx.cs` 최신본 동기화. 미검증: Play Mode 실제 전투 화면.
+
+## 2026-11-22 — `살수`(`Assassin`) 공격력 `40 → 25` · `살문주`(`MasterAssassin`) 공격력 `50 → 35` 수정 (AG-20261122-02)
+
+- **요청**: `살문주`(`MasterAssassin`) 공격력을 `35`로, `살수`(`Assassin`) 공격력을 `25`로 수정.
+- **수정**:
+  - `Assets/Project333/Runtime/Domain/Cards/AssassinRules.cs`, `MasterAssassinRules.cs`, `Resources/Project333/Data/cards.json`, `StarterTen/Cards/Assassin.asset`, `StarterTen/Cards/MasterAssassin.asset`, `CardDatabaseValidator.cs`: `Assassin` 기본 ATK `40 → 25`(표준 강화 Lv.13 `29/19`), `MasterAssassin` 기본 ATK `50 → 35`(표준 강화 Lv.13 `39/29`) 변경 및 검증 기준 동기화.
+  - `Assets/Project333/Tests/EditMode/AssassinTests.cs`, `MasterAssassinTests.cs`: 기본 ATK 및 은신 치명타(`25×2=50`, `35×2=70`) 생존 대상 잔여 체력 검증 갱신.
+  - `docs/card_catalog.md`, `docs/card_details.md`, `docs/battle_rules.md`, `docs/antigravity_handoff.md`: `살수` `25/10`, `살문주` `35/20` 동기화.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_assassin_atk.xml`): `AssassinTests`, `MasterAssassinTests`, `CardDatabaseValidatorTests`, `OwnedCardsUpgradeTableDataTests`, `OwnedCardsPresentationTests` **152/152 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**. (미검증: Play Mode / 실기기 확인 및 서버 배포, 예약 해제.)
+
+## 2026-12-02 — 보유 카드 상세 창 둥근 모서리·테두리 (CC-20261202-02)
+
+- **사용자 요청**: 상세 창이 허접해 보이므로 모서리를 둥글게 하고 적절한 테두리를 붙인다.
+- **수정**: 새 `OwnedCardRoundedSprites.cs`(+meta; 메모리에서 만드는 안티에일리어싱 9-slice 둥근 사각형/테두리 스프라이트, 저장 안 함). `OwnedCardsSceneController.DetailWindow.cs`: 창 반지름 40 + 바깥 8(희귀도 색 어둡게)·안쪽 3(밝은 테두리선) 2색 테두리, 기존 사각 Outline 비활성. 등급 배지·스탯 칸·효과 상자·닫기·진행 막대·좌우 화살표·Level Up 버튼(자체 어두운 테두리)도 둥글게. 테스트 `OwnedCardsDetailWindowTests`에 둥근 창·테두리·스프라이트 투명도 검사 2건 추가. 문서 `owned_cards_ui.md`, `conversation_decisions.md`.
+- **검증**: 처음에는 PC 커밋 메모리 부족(페이지 파일 없음)으로 Unity가 3회 중단됐으나, 메모리가 확보된 뒤 CC-20261202-03과 함께 격리 실행·캡처로 확인(아래 항목 참고).
+
+## 2026-12-02 — 보유 카드 상세 창 개선 묶음·케르베로스 특수효과 한글화 (CC-20261202-03)
+
+- **사용자 결정**: 유닛 크기 자동 맞춤, 이미 오른 스탯 `72(66+6)`(강화분 초록), 강화 성공 연출, 배경 그라데이션·안쪽 그림자, 강화 가능 시 버튼 은은한 깜박임, 창 열기·카드 넘기기 애니메이션, 효과 설명 글씨 확대·헤더 강조·키워드/피해 숫자 색, 상태 문구 일시 표시, 카드 종류 칩, 스탯 아이콘 시안. 케르베로스 특수효과 한글화. 상세: [conversation_decisions](docs/conversation_decisions.md), [owned_cards_ui](docs/owned_cards_ui.md).
+- **수정**:
+  - 새 파일(+meta): `OwnedCardsSceneController.DetailEffects.cs`(자동 맞춤·바닥 그림자·열기/슬라이드·강화 연출·효과음·상태 문구), `OwnedCardEffectTextFormatter.cs`, `OwnedCardVerticalGradient.cs`, `OwnedCardGlowPulse.cs`. `OwnedCardRoundedSprites.cs`에 바깥 발광·안쪽 그림자·타원 그림자 생성 추가.
+  - 수정: `OwnedCardDetailModel.cs`(스탯 칸 기본값·강화분, `TypeLabel`), `.DetailWindow.cs`(종류 칩·그라데이션·그림자·버튼 발광·리치 텍스트), `OwnedCardsSceneController.cs`(강화 성공 시 연출·상태 문구), `.Layout.cs`(열기/닫기 연출), `.TutorialPractice.cs`(연습 강화 연출).
+  - 데이터: `cards.json` 케르베로스 `specialEffectText` `Triple Attack` → `3연타`(표시 문구만; 에셋은 이미 `3연타`). 서버 배포 시 서버 쪽 `Data/cards.json` 사본도 함께 갱신된다.
+  - 아이콘 시안: 만들었으나 사용자 판단으로 폐기·삭제(CC-20261202-04).
+  - 테스트: `OwnedCardDetailModelTests`(기본+강화분·종류·케르베로스·서식 4건), `OwnedCardsDetailWindowTests`(스탯 표기·효과 상자·자동 맞춤·발광·상태 문구 5건, PlayMode 열기/강화 연출 2건).
+- **검증**: 격리 Unity EditMode(`TestResults/polish_regress.xml`) 관련 14개 클래스 **316건 중 310 PASS / 6 실패**(기존 실패 6건 동일: `OwnedCardsUpgradeTableDataTests` 3·`SummonTrapRegistrationTests` 3). 별도 실행(`polish.xml`) 38/38 PASS. 검증 사본 전용 임시 캡처로 1920×1080·2400×1080 화면 10종 육안 확인(둥근 창·테두리·종류 칩·`26(20+6)` 표기·키워드 색·유닛 맞춤·버튼 발광), 임시 테스트 삭제. Unity 종료 시점에 PC 메모리 부족 로그가 남았으나 결과 저장 이후였다. `git diff --check` 0 경고, 새 `.meta` 누락 0.
+- **후속(같은 날)**: 효과 머리글·키워드 굵은 글꼴(`OwnedCardEffectTextFormatter`), 격리 실행 34/34 PASS(`bold.xml`). 사용자 Editor가 `Library/Bee` 손상(빌드 도구 메모리 접근 오류)으로 Play 진입 불가 → 에디터 종료 후 `Library/Bee` 삭제로 복구, 이후 Play 정상(사용자 확인).
+- **후속(같은 날)**: 삼각형 무대 꾹 누르기 → 공용 카드 롱프레스 창(`OwnedCardsSceneController.DetailWindow.cs`의 `HoldPreviewArea`, 튜토리얼 제외). 테스트 1건 추가, 격리 실행 84/84 PASS(`hold.xml`: 상세 창·보유 카드·튜토리얼 씬).
+- **미검증/주의**: 실기기·사용자 Editor Play 진입 확인(세부 화면은 사용자 확인 중). 클라이언트 변경 + 표시용 `cards.json` 문구. 다른 카드에도 영어 특수효과 문구(`Berserker`, `Endure`, `Double Attack`, 지속 마법 설명)가 남아 있음 — 사용자 결정 필요. 유니크(빨강) 창에서 빨간 Level Up 버튼의 대비가 약함. (예약 해제.)
+
+## 2026-12-02 — 보유 카드 상세 창 가로형 개편 (CC-20261202-01)
+
+- **사용자 결정**: 세로형 강화 창 참고 이미지를 가로형으로 적용. 희귀도별 배경(회/초록/파랑/빨강/노랑) → 등급 영문 → 한글 이름 → 위를 향한 2단계 삼각형(안쪽이 밝음) 가운데 유닛·건물 Idle / 마법 전용 이미지(받기 전 카드 그림) → `Lv.N` → 소속(유닛은 `· 종족`) → `보유 카드 N / 필요` 막대. 스탯 칸 유닛 8·공격 불가 건물 6·마법 비용(+강화 가능 19장 효과 수치, 트랩 비용 0, 서먼 트랩 `발동 비용`), 자원 아이콘. 강화표(뒤집기) 제거, Level Up 버튼 3줄(제목/증가량/서버 골드), 가능할 때만 빨강+화살표, 아니면 회색 `카드 부족`/`골드 부족`/`MAX`/`강화 불가`. 좌우 ‹ › 카드 이동. 결정 기록: [conversation_decisions](docs/conversation_decisions.md).
+- **수정**:
+  - 새 파일: `Presentation/OwnedCards/OwnedCardDetailModel.cs`(표시 내용 모델, uGUI 무관), `OwnedCardsSceneController.DetailWindow.cs`(배치·렌더·Idle(Animator→투명 SpriteRenderer→Image, 전장과 같은 방식)·화살표), `OwnedCardTriangleGraphic.cs`(+각 `.meta`). 마법 이미지 경로 `Resources/Project333/SpellDetail/<CardId>`.
+  - 수정: `OwnedCardsSceneController.cs`(텍스트 상세·ATK/HP 오버레이·서식 함수 제거, 모델 렌더), `.Layout.cs`(모달 레이아웃 → 새 창), `.TutorialPractice.cs`(강조 대상), `OwnedCardsUpgradeTableData.cs`(효과 수치 함수 internal). 삭제: `OwnedCardsSceneController.Flip.cs`(+meta). 씬 `OwnedCards_VSlice.unity`는 미수정 — 예전 강화표 오브젝트는 런타임에 숨김, 새 요소는 Play/materialize 시 생성.
+  - 튜토리얼 6단계: 강화표 뒤집기 실습 2개를 Level Up 버튼·보유 카드 막대 설명(다음 버튼 진행)으로 교체, 단계 수·장 시작 위치 불변. `TutorialSession`(대사, `ShowUpgradeTable`/`RestoreCardArtwork` enum 값은 유지·미사용), `TutorialSceneController(.UpgradePractice)`, 연습 강화 상태 문구 `체력 +3`.
+  - 테스트: 새 `OwnedCardDetailModelTests`, `OwnedCardsDetailWindowTests`(+PlayMode 진입 Idle 재생 확인) (+meta). `OwnedCardsPresentationTests`·`SummonTrapRegistrationTests`·`TutorialUpgradePracticeTests`·`EditableSceneLayoutTests` 갱신, `OwnedCardsUpgradeFlipTests` 삭제.
+  - 문서: `owned_cards_ui.md`(새 절, 뒤집기 절 폐기 표시), `owned_cards_pixel_ui.md`, `tutorial_script_ko.md`, `tutorial_implementation.md`, `editable_scene_layouts.md`, `docs/README.md`, `conversation_decisions.md`.
+- **검증**: 격리 Unity EditMode(`C:\After333Validation`, `TestResults/detailwindow3.xml`) 관련 10개 클래스 **173건 중 167 PASS / 6 실패**. 6건(`OwnedCardsUpgradeTableDataTests` 3·`SummonTrapRegistrationTests` 3: 카드 수 116/113·SummonTrap 그림 해시)은 이전 기준 실행(`maxlv3_baseline.xml`)부터 실패하던 기존 실패로 이번 변경과 무관. 새 테스트(모델·창·PlayMode Idle 재생, 효과 수치 19장 확인) 전부 통과. 검증 사본 전용 임시 캡처 테스트로 1920×1080·2400×1080 화면을 렌더링해 육안 확인(`C:\After333Validation\Captures\OwnedCardDetail_20261202\`, 임시 테스트는 삭제): 이 과정에서 발견한 삼각형 미표시(커스텀 Graphic에 `CanvasRenderer` 누락), 비용 숫자 미표시(Text 세로 Truncate), 버튼 옛 프레임 스프라이트, 일부 라벨 기본 폰트 문제를 수정 후 재확인. `git diff --check` 0 경고, 새 `.meta` 누락 0.
+- **미검증/주의**: 클라이언트 전용 변경(서버 재배포 불필요). 실기기·사용자 Editor Play 화면 미확인. 마법 전용 이미지 미수령(카드 그림 대체 표시). (예약 해제.)
+
+## 2026-12-01 — 카드 강화 최대 Lv.3 전환 (CC-20261201-04)
+
+- **사용자 결정**: 최대 레벨 13 → 3. 목표 Lv.1/2/3 비용 카드 3/33/333장 + 계정 골드 3/33/333. 증가량: 표준(마왕·용사 포함) Lv.1 HP+3, Lv.2 HP+3, Lv.3 ATK+3 / A-212·케르베로스·A-413 Lv.1·2 HP+3, Lv.3 ATK+1 / 체력만 오르는 건물 10종+정찰 드론 매 레벨 HP+3 / 강화 가능 마법 19종 매 레벨 효과 수치(피해량)+3. 기존 Lv.4–13 계정 카드는 Lv.0 초기화, 카드·골드 환급 없음(정식 출시 전, 지인 계정만). 새 카드는 강화 가능 여부와 Lv.1–3 증가량을 매번 사용자에게 확인.
+- **수정(소스)**:
+  - 규칙: `CardUpgradeRules`(MaxLevel 3, 비용표), `CardLevelStatRules`(3종 패턴), 새 Domain `SpellUpgradeRules`(+meta; MaxLevel 3, +3/레벨)를 `CardLevelSpellRules`·`DaehwandanCardRules`·생체 강화제/라이프 인젝터/나노머신/마나포션/체력 포션(벽곡단 공유) 규칙이 사용. `A413Rules`의 Lv.3/13 배열 제거.
+  - 표시: `OwnedCardsSceneController.Flip` 강화표 행 수 = MaxLevel+1, 기존 씬에 저장된 13레벨 행·선은 런타임에 숨김(씬 파일 미수정). `DraftOverlayPresenter` 튜토리얼 레벨 clamp, `TutorialSession` 강화 안내 문구 3줄.
+  - 서버: `CardUpgradeService` 오류 문구, migration `0027_card_upgrade_max_level_three.sql`(비용 3행 upsert, Lv.3 이상 전이 삭제, Lv.4–13 카드 → Lv.0 + `admin_adjustment` 원장 기록). 임시 PostgreSQL 18 클러스터에서 0001–0026 적용 후 시험 데이터(Lv0/3/4/7/13)로 0027 실행 → Lv.4·7·13만 0, Lv.3 유지, 카드 수 불변, 원장 3행, 재실행 시 추가 변경 없음 확인(클러스터 삭제).
+  - 검사 코드: EditMode 테스트 약 80개 파일의 Lv.13·+1/레벨 기대값을 새 규칙으로 갱신. `RunAuthorityChecks/AccountOperationChecks`(33/333 비용·Lv.3 최대 거절·Lv.4 요청 400), `AiChecks` 13개 파일(Daehwandan·ManaCannon·GaebangChief·ElfElder·SkeletonArcher·OrcChieftain·OrcBerserker·Meteor·Earthquake·TimedBomb·Nuclear 등).
+  - 문서: AGENTS(강화 규칙 1줄), meta_rules(비용표·증가량·기존 카드 처리), card_catalog(강화 표기·강화 열 43행·주의사항), card_details(상단 변경 안내), tutorial_script_ko, conversation_decisions.
+- **검증**: 격리 Unity EditMode 최종 전체 실행(`maxlv3_full3.xml`) **4503건 중 4422 PASS / 81 실패**. 실패 중 79건은 변경 전 기준 실행(`maxlv3_baseline.xml`)에서도 실패하던 기존 실패(애니메이션 자산·카운트 등), 2건(`A212CombatPresentationTests` 공격음 볼륨=1 검사, `SpellCardUsePresentationTests` 파괴된 VFX 참조)은 강화와 무관한 연출 검사로 단독 재실행에서도 같은 성격(볼륨 설정·코루틴 의존)이다. 서버 Release 빌드 오류 0, 격리 `RunIsolatedRunAuthorityChecks.ps1` **132 checks PASS**(`maxlv3_runauthority2.log`). AiChecks `--daehwandan/mana-cannon/gaebang-chief/elf-elder/skeleton-archer/orc-berserker/magic-amplification/opening-gold` PASS. `--orc-chieftain`(오크 광전사 기본 ATK 30 반영 전 기대값), `--meteor/--earthquake/--nuclear`(봉인 대상 회색 0 피드백 규칙 이후 기대값), `--timed-bomb`(카운트다운 식별 검사)는 강화와 무관한 기존 기대값 불일치로 실패 — 미수정.
+- **미검증/주의**: Play Mode·실기기 미확인. 운영 적용은 서버(마이그레이션 0027 자동 실행으로 **기존 Lv.4–13 카드 즉시 Lv.0**)와 클라이언트를 함께 배포해야 한다. (예약 해제.)
+
+## 2026-12-01 — 레드 드래곤 턴 종료 피해 테스트 기대값 갱신 (CC-20261201-03)
+
+- **원인**: `DamageTypeResolutionTests.EndTurn_RedDragonEffectUsesMagicDamageType`가 2026-10-08 이전 기본 피해 33 기준 기대값(HP 100 − (33 − 마법방어 6) = 73)으로 남아 계속 실패. 현재 확정 피해 20 기준 결과는 86(마법 방어 6만 적용, 물리 방어 60 미적용 → 마법 판정 정상).
+- **수정**: 기대값 73 → 86, 근거 주석 추가. 게임 규칙·코드 변경 없음.
+- **검증**: 격리 EditMode(`reddragon.xml`) `DamageTypeResolutionTests` **13/13 PASS**. (예약 해제.)
+
+## 2026-12-01 — 신규 유닛 카드 `크라켄`(`Kraken`) 추가, 분리 공격 이펙트 공용화 (CC-20261201-02)
+
+- **요청(사용자 확정)**: 이름 크라켄, CardId `Kraken`, 중립 언커먼 유닛, 종족 야수(`Beast`), 골드 4, 근거리 물리 ATK 40 / HP 50, 방어 0/0, 이동 가능, 효과 없음, 표준 강화(Lv.3/6/9/13 ATK+1, 그 외 HP+1 → Lv.13 44/59), 드래프트 On·보상 On. 사용자가 캐릭터를 512 셀 안에서 1.5배로 그렸고, 셀을 넘는 하얀 공격 이펙트를 `Assets/Unit/Kraken/AttackEffect.png`로 분리 → 프로스트처럼 `BeforeAttack.png` 기준 위치에 재생.
+- **수정**:
+  - 데이터/자산: `cards.json`(115→116), `CardDatabaseValidator.ValidateKraken`, `Kraken.asset`(+meta, `_affiliation: 3`, `_gold: 4`, `_races: 08000000`), `StarterTenCardCatalog.asset`(112→113). `Assets/Unit/Kraken/` Idle/Run/Attack/Death `.png.meta`(사용자 PNG GUID 유지, 512 슬라이스, 프로스트 기반 — Death 7프레임) + `.anim` + `Kraken.controller`. `CardArtwork/Kraken.png.meta`는 Editor 생성값 그대로(설정 동일). `BodyBounds.asset`에 `Kraken` 46행 추가(격리 Unity 재계산 값, 기존 행 불변).
+  - **BeAttacked 없음**: 폴더에 `BeAttacked.png`가 없어 controller에 BeAttacked 상태를 넣지 않음(피격 시 클립 생략, 피격음·숫자는 정상). 그림 추가 시 meta/anim/상태 추가 필요.
+  - 이펙트: `FrostAttackEffectVfx`를 공용 `SplitAttackEffectVfx`(+기존 meta GUID 유지 이름변경)로 일반화하고 카드별 `Spec`(리소스 경로·프레임 수·시작 Attack 프레임·전방/위 px)을 `FrostPresentationAssets`/새 `KrakenPresentationAssets`에 둠. `BattleBootstrapper.TryPlayClawSlashVfx`는 `TryGetSpec`으로 두 카드 모두 처리(공격·반격·다단). 런타임 복사본 `Resources/Project333/Units/Kraken/AttackEffect.png`(+4 슬라이스 meta, 폴더 meta).
+  - **위치 근거**: BeforeAttack→Attack 변환은 1.5배(기준점 x296, 위에서 y544). 변환한 BeforeAttack 3~6프레임 흰 픽셀과 AttackEffect 1~4프레임이 **전방 68px, 위 16px**에서 픽셀 수까지 100% 일치. Attack 3번째 프레임(2/12초)부터 4프레임, 0.5초에 종료.
+  - `Sprite-0007-Sheet.png`(AttackEffect와 동일 파일)·`BeforeAttack.png`는 사용자 파일로 미변경·미사용.
+  - 테스트: 새 `KrakenTests`(데이터·강화·자산·클립·카탈로그·카드 그림·이펙트 Spec), `FrostTests` 공용 API로 갱신, `ExplosiveReactiveArmourRegistrationTests`(116/113), `UnitRaceTests`(59/58, Kraken=Beast), `CardUpgradeRulesTests`. 문서: card_catalog(중립), unit_races.
+- **검증**: 격리 EditMode(`kraken.xml`) Kraken/Frost/Salamander/Ignis/CardDatabaseValidator/CardUpgradeRules/UnitRace/ExplosiveReactiveArmourRegistration/DamageTypeResolution **275건 중 274 PASS**(실패 1건은 기존 레드드래곤 73/86). 서버 Release 빌드 오류 0, AiChecks `--opening-gold-only` PASS. 미검증: Play Mode. **온라인 적용은 서버·클라이언트 동시 배포 필요**. (예약 해제.)
+
+## 2026-12-01 — 프로스트 1.5배 재생 취소, 공격 이펙트 분리 VFX (CC-20261201-01)
+
+- **요청(사용자)**: 프로스트 보드 애니메이션 1.5배 재생 요청 취소(다른 유닛과 동일 1배). 사용자가 5종 스프라이트의 캐릭터를 512 셀 안에서 직접 1.5배로 키웠고, 셀을 넘는 하얀 공격 이펙트는 `Assets/Unit/Frost/AttackEffect.png`(512×4프레임, 1.5배)로 분리. 원본 참고용 `BeforeAttack.png` 기준 원래 위치에 재생.
+- **수정**: `TileTextView` atlasScale 체인에서 Frost 1.5배 제거. `FrostPresentationAssets`의 `BoardScale` 삭제, 이펙트 상수 추가. 새 `FrostAttackEffectVfx`(+meta): Attack 3번째 프레임(2/12초)부터 4프레임 12fps 재생, 프로스트 셀과 같은 크기로 **진행 방향 128px 앞**(세로 0)에 배치, 공격 클립 동안 프로스트 위치를 따라감, 상대 쪽은 좌우 반전, 반격·다단 공격 포함(`BattleBootstrapper.TryPlayClawSlashVfx`). 런타임용 복사본 `Resources/Project333/Units/Frost/AttackEffect.png`(+4 슬라이스 meta, 폴더 meta). 사용자 원본 `Assets/Unit/Frost/*` PNG·meta는 미변경.
+- **위치 근거**: BeforeAttack 3~6프레임 흰 픽셀을 1.5배(기준점 x256·바닥) 변환하면 AttackEffect 1~4프레임 전 픽셀이 x+128, y+0에서 100% 일치.
+- **BodyBounds**: 사용자 Editor 자동 재계산으로 이미 새 그림과 일치(50행 확인), 추가 변경 없음.
+- **검증**: 격리 EditMode(`frostfx.xml`) FrostTests 6 + SalamanderTests 3 **9/9 PASS**. 미검증: Play Mode 화면 확인. 클라이언트 표현만 변경(서버 배포 불필요). (예약 해제.)
+
+## 2026-11-30 — 신규 유닛 카드 `이그니스`(`Ignis`) 추가 (CC-20261130-19)
+
+- **요청(사용자 확정)**: 이름 이그니스, CardId `Ignis`, 판타지 언커먼 유닛, 종족 정령(`Elemental`), 마나 3, 근거리 **마법** ATK 45 / HP 20, 방어 0/0, 이동 가능, 효과 없음, 표준 강화(Lv.3/6/9/13 ATK+1, 그 외 HP+1 → Lv.13 49/29), 드래프트 On·보상 On.
+- **수정**: `cards.json`(114→115), `CardDatabaseValidator.ValidateIgnis`, `Ignis.asset`(+meta, `_damageType: 2`), `StarterTenCardCatalog.asset`(111→112), `CardArtwork/Ignis.png.meta`. `Assets/Unit/Ignis/` 5종 `.png.meta`(사용자 PNG GUID 유지, 512 슬라이스; **Death 6프레임**이라 트롤 기반에서 7번째 슬라이스·키 제거, 0.5초) + `.anim` + `Ignis.controller`(5상태). `BodyBounds.asset`에 `Ignis`·`unit:Assets/Unit/Ignis` 48행 추가(Unity 재계산 값, 기존 행 불변). 보드 배율은 기본(1배). `Attack.aseprite`는 사용자 작업 파일로 미변경. 문서: card_catalog, unit_races.
+- **테스트**: 새 `IgnisTests`(데이터·강화·자산·클립 길이·카탈로그·카드 그림). 갱신: `ExplosiveReactiveArmourRegistrationTests`(115/112), `UnitRaceTests`(58/57, Ignis=Elemental), `CardUpgradeRulesTests`.
+- **검증**: 격리 EditMode(`ignis.xml`) Ignis/Frost/Troll/CardDatabaseValidator/CardUpgradeRules/UnitRace/ExplosiveReactiveArmourRegistration/DamageTypeResolution 270건 중 269 PASS(실패 1건은 기존 레드드래곤 턴 종료 73/86). 서버·AiChecks Release 빌드 오류 0, `--opening-gold-only` PASS. 미검증: Play Mode. **온라인 적용은 서버·클라이언트 동시 배포 필요**. (예약 해제.)
+
+## 2026-11-30 — 신규 유닛 카드 `프로스트`(`Frost`) 추가 (CC-20261130-18)
+
+- **요청(사용자 확정)**: 이름 프로스트, CardId `Frost`, 판타지 언커먼 유닛, 종족 **정령**(신규), 마나 3, 근거리 물리 10/40, 방어 0/0, 이동 가능, 효과 `상대에게 피해를 입힌 후, 2턴 동안 빙결시킨다.`, 롱프레스 특수효과 툴팁 `빙결`, 표준 강화(Lv.3/6/9/13 ATK+1, 그 외 HP+1 → Lv.13 14/49), 드래프트 On·보상 On. Idle/Attack/BeAttacked/Run/Death 보드 애니메이션 1.5배. 추가 확인: **반격 피해도 빙결**, **마스터·건물도 빙결**.
+- **수정**:
+  - 규칙: 새 `FrostRules`(빙결 전역 턴 종료 2회, 실제 피해 >0, 효과 억제 시 미발동). `AttackService`의 모든 공격·반격 피해 지점을 `ResolveAttackHit`로 통합(빙결 부여 + 기존 흡혈 계산). `UnitRace.Elemental = 10`(정령, 보유 카드 화면 표시명 포함).
+  - 데이터/자산: `cards.json`(113→114), `CardDatabaseValidator.ValidateFrost`, `Frost.asset`(+meta), `StarterTenCardCatalog.asset`(110→111), `CardArtwork/Frost.png.meta`. `Assets/Unit/Frost/` 5종 `.png.meta`(사용자 PNG GUID 유지, 512 슬라이스 — 트롤과 프레임 수 동일하여 트롤 설정 기반) + `.anim`(12fps, Idle/Run 반복) + `Frost.controller`(5상태). `BodyBounds.asset`에 `Frost`·`unit:Assets/Unit/Frost` 50행 추가(Unity 재계산 값, 기존 행 불변).
+  - 연출/UI: `FrostPresentationAssets.BoardScale = 1.5`를 `TileTextView` 보드 배율(지면선 유지)에 연결. 롱프레스 툴팁 `빙결`(보드·카드 미리보기, 블루 드래곤과 같은 문구).
+  - 문서: card_catalog, unit_races(정령 확정), special_effects, battle_rules(프로스트 절).
+- **테스트**: 새 `FrostTests` 7건(데이터·강화·자산·클립 프레임·카탈로그·카드 그림, 1.5배·툴팁, 공격 빙결, 반격 빙결, 막힌 0·망각 미발동, 마스터·건물 빙결). 갱신: `ExplosiveReactiveArmourRegistrationTests`(114/111), `UnitRaceTests`(57/56, Frost=Elemental), `CardUpgradeRulesTests`(Frost 강화 가능).
+- **검증**: 격리 EditMode(`frost.xml`) Frost/CardDatabaseValidator/CardUpgradeRules/UnitRace/ExplosiveReactiveArmourRegistration/OccupantSpecialEffectTooltipCatalog/StunFreezeStatusEffect/LifeStealTarget/Piercing/FlyingDamage/MultiHitCounterattack/Troll/Salamander **438/438 PASS**. 서버·AiChecks Release 빌드 오류 0, `--opening-gold-only` PASS. 추가 실행(`frost2.xml`) 94건 중 4 실패는 기존 문제: `OwnedCardsUpgradeTableDataTests` 3건(카드 수 90/86/25 기대 — 추가 전에도 113/110으로 불일치), `StunFreezeVfxAssetTests` 1건(용사 `BeAttacked_1` 빈 프레임, 양쪽 사본 동일). 미검증: Play Mode/실기기 애니메이션·빙결 육안. **온라인 적용은 서버·클라이언트 동시 배포 필요**(신규 카드). (예약 해제.)
+
+## 2026-11-30 — 샐러맨더 반격 화염 위치 (CC-20261130-17)
+
+- **요청**: 반격할 때도 위치 적용.
+- **확인/수정**: 입-화염 정렬은 공격·반격이 같은 배치 코드를 써서 이미 적용됨. 멈춤 거리는 샐러맨더가 움직일 때만 적용됐는데, 반격 시에는 샐러맨더가 제자리이고 공격자가 바로 앞까지 붙어 화염이 공격자 너머로 감 → 레드 드래곤 반격과 같은 방식으로, 반격하는 샐러맨더에게 다가가는 공격자가 같은 거리(`ContactStandoffFraction`, 샐러맨더 칸 크기 기준)에서 멈추게 함(`SalamanderFireBreathVfx.GetCounterMeleeContactPosition`, `BattleBootstrapper` 근접 접근 분기).
+- **검증**: 격리 EditMode(`salamander_counter.xml`) Salamander/CounterattackPresentation/RedDragonPresentation/CounterattackIdleRecovery **14/14 PASS**(거리 계산은 기존 양방향 테스트가 담당). 클라이언트 연출만. 미검증: Play Mode. (예약 해제.)
+
+## 2026-11-30 — 샐러맨더 입 기준점 사용자 지정·멈춤 위치 더 가깝게 (CC-20261130-16)
+
+- **사용자 결정**: 입 = Attack 3~4프레임 (x 355, 위에서 421), 화염 시작점 = Fire 1~2프레임 (x 0, 위에서 312). 멈춤 위치를 상대 소환물에 조금 더 가깝게.
+- **수정**: `SalamanderFireBreathVfx.MouthX/MouthYFromTop` = 355/421 → `HorizontalOffsetFraction` 355/512, `VerticalOffsetFraction` (312−421)/512. 멈춤 거리 `ContactStandoffFraction` = 화염 본체 중심(`FlameBodyCenterFraction`, 0.480셀) − `ContactCloserFraction` 0.1 = 약 0.38셀(CC-15의 0.654셀 대비 가까워짐).
+- **테스트/검증**: `SalamanderTests` 기준점·멈춤 거리 기대값 갱신, 격리 EditMode(`salamander_fire6.xml`) **3/3 PASS**. 겹침 그림으로 화염이 벌어진 턱 안쪽에서 시작하는 것 육안 확인. 클라이언트 연출만. 미검증: Play Mode. (예약 해제.)
+
+## 2026-11-30 — 샐러맨더 Fire.png 5프레임 교체·입 위치 정렬 (CC-20261130-15)
+
+- **요청**: 사용자가 `Assets/Unit/Salamander/Fire.png`를 512×512 5칸(2560×512)으로 수정. 1프레임이 Attack.png 3번째 프레임과 함께 시작, 화염 시작점을 입에 맞추기.
+- **수정**:
+  - 게임이 실제로 읽는 `Resources/Project333/Units/Salamander/Fire.png`에 사용자 새 그림 복사(GUID 유지). `.meta`에 `Fire_4`(x 2048) 슬라이스 추가, 최대 텍스처 크기 2048 → 4096(2560 폭이 축소되지 않도록).
+  - `SalamanderFireBreathVfx`: `FrameCount` 5(12fps, 5/12초), 시작은 기존대로 Attack 3번째 프레임(2/12초). 실측 기준점 — 입: Attack 3~4프레임 (444, 404 위에서), 화염 시작점: Fire 1~2프레임 (0, 312 위에서) → `HorizontalOffsetFraction` = 444/512, `VerticalOffsetFraction` = (312−404)/512. 좌우 반전 시에도 일치. 화염은 시작 순간 위치에 고정(공격 후 샐러맨더가 돌아가도 연기 꼬리가 따라가지 않음).
+  - CC-20261130-14의 멈춤 위치 보정은 유지하되 새 그림 기준으로 재계산(가장 큰 불꽃 3프레임 x 26~268, 중심 147 → `FlameBodyCenterFraction` = 0.867 − 109/512).
+- **테스트**: `SalamanderTests` — 5프레임 이름·512 크기(축소 없음)·5/12초, `FlameOriginIsPlacedOnTheMouth`(양방향), 멈춤 위치 상수 갱신. 프레임 겹침 그림으로 입-화염 정렬 육안 확인(스크래치 이미지).
+- **검증**: 격리 EditMode(`salamander_fire5.xml`) **3/3 PASS**. 클라이언트 연출만. 미검증: Play Mode 실제 재생. 참고: `Assets/Unit/Salamander/Fire.png`(원본 작업 사본)의 `.meta`는 미변경. (예약 해제.)
+
+## 2026-11-30 — 샐러맨더 화염이 대상 너머에서 뿜어지는 문제 (CC-20261130-14)
+
+- **보고**: 샐러맨더 공격 화염이 관통처럼 너무 먼 곳에서 본격적으로 뿜어짐.
+- **원인**: 샐러맨더는 일반 근접 접근(대상 칸 기준 30px 앞, 거의 대상 위)을 쓰는데, 화염은 입에서 시작해 본체(Fire.png 3번째 프레임, 512 셀의 x 160~432, 중심 296)가 샐러맨더 중심에서 약 0.89셀 앞에 그려져 대상 몸통보다 반 칸가량 뒤쪽을 태움. 레드 드래곤 등 다른 브레스는 대상 앞에서 멈추도록 별도 접근 위치를 쓰지만 샐러맨더는 빠져 있었음.
+- **수정**: `SalamanderFireBreathVfx.GetMeleeContactPosition`/`ResolveMeleeContactPosition` — 화염 본체 중심(`FlameBodyCenterFraction` = 0.8125 + 40/512 셀)이 대상 몸통에 오도록 가로축만 물러서서 멈춤(지면 높이 유지). `BattleBootstrapper` 근접 접근에서 샐러맨더 공격 시 적용. 화염 그림·크기·타이밍은 불변.
+- **미변경**: 샐러맨더가 **반격**할 때는 제자리에서 뿜으므로(공격자가 바로 앞까지 붙음) 화염이 여전히 공격자 너머로 갈 수 있음.
+- **테스트**: `SalamanderTests.MeleeContact_PlacesTheMainFlameOnTheTargetBody`(양방향, 지면 높이 유지).
+- **검증**: 격리 EditMode(`salamander.xml`) Salamander/CounterattackPresentation/RedDragonPresentation **10/10 PASS**. 클라이언트 연출만. 미검증: Play Mode 육안. (예약 해제.)
+
+## 2026-11-30 — 엘프 화살 2종 폭 60 통일 (CC-20261130-13)
+
+- **사용자 결정**: 엘프 장궁수·엘프 장로 화살 모두 폭 60, 높이는 각 스프라이트 비율대로(장궁수 156×60 → 약 23.1, 장로 145×64 → 약 26.5). CC-20261130-12의 장로 43.68을 대체.
+- **수정**: `ElfArrowVfx.ScoutArrowBaseWidth`·`ElderArrowBaseWidth` = 60(기존 67.2 / 43.68). 최소 크기 보정은 두 화살 모두 기준 배율 1.
+- **검증**: 격리 EditMode(`elf_arrow60.xml`) ElfArrowVfx/ElfElder/ElfLongbowScout **38/38 PASS**. 클라이언트 연출만. 미검증: Play Mode 육안. (예약 해제.)
+
+## 2026-11-30 — 엘프 장로 화살 60% 축소 (CC-20261130-12)
+
+- **요청**: 엘프 장로 공격 화살이 너무 큼 → 60% 크기.
+- **수정**: `ElfArrowVfx.ElderArrowBaseWidth` 72.8 → 72.8×0.6(=43.68, 타일 기준 고정 크기, 높이는 스프라이트 비율). 최소 폭 36·최소 높이 14 보정이 작은 화면에서 다시 키우지 않도록 카드 기준 폭 비율(장로 0.65배)만큼 함께 축소. 엘프 장궁수 화살은 불변.
+- **검증**: 격리 EditMode(`elf_arrow.xml`) ElfArrowVfx/ElfElder **38/38 PASS**. 클라이언트 연출만 변경. 미검증: Play Mode 육안 확인. (예약 해제.)
+
+## 2026-11-30 — 전투 기록·덱 목록 스크롤 위치가 계속 초기화되는 문제 (CC-20261130-11)
+
+- **보고**: 전투 기록(전투 씬), 덱 목록(덱 빌딩·드래프트 씬)을 내려 읽는 중 읽던 위치가 반복해서 초기화됨.
+- **원인/수정**:
+  - 덱 빌딩·드래프트 씬 덱 목록(`DraftSceneController`): `RefreshStaticUi`가 3초마다 서버 상태 폴링 등 수십 곳에서 호출되고, 그 안의 `RefreshDeckListViewport`가 매번 무조건 맨 위(`verticalNormalizedPosition = 1`)로 되돌림 → 덱 구성(카드 ID 목록)이 바뀔 때만 맨 위로, 같으면 직전 위치 유지(런타임 덱 패널 포함). 튜토리얼 연습 호출도 덱을 전달.
+  - 드래프트 오버레이 덱 목록(`DraftOverlayPresenter.RefreshDeckList`): 재표시·카드 선택 때마다 맨 위로 → 새 덱/줄어든 덱일 때만 맨 위로, 그 외에는 맨 위 기준 픽셀 위치 유지(카드가 추가돼도 읽던 줄 고정).
+  - 전투 기록(`CombatLogTextView.SetLog`): 맨 아래를 보고 있을 때만 최신 줄 따라가기는 기존대로. 위쪽을 읽는 중에는 33개 제한으로 맨 위 줄이 지워질 때 그 높이만큼 위치를 보정해 읽던 줄을 고정(`MeasureTrimmedLeadingHeight`), 내용 높이도 새 줄에 맞게 늘림(이전에는 따라가기 때만 늘어나 새 줄에 닿지 못함).
+- **테스트**: 새 `ScrollReadingPositionTests`(전투 기록: 오래된 줄이 잘려도 읽던 위치 유지, 추가만 될 때 위치 유지·내용 높이 증가). 덱 목록 수정은 자동 테스트 없음(씬 의존) — 코드 검토만.
+- **검증**: 격리 EditMode(`scroll_keep.xml`) ScrollReadingPosition/CombatLogAttackPreview/DeckListCardHoldPreview/DraftSceneVisualStyle/DraftRunRewardLayout/DraftCardRarityAura/BattleCombatLogEntryFormatter **96/96 PASS**. 클라이언트만 변경. 미검증: Play Mode에서 세 목록 실제 스크롤 확인. (예약 해제.)
+
+## 2026-11-30 — 무림맹 총군사: 마스터 포함 오라 + 비용 기 8 (CC-20261130-10)
+
+- **사용자 결정**: 무림맹 총군사 오라(공격력 +20)를 내 마스터에게도 적용, 비용 기 7 → 8.
+- **수정**: `MurimGrandStrategistRules.IsRecipient`가 유닛과 마스터 허용(건물·상대 제외 유지), `QiCost = 8`. 효과 문구를 규칙에 맞게 `내 유닛들(마스터 포함)의 공격력+20`으로 변경(`EffectText` 상수, `cards.json`, `MurimGrandStrategist.asset`; 검증기가 상수와 대조). 마스터도 같은 상태 보기 경로로 버프가 전송되어 온라인 표시 가능. 문서: card_catalog, card_details.
+- **테스트**: `MurimGrandStrategistTests` 비용 8·문구, 오라 테스트에 마스터 +20/중첩 +40/출처 제거·망각 시 복귀 확인, 새 `Aura_OnMasterSurvivesOnlineStateViewProjection`.
+- **검증**: 격리 EditMode(`mgs_master.xml`, `mgs_master2.xml`) MurimGrandStrategist/CardDatabaseValidator/CardUpgradeRules/UnitRace/OrcChieftain/Sangun/OrcChieftainTooltip 전체 PASS(최종 88/88 재실행 포함). 서버 Release 빌드 오류 0. **온라인 반영은 운영 서버 배포 필요**(규칙·비용은 서버 판정). 미검증: Play Mode. (예약 해제.)
+
+## 2026-11-30 — R-320 수리 후 BeAttacked·수리 회복 기록 중복 수정 (CC-20261130-09)
+
+- **보고**: R-320 액티브 수리 후 R-320이 BeAttacked를 재생하고, 전투 기록에 수리 회복이 두 번 보임.
+- **원인 1 (온라인)**: `BuildOnlineImpactAnimationRequest`는 피해 패킷이 없는 효과일 때 원본 이벤트의 `TargetCoord`를 "피해 받음"으로 넣는 대체 처리가 있는데, R-320 수리 이벤트의 첫 대상이 R-320 자신의 칸이고 수리가 제외 목록에 없어 R-320이 BeAttacked. 로컬 경로는 재현 결과 영향 없음. **수정**: 제외 목록에 `R320Rules.RepairEffectId` 추가.
+- **원인 2**: 서버는 회복 기록을 1건만 남기지만, 클라이언트가 액티브 발동 줄을 `…전력 1 소모, 같은 열 기계 종족 체력 20 회복`으로 표시해 실제 회복 줄(`…HP 회복 (5→25)`)과 겹쳐 두 번처럼 보였고, 회복이 최대 체력에 막히면 "20"도 틀림. **수정**: `CombatLogFormatter.FormatActiveEffect`의 R-320 문구를 `…액티브 발동: 전력 1 소모`로 줄이고 실제 회복은 회복 줄 하나로만 표시.
+- **테스트**: `R320Tests` 발동 문구 기대값 변경, 새 `OnlineRepair_HasNoDamageImpactOnR320OrTheHealedRobot`.
+- **검증**: 격리 EditMode(`r320_fix.xml`) R320/PowerPlant/GigaFactory/BattleCombatLogEntryFormatter/CombatLogAttackPreview **77/77 PASS**. 서버 Release 빌드 오류 0(서버는 이 문구를 쓰지 않음 — 클라이언트만 변경, 재배포 불필요). 미검증: Play Mode/온라인 육안 확인. (예약 해제.)
+
+## 2026-11-30 — 오크 대족장·오크 주술사 버프 툴팁 이름 (CC-20261130-08)
+
+- **보고**: 오크 대족장 버프를 받은 소환물의 롱프레스 아래쪽 툴팁에 `OrcWarchief`(CardId)가 표시됨.
+- **원인/수정**: `OccupantStatusTooltipCatalog.SourceName`의 버프 출처 이름표에 오크 대족장이 없어 CardId로 대체 표시. `OrcWarchiefRules.DisplayName`(오크 대족장)·같은 문제가 있던 `OrcShamanRules.DisplayName`(오크 주술사) 추가, 두 오라도 오크 족장처럼 출처가 여럿이면 `×n` 합산 표시.
+- **테스트**: `OrcChieftainTooltipTests.WarchiefAndShamanAurasShowKoreanNames`(`오크 대족장: 공격력 +30`, `오크 대족장 ×2`, `오크 주술사`).
+- **검증**: 격리 EditMode(`warchief_tooltip.xml`) OrcChieftainTooltip/OccupantStatusTooltipCatalog/OrcWarchief/OrcShaman **28/28 PASS**. 클라이언트 문구만 변경. (예약 해제.)
+
+## 2026-11-30 — 액티브 버튼 확대 (CC-20261130-07)
+
+- **요청**: 액티브 버튼이 작음(AG-20261128-04에서 턴 종료 버튼과 같은 화면 크기로 맞춘 뒤에도).
+- **수정**: `BattlePlayerInputController`에 `[SerializeField] _activeEffectButtonSizeMultiplier`(기본 `1.5`, 최소 0.1) 추가 → 버튼 크기 = 턴 종료 버튼 화면 크기 × 배율. 씬을 저장하면 Inspector 값이 코드 기본값보다 우선한다(씬 YAML은 수정하지 않음).
+- **테스트**: `BattlePlayerInputControllerTests` 실제 `Battle_VSlice.unity` 크기 검사를 "턴 종료 버튼 × 배율(>1)"로 변경.
+- **검증**: 격리 EditMode(`active_btn_bigger.xml`) `BattlePlayerInputControllerTests` **37/37 PASS**. 클라이언트만 변경. 미검증: Play Mode 육안 확인. (예약 해제.)
+
+## 2026-11-30 — 뱀파이어 흡혈 문구 변경 + 발전소 액티브 애니메이션 (CC-20261130-06)
+
+- **뱀파이어 문구**: `specialEffectText` → `흡혈: 공격·반격 계산 후 공격한 유닛에게 실제로 입힌 피해만큼 회복한다.` (`cards.json`, `Vampire.asset`, `Project333DraftPoolExpansionGenerator`, card_details 2곳). 검증기는 `흡혈` 포함만 확인.
+- **발전소 액티브 애니메이션** (사용자 제공 `Assets/Building/PowerPlant/Active.png`, 2048×512 = 512 셀 4프레임, Idle과 같은 폭·접지선):
+  - 자산: `Active.png.meta`를 Idle과 같은 Sprite Multiple 4분할(`Active_0..3`, 기존 GUID 유지)로 설정, 새 `Active.anim`(12fps, 4프레임+마지막 유지 = 5/12초, 루프 없음) + `.meta`, `PowerPlant.controller`에 `Active` 상태 추가(기존 상태·기본 Idle 불변). 카드 `PowerPlant.asset`이 이 컨트롤러를 직접 참조.
+  - 재생: `TileTextView.PlayActiveAnimation`이 ScoutDrone Scan의 1회 재생→Idle 복귀 처리를 공유(`PlayOneShotThenIdle`, 다른 동작 시 즉시 취소). `PowerPlantRules.ActiveAnimationStateName/DurationSeconds`. `BattleBootstrapper.PlayActiveEffectAnimation`이 발전소만 재생(점유자·VisualRuntimeId 확인), 호출: 로컬 내 액티브 사용 후, 로컬 AI 액티브 후, 온라인은 새로 도착한 `ActiveEffectActivated` 전투 기록(양쪽 좌석, 기존 서버가 이미 전송) — 첫 상태·재접속·기록 전체 교체 때는 재생 안 함. **서버 변경·재배포 불필요**.
+- **테스트**: 새 `PowerPlantActiveAnimationTests` 2건(Active 상태·비루프·Active.png 4프레임·길이, 기존 상태 목록·기본 Idle 유지).
+- **검증**: 격리 EditMode(`powerplant_active.xml`) PowerPlantActiveAnimation/PowerPlant/ScoutDrone/R320/GigaFactory/CardDatabaseValidator/VampireEffect/BoardAnimatorControllerPlayback/CardDefinitionAsset/OccupantSpecialEffectTooltipCatalog/StarAbsorbingTome **179/179 PASS**. 서버 Release 빌드 오류 0. 미검증: Play Mode에서 실제 재생 육안 확인(로컬·온라인). (예약 해제.)
+
+## 2026-11-30 — 연출 테스트 5종 실패 정리 (CC-20261130-05)
+
+- **요청**: Firewall/TimedBomb/ReactiveArmourVfx/RedDragonEndTurnFlames/TrapPresentation 테스트 실패 해결. 모두 테스트 코드만 수정(런타임 변경 없음).
+- **원인과 수정**:
+  - `BuildOnlineAnimationGroups`에 선택 인자 `currentState`가 추가되어 1인자 리플렉션 호출이 실패 → 5개 파일 모두 `null` 2번째 인자 전달.
+  - `RedDragonEndTurnFlamesVfx.Play`에 선택 인자 `subsetCoords`가 추가됨(11-26) → 리플렉션 호출에 `null` 추가.
+  - `ReactiveArmourVfxTests`: .22초 샘플이 프레임 경계(0.12+0.10)에 정확히 걸려 부동소수 오차로 1프레임이 나옴 → 프레임 중간 .27초로 샘플.
+  - `TrapPresentationTests` (기존 기대값이 최신 결정과 어긋남): 10-25 결정(트랩은 위로 드래그 설치, 마스터·타일 지정 없음)에 맞춰 설치 경로를 `TryCastPlayerPersistentSpell`로, 입력 테스트를 "타일 강조 없음·대상 없이 시전 가능"으로 변경(이름 `TrapInputUsesUpwardDragAtZeroGoldWithoutTileTargetsAndSuppressesDuplicateHints`). 중복 설치 메시지는 규칙 문구 `같은 트랩이 이미 설치되어 있습니다.`, 실행 횟수 대신 "두 번째 트랩 미설치" 확인. 트랩 리턴 전용 VFX 시퀀스를 기다린 뒤 종료 상태 확인. 반응장갑은 11-23 결정(달려가서 Attack+VFX 후 Death)에 맞춰 Attack 재생·BeAttacked 없음 확인(이름 `ReactiveArmourCanceledAttackRunsAttacksThenDiesWithoutHurt`). 아이언 돔 폭발은 전용 `Vfx/IronDome/Explosion` 스프라이트 경로로 확인.
+- **검증**: 격리 EditMode(`five_groups5.xml`) 5개 클래스 + HuanShuTests **139/139 PASS**. (예약 해제.)
+
+## 2026-11-30 — 흡혈: 환술로 아군을 공격해도 회복 (CC-20261130-04)
+
+- **사용자 결정**: 환술 등으로 내 유닛·마스터를 공격해도 흡혈로 회복한다(CC-20261130-02의 아군 제외를 되돌림). 건물 피해 제외는 유지. 툴팁 → `공격·반격 계산 후 공격한 유닛에게 실제로 입힌 피해만큼 회복한다.`
+- **수정**: `AttackService.LifeStealEligibleDamage`에서 소유자 조건 제거(건물만 0). 툴팁 2곳·`StarAbsorbingTomeTests` 기대값, `LifeStealTargetTests.HuanShuRedirectToOwnUnit_Heals`(환술로 아군 공격 시 회복)로 변경. 문서: battle_rules, card_catalog, card_details(요약), special_effects(요약표·2.6·관통·7.3).
+- **미변경**: 뱀파이어 카드 특수효과 문구 `흡혈: 적 유닛·마스터에게 입힌 피해만큼 체력 회복(건물 제외)`는 요청 범위 밖이라 그대로(이제 "적"이 아군 회복과 어긋남 — 사용자에게 보고).
+- **검증**: 격리 EditMode(`lifesteal_ally.xml`) LifeStealTarget/StarAbsorbingTome/OccupantSpecialEffectTooltipCatalog/VampireEffect/HuanShu/Piercing/FlyingDamage **130/130 PASS**. 서버 Release 빌드 오류 0. **온라인 반영은 운영 서버 배포 필요**. 미검증: Play Mode. (예약 해제.)
+
+## 2026-11-30 — 흡혈 툴팁 문구 변경 (CC-20261130-03)
+
+- **사용자 결정**: 소환물 흡혈 툴팁 → `공격·반격 계산 후 적 유닛에게 실제로 입힌 피해만큼 회복한다.` (`OccupantSpecialEffectTooltipCatalog` 2곳, `StarAbsorbingTomeTests` 기대값). 규칙(CC-20261130-02: 적 유닛·적 마스터 피해 회복, 건물·아군 제외)과 뱀파이어 카드 특수효과 문구는 그대로.
+- **검증**: 격리 EditMode(`lifesteal_tooltip.xml`) StarAbsorbingTome/OccupantSpecialEffectTooltipCatalog/VampireEffect **40/40 PASS**. 클라이언트 문구만 변경(서버 재배포 불필요). (예약 해제.)
+
+## 2026-11-30 — 흡혈은 적 유닛·마스터 피해만 회복 (CC-20261130-02)
+
+- **사용자 결정**: 흡혈은 건물에 입힌 피해로는 회복하지 않는다. 적 유닛과 적 마스터에게 입힌 피해는 회복한다(마스터 포함 여부는 사용자 확인). 요청 문구 "적 유닛에게만"에 따라 아군(환술로 공격한 내 유닛·마스터, 아군 쪽 관통·쉴더 수령)에게 입힌 피해도 제외 — special_effects 7.3의 미해결 점검 항목이 이것으로 정리됨.
+- **수정**: `AttackService.LifeStealEligibleDamage(healer, target, damage)`가 건물·같은 소유자 수령자 피해를 0으로 계산. 직접 피해·쉴더 흡수·초과분·관통·최종 교환·반격 등 흡혈로 들어가는 7곳 모두 적용(흡혈 회복 경로는 `ApplyAttackHitEffects` 하나뿐). 문구: 뱀파이어 `specialEffectText` → `흡혈: 적 유닛·마스터에게 입힌 피해만큼 체력 회복(건물 제외)`(`cards.json`, `Vampire.asset`, `Project333DraftPoolExpansionGenerator`), 소환물 흡혈 툴팁 → `공격·반격 후 생존하면 적 유닛·마스터에게 실제로 입힌 피해만큼 회복한다.(건물 제외)`(2곳, `StarAbsorbingTomeTests` 기대값). 문서: battle_rules, card_catalog, card_details(요약·문구·JSON), special_effects(요약표·2.6·관통 항목·7.3).
+- **테스트**: 새 `LifeStealTargetTests` 4건(적 건물 공격 회복 없음, 적 유닛·적 마스터 공격 회복, 환술로 아군 공격 회복 없음). `HuanShuTests` 묶음 테스트의 리플렉션 호출을 2인자로 수정(다른 작업이 `BuildOnlineAnimationGroups`에 선택 인자 `currentState`를 추가함).
+- **검증**: 격리 EditMode(`lifesteal_target.xml`) 흡혈 관련 29개 클래스 937건 중 934 PASS. 실패 3: 화염벽 90/80·레드드래곤 턴 종료 73/86(기존 실패), HuanShu 묶음 리플렉션(위 수정 후 `lifesteal_target2.xml` HuanShu+LifeStealTarget 15/15 PASS). 서버 Release 빌드 오류 0. 미검증: Play Mode. **온라인 반영은 운영 서버 배포 필요**. **주의**: `FirewallPresentationTests`·`TimedBombPresentationTests`·`ReactiveArmourVfxTests`·`RedDragonEndTurnFlamesPresentationTests`·`TrapPresentationTests`도 `BuildOnlineAnimationGroups`를 1인자로 리플렉션 호출하므로 선택 인자를 추가한 작업 쪽에서 함께 맞춰야 함(이번 작업 범위 밖, 미수정). (예약 해제.)
+
+## 2026-11-30 — 천살성 마스터 대상 제외 (CC-20261130-01)
+
+- **사용자 결정**: 천살성(`KillingStar`)은 마스터(아군·상대)에게 사용할 수 없다. 문서 표기 "(마스터 제외)".
+- **수정**: `KillingStarRules.IsLegalTarget`가 유닛만 허용(시전 `SpellService`, 입력 `BattlePlayerInputController`, AI `AiActionGenerator`가 모두 이 판정을 사용). 카드 문구 `선택한 유닛(마스터 제외)에게 버서커 특성을 부여한다.(기준 HP:부여 당시 HP)` — `KillingStarRules.EffectDescription`, `cards.json`, `KillingStar.asset` 동기화(validator가 상수와 대조). 문서: card_catalog, card_details(사용 대상·JSON), special_effects(2곳), battle_rules, antigravity_handoff.
+- **테스트**: `KillingStarTests` 마스터 대상 성공 케이스를 `RejectsOwnAndEnemyMaster`(판정 거부·시전 예외·카드 미소모)로 교체, 유닛 대상 케이스 유지.
+- **검증**: 격리 EditMode(`killingstar_master.xml`) KillingStar/KillingStarVfx/CardDatabaseValidator/CardUpgradeRules **172/172 PASS**. 서버 Release 빌드 오류 0. 미검증: Play Mode. **온라인 반영은 운영 서버 배포 필요**(서버가 대상 판정). 이미 마스터에 부여된 진행 중 전투 상태는 그대로 유지됨. (예약 해제.)
+
+## 2026-11-28 — 환술로 내 마스터를 공격할 때 잘못된 회색 0 수정 (CC-20261128-01)
+
+- **보고**: 환술 A-112(60/27)가 상대 마스터를 공격 → 내 마스터로 대상 변경. 회색 0이 먼저 뜨고 이어서 60·반격 3이 표시됨.
+- **원인**: 규칙은 정상(재현 결과 60·3 패킷만, 0 패킷 없음). 서버는 `AttackStarted → HuanShuRedirected → DamageApplied…` 순서로 보내는데, 클라이언트 `BuildOnlineAnimationGroups`가 `HuanShuRedirected`를 모르는 이벤트로 보고 묶음을 끊음 → 공격 연출 묶음에 피해가 없어 `QueueBlockedHitPopups` 보조 처리가 회색 0 표시, 반격·피격 모션 누락, 60/3은 별도 묶음으로 표시. 환술 도입 때부터 있던 묶음 문제가 회색 0 추가로 드러남.
+- **수정 (클라이언트만, 서버 재배포 불필요)**: 진행 중인 공격 묶음이 있으면 `HuanShuRedirected`를 그 묶음에 포함. `HuanShuTests.OnlineRedirectToOwnMaster_KeepsDamageAndCounterInTheAttackGroup` 추가.
+- **검증**: 격리 EditMode(`huanshugroup.xml`) HuanShu/TrapPresentation/TimedBombPresentation/FirewallPresentation/CounterattackPresentation 98건 중 94 PASS. 실패 4건은 기존 TrapPresentation 실패(CC-20261127-04 기준 실행에서도 실패). 미검증: 실제 온라인 Play Mode. (예약 해제.)
+
+## 2026-11-27 — 막힌 피해 0을 버리지 않고 회색 0으로 일관 표시 (CC-20261127-04)
+
+- **사용자 결정**: 피해 0 기록도 버리지 않는다. 공격·광역·주문 모두 막혔다는 것을 회색 `0`으로 일관되게 보여 준다.
+- **이전 동작 이유**: 값 팝업은 원래 "HP 변화"만 기록(무적만 예외)했고, CC-20261125-01의 회색 0은 규칙/서버 변경 없이 표시 계층에서 공격 대상만 추정해 보충했기 때문에 광역·주문 0은 빠졌음.
+- **수정**: `BattleValuePopupEvent.IsBlocked`(HP 0 감소, 무적·불굴 아님; `HasPresentationValue` 포함), `BattleValuePopupRecorder`가 모든 0 피해를 blocked로 기록(치명타 표시 제외). 클라이언트·서버 `BattleEventDto.IsBlocked`(구 페이로드 false), 서버 `AppendValuePopupEvents` 전달·효과 피해 로그가 blocked 0도 기록, 온라인 좌석 투영 복사. 표시: 모든 cue 경로에서 `QueueBlockedPopup`(회색 0), blocked는 피격음·BeAttacked 없음(로컬/온라인 `DamageApplied`·광역/폭발 충격 제외).
+- **테스트**: `EndurePresentationTests`에 blocked 기록/무적·불굴과 비중복 2건. 새 결정과 충돌하던 기대값 갱신: Earthquake/Meteor/FireSpear sealed, MirrorTrap defense, SummonTrap fully protected, OrcChieftain reactor → "팝업 없음" 대신 blocked 0 패킷.
+- **검증**: 격리 EditMode 63개 클래스(`blocked.xml`) 1947건 중 1918 PASS. 실패 29 중 19건은 blocked를 끈 기준 실행(`baseline.xml`)에서도 실패하거나 다른 작업 영역(A301 클립/타이밍, 화염벽 90/80, FireSpearPresentation, ReactiveArmourVfx, RedDragonEndTurnFlames 리플렉션, ManaCannon UnitHit, Mana/PlasmaShield 사양, DamageTypeResolution 레드드래곤, TrapPresentation 4건). 9건은 위 테스트 갱신 후 `blocked2.xml` 435건 중 434 PASS(남은 1 화염벽 기존 실패). `CriticalHitTests.AiRecognizesHidingCriticalLethal…`은 대규모 실행에서만 실패하고 작은 실행에서는 PASS(테스트 순서 의존, 이번 변경과 무관으로 판단). 서버 Release 빌드 오류 0. 미검증: Play Mode/실기기. **온라인 반영은 운영 서버 배포 필요**. 문서: damage_numbers. (예약 해제.)
+
+## 2026-11-27 — 온라인에서 치명타·불굴 표시값이 사라지는 문제 수정 (CC-20261127-03)
+
+- **보고**: 운영 서버 재배포 후에도 치명타가 노란 `-n!`로 표시되지 않음.
+- **원인**: 클라이언트 `OnlineBattleConnectionTester.ProjectBattleEventsToLocalPerspective`가 서버 이벤트를 내 좌석 기준으로 새 `BattleEventDto`에 필드별로 복사하는데, 새 필드 `IsCritical`·`IsEndureTriggered`를 복사하지 않아 서버가 보낸 값이 버려짐.
+- **수정 (클라이언트만, 서버 재배포 불필요)**: 두 필드 복사 추가. `CriticalHitTests.OnlineSeatProjectionKeepsCriticalAndEndureFlags`(양쪽 좌석) 추가.
+- **검증**: 격리 EditMode(`critproj.xml`) `CriticalHitTests`+`EndurePresentationTests` 35건 중 34 PASS(화염벽 기존 실패 1). 미검증: 실제 온라인 Play Mode. (예약 해제.)
+
+## 2026-11-27 — HP 1 불굴 발동 시 피해·기록·피격 모션 누락 수정 (CC-20261127-02)
+
+- **보고**: 레드드래곤 턴 종료 화염(마법 20)이 HP 1·불굴 미사용 소림 1대 제자에게 들어갔는데 전투 기록·불굴 기록·BeAttacked 모두 없음.
+- **원인**: 피해 판정은 정상(불굴로 HP 1 유지, 불굴 소모). 그러나 기록되는 피해는 실제 HP 감소량(1→1 = 0)이고, `BattleValuePopupRecorder.RecordDamage`는 0 피해를 무적일 때만 남기고 버림 → 표시·로그·연출 전부 누락. 불굴 발동 자체를 기록하는 로그 항목도 없었음.
+- **수정 (사용자 결정: 로그 문구 "불굴 발동")**: `DamageResolutionRules.ApplyResolvedDamage`가 불굴 발동 시 `OccupantState.EndureTriggeredByLastDamage` 표시 → 기록기가 1회 소비해 `BattleValuePopupEvent.IsEndureTriggered`(HP 0 감소여도 기록, `HasPresentationValue`). 서버 `AppendValuePopupEvents`가 `IsEndureTriggered` 전달(클라이언트·서버 `BattleEventDto`), 새 로그 항목 `BattleCombatLogEntryType.EndureTriggered = 47`을 `AppendEndureCombatLogs`가 추가 → 클라이언트 포매터 "○○의 △△ 불굴 발동". 클라이언트: 팝업 필터 14곳을 `HasPresentationValue`로 통일, 주황 `불굴` 글자 팝업(`QueueEndurePopup`), 로컬 공격 요청의 피격(`AddImpactIfNeeded`/`AttackerTookDamage`)에 불굴 패킷 반영, 온라인은 `DamageApplied`(0)로 BeAttacked.
+- **테스트**: 새 `EndurePresentationTests` 4건(HP1 불굴 0 패킷 기록, HP 감소+불굴 표시와 이후 일반 사망, 불굴 없는 0은 미기록, 로그 문구).
+- **검증**: 격리 EditMode(`endure.xml`) 105건 중 102 PASS. 실패 3건은 무관: 화염벽 기존 실패 1, `RedDragonEndTurnFlamesPresentationTests` 2건(다른 작업이 11-26 `RedDragonEndTurnFlamesVfx.Play`에 선택 인자를 추가했으나 테스트 리플렉션이 인자 2개로 호출). 서버 Release 빌드 **오류 0**. 미검증: Play Mode. **온라인 반영은 운영 서버 배포 필요**. 문서: damage_numbers. (예약 해제.)
+
+## 2026-11-27 — 피해 숫자 강약 표현 "적용 안 됨" 보고 대응 (CC-20261127-01)
+
+- **보고**: CC-20261125-01(크기·치명타·막힘 0)이 하나도 적용 안 된 것 같음.
+- **확인**: 소스 변경은 모두 남아 있음(TileTextView/BattleBootstrapper/AttackService/DTO/서버). 원인: ① 크기 곡선(10→1배, 100→1.6배)이 실제 피해 범위(대부분 10~50)에서 1.0~1.24배라 체감 불가. ② 사용자는 운영 서버(`https://api.after333.com`, Editor-prev.log)로 대전 중이며 운영 서버는 `IsCritical`을 보내지 않는 배포 전 코드 → 치명타 표시는 서버 배포 전까지 온라인에서 나오지 않음(로컬/튜토리얼 또는 로컬 서버에서만). ③ 11-26 무렵 다른 에이전트의 `FormlessPoisionTests.cs` 컴파일 오류 기간에는 Unity가 이전 어셈블리를 유지(현재 Editor.log에는 오류 없음).
+- **수정**: 크기 곡선을 5 이하 1배 → 60 이상 2배 선형으로 강화(`ValuePopupSizeMinAmount/MaxAmount/MaxSizeBonus` = 5/60/1.0; 20→1.27배, 40→1.64배), `DamageNumberStyleTests` 기대값 갱신, docs/damage_numbers.md 갱신.
+- **검증**: 격리 EditMode(`dmgsize.xml`) `DamageNumberStyleTests`+`CriticalHitTests` 35건 중 34 PASS(남은 1건 화염벽 기존 실패). 미검증: Play Mode. **남은 일**: 치명타 온라인 표시는 운영 서버 배포(사용자 확인 필요). (예약 해제.)
+
+## 2026-11-25 — 피해 숫자 강약 표현 (CC-20261125-01)
+
+- **사용자 결정**: 피해량이 클수록 숫자 확대, 치명타는 노란 큰 숫자 + 숫자 뒤 느낌표 + 흔들림, 막힌 피해는 회색 숫자 0.
+- **수정**:
+  - 크기(`TileTextView.ResolveValuePopupSizeMultiplier`): 10 이하 1배 → 100 이상 1.6배 선형, 치명타 ×1.3.
+  - 치명타: `BattleValuePopupEvent.IsCritical`(새 선택 인자, 기본 false) + `BattleValuePopupRecorder.RecordDamage(isCritical)`, `AttackService`의 공격자 피해 기록 6곳에 `isCritical` 전달(반격 제외). 온라인: 클라이언트 `BattleEventDto.IsCritical`·서버 `Messages/BattleEventDto.IsCritical`(기본 false, 구 페이로드 호환), 서버 `AppendValuePopupEvents`가 전달, 클라이언트 `BuildOnlineValuePopupEvents`·복제가 복원. 표시: 노란색 `_criticalPopupColor`, `-n!`, 0.4초 흔들림.
+  - 막힌 피해(화면 표시만): `BattleBootstrapper.QueueBlockedHitPopups` — 공격 대상(또는 반격당한 공격자)에 피해·무적 기록이 없고 요약상 피해도 없으면 회색 `0`(`QueueBlockedPopup`, 피격음 없음). 일반 공격 연출과 접촉 교환 연출에 적용.
+- **테스트**: `DamageNumberStyleTests`(느낌표, 치명타 노랑, 크기 단계·상한·치명타 배율, 흔들림, 회색) 갱신·추가, `CriticalHitTests`(공격 패킷 `IsCritical` 표시, 온라인 이벤트→클라이언트 팝업 전달) 추가.
+- **검증**: 격리 EditMode(`dmgnum2.xml`) 72건 중 70 PASS. 실패 2건은 이번 변경과 무관: `ManaCannonCombatPresentationTests…ProjectileImpact`(다른 에이전트가 같은 시간대에 마나 대포 피격음을 효과음 종료 후로 바꿈 — 위 PROGRESS 상단 항목, 테스트는 즉시 재생 기대), `CriticalHitTests.TurnStart_FirewallAndFalloutRevealHiding(False)`(화염벽 턴 시작 피해 90 기대·실제 80, 화염벽 처리 쪽). 서버 Release 빌드 **오류 0**. 미검증: Play Mode/온라인 실제 표시. 문서: damage_numbers. **주의**: 같은 checkout에서 다른 에이전트가 `BattleBootstrapper.cs`를 동시에 수정 중인 흔적이 있음. (예약 해제.)
+
+## 2026-11-24 — A-212 피격음을 톱 효과음 종료 직후로 이동 (CC-20261124-06)
+
+- **사용자 결정**: A-212 공격으로 상대가 피해를 받으면 톱 공격 효과음이 끝난 직후 피격음 재생.
+- **수정 (`BattleBootstrapper.PlayContactAttackExchange`, 클라이언트 표시만)**: A-212 톱이 준 피해(공격·반격 모두, `IsA212SawDamageCue`: 출처 RuntimeId/CardId로 판별)는 패킷마다 내던 공통 피격음을 보류하고, 접촉 시작 + 톱 효과음 길이(0.48초) 시점에 피해를 받은 대상마다 1회 재생. 피해 숫자·스파크 타이밍은 그대로. 교환 대기 시간이 톱 효과음 종료 + 0.05초를 포함하도록 `GetContactEffectDuration`(A-212) 보정. 개방 방주 등 다른 접촉 연출은 기존대로.
+- **테스트**: `A212CombatPresentationTests.SawDamageHitSoundStartsRightAfterTheSawSoundEnds`(Attack 시작 기준 첫 피격음이 톱 효과음 종료 전엔 없고 직후 0.15초 안에 시작).
+- **검증**: 격리 EditMode(`a212hit2.xml`) `A212CombatPresentationTests` **9/9 PASS**, 개방 방주 연출 포함 묶음(`a212hit.xml`)도 새 테스트 측정 기준 수정 외 통과. 미검증: Play Mode 청취. 문서: a212_presentation. (예약 해제.)
+
+## 2026-11-24 — 반격 사망 후 소생한 공격자가 상대 앞에 남는 버그 수정 (CC-20261124-05)
+
+- **보고**: HP 1 스켈레톤이 내 마스터를 공격해 반격으로 죽고 소생했는데, 자기 타일로 돌아가지 않고 내 마스터 앞에 남아 있다가 다음 공격 때 정상화.
+- **원인**: 반격으로 죽은 공격자는 접촉 위치에서 Death 후 복귀하지 않는다(CC-20261124-02 결정). 온라인 소생 사망 판정(CC-20261122-21)으로 Death가 재생된 뒤 `TileTextView.TryReviveFromDeathPresentation`이 Idle 자세만 되돌리고 시각 위치는 되돌리지 않음.
+- **수정**: 소생/불사조로 다시 일어날 때 `RestoreVisualLayout()`으로 자기 타일 위치를 복원한 뒤 기본 자세 적용(접촉 위치에서 일어난 뒤 바로 자기 칸으로 돌아감, Run 연출 없음).
+- **테스트**: `A212CombatPresentationTests.AttackerRevivedAfterLethalCounterStandsUpOnItsOwnTile`(접촉 위치 Death → 소생 상태면 Idle로 원위치) 추가.
+- **검증**: 격리 EditMode(`revive_tile.xml`) A-212 연출·소생 테스트 **18/18 PASS**. 미검증: Play Mode/온라인 실제 재현. (예약 해제.)
+
+## 2026-11-24 — 피해 숫자 표시 개선 1차 (CC-20261124-04)
+
+- **사용자 결정**: ThaleahFat 글꼴로 개선안 1~3번 진행(글꼴·테두리·부호, 피해 종류별 색, 튀어나오는 움직임).
+- **수정 (`TileTextView`, 클라이언트 표시만)**: 숫자 팝업에 ThaleahFat SDF(`_valuePopupFont`, 기본 Resources 로드, 크기 ×1.5), 공유 외곽선+언더레이 머티리얼 1개, `-n`/`+n` 부호, 물리 주황·마법 보라·고정 회색·회복 초록 색(Inspector 필드), 0.14초 펀치 + 피해 홉/회복 상승, 65% 유지 후 페이드. `무적` 등 한글 팝업은 기존 글꼴 유지. `BattleBootstrapper`의 피해 숫자 호출 5곳이 `cue.DamageType`을 넘김(서버·규칙 무변경). 문서: 새 `docs/damage_numbers.md`.
+- **테스트**: 새 `DamageNumberStyleTests` 4건(부호, 글꼴 로드·숫자/부호 글리프, 종류별 색, 움직임 키프레임). 피해 숫자 글자를 비교하던 A-212/A-301/개방 방주/마나 캐논 연출 테스트 기대값을 `-n`으로 갱신.
+- **검증**: 격리 EditMode(`dmgnum.xml`) 67건 중 62 PASS. 실패 5건은 기존 stale: A-301 클립 프레임/Death 길이 2건, 화염창 피해 15 기대(현재 데이터 30) 3건, 미수정. 시안 이미지 `TempBuild/damage_number_preview.png`. 미검증: Play Mode에서 실제 글꼴 선명도·테두리 두께·크기. (예약 해제.)
+
+## 2026-11-24 — A-301 레이저 발사 위치 재측정 (CC-20261124-03)
+
+- **요청**: 사용자가 A-301 애니메이션 PNG를 축소해 레이저 VFX 발사 위치가 어긋난 것을 수정.
+- **측정**: HEAD의 이전 Attack 시트와 현재 시트를 발사 컷(인덱스 1·2)에서 이미지 대조 → 아래쪽 가운데 기준 약 0.85배 축소(평균 픽셀 오차 0.6). 이전 발사구 (349.08, 441.44 위에서부터)를 같은 변환으로 옮겨 **(335.08, 452.55)**. 확대 이미지로 줄어든 발사구 정중앙임을 확인.
+- **수정**: `A301PresentationAssets.EmitterPoint`만 변경(레이저·총구 섬광 위치가 이 값을 사용). 새 `A301EmitterPointTests`(컷 1~3에서 발사점이 밝은 발사구 위인지 검사, 이후 스프라이트 수정 시 어긋남 감지). 문서: a301_presentation.
+- **검증**: 격리 EditMode(`a301emit.xml`) `A301EmitterPointTests` 3건 통과, `A301CombatPresentationTests` 중 2건 실패는 클립 프레임 수(Idle 8컷 기대·실제 6컷, HEAD부터 6컷)와 Death 클립 길이를 검사하는 기존 stale 테스트로 발사 위치와 무관, 미수정. 미검증: Play Mode 실제 레이저 위치. (예약 해제.)
+
+## 2026-11-24 — 반격 피해 시 공격자 BeAttacked 재생 (CC-20261124-02)
+
+- **사용자 결정**: 공격자도 반격 피해를 받으면 BeAttacked 재생. 반격으로 죽으면 그 위치(접촉 지점)에서 BeAttacked 직후 Death.
+- **수정 (`BattleBootstrapper`, 클라이언트 표시만, 로컬·온라인 공통)**: `PlayAttackAnimationSequence`의 피격 반응 단계에서 공격자 `PlayDamageSound()` → `PlayBeAttackedAnimation()`(공통 피격음 포함) 및 반응 대기 시간에 공격자 BeAttacked 길이 포함 → 사망 시 다음 단계에서 바로 Death, 복귀 없음(기존). 개방 방주·A-212 접촉 교환 연출(`PlayContactAttackExchange`)도 반격 피해 시 공격자 `PlayDamageReactionAnimation()`(피격음은 패킷별로 이미 재생).
+- **테스트**: `A212CombatPresentationTests`·`RedDragonPresentationTests`의 "공격자 BeAttacked 금지" 단언을 "BeAttacked 재생"으로 교체, A-212 공격자 사망 테스트에 "Death 전 BeAttacked·접촉 위치에서 사망" 단언 추가.
+- **검증**: 격리 EditMode(`counter_hurt.xml`) A-212/레드드래곤/개방 방주/반격 연출 테스트 **20/20 PASS**. 미검증: Play Mode 실제 감각. 문서: common_hit_sound. (예약 해제.)
+
+## 2026-11-24 — A-413 비용 전력 5로 변경 (CC-20261124-01)
+
+- **사용자 결정**: A-413(`A413`) 비용 전력 6→**5**. 다른 능력치·강화·효과 변경 없음.
+- **수정**: `A413Rules.PowerCost`(검증기가 이 상수로 검사), `cards.json`, `Cards/A413.asset`(_power 5), `A413Tests` 기대값. 문서: card_catalog, card_details, battle_rules, card_authoring_checklist.
+- **검증**: 격리 EditMode(`a413cost.xml`) `A413Tests`+`CardDatabaseValidatorTests`+`CardUpgradeRulesTests` **170/170 PASS**. 미검증: Play Mode. (예약 해제.)
+- **후속(다른 Claude 창 지적)**: 검사기 오류 문구가 `6 power`로 남아 있어 `A413Rules.PowerCost`를 쓰도록 수정(서버 빌드 오류 0). 문서 4곳(card_catalog·card_details·battle_rules·card_authoring_checklist)은 위 작업에서 이미 전력 5로 반영돼 있음을 재확인(남은 6은 "6에서 변경" 이력 표기뿐). 같은 checkout에서 다른 에이전트가 동시에 작업 중일 수 있다는 보고 있음.
+
+## 2026-11-23 — 체력 포션 비용·효과 수치 변경 (CC-20261123-06)
+
+- **사용자 결정**: 체력 포션(`HPPotion`) 비용 마나 1→**3**, 효과 수치 10→**20**(강화 +1/레벨 유지, Lv.13 33).
+- **수정**: `HPPotionRules`(ManaCost 3, BaseEffectAmount 20), `cards.json`, `Cards/HPPotion.asset`(_mana 3, _effectAmount 20), 검증기 메시지. 벽곡단은 회복량을 체력 포션 상수에서 가져오던 구조라 `FastingPillRules.BaseEffectAmount = 10`으로 분리해 기존 값 유지(요청 범위 밖이므로 변경하지 않음).
+- **테스트**: `HPPotionTests`(20+레벨, Lv.4 배지 24, 사용 테스트 마나 6·회복 25로 갱신), `FastingPillTests`(벽곡단 10·체력 포션 20 분리 단언).
+- **검증**: 격리 EditMode `HPPotionTests`+`FastingPillTests` **12/12 PASS**(`hppotion2.xml`), 강화/검증기 포함 묶음(`hppotion.xml`)은 수정 전 Lv.4 배지 기대값 1건만 실패 후 수정. 미검증: Play Mode. 문서: card_catalog, card_details, battle_rules, card_authoring_checklist. (예약 해제.)
+
+## 2026-11-23 — 벽곡단 카드 추가 (CC-20261123-05)
+
+- **사용자 확정**: `FastingPill` 벽곡단, 무림 Common 마법, 기 1, 체력 포션과 효과 동일(내/상대 유닛·마스터 체력 10 회복, 강화 +1/레벨), 드래프트·보상 On.
+- **구현**: 새 `Domain/Cards/FastingPillRules`(회복량·대상 판정을 `HPPotionRules`에 위임, `IsHealCard`). `SpellService` 회복 분기에 effectId `fasting_pill` 합류(회복 팝업 출처를 실제 CardId로 변경), `SpellCardUseRules`·`BattlePlayerInputController`·`AiActionGenerator`·`CardStatDisplay`(배지·문구 수치)·`OwnedCardsUpgradeTableData`·`CardUpgradeRules`·전투 로그(`벽곡단 효과로`)·검증기(effectId 등록·전용 검사) 반영. `cards.json`(체력 포션 뒤)·`Cards/FastingPill.asset`(GUID `b71be6e498044cc9a24a7b1d2718cd01`)·카탈로그 끝, 사용자 제공 그림 + Sprite import `.meta`. 서버 스펠 대상 RuntimeId/로그 대상 목록에 FastingPill 추가 — **이때 직전 작업의 StarAbsorbingTome 누락도 함께 보완**.
+- **테스트**: 새 `FastingPillTests`(데이터·자산·카탈로그·그림·강화 배지 10/23·문구·강화표, 내/상대 유닛·마스터 회복 10+레벨·기 1·팝업 출처). 카드 90·카탈로그 86·강화 가능 65, 강화 목록·강화표 기준값 갱신.
+- **검증**: 격리 EditMode(`pill.xml` 226건 중 224 → 강화표 테스트 기준값 보완 후 `pill2.xml` `FastingPillTests`+`OwnedCardsUpgradeTableDataTests` **34/34 PASS**). 서버 Release 빌드 **오류 0**. 미검증: Play Mode/온라인. (예약 해제.)
+
+## 2026-11-23 — 비급:흡성대법 카드 추가 (CC-20261123-04)
+
+- **사용자 확정**: `StarAbsorbingTome` 비급:흡성대법, 무림 Rare 마법, 유닛 대상 기 4 / 마스터 대상 기 8, 문구 `선택한 유닛에게 흡혈을 부여한다. 마스터에게 사용할 경우 기8을 소모한다.`, 롱프레스 `흡혈`, 강화 불가, 드래프트 On·보상 Off, 내/상대 유닛·마스터 단일 대상, 사망 시까지, 중첩 불가.
+- **구현**: 새 `Domain/Cards/StarAbsorbingTomeRules`(대상 판정에 대상별 비용 지불 가능 여부 포함, `GetCost`). `OccupantState.HasGrantedLifeSteal`/`GrantLifeSteal`/`RestoreGrantedLifeSteal`(마스터는 재구성 시 기본 흡혈이 없으므로 복원 시 유효 플래그도 설정), 망각·마왕 부활·`ResetForRevival`에서 제거. `SpellService` 분기(대상 비용으로 `ConsumeSpellCard`), `SpellCardUseRules` 대상 필요, `BattlePlayerInputController` 합법 대상, `AiActionGenerator` 자기 유닛/마스터 후보, 온라인 DTO/Factory/Projector·AI 복제 키·서버 스냅샷(기본 false) 추가. 검증기 effectId 등록·전용 검사, 카드 롱프레스 `흡혈`(부여받은 소환물·마스터는 기존 `HasLifeSteal` 툴팁). `cards.json`(제트팩 뒤)·`Cards/StarAbsorbingTome.asset`(GUID `88181d1b42e840a59bce03844c5f4d01`)·카탈로그 끝, 사용자 제공 그림 + KillingStar와 같은 Sprite import `.meta` 생성.
+- **테스트**: 새 `StarAbsorbingTomeTests`(데이터·자산·카탈로그·그림·카드 툴팁, 내/상대 유닛 기4 부여+툴팁, 마스터 기8·골드 대체·기4 부족 거부, 흡혈 마스터 공격 회복·온라인 투영·AI 복제, 불법 대상·중첩·망각 제거). 카드 89·카탈로그 85·강화 불가 25·비강화 목록 갱신.
+- **검증**: 격리 EditMode(`tome.xml`) 신규+제트팩·흡혈·폐관수련·검증기·강화·등록 테스트 **232/232 PASS**. 서버 Release 빌드 **오류 0**. 미검증: Play Mode/온라인 실제 대전(마스터 대상 하이라이트가 기 8 미만일 때 꺼지는지 화면 확인). (예약 해제.)
+
+## 2026-11-23 — 폐관수련 카드 추가 (CC-20261123-03)
+
+- **사용자 확정**: CardId `ClosedDoorTraining`(그림 파일 철자에 맞춤; 요청 철자 ClosedDoorTranning 대신), 폐관수련, 무림 Common 마법, 기 3, 문구 `7턴동안 내 마스터가 행동(공격,반격,이동) 불가능 되고, 생산:기+2`, 롱프레스 `생산` 툴팁, 강화 불가, 드래프트 On·보상 Off, 대상 없음. 지속: 사용 시점부터 양측 턴 종료 합산 7번째 순간 해제, 기는 내 턴 시작 때만(총 3번). 진행 중 재사용 불가. 유닛과 마스터 자리 교환도 불가.
+- **구현**: 새 `Domain/Cards/ClosedDoorTrainingRules`. `OccupantState.ClosedDoorTurnEndsRemaining`(마스터 전용, `ResolveActionDebuffsTurnEnd`에서 매 턴 종료 감소)을 `CannotAttack`/`CannotCounterattack`/`CannotMoveDueToState`에 포함 → 공격·반격·이동·교환을 기존 서비스/UI/AI 판정이 그대로 차단. `SpellService` effectId 분기(대상 거부, 진행 중이면 비용 지불 전 거부, 마스터에 7 설정), `TurnStartService` 활성 마스터의 내 턴 시작 기+2(자원 변경 출처 ClosedDoorTraining → 자원 획득 효과음·+n 표시 연동). 온라인 DTO/Factory/Projector, AI 복제 키, 서버 스냅샷 레코드(기본값 0, 구 스냅샷 호환) 추가. 검증기 effectId 등록·전용 검사, `cards.json`(만년설삼 뒤)·`Cards/ClosedDoorTraining.asset`(GUID `0cb0e206344a4767b1e61e721dba8e69`)·카탈로그 끝, 사용자 제공 그림. 카드 롱프레스 `생산`, 마스터 롱프레스 하단 `폐관수련: 공격·반격·이동 불가, 내 턴 시작 시 기+2 (남은 턴 n)`.
+- **테스트**: 새 `ClosedDoorTrainingTests` 4건(데이터·자산·카탈로그·그림·생산 툴팁, 7턴 종료 잠금+기 3회=6, 공격·이동·교환·반격 차단, 재사용 거부·온라인 투영·AI 복제·상태 툴팁). 카드 88·카탈로그 84·강화 불가 24·비강화 목록 갱신.
+- **검증**: 격리 EditMode `ClosedDoorTrainingTests` **4/4 PASS**(`cdt2.xml`), 관련 강화/검증기/생산/툴팁/등록 테스트 통과(`cdt.xml`, 실패 2건은 위 테스트의 멀리건 픽스처 문제로 수정 후 통과). 서버 Release 빌드 **오류 0**. 미검증: Play Mode/온라인 실제 대전, AI가 이 카드를 언제 쓰는지(별도 평가 가중치 없음, 시뮬레이션 기반). (예약 해제.)
+
+## 2026-11-23 — 반응 장갑 발동 연출 순서 변경 (CC-20261123-02)
+
+- **요청**: 상대 유닛이 공격을 결정하자마자 공격자 타일에서 반응 장갑 VFX가 나오던 것을, 공격자가 Run으로 이동한 뒤 Attack 모션과 동시에 VFX가 재생되도록.
+- **수정 (`BattleBootstrapper`, 클라이언트 표시만, 로컬·온라인 공통)**: `PlayImpactAnimationSequence`의 반응 장갑 분기에서 `ApproachReactiveArmourTarget`(일반 근접 공격과 같은 `GetMeleeAttackContactTarget`/`GetMeleeApproachDuration`/`AnimateVisualTravel`, Run 재생) 후 공격자 `PlayAttackAnimation()`과 `PlayReactiveArmour` 동시 시작 → 기존 배리어·폭발·사망 순서 유지. 연출 후 사망하지 않은 공격자(봉인 마왕 등)는 `RestoreVisualLayout`. 온라인 대기 시간 추정에 접근 시간 추가. 판정·서버 무변경.
+- **테스트**: `ReactiveArmourVfxTests` 로컬 연출 테스트를 "Run 이동 후 Attack과 VFX 동시 시작, 폭발 뒤 사망, 피격 없음"으로 교체, 온라인 테스트는 접근 후 VFX 시작을 대기하도록 갱신.
+- **검증**: 격리 EditMode(`armour_anim.xml`) `ReactiveArmourVfxTests`+`ExplosiveReactiveArmourTests`+`IronDomeTests` 144건 중 143 PASS. 실패 1건 `NativeBarrierAndBlastAdvanceUnscaled…`는 VFX를 직접 재생하는 프레임 경계(0.22s) 기존 실패(이전 기록과 동일), 미수정. 미검증: Play Mode/실기기 연출 감각, 온라인 실제 대전. 문서: battle_rules, reactive_armour_presentation. (예약 해제.)
+
+## 2026-11-23 — 트랩-반탄강기 추가 (CC-20261123-01)
+
+- **사용자 확정**: `ReboundingQi` 트랩-반탄강기, 무림 Uncommon 마법(트랩), 설치 무료, 발동 기 2, 상대 유닛이 내 유닛을 공격할 때 공격 취소 후 공격자에게 물리 30, 강화 +1/레벨(Lv.13 43), 드래프트·보상 On, 중첩 불가. 문구 `트랩(기2):상대방 유닛이 내 유닛을 공격할 때, 그 공격을 취소하고 물리 데미지를 입힌다.` 대상 종류 유닛·마스터 → 미러 필드 선례대로 공격자·보호 대상 모두 유닛/마스터, 건물 제외(사용자 미확인 해석).
+- **구현**: `TrapEffectType.CancelAttackAndDamageAttackerPhysical=5`, 새 `Infrastructure/Data/ReboundingQiCardRules`(+서버 csproj 링크), `TrapService`(설치 시 `CardLevelSpellRules.ApplyDamageBonus`로 효과 수치 포착, `EnemyUnitAttacksUnit` 매칭, 공통 물리 효과 피해·팝업·트랩 이벤트 effectAmount), `CardUpgradeRules` 강화 가능, `CardStatDisplay` 카드 배지 30(+레벨), `OwnedCardsUpgradeTableData` 물리 피해 행, `CardDatabaseValidator` 전용 검사, `cards.json`(TrapMirrorField 뒤)·`StarterTen/ReboundingQi.asset`(새 GUID `c845798144824ac4bc81c56f3ece34a6`)·카탈로그 끝에 추가, 사용자 제공 `CardArtwork/ReboundingQi.png` 사용. 연출/로그/툴팁/서버 사망 판정/AI 트랩 가치는 미러 필드 경로에 합류(`IsAttackCancelDamageTrapCard`, 로그 `공격 취소 후 …에게 물리 피해`, 툴팁 `공격 취소 후 그 유닛에게 물리 피해 n`).
+- **테스트**: 새 `ReboundingQiTests`(데이터·자산·카탈로그·그림·배지 30/43, 설치 레벨 포착·중복 금지, 유닛/마스터 대상 근거리/원거리 취소+물리 30-방어, 기 부족분 골드 대체·비용 부족 시 공격 진행, 건물 제외·치사, 툴팁). 카드 수 86→87, 카탈로그 82→83, 트랩 5→6, 강화 가능 63→64, `CardUpgradeRulesTests` 목록 갱신.
+- **검증**: 격리 EditMode `ReboundingQiTests`+`ExplosiveReactiveArmourRegistrationTests`+`OwnedCardsUpgradeTableDataTests` 및 미러/AI 트랩/로그/툴팁/검증기/강화 테스트 통과(`rebound.xml`·`rebound3.xml`). 남은 실패는 기존 stale(`IronDome/SummonTrap/MirrorTrapRegistrationTests` 카드 수 63/53·그림 해시/크기), 미수정. 서버 Release 빌드 **오류 0**. 미검증: Play Mode/온라인 발동 연출, 실기기. (예약 해제.)
+
+## 2026-11-22 — 좀비 감염으로 효과·비용 변경 (CC-20261122-25)
+
+- **사용자 결정**: 좀비 마나 1→3, 유산(1드로우) 삭제, 효과 `상대 유닛을 처치할 시, 20/1 좀비로 만들고 제어권을 얻는다.` 반격 처치도 감염, 좀비가 같은 교환에서 죽어도 감염, 감염 좀비는 감염 능력 보유·그 턴 공격 불가, 좀비 카드 표준 강화 유지(감염 좀비는 강화 없이 20/1). 내 타일이 꽉 차면 감염 무효(피해자는 일반 사망). 소환 위치 Tile_00→09 = (0,0),(0,1),(1,0)…(4,1)의 첫 빈 타일. 감염된 유닛은 소생·불사조(·마왕) 부활과 유산 미발동.
+- **구현**: 새 `Domain/Cards/ZombieRules`(CardId·문구·20/1·소환 순서·`CanInfect`=좀비 유닛이고 망각/방전/봉인 아님), 새 `Application/Services/ZombieInfectionService`(`AttackService`가 교환 피해 후·`ResolveDefeatedOccupants` 전에 호출. 공격 좀비는 영향받은 사망 상대 유닛들(쉴더/관통 포함, 소환 순서 정렬), 반격 좀비는 사망한 공격자를 감염. 피해자는 보드에서 제거(파괴 아님) 후 새 RuntimeId 좀비를 `SummonService`로 소환 → 소환 후유증). `CombatResolutionResult`에 반격자 추가. 감염 시점에 아직 치워지지 않은 사망 소환물 타일은 점유로 취급. `LegacyRules`에서 좀비 제거(드로우 유산 종류는 등록 카드 없이 유지). `cards.json`/`Zombie.asset` 마나 3·문구·특수효과 문구 비움. 서버는 공유 서비스 와일드카드 링크로 자동 반영(온라인 피해자 사망 연출은 기존 스냅샷 차이 `OccupantRemoved`).
+- **테스트**: 새 `ZombieInfectionTests` 7건(데이터, 공격 처치+동시 사망, 반격 처치, 소생·불사조 미부활, 꽉 찬 보드 무효, 타일 순서, 망각·마스터·건물 제외). `LegacyTests` 드로우 유산 테스트를 "이전 드로우 유산 카드 무유산"·원전 억제 검사로 교체, `FirewallImmediateTests` 유산 드로우 단언 제거, `CardBalanceRevisionTests`/`CardDatabaseValidatorTests` 좀비 비용·문구 갱신.
+- **검증**: 격리 EditMode(`zombie.xml` 224건 중 222 PASS → 좀비 관련 수정 후 `zombie2.xml` `ZombieInfectionTests`+`CardDatabaseValidatorTests`+`LegacyTests` **98/98 PASS**). 남은 실패 1건 `CardBalanceRevisionTests` Firewall 마나 3 기대(HEAD에서도 4, 기존 실패, 미수정). 서버 Release 빌드 **오류 0**. 미검증: Play Mode/온라인 감염 연출(피해자 Death 후 내 쪽에 좀비 등장), AI 평가가 감염 가치를 별도 반영하지 않음(시뮬레이션은 공유 서비스로 감염 반영). 문서: battle_rules(좀비 감염 절), card_catalog, card_details, special_effects. (예약 해제.)
+
+## 2026-11-22 — 스턴 연출 크기 고정 (CC-20261122-24)
+
+- **요청**: 스턴 상태이상 애니메이션이 소환물 크기에 따라 커지거나 작아지지 않게.
+- **수정 (`ActionDebuffStatusVfx`, 클라이언트 표시만)**: 별 궤도 크기를 몸통 불투명 영역(`max(body.width*.72, body.height*.34)`) 대신 모든 카드에 공통인 소환물 시각 프레임(`_occupantVisualRoot`) 너비의 고정 비율(`StunWidthOfVisualFrame=.34`, 높이 비 .32)로 계산(`ResolveStunSize`). 위치(머리 위·몸통 중심 x)는 기존대로 몸통 기준. 빙결 연출은 변경 없음(몸통을 감싸야 하므로 몸통 기준 유지).
+- **검증**: 격리 EditMode(`stun_size.xml`) `StunFreezeVfxPresentationTests`(Gwangma/BlueDragon/A-301/ManaCannon 양측 별 크기 동일 단언 추가)+`StunFreezeVfxAssetTests` **15/15 PASS**. 미검증: Play Mode/실기기 시각 확인(고정 크기 .34가 적절한지). (예약 해제.)
+
+## 2026-11-22 — 소환물 공격력 증가 효과음 (CC-20261122-23)
+
+- **요청**: 소환물의 공격력이 증가할 때 사용자 제공 `Card_Game_Upgrades_Shield_PowerUp_Bass_01.wav` 재생.
+- **자산**: `Assets/Project333/Resources/Project333/Audio/Common/AttackIncrease.wav`(원본 그대로, 1.29초 스테레오) + `.meta`(새 GUID, UnitHit과 같은 import 설정).
+- **재생 (클라이언트 표시만)**: 기존 공격력/최대 HP 증가 VFX 판정(`OccupantStatIncreaseVfx.Observe`, 확정 상태 간 `BaseAttack` 비교, 같은 RuntimeId·CardId)이 이제 bool을 반환 → 소환물(유닛·건물)과 마스터, 내 쪽·상대 쪽 모두의 공격력이 오르면(사용자 결정: 상대·마스터 포함, `attack_sound2.xml` 2/2 PASS) `BattleScreenPresenter.PlayAttackIncreaseSound()` 상태당 1회(`_attackIncreaseVolume` 기본 0.5, 씬 저장 후 Inspector 값 우선). 최대 HP만 증가·첫 상태는 무음. 조건부 공격력(체력/자원/무리 비례)은 VFX와 같이 제외.
+- **검증**: 격리 EditMode(`attack_sound.xml`) `AttackIncreaseSoundTests` 2건 + `SummonFromHandSoundTests` 2건 **4/4 PASS**. 미검증: Play Mode/온라인 청취. (예약 해제.)
+
+## 2026-11-22 — 손패 소환 효과음 (CC-20261122-22)
+
+- **요청**: 손패에서 소환물을 소환할 때 사용자 제공 `Card_Game_UI_Button_Light_Click_03.wav` 재생.
+- **자산**: `Assets/Project333/Resources/Project333/Audio/Common/SummonFromHand.wav`(원본 그대로, 0.24초 스테레오) + `.meta`(새 GUID, UnitHit과 같은 import 설정).
+- **재생 (클라이언트 표시만, 내 소환만)**: `BattleScreenPresenter.PlaySummonFromHandSound()`(`_summonFromHandVolume` 기본 0.5, 씬 저장 후에는 Inspector 값 우선). 로컬/튜토리얼은 유닛·건물 `ExecuteCommand` 성공 직후, 온라인은 `PlayOnlineBattleEventAnimations`에서 내 `CardPlayed` 이벤트(서버가 손패 유닛/건물 소환에만 보냄, `IsLocalSummonFromHandEvent`) 시 1회. 주문·트랩·상대 소환은 무음.
+- **검증**: 격리 EditMode(`summon_sound.xml`) `SummonFromHandSoundTests` 2건 + `RevivePresentationTests` **6/6 PASS**. 미검증: Play Mode/온라인 청취. (예약 해제.)
+
+## 2026-11-22 — 온라인 전투 소생/불사조 Death 연출 누락 수정 (CC-20261122-21)
+
+- **보고**: 소생·불사조 유닛이 Death 애니메이션 없이 바로 일어남.
+- **원인**: 기존 수정은 로컬 스냅샷 비교 경로(`DidDie`/`DidRevive`)만 다룸. 일반 전투가 쓰는 온라인 이벤트 경로는 `OccupantRemoved` 이벤트로만 사망을 판정하는데, 제자리 부활한 유닛은 제거되지 않아 이벤트가 없음.
+- **수정 (`BattleBootstrapper`, 클라이언트 표시만)**: 온라인 공격/영향 애니메이션에서 `DamageApplied`가 `HpBefore>0 && HpAfter<=0`이고 대상이 같은 RuntimeId로 타일에 남은 소생(`ReviveRules.HasRevive`) 또는 불사조 유닛이면 사망 임팩트로 처리(`IsOnlineRevivalDeath`/`IsRevivalCapableOccupant`, 반격으로 죽은 공격자도 포함) → Death 재생 후 기존 `TileTextView` 부활 처리로 Idle 복귀. 실제 사망은 기존대로 `OccupantRemoved`.
+- **검증**: 격리 EditMode(`revive_online.xml`) `RevivePresentationTests`+`ReviveTests` **10/10 PASS**. 한계: 피해 없이 직접 파괴되어 소생하는 경우는 온라인 이벤트가 없어 여전히 Death 없이 일어날 수 있음. 미검증: Play Mode/온라인 실제 연출. (예약 해제.)
+
+## 2026-11-22 — 자원 UI 획득량 "+n" 표시 (CC-20261122-20)
+
+- **요청**: 자원을 얻을 때마다 자원 표시 Value 텍스트를 `'자원 양'+n` 형식으로 3초간 표시 후 원래대로. 자원 양은 흰색 유지, `+n`은 기 초록·전력 빨강·마나 파랑·골드 황금색.
+- **수정 (클라이언트 표시만)**: 새 `HUD/ResourceGainIndicatorTracker`(측별 직전 값 비교, 증가 시 증가량과 만료 시각 기록, 3초, 새 획득은 최신 증가량으로 덮고 타이머 재시작, 사용은 표시 안 함, 첫 값은 기준만). `ResourceBarTextView.SetResourceSummary`가 내 쪽/상대 쪽 추적기로 `Value`를 `값<color=#…>+n</color>`로 표시하고 `Update`에서 만료 시 원래 값으로 되돌림(`Time.unscaledTime`). 턴 요약에서 턴 번호를 읽어 전투 없음/턴 번호 감소(새 전투)/에디트 모드면 기준값 초기화. 색: 마나 `#4DA6FF`, 기 `#4CE65A`, 전력 `#FF4D4D`, 골드 `#FFD23F`.
+- **검증**: 격리 Unity EditMode(`resource_gain_indicator.xml`) `ResourceGainIndicatorTrackerTests` 3건 + `ResourceGainSoundDetectorTests` 2건 **5/5 PASS**. 미검증: Play Mode/실기기 표시(값 영역 폭 52 기준 NoWrap 오른쪽 넘침이라 두 자리 값+두 자리 증가량이면 다음 아이콘과 겹칠 수 있음), 온라인 대전. (예약 해제.)
+
+## 2026-11-22 — 자원 획득 효과음 (CC-20261122-19)
+
+- **요청**: 자원 획득 시 효과음 재생. 처음 합성한 효과음 대신 사용자가 준 `Card_Game_Items_Dust_Throw_01.wav`(0.53초, 44.1kHz 스테레오)를 사용하라는 결정 → 합성본과 생성 도구는 삭제.
+- **자산**: `Assets/Project333/Resources/Project333/Audio/Common/ResourceGain.wav`(사용자 파일 그대로 복사) + `.meta`(GUID `5432e05ae3014d70963e70de6899f2c9`, UnitHit과 같은 import 설정).
+- **재생 (클라이언트 표시만)**: `BattleScreenPresenter.Present`에서 새 `ResourceGainSoundDetector`가 직전 표시 상태와 비교해 **내 쪽**의 마나/기/전력/전투 골드 중 하나라도 늘면(사용자 결정: 상대 획득은 무음. `resource_gain_own.xml` 2/2 PASS; 기본 음량은 사용자가 0.1로 조정) `PlayResourceGainSound()`(`After333SoundEffects.PlayOneShot`, Inspector `_resourceGainVolume` 기본 0.5). 턴 시작 골드+3, 생산, 자원 획득 주문 등 모든 증가가 대상이며 로컬·온라인·튜토리얼 공통. 전투 첫 상태·null·턴 번호 감소(새 전투)는 기준값만 갱신하고 재생하지 않음. 같은 갱신에서 한 자원을 쓰고 다른 자원을 얻어도 재생.
+- **검증**: 격리 Unity EditMode(`C:\After333Validation`, `resource_gain.xml`) `ResourceGainSoundDetectorTests` **2/2 PASS**(컴파일 오류 없음). 미검증: Play Mode/실기기 청취·음량, 온라인 대전. (예약 해제.)
+
+## 2026-11-22 — 전투 씬 소환물 드래그로 이동·자리 교환 (CC-20261122-18)
+
+- **요청**: 내 소환물을 상대 타일로 드래그하면 공격(기존), 내 타일로 드래그하면 그 칸으로 이동, 그 칸의 소환물도 이동 가능하면 자리 교환.
+- **수정 (`BattlePlayerInputController`, 클라이언트 입력만)**: 드래그 시작 조건을 "공격 가능 또는 이동 가능"(`TryGetUnitDragSource`)으로 확장 → 소환 직후 등 공격 불가여도 이동 가능하면 드래그 가능. 놓을 때 상대 소환물 위면 기존 공격, 아니면 내 다른 칸(빈 칸 또는 이동 가능한 소환물, `IsLegalDragMoveTarget`)에서 클릭 이동과 같은 `TryMovePlayerOccupant`(`MoveOccupantCommand`, 서버/로컬 규칙 그대로) 실행. 드래그 중 빈 칸 `MoveTarget`·교환 가능 칸 `SwapTarget`·공격 대상 `AttackTarget` 강조, 커서 아래 합법 칸 `DragHoverTarget`. 건물 등 이동 불가 소환물 칸은 대상 아님.
+- **테스트**: `DragToOwnTile_MovesToEmptyTileAndSwapsOnlyWithMovableOccupant` 추가(소환 후유증 유닛도 이동, 빈 칸 이동·교환·건물 거부·강조), 기존 드래그 공격 테스트의 "빈 아군 칸에 놓으면 무동작" 경우 제거, 드래그 중 빈 아군 칸 강조 기대값을 `MoveTarget`으로 갱신.
+- **검증**: 격리 Unity EditMode(`C:\After333Validation`, `drag_move_editmode2.xml`) `BattlePlayerInputControllerTests` **37/37 PASS**. 함께 돌린 `TutorialCombatBattleTests.AttemptBuildingMoveShowsCommandErrorToast…`는 기존 실패(이전 기록과 동일), 미수정. 미검증: Play Mode/실기기 드래그 감각, 온라인 대전 실제 이동. (예약 해제.)
+
+## 2026-11-22 — 은신 상태 VFX 시트 (CC-20261122-19)
+
+- **요청**: 은신한 소환물에게 적용할 VFX 제작.
+- **수정**: `Tools/Art/PixelStyle/Vfx/Hiding/hiding_vfx.py` → `TempBuild/HidingVfx/` `Loop.png`(6컷, 은신 중 반복 12fps)·`Enter.png`(5컷, 은신 시작: 그림자 웅덩이가 퍼지고 가닥이 머리 위로 솟았다 가라앉음)·`Reveal.png`(5컷, 은신 해제: 가닥이 바닥에서 떨어져 위·바깥으로 흩어지며 웅덩이가 끊김) + `_preview.png/.gif`(고블린 위). 64px 원본·8배(일반 유닛과 같은 점 크기), 512 셀, 유닛과 같은 배치(접지 y=61, 중심 x=32), 알파 0/255, 외곽선 없음, ENDESGA 5색(`#1a1932/#3b1443/#622461/#93388f/#ca52c9`). 발밑 보라 그림자 웅덩이 + 몸 양옆 가는 그림자 가닥 4개(얼굴 x 27–37 비움) + 떠오르는 점.
+- **검증**: `after333_pixel_style.py check --vfx` 3장 PASS, 시각 확인. 첫 시안(둥근 연기 덩어리)은 돌무더기처럼 보여 폐기. 첫 반영 단계에선 `Assets/`·코드 연결 없음.
+- **전투 적용(사용자 요청, 그림자 가닥 버전·양쪽 진영 모두 표시 확정)**: 시트를 `Resources/Project333/StatusEffects/Hiding/` `Enter`(5)·`Loop`(6)·`Reveal`(5).png로 복사(512 셀 Multiple Sprite, Point, 무압축 `.meta`). `HidingStatusVfx.cs`(+`.meta`) 신규: 은신 상태가 되면 Enter 1회 → Loop 반복, 같은 소환물이 은신 해제되면 Reveal 1회, 다른 소환물·사망·시각 비활성 시 즉시 취소. 오버레이는 유닛 512 셀 전체(시트가 유닛 격자와 같음), 알파 0.9, 상태 오버레이와 같은 첫 형제. `TileTextView`에 `RefreshHidingStatusVfx` 연결(LateUpdate/Refresh, OnDisable·ClearVisual·사망 취소, OnDestroy 정리). 테스트 `HidingStatusVfxAssetTests.cs`(+`.meta`). 검증: 격리 EditMode(`hiding_editmode2.xml`) 19건 중 18 PASS — 실패 1건 `DrainedStatusVfxAssetTests.EveryElectricArcFramePreservesPaddedTransparentCenterAndDistinctPhasePixels`는 `85ab1ec` 이후 바뀌지 않은 방전 이미지 검사로 이번 변경 무관(기존 실패). 첫 실행은 `using Project333.Runtime.Domain.Cards` 누락 컴파일 오류로 실패 → 수정. 미검증: Play Mode 실제 전투 화면.
+
+## 2026-11-22 — 은신 상태 소환물 롱프레스 창 하단에 `은신` 툴팁 표시 (CC-20261122-17)
+
+- **수정**: `OccupantStatusTooltipCatalog.BuildAttached`(롱프레스 창 하단 부착 상태)에 현재 은신 중(`IsHiding`, 은신 해제 전)일 때 `은신`(Buff 종류) 추가. 공격·피해로 은신이 풀리면 표시하지 않음. 상단 특수효과 툴팁(은신+치명타 설명)은 그대로. 테스트 `Attached_HidingShowsOnlyWhileCurrentlyHidden` 추가.
+- **검증**: 격리 Unity EditMode(`C:\After333Validation`, `hiding_state_editmode.xml`): `OccupantStatusTooltipCatalogTests`·`HidingTests`·`AssassinTests`·`MasterAssassinTests`·`TileCardPreviewTests`·`StunFreezeStatusEffectTests` **117/117 PASS**. 미검증: Play Mode/실기기. (예약 즉시 해제.)
+
+## 2026-11-22 — 소생 유닛: Death 애니메이션 재생 후 타일에서 다시 일어서기 (CC-20261122-15)
+
+- **문제**: 소생 유닛이 HP 0이 되어도 같은 칸에 HP 1로 남아 연출의 사망 판정(전후 스냅샷에서 HP≤0 또는 제거)에 걸리지 않아 Death 애니메이션 없이 바로 서 있었다.
+- **수정 (클라이언트 연출만, 전투 판정 불변)**:
+  - `BattleBootstrapper`: `OccupantPresentationSnapshot.ReviveUsed` 추가(로컬 상태·온라인 투영 모두 기존 `ReviveUsed` 사용). `DidRevive`(전 false→후 true)를 `DidDie`와 피해 팝업 기반 사망 판정에 포함 → 공격·범위 마법·트랩·턴 시작 피해 등 기존 모든 사망 연출 경로에서 Death 재생.
+  - `TileTextView`: `PlayDeathAnimation` 후 Death 클립 길이+0.45초 뒤, 같은 RuntimeId의 소환물이 살아 있고 소생을 사용했으면 기본 자세(Idle/방전)로 복귀(`TryReviveFromDeathPresentation`). Death 클립이 끝난 뒤 도착한 렌더에서도 같은 복귀 처리. 실제 사망은 렌더에서 비주얼이 지워지거나 HP≤0이라 복귀하지 않는다.
+  - 테스트 `RevivePresentationTests.cs` 신규(스냅샷 비교: 소생=사망, 일반 피해·두 번째 실제 사망 판정 / 소생한 같은 유닛만 복귀).
+- **검증**: 격리 Unity EditMode(`C:\After333Validation`, `revive_death_editmode.xml`): `RevivePresentationTests`·`ReviveTests`·`IronDomeVfxTests`·`ReactiveArmourVfxTests`·`PhoenixTests`·`DemonKingTests`·`AreaSpellPlaybackLocalCastTests`·`TileCardPreviewTests`·`BattlePlayerInputControllerTests` 127건 중 126 PASS. 실패 1건 `ReactiveArmourVfxTests.NativeBarrierAndBlastAdvanceUnscaled…`는 반응 장갑 VFX 프레임 진행 시간 검사로 사망/소생 연출과 무관(미수정). 미검증: Play Mode/실기기에서 실제 연출 타이밍. (예약 즉시 해제.) → 사용자 요청으로 불사조 부활도 같은 처리(CC-20261122-16): 스냅샷에 `LastPhoenixRevivalTurnNumber` 추가, `DidRevive`가 값 변경(만 HP 부활)도 사망으로 판정, `TileTextView` 복귀 조건을 `소생 사용 또는 불사조 부활 기록`으로 확장. `RevivePresentationTests`에 불사조 테스트 추가. 재실행 `phoenix_death_editmode.xml` `RevivePresentationTests`·`ReviveTests`·`PhoenixTests`·`DemonKingTests`·`IronDomeVfxTests` **33/33 PASS**.
+
+## 2026-11-22 — 케르베로스 애니메이션 스프라이트 개선 (CC-20261122-15)
+
+- **요청**: 케르베로스 카드 애니메이션 스프라이트 개선 또는 새로 제작.
+- **판단**: 기존 `Assets/Unit/Cerberus` 시트는 AI 생성 고해상도(색 2만–3만 개, 반투명, 하단 여백 0)라 스타일 가이드의 '일관성이 맞지 않는 기존 생성물'. 유료 팩 기준(64px 원본·8배·검정 외곽선·ENDESGA 64·알파 0/255·하단 2px)으로 새로 그림. 정체성(붉은 사냥개, 머리 셋, 불꽃 갈기, 쇠 목걸이)은 유지.
+- **수정**: `Tools/Art/PixelStyle/Characters/Cerberus/cerberus_sprites.py`(부위별 문자 격자 → 뒤에서 앞으로 합성, 부위마다 외곽선) → `TempBuild/CerberusPixel/` `Cerberus_Concept.png`, Idle2·Run4·Attack5·BeAttacked2·Death5, `_preview.png/.gif`. 약 34×27 아트 px(큰 유닛), 13–14색. 머리 셋을 6행·3열 간격으로 쌓아 눈·주둥이가 모두 보이게 함. Attack은 준비 → 뒤·가운데·앞 머리가 차례로 무는 3컷(삼중 공격) → 복귀. BeAttacked는 기존처럼 빨강 실루엣(첫 컷 1px 뒤로), Death는 머리 처짐 → 엎드림 → 흰 실루엣 2컷.
+- **검증**: `after333_pixel_style.py check` Idle·Run·Attack PASS, Death는 흰 실루엣 컷 때문에 외곽선 비율 경고(의도). 시각 확인. `Assets/` 교체·`.anim` 수정 안 함(기존 Attack 6컷·Death 7컷과 컷 수가 달라 반영 시 `.anim` 갱신 필요). **사용자 반려**(2026-11-22): "너무 별로, 원래 그림을 개선, 산군 같은 그래픽" → 이 시안(`TempBuild/CerberusPixel`) 폐기.
+- **개선본**: `Tools/Art/PixelStyle/Characters/Cerberus/cerberus_refine.py` → `TempBuild/CerberusRefined/` Idle4·Run4·Attack6·BeAttacked2·Death7(원본과 같은 포즈·컷 수, `.anim` 그대로 사용 가능) + `_preview.png/.gif`, `_compare_old_new_sangun.png`. 원본은 2px 결 그림에 흐림·반투명 가장자리·밝은 테두리·낮은 대비·하단 여백 0 → 2px 결로 스냅(블록 대표색)·알파 0/255, 흐릿한 분홍 불꽃 덩어리(12px 이상)를 불꽃 3단(`#ffeb57/#ffa214/#ed7614`)으로, 나머지는 밝기 1.12·대비 1.25·채도 0.9 후 공용 96색 팔레트, 가장자리를 어두운 적갈색 1px 외곽선으로(흰 물기 VFX·불꽃 제외), 윗면 하이라이트, 1.25배 확대(산군 크기)·접지 y=495(하단 16px). BeAttacked 빨강·Death 마지막 2컷 흰 실루엣은 개선 컷에서 다시 만듦. 검증: 시각 확인(산군과 나란히 비교). `Assets/` 교체 안 함. 다음: 사용자 검토.
+
+## 2026-11-22 — `은신` 툴팁에 `치명타` 툴팁 항상 함께 표시 (CC-20261122-14)
+
+- **요청**: 은신 소환물의 롱프레스 특수효과 툴팁에 치명타 툴팁을 항상 함께 표시, 앞으로 만드는 카드도 동일.
+- **수정**: `OccupantSpecialEffectTooltipCatalog`에 공용 `AddHidingWithCritical`(은신 → 치명타 "방어력 등 피해 계산을 마친 최종 피해를 2배로 준다.")를 만들고 은신 소환물·섬광탄 카드 미리보기 두 곳 모두 이를 사용하도록 교체(은신 설명 문구는 상수화, 내용 불변). 테스트: 모든 `hasHiding` 카드 미리보기에서 은신 바로 다음 치명타를 검사하는 `Build_EveryHidingCard_AlwaysPairsCriticalRightAfterHiding` 추가, 기존 은신·섬광탄 툴팁 목록 기대값 갱신. 규칙 문서화: `card_authoring_checklist.md`, `special_effects.md`(2.3 은신).
+- **검증**: 격리 Unity EditMode(`C:\After333Validation`, `hiding_critical_editmode*.xml`): 은신 관련 9개 클래스 192건 중 189 PASS → 섬광탄 툴팁 인덱스 기대값 1건 수정 후 `OccupantSpecialEffectTooltipCatalogTests` 25/25 PASS. 남은 `TrapPresentationTests` 2건(트랩 설치/대상 입력)은 툴팁과 무관한 기존 실패(인계 문서에 기록된 TrapPresentationTests 입력 실패), 미수정. 미검증: Play Mode/실기기. (예약 즉시 해제.)
+
+## 2026-11-22 — `EMP` 롱프레스 창에 `전력소모` 특수효과 툴팁 추가 (CC-20261122-11)
+
+- **수정**: `OccupantSpecialEffectTooltipCatalog.Build(definition)`의 EMP 카드 미리보기에 `전력소모` — "내 턴 시작 시 표시된 만큼의 전력을 지불해야한다. 지불하지 못하면 '방전' 디버프가 부여된다."를 기존 `방전` 앞에 추가(소환물마다 소모량이 달라 제목에 수치 없음, 소환물 툴팁의 전력소모→방전 순서와 동일). `EmpTests`, `OccupantSpecialEffectTooltipCatalogTests` 기대값 갱신.
+- **검증**: 격리 Unity EditMode(`C:\After333Validation`, `emp_tooltip_editmode2.xml`) `EmpTests`·`OccupantSpecialEffectTooltipCatalogTests` **26/26 PASS**. 미검증: Play Mode/실기기. (단일 소규모 수정, 예약 즉시 해제.)
+
+## 2026-11-22 — `마나포션` 롱프레스 창에 `주문력` 특수효과 툴팁 표시 (CC-20261122-10)
+
+- **수정**: `OccupantSpecialEffectTooltipCatalog.Build(definition)`에 마나포션 카드 미리보기 항목 `주문력` — "마법 데미지를 입힐 때, 주문력만큼의 추가 마법 데미지를 준다."(기존 주문력 툴팁 설명과 동일, 강화로 수치가 바뀌므로 제목에 수치는 넣지 않음). `ManaPotionTests`에 툴팁 확인 추가.
+- **검증**: 격리 Unity EditMode(`C:\After333Validation`, `manapotion_tooltip_editmode.xml`) `ManaPotionTests`·`OccupantSpecialEffectTooltipCatalogTests` **27/27 PASS**. 미검증: Play Mode/실기기. (단일 소규모 수정, 예약 즉시 해제.)
+
+## 2026-11-22 — 소환물 액티브 버튼을 턴 종료 버튼 이미지로 교체 (CC-20261122-09)
+
+- **요청**: 액티브 버튼을 턴 종료 버튼의 이미지로 교체.
+- **결정**: 현재 턴 종료 버튼 그림 `UI/PixelEndTurnButtonFinal.png`에는 "END" 글자가 박혀 있어, 같은 금테·청록 픽셀 프레임이지만 글자가 없는 `UI/PixelEndTurnButton.png`를 배경으로 사용하고 기존 "액티브" 글자는 유지.
+- **수정**: `BattlePlayerInputController.ShowActiveEffectButton` 배경 `Image`에 `ActiveEffectButtonFrameResourcePath`(`Project333/UI/PixelEndTurnButton`) 스프라이트, `preserveAspect`, 흰색 틴트 적용(스프라이트가 없으면 기존 파란 단색으로 대체). 버튼 크기·위치·정렬·클릭 처리는 변경 없음. `BattlePlayerInputControllerTests` 액티브 버튼 테스트에 프레임 스프라이트 확인 추가.
+- **검증**: 격리 Unity EditMode(`C:\After333Validation`, `active_button_editmode.xml`) `BattlePlayerInputControllerTests` **37/37 PASS**. 미검증: Play Mode/실기기에서 실제 크기·가독성. (예약 해제.)
+
+## 2026-11-22 — 신규 유닛 카드 `아미 방장`(`EmeiAbbot`) 추가 (CC-20261122-08)
+
+- **요청**: 무림 언커먼 인간 유닛, 기 6, ATK 20 / HP 50(요청 직후 60→50 정정), 물리 0 / 마법 방어력 20, 근거리·마법 피해·이동 가능, 불굴, 카드 효과 없음, 표준 강화(Lv.13 24/59), 드래프트·보상 On.
+- **수정**: `cards.json`(84종), `Cards/EmeiAbbot.asset`(+`.meta`, 소림 방장 템플릿, Magic, 보드 그림 비움), `StarterTenCardCatalog`(80종), `CardDatabaseValidator.ValidateEmeiAbbot`. 카드 아트 `CardArtwork/EmeiAbbot.png`(`.meta`는 Unity가 생성한 기존 파일 사용). 테스트: `CardDatabaseValidatorTests`, `UnitRaceTests`(유닛 39·에셋 37), `OwnedCardsUpgradeTableDataTests`(84/80·강화 가능 62), `ExplosiveReactiveArmourRegistrationTests`(84/80), `CardUpgradeRulesTests`. 문서: `card_catalog.md`, `card_details.md`, `unit_races.md`, `special_effects.md`.
+- **미연결**: 보드 스프라이트·Animator 없음(카드 아트 대체 표시).
+- **검증**: `Project333.PvpServer` Release 빌드 0 오류. 격리 Unity EditMode(`C:\After333Validation`, `emeiabbot_editmode.xml`): 관련 7개 클래스 **310/310 PASS**. 미검증: Play Mode/실기기, 서버 배포. (예약 해제.)
+
+## 2026-11-22 — 신규 유닛 카드 `아미 1대 제자`(`Emei_1st_Disciple`) 추가 (CC-20261122-07)
+
+- **요청**: 무림 커먼 인간 유닛, 기 1, ATK 10 / HP 10 / 방어 0/0, 근거리·마법 피해·이동 가능, 불굴, 카드 효과 없음, 강화 가능(Lv.3/6/9/13 ATK+1, 그 외 HP+1 = 표준), 드래프트·보상 On.
+- **수정**: `cards.json`(83종), `Cards/Emei_1st_Disciple.asset`(+`.meta`, 소림 1대 제자 템플릿, `_damageType: 2` Magic, 보드 그림 비움), `StarterTenCardCatalog`(79종), `CardDatabaseValidator.ValidateEmeiFirstDisciple`. 카드 아트 `CardArtwork/Emei_1st_Disciple.png`(+사용자 `.meta`) 기존 파일 사용. 강화는 기본 유닛 스케줄(Lv.13 14/19). 테스트: `CardDatabaseValidatorTests`, `UnitRaceTests`(유닛 38·에셋 36), `OwnedCardsUpgradeTableDataTests`(83/79·강화 가능 61), `ExplosiveReactiveArmourRegistrationTests`(83/79), `CardUpgradeRulesTests`. 문서: `card_catalog.md`, `card_details.md`, `unit_races.md`, `special_effects.md`.
+- **미연결**: 보드 스프라이트·Animator 없음(카드 아트 대체 표시).
+- **검증**: `Project333.PvpServer` Release 빌드 0 오류. 격리 Unity EditMode(`C:\After333Validation`, `emei_editmode.xml`): `CardDatabaseValidatorTests`·`CardUpgradeRulesTests`·`UnitRaceTests`·`OwnedCardsUpgradeTableDataTests`·`CardDefinitionAssetTests`·`ExplosiveReactiveArmourRegistrationTests`·`OwnedCardsPresentationTests` **309/309 PASS**. 미검증: Play Mode/실기기, 서버 배포. (예약 해제.)
+
+## 2026-11-22 — `소림 장로`(`ShaolinElder`) → `소림 방장`(`ShaolinAbbot`) 변경 (CC-20261122-06)
+
+- **요청**: 이름 소림 방장, CardId `ShaolinAbbot`, 물리 방어력 20, 마법 방어력 0. 그 외(무림 언커먼 인간, 기 6, 20/50, 불굴, 표준 강화, 드래프트·보상 On) 유지.
+- **수정**: `cards.json`, `Cards/ShaolinElder.asset` → `Cards/ShaolinAbbot.asset`(내용 갱신, `.meta` GUID `5327a147…` 유지 → 카탈로그 참조 그대로), `CardArtwork/ShaolinElder.png` → `ShaolinAbbot.png`(카드 ID로 로드, `.meta` GUID 유지), `CardDatabaseValidator.ValidateShaolinAbbot`(DEF 20/0), `SangunClawSlashVfx`(흰 사선 베기 대상 ID). 보드 애니메이터 `Assets/Unit/ShaolinElder/ShaolinElder.controller`와 `BodyBounds.asset`의 `VisualKey: ShaolinElder`는 애니메이터 이름 기준 키라 변경하지 않음. 테스트 7개 파일의 ID·기대값 갱신(구 ID 미존재 검사 추가). 문서: `card_catalog.md`, `card_details.md`(앵커 `card-shaolinabbot`), `unit_races.md`, `special_effects.md`, `battle_rules.md`.
+- **호환성**: `ShaolinElder`는 2026-11-19 추가 후 미커밋 상태여서 운영 배포 이력이 없다고 판단. 로컬/개발 DB에 `ShaolinElder` 보유·강화 기록이 있으면 새 ID로 이어지지 않는다(마이그레이션 미작성). 사용자 Editor에서는 파일 이름 변경이 재임포트된다.
+- **검증**: `Project333.PvpServer` Release 빌드 0 오류. 격리 Unity EditMode(`C:\After333Validation`, `abbot_editmode.xml`, 검증 사본의 구 파일 제거 후 동기화): `CardDatabaseValidatorTests`·`CardUpgradeRulesTests`·`HuashanSwordQiPresentationTests`·`KillingStarTests`·`SangunTests`·`StalactiteMilkTests`·`UnitRaceTests`·`OwnedCardsUpgradeTableDataTests`·`CardDefinitionAssetTests`·`ExplosiveReactiveArmourRegistrationTests` **297/297 PASS**. 미검증: Play Mode/실기기, 서버 배포. (예약 해제.)
+
+## 2026-11-22 — 아미파 1대제자·장로 애니메이션 시트 (CC-20261122-06)
+
+- **요청**: 소림 1대제자·소림 장로의 Attack/Idle/Run/Death 시트를 참고해 아미 1대제자·아미 장로 시트 제작. 소림은 남자 승려, 아미는 여자 승려이므로 성별만 여성으로.
+- **수정**: `Tools/Art/PixelStyle/Characters/Emei/build_emei.py` → `TempBuild/EmeiPixel/Emei_1st_Disciple/`·`EmeiElder/` 각 Idle2·Run4·Attack4·BeAttacked2·Death5(+`_preview.png`, `_compare_idle.png`). 소림 시트(`Assets/Unit/Shaolin_1st_Disciple` 12px 격자, `Assets/Unit/ShaolinElder` 15px 격자)의 민머리·승복·염주·지팡이·동작·바닥 정렬 그대로, 얼굴만 변경: 눈 위 속눈썹(눈동자 위 칸 검정), 흰자 아래 볼 홍조 `#f68187`(감은 눈 컷은 홍조만). **사용자 수정**: 입술 제외, 승복 흰색(갈색 3단 `#5d2c28/#8a4836/#bf6f4a` → `#92a1b9/#c7cfdd/#ffffff`). 장로 지팡이는 같은 갈색이라 밝은 갈색을 포함하거나 염주에 닿은 연결 영역만 승복으로 판정해 지팡이는 갈색 유지. 외곽 실루엣 불변이라 BeAttacked·Death 3–4 실루엣 컷은 원본 복사. 눈은 칸 패턴으로 자동 탐지.
+- **검증**: 시각 확인. 장로 Death 2(엎드림)는 눈이 보이지 않아 변경 없음. 아미 카드는 cards.json에 아직 없음(폴더명은 임시). `Assets/` 변경 없음. 다음: 사용자 검토.
+
+## 2026-11-22 — 신규 특수효과 `소생` 추가, 스켈레톤·스켈레톤아처 유산 → 소생 교체 (CC-20261122-05)
+
+- **사용자 확정 규칙**: 소생 = 사망(HP 피해)·직접 파괴 시 **전투당 1회** 같은 타일에서 HP 1로 부활. 부활 시 **불사조처럼 초기화**(원래 능력치, 임시 버프·상태이상·부여 특성 제거, 그 턴 공격 불가). **사망 시 효과(유산 등)는 발동**. 적용 카드: 스켈레톤·스켈레톤아처, 기존 유산(카드 1장 드로우)은 삭제.
+- **수정**:
+  - `ReviveRules.cs`(+`.meta`): CardId 등록(유산과 같은 방식, JSON 플래그 없음), 툴팁 문구. `OccupantState`: `HasRevive`(망각 시 false), `ReviveUsed`/`RestoreReviveUsage`, `TryTriggerRevive()`; 불사조 부활 초기화 코드를 `ResetForRevival(hp)`로 공용화(불사조 동작 불변).
+  - `OccupantDestructionService`: HP 사망 수집·직접 파괴·전체 파괴 세 경로에서 마왕/불사조 다음에 소생 판정, 부활한 소환물도 사망 시 효과 큐에 넣음. `LegacyRules`에서 스켈레톤·스켈레톤아처 제거(좀비·원자력 발전소만).
+  - 저장: `BattleStateViewDto/Factory/Projector`, `AiBattleStateCopy` 키, 서버 `BattleSession` 스냅샷 `ReviveUsed`(기본 false). 툴팁: `OccupantSpecialEffectTooltipCatalog` `소생`(사용 후 숨김). 검증기: 등록 ↔ `specialEffectText`의 `소생` 일치, `ValidateSkeletonArcher` 소생 기준.
+  - 데이터: `cards.json`·`Skeleton.asset`·`SkeletonArcher.asset` 효과 문구 비움, 특수효과 `소생`.
+  - 테스트: `ReviveTests.cs` 신규(카드 정의·툴팁, 치명 피해 1회 부활·초기화·두 번째 사망 제거·드로우 없음, 직접 파괴 부활, 망각·방전 시 미발동, 온라인 view/AI 복사 유지). `LegacyTests`·`FirewallImmediateTests`의 유산 픽스처를 좀비로 교체, `SkeletonArcherTests`·`SkeletonArcherAssetTests`·`CardDatabaseValidatorTests` 기대값 갱신. `AiChecks SkeletonArcherChecks` 메타데이터 기대값 갱신.
+  - 문서: `special_effects.md`(2.19 소생, 유산 목록 갱신), `battle_rules.md`, `card_catalog.md`, `card_details.md`.
+- **검증**: `Project333.PvpServer`·`AiChecks` Release 빌드 0 오류, `--skeleton-archer-only`·`--pve-ai-decks-only` PASS. 격리 Unity EditMode(`C:\After333Validation`): 1차 `revive_editmode.xml` 관련 24개 클래스 435건 중 413 PASS → 스켈레톤 유산 전제 테스트 수정 후 `revive_editmode2.xml` 197건 중 192 PASS. 남은 5건은 소생과 무관한 기존 실패(`BattleMulliganDesignTests` 다섯 번째 버튼, `ReleasedCardVisualTests` A-301·Zombie·로봇 목록, `TutorialCombatBattleTests` 건물 이동 토스트), 미수정. 튜토리얼 전투/자원/세션 테스트는 통과. 미검증: Play Mode/실기기, 서버 배포, 부활 전용 연출 없음. (예약 해제.)
+
+## 2026-11-22 — 신규 마법 카드 `제트팩`(`Jetpack`) 추가 (CC-20261122-04)
+
+- **요청**: 과학문명 커먼 마법, 전력 5, 비행 없는 아군·상대 유닛(마스터 제외) 단일 대상에 비행 부여, 중첩 불가, 강화 불가, 드래프트 On·보상 Off, 롱프레스 특수효과 툴팁 `비행`.
+- **수정**:
+  - `OccupantState`: `HasFlying`은 기존대로 실제(저장되는) 비행 값, 새 `HasGrantedFlying`이 제트팩 부여분 표시. `GrantFlying()`/`RestoreGrantedFlying()`, 망각·마왕 부활·불사조 부활 시 부여 비행 제거(천살성 부여 버서커와 같은 규칙). 저장: `BattleStateViewDto/Factory/Projector`, `AiBattleStateCopy` 키, 서버 `BattleSession` 스냅샷(`HasGrantedFlying`, 기본 false로 구 스냅샷 호환).
+  - `JetpackRules.cs`(+`.meta`), `SpellService.CastJetpack`, `SpellCardUseRules`, `BattlePlayerInputController`(대상 강조), `AiActionGenerator`(자기 유닛만), `OccupantSpecialEffectTooltipCatalog`(카드 롱프레스 `비행`; 유닛은 기존 비행 툴팁 자동 표시), `CardDatabaseValidator`, 서버 시전 이벤트 대상 RuntimeId·로그 대상.
+  - 데이터: `cards.json`(82종), `Cards/Jetpack.asset`(+`.meta`), `StarterTenCardCatalog`(78종), 사용자 제공 `CardArtwork/Jetpack.png` import `.meta`.
+  - 테스트: `JetpackTests.cs` 신규(정의·에셋·카드 툴팁, 아군/상대 유닛 부여·전열 차단 해제·유닛 툴팁, 마스터·건물·기존 비행·부여 비행·봉인·적 은신·빈 칸 거부와 카드 미소모, 망각 제거·기본 비행 유지, 온라인 view/AI 복사 유지), `OwnedCardsUpgradeTableDataTests`(82/78, 강화 불가 마법 22), `ExplosiveReactiveArmourRegistrationTests`(82/78), `CardUpgradeRulesTests` 강화 불가 목록. 문서: `card_catalog.md`, `card_details.md`, `battle_rules.md`.
+- **구현 선택(사용자 확인 필요)**: 망각·불사조/마왕 부활 시 부여된 비행 제거, AI는 자기 유닛에만 사용.
+- **검증**: `Project333.PvpServer` Release 빌드 0 오류. 격리 Unity EditMode(`C:\After333Validation`, `jetpack_editmode.xml`): `JetpackTests`·`KillingStarTests`·`FlyingDamageTests`·`PhoenixTests`·`OwnedCardsUpgradeTableDataTests`·`CardUpgradeRulesTests`·`CardDatabaseValidatorTests`·`ExplosiveReactiveArmourRegistrationTests`·`OccupantSpecialEffectTooltipCatalogTests`·`OnlineBattleGatewayTests`·`BattlePlayerInputControllerTests` **364/364 PASS**. 미검증: Play Mode/실기기, 서버 배포, 사용 시 별도 VFX 없음. (예약 해제.)
+
+## 2026-11-22 — `마법 증폭진`(`MagicAmplificationCircle`) 마법 → 건물 전환 (CC-20261122-03)
+
+- **요청**: 이름·CardId 유지, 건물 / 판타지 / 커먼, 마나 2, HP 10, 방어 0/0, 일반 공격 불가, 특수효과 주문력+10, 강화 가능(매 레벨 HP+1), 드래프트·보상 On.
+- **수정**:
+  - `cards.json`: Building, `1x1`, `spellPower: 10`, `specialEffectText: "주문력+10"`, HP 10, `canAttack: false`, 보상 On. `Cards/MagicAmplificationCircle.asset`을 `BuildingCardDefinitionAsset`(마나의 샘 형식)으로 재작성하되 파일·`.meta` GUID 유지(카탈로그 참조 그대로). 보드 스프라이트 없음 → 카드 아트 대체 표시.
+  - `MagicAmplificationCircleRules`(건물 수치 + 구 스냅샷용 `EffectId`/`SpellPowerBonus` 유지), `CardLevelStatRules`(매 레벨 HP+1, ATK 없음), `CardDatabaseValidator`(건물 검증으로 교체, 시전 effectId 지원 목록에서 제거), `SpellService`(시전 경로 제거). `SpellPowerRules`·`EndTurnService`·툴팁의 구 지속 효과 처리는 전환 이전 저장 전투 복원을 위해 유지.
+  - 테스트: `MagicAmplificationCircleTests` 건물 기준 재작성(정의·강화표·에셋·서버 무관 소환·중첩·턴 종료 유지·방전·툴팁·구 스냅샷 효과), `MeteorTests`/`AiChecks MeteorChecks`의 증폭 준비를 건물 배치로 변경, `AiChecks MagicAmplificationChecks`를 서버 건물 소환·JSON 복원·턴 종료 후 유지 검사로 변경, `CardUpgradeRulesTests`(강화 가능으로 이동), `OwnedCardsUpgradeTableDataTests`(강화 가능 60, 강화 불가 마법 21). 기존 낡은 기대값 `TileCardPreviewTests` 낙진 문구 1건도 현재 확정 문구로 갱신.
+  - 문서: `card_catalog.md`(건물 8/마법 36, 보상 On 60, 실제 랜덤 보상 58, 강화 가능 60), `card_details.md`, `battle_rules.md`, `special_effects.md`, `magic_amplification_circle.md`(현재 규칙 + 이전 규칙 이력).
+- **검증**: `Project333.PvpServer` Release 빌드 0 오류, `AiChecks` `--magic-amplification-only`·`--meteor-only` PASS. 격리 Unity EditMode(`C:\After333Validation`, `mac_building_editmode.xml`): 관련 12개 클래스 396건 실행 → Meteor 증폭 기대값 28건·낙진 1건 수정 후 재실행(`mac_building_editmode2.xml`) `MeteorTests`·`TileCardPreviewTests`·`MagicAmplificationCircleTests` **112/112 PASS**. 미검증: Play Mode/실기기, 서버 배포, 전용 보드 스프라이트 없음. (예약 해제.)
+
+## 2026-11-22 — 신규 마법 카드 `체력 포션`(`HPPotion`) 추가 (CC-20261122-02)
+
+- **요청**: 판타지 커먼 마법, 마나 1, 아군·상대 유닛/마스터 단일 대상, 즉시 HP 회복(효과수치 10), 강화 가능(레벨마다 +1), 드래프트 On·보상 On.
+- **수치**: 회복량 = 10 + 강화 레벨(Lv.13 23), 최대 HP 상한. HP가 가득 찬 대상도 사용 가능(회복 0, 공청석유와 같은 방식). 건물·빈 칸·봉인·은신한 적 제외.
+- **수정**: `HPPotionRules.cs`(+`.meta`), `SpellService.CastHPPotion`(`BattleValuePopupRecorder.HealAndRecord`로 팝업·로그 기록), `SpellCardUseRules`, `BattlePlayerInputController`(대상 강조), `AiActionGenerator`(자기 편 HP 깎인 유닛·마스터만), `CardStatDisplay`·`OwnedCardsUpgradeTableData`(라벨 `체력 회복량`), `CardUpgradeRules`, `BattleCombatLogEntryFormatter`(`체력 포션 효과로`), 서버 `BattleSession` 시전 이벤트 대상 RuntimeId·로그 대상, `CardDatabaseValidator`. 데이터: `cards.json`(81종), `Cards/HPPotion.asset`(+`.meta`), `StarterTenCardCatalog`(77종), 사용자 제공 `CardArtwork/HPPotion.png` import `.meta`. 테스트: `HPPotionTests.cs` 신규(정의·에셋·강화표, 아군/상대 유닛·마스터 회복과 상한, 불가 대상·카드 미소모, AI 대상), `OwnedCardsUpgradeTableDataTests`(81/77·강화 가능 59), `ExplosiveReactiveArmourRegistrationTests`(81/77), `CardUpgradeRulesTests` 목록. 문서: `card_catalog.md`(실측 재집계: 보상 On 59, 실제 랜덤 보상 57), `card_details.md`, `battle_rules.md`.
+- **검증**: `Project333.PvpServer` Release 빌드 0 오류. 격리 Unity EditMode(`C:\After333Validation`, `hppotion_editmode.xml`): `HPPotionTests`·`ManaPotionTests`·`OwnedCardsUpgradeTableDataTests`·`CardUpgradeRulesTests`·`CardDatabaseValidatorTests`·`ExplosiveReactiveArmourRegistrationTests`·`BattleCombatLogEntryFormatterTests`·`BattlePlayerInputControllerTests` **281/281 PASS**. 미검증: Play Mode/실기기, 서버 배포, 사용 시 별도 VFX 없음. (예약 해제.)
+
+## 2026-11-22 — 신규 마법 카드 `마나포션`(`ManaPotion`) 추가 (CC-20261122-01)
+
+- **요청**: 판타지 커먼 마법, 마나 1, 대상 없음, 턴이 끝날 때까지 주문력 +10(효과수치 10), 중첩 가능, 강화 가능(레벨마다 효과수치 +1), 드래프트 On·보상 On.
+- **수정**:
+  - `ManaPotionRules.cs`(+`.meta`): `GetSpellPowerBonus(10, level)` = 10 + 레벨(Lv.13 23).
+  - `PersistentEffectState.SpellPowerBonus` 신규(기본 0). `SpellService`가 사용 당시 강화 수치를 저장한 지속 효과를 추가, `SpellPowerRules.GetTotal`이 합산, `EndTurnService`가 시전자 턴 종료 시 만료(마법 증폭진과 같은 시점). 저장 경로: `BattleStateViewDto/Factory/Projector`, `AiBattleStateCopy`(복사·키), 서버 `BattleSession` 지속 효과 스냅샷(기본값 0으로 구 스냅샷 호환).
+  - 표시: `OccupantStatusTooltipCatalog` 손패·소환물 영향 `마나포션: 주문력 +N`, `CardStatDisplay` 수치·문구, `OwnedCardsUpgradeTableData` 라벨 `주문력 증가량`, `CardUpgradeRules` 강화 가능 등록(→ `RewardCardEligibility` 보상 포함).
+  - 데이터: `cards.json`(80종), `Cards/ManaPotion.asset`(+`.meta`), `StarterTenCardCatalog`(76종), 사용자 제공 `CardArtwork/ManaPotion.png` import `.meta`, `CardDatabaseValidator`.
+  - 테스트: `ManaPotionTests.cs` 신규(정의·에셋·강화표, Lv.3 두 장 중첩 26·턴 종료 만료·툴팁, 온라인 view/AI 복사 23 유지), `OwnedCardsUpgradeTableDataTests`(80/76·강화 가능 58), `ExplosiveReactiveArmourRegistrationTests`(80/76), `CardUpgradeRulesTests` 목록. 문서: `card_catalog.md`(전체 수치를 `cards.json` 실측으로 재집계: 드래프트 On 76/Off 4, 보상 On 58, 실제 랜덤 보상 56), `card_details.md`, `battle_rules.md`.
+- **검증**:
+  - `Project333.PvpServer` Release 빌드 0 오류.
+  - 격리 Unity EditMode(`C:\After333Validation`, `manapotion_editmode.xml`): 관련 9개 클래스 256건 중 255 PASS. 실패 1건 `MagicAmplificationCircleTests.EndTurn_AppliesToRedDragonThenExpiresBeforeFirewallNextTurn`은 테스트가 마나 3만 주는데 파이어월 비용이 HEAD부터 마나 4라 생기는 기존 실패(이번 변경 무관, 미수정).
+  - 미검증: Play Mode/실기기, 서버 배포, 사용 시 별도 VFX 없음. (예약 해제.)
+
+## 2026-11-22 — `방패병`(`Shieldbearer`) 피격·후열 대리 피해 시 공용 수비 방패 보호막 VFX(`DefenseGuardVfx`) 적용 (AG-20261122-01)
+
+- **요청**: 반투명 하늘색 방패 단독 시트(`DefenseGuardSheet.png`)를 `방패병`(`Shieldbearer`)이 직접 피해를 입어 `BeAttacked`가 재생될 때와 후열 유닛 대신 피해를 입을 때 방패병에게 재생되도록 적용.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Presentation/Common/DefenseGuardSheet.png` (+`.meta`, Point·무압축·4096): 6프레임(`3072×512`) 반투명 하늘색 방패 시트 등록.
+  - `Assets/Project333/Runtime/Presentation/Battle/DefenseGuardVfx.cs` (+`.meta`): 공용 수비 방패 오버레이 컴포넌트 작성(`UsesDefenseGuardVfx`에 `Shieldbearer` 등록, 타일 루트 Canvas `sortingOrder 4908`, `13fps` 약 `0.46초`, 대상 몸통 중앙 추적 및 사망/교체/리셋/비활성화 시 자동 정리).
+  - `Assets/Project333/Runtime/Presentation/Battle/TileTextView.cs`: `PlayBeAttackedAnimation()`과 `PlayDamageReactionAnimation()`에서 `TryPlayDefenseGuardVfx()` 호출(직접 공격·원거리/빔·반격·마법·트랩·후열 쉴더 대리 피해·온라인 PvP 피격 경로 전부 자동 커버), `PlayDeathAnimation()`·`ResetCombatPresentation()`·`HideVisual()`·`OnDisable()`·`OnDestroy()`에서 안전 취소·정리.
+  - `Assets/Project333/Tests/EditMode/DefenseGuardVfxTests.cs` (+`.meta`): 시트 임포트·6프레임 슬라이싱, 방패병 피격/반응 재생 및 사망·리셋 취소, 일반 유닛 미재생, 후열 유닛 대리 피해(`Shielder`) 흡수 및 방패병 VFX 재생 검증 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_defense_guard.xml`): `DefenseGuardVfxTests` **3/3 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**, 신규 `Assets/` 파일 `.meta` 누락 없음. (미검증: Play Mode / 실기기 시각 확인, 서버 변경 없음, 예약 해제.)
+| *(없음)* | — | — | — | `main` (`C:\Project_333`) | 대기 |
+
+## 2026-11-22 — 프로젝트 규칙·특수효과·툴팁·인계 문서 최신화 (AG-20261122-01)
+
+- **요청**: 문서들을 최신 내용(`생체 강화제` 효과 수치 10 조정, `라이프 인젝터`·`나노머신` 추가, 상태이상 툴팁, 최신 79종 카드 집계 등)으로 업데이트.
+- **수정**:
+  - `AGENTS.md` (UTF-8 24,000 bytes 이하 유지), `PROGRESS.md`, `docs/README.md`, `docs/antigravity_handoff.md`: 상단 최종 갱신일(`2026-11-22 KST`) 및 최신 카드 집계(JSON/domain 79종: 유닛 37·건물 7·마법 35 / 네이티브 카탈로그 75종 / 드래프트 On 74종 / 강화 가능 57종·불가 22종 / `includeInRewards` On 56종 / 실제 랜덤 보상 54종) 반영.
+  - `docs/battle_rules.md`, `docs/special_effects.md`: 79종 기준 상단 대조일·목록 갱신, 카드 전용 효과 목록 및 4.3 조합 표에 `생체 강화제`(`BioEnhancer`, 공격력 +10~+23), `라이프 인젝터`(`LifeInjector`, 최대·현재 체력 +10~+23), `나노머신`(`NanoMachine`, 소유자 턴 종료 체력 +10~+23 회복) 추가.
+  - `docs/occupant_status_tooltips.md`: 전장 소환물 하단 버프·디버프 표시 목록에 `생체 강화제: 공격력 +N`, `라이프 인젝터: 체력 +N`, `나노머신: 내 턴 종료 시 체력 +N 회복`, `영물:산군 ×n: 공격력 +N` 및 최신 상태이상 문구(`방전`·`스턴`·`빙결`·`환술`·`낙진`) 동기화.
+  - `docs/current_project_status.md`, `docs/conversation_decisions.md`, `docs/card_catalog.md`, `docs/card_details.md`, `docs/card_authoring_checklist.md`, `docs/meta_rules.md`, `docs/unit_races.md`: 2026-11-22 기준 카드 집계·확정 결정 요약 동기화.
+- **검증**: `AGENTS.md` 바이트 크기(`<= 24,000 bytes`) 및 수정 문서 전체 `git diff --check` **0 경고** 확인. (문서 전용 변경으로 코드·자산·서버·DB 변경 없음, 예약 해제.)
+
+## 2026-11-21 — 신규 마법 카드 `나노머신`(`NanoMachine`) 추가 (AG-20261121-19)
+
+- **요청**: 과학문명 언커먼 마법 `나노머신`(`NanoMachine`, 전력 3, 선택한 내·상대 단일 유닛(마스터 제외)이 소유자 턴 종료 시마다 체력 +10 회복, 중첩 가능, 강화 가능: Lv.1~13 매 레벨 효과 수치 +1 → Lv.13 +23, 드래프트·보상 On) 추가.
+- **수정**:
+  - `Assets/Project333/Runtime/Domain/Cards/NanoMachineRules.cs` (+`.meta`), `OccupantState.cs`, `CardUpgradeRules.cs`: `NanoMachine` 상수(`CardId="NanoMachine"`, `EffectId="nano_machine"`, `PowerCost=3`, `BaseEffectAmount=10`), `GetHealAmount(baseAmount, upgradeLevel)`, `IsLegalTarget`(유닛 전용, 마스터·건물·봉인·적 은신 제외), `OccupantState.NanoMachineHealAmount` / `AddNanoMachineHeal` / `RestoreNanoMachineHeal`(망각·부활 시 초기화) 및 강화 가능 마법 등록.
+  - `Assets/Project333/Runtime/Application/Online/BattleStateViewDto.cs`, `BattleStateViewFactory.cs`, `BattleStateViewProjector.cs`, `AiBattleStateCopy.cs`, `Server/Project333.PvpServer/BattleSessions/BattleSession.cs`: `NanoMachineHealAmount` 온라인 DTO·스냅샷·AI 복제 키 및 전투 로그(`SpellCast` 대상·턴 종료 회복 기록) 연결.
+  - `Assets/Project333/Runtime/Application/Services/SpellService.cs`, `SpellCardUseRules.cs`, `EndTurnService.cs`, `AiActionGenerator.cs`, `CardStatDisplay.cs`: `CastNanoMachine` 구현(`target.AddNanoMachineHeal(healAmount)`), 소유자 턴 종료 시 비억제(`!EffectsSuppressed`) 유닛에 `BattleValuePopupRecorder.HealAndRecord` 발동, 단일 대상 지정 마법 분류, AI 아군 유닛 대상 후보, 카드 좌하단 수치 배지 및 레벨별 효과 문구(`"선택한 유닛(마스터 제외)은 내 턴 종료 시 체력을 {heal} 회복한다."`) 추가.
+  - `Assets/Project333/Runtime/Presentation/Battle/BattlePlayerInputController.cs`, `OccupantStatusTooltipCatalog.cs`, `BattleCombatLogEntryFormatter.cs`, `OwnedCardsUpgradeTableData.cs`: 대상 타일 하이라이트, 하단 상태 툴팁 `"나노머신: 내 턴 종료 시 체력 +N 회복"`, 전투 기록 `"나노머신 효과로"`, 보유카드 강화표(`"체력 회복량"`) 추가.
+  - `Assets/Project333/Resources/Project333/Data/cards.json`, `StarterTen/Cards/NanoMachine.asset` (+`.meta`), `StarterTenCardCatalog.asset`, `CardDatabaseValidator.cs`: `NanoMachine` 등록(전체 79종 / 네이티브 카탈로그 75종 / 마법 35종 / 강화 가능 57종 / 실제 보상 54종) 및 검증 규칙 추가.
+  - `Assets/Project333/Tests/EditMode/NanoMachineTests.cs` (+`.meta`), `CardUpgradeRulesTests.cs`, `OwnedCardsUpgradeTableDataTests.cs`, `ExplosiveReactiveArmourRegistrationTests.cs`: 메타데이터·아트워크(`NanoMachine.png`)·Lv.0~13 강화·소유자별 턴 종료 회복·중첩·방전 억제·망각 해제·마스터/건물/봉인/적 은신 대상 거부 검증 추가 및 총합 갱신.
+  - `docs/card_catalog.md`, `docs/card_details.md`, `docs/battle_rules.md`, `docs/meta_rules.md`, `docs/card_authoring_checklist.md`, `docs/README.md`, `docs/antigravity_handoff.md`: 카드 집계 및 상세 명세 동기화.
+- **검증**:
+  - `Project333.PvpServer.csproj` 및 `Project333.AiChecks.csproj` Release 빌드 **0 오류**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_nanomachine.xml`): `NanoMachineTests`, `LifeInjectorTests`, `BioEnhancerTests`, `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `OwnedCardsUpgradeTableDataTests`, `ExplosiveReactiveArmourRegistrationTests`, `OwnedCardsPresentationTests`, `OccupantStatusTooltipCatalogTests` **264/264 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**, 신규 `Assets/` 파일 `.meta` 누락 없음. (미검증: Play Mode / 실기기 전투 확인 및 서버 배포, 예약 해제.)
+
+## 2026-11-21 — 신규 마법 카드 `라이프 인젝터`(`LifeInjector`) 추가 (AG-20261121-18)
+
+- **요청**: 과학문명 커먼 마법 `라이프 인젝터`(`LifeInjector`, 전력 3, 선택한 내·상대 단일 유닛·마스터의 최대 체력 +10 및 현재 체력 +10 증가, 중첩 가능, 강화 가능: Lv.1~13 매 레벨 효과 수치 +1 → Lv.13 +23, 드래프트·보상 On) 추가.
+- **수정**:
+  - `Assets/Project333/Runtime/Domain/Cards/LifeInjectorRules.cs` (+`.meta`), `CardUpgradeRules.cs`: `LifeInjector` 상수(`CardId="LifeInjector"`, `EffectId="life_injector"`, `PowerCost=3`, `BaseEffectAmount=10`), `GetHealthBonus(baseAmount, upgradeLevel)`, `IsLegalTarget`(유닛·마스터 허용, 건물·봉인·적 은신 제외) 및 강화 가능 마법 등록.
+  - `Assets/Project333/Runtime/Application/Services/SpellService.cs`, `SpellCardUseRules.cs`, `AiActionGenerator.cs`, `CardStatDisplay.cs`: `CastLifeInjector` 구현(`target.ApplyCombatStatBuff(LifeInjectorRules.CardId, maxHpBonus: bonus)` → `MaxHp += bonus`, `CurrentHp += bonus`), 단일 대상 지정 마법 분류, AI 아군 유닛·마스터 대상 후보, 카드 좌하단 수치 배지 및 레벨별 효과 문구(`"선택한 유닛의 최대 체력을 {bonus} 증가시킨다."`) 추가.
+  - `Assets/Project333/Runtime/Presentation/Battle/BattlePlayerInputController.cs`, `OccupantStatusTooltipCatalog.cs`, `OwnedCardsUpgradeTableData.cs`, `Server/Project333.PvpServer/BattleSessions/BattleSession.cs`: 대상 타일 하이라이트, 하단 상태 툴팁 `"라이프 인젝터: 체력 +N"`, 보유카드 강화표(`"최대 체력 증가량"`), 온라인 `SpellCast` 이벤트 및 전투 로그 연결.
+  - `Assets/Project333/Resources/Project333/Data/cards.json`, `StarterTen/Cards/LifeInjector.asset` (+`.meta`), `StarterTenCardCatalog.asset`, `CardDatabaseValidator.cs`: `LifeInjector` 등록(전체 78종 / 네이티브 카탈로그 74종 / 마법 34종 / 강화 가능 56종 / 실제 보상 53종) 및 검증 규칙 추가.
+  - `Assets/Project333/Tests/EditMode/LifeInjectorTests.cs` (+`.meta`), `CardUpgradeRulesTests.cs`, `OwnedCardsUpgradeTableDataTests.cs`, `ExplosiveReactiveArmourRegistrationTests.cs`: 메타데이터·아트워크(`LifeInjector.png`)·Lv.0~13 강화·피해 입은 마스터(`280/333 -> 290/343`) 및 아군/적 유닛 적용·중첩·상태 툴팁·망각 해제·건물/봉인/적 은신 대상 거부 검증 추가 및 총합 갱신.
+  - `docs/card_catalog.md`, `docs/card_details.md`, `docs/battle_rules.md`, `docs/meta_rules.md`, `docs/card_authoring_checklist.md`, `docs/README.md`, `docs/antigravity_handoff.md`: 카드 집계 및 상세 명세 동기화.
+- **검증**:
+  - `Project333.PvpServer.csproj` 및 `Project333.AiChecks.csproj` Release 빌드 **0 오류**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_lifeinjector.xml`): `LifeInjectorTests`, `BioEnhancerTests`, `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `OwnedCardsUpgradeTableDataTests`, `ExplosiveReactiveArmourRegistrationTests`, `OwnedCardsPresentationTests`, `OccupantStatusTooltipCatalogTests` **261/261 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**, 신규 `Assets/` 파일 `.meta` 누락 없음. (미검증: Play Mode / 실기기 전투 확인 및 서버 배포, 예약 해제.)
+
+## 2026-11-21 — `생체 강화제`(`BioEnhancer`) 기본 효과 수치 `15 → 10` 변경 (AG-20261121-17)
+
+- **요청**: `생체 강화제`(`BioEnhancer`)의 기본 효과 수치(`effectAmount` / `BaseEffectAmount`)를 `15`에서 `10`(매 강화 레벨 +1 유지 → Lv.0 `+10`, Lv.13 `+23`)으로 변경.
+- **수정**:
+  - `Assets/Project333/Runtime/Domain/Cards/BioEnhancerRules.cs`, `Resources/Project333/Data/cards.json`, `StarterTen/Cards/BioEnhancer.asset`, `CardDatabaseValidator.cs`: `BioEnhancer` 기본 효과 수치를 `15 → 10`으로 변경 및 검증 기준 동기화.
+  - `Assets/Project333/Tests/EditMode/BioEnhancerTests.cs`: Lv.0~13 강화 공격력 보너스(`10 + level`, Lv.0 `+10` ~ Lv.13 `+23`) 및 Lv.5 시전·중첩 검증(`+15` × 2회 = `+30`, 툴팁 `"생체 강화제: 공격력 +30"`) 갱신.
+  - `docs/card_catalog.md`, `docs/card_details.md`, `docs/battle_rules.md`, `docs/antigravity_handoff.md`: `생체 강화제` 효과 수치 `Lv.0 +10, Lv.13 +23` 동기화.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_bioenhancer_10.xml`): `BioEnhancerTests`, `CardDatabaseValidatorTests`, `OwnedCardsUpgradeTableDataTests`, `OwnedCardsPresentationTests` **144/144 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**. (미검증: Play Mode / 실기기 확인 및 서버 배포, 예약 해제.)
+
+## 2026-11-21 — 신규 마법 카드 `생체 강화제`(`BioEnhancer`) 추가 (AG-20261121-16)
+
+- **요청**: 과학문명 커먼 마법 `생체 강화제`(`BioEnhancer`, 전력 3, 선택한 내·상대 단일 유닛(마스터 제외)의 공격력 +15 증가, 중첩 가능, 강화 가능: Lv.1~13 매 레벨 효과 수치 +1 → Lv.13 +28, 드래프트·보상 On) 추가.
+- **수정**:
+  - `Assets/Project333/Runtime/Domain/Cards/BioEnhancerRules.cs` (+`.meta`), `CardUpgradeRules.cs`: `BioEnhancer` 상수(`CardId="BioEnhancer"`, `EffectId="bio_enhancer"`, `PowerCost=3`, `BaseEffectAmount=15`), `GetAttackBonus(baseAmount, upgradeLevel)`, `IsLegalTarget`(유닛 전용, 마스터·건물·봉인·적 은신 제외) 및 강화 가능 마법 등록.
+  - `Assets/Project333/Runtime/Application/Services/SpellService.cs`, `SpellCardUseRules.cs`, `AiActionGenerator.cs`, `CardStatDisplay.cs`: `CastBioEnhancer` 구현(`target.ApplyCombatStatBuff(BioEnhancerRules.CardId, attackBonus: bonus)`), 단일 대상 지정 마법 분류, AI 아군 유닛 대상 후보, 카드 좌하단 수치 배지 및 레벨별 효과 문구(`"선택한 유닛(마스터 제외)의 공격력을 {bonus} 증가시킨다."`) 추가.
+  - `Assets/Project333/Runtime/Presentation/Battle/BattlePlayerInputController.cs`, `OccupantStatusTooltipCatalog.cs`, `OwnedCardsUpgradeTableData.cs`, `Server/Project333.PvpServer/BattleSessions/BattleSession.cs`: 대상 타일 하이라이트, 하단 상태 툴팁 `"생체 강화제: 공격력 +N"`, 보유카드 강화표(`"공격력 증가량"`), 온라인 `SpellCast` 이벤트 및 `AttackBuffApplied` 전투 로그 연결.
+  - `Assets/Project333/Resources/Project333/Data/cards.json`, `StarterTen/Cards/BioEnhancer.asset` (+`.meta`), `StarterTenCardCatalog.asset`, `CardDatabaseValidator.cs`: `BioEnhancer` 등록(전체 77종 / 네이티브 카탈로그 73종 / 마법 33종 / 강화 가능 55종 / 실제 보상 52종) 및 검증 규칙 추가.
+  - `Assets/Project333/Tests/EditMode/BioEnhancerTests.cs` (+`.meta`), `CardUpgradeRulesTests.cs`, `OwnedCardsUpgradeTableDataTests.cs`, `ExplosiveReactiveArmourRegistrationTests.cs`: 메타데이터·아트워크(`BioEnhancer.png`)·Lv.0~13 강화·아군/적 유닛 적용·중첩·상태 툴팁·망각 해제·마스터/건물/봉인/적 은신 대상 거부 검증 추가 및 총합 갱신.
+  - `docs/card_catalog.md`, `docs/card_details.md`, `docs/battle_rules.md`, `docs/meta_rules.md`, `docs/card_authoring_checklist.md`, `docs/README.md`, `docs/antigravity_handoff.md`: 카드 집계 및 상세 명세 동기화.
+- **검증**:
+  - `Project333.PvpServer.csproj` 및 `Project333.AiChecks.csproj` Release 빌드 **0 오류**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_bioenhancer.xml`): `BioEnhancerTests`, `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `OwnedCardsUpgradeTableDataTests`, `ExplosiveReactiveArmourRegistrationTests`, `OwnedCardsPresentationTests`, `OccupantStatusTooltipCatalogTests` **258/258 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**, 신규 `Assets/` 파일 `.meta` 누락 없음. (미검증: Play Mode / 실기기 전투 확인 및 서버 배포, 예약 해제.)
+
+## 2026-11-21 — `개방 거지`(`GaebangBeggar`) 공격·반격 시 하얀색 검흔 VFX 연결 (AG-20261121-15)
+
+- **요청**: `개방 거지`(`GaebangBeggar`)가 공격할 때도 하얀색 검흔 VFX(`WhiteDiagonalSlashSheet`)가 재생되도록 연결.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Battle/SangunClawSlashVfx.cs`: `UsesWhiteDiagonalSlashVfx(string cardId)`에 `cardId == "GaebangBeggar"` 추가(`BattleBootstrapper.TryPlayClawSlashVfx`를 통해 일반 공격·반격·`StartContactExchangeEffect` 시 고정 타일 크기 하얀 대각선 검흔 재생).
+  - `Assets/Project333/Tests/EditMode/SangunTests.cs`: `"GaebangBeggar"`의 `UsesWhiteDiagonalSlashVfx == true` 검증 추가.
+  - `docs/antigravity_handoff.md`: 하얀 대각선 검흔 적용 근거리 유닛 목록에 `개방 거지` 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_beggar_slash.xml`): `SangunTests`, `GaebangBeggarTests` **8/8 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**. (미검증: Play Mode / 실기기 시각 확인, 서버·DB 변경 없음, 예약 해제.)
+
+## 2026-11-21 — 롱프레스 상태이상 툴팁(`방전`·`빙결`·`환술`) 문구 수정 (AG-20261121-14)
+
+- **요청**: 롱프레스 창 상태이상 툴팁 중 `방전`, `빙결`, `환술`을それぞれ `'방전:모든 행동 불가 및 모든 효과·방어력 무효화, 받는 데미지 3배'`, `'빙결:공격·반격·액티브 발동·이동·전열 차단 불가'`, `'환술:공격 시 무작위 대상을 공격한다.'`로 수정.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Battle/OccupantStatusTooltipCatalog.cs`: `BuildAttached`의 `IsDrained`, `IsFrozen`, `IsUnderHuanShu` 상태이상 툴팁 문구를 사용자 지정 문구로 변경.
+  - `Assets/Project333/Tests/EditMode/OccupantStatusTooltipCatalogTests.cs`, `OccupantSpecialEffectTooltipCatalogTests.cs`, `StunFreezeTooltipTests.cs`, `HuanShuTests.cs`, `TileCardPreviewTests.cs`: 부착 상태이상 툴팁 기대값 동기화.
+  - `docs/special_effects.md`, `docs/conversation_decisions.md`: 상태이상 툴팁 표기 동기화.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_status_tooltips.xml`): `OccupantStatusTooltipCatalogTests`, `OccupantSpecialEffectTooltipCatalogTests`, `StunFreezeTooltipTests`, `HuanShuTests` **62/62 PASS** (`TileCardPreviewTests`는 방전 툴팁 포함 27/28 PASS, 기존 `Show_AttachedEffectsAreBelowAndPlayerInfluencesAreAboveTheCard` `"낙진"` 1건 제외).
+  - `git diff --check` 수정 파일 대상 **0 경고**. (서버·DB·씬 변경 없음, 예약 해제.)
+
+## 2026-11-21 — `공중전함`(`SkyBattleship`) 함포빔 충전·발사·폭발 VFX 제작 및 전투 연출 연결 (AG-20261121-10)
+
+- **요청**: 사용자가 등록한 `공중전함`(`SkyBattleship`) 카드의 `Attack` 애니메이션(함포 충전·발사)에 어울리는 함포빔 공격 VFX 제작 및 전투 연출 연결.
+- **수정**:
+  - `Tools/Art/PixelStyle/Vfx/SkyBattleshipCannon/sky_battleship_cannon_vfx.py`: `SkyBattleship` 야마토 포구 색감(ENDESGA 64 오렌지·골드·화이트)과 일치하는 4프레임 펄싱 플라즈마 빔 시트(`SkyBattleshipBeamSheet.png`, `2048×512`)와 6프레임 명중 폭발 시트(`SkyBattleshipImpactSheet.png`, `3072×512`) 생성기 작성 (`TempBuild/SkyBattleshipVfx/`).
+  - `Assets/Project333/Resources/Project333/Presentation/SkyBattleship/`: `SkyBattleshipBeamSheet.png`, `SkyBattleshipImpactSheet.png` (+폴더/텍스처 `.meta`, Point·무압축·4096) 등록.
+  - `Assets/Project333/Runtime/Presentation/Battle/SkyBattleshipPresentationAssets.cs`, `SkyBattleshipCannonAttack.cs` (+`.meta`): `Attack` 클립 길이의 앞 `2/6`에 충전 시간 자동 동기화(`ResolveWindupDuration`), `ChargeEmitterPoint` 포구 3겹 회전 충전 글로우(`PlayCharge`), `FireEmitterPoint`→대상 `GetVisualImpactWorldPosition()` 양방향 픽셀아트 플라즈마 빔+포구 섬광+6프레임 명중 폭발(`PlayShot`), `Cancel`/`OnDisable`/`OnDestroy` 정리 구현.
+  - `Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs`: `_skyBattleshipCannonAttack` 필드·취소·`GetSkyBattleshipCannonAttack`·`PlaySkyBattleshipCannonExchange` 연결(제자리 부유 `travelDuration = 0`, 충전→발사 시점 피해 팝업/피격 애니메이션/공통 `UnitHit` 동기화, 로컬·AI·온라인 공격 공통 지원).
+  - `Assets/Project333/Tests/EditMode/SkyBattleshipCannonPresentationTests.cs` (+`.meta`): 시트 임포트·슬라이싱, 충전 타이밍 동기화, 양방향 포구→대상 빔·폭발 좌표 및 취소 검증 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_skybattleship_vfx.xml`): `SkyBattleshipCannonPresentationTests` **3/3 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**, 신규 `Assets/` 파일 `.meta` 누락 없음. (미검증: Play Mode / 실기기 시각 확인, `Assets/Unit/SkyBattleship/` 사용자 자산 보존·미수정, 예약 해제.)
+
+## 2026-11-21 — `공중전함`(`SkyBattleship`) 기본 체력 `100 → 80` 변경 (AG-20261121-13)
+
+- **요청**: `공중전함`(`SkyBattleship`)의 기본 체력을 `100`에서 `80`(표준 강화 Lv.13 `104/89`)으로 변경.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Data/cards.json`, `StarterTen/Cards/SkyBattleship.asset`, `CardDatabaseValidator.cs`: `SkyBattleship` 기본 HP를 `100 → 80`으로 변경 및 검증 기준 동기화.
+  - `Assets/Project333/Tests/EditMode/SkyBattleshipTests.cs`: 기본 HP `80` 및 Lv.1~13 표준 강화 결과(Lv.13 `104/89`) 검증 갱신.
+  - `docs/card_catalog.md`, `docs/card_details.md`, `docs/battle_rules.md`, `docs/antigravity_handoff.md`: `공중전함` HP `80`(Lv.13 `104/89`) 동기화.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_skybattleship_hp80.xml`): `SkyBattleshipTests`, `CardDatabaseValidatorTests`, `OwnedCardsUpgradeTableDataTests`, `OwnedCardsPresentationTests` **145/145 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**. (미검증: Play Mode / 실기기 확인 및 서버 배포, 예약 해제.)
+
+## 2026-11-21 — 주요 규칙·인계·체크리스트 문서 최신 상태 동기화 (AG-20261121-12)
+
+- **요청**: 문서들의 내용을 최신 내용으로 업데이트.
+- **수정**:
+  - `AGENTS.md` (UTF-8 24,000 bytes 이하 유지), `PROGRESS.md`, `docs/README.md`: 상단 최종 갱신일(`2026-11-21 KST`) 및 현재 카드 집계(JSON/domain 76종: 유닛 37·건물 7·마법 32 / 네이티브 카탈로그 72종 / 드래프트 On 71종 / 강화 가능 54종·불가 22종 / `includeInRewards` On 53종 / 실제 랜덤 보상 51종) 최신화.
+  - `docs/antigravity_handoff.md`: `2026-11-17 ~ 2026-11-21 신규 카드·종족·UI·연출 요약` 절 추가(신규·변경 카드 19건, `'로봇'→'기계'` 종족 표시명 변경, 드래프트 런 포기 버튼, 스턴 툴팁 문구, 임시 복제 핸드 카드 환영 틴트/맥동/모래시계 확대, `EmpVfx`·`FlashbangVfx`·`HuashanSwordQi`·`WhiteDiagonalSlashSheet`·할퀴기·대지 융기 VFX 및 픽셀 아트 기준 요약).
+  - `docs/special_effects.md`: `현재 목록 한눈에 보기 (2026-11-21)` 76종 기준으로 공통 특수효과 18종 표(`관통`, `비행`, `은신`, `불굴`, `버서커`, `속공`, `전력 소모:n`), 상태이상·봉인 표(`방전`, `망각`, `환술`, `낙진`, `스턴`, `빙결`), 카드 전용 효과 및 4.3 조합 표(`섬광탄`, `천살성`, `불사조`, `살수`/`살문주`, `개방 거지`, `영약:공청석유`, `EMP`, `기계` 종족 표기) 갱신.
+  - `docs/battle_rules.md`: 상단 대조 기준일(`2026-11-21`), `마법 증폭진` 드래프트 On 반영, `2026-11-17 ~ 2026-11-21 추가·확정 카드 규칙 요약` 절 추가.
+  - `docs/meta_rules.md`, `docs/card_authoring_checklist.md`, `docs/conversation_decisions.md`, `docs/card_details.md`: 76종/네이티브 72종/실제 보상 51종 수치, `기계` 종족 표기, `객잔` 기 +1, `마정석 꾸러미` 골드 6, `EMP` 8프레임 폭발 VFX 및 11-17~11-21 확정 결정 요약 동기화.
+- **검증**: `AGENTS.md` 바이트 크기(`21,617 bytes <= 24,000 bytes`) 및 수정 문서 전체 `git diff --check` **0 경고** 확인. (문서 전용 변경으로 코드·자산·서버·DB 변경 없음, 예약 해제.)
+
+## 2026-11-21 — `EMP` 카드 상대 전장 중앙 폭발 VFX 연출 연결 (AG-20261121-09)
+
+- **요청**: `EMP` 카드 사용 시 시안으로 제작한 8프레임 EMP 폭발 애니메이션 스프라이트(`TempBuild/EmpVfx/EmpExplosionSheet.png`)가 상대 전장 중앙에서 재생되도록 연결.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Presentation/Emp/EmpExplosionSheet.png` (+폴더/텍스처 `.meta`, Point·무압축·4096): `4096×512` 8프레임 시트 등록.
+  - `Assets/Project333/Runtime/Presentation/Battle/EmpVfx.cs` (+`.meta`): 시전자 기준 상대 타일(`Player` 시전 시 `AITileViews`, `AI` 시전 시 `PlayerTileViews`) 5×2 전장 중앙에 8프레임(`12fps`, `0.667초`, `sortingOrder 4907`, `FieldSizeMultiplier 1.25`)으로 EMP 폭발 오버레이를 재생하고 `Cancel`/`OnDisable`/`OnDestroy` 정리 처리.
+  - `Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs`: `_empVfx` 필드·취소·`PlayEmp` 추가, 로컬 플레이어 드래그(상대 전장 드롭 및 허공 시전)·로컬 AI 시전·온라인 `SpellCast` 이벤트 모두 `EmpRules.EffectId` → `PlayEmp` / `EmpVfx.DurationSeconds` 경로로 연결.
+  - `Assets/Project333/Tests/EditMode/EmpPresentationTests.cs` (+`.meta`): 시트 임포트·8프레임 512×512 슬라이싱, 시전자별 상대 전장 중앙 배치·취소, `BattleBootstrapper` 효과 ID·지속 시간 해석 검증 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_emp_vfx.xml`): `EmpPresentationTests`, `EmpTests` **5/5 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**, 신규 `Assets/` 파일 `.meta` 누락 없음. (미검증: Play Mode / 실기기 시각 확인, 서버 변경 없음, 예약 해제.)
+
+## 2026-11-21 — 신규 유닛 카드 `공중전함`(`SkyBattleship`) 추가 (AG-20261121-11)
+
+- **요청**: 과학문명 언커먼 유닛 `공중전함`(`SkyBattleship`, 전력 10, 기계(`Robot`), ATK 100 / HP 100, 물방/마방 0/0, 원거리/물리, 이동 가능, `비행`, `전력 소모:5`, 표준 강화 Lv.3/6/9/13 ATK +1 및 나머지 HP +1 → Lv.13 104/109, 드래프트·보상 On) 추가.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Data/cards.json`, `StarterTen/Cards/SkyBattleship.asset` (+`.meta`), `StarterTenCardCatalog.asset`, `CardDatabaseValidator.cs`: `SkyBattleship` 등록(전체 76종 / 네이티브 카탈로그 72종 / 유닛 37종 / 네이티브 유닛 35종 / 강화 가능 54종) 및 `ValidateSkyBattleship` 추가.
+  - `Assets/Project333/Tests/EditMode/SkyBattleshipTests.cs` (+`.meta`), `UnitRaceTests.cs`, `CardUpgradeRulesTests.cs`, `OwnedCardsUpgradeTableDataTests.cs`, `ExplosiveReactiveArmourRegistrationTests.cs`, `OwnedCardsPresentationTests.cs`: 메타데이터·Lv.1~13 표준 강화·`비행`/`전력소모: 5`/`방전` 툴팁·전력 유지비 5 방전·`EMP`/`로봇 합체` 자격·`종족: 기계` 표시 검증 추가 및 총합 갱신.
+  - `docs/card_catalog.md`, `docs/card_details.md`, `docs/unit_races.md`: 카드 집계·상세 명세·종족 목록 및 `로봇 공장` 후보 목록 동기화.
+- **검증**:
+  - `Project333.PvpServer.csproj` 및 `Project333.AiChecks.csproj` Release 빌드 **0 오류**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_skybattleship.xml`): `SkyBattleshipTests`, `UnitRaceTests`, `CardDatabaseValidatorTests`, `CardUpgradeRulesTests`, `OwnedCardsUpgradeTableDataTests`, `ExplosiveReactiveArmourRegistrationTests`, `OwnedCardsPresentationTests`, `RobotFactoryTests`, `EmpTests` **301/301 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**, 신규 `Assets/` 파일 `.meta` 누락 없음. (미검증: `CardArtwork/SkyBattleship.png` 및 `Assets/Unit/SkyBattleship/` 스프라이트·Animator 미등록, Play Mode / 실기기 확인 및 서버 배포, 예약 해제.)
+
+## 2026-11-21 — `로봇` 종족 표시명 및 관련 효과·안내 문구를 `기계`로 변경 (AG-20261121-10)
+
+- **요청**: `로봇` 종족을 `기계` 종족으로 변경(사용자 확정: 내부 식별자 `UnitRace.Robot` / `cards.json` `"Robot"` 및 카드 이름 `로봇 합체`·`로봇 공장`은 호환성 위해 유지하고, 종족 표시명과 `로봇 합체`·`로봇 공장` 효과·전투 안내 문구·문서를 `기계`로 변경).
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/OwnedCards/OwnedCardsSceneController.cs`: `FormatUnitRaces`의 `UnitRace.Robot` 표시명을 `"로봇"` → `"기계"`로 변경.
+  - `Assets/Project333/Resources/Project333/Data/cards.json`: `RobotFusion`·`RobotFactory`의 `effectText`/`specialEffectText` 내 종족 지칭을 `기계 유닛`/`기계`로 변경(카드 이름 유지).
+  - `Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs`, `BattlePlayerInputController.cs`: 로봇 합체 대상 부족·선택 안내 문구를 `기계 유닛`/`기계 N기 선택됨`으로 변경.
+  - `Assets/Project333/Tests/EditMode/OwnedCardsPresentationTests.cs`: `A-111`·`A-212`·`A-301`의 상세 표시가 `"종족: 기계"`로 출력되는지 테스트 케이스 3건 추가.
+  - `docs/unit_races.md`, `docs/card_catalog.md`, `docs/card_details.md`, `docs/special_effects.md`: `A-111`·`A-212`·`A-301` 종족 표기 및 `로봇 합체`·`로봇 공장` 설명 동기화.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_machine_race.xml`): `OwnedCardsPresentationTests`, `UnitRaceTests`, `CardDatabaseValidatorTests`, `RobotFusionSpellTests`, `RobotFactoryTests` **177/177 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**. (미검증: Play Mode / 실기기 확인 및 `cards.json` 반영을 위한 서버 배포·클라이언트 빌드, 예약 해제.)
+
+## 2026-11-21 — 신규 마법 카드 `EMP`(`EMP`) 추가 (AG-20261121-09)
+
+- **요청**: 과학문명 커먼 마법 `EMP`(`EMP`, 전력 1, 강화 불가, 드래프트 On·보상 Off, 상대 전장의 전력을 소모하는 모든 소환물 방전, 롱프레스 특수효과 툴팁에 `방전` 표시) 추가.
+- **수정**:
+  - `Assets/Project333/Runtime/Domain/Cards/EmpRules.cs` (+`.meta`): `EMP` 상수(`CardId="EMP"`, `EffectId="emp"`, `PowerCost=1`) 및 `IsAffectedTarget(OccupantState)`(살아 있고 마스터·봉인·소멸이 아니며 `SciencePowerUpkeep > 0`인 유닛·건물) 정의.
+  - `Assets/Project333/Runtime/Application/Services/SpellService.cs`, `AiActionGenerator.cs`: 비지정 마법 `CastEmp` 구현(상대 전장의 대상 소환물 전체 `IsDrained = true` 적용), AI 후보 생성(상대 전장에 미방전 전력 소모 소환물이 1기 이상 있을 때 사용) 추가.
+  - `Assets/Project333/Runtime/Presentation/Battle/BattlePlayerInputController.cs`, `OccupantSpecialEffectTooltipCatalog.cs`: 허공 드래그 시 상대 전장 전체 하이라이트 추가, `EMP` 롱프레스 특수효과 툴팁에 `방전` 항목 표시.
+  - `Assets/Project333/Resources/Project333/Data/cards.json`, `CardArtwork/EMP.png.meta`, `StarterTen/Cards/EMP.asset` (+`.meta`), `StarterTenCardCatalog.asset`, `CardDatabaseValidator.cs`: `EMP` 등록(전체 75종 / 네이티브 카탈로그 71종 / 강화 불가 22종) 및 검증 추가.
+  - `Assets/Project333/Tests/EditMode/EmpTests.cs` (+`.meta`), `OccupantSpecialEffectTooltipCatalogTests.cs`, `CardDatabaseValidatorTests.cs`, `OwnedCardsUpgradeTableDataTests.cs`, `CardUpgradeRulesTests.cs`, `ExplosiveReactiveArmourRegistrationTests.cs`: 메타데이터·아트워크·강화 불가·`방전` 툴팁·상대 전력 소모 유닛/건물 방전(비소모·마스터·봉인·소멸·아군 로봇 제외) 테스트 추가 및 총합 갱신.
+  - `docs/card_catalog.md`, `docs/card_details.md`: 카드 집계 및 상세 명세 동기화.
+- **검증**:
+  - `Project333.PvpServer.csproj` 및 `Project333.AiChecks.csproj` Release 빌드 **0 오류**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_emp.xml`): `EmpTests`, `OccupantSpecialEffectTooltipCatalogTests`, `CardDatabaseValidatorTests`, `OwnedCardsUpgradeTableDataTests`, `CardUpgradeRulesTests`, `ExplosiveReactiveArmourRegistrationTests`, `OwnedCardsPresentationTests` **258/258 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**, 신규 `Assets/` 파일 `.meta` 누락 없음. (미검증: Play Mode / 실기기 전투 확인 및 서버 배포, 예약 해제.)
+
+## 2026-11-21 — 신규 유닛 카드 `개방 거지`(`GaebangBeggar`) 추가 및 보드 애니메이션 반영 (AG-20261121-08)
+
+- **요청**: 무림 커먼 유닛 `개방 거지`(`GaebangBeggar`, 기 2, 인간, ATK 10 / HP 5, 물방/마방 0/0, 근거리/물리, 이동 가능, 효과 `상대 마스터에게 피해를 입힐 시 골드+1`, 표준 강화 Lv.3/6/9/13 ATK +1 및 나머지 HP +1, 드래프트·보상 On) 추가 및 `TempBuild/GaebangBeggarPixel/` 애니메이션 스프라이트를 `Assets/Unit/GaebangBeggar/`에 반영.
+- **수정**:
+  - `Assets/Unit/GaebangBeggar/` (+`.meta`): `Idle.png`(2f), `Run.png`(4f), `Attack.png`(4f), `Death.png`(5f), `BeAttacked.png`(2f) 복사 및 `512×512` Multiple Sprite 슬라이싱(Point, 무압축), 12fps `.anim` 5종 및 `GaebangBeggar.controller` 생성.
+  - `Assets/Project333/Runtime/Domain/Cards/GaebangBeggarRules.cs` (+`.meta`): `GaebangBeggar` 상수·판별 및 `MasterDamageGoldGain = 1` 정의.
+  - `Assets/Project333/Runtime/Application/Services/AttackService.cs`: `ResolveGaebangBeggarMasterDamageGold` 구현 — `개방 거지`가 상대 마스터에게 실제 피해(`actualDamage > 0`)를 입힐 때(일반 공격·근접 반격·쉴더 초과 피해 포함, 동시 반격 사망 포함; 유닛/건물·쉴더 완전 흡수·0 피해·환술 아군 마스터 타격·망각/방전/봉인 제외) 소유자 전투 골드 +1 및 `BattleResourceChangeEvent` 기록.
+  - `Assets/Project333/Resources/Project333/Data/cards.json`, `StarterTen/Cards/GaebangBeggar.asset` (+`.meta`, `_boardSprite`/`_boardAnimatorController` 연결), `StarterTenCardCatalog.asset`, `CardDatabaseValidator.cs`: `GaebangBeggar` 등록(전체 74종 / 네이티브 카탈로그 70종 / 유닛 36종 / 네이티브 유닛 34종) 및 `ValidateGaebangBeggar` 추가.
+  - `Assets/Project333/Tests/EditMode/GaebangBeggarTests.cs` (+`.meta`), `CardDatabaseValidatorTests.cs`, `UnitRaceTests.cs`, `OwnedCardsUpgradeTableDataTests.cs`, `CardUpgradeRulesTests.cs`, `ExplosiveReactiveArmourRegistrationTests.cs`: 메타데이터·Lv.1~13 강화·보드 스프라이트/Animator·상대 마스터 피해/반격/동시사망/쉴더/환술/망각/무적 테스트 추가 및 총합 갱신.
+  - `docs/card_catalog.md`, `docs/card_details.md`, `docs/unit_races.md`: 카드 집계·상세 명세·종족 목록 동기화.
+- **검증**:
+  - `Project333.PvpServer.csproj` 및 `Project333.AiChecks.csproj` Release 빌드 **0 오류**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_gaebangbeggar.xml`): `GaebangBeggarTests`, `CardDatabaseValidatorTests`, `UnitRaceTests`, `OwnedCardsUpgradeTableDataTests`, `CardUpgradeRulesTests`, `ExplosiveReactiveArmourRegistrationTests`, `OwnedCardsPresentationTests` **286/286 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**, 신규 `Assets/` 파일 `.meta` 누락 없음. (미검증: `CardArtwork/GaebangBeggar.png` 미등록, Play Mode/실기기 전투 확인 및 서버 배포, 예약 해제.)
+
+## 2026-11-21 — 임시 복제 핸드 카드 환영 틴트·반투명 맥동 및 모래시계 시인성 보강 (AG-20261121-07)
+
+- **요청**: 복제 특수효과로 생성된 임시 사본 카드가 턴 종료 시 사라짐을 직관적으로 알 수 있도록 안 A(청백색 환영 틴트 + `0.80 ↔ 1.00` 2초 주기 맥동 + 드래그/선택 시 선명 복원 + 숫자/모래시계 선명 유지 + 모래시계 소폭 확대) 적용.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Hand/HandCardTextView.TemporaryReplicate.cs`: `EvaluateTemporaryReplicateArtworkColor` 구현 — 임시 복제 카드 아트에 청백색 틴트(`#C8F0FF`)와 `0.80 ↔ 1.00` 2초 주기 알파 맥동 적용, 드래그(`_isRuntimeDragActive`)·선택(`Selected`/`MulliganSelected`) 시 `alpha = 1.0`으로 선명 복원, 일반 카드는 원색 유지.
+  - `Assets/Project333/Runtime/Presentation/Hand/TemporaryReplicateHourglass.cs`: 모래시계 아이콘 너비를 카드 폭의 `9.5% → 13.5%`로 확대하고 우상단 내부 여백(`2%`)을 유지해 카드 경계 안에서 또렷하게 표시.
+  - `Assets/Project333/Tests/EditMode/TemporaryReplicatePresentationTests.cs`: 임시 복제 카드 청백색 틴트·맥동 상/하한·포커스 시 `alpha = 1.0` 복원·일반 카드 미변경 테스트 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_tempreplicate_visual.xml`): `TemporaryReplicatePresentationTests` **9/9 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**. (미검증: Play Mode / 실기기 핸드 시각 확인, 클라이언트 Presentation 전용으로 서버 재배포 불필요, 예약 해제.)
+
+## 2026-11-21 — `개방 거지`(`GaebangBeggar`) 무림 6종 풍 애니메이션 스프라이트 시안 제작 (AG-20261121-07)
+
+- **요청**: `소림1대제자`·`소림장로`·`화산1대제자`·`화산장로`·`살수`·`살문주` 6종의 `Attack`, `Idle`, `Death`, `Run` 스프라이트 그래픽 풍으로 `개방 거지` 애니메이션 스프라이트 시안 제작.
+- **작업 내용**:
+  - `Tools/Art/PixelStyle/Characters/GaebangBeggar/gaebang_beggar_sprites.py`: 무림 6종 공통 `512×512` 셀·`12px` 격자(`OX=4, OY=4`, 바닥 여백 `16px` / `y_max=496`)·ENDESGA 64 팔레트 기준의 결정적 생성기 작성. 헝클어진 갈색 머리, 녹색·갈색 패치가 기워진 회색 삼베 누더기와 어두운 붉은 허리띠(`GaebangChief` 계열 조화), 마디·잎이 달린 녹색 대나무 지팡이(타구봉), `Attack[2]` 무림 공용 흰색 초승달 잔상 아크, `Death[2~4]` 쓰러짐+떨어진 죽봉+흰 실루엣 2컷, `BeAttacked` 빨강 실루엣 2컷 구성.
+  - 출력(`TempBuild/GaebangBeggarPixel/`): `Idle.png`(2f, `1024×512`), `Run.png`(4f, `2048×512`), `Attack.png`(4f, `2048×512`), `Death.png`(5f, `2560×512`), `BeAttacked.png`(2f, `1024×512`), `preview.png`, `comparison_murim6.png`, GIF 5종. (`Assets/` 미수정)
+- **검증**:
+  - 전 5종 시트 자동 규격 검증 PASS(`colors=19`, `off=0`, `partial=0`, `bad12=0`, 전 프레임 `ymax=496`, `border=0`) 및 무림 6종 비교표 시각 검수 완료. (미검증: `Assets/Unit/` 반영 및 Unity Animator/카드 등록은 사용자 승인 후 진행, 예약 해제.)
+
+## 2026-11-21 — 신규 마법 카드 `영약:공청석유`(`StalactiteMilk`) 추가 (AG-20261121-06)
+
+- **요청**: 무림 레어 마법 `영약:공청석유`(`StalactiteMilk`, 기 3, 강화 불가, 드래프트 On·보상 Off, 아군·상대 단일 유닛(마스터 제외) 체력 완전 회복 + 모든 상태이상 해제) 추가 및 해제 가능한 상태이상 목록 정리.
+- **수정**:
+  - `Assets/Project333/Runtime/Domain/Cards/StalactiteMilkRules.cs` (+`.meta`), `OccupantState.cs`: `IsLegalTarget`(유닛 전용, 마스터·건물·봉인·상대 은신 제외) 및 `ClearStatusDebuffs()`(스턴·빙결·환술·낙진·방전·망각 해제 + 오라 갱신) 추가.
+  - `Assets/Project333/Runtime/Application/Services/SpellService.cs`, `SpellCardUseRules.cs`, `AiActionGenerator.cs`: `CastStalactiteMilk` 구현(`ClearStatusDebuffs()` + 대상 `cheonra_jimang` 지연 파괴 만료 + `BattleValuePopupRecorder.HealAndRecord`로 `MaxHp`까지 완전 회복), 대상 지정 마법 등록, AI 아군 회복/정화 후보 추가.
+  - `Assets/Project333/Runtime/Presentation/Battle/BattlePlayerInputController.cs`, `Server/Project333.PvpServer/BattleSessions/BattleSession.cs`: 대상 타일 강조 및 온라인 `SpellCast` 이벤트/전투 로그 단일 대상 연결.
+  - `Assets/Project333/Resources/Project333/Data/cards.json`, `CardArtwork/StalactiteMilk.png.meta`, `StarterTen/Cards/StalactiteMilk.asset` (+`.meta`), `StarterTenCardCatalog.asset`, `CardDatabaseValidator.cs`: `StalactiteMilk` 등록(전체 73종 / 네이티브 카탈로그 69종) 및 검증 추가.
+  - `Assets/Project333/Tests/EditMode/StalactiteMilkTests.cs` (+`.meta`), `CardDatabaseValidatorTests.cs`, `OwnedCardsUpgradeTableDataTests.cs`, `CardUpgradeRulesTests.cs`, `ExplosiveReactiveArmourRegistrationTests.cs`: 완전 회복·7종 상태이상 해제·마스터/건물/봉인/상대 은신 대상 거부 및 총합(73종 / 카탈로그 69종 / 강화 불가 21종) 테스트 갱신.
+  - `docs/card_catalog.md`, `docs/card_details.md`: 카드 집계 및 상세 명세 동기화.
+- **검증**:
+  - `Project333.PvpServer.csproj` 및 `Project333.AiChecks.csproj` Release 빌드 **0 오류**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_stalactitemilk.xml`): `StalactiteMilkTests`, `CardDatabaseValidatorTests`, `OwnedCardsUpgradeTableDataTests`, `CardUpgradeRulesTests`, `ExplosiveReactiveArmourRegistrationTests`, `OwnedCardsPresentationTests` **235/235 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**. (미검증: Play Mode / 실기기 전투 확인 및 서버 배포, 예약 해제.)
+
+## 2026-11-21 — `살수`·`살문주` 공격 및 반격 흰색 검기 VFX 연결 (AG-20261121-05)
+
+- **요청**: `살수`(`Assassin`)와 `살문주`(`MasterAssassin`)도 공격 및 반격 시 흰색 검기 VFX(`HuashanSwordQi`)가 재생되도록 연결.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Battle/HuashanSwordQiPresentationAssets.cs`: `IsSwordQiAttacker`에 `Assassin`·`MasterAssassin` 추가, 관통 비행 여부는 `UsesPiercingSwordQi`(`Huashan_1st_Disciple`·`HuashanElder`만 `true`, 비관통인 `Assassin`·`MasterAssassin`은 `false`)로 분리.
+  - `Assets/Project333/Runtime/Presentation/Battle/HuashanSwordQi.cs`: 반격 전용 슬롯(`_counterQi`, `_counterStrike`, `counterattack: true`) 추가해 공격과 반격 검기가 동시에 재생되어도 서로 취소하지 않도록 분리.
+  - `Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs`: 공격 시 `UsesPiercingSwordQi` 기준 관통 비행 분기, 반격 시 `PlayHuashanSwordQiCounterattack`으로 방어자→공격자 방향 비관통 흰색 검기 재생 및 연출 길이 반영.
+  - `Assets/Project333/Tests/EditMode/HuashanSwordQiPresentationTests.cs`: `Assassin`·`MasterAssassin`의 `IsSwordQiAttacker == true` 및 `UsesPiercingSwordQi == false` 검증 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_swordqi_assassin.xml`): `HuashanSwordQiPresentationTests`, `ManaCannonCombatPresentationTests` **11/11 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**. (미검증: Play Mode / 실기기 전투 시각 확인, 예약 해제.)
+
+## 2026-11-21 — 롱프레스 스턴 상태이상 툴팁 문구 변경 (AG-20261121-04)
+
+- **요청**: 스턴 상태이상 시 롱프레스 창의 스턴 툴팁을 `'스턴'`에서 `'스턴:공격·반격·액티브 불가'`로 변경.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Battle/OccupantStatusTooltipCatalog.cs`: `occupant.IsStunned` 툴팁 텍스트를 `"스턴:공격·반격·액티브 불가"`로 변경.
+  - `Assets/Project333/Tests/EditMode/StunFreezeTooltipTests.cs`: 스턴 상태이상 툴팁 기대값 동기화.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_stun_tooltip.xml`): `StunFreezeTooltipTests`, `OccupantStatusTooltipCatalogTests` **28/28 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**. (서버·DB·씬 변경 없음, 예약 해제.)
+
+## 2026-11-21 — 신규 유닛 카드 `살문주`(`MasterAssassin`) 추가 (AG-20261121-03)
+
+- **요청**: 무림 커먼 유닛 `살문주`(`MasterAssassin`, 기 7, 인간, 50/20, 물방/마방 0/0, 근거리/물리, 이동 가능, `은신`, `다른 유닛을 처치 시 1 골드를 얻고 은신한다.`, 표준 강화 Lv.3/6/9/13 ATK +1 및 나머지 HP +1, 드래프트·보상 On) 추가. 일반 공격으로 다른 유닛을 처치하면 전투 골드 +1을 얻고, 살아남을 경우 다시 은신 상태에 돌입.
+- **수정**:
+  - `Assets/Project333/Runtime/Domain/Cards/MasterAssassinRules.cs` (+`.meta`): `MasterAssassin` 상수·판별 및 `KillGoldGain = 1` 정의.
+  - `Assets/Project333/Runtime/Application/Services/AttackService.cs`: `CountDefeatedOtherUnits`, `ShouldReenterKillHiding`, `ResolveMasterAssassinKillGold` 구현 — 일반 공격으로 다른 유닛(`OccupantKind.Unit`)을 처치하면 전투 골드 +1 획득 + `BattleResourceChangeEvent` 기록(동시 반격으로 살문주가 사망해도 골드 획득), 살아남았고 효과가 무효화되지 않은 경우 `ReenterHiding()` 호출(건물·마스터 처치, 대상 생존, 반격 처치, 망각·방전·봉인 중 미발동).
+  - `Assets/Project333/Resources/Project333/Data/cards.json`, `CardArtwork/MasterAssassin.png.meta`, `StarterTen/Cards/MasterAssassin.asset` (+`.meta`), `StarterTenCardCatalog.asset`, `CardDatabaseValidator.cs`: `MasterAssassin` 등록(전체 72종 / 네이티브 카탈로그 68종) 및 `ValidateMasterAssassin` 추가. (`Assets/Unit/MasterAssassin/`에 `.controller`가 없어 `_boardSprite`/`_boardAnimatorController`는 비움)
+  - `Assets/Project333/Tests/EditMode/MasterAssassinTests.cs` (+`.meta`), `CardDatabaseValidatorTests.cs`, `UnitRaceTests.cs`, `OwnedCardsUpgradeTableDataTests.cs`, `CardUpgradeRulesTests.cs`, `ExplosiveReactiveArmourRegistrationTests.cs`: 처치 후 생존 시 골드 +1·재은신, 동시 반격 사망 시 골드 +1 유지, 대상 생존·건물 파괴·망각 시 미발동 및 총합(72종 / 유닛 35종 / 카탈로그 68종 / 네이티브 유닛 33종 / 강화 가능 52종) 테스트 갱신.
+  - `docs/card_catalog.md`, `docs/card_details.md`, `docs/unit_races.md`: 카드 집계, 상세 명세, 특수효과(`은신: 살수, 살문주`) 및 종족 목록 동기화.
+- **검증**:
+  - `Project333.PvpServer.csproj` 및 `Project333.AiChecks.csproj` Release 빌드 **0 오류**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_masterassassin.xml`): `MasterAssassinTests`, `AssassinTests`, `CardDatabaseValidatorTests`, `UnitRaceTests`, `OwnedCardsUpgradeTableDataTests`, `CardUpgradeRulesTests`, `ExplosiveReactiveArmourRegistrationTests`, `OwnedCardsPresentationTests` **290/290 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**.
+  - 미검증: `Assets/Unit/MasterAssassin/` 보드 스프라이트 슬라이싱/`MasterAssassin.controller` 생성 후 연결, Play Mode/실기기 전투 확인 및 서버 배포. (예약 해제.)
+
+## 2026-11-21 — 신규 유닛 카드 `살수`(`Assassin`) 추가 (AG-20261121-02)
+
+- **요청**: 무림 커먼 유닛 `살수`(`Assassin`, 기 4, 인간, 40/10, 물방/마방 0/0, 근거리/물리, 이동 가능, `은신`, `다른 유닛을 처치 시 은신한다.`, 표준 강화 Lv.3/6/9/13 ATK +1 및 나머지 HP +1, 드래프트·보상 On) 추가. 일반 공격으로 다른 유닛을 처치하고 살아남으면 다시 은신 상태에 돌입.
+- **수정**:
+  - `Assets/Project333/Runtime/Domain/Cards/AssassinRules.cs` (+`.meta`), `OccupantState.cs`: `AssassinRules` 상수·판별 및 `ReenterHiding()` 추가(`HasHiding && HidingRevealed && IsAlive && !EffectsSuppressed`).
+  - `Assets/Project333/Runtime/Application/Services/AttackService.cs`: `ShouldReenterAssassinHiding(...)` 추가 — 일반 공격으로 다른 유닛(`OccupantKind.Unit`)을 처치하고 반격·사망 처리 이후에도 살아남았고 효과가 무효화되지 않은 경우 `attacker.ReenterHiding()` 호출(건물·마스터 처치, 생존 대상, 반격 처치, 망각·방전·봉인 중 발동 안 함). 온라인 뷰/스냅샷/AI 복사/전투 로그는 기존 `HasHiding`/`HidingRevealed` 경로로 자동 동기화.
+  - `Assets/Project333/Resources/Project333/Data/cards.json`, `CardArtwork/Assassin.png.meta`, `StarterTen/Cards/Assassin.asset` (+`.meta`), `StarterTenCardCatalog.asset`, `CardDatabaseValidator.cs`: `Assassin` 등록(전체 71종 / 네이티브 카탈로그 67종, 기존 추가된 `Inn` 포함) 및 `ValidateAssassin` 추가. (`Assets/Unit/Assassin/`에 `.controller`가 없어 `_boardSprite`/`_boardAnimatorController`는 비움)
+  - `Assets/Project333/Tests/EditMode/AssassinTests.cs` (+`.meta`), `CardDatabaseValidatorTests.cs`, `UnitRaceTests.cs`, `OwnedCardsUpgradeTableDataTests.cs`, `CardUpgradeRulesTests.cs`, `ExplosiveReactiveArmourRegistrationTests.cs`: 살수 처치 후 생존 재은신, 은신 해제 상태에서 처치 시 재은신, 대상 생존/건물 파괴/망각/반격 사망 시 미발동 및 총합(71종 / 유닛 34종 / 카탈로그 67종 / 네이티브 유닛 32종 / 강화 가능 51종) 테스트 갱신.
+  - `docs/card_catalog.md`, `docs/card_details.md`, `docs/unit_races.md`: 카드 집계, 상세 명세, 특수효과(`은신: 살수`) 및 종족 목록 동기화.
+- **검증**:
+  - `Project333.PvpServer.csproj` 및 `Project333.AiChecks.csproj` Release 빌드 **0 오류**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_assassin.xml`): `AssassinTests`, `CardDatabaseValidatorTests`, `UnitRaceTests`, `OwnedCardsUpgradeTableDataTests`, `CardUpgradeRulesTests`, `ExplosiveReactiveArmourRegistrationTests`, `OwnedCardsPresentationTests` **284/284 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**.
+  - 미검증: `Assets/Unit/Assassin/` 보드 스프라이트 슬라이싱/`Assassin.controller` 생성 후 연결, Play Mode/실기기 전투 확인 및 서버 배포. (예약 해제.)
+
+## 2026-11-21 — 신규 유닛 카드 `화산파 장로`(`HuashanElder`) 추가 (AG-20261121-01)
+
+- **요청**: 무림 언커먼 유닛 `화산파 장로`(`HuashanElder`, 기 5, 인간, 40/40, 물방/마방 0/0, 근거리/물리, 이동 가능, `관통`·`속공`, 효과 없음, Lv.3/6/9/13 ATK +1 및 나머지 HP +1, 드래프트·보상 On) 추가.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Data/cards.json`: `HuashanElder` 유닛 정의 추가(`specialEffectText: "관통\n속공"`, `hasPiercing: true`, `hasRush: true`, `races: ["Human"]`, 전체 70종).
+  - `Assets/Project333/ScriptableObjects/StarterTen/Cards/HuashanElder.asset` (+`.meta`), `StarterTenCardCatalog.asset`: `UnitCardDefinitionAsset` 생성(`_hasPiercing: 1`, `_canAttackOnSummon: 1`) 및 카탈로그 등록(64 → 65). (카드 아트 `CardArtwork/HuashanElder.png` 및 보드 스프라이트·Animator 미등록으로 `_boardSprite`/`_boardAnimatorController`는 비움)
+  - `Assets/Project333/Runtime/Infrastructure/Data/CardDatabaseValidator.cs`: `ValidateHuashanElder` 검증 추가.
+  - `Assets/Project333/Tests/EditMode/CardDatabaseValidatorTests.cs`, `UnitRaceTests.cs`, `OwnedCardsUpgradeTableDataTests.cs`, `CardUpgradeRulesTests.cs`, `ExplosiveReactiveArmourRegistrationTests.cs`: `HuashanElder` 메타데이터·강화·종족(`Human`) 및 총합(70종 / 유닛 33종 / 네이티브 카탈로그 65종 / 네이티브 유닛 31종 / 강화 가능 50종) 테스트 갱신.
+  - `docs/card_catalog.md`, `docs/card_details.md`, `docs/unit_races.md`: 카드 집계, 상세 명세, 특수효과(`관통`·`속공`) 및 종족 목록 동기화.
+- **검증**:
+  - `Project333.PvpServer.csproj` Release 빌드 **0 오류**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_huashanelder.xml`): `CardDatabaseValidatorTests`, `UnitRaceTests`, `OwnedCardsUpgradeTableDataTests`, `CardUpgradeRulesTests`, `ExplosiveReactiveArmourRegistrationTests`, `OwnedCardsPresentationTests` **277/277 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**.
+  - 미검증: 카드 아트(`CardArtwork/HuashanElder.png`)·보드 스프라이트/Animator 연결 및 Play Mode/실기기 전투·서버 배포. (예약 해제.)
+
+## 2026-11-20 — 화산파1대제자 공격 검기 연출 (CC-20261120-05)
+
+- **요청**: 화산파1대제자가 공격하면 하얀 검기 VFX가 날아감. 관통이라 전열을 공격하면 후열 타일까지 날아가 사라지고, 후열을 공격하면 비행 거리가 짧음.
+- **수정**:
+  - 자산: `TempBuild/SwordQiVfx`의 시트를 `Resources/Project333/Units/Huashan_1st_Disciple/SwordQi/` `Launch`(3)·`Fly`(4)·`Hit`(4).png로 복사, 512 셀 Multiple Sprite `.meta`(Point, 무압축) 생성.
+  - 코드: `HuashanSwordQiPresentationAssets.cs`, `HuashanSwordQi.cs`(+`.meta`) 신규. `BattleBootstrapper`: 일반 근접 분기에서 대상 앞 도착 후 공격 시 검기 발사, 대상 열의 전열→후열 축으로 비행. 전열 대상은 후열 타일(비어 있어도)까지, 후열 대상은 대상에서 끝나고 끝점에서 `Hit` 재생. 피해 팝업은 검기가 대상에 닿는 시점(발생 3컷 + 대상까지 비행). 취소/세대 처리, 공격 연출 길이 추정 반영.
+  - 테스트: `HuashanSwordQiPresentationTests.cs`(+`.meta`).
+- **검증**: 격리 Unity EditMode(`C:\After333Validation`, `swordqi_editmode.xml`) `HuashanSwordQiPresentationTests`·`ManaCannonCombatPresentationTests` 11/11 PASS(컴파일 오류 없음). 미검증: Play Mode 실제 전투 화면, 실기기.
+- **참고**: 관통 대상(후열) 피해 숫자도 전열 명중 시점에 함께 표시됨(공용 팝업 큐). 카드의 보드 스프라이트·Animator가 아직 없어 공격 모션 없이 검기만 나감. (예약 해제.)
+
+## 2026-11-20 — 신규 유닛 카드 `화산파1대제자`(`Huashan_1st_Disciple`) 추가 (CC-20261120-04)
+
+- **요청**: 무림 커먼 유닛, 기 2, ATK 20 / HP 20 / 방어 0/0, 근거리·물리·이동 가능, 종족 인간, 특수효과 관통, 카드 효과 없음. 강화 가능(Lv.3/6/9/13 ATK+1, 그 외 HP+1 = 표준 스케줄), 드래프트 On·보상 On.
+- **수정**: `cards.json`(69종), `Cards/Huashan_1st_Disciple.asset`(+`.meta`, 소림 장로 템플릿), `StarterTenCardCatalog`(64종), 사용자 제공 `CardArtwork/Huashan_1st_Disciple.png`에 Sprite import `.meta` 생성, `CardDatabaseValidator.ValidateHuashanFirstDisciple`. 강화는 기본 유닛 스케줄이라 `CardLevelStatRules` 변경 없음(Lv.13 24/29). 테스트: `CardDatabaseValidatorTests`, `UnitRaceTests`(유닛 32·에셋 30), `OwnedCardsUpgradeTableDataTests`(69/64, 강화 가능 49), `CardUpgradeRulesTests` 목록 추가. 문서: `card_catalog.md`, `card_details.md`, `unit_races.md`.
+- **미연결**: 보드 스프라이트·Animator 없음(`_boardSprite`/`_boardAnimatorController` 비움). 시안 `Tools/Art/PixelStyle/Characters/HuashanDisciple/` 확정 후 연결 필요.
+- **검증**:
+  - `Project333.PvpServer` Release 빌드 0 오류.
+  - 격리 Unity EditMode(`C:\After333Validation`, `huashan_editmode*.xml`): `CardDatabaseValidatorTests`·`UnitRaceTests`·`OwnedCardsUpgradeTableDataTests`·`CardDefinitionAssetTests`·`OwnedCardsPresentationTests` 통과(`UnitRaceTests` 재실행 44/44). 기존부터 실패하던 낡은 기대값: `CardUpgradeRulesTests.IsCardUpgradeable_CurrentCardsJson_MatchesLockedPolicy`(GreenDragon·Sangun·ShaolinElder·Phoenix 누락), `ExplosiveReactiveArmourRegistrationTests` 3건(카드 수 53/63·아트 크기 1254). 이번 변경 무관. → 사용자 요청으로 후속 수정: `CardUpgradeRulesTests` 강화 가능 목록에 GreenDragon·Sangun·ShaolinElder·Phoenix, 강화 불가 목록에 AcupointSeal·Flashbang·JarOfGreed·KillingStar 추가; `ExplosiveReactiveArmourRegistrationTests` 카드 수 69/64, 사용자 교체 아트 1086×1448 기준(모서리 투명 검사 제거). 재실행 `stale_fix_editmode2.xml` **95/95 PASS**. 이어서 `OccupantStatusTooltipCatalogTests` 낙진 4건도 수정: 인계 문서의 10-26 확정 문구를 따라 코드는 유지하고 테스트 기대값을 `낙진: 양쪽 턴 시작마다 10의 고정 피해를 입는다.`(`FalloutTitle` 상수)로 갱신. 재실행 `fallout_fix_editmode.xml`(+`KillingStarTests`) **28/28 PASS**.
+  - 미검증: Play Mode/실기기, 서버 배포. (예약 해제.)
+
+## 2026-11-20 — 신규 마법 카드 `천살성`(`KillingStar`) 추가 (CC-20261120-03)
+
+- **요청**: 무림 언커먼 마법 `천살성`(기 4, 강화 불가, 드래프트 On·보상 Off). 버서커 없는 아군·상대 유닛/마스터 하나에 버서커 부여, 기준 HP는 최대 HP가 아닌 **부여 당시 현재 HP**. 기본·부여 버서커 보유 대상 불가, 중첩 불가. 카드와 부여 유닛 롱프레스 툴팁에 `버서커` 표시.
+- **수정**:
+  - `OccupantState.cs`: `HasInnateBerserker`·`GrantedBerserkerBaselineHp`·`BerserkerAttackBonus` 추가, `HasBerserker`는 기본∨부여. 공격력 = 기본 ATK + `max(0, 기준 HP - 현재 HP)`(기본 버서커는 기준=MaxHp). `GrantBerserker()`/`RestoreGrantedBerserker()`. 망각·불사조·마왕 부활 시 부여 버서커 제거.
+  - `KillingStarRules.cs`(+`.meta`), `SpellService`(`CastKillingStar`), `SpellCardUseRules`, `BattlePlayerInputController`(대상 강조), `AiActionGenerator`(AI 자기 유닛 대상), `OccupantSpecialEffectTooltipCatalog`/`OccupantStatusTooltipCatalog`(부여 기준 HP 문구·`버서커: 공격력 +N`), `CardDatabaseValidator`.
+  - 직렬화: `BattleStateViewDto/Factory/Projector`, `AiBattleStateCopy` 키, 서버 `BattleSession` 스냅샷(`GrantedBerserkerBaselineHp`, 기본값 0으로 구 스냅샷 호환)·시전 이벤트 대상 RuntimeId·전투 로그 대상.
+  - 데이터: `cards.json`(68종), `Cards/KillingStar.asset`(+`.meta`), `StarterTenCardCatalog`(63종), 사용자 제공 `CardArtwork/KillingStar.png`에 점혈과 같은 Sprite import `.meta` 생성.
+  - 테스트: `KillingStarTests.cs` 신규, `CardDatabaseValidatorTests`, `OwnedCardsUpgradeTableDataTests`(68/63, 강화 불가 마법 20). 문서: `card_catalog.md`, `card_details.md`, `special_effects.md`, `battle_rules.md`.
+- **결정**: 망각 시 부여 버서커 제거(사용자 확정 2026-11-20). 구현 선택: 불사조/마왕 부활 시 초기화, 기준 HP 이상 회복 시 증가량 0, AI는 자기 유닛에만 사용.
+- **검증**:
+  - `Project333.PvpServer` Release 빌드 0 오류, `Project333.AiChecks` 빌드 0 오류 및 `--stun-freeze-only` PASS.
+  - 격리 Unity EditMode(`C:\After333Validation`, `killingstar_editmode.xml`): 관련 11개 클래스 346건 중 341 PASS. 실패 5건 = 기존 낙진 문구 불일치 4건(HEAD `52d1038`부터 코드 `낙진: …` vs 테스트 `낙진`, 이번 변경 무관) + 강화 불가 마법 수 19→20(수정). 재실행 `killingstar_editmode2.xml`: `KillingStarTests`·`OwnedCardsUpgradeTableDataTests` **37/37 PASS**.
+  - 미검증: Play Mode/실기기 전투, 서버 배포, 시전 VFX(별도 연출 없음). (예약 해제.)
+
+## 2026-11-20 — 하얀 검기 VFX (CC-20261120-04)
+
+- **요청**: 검을 휘두르면 날아가는 하얀 검기 VFX.
+- **수정**: `Tools/Art/PixelStyle/Vfx/SwordQi/sword_qi_vfx.py` → `TempBuild/SwordQiVfx/` `Launch.png`(3컷, 생겨남)·`Fly.png`(4컷 반복, 이동은 연출 코드 담당)·`Hit.png`(4컷, 갈라져 흩어짐), 미리보기 `_preview.png/.gif`. 12px 아트 픽셀(화산파 유닛과 동일), 셀 중심 (256,256), 오른쪽으로 볼록한 초승달, 외곽선 없음, 흰색 본체 + `#c7cfdd`/`#92a1b9` 잔상·바람 줄기, 알파 0/255.
+- **검증**: 시각 확인만. `Assets/`·연출 코드 변경 없음. 다음: 사용자 검토 → 적용 카드·투사체 연출 연결 범위 확정.
+
+## 2026-11-21 — 화산파 장로 공격 검기 연출 (CC-20261121-02)
+
+- **요청**: 화산파 장로(`HuashanElder`, 근접·관통·속공)도 공격 시 화산파1대제자와 같은 하얀 검기. 전열 공격은 후열 타일까지, 후열 공격은 짧게.
+- **수정**: `HuashanSwordQiPresentationAssets`에 `ElderCardId`·`IsSwordQiAttacker()` 추가, `BattleBootstrapper`의 검기 판정 2곳(연출 분기·연출 길이 추정)을 이 함수로 교체. 비행 규칙·자산은 CC-20261120-05와 공유. 테스트 `HuashanSwordQiPresentationTests`에 두 카드 판정 추가.
+- **검증**: 격리 Unity EditMode(`swordqi_elder_editmode.xml`) `HuashanSwordQiPresentationTests`·`ManaCannonCombatPresentationTests` 11/11 PASS. 미검증: Play Mode 실제 전투. 장로 카드도 보드 스프라이트·Animator 미연결이라 공격 모션 없이 검기만 나감.
+
+## 2026-11-21 — 화산파 장로 애니메이션 시트 (CC-20261121-01)
+
+- **요청**: 사용자가 몇 픽셀 손본 `TempBuild/HuashanPixel/HuashanElder_Concept.png`를 기반으로 애니메이션 스프라이트 제작.
+- **수정**: `Tools/Art/PixelStyle/Characters/HuashanElder/build_animations.py` → `TempBuild/HuashanPixel/elder_anim/` Idle2·Run4·Attack4·BeAttacked2·Death5(+`_preview.png`). 사용자가 손본 1대제자 시트(`anim/`) 각 컷에 장로 변경을 적용: 1대제자 검을 지우고 시안의 장로 검(픽셀 그대로)을 금 코등이 위치에 맞춰 붙임, 찌르기 컷은 검을 시계 방향 90도 돌려 주먹 자리에, Death 2는 눕힌 검을 몸 뒤에 둠. 머리는 눈 위치 기준 규칙(회색 머리·흰자 제거·눈썹·턱수염, 눈 감은 컷 포함). 시안에서 사용자가 고친 18픽셀(가슴 매화)은 밑바탕 칸이 같은 컷에만 옮김. 1대제자의 공격 검기 그림(Attack 2)은 그대로 둠. BeAttacked = Idle 첫 컷 빨강 실루엣 2컷, Death 3–4 = Death 2 흰 실루엣(1대제자 시트 방식).
+- **검증**: Idle 첫 컷 = 사용자 시안과 픽셀 단위 일치(스크립트 assert), 알파 0/255, 하단 여백 16px 유지, 시각 확인. Run 3은 좁은 머리라 검을 1칸 왼쪽으로(앞 눈이 가려지지 않게). `Assets/` 반영·.anim/Controller·카드 연결 안 함. 다음: 사용자 검토.
+
+## 2026-11-20 — 화산파 장로 시안 (CC-20261120-03)
+
+- **요청**: 사용자가 수정한 화산파 1대제자 시트(`TempBuild/HuashanPixel/anim/`, 하단 여백 16px·공격 검기 추가)를 베이스로 장로 이미지 제작. 회색 머리, 하얀 턱수염, 작은 매화가 새겨진 검.
+- **수정**: `Tools/Art/PixelStyle/Characters/HuashanElder/build_concept.py` → `TempBuild/HuashanPixel/HuashanElder_Concept.png`, `compare_elder.png`. 12px/아트 px, 약 20×22 아트 px(제자 대비 약 1.25배), 2칸 폭 검신에 9×9 매화를 2px 점으로 새김, 가슴 매화는 제자와 같은 28px.
+- **검증**: 시각 비교만(12px 격자라 `check` 미적용). `Assets/` 변경 없음. 다음: 사용자 검토 → 애니메이션.
+- **v2(사용자 요청)**: 크기는 사용자가 조정하므로 1대제자와 같은 크기로 다시 제작(`build_concept.py`가 1대제자 Idle 첫 컷을 칸 단위로 수정). 회색 머리·상투, 옅은 흰 눈썹, 흰자 없는 가는 눈, 흰 콧수염·턱수염. 검은 흰 광택 검신 + 붉은 보석 금 코등이 + 매화를 새긴 금 폼멜(손잡이 끝)로 교체.
+- **v3(사용자 검, 2026-11-21)**: 사용자가 그린 검 `HuashanElder/ElderSword.png`(6×16칸, 흰·은 검신, 매화를 새긴 주황·금 코등이, 살색 주먹, 비취색 폼멜)로 교체. `build_concept.py`가 칸 가운데 색을 읽어 12px 칸으로 옮기고, 코등이 매화는 원본 2px 점(18×18) 그대로 붙임. 주먹 행 12–13·몸 왼쪽 외곽선 열 4에 맞춤, 가로 코등이는 몸 앞(열 5)까지 겹침. 알파 0/255 확인. 사용자 검토 대기 → 애니메이션.
+
+## 2026-11-20 — 화산파 1대제자 시안 (CC-20261120-02)
+
+- **요청**: 소림 1대제자 스프라이트를 기준으로 화산파 1대제자 이미지 먼저 제작(검정 무복·심장 부분 빨간 매화·무난한 검). 승인 후 애니메이션 제작 예정.
+- **수정**: `Tools/Art/PixelStyle/Characters/HuashanDisciple/HuashanDisciple_Concept.txt`(문자 격자 명세, 17×18 아트 px), 출력 `TempBuild/HuashanPixel/HuashanDisciple_Concept.png`(512×512)·`compare_vs_shaolin.png`.
+- **검증**: `check` PASS(12색). `Assets/` 변경 없음. 다음: 사용자 검토 → Idle/Run/Attack/BeAttacked/Death 시트.
+- **추가**: 매화 문양 단독 시안(`plum_blossom.py` → `PlumBlossom.png`, 13/9/5px). 큰 매화를 넣은 v2(`build_concept_bigplum.py` → `HuashanDisciple_Concept_v2.txt/.png`, 23×27 아트 px, 상체 확대) `check` PASS. 이후 사용자 결정: 문파 유닛은 소림 1대제자의 1.5배 비율(소림 제자·장로는 사용자가 1.5배로 직접 키움) → v3(`build_concept_v3.py`, 24×30 아트 px, 큰 매화) `check` PASS, 사용자 검토 대기. 결정은 `pixel_art_style_guide.md` 제작 기록에 남김. 정정: 사용자가 소림 PNG를 픽셀 크기 1.5배(아트 1px=12px)로 바꿈 → v4(`build_concept_v4.py`, 12px 격자, 중간 매화 7×6) 사용자 검토 대기. 이후 사용자가 매화를 28×28px(`PlumBlossom_28.png`)로 직접 줄임 → v5(`build_concept_v5.py`, 소림과 같은 몸통, 매화 그대로 부착) 사용자 검토 대기. v5 승인 후 애니메이션: `build_animations.py`가 소림 1대제자 각 프레임(12px 격자)을 읽어 같은 컷 수·바닥 정렬로 변환 → `TempBuild/HuashanPixel/anim/` Idle2/Run4/Attack4/BeAttacked2(빨강 실루엣)/Death5(마지막 2컷 흰 실루엣). 사용자 요청으로 검을 소림 장로 막대기처럼 화면 왼쪽 손(뒷손)에 쥐도록 수정(오른손은 소림 원본 유지). 공격 찌르기 컷(Attack 2–3)·사망 쓰러짐 컷(Death 1–2)은 팔·자세에 가려 매화 생략. `Assets/` 반영·.anim/Controller·카드 연결은 아직 안 함. 참고: `ShaolinElder/Idle.png`가 1536×768(768 셀)이라 512×512 셀 규격과 다름.
+
+## 2026-11-20 — 유료 에셋 그래픽 기준 재확인 (CC-20261120-01)
+
+- **요청**: 앞으로 만드는 애니메이션 스프라이트를 유료 에셋(고블린·오크·흡혈귀·골렘·마나 대포 참고 이미지) 느낌에 맞추고, 셀은 항상 512×512로 하되 보통 256×256 이하로 그린다.
+- **수정**: `docs/pixel_art_style_guide.md` — 프레임 크기 규칙 추가, `Golem`(약 14.6배·8색)을 같은 팩 다른 배율 그룹에 추가, `ManaCannon`은 고해상도(15만 색·반투명)라 기준에서 제외. 사용자 확정: 건물도 8배 굵은 도트 기준.
+- **검증**: `after333_pixel_style.py check`로 Goblin/Vampire/OrcChieftian/Golem/ManaCannon 측정. 문서만 변경, 자산 변경 없음. (예약 해제.)
+
+## 2026-11-20 — 3에이전트(Codex·Antigravity·Claude Code) 협업 문서 정비 및 기준 HEAD 정정 (AG-20261120-02)
+
+- **요청**: Claude Code 합류에 맞춰 `CLAUDE.md` 포인터 추가, 3에이전트 협업 규칙 동기화, 오래된 기준 커밋 표기(`41641a3` → `85ab1ec`) 정정.
+- **수정**:
+  - `CLAUDE.md`: `@AGENTS.md` 참조 포인터, `CC-YYYYMMDD-NN` 예약 형식, Windows 네이티브 Claude Code 실행 메모 추가(규칙 원문은 `AGENTS.md` 한 벌만 유지).
+  - `AGENTS.md`: 머리말 및 7절을 `Codex · Antigravity · Claude Code` 3인 협업 기준으로 갱신(`AG-`/`CDX-`/`CC-YYYYMMDD-NN` 접두사, `CLAUDE.md` 충돌 지점 포함, UTF-8 24,000 bytes 이하 유지).
+  - `docs/agent_collaboration.md`: 3인 협업·worktree 예시·`CLAUDE.md` 포인터·Windows 네이티브 실행 안내 및 `2026-11-20 최신 기준` 절 추가(10-26·10-24 역사 기록 보존).
+  - `PROGRESS.md`, `docs/antigravity_handoff.md`: 머리말·처음 읽는 순서의 기준 커밋을 실제 `HEAD` `85ab1ec`(2026-11-08 `캡스톤디자인전시회.ver`)으로 정정.
+- **검증**: `AGENTS.md` UTF-8 바이트 크기 24,000 bytes 이하 및 수정 문서 대상 `git diff --check` 0 경고 확인. 코드·씬·자산·서버 변경 없음. (예약 해제.)
+
+## 2026-11-20 — 신규 유닛 카드 `불사조`(`Phoenix`) 추가 (AG-20261120-01)
+
+- **요청**: 중립 레어 유닛 `불사조`(`Phoenix`, 골드 6, 야수, 30/20, 근거리/마법, 물방/마방 0/0, 이동 가능, `비행`, Lv.3/6/9/13 ATK +1 및 나머지 HP +1, 드래프트·보상 On, `1턴에 1번, 사망 시 부활한다.`) 추가.
+- **수정**:
+  - `Assets/Project333/Runtime/Domain/Cards/PhoenixRules.cs` (+`.meta`), `OccupantState.cs`: `LastPhoenixRevivalTurnNumber` 및 `TryTriggerPhoenixRevival(int turnNumber)` 구현 — 1턴에 1회 사망 시 제자리에서 기본+강화 반영 능력치(`OriginalAttack`/`OriginalMaxHp`/`OriginalPhysicalDefense`/`OriginalMagicDefense`)로 부활하고 임시 버프·상태이상(스턴·빙결·낙진·환술·무적 등)을 초기화. `EffectsSuppressed`(망각·방전·봉인) 상태거나 같은 턴에 이미 부활한 경우 부활 불가.
+  - `Assets/Project333/Runtime/Application/Services/OccupantDestructionService.cs`, `AiBattleStateCopy.cs`: 사망/파괴 처리(`ResolveDefeatedOccupants`, `DestroyOccupant`, `DestroyUnsealedSummons`)에 불사조 부활 연결 및 AI 탐색 상태 키 반영.
+  - `Assets/Project333/Runtime/Application/Online/BattleStateViewDto.cs`, `BattleStateViewFactory.cs`, `BattleStateViewProjector.cs`, `Server/Project333.PvpServer/BattleSessions/BattleSession.cs`: `LastPhoenixRevivalTurnNumber` 온라인 뷰/스냅샷 직렬화·복원 추가.
+  - `Assets/Project333/Resources/Project333/Data/cards.json`, `CardDatabaseValidator.cs`, `StarterTen/Cards/Phoenix.asset` (+`.meta`), `StarterTenCardCatalog.asset`: `Phoenix` 정의·에셋·카탈로그(61 → 62)·검증 규칙 추가. (`Assets/Unit/Phoenix/`에 아직 `.controller`가 없어 `_boardSprite`/`_boardAnimatorController`는 추후 연결 가능하도록 미지정 상태 유지)
+  - `Assets/Project333/Tests/EditMode/PhoenixTests.cs` (+`.meta`), `CardDatabaseValidatorTests.cs`, `UnitRaceTests.cs`, `OwnedCardsUpgradeTableDataTests.cs`: Lv.5(31/24) 버프 후 부활 초기화, 같은 턴 2회 사망, 다음 턴 재부활, 망각 시 부활 불가, 파괴 효과·뷰/AI 복사 보존 및 총합(67종 / 유닛 31종 / 네이티브 62종) 검증 추가.
+  - `docs/card_catalog.md`, `docs/card_details.md`, `docs/unit_races.md`: 카드 집계, 상세 명세, 종족 목록 동기화.
+- **검증**:
+  - `Project333.PvpServer.csproj` 및 `Project333.AiChecks.csproj` Release 빌드 **0 오류**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_phoenix.xml`): `PhoenixTests`, `CardDatabaseValidatorTests`, `UnitRaceTests`, `OwnedCardsUpgradeTableDataTests`, `OwnedCardsPresentationTests` **185/185 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**.
+  - 미검증: Play Mode / 실기기 전투 확인 및 `Assets/Unit/Phoenix/` 스프라이트 슬라이싱/`Phoenix.controller` 생성 후 보드 애니메이션 연결. (예약 해제.)
+
+## 2026-11-19 — 신규 유닛 카드 `소림 장로`(`ShaolinElder`) 추가 (AG-20261119-06)
+
+- **요청**: 무림 언커먼 유닛 `소림 장로`(`ShaolinElder`, 기 6, 인간, 20/50, 근거리/물리, 물방/마방 15/15, 이동 가능, `불굴`, Lv.3/6/9/13 ATK +1 및 나머지 HP +1, 드래프트·보상 On) 추가 및 기존 `CardArtwork/ShaolinElder.png`, `Assets/Unit/ShaolinElder/ShaolinElder.controller` 연결.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Data/cards.json`: `ShaolinElder` 유닛 정의 추가 (`specialEffectText: "Endure"`, `hasEndure: true`, `races: ["Human"]`).
+  - `Assets/Project333/ScriptableObjects/StarterTen/Cards/ShaolinElder.asset` (+`.meta`), `StarterTenCardCatalog.asset`: `UnitCardDefinitionAsset` 생성 및 `Idle_0` 스프라이트/`ShaolinElder.controller` 연결, 카탈로그 등록(60 → 61).
+  - `Assets/Project333/Runtime/Infrastructure/Data/CardDatabaseValidator.cs`: `ValidateShaolinElder` 검증 추가.
+  - `Assets/Project333/Tests/EditMode/CardDatabaseValidatorTests.cs`, `UnitRaceTests.cs`, `OwnedCardsUpgradeTableDataTests.cs`: `ShaolinElder` 정의·종족(`Human`)·강화·총합(66종 / 유닛 30종 / 네이티브 61종) 테스트 갱신.
+  - `docs/card_catalog.md`, `docs/card_details.md`, `docs/unit_races.md`: 카드 집계, 상세 명세, 종족 목록 동기화.
+- **검증**:
+  - `Project333.PvpServer.csproj` Release 빌드 **0 오류** 및 `Project333.AiChecks.csproj` Release 빌드 **0 오류** (참고: `AiChecks` 전체 실행 중 `TimedBombChecks`에서 기존 실패 발생).
+  - 격리 Unity EditMode(`C:\After333Validation`, `editmode_shaolinelder.xml`): `CardDatabaseValidatorTests`, `UnitRaceTests`, `OwnedCardsUpgradeTableDataTests`, `OwnedCardsPresentationTests` **179/179 PASS** (`failed=0, skipped=0`, ExitCode 0).
+  - `git diff --check` 수정 파일 대상 **0 경고**.
+  - 미검증: Play Mode / 실기기 전투에서 `ShaolinElder.controller` 실제 보드 애니메이션 재생 확인 필요. (예약 해제.)
+
+## 2026-11-19 — `점혈`(`AcupointSeal`) 효과 문구 및 특수효과 툴팁 `기절 → 스턴` 정정 (AG-20261119-05)
+
+- **요청**: `점혈` 효과의 `'기절'` 및 롱프레스 창 특수효과 툴팁 제목을 `'스턴'`으로 정정.
+- **수정**:
+  - `Assets/Project333/Runtime/Domain/Cards/AcupointSealRules.cs`, `cards.json`, `AcupointSeal.asset`: `effectText` / `EffectDescription`을 `"선택한 유닛 또는 마스터에게 2턴동안 스턴 부여"`로 정정.
+  - `Assets/Project333/Runtime/Presentation/Battle/OccupantSpecialEffectTooltipCatalog.cs`, `Tests/EditMode/OccupantSpecialEffectTooltipCatalogTests.cs`: `AcupointSeal` 롱프레스 툴팁 제목 `"기절" → "스턴"` 정정.
+  - `docs/card_catalog.md`, `docs/card_details.md`, `docs/special_effects.md`, `docs/card_authoring_checklist.md`: `점혈` 효과·툴팁 표기 `"기절" → "스턴"` 동기화.
+- **검증**:
+  - `Project333.PvpServer.csproj` Release 빌드 **0 오류** 및 `Project333.AiChecks.dll --stun-freeze-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `acupoint_stun_wording_editmode.xml`): `CardDatabaseValidatorTests`, `OccupantSpecialEffectTooltipCatalogTests`, `StunFreezeStatusEffectTests` **157/157 PASS** (ExitCode 0). (예약 해제.)
+
+## 2026-11-19 — `섬광탄`(`Flashbang`) 상대 전장 중앙 VFX 재생 구현 (AG-20261119-04)
+
+- **요청**: `섬광탄` 카드 사용 시 상대 전장 중앙에 첨부한 섬광탄 VFX 애니메이션(6프레임) 재생.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Presentation/Flashbang/FlashbangSheet.png` (+`.meta`): 첨부 이미지(1024×170, 투명 배경, 6프레임)를 `Resources` 경로에 등록.
+  - `Assets/Project333/Runtime/Presentation/Battle/FlashbangVfx.cs` (+`.meta`) & `SangunClawSlashVfx.cs`: `SangunClawSlashVfx.GetFrames(path, frameCount)`를 재사용해 6프레임(`10fps`, `0.6초`) 섬광탄 VFX를 상대 전장(`AITileViews` 또는 `PlayerTileViews`) 중앙에 재생.
+  - `Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs`: 로컬 플레이어 시전, 로컬 AI 시전, 온라인 `SpellCast` 연출(`ResolveDamageSpellEffectId`, `GetSpellEffectDuration`, `PlayImpactAnimationSequence`) 및 초기화 `Cancel()`에 `FlashbangVfx` 연결.
+  - `Assets/Project333/Tests/EditMode/StunFreezeStatusEffectTests.cs`: `FlashbangVfx.ImpactFrames` 6프레임 로드 검증 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `flashbang_vfx_editmode.xml`): `StunFreezeStatusEffectTests`, `CardDatabaseValidatorTests` **134/134 PASS** (ExitCode 0).
+  - 미검증: Play Mode / 실기기 전투에서 실제 시각 크기·위치 확인은 Unity 실행 및 클라이언트 재빌드 후 확인 필요. (예약 해제.)
+
+## 2026-11-19 — 신규 마법 카드 `섬광탄`(`Flashbang`) 추가 (AG-20261119-03)
+
+- **요청**: 과학 문명 커먼 마법 `섬광탄`(`Flashbang`, 전력 1, 상대 전장 전체 은신 해제 및 턴 종료 시까지 스턴 부여, 강화 불가, 드래프트 On·보상 Off, 롱프레스 특수효과 툴팁 `은신`·`스턴`) 추가.
+- **수정**:
+  - `Assets/Project333/Runtime/Domain/Cards/FlashbangRules.cs` (+`.meta`), `Assets/Project333/Runtime/Application/Services/SpellService.cs`: `flashbang`(`StunTurnEnds = 1`, `PowerCost = 1`) 규칙 및 `CastFlashbang` 구현(상대 전장의 비봉인 생존 유닛·건물·마스터 전체에 `RevealHiding()` 후 `ApplyStun(1)` 적용, 중첩 불가).
+  - `Assets/Project333/Runtime/Presentation/Battle/BattlePlayerInputController.cs`, `BattleBootstrapper.cs`: 핸드 선택 시 상대 전장 전체 `SpellTarget` 강조 및 위로 드래그/상대 전장 타일 시전 모두 지원.
+  - `Assets/Project333/Runtime/Presentation/Battle/OccupantSpecialEffectTooltipCatalog.cs`: `Flashbang` 롱프레스 미리보기 창에 `"은신"` 및 `"스턴"`(`"일반 공격·반격·액티브 발동 불가"`) 툴팁 표시.
+  - `Assets/Project333/Resources/Project333/Data/cards.json`, `Assets/Project333/ScriptableObjects/StarterTen/Cards/Flashbang.asset` (+`.meta`), `StarterTenCardCatalog.asset`, `CardDatabaseValidator.cs`, `Server/Project333.PvpServer/BattleSessions/BattleSession.cs`: 데이터·에셋·카탈로그(65종/네이티브 60종)·검증기·전투 로그 대상 미리보기 등록.
+  - `Assets/Project333/Tests/EditMode/`: `StunFreezeStatusEffectTests.cs`, `OccupantSpecialEffectTooltipCatalogTests.cs`, `CardDatabaseValidatorTests.cs`, `OwnedCardsUpgradeTableDataTests.cs` 테스트 추가 및 수량 갱신.
+  - `docs/card_catalog.md`, `docs/card_details.md`: 65종/네이티브 60종 반영 및 `섬광탄` 상세 항목 추가.
+- **검증**:
+  - `Project333.PvpServer.csproj` Release 빌드 **0 오류** 및 `Project333.AiChecks.dll --stun-freeze-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `flashbang_editmode.xml`): `CardDatabaseValidatorTests`, `StunFreezeStatusEffectTests`, `OccupantSpecialEffectTooltipCatalogTests`, `OwnedCardsUpgradeTableDataTests` **185/185 PASS** (ExitCode 0). (예약 해제.)
+
+## 2026-11-21 — 자원 슬롯머신 효과음 시안 제작 (AG-20261121-09)
+
+- **요청**: 슬롯머신이 돌아갈 때 효과음과 당첨되었을 때 효과음 제작.
+- **추가**: `Tools/Art/PixelStyle/Buildings/SlotMachine/generate_slot_machine_audio.py` (결정적 DSP, 44,100Hz 모노 PCM16 WAV).
+  - 출력 `TempBuild/SlotMachineAudio/`:
+    - `SlotMachineSpin.wav` (`0.720초`, peak `-4.50 dBFS`, 레버 당김 "철컥" + 3릴 기계식 회전음)
+    - `SlotMachineSpin_Loop.wav` (`0.500초`, peak `-5.50 dBFS`, 6프레임@12fps와 일치하는 무이음새 루프 릴 회전음)
+    - `SlotMachineJackpot.wav` (`0.880초`, peak `-3.80 dBFS`, 3릴 순차 고정 C5→E5→G5 + 아르페지오 차임 + 코인 짤랑거림)
+- **검증**: 3개 WAV 모두 44.1kHz 모노 16-bit, 클리핑 0, DC 오프셋 ≤0.000013, 경계 무클릭(원샷 앞뒤 64샘플 0, 루프 경계차 0.00107) 확인 및 청음 점검 완료. `Assets/` 변경 없음(추후 게임 적용 시 `After333SoundEffects` 등록 필요). (예약 해제.)
+
+## 2026-11-21 — 자원 슬롯머신(기/마나/전력) 유료 팩 스타일 애니메이션 시안 (AG-20261121-08)
+
+- **요청**: 첨부한 기·마나·전력 3종 자원 이미지를 슬롯머신 화면 무늬로 사용하여, 평소 릴이 돌아가는 `Idle`과 각 자원 1종이 일렬로 배치되는 3종 당첨 애니메이션 제작.
+- **추가**: `Tools/Art/PixelStyle/Buildings/SlotMachine/slot_machine.py`. 출력 `TempBuild/SlotMachinePixel/{Idle,Win_Qi,Win_Mana,Win_Power,BeAttacked,Death}.png`(512 셀, 6/6/6/6/2/5컷) + `_64` 원본 + `preview.png`.
+- **검증**: `after333_pixel_style.py check` 6개 시트 모두 **PASS** (실패·경고 0건, ENDESGA 64 팔레트 23색, 8×8 균일 블록, 0/255 알파, 하단 여백 16px). `Assets/` 변경 없음. (예약 해제.)
+
+## 2026-11-21 — 랜덤박스(마나/기/전력 +3) 유료 팩 스타일 스프라이트 시안 (AG-20261121-07)
+
+- **요청**: 열리면 마나/기/전력 중 한 가지 자원을 3 얻는 랜덤박스 이미지 제작.
+- **추가**: `Tools/Art/PixelStyle/Props/RandomBox/random_box.py`. 출력 `TempBuild/RandomBoxPixel/{RandomBox,Idle,Open,Open_Mana,Open_Qi,Open_Power}.png`(512 셀, 1/2/4/2/2/2컷) + `_64` 원본 + `preview.png`.
+- **검증**: `after333_pixel_style.py check` 실패 0건(`RandomBox`·`Idle`·`Open_Mana`·`Open_Qi`·`Open_Power` PASS, `Open`은 빛줄기 반짝임으로 외곽선 80% 경고만 출력). `Assets/` 변경 없음. (예약 해제.)
+
+## 2026-11-21 — 객잔(`Inn`) 드래프트·게임 보상 공개 및 네이티브/애니메이션 자산 연결 (AG-20261121-06)
+
+- **요청**: `CardArtwork/Inn.png` 추가에 따라 객잔(`Inn`)을 덱 빌딩(드래프트)과 게임 보상에 등장하도록 변경.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Data/cards.json`: `Inn`의 `includeInDraft: true`, `includeInRewards: true` 설정(강화 가능 건물이므로 `RewardCardEligibility`를 통해 런 보상 및 상점 카드팩 풀에 자동 포함).
+  - `Assets/Project333/Runtime/Infrastructure/Data/CardDatabaseValidator.cs`: `ValidateInn`에서 드래프트·보상 활성(`true`) 검증으로 갱신.
+  - `Assets/Building/Inn/`: 기존 PNG(`Idle.png` 4컷, `BeAttacked.png` 2컷, `Death.png` 2컷)의 `.meta` GUID를 보존한 채 512×512 Point 스프라이트 분할, `Idle.anim`(12fps 반복)·`BeAttacked.anim`·`Death.anim` 및 `Inn.controller`(`Idle`/`BeAttacked`/`Death`/`Drained`/`Run`) 생성.
+  - `Assets/Project333/ScriptableObjects/StarterTen/Cards/Inn.asset` (+`.meta`) 생성(`BoardSprite = Idle_0`, `BoardAnimatorController = Inn.controller`) 및 `StarterTenCardCatalog.asset`에 1회 등록(총 66종).
+  - `Assets/Project333/Tests/EditMode/InnTests.cs`, `CardDatabaseValidatorTests.cs`: 카드 아트(`CardArtwork/Inn`)·네이티브 자산·보드 Animator·카탈로그 등록 및 드래프트/보상 활성 검증 추가.
+  - `docs/battle_rules.md`, `docs/card_catalog.md`, `docs/card_details.md`: 객잔 등장 상태 `On / On` 및 이미지 경로 반영.
+- **검증**:
+  - `Project333.PvpServer` Release 빌드 성공 (오류 0개).
+  - 격리 Unity EditMode(`C:\After333Validation`, `inn_release_editmode.xml`): `InnTests`, `CardDatabaseValidatorTests`, `DraftSessionServiceTests`, `CardUpgradeRulesTests` **175/175 PASS** (`Exit=0`).
+  - 미검증: 운영 서버 재배포 및 클라이언트 재빌드 후 실기기 드래프트·보상·전투 확인. (예약 해제.)
+
+## 2026-11-21 — 객잔(`Inn`) 턴 시작 효과를 기 +1로 변경 (AG-20261121-05)
+
+- **요청**: 객잔(`Inn`)의 턴 시작 자원 생산 효과를 골드 +1에서 기 +1로 수정.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Data/cards.json`: `Inn`의 `effectText`를 `"내 턴 시작 시 기 +1"`로, `turnStartResourceGain`을 `{ "qi": 1 }`로 변경.
+  - `Assets/Project333/Runtime/Domain/Cards/InnRules.cs`: `TurnStartGoldGain` → `TurnStartQiGain = 1`.
+  - `Assets/Project333/Runtime/Infrastructure/Data/CardDatabaseValidator.cs`: `ValidateInn` 검증을 턴 시작 기 +1 및 `"기"` 문구 기준으로 갱신.
+  - `Assets/Project333/Tests/EditMode/InnTests.cs`, `CardDatabaseValidatorTests.cs`: 기 +1 생산·억제·검증 테스트 갱신.
+  - `docs/battle_rules.md`, `docs/card_catalog.md`, `docs/card_details.md`: 객잔 효과 표기·원본 JSON 블록 동기화.
+- **검증**:
+  - `Project333.PvpServer` Release 빌드 성공 (오류 0개).
+  - 격리 Unity EditMode(`C:\After333Validation`, `inn_qi_editmode.xml`): `InnTests`, `CardDatabaseValidatorTests` **86/86 PASS** (`Exit=0`).
+  - 미검증: 실서버 재배포·클라이언트 재빌드 후 온라인 전투 확인. (예약 해제.)
+
+## 2026-11-21 — 마스터 공격·반격 시 하얀 검흔 VFX 재생 추가 (AG-20261121-04)
+
+- **요청**: 마스터(`MasterState`, `CardId = "master"`)가 공격 및 반격할 때도 고정 크기 하얀 검흔 VFX가 재생되도록 추가.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Battle/SangunClawSlashVfx.cs`: `using System;` 추가 및 `UsesWhiteDiagonalSlashVfx(string cardId)`에 `string.Equals(cardId, "master", StringComparison.OrdinalIgnoreCase)` 추가(`BattleBootstrapper.TryPlayClawSlashVfx`가 일반 공격·반격·`StartContactExchangeEffect` 모두 처리, `useFixedTileSize: true` 유지).
+  - `Assets/Project333/Tests/EditMode/SangunTests.cs`: `"master"`, `"Master"` 대상 판정 테스트 추가.
+- **검증**: 초기 실행에서 `using System;` 누락(`CS0103`) 발견 후 수정, 격리 Unity EditMode(`C:\After333Validation`, `master_slash_editmode2.xml`) 재실행에서 `SangunTests` **2/2 PASS** (`Exit=0`). 미검증: Play Mode/실기기 전투 시각 확인. (예약 해제.)
+
+## 2026-11-21 — 청룡 대지 융기 VFX 재생 위치 버그 수정 (AG-20261121-03)
+
+- **원인**: `GreenDragonEarthEruptionVfx.PlayEruption(TileTextView target)`가 Canvas 바깥 월드 원점(`0, 0, 0`)에 위치한 `TileTextView` 루트의 `target.transform.position`을 UI 오버레이 Canvas로 역변환(`_root.InverseTransformPoint`)해, 피격 소환물 위치가 아닌 엉뚱한 좌표에 재생되었음.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Battle/GreenDragonEarthEruptionVfx.cs`:
+    - 재생 좌표를 공통 피격 UI 기준점인 `target.GetVisualImpactWorldPosition()`으로 변경(`z = 0f`).
+    - 고정 타일 크기도 `target.GetTileAnchorWorldPosition` 기준 Canvas 거리로 계산해 스케일러/부모 변환 차이를 방지.
+    - `EnsureOverlay`에서 타일의 UI Canvas를 우선 참조하고 대상 타일의 루트 Canvas가 다르면 `_root`를 해당 Canvas에 재배치하도록 보강.
+  - `Assets/Project333/Tests/EditMode/GreenDragonEarthEruptionVfxTests.cs`: `PlayEruption_PositionsAtVisualImpactAnchorWhenTileRootIsOutsideCanvas` 회귀 테스트 추가.
+- **검증**: 격리 Unity EditMode(`C:\After333Validation`, `green_dragon_vfx_editmode.xml`): `GreenDragonEarthEruptionVfxTests` **3/3 PASS** (`UnityExit=0`). 미검증: Play Mode/실기기 전투 시각 확인. (예약 해제.)
+
+## 2026-11-21 — 근거리 유닛 7종 공격 시 하얀 검흔 VFX 고정 크기 재생 연결 (AG-20261121-02)
+
+- **요청**: 고블린(`Goblin`), 스켈레톤(`Skeleton`), 오크 전사(`OrcWarrior`), 오크 광전사(`OrcBerserker`), 오크 족장(`OrcChieftain`), 소림 장로(`ShaolinElder`), 금광 채굴꾼(`GoldMiner`)이 소환물을 공격할 때 피격 소환물 위치에 하얀 검흔 VFX 재생. 피격 소환물 크기에 따라 VFX 크기를 조절하지 않음.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Presentation/Common/WhiteDiagonalSlashSheet.png` (+`.meta`): 6프레임(`3072×512`, Point/Mipmap off/Max 4096) 등록.
+  - `Assets/Project333/Runtime/Presentation/Battle/SangunClawSlashVfx.cs`: `WhiteDiagonalSlashSheetResourcePath`, `WhiteDiagonalSlashDurationSeconds`(0.34초), `WhiteDiagonalSlashBaseSize`(110f), `UsesWhiteDiagonalSlashVfx(cardId)` 및 `useFixedTileSize` 옵션 추가(`target.GetTileAnchorWorldPosition` 기준 고정 타일 단위로 계산해 피격/공격 소환물 크기와 무관하게 일정 크기 유지).
+  - `Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs`: `TryPlayClawSlashVfx(...)`에 7종 근거리 유닛 분기(`useFixedTileSize: true`) 연결(일반 공격·반격·`StartContactExchangeEffect` 공통 적용).
+  - `Assets/Project333/Tests/EditMode/SangunTests.cs`: `WhiteDiagonalSlashSheet` 6프레임 로드 및 7종 대상/비대상 판정 테스트 추가.
+- **검증**: 격리 Unity EditMode(`C:\After333Validation`, `white_slash_editmode.xml`): `SangunTests` **2/2 PASS** (`UnityExit=0`). 미검증: Play Mode/실기기 전투 시각 확인(클라이언트 실행·재빌드 필요). (예약 해제.)
+
+## 2026-11-21 — 대각선 하얀 검흔 VFX 픽셀 스프라이트 시안 (AG-20261121-01)
+
+- **요청**: 검 없이 오른쪽 위에서 왼쪽 아래 대각선 궤적을 따라 하얀색 검흔이 생겼다가 사라지는 VFX 제작.
+- **추가**: `Tools/Art/PixelStyle/Vfx/WhiteDiagonalSlash/white_diagonal_slash.py`. 출력 `TempBuild/WhiteDiagonalSlashVfx/WhiteDiagonalSlashSheet.png`(가로 6프레임 `3072×512`) + `_64` 원본 + `preview.png`.
+- **검증**: `after333_pixel_style.py check --vfx` PASS (6프레임, ENDESGA 64 3색 `#ffffff`/`#c7cfdd`/`#92a1b9`, 8×8 균일 블록, 0/255 알파, 경계 미접촉). `Assets/` 변경 없음. (예약 해제.)
+
+## 2026-11-19 — 양팔 저울 깃발 Idle 유료 팩 스타일 스프라이트 시안 (AG-20261119-05)
+
+- **요청**: 첨부한 양팔 저울이 그려져 있는 깃발 Idle 모션 제작.
+- **추가**: `Tools/Art/PixelStyle/Buildings/BalanceScaleBanner/balance_scale_banner.py`. 출력 `TempBuild/BalanceScaleBannerPixel/Idle.png`(512 셀, 2컷) + `_64` 원본 + `preview.png`.
+- **검증**: `after333_pixel_style.py check` PASS (실패·경고 0건, ENDESGA 64 팔레트 19색, 8×8 균일 블록, 0/255 알파, 하단 여백 16px). `Assets/` 변경 없음. (예약 해제.)
+
+## 2026-11-19 — 무림 술 호리병 큰 깃발 유료 팩 스타일 스프라이트 시안 (AG-20261119-04)
+
+- **요청**: 큰 깃발에 무림 술 호리병이 그려져 있는 그림을 유료 팩 그림체로 제작.
+- **추가**: `Tools/Art/PixelStyle/Buildings/MurimGourdBanner/murim_gourd_banner.py`. 출력 `TempBuild/MurimGourdBannerPixel/{Idle,BeAttacked,Death}.png`(512 셀, 2/2/5컷) + `_64` 원본 + `preview.png`.
+- **검증**: `after333_pixel_style.py check` 3개 시트 모두 PASS (실패·경고 0건, 17–18색, 8×8 균일 블록, 0/255 알파, 하단 여백 16px). `Assets/` 변경 없음. (예약 해제.)
+
+## 2026-11-19 — 섬광탄 폭발·번쩍임 VFX 픽셀 스프라이트 시안 (AG-20261119-03)
+
+- **요청**: 첨부한 섬광탄 이미지를 사용해 섬광탄이 터져서 번쩍거리는 VFX 제작.
+- **추가**: `Tools/Art/PixelStyle/Vfx/Flashbang/flashbang_vfx.py`, `after333_pixel_style.py check --vfx` 옵션(외곽선 없는 빛/에너지 VFX 및 중앙 배치 허용). 출력 `TempBuild/FlashbangVfx/FlashbangSheet.png`(가로 6프레임 `3072×512`) + `_64` 원본 + `preview.png`.
+- **검증**: `after333_pixel_style.py check --vfx` PASS (6프레임, ENDESGA 64 팔레트 12색, 8×8 균일 블록, 0/255 알파, 경계 미접촉). `Assets/` 변경 없음. 사용자 검토 후 `Flashbang` 카드 연출 연결 여부를 확정하면 반영한다. (예약 해제.)
+
+## 2026-11-19 — 카드 목록 및 상세 명세 문서 최신화 (AG-20261119-02)
+
+- **요청**: 카드 목록 문서 업데이트.
+- **수정**:
+  - [docs/card_catalog.md](docs/card_catalog.md): `cards.json` 64종 및 `StarterTenCardCatalog.asset` 59종 기준으로 전체 현황 수량표(유닛 29·건물 7·마법 28, 무림 14, Common 25·Uncommon 14·Rare 13·Legendary 6, 드래프트 On 59/Off 5, 보상 On 45/실제 랜덤 보상 43, 강화 가능 46/불가 18) 및 특수효과 사용 현황(엘프 장궁수 `관통`→`속공`, `비행`에 청룡 추가, `유산`·`기절`·`빙결` 항목 추가) 동기화.
+  - [docs/card_details.md](docs/card_details.md): 64종 전체 수량·찾아보기 색인(청룡·영물:산군·점혈 추가 및 마법 증폭진·마나쉴드·파이어월·플라즈마 쉴드 덱 빌딩 `On` 정정), 블루 드래곤(턴 종료 마주보는 열 빙결)·엘프 장궁수(`속공`·`hasRush: true`)·마법 증폭진(`includeInDraft: true`) 본문 및 JSON 블록 동기화, 누락되어 있던 62~64번 상세 절(`GreenDragon`, `Sangun`, `AcupointSeal`) 추가.
+  - [docs/unit_races.md](docs/unit_races.md): 상단 요약의 JSON 유닛 수(27→29종) 및 네이티브 카탈로그 유닛 수(25→27종) 최신화.
+  - [docs/special_effects.md](docs/special_effects.md): 64종 카드 및 현재 서비스/툴팁 코드 기준으로 공통 특수효과 18종 표(`관통`에서 엘프 장궁수 제거, `속공`에 엘프 장궁수 추가, `비행`에 청룡 추가), 상태이상 표 및 스턴·빙결 절(점혈 2턴 기절·`기절` 툴팁, 블루 드래곤 마주보는 열 2턴 빙결·`빙결` 툴팁), 4.3 카드 효과 비교표(블루 드래곤 빙결과 청룡 아군 회복 분리, 영물:산군 야수 오라, 점혈 추가), 6.2 데이터 필드 요약(유산·기절·빙결 반영) 최신화.
+- **검증**: 64종 전체 `cards.json` 대비 `card_catalog.md` 행·능력치·드래프트/보상 여부 및 `card_details.md` 64개 JSON 블록 1:1 일치 스크립트 검증 통과, `git diff --check` 통과. (예약 해제.)
+
+## 2026-11-19 — 독니 깨물기 VFX 픽셀 스프라이트 시안 (AG-20261119-01)
+
+- **요청**: 독니로 깨무는 VFX를 유료 팩 픽셀 스타일 기준으로 제작.
+- **추가**: `Tools/Art/PixelStyle/Vfx/PoisonFangBite/poison_fang_bite.py`. 출력 `TempBuild/PoisonFangBiteVfx/PoisonFangBiteSheet.png`(가로 6프레임 `3072×512`, 기존 `SangunClawSlashVfx` 호환 규격) + `_64` 원본 + `preview.png`.
+- **검증**: `after333_pixel_style.py check` 실패 0건(6프레임, ENDESGA 64 팔레트 14색, 8×8 균일 블록, 0/255 알파, 셀 중심 `(32, 32)` 피격점 배치로 인한 하단 여백 경고 1건만 출력). `Assets/` 변경 없음. 사용자 검토 후 적용 대상 캐릭터·연출 연결 확정이 필요하다. (예약 해제.)
+
+## 2026-11-18 — 현무 픽셀 스프라이트 시안 (AG-20261118-05)
+
+- **요청**: '현무' 캐릭터를 유료 팩 그래픽 기준으로 제작. 카드·데이터 등록 요청은 없었다(`cards.json`에 현무 없음).
+- **추가**: `Tools/Art/PixelStyle/Characters/Hyunmu/hyunmu_sprites.py`(불사조 생성기 공용 함수 재사용). 출력 `TempBuild/HyunmuPixel/{Idle,Run,Attack,BeAttacked,Death}.png`(512 셀, 2/4/4/2/5컷) + `_64` 원본 + `preview.png`.
+- **검증**: `check` 실패 0건. Death는 흰 섬광 컷 때문에 외곽선 83% 경고만 나오며, 유료 팩 사망 방식과 같다. 모든 컷의 하단 여백은 16px다. `Assets/` 변경 없음. 사용자 검토 후 카드 등록·Animator 연결·종족/강화 확정이 필요하다. (예약 해제.)
+
+## 2026-11-18 — 불사조 픽셀 스프라이트 시안 (AG-20261118-04)
+
+- **요청**: 불사조 캐릭터를 유료 팩 그래픽 기준으로 제작. 카드·데이터 등록 요청은 없었다(`cards.json`에 불사조 없음).
+- **추가**: `Tools/Art/PixelStyle/Characters/Phoenix/phoenix_sprites.py`(절차적 생성), `preview.py`. 출력 `TempBuild/PhoenixPixel/{Idle,Run,Attack,BeAttacked,Death}.png`(512 셀, 2/4/4/2/5컷) + `_64` 원본 + `preview.png`. `after333_pixel_style.py check`에 하단 여백 경고를 추가했다(유료 원본도 0px라 실패 대신 경고).
+- **검증**: 5개 시트 모두 `check` 실패 0건(비행 유닛이라 Idle·Run은 하단 여백이 크다는 경고만 나옴). 프레임별 하단 여백 ≥3 아트px, 상·좌·우 경계 미접촉. `Assets/`·카드·컨트롤러 변경 없음. 사용자 검토 후 카드 등록·Animator 연결·종족/강화 확정이 필요하다. (예약 해제.)
+
+## 2026-11-18 — 신규 스프라이트 픽셀 아트 스타일 기준·검사 도구 (AG-20261118-03)
+
+- **결정**: 새로 만드는 유닛·건물·애니메이션 스프라이트는 구매한 유료 팩 그래픽을 따른다(원본 64×64·최근접 8배→512, ENDESGA 64, 검정 1px 외곽선, 0/255 알파, 일반 유닛 키 16–19px, Idle2/Run4/Attack4/BeAttacked2/Death5).
+- **추가**: [docs/pixel_art_style_guide.md](docs/pixel_art_style_guide.md), `Tools/Art/PixelStyle/after333_pixel_style.py`(`check`/`render`/`normalize`), 예시 `Tools/Art/PixelStyle/Samples/MurimSwordsman_Idle.txt`. AGENTS 문서표·`unit_animation_authoring.md`에 링크했다. `Assets/` 변경은 없다.
+- **검증**: 유료 표준 7종 Idle `check` PASS. 기존 AI 생성 Cerberus·Gwangma·RedDragon은 FAIL(반투명·수천 색 이상·8px 격자 불일치). `normalize` 시험 출력은 규격 PASS지만 얼룩이 생겨 직접 정리가 필요하다. 직접 작성한 예시는 PASS이고 고블린과 나란히 비교했다(`TempBuild/PixelStyleTrial/`). (예약 해제.)
+
+## 2026-11-18 — `점혈`(`AcupointSeal`) 롱프레스 창 `'기절'` 특수효과 툴팁 추가 (AG-20261118-02)
+
+- **요청**: `점혈` 카드의 롱프레스 미리보기 창에 `'기절'` 특수효과 툴팁 표시.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Battle/OccupantSpecialEffectTooltipCatalog.cs`: `Build(CardDefinition)`에서 `AcupointSeal`(`acupoint_seal`)에 대해 `"기절"` / `"일반 공격·반격·액티브 발동 불가"` 툴팁 항목 추가.
+  - `Assets/Project333/Tests/EditMode/OccupantSpecialEffectTooltipCatalogTests.cs`: `Build_AcupointSealCard_IncludesStunTooltip` 단위 테스트 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `acupoint_tooltip_editmode2.xml`): `OccupantSpecialEffectTooltipCatalogTests`, `CardPreviewTooltipLayoutTests` **36/36 PASS** (ExitCode 0). (예약 해제.)
+
+## 2026-11-18 — `점혈`(`AcupointSeal`) 핸드 대상 표시 및 클릭/드래그 시전 불가 수정 (AG-20261118-01)
+
+- **원인**:
+  - `BattlePlayerInputController.cs`의 `CanSelectedCardTargetOccupant()`와 `CanCardUseOnTile()`에서 직접 대상 지정 `ScriptedSpell` 분기에 `AcupointSealRules.EffectId`(`"acupoint_seal"`)가 빠져 있어, 핸드에서 점혈 선택 시 대상 타일 강조와 클릭/드래그 판정이 모두 `false`가 됨.
+  - `BattleBootstrapper.cs`의 `TryUsePlayerCardOnTile()`에서도 대상 지정 `ScriptedSpell` 허용 목록에 `acupoint_seal`이 누락되어, 통과하더라도 `"self-cast scripted spell"`로 거부되는 상태였음.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Battle/BattlePlayerInputController.cs`: 공통 헬퍼 `TryEvaluateDirectTargetSpell(...)`를 추출해 `plasma_shield`, `mana_shield`, `fire_spear`, `acupoint_seal`을 `CanSelectedCardTargetOccupant`와 `CanCardUseOnTile` 양쪽에서 일관되게 판별하도록 수정.
+  - `Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs`: `TryUsePlayerCardOnTile()`의 중복 `EffectId` 나열을 공용 규칙 `SpellCardUseRules.RequiresBoardTarget(scriptedSpellDefinition)` 호출로 통합해 `AcupointSeal`을 포함한 대상 지정 마법을 모두 허용.
+  - `Assets/Project333/Tests/EditMode/BattlePlayerInputControllerTests.cs`: `AcupointSeal_HighlightsLegalTargetsAndCastsOnAllyAndEnemyUnits` 추가(적·아군 유닛/마스터 `SpellTarget` 강조, 건물/적 은신/빈 타일 비강조, 적 클릭 시전 및 아군 드래그 시전 기절 검증).
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `acupoint_input_editmode4.xml`): `BattlePlayerInputControllerTests`, `StunFreezeStatusEffectTests`, `CardTargetPulseTests` **103/103 PASS** (ExitCode 0).
+  - 미검증: 실서버·클라이언트 재빌드 후 Play Mode/실기기 전투 확인. (예약 해제.)
+
+## 2026-11-17 — `웨어울프`(`Werewolf`) 공격 시 대상 위 할퀴기 VFX 재생 구현 (AG-20261117-15)
+
+- **요청**: `Werewolf`가 `Attack` 애니메이션을 재생할 때 동시에 업로드된 일반 할퀴기 VFX가 공격 대상 소환물 위에 재생되도록 구현.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Presentation/Werewolf/ClawSlashSheet.png` (+`.meta`): 업로드된 할퀴기 시트(1024×170, 투명 배경, 6프레임)를 `Resources` 경로에 등록.
+  - `Assets/Project333/Runtime/Presentation/Battle/SangunClawSlashVfx.cs`: 시트 경로별 프레임 캐시(`CachedFramesByPath`)와 파라미터화된 `PlayStrike(attacker, target, sheetResourcePath, durationSeconds, counterattack)` 지원으로 `Sangun`(`0.5초`)과 `Werewolf`(`0.42초`, `Werewolf/Attack.anim`과 동일 길이)가 동일 VFX 러너 공유.
+  - `Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs`: `TryPlayClawSlashVfx(...)` 헬퍼로 공격(`PlayAttackAnimation` 직후)·반격·`StartContactExchangeEffect`에서 `Sangun`과 `Werewolf` 모두 즉시 대상 타일 위에 할퀴기 VFX를 재생하도록 통합.
+  - `Assets/Project333/Tests/EditMode/SangunTests.cs`: `Werewolf` `ClawSlashSheet` 6프레임 로드 검증 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `werewolf_vfx_editmode.xml`): `SangunTests`, `WerewolfRulesTests`, `CardDatabaseValidatorTests` **91/91 PASS** (ExitCode 0).
+  - 미검증: Play Mode / 실기기 전투에서 실제 시각 타이밍·배치 확인은 클라이언트 실행·재빌드 후 확인 필요. (예약 해제.)
+
+## 2026-11-17 — `영물:산군`(`Sangun`) 공격 시 대상 위 할퀴기 VFX 재생 구현 (AG-20261117-14)
+
+- **요청**: `Sangun`이 `Attack` 애니메이션을 재생할 때 동시에 할퀴기 VFX(`Tiger_ClawSlash_VFX_pixel-Sheet.png`)가 공격 대상 소환물 위에 재생되도록 구현.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Presentation/Sangun/ClawSlashSheet.png` (+`.meta`): `Assets/Unit/Sangun/Tiger_ClawSlash_VFX_pixel-Sheet.png`(3072×512, 6프레임)을 `Resources` 경로에 등록.
+  - `Assets/Project333/Runtime/Presentation/Battle/SangunClawSlashVfx.cs` (+`.meta`): 6프레임(`0.5초`, `Attack.anim`과 동일 길이) 할퀴기 VFX를 공격 시작 즉시(`WindupDuration 0초`) 대상 타일의 피격 위치(`GetVisualImpactWorldPosition`) 위에 재생(공격/반격 2슬롯 지원, 공격 방향 반전, 취소/비활성화 시 정리).
+  - `Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs`: 공격(`PlayAttackAnimation` 직후), 반격(`DefenderCardId == Sangun`), `StartContactExchangeEffect`에서 `GetSangunClawSlashVfx().PlayStrike(...)` 호출 및 초기화 시 `Cancel()` 연결.
+  - `Assets/Project333/Tests/EditMode/SangunTests.cs`: `Sangun.asset`의 `BoardSprite`/`BoardAnimatorController` 연결 및 `ClawSlashSheet` 6프레임 로드 검증 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `sangun_vfx_editmode2.xml`): `SangunTests`, `CardDatabaseValidatorTests` **86/86 PASS** (ExitCode 0).
+  - 미검증: Play Mode / 실기기 전투에서 실제 시각 타이밍·배치 확인은 클라이언트 실행·재빌드 후 확인 필요. (예약 해제.)
+
+## 2026-11-17 — `마법 증폭진`(`MagicAmplificationCircle`) 드래프트 등장 및 카탈로그 등록 (AG-20261117-13)
+
+- **요청**: `CardArtwork/MagicAmplificationCircle.png`가 추가된 `마법 증폭진`을 드래프트에 등장시키고 실제 사용 가능하도록 반영.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Data/cards.json`: `MagicAmplificationCircle`의 `includeInDraft`를 `false → true`로 변경(`includeInRewards: false` 유지, 비강화 마법).
+  - `Assets/Project333/ScriptableObjects/StarterTen/Cards/MagicAmplificationCircle.asset` 생성(기존 `.meta` GUID `75d4a97aa6feb3a499b86027f026201a` 유지) 및 `StarterTenCardCatalog.asset` 등록(네이티브 카탈로그 59종).
+  - `Assets/Project333/Runtime/Infrastructure/Data/CardDatabaseValidator.cs`: `MagicAmplificationCircle` 검증 조건을 `IncludeInDraft == true && !IncludeInRewards`로 갱신.
+  - `Assets/Project333/Tests/EditMode/MagicAmplificationCircleTests.cs`: `IncludeInDraft == true`, `IncludeInRewards == false` 단언으로 갱신; `OwnedCardsUpgradeTableDataTests.cs`: `catalog.Cards.Count` `58 → 59` 갱신.
+  - `docs/card_catalog.md`: `MagicAmplificationCircle` 드래프트/보상 표기를 `Off / Off → On / Off`로 갱신.
+- **검증**:
+  - `Project333.PvpServer.csproj` Release 빌드 **0 오류** 및 `Project333.AiChecks.dll --magic-amplification-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `magic_amp_editmode.xml`): `MagicAmplificationCircleTests`, `CardDatabaseValidatorTests`, `OwnedCardsPresentationTests` **122/123 PASS** (`EndTurn_AppliesToRedDragonThenExpiresBeforeFirewallNextTurn` 1건은 기존 테스트의 `Firewall` 4마나 대비 3마나 지급으로 실패). (예약 해제.)
+
+## 2026-11-17 — 신규 카드 `영물:산군`(`Sangun`) 추가 (AG-20261117-12)
+
+- **요청**: 무림 언커먼 야수 유닛 `영물:산군`(`Sangun`, 기 4, 40/40, 근거리/물리, 방어 0/0, 이동 가능, `내 야수들의 공격력+10`, 표준 강화, 드래프트·보상 On) 추가.
+- **수정**:
+  - `Assets/Project333/Runtime/Domain/Cards/SangunRules.cs` (+`.meta`): `Sangun` 상수, 활성 소스(`IsAlive && !EffectsSuppressed`), 야수 수혜자(`UnitRace.Beast`) 및 오라 식별 규칙 추가.
+  - `Assets/Project333/Runtime/Domain/Cards/OccupantState.cs` & `BoardState.cs`: `ReconcileTribeAura` 공통 헬퍼 추출 후 `OrcChieftain`과 `Sangun` 오라(자신 포함 아군 야수 ATK +10, 중첩, 퇴장/사망/망각/봉인/소유권 이전 동기화) 함께 처리.
+  - `Assets/Project333/Runtime/Presentation/Battle/OccupantStatusTooltipCatalog.cs`: `"Sangun" => "영물:산군"` 및 복수 산군 중첩(`영물:산군 ×N`) 툴팁 표시 추가.
+  - `Assets/Project333/Resources/Project333/Data/cards.json`, `Assets/Project333/ScriptableObjects/StarterTen/Cards/Sangun.asset` (+`.meta`), `StarterTenCardCatalog.asset`, `CardDatabaseValidator.cs`: `Sangun` 데이터·카탈로그·검증 규칙 등록(64종/네이티브 58종).
+  - `Assets/Project333/Tests/EditMode/SangunTests.cs` (+`.meta`), `UnitRaceTests.cs`, `OwnedCardsUpgradeTableDataTests.cs`, `docs/card_catalog.md`, `docs/unit_races.md`: 단위/메타/종족/카탈로그 검증 추가 및 문서 갱신.
+- **검증**:
+  - `Project333.PvpServer.csproj` Release 빌드 **0 오류** 및 `Project333.AiChecks.dll --pve-ai-decks-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `sangun_editmode5.xml`): `SangunTests`, `CardDatabaseValidatorTests`, `UnitRaceTests`, `OrcChieftainTests` **168/168 PASS** (ExitCode 0).
+  - 참고: `Assets/Unit/Sangun/`에는 스프라이트 시트(`Idle.png`, `Attack.png`, `Run.png`, `Death.png`)가 있으나 `.anim`/`.controller`는 미연결 상태이며(`_boardSprite`/`_boardAnimatorController` 미지정), 실서버 재배포·클라이언트 재빌드 필요. (예약 해제.)
+
+## 2026-11-17 — `Werewolf` 희귀도 `Rare → Uncommon` 변경 (AG-20261117-11)
+
+- **요청**: `웨어울프`(`Werewolf`)의 희귀도를 레어(`Rare`)에서 언커먼(`Uncommon`)으로 변경.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Data/cards.json`: `Werewolf`의 `rarity`를 `"Rare"` → `"Uncommon"`으로 변경.
+  - `Assets/Project333/ScriptableObjects/StarterTen/Cards/Werewolf.asset`: `_rarity: 2 → 1` (`CardRarity.Uncommon`) 변경.
+  - `Assets/Project333/Runtime/Infrastructure/Data/CardDatabaseValidator.cs`: `ValidateWerewolf`의 희귀도 검사 및 오류 메시지를 `Uncommon` 기준으로 갱신.
+  - `Assets/Project333/Tests/EditMode/CardDatabaseValidatorTests.cs`: `werewolfRecord.Rarity == CardRarity.Uncommon` 단언으로 갱신.
+  - `Server/Project333.PvpServer/Data/pve_ai_decks.json` & `docs/pve_ai_decks.md`: `PveAiDeckCatalog`의 희귀도 쿼터(레어 9 / 언커먼 11) 유지를 위해 `Werewolf`가 포함된 8개 AI 고정 덱(`01, 02, 03, 04, 05, 07, 09, 10`)의 레어/언커먼 구성을 1:1 조정.
+  - `Server/Project333.AiChecks/Program.cs`: `--pve-ai-decks-only` 단독 실행 필터 추가.
+  - `docs/card_catalog.md`, `docs/card_details.md`: `Werewolf` 희귀도 표기 `Rare → Uncommon` 갱신.
+- **검증**:
+  - `Project333.PvpServer.csproj` Release 빌드(0오류) 및 `Project333.AiChecks.dll --pve-ai-decks-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `werewolf_rarity_editmode.xml`): `CardDatabaseValidatorTests`, `OwnedCardsPresentationTests`, `WerewolfRulesTests` **114/114 PASS** (ExitCode 0). (예약 해제.)
+
+## 2026-11-17 — 드래프트 씬 설정 메뉴 빨간색 `포기` 버튼 및 서버 권위 런 즉시 3패/보상 수령 (AG-20261117-10)
+
+- **요청**: 드래프트 씬(`Draft_VSlice`) 톱니바퀴 설정 메뉴 최상단에 빨간색 `포기` 버튼을 배치하고, 클릭 시 확인창(`"정말 포기하시겠습니까?\n포기하시면 즉시 런 패배 처리가 되고, 보상을 수령합니다."` / `취소`·`포기`)을 거쳐 즉시 3패 처리 후 현재 승수에 따른 보상 상자 연출·수령 단계를 진행.
+- **수정**:
+  - `Server/Project333.PvpServer/`: `RunDtos.cs`(`AbandonRunRequest`/`AbandonRunResponse`), `RunStartService.cs`(`AbandonRunAsync` — `draft_runs` `FOR UPDATE` 잠금 후 멱등하게 `losses = 3`, `status = 'completed'`, `ended_reason = 'losses_3'` 확정), `Program.cs`(`POST /runs/abandon`).
+  - `Assets/Project333/Runtime/Application/Accounts/`: `ServerRunClient.cs`(`AbandonRunAsync`), `AccountSessionState.cs`(`ApplyAbandonRunResponse`).
+  - `Assets/Project333/Runtime/Presentation/Settings/GlobalSettingsMenuController.cs`: `MainButtonStack` 최상단(sibling index `0`)에 빨간색 `AbandonRunButton`(`"포기"`) 추가, `Draft_VSlice`에서 포기 가능 상태일 때만 표시, 확인창 후 `DraftSceneController.AbandonRunFromSettingsMenu()` 호출.
+  - `Assets/Project333/Runtime/Presentation/Draft/DraftSceneController.cs`: `CanAbandonCurrentRun`, `AbandonRunFromSettingsMenu()`, `AbandonRunAsync()` 추가 — `/runs/abandon` 완료 후 `AccountSessionState`·`DraftRunSessionState` 반영 뒤 즉시 `ClaimRewardsFromUi()` 실행.
+  - `Assets/Project333/Tests/EditMode/ClientBuildSettingsLabelTests.cs`: `AbandonRunButton` 스타일/배치 단언 추가 및 배틀(4버튼)/드래프트(4버튼) 상호 배타 레이아웃 검증.
+- **검증**:
+  - `dotnet build .\Server\Project333.PvpServer\Project333.PvpServer.csproj -c Release --artifacts-path .\TempBuild\AgentCheck` **0 오류**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `abandon_editmode3.xml`): `ClientBuildSettingsLabelTests`, `DraftSceneVisualStyleTests`, `DraftSessionServiceTests` **19/19 PASS** (ExitCode 0).
+  - 미검증: 실서버 재배포/클라이언트 재빌드 및 실기기 E2E 동작 확인은 사용자 재배포·빌드 후 필요. (예약 해제.)
+
+## 2026-11-17 — 드래프트 씬 `HeaderPanel` · 시작 화면 버튼 · `ServerWalletPanel` 배치 통일 (AG-20261117-09)
+
+- **요청**: 드래프트 씬(`Draft_VSlice.unity`)의 `HeaderPanel`, 시작 화면 버튼 크기·배치, `ServerWalletPanel` 배치를 상점(`Shop_VSlice`)·보유카드(`OwnedCards_VSlice`) 씬과 동일하게 통일.
+- **수정**:
+  - `Assets/Draft_VSlice.unity`:
+    - `HeaderPanel`: `m_AnchorMin.y` `0.87 → 0.875` (상점/보유카드 동일).
+    - `SceneTitle`: `anchorMin (0.025, 0.25) ~ anchorMax (0.35, 0.85)` (상점 `TitleText` 동일).
+    - `ReturnToStartButton`: `anchor (1, 0.5)`, `pivot (1, 0.5)`, `anchoredPosition (-130, 0)`, `sizeDelta (235, 65)` (상점/보유카드 `BackButton` 동일).
+    - `DraftServerWalletPanel`: `anchoredPosition (-385, -27.5)`, `sizeDelta (360, 80)`, 투명 배경(`a: 0`)으로 `ReturnToStartButton` 왼쪽에 수직 중앙 정렬.
+  - `Assets/Project333/Runtime/Presentation/Draft/DraftSceneController.cs`: 기본 `_serverWallet*` 좌표를 `HeaderPanel` 내부 오른쪽 정렬(`(1, 0.5)`, `(-385, 0)`, `360×80`, 투명 배경)로 맞추고 `ResolveHeaderPanel()` 연결 및 `AccountWalletView.ShowSession(_serverWalletText, vertical: false)`(가로형)로 통일.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `DraftHeader_20261117/editmode.xml`): `DraftSceneVisualStyleTests` **5/5 PASS** (ExitCode 0). (예약 해제.)
+
+## 2026-11-17 — `AcupointSeal.asset` 생성 및 `StarterTenCardCatalog.asset` 등록 (AG-20261117-08)
+
+- **원인**: `OwnedCardsSceneController`는 `StarterTenCardCatalog.asset`을 기준으로 보유 카드 목록을 표시하는데, `AcupointSeal`이 `cards.json`과 전투 로직에만 등록되고 `StarterTen/Cards/AcupointSeal.asset` 및 `StarterTenCardCatalog.asset`에는 빠져 있었음.
+- **수정**:
+  - `Assets/Project333/ScriptableObjects/StarterTen/Cards/AcupointSeal.asset` (+`.meta`) 생성 및 `StarterTenCardCatalog.asset`에 등록(네이티브 카탈로그 57종).
+  - `Assets/Project333/Tests/EditMode/OwnedCardsUpgradeTableDataTests.cs`: `catalog.Cards.Count` 단언 `56 → 57` 갱신.
+  - `docs/card_catalog.md`: 네이티브 카탈로그 수 `56종 → 57종` 갱신.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `AcupointSealCatalog_20261117/editmode.xml`): `OwnedCardsPresentationTests`, `CardDatabaseValidatorTests` **109/109 PASS** (ExitCode 0). (예약 해제.)
+
+## 2026-11-17 — 롱프레스 창 카드 이미지(+50%) · 툴팁 창(+30%) · 툴팁 폰트(`28/21`) 확대 (AG-20261117-07)
+
+- **요청**: 카드 및 소환물 롱프레스 창의 카드 이미지 `+50%`, 특수효과 툴팁 창 `+30%`, 툴팁 제목/본문 폰트 `28 / 21`로 확대.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Battle/TileTextView.cs` 및 `Assets/Battle_VSlice.unity`(20개 타일 직렬화 값): `_cardPreviewSize` `440×620 → 660×930`, `_cardPreviewTooltipSize` `340×116 → 442×151`, `_cardPreviewTooltipTitleFontSize` `24 → 28`, `_cardPreviewTooltipDescriptionFontSize` `17 → 21`.
+  - `Assets/Project333/Runtime/Presentation/Draft/DeckCardPreviewOverlay.cs`: 카드 크기 `384×528 → 576×792`, `preferredPanelWidth: 442f, preferredPanelHeight: 151f` 전달, 최소 툴팁 높이 `116 → 151`, 툴팁 제목/본문 폰트 `24/17 → 28/21`.
+  - `Assets/Project333/Tests/EditMode/TileCardPreviewTests.cs`: 변경된 기본 카드 높이(`930f`) 및 최소 툴팁 높이(`151f`) 기준 단언 갱신.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`): `CardPreviewTooltipLayoutTests` **14/14 PASS** (ExitCode 0), `TileCardPreviewTests` **27/28 PASS** (`Show_AttachedEffectsAreBelowAndPlayerInfluencesAreAboveTheCard` 1건은 기존 미커밋 `"낙진: 양쪽 턴 시작마다..."` 문구 차이로 실패). (예약 해제.)
+
+## 2026-11-17 — `엘프 장궁수`(`ElfLongbowScout`) 특수효과 `관통` 제거 → `속공` 추가 (AG-20261117-06)
+
+- **요청**: `엘프 장궁수`(`ElfLongbowScout`) 카드의 특수효과에서 `관통`을 제거하고 `속공`을 추가.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Data/cards.json`: `ElfLongbowScout`의 `hasPiercing: true` 제거, `hasRush: true` 추가, `specialEffectText: "속공"` 변경.
+  - `Assets/Project333/ScriptableObjects/StarterTen/Cards/ElfLongbowScout.asset`: `_hasPiercing: 0`, `_canAttackOnSummon: 1`, `_specialEffectText: "속공"` 변경.
+  - `Assets/Project333/Tests/EditMode/CardDatabaseValidatorTests.cs`: `CurrentCardsJson_ElfLongbowScoutIsUncommonWithRush`로 갱신(`HasPiercing == false`, `HasRush == true`, `"속공"`).
+  - `Assets/Project333/Tests/EditMode/AiRedDragonHazardTests.cs`: 소환 후 첫 공격 전 레드 드래곤 화염에 사망하는 비속공 유닛 픽스처를 `Goblin`으로 갱신.
+  - `docs/card_catalog.md`: `ElfLongbowScout` 특수효과 `관통 → 속공` 갱신.
+- **검증**:
+  - `Project333.PvpServer.csproj` Release 빌드(0오류) 및 `Project333.AiChecks.dll --combat-log-previews-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `ElfLongbowScoutRush_20261117/editmode_final.xml`): `CardDatabaseValidatorTests`, `AiRedDragonHazardTests`, `AiHazardEvaluationTests`, `OwnedCardsPresentationTests` **152/152 PASS** (ExitCode 0). (예약 해제.)
+
+## 2026-11-17 — `게임 메뉴` 모달 그래픽을 `NoticeTheme.Dialog` 스타일로 통일 (AG-20261117-05)
+
+- **요청**: 설정(톱니바퀴) 버튼을 눌렀을 때 나오는 `게임 메뉴` 창(`게임 항복`, `설정`, `로그아웃`, `게임 종료`, `X`)의 배경·테두리·버튼·텍스트 그래픽을 첨부한 `게임 항복` 확인창(`NoticeTheme.Dialog`) 스타일로 통일.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Settings/GlobalSettingsMenuController.cs`: `ApplyMainPanelTheme()` 추가(EnsureUi·ReturnToMainMenu에서 호출)로 `NoticeTheme.Dialog(_mainPanel)`을 적용해 둥근 어두운 남색 패널/테두리(`PanelColor` + `Outline`), 통일된 어두운 남색 테두리 버튼, 흰색 `NeoDunggeunmoPro-Regular` 텍스트를 사용하도록 통일(`_mainTitleText` 36pt 및 하단 `_buildInfoText` 18pt/보조색 유지).
+  - `Assets/Project333/Tests/EditMode/ClientBuildSettingsLabelTests.cs`: `MainPanel_UsesNoticeThemeDialogStyleForPanelAndButtons` 테스트 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `SettingsMenuTheme_20261117/editmode_final.xml`): `ClientBuildSettingsLabelTests` **3/3 PASS** (ExitCode 0). (예약 해제.)
+
+## 2026-11-17 — `블루 드래곤`(`BlueDragon`) 롱프레스 두 번째 특수효과 `빙결` 툴팁 추가 (AG-20261117-04)
+
+- **요청**: 블루 드래곤의 롱프레스 창 특수효과 툴팁에 `비행`과 함께 두 번째 특수효과 툴팁으로 `빙결` 툴팁 추가.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Battle/OccupantSpecialEffectTooltipCatalog.cs`: `HasFlying`(`"비행"`) 바로 뒤에 `BlueDragon`일 때 `"빙결"` 특수효과 툴팁을 추가해 카드 프리뷰(`Build(definition)`)와 전장 소환물 프리뷰(`Build(definition, occupant)`) 모두 `["비행", "빙결"]` 순서로 표시되도록 구현.
+  - `Assets/Project333/Tests/EditMode/OccupantSpecialEffectTooltipCatalogTests.cs`: `Build_BlueDragon_IncludesFlyingAndFreezeTooltipsInOrder` 테스트 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `BlueDragonTooltip_20261117/editmode.xml`): `OccupantSpecialEffectTooltipCatalogTests`, `StunFreezeTooltipTests` **30/30 PASS** (ExitCode 0). (예약 해제.)
+
+## 2026-11-17 — `청룡`(`GreenDragon`) 공격 후 대상 타일 땅 융기 VFX 재생 구현 (AG-20261117-03)
+
+- **요청**: `청룡`(`GreenDragon`) 공격 시 `Attack` 애니메이션이 끝난 후 공격 대상 소환물이 있는 타일에 첨부된 6프레임 땅 융기 VFX를 고정 크기(상대 소환물 크기 비의존)로 재생해 타격.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Presentation/GreenDragon/EarthEruption.png` (+`.meta`): 첨부된 `1024×170` 투명 배경 6프레임 스프라이트 시트 배치.
+  - `Assets/Project333/Runtime/Presentation/Battle/GreenDragonEarthEruptionVfx.cs` (+`.meta`): 6프레임 슬라이스·대상 타일 중심 고정 크기(`BaseTileEffectSize * target.GetResponsiveTileScale()`) 재생(`TotalDuration = 0.48s`, `StrikeDelay = 0.16s`) 및 `Cancel()` 정리 구현.
+  - `Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs`: `GreenDragon` 공격 시 `Attack` 애니메이션 전체 길이(`attackAnimationDuration`) 종료 후 `PlayEruption(destinationView)`를 재생하고 `StrikeDelay` 시점에 피격 리액션·대미지 팝업이 이어지도록 연결.
+  - `Assets/Project333/Tests/EditMode/GreenDragonEarthEruptionVfxTests.cs` (+`.meta`): 6프레임 로드/슬라이스 및 타일 고정 크기·`Cancel()` 테스트 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `GreenDragonVfx_20261117/editmode.xml`): `GreenDragonEarthEruptionVfxTests` **2/2 PASS** (ExitCode 0). (예약 해제.)
+
+## 2026-11-17 — `청룡`(`GreenDragon`) 덱 빌딩 · 게임 보상 등장 활성화 (AG-20261117-02)
+
+- **요청**: `CardArtwork/GreenDragon.png` 및 `StarterTen` 애니메이터 연결 완료에 따라 `청룡`(`GreenDragon`)을 덱 빌딩(드래프트)과 랜덤 카드 보상/카드팩에 등장하도록 활성화.
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Data/cards.json`: `GreenDragon`의 `includeInDraft: true`, `includeInRewards: true`로 변경(현재 덱 빌딩 57종).
+  - `Assets/Project333/Runtime/Infrastructure/Data/CardDatabaseValidator.cs`: `ValidateGreenDragon`이 드래프트·보상 활성 상태를 검증하도록 갱신.
+  - `Assets/Project333/Tests/EditMode/CardDatabaseValidatorTests.cs`: `GreenDragon`의 `IncludeInDraft`/`IncludeInRewards` 단언을 `Is.True`로 갱신.
+  - `docs/card_catalog.md`, `docs/card_authoring_checklist.md`: `GreenDragon` 드래프트·보상 `On / On` 및 덱 빌딩 `57종` 반영.
+- **검증**:
+  - `Project333.PvpServer.csproj` Release 빌드(0오류) 및 `Project333.AiChecks.dll --combat-log-previews-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `GreenDragonRelease_20261117/editmode.xml`): `CardDatabaseValidatorTests`, `DraftSessionServiceTests` **95/95 PASS** (ExitCode 0).
+  - **상태**: 소스 완료 · 격리 검증 완료. 실서버(`3.39.162.215`) 재배포 및 클라이언트 빌드는 미실시. (예약 해제.)
+
+## 2026-11-17 — `GreenDragon.asset` 생성 및 `StarterTenCardCatalog.asset` 네이티브 카탈로그 등록 (AG-20261117-01)
+
+- **원인**: `cards.json`과 도메인/전투 로직에는 `GreenDragon`이 등록되어 있었으나 `Assets/Project333/ScriptableObjects/StarterTen/Cards/GreenDragon.asset` 및 `StarterTenCardCatalog.asset` 네이티브 등록이 누락되어 있었음.
+- **수정**:
+  - `Assets/Project333/ScriptableObjects/StarterTen/Cards/GreenDragon.asset` (+`.meta`) 생성 및 `StarterTenCardCatalog.asset`에 등록(총 56종).
+  - `Assets/Project333/Tests/EditMode/OwnedCardsUpgradeTableDataTests.cs`: `catalog.Cards.Count` 단언 `55 → 56` 갱신.
+  - `Assets/Project333/Tests/EditMode/UnitRaceTests.cs`: 네이티브 유닛 자산 수 단언 `25 → 26` 갱신.
+  - `docs/card_catalog.md`: 네이티브 카탈로그 수 `55종 → 56종` 갱신.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `GreenDragonCatalog_20261117/editmode_final.xml`): `UnitRaceTests`, `CardDatabaseValidatorTests` **124/124 PASS** (ExitCode 0). 앞서 함께 실행한 `OwnedCardsUpgradeTableDataTests`는 `catalog.Cards.Count == 56` 포함 **27/28 PASS** (`EveryIneligibleSpellClearlyHasNoUpgradeRows` `Expected 16 / But was 18` 1건은 `AcupointSeal` 포함 기존 강화 불가 마법 수 차이). (예약 해제.)
+
+## 2026-11-16 — 마스터 빙결 얼음 이펙트 크기 과대 현상 수정 (AG-20261116-02)
+
+- **원인**: `BodyBounds.asset`에 마스터 스프라이트가 `VisualKey: "unit:Assets/Unit/Master"`로 저장되어 있으나(`Master.asset`이 `Assets/Project333/ScriptableObjects` 밖에 있어 `CardId`/`Controller.name` 키 `"Master"`가 생성되지 않음), 런타임 `ActionDebuffStatusVfx.OpaqueBounds`가 `"Master"` 키로만 조회해 매칭에 실패하고 `sprite.bounds` 전체 프레임(`0..1`)으로 폴백하면서 실제 캐릭터 영역(약 `22%×30%`) 대비 과도하게 큰 얼음이 그려짐.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Battle/ActionDebuffStatusVfx.cs`: `OpaqueBounds`에서 `visualKey` 직접 조회 실패 시 `"unit:Assets/Unit/" + visualKey`(예: `"unit:Assets/Unit/Master"`)를 함께 조회하도록 보완.
+  - `Assets/Project333/Tests/EditMode/StunFreezeVfxAssetTests.cs`: `MasterOpaqueBounds_ResolvesBakedManifestBoundsInsteadOfFullFrame` 테스트 추가.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `MasterFreezeScale_20261116/editmode.xml`): `StunFreezeVfxAssetTests` + `StunFreezeVfxPresentationTests` **13/15 PASS** (신규 마스터 경계 테스트 포함 통과; 실패 2건은 본 작업과 무관한 기존 미커밋 `BlueDragon|Idle|Idle_0` 409.6×410 크기 변경으로 인한 `BodyBounds.asset` 미갱신 건). (예약 해제.)
+
+## 2026-11-16 — 신규 마법 카드 `점혈`(`AcupointSeal`) 추가 · 2턴 기절 · 검증 (AG-20261116-01)
+
+- **요청**: 무림 커먼 마법 `점혈`(`AcupointSeal`) 추가(기 1, 내·상대 유닛 및 마스터 단일 대상 2턴 기절 부여, 턴 종료마다 1씩 감소해 2→1→0 해제, 중첩 불가·더 긴 기절 유지, 강화 불가, 드래프트 On·보상 Off, 기존 `CardArtwork/AcupointSeal.png` 사용).
+- **수정**:
+  - **카드 규칙·데이터·검증**:
+    - `Assets/Project333/Runtime/Domain/Cards/AcupointSealRules.cs` (+`.meta`): `CardId = "AcupointSeal"`, `EffectId = "acupoint_seal"`, `QiCost = 1`, `StunTurnEnds = 2`, 아군·상대 `Unit`/`Master` 대상 검증(`IsLegalTarget`: 건물·사망·봉인·상대 은신 제외).
+    - `Assets/Project333/Resources/Project333/Data/cards.json`: `AcupointSeal` 추가(총 63종, `damage: 0`, `damageType: "None"`, `includeInDraft: true`, `includeInRewards: false`).
+    - `Assets/Project333/Runtime/Infrastructure/Data/CardDatabaseValidator.cs`: `SupportedScriptedEffectIds` 등록 및 `AcupointSeal` 명세 검증 추가.
+  - **전투·AI·서버 로그**:
+    - `Assets/Project333/Runtime/Application/Services/SpellCardUseRules.cs`, `SpellService.cs`: `AcupointSealRules.EffectId` 보드 대상 지정 및 `CastAcupointSeal`(`target.ApplyStun(2)` — 기존 `Math.Max` 비중첩 및 `EndTurnService`의 매 턴 종료 `-1` 규칙과 일치) 연결.
+    - `Assets/Project333/Runtime/Application/Services/AiActionGenerator.cs`: AI의 `AcupointSeal` 적 대상(`PlayerId.Player`) 사용 후보 생성 추가.
+    - `Server/Project333.PvpServer/BattleSessions/BattleSession.cs`: `SpellCast` 전투 기록·단일 대상 프리뷰에 `AcupointSealRules.CardId` 포함.
+  - **테스트·문서**:
+    - `CardDatabaseValidatorTests.cs`, `StunFreezeStatusEffectTests.cs`(아군·상대 유닛/마스터 시전, `2→1→0` 턴 종료 감소, 비중첩 최대 지속시간, 건물/봉인/상대 은신 거부) 및 총 카드 수(63) 단언 테스트 5종 갱신.
+    - `docs/card_catalog.md`, `docs/card_authoring_checklist.md` 갱신.
+- **검증**:
+  - `Project333.PvpServer.csproj` Release 빌드(0오류) 및 `Project333.AiChecks.dll --combat-log-previews-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `AcupointSeal_20261116/editmode.xml`): `CardDatabaseValidatorTests`, `StunFreezeStatusEffectTests` **133/133 PASS** (ExitCode 0).
+  - **상태**: 소스 완료 · 격리 검증 완료. 실서버(`3.39.162.215`) 재배포 및 클라이언트 빌드는 미실시. (예약 해제.)
+
+## 2026-11-15 — 방전(`IsDrained`) 상태이상 유닛 전장 비주얼 밝기 낮춤 (AG-20261115-10)
+
+- **요청**: 방전 상태이상이 걸린 유닛들의 전장 비주얼 밝기를 낮춤.
+- **수정**:
+  - `Assets/Project333/Runtime/Presentation/Battle/TileTextView.cs`: `ApplyDrainedVisualBrightness(bool isDrained)` 추가 및 `RefreshOccupantVisual`·`ConfigureOccupantVisualLayout`에 연결해 `occupant.IsDrained`일 때 `_occupantVisualImage.color`를 `new Color(0.55f, 0.55f, 0.55f, 1f)`로 낮추고, 해제 시 `Color.white`로 복구.
+- **검증**:
+  - 격리 Unity EditMode(`C:\After333Validation`, `DrainedBrightness_20261115/editmode.xml`): `StunFreezeVfxPresentationTests` **11/11 PASS** (ExitCode 0).
+  - **상태**: 소스 완료 · 격리 검증 완료. (예약 해제.)
+
+## 2026-11-15 — `블루 드래곤`(`BlueDragon`) 턴 종료 효과를 마주보는 열 빙결로 변경 (AG-20261115-09)
+
+- **요청**: `블루 드래곤`(`BlueDragon`)의 `비행` 특수효과는 유지하고, 기존 턴 종료 아군 +33 체력 회복 효과를 삭제한 뒤 **내 턴 종료 시 마주보는 열의 상대 소환물을 빙결**시키도록 변경(`Tile_00/01 ↔ ATile_08/09`, `Tile_02/03 ↔ ATile_06/07`, `Tile_04/05 ↔ ATile_04/05`, `Tile_06/07 ↔ ATile_02/03`, `Tile_08/09 ↔ ATile_00/01`).
+- **수정**:
+  - `Assets/Project333/Resources/Project333/Data/cards.json`: `BlueDragon`의 `effectText`를 `"내 턴 종료 시 마주보는 열의 소환물을 빙결시킨다"`로 변경(`hasFlying: true`, `specialEffectText: "비행"` 유지).
+  - `Assets/Project333/Runtime/Application/Services/EndTurnService.cs`: `ResolveBlueDragonEffect`가 `facingColumn = BoardState.ColumnCount - 1 - source.Position.Column`의 상대 전장 전열·후열(`row 0..1`) 생존 소환물에 `ApplyFreeze(2)`를 적용하도록 변경(같은 `EndTurn` 내 `ResolveActionDebuffsTurnEnd()`에서 1 차감되어 상대 턴 전체 동안 `FreezeTurnEndsRemaining == 1`로 빙결 유지 후 상대 턴 종료 시 해제; `GreenDragon`의 턴 종료 +33 회복은 유지).
+  - `Assets/Project333/Tests/EditMode/EndTurnCardEffectTests.cs`: `BlueDragon` 5개 열(`0↔4`, `1↔3`, `2↔2`, `3↔1`, `4↔0`) 마주보는 열 빙결·비회복·지속시간·망각 테스트 갱신.
+  - `Assets/Project333/Tests/EditMode/AiRedDragonHazardTests.cs`, `AiMovementHazardTests.cs`, `Server/Project333.AiChecks/CombatLogPreviewChecks.cs`: 기존 턴 종료 회복 전용 픽스처 카드를 `GreenDragon`으로 갱신.
+  - `docs/card_catalog.md`: `BlueDragon` 효과 설명 갱신.
+- **검증**:
+  - `Project333.PvpServer.csproj` Release 빌드(0오류) 및 `Project333.AiChecks.dll --combat-log-previews-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `BlueDragonFreeze_20261115/editmode_final.xml`): `EndTurnCardEffectTests`, `CardDatabaseValidatorTests`, `AiRedDragonHazardTests`, `AiMovementHazardTests`, `StunFreezeStatusEffectTests` **171/171 PASS** (ExitCode 0).
+  - **상태**: 소스 완료 · 격리 검증 완료. 실서버(`3.39.162.215`) 재배포 및 클라이언트 빌드는 미실시. (예약 해제.)
+
+## 2026-11-15 — 신규 유닛 카드 `청룡` (`GreenDragon`) 등록 · 턴 종료 회복 · 검증 (AG-20261115-08)
+
+- **요청**: 무림 레전더리 유닛 `청룡`(`GreenDragon`) 추가(기 9, 드래곤 종족, 기본 ATK 33 / HP 55, 원거리/물리, DEF 0/0, 이동 가능, 비행, 블루 드래곤과 동일한 턴 종료 아군 유닛·마스터 +33 회복, Lv.3/6/9/13 ATK+1 외 HP+1, 드래프트·보상 제외).
+- **수정**:
+  - **카드 데이터·검증**:
+    - `Assets/Project333/Resources/Project333/Data/cards.json`: `GreenDragon` 추가(총 62종, 무림·레전더리·기 9·드래곤·33/55·원거리/물리·비행·`includeInDraft: false`·`includeInRewards: false`·턴 종료 체력 +33 회복 문구).
+    - `Assets/Project333/Runtime/Infrastructure/Data/CardDatabaseValidator.cs`: `ValidateGreenDragon` 추가(능력치/비용/종족/비행/드래프트·보상 제외/특수효과 검증).
+  - **전투·로그·서버·튜토리얼 연동**:
+    - `Assets/Project333/Runtime/Domain/Battle/BattleValuePopupEvent.cs`: `BattleValueChangeCause.GreenDragon = 14` 추가.
+    - `Assets/Project333/Runtime/Application/Services/EndTurnService.cs`: `BlueDragon`과 `GreenDragon`이 공용 `ResolveDragonHealEffect`를 사용하도록 통합(건물·봉인·사망 제외 아군 +33 회복, `BattleValueChangeCause.GreenDragon` 기록).
+    - `Server/Project333.PvpServer/BattleSessions/BattleSession.cs`: 턴 종료 전투 기록 필터(`AppendValueChangeCombatLogs`)와 소스 프리뷰(`CreateValueChangeSourcePreview`)에 `GreenDragon` 추가.
+    - `Assets/Project333/Runtime/Application/Tutorial/TutorialCombatLogRecorder.cs`: `BuildEffectSourcePreview`에 `GreenDragon` 추가.
+    - `Assets/Project333/Runtime/Presentation/Battle/BattleCombatLogEntryFormatter.cs`: `BattleValueChangeCause.GreenDragon => "청룡 효과로"` 포맷 추가.
+  - **테스트·문서**:
+    - `CardDatabaseValidatorTests.cs`, `EndTurnCardEffectTests.cs`, `UnitRaceTests.cs`(28종), `BattleCombatLogEntryFormatterTests.cs` 및 총 카드 수(62)·강화 가능 수(45) 단언 테스트 5종(`ExplosiveReactiveArmourRegistrationTests`, `IronDomeRegistrationTests`, `OwnedCardsUpgradeTableDataTests`, `SummonTrapRegistrationTests`, `TrapRegistrationTests`) 갱신.
+    - `docs/card_catalog.md`, `docs/card_authoring_checklist.md`, `docs/unit_races.md` 갱신.
+- **검증**:
+  - `Project333.PvpServer.csproj` Release 빌드(0오류) 및 `Project333.AiChecks.dll --combat-log-previews-only` **PASS**.
+  - 격리 Unity EditMode(`C:\After333Validation`, `GreenDragon_20261115/editmode_final.xml`): `CardDatabaseValidatorTests`, `EndTurnCardEffectTests`, `UnitRaceTests`, `BattleCombatLogEntryFormatterTests` **163/163 PASS** (ExitCode 0).
+  - **상태**: 소스 완료 · 격리 검증 완료. `Assets/PixelFantasy/PixelMonsters/BossPack1/Dragon/GreenDragon` 외 카드 일러스트/전장 애니메이터/`StarterTenCardCatalog` 등록, 실서버(`3.39.162.215`) 재배포 및 클라이언트 빌드는 미실시. (예약 해제.)
+
+## 2026-11-15 — 트랩 설치 시 본인에게만 전투 기록 트랩명·프리뷰 및 내 마스터 롱프레스 발동 대기 트랩 툴팁 표시 (AG-20261115-07)
+
+- **요청**: 전투 씬에서 트랩 설치 후 발동 전까지 설치한 플레이어도 어떤 트랩이 설치되어 있는지 기억에 의존해야 하는 문제를 해결하기 위해 `1 + 2-A` 조합 구현(전투 기록에 설치 트랩명·단일 프리뷰 표시 + 내 마스터 롱프레스 툴팁에 현재 발동 대기 중인 트랩 목록 표시, 상대에게는 비공개 유지).
+- **수정**:
+  - **서버 전투 기록·시청자 필터링**:
+    - `Server/Project333.PvpServer/BattleSessions/BattleSession.Traps.cs`: `AppendTrapCombatLogs`에서 `TrapInstalled` 기록 생성 시 `beforeSnapshot.ArmedTrapRuntimeIds`와 `BattleState.ArmedTraps`를 비교해 방금 설치된 `ArmedTrapState`의 `SourceCardId` 및 마법 카드 스냅샷 `SourcePreview`를 원본 기록에 저장(`BattleEventDto` 델타 이벤트는 기존처럼 비공개 유지).
+    - `Server/Project333.PvpServer/BattleSessions/BattleSession.cs`: `ServerBattleSnapshot.ArmedTrapRuntimeIds` 수집 추가, `ProjectCombatLogForViewer`에서 상대방 시점(`ToRuntimePlayerId(connection.AssignedSeatId) != projected.SourceOwnerId`)의 `TrapInstalled`는 `SourceCardId = ""`, `SourcePreview = null`로 마스킹.
+  - **공용 DTO·로컬/튜토리얼 기록·포매터**:
+    - `Assets/Project333/Runtime/Application/Online/BattleCombatLogEntryDto.cs`: `TrapInstalled`를 단일 카드 프리뷰 대상에 포함(`SourcePreview != null`일 때만 `HasHoldPreview == true`, 상대/빈 항목은 `false`).
+    - `Assets/Project333/Runtime/Application/Tutorial/TutorialCombatLogRecorder.cs`: `_armedTrapRuntimeIds` 추적으로 `PlayerId.Player`의 `TrapInstalled`에만 `SourceCardId`·`SourcePreview`를 채우고 `PlayerId.AI` 설치는 비공개 유지.
+    - `Assets/Project333/Runtime/Presentation/Battle/BattleCombatLogEntryFormatter.cs`: `SourceOwnerId == PlayerId.Player && !string.IsNullOrWhiteSpace(SourceCardId)`일 때 `"플레이어가 {트랩명}을/를 설치"`로 표시하고 상대 또는 미식별 항목은 기존 `"트랩을 설치"` 유지.
+    - `Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs`: 로컬 `InstallTrapCommand` 실행 직전 `PrimeCombatLogAttack()` 및 `AddCombatLogEntry`의 `TrapInstalled` 포맷/프리뷰 캡처 연결.
+  - **내 마스터 롱프레스 툴팁 (`2-A`)**:
+    - `Assets/Project333/Runtime/Presentation/Battle/OccupantStatusTooltipCatalog.cs`: `BuildAttached` 오버로드에 `Func<string, CardDefinition> cardDefinitionResolver`를 추가하고, **내 마스터(`OccupantKind.Master && OwnerId == PlayerId.Player`)** 검사 시 `BattleState.ArmedTraps`의 본인 트랩을 설치 순으로 `"발동 대기: {트랩명}"` + 발동 비용/발동 조건/효과(강화 피해 반영) `OccupantTooltipKind.State` 툴팁으로 생성(상대 마스터·일반 유닛 제외).
+    - `Assets/Project333/Runtime/Presentation/Battle/TileTextView.cs`: `ShowCurrentSpecialEffectTooltips`에서 `ResolveTooltipCardDefinition` 전달.
+  - **테스트**: `TrapCombatLogTests.cs`, `CombatLogAttackPreviewTests.cs`, `TutorialCombatLogRecorderTests.cs`, `OccupantStatusTooltipCatalogTests.cs`, `Server/Project333.AiChecks/CombatLogPreviewChecks.cs` 업데이트/추가.
+- **검증**:
+  - **서버 빌드 & 오프라인 검증**: `Project333.PvpServer.csproj` Release 빌드(0오류/0경고), `Project333.AiChecks.dll --combat-log-previews-only` **PASS**.
+  - **격리 Unity EditMode (`C:\After333Validation`, `TrapLogTooltip_20261115/editmode.xml`)**: `BattleCombatLogEntryFormatterTests` 26/26, `CombatLogAttackPreviewTests` 22/22, `TrapCombatLogTests` 5/5, `TrapOnlineStateTests` 10/10, `TutorialCombatLogRecorderTests` 7/7 통과; `OccupantStatusTooltipCatalogTests` 15/19 통과(신규 트랩 툴팁 테스트 통과, 기존 미커밋 `"낙진"` 문구 4건 실패), `TrapPresentationTests` 39/41 통과(기존 미커밋 트랩 입력 타깃 2건 실패).
+  - **상태**: 소스 완료 · 격리 검증 완료. 실서버(`3.39.162.215`) 재배포 및 클라이언트 앱 재빌드/실기기 확인은 미실시. (예약 해제.)
+
+## 2026-11-15 — 새 AWS Lightsail(`3.39.162.215`) 재구축 · 최신 릴리스 배포 · 운영 DB/백업 복구 (AG-20261115-06)
+
+- **요청**: 기존 Lightsail(`3.35.103.194`) 삭제 후 AWS 무료 플랜(`2027-04-03` 만료 / 크레딧 `2027-10-03` 만료) 기간 동안 새 서울 Lightsail 인스턴스를 새로 구축해 다시 운영 연결.
+- **원격 서버 구축 및 배포 (`3.39.162.215`, Ubuntu 24.04.5 LTS x86_64)**:
+  - `.NET 8 ASP.NET Core Runtime`, `PostgreSQL 18.7`, `Caddy v2.11.9`, 시스템 계정 `after333` 및 디렉터리(`/etc/after333`, `/opt/after333/releases/Lightsail_20261115` → `/opt/after333/current`, `/var/log/after333/audit`, `/var/lib/after333/live-battle-results`, `/home/ubuntu/after333-upload`) 구성.
+  - 암호화 보관본(`After333-ServerFiles-20261019T063129Z-f509ef8b.tar.gz.age`)에서 운영 설정(`/etc/after333/server.production.env` `0600 root`, `/etc/caddy/Caddyfile`, `after333.service`, `99-after333-production.conf`, `backup_live_database.sh` SHA-256 일치 검증 통과)을 복원하고 `PublishServer_Release.ps1` 최신 빌드(`42`개 파일)를 배포.
+  - `project333_live`에 최신 암호화 백업(`After333-DB-20261115-083037-a09bd2e9.dump.age`)을 복원(`tables=34`, `migrations=25` / `0025_single_login_family`, `accounts=49`)하고 `caddy.service`(`active`) 및 `after333.service`(`active`, `static` / `Restart=no` 유지) 기동.
+  - Cloudflare DNS 전환(`api`·`api-staging` → `A 3.39.162.215`, `DNS only`) 후 노트북 서버 중지(`StopLaptopServer.ps1`), Caddy Let's Encrypt 인증서 발급(`api.after333.com`, `api-staging.after333.com`) 및 `known_hosts` 새 서버 호스트 키 갱신 완료.
+- **검증**:
+  - `TestServerEndpoint.ps1 -BaseUrl https://api.after333.com -ExpectedRequiredClientVersion 0.1.0-dev`: `/health`, `/server/status`(`ReverseProxy / Ready=True`, `migrations=25`, `cards=61`, `ServerHeader=Kestrel`), `wss://api.after333.com/battle` 연결 통과.
+  - `BackupLightsailToMybox.ps1` 1회 실측 통과(`RunId: 20261115-101747-5542108c`, `After333-DB-20261115-101747-5542108c.dump.age`, `Download / archive read / encryption round trip / drive readback: OK`, MYBOX 저장 완료).
+  - 남은 권장 수동 보안 조치: Lightsail 방화벽 SSH(22)를 `Any IP`에서 본인 공인 IP(`My IP`)로 제한. (예약 해제.)
+
+## 2026-11-15 — Lightsail → 노트북 로컬 서버·DB 이관 및 시작/종료 스크립트 구축 (AG-20261115-05)
+
+- **요청**: 전시회 종료 후 정식 출시 전까지 AWS Lightsail 비용을 절감하기 위해, 기존 도메인(`https://api.after333.com`)을 Cloudflare Tunnel로 유지한 채 누적 Lightsail 운영 DB 데이터를 노트북 PostgreSQL로 이관하고, 노트북에서 서버를 쉽게 켜고 끄는 스크립트를 제작.
+- **DB 이관 (운영 Lightsail → 노트북 로컬 PostgreSQL 18)**:
+  - 기존 노트북 로컬 `project333` 사전 백업 확보: `local-pre-lightsail-restore-20261115.dump`.
+  - Lightsail `project333_live` 최신 암호화 백업 획득(`RunId: 20261115-083037-a09bd2e9`, `After333-DB-20261115-083037-a09bd2e9.dump.age`, `PlaintextSha256=4FBA34786CD1C1894951539090042747BE30EC45A79048F5CAF5954A6B27DCEC`, `DriveReadbackVerified=true`, MYBOX 복제 완료) 후 복호화·해시 검증(`38,791,447` bytes) 및 노트북 `project333` DB로 `pg_restore` 완료(임시 평문 덤프 삭제 완료).
+  - 복원 후 로컬 `project333` DB 확인: `tables=34`, `migrations=25`(`0025_single_login_family`), `accounts=49`.
+- **추가 스크립트**:
+  - `Server/Project333.PvpServer/Tools/StartLaptopServer.ps1`: `%LOCALAPPDATA%\After333\Server\DeploymentSettings-20260909.clixml`의 DPAPI 암호화 설정(`PROJECT333_DB_CONNECTION`, `PROJECT333_PUBLIC_SERVER_URL=https://api.after333.com`, Google 인증, LevelPlay 등)을 인메모리로 읽어 노트북 서버(`http://127.0.0.1:7333`)를 전경(`Ctrl+C` 종료) 또는 `-Background`(Release 빌드 → `Project333.PvpServer.exe` 실행 + 준비 대기 + 상태 파일/로그 관리)로 실행하고 `-PrintOnly` 사전 점검(PostgreSQL 연결·`Cloudflared` 서비스 상태·포트 점유) 제공. 비밀값은 CLI 인자·로그에 남기지 않음.
+  - `Server/Project333.PvpServer/Tools/StopLaptopServer.ps1`: 상태 파일 및 `7333` 포트 리스너 프로세스(`Project333.PvpServer`)를 검증 후 안전 종료하고 `Cloudflared` / `postgresql-x64-18` 서비스는 유지.
+- **검증**:
+  - `StartLaptopServer.ps1 -PrintOnly`: DPAPI 설정·`PostgresReach=True`·`CloudflaredSvc=Running`·Google/RewardedAds 구성 확인.
+  - `StartLaptopServer.ps1 -Background` → `TestServerEndpoint.ps1 -BaseUrl http://127.0.0.1:7333 -ExpectedRequiredClientVersion 0.1.0-dev`(`/health`, `/server/status` `ReverseProxy / ready=True / warnings=0`, `migrations=25`, `cards=61`, `ws://127.0.0.1:7333/battle`) → `StopLaptopServer.ps1`(`Port7333ListenersAfterStop=0`) 전체 왕복 검증 통과.
+- **남은 외부 수동 절차(사용자 직접 수행)**: Cloudflare DNS `api.after333.com`을 Lightsail IP에서 기존 Cloudflare Tunnel CNAME으로 전환 후, `https://api.after333.com/server/status`가 노트북 서버에 연결되는지 확인하고 AWS Lightsail 인스턴스 삭제·고정 IP 해제 및 예약 작업(`After333-Encrypted-DB-Backup`) 로컬 DB 전환. (예약 해제.)
+
+## 2026-11-15 — 드래그 공격 중 빨간색 포물선 화살표 애니메이션 추가 (AG-20261115-04)
+
+- **요청**: 전투 씬(`Battle_VSlice`)에서 드래그 공격 중 출발지(공격 아군 소환물 타일)에서 목적지(현재 터치/드래그 위치)까지 포물선을 그리는 빨간색 화살표 애니메이션 표시.
+- **수정**:
+  - `DragAttackArrowView.cs`(및 `.meta`): `ScreenSpaceOverlay`(`sortingOrder = 4960`, `1920x1080` `ScaleWithScreenSize`, `blocksRaycasts = false`, `raycastTarget = false`) 기반의 포물선 화살표 뷰를 추가했다. 출발 타일 중심과 현재 드래그 화면 좌표를 2차 베지어 포물선(`P1` 상향 아치)으로 연결하고, 출발 링(`OriginRing`), 포물선 접선을 따라 연속 흐르는 빨간 셰브론 세그먼트 12개(`Segment_00`~`11`, `FlowCyclesPerSecond = 1.45f`), 그리고 터치 끝점에서 접선 각도와 맥동 스케일을 반영하는 빨간 화살촉(`ArrowHead`, 합법 타깃 호버 시 강조)을 매 프레임 `Time.unscaledTime` 기준으로 애니메이션한다.
+  - `BattlePlayerInputController.cs`: `HandleTileDragStarted` / `HandleTileDragged` / `LateUpdate`(`RefreshActiveDragAttackArrow`)에서 `DragAttackArrowView`를 표시·갱신하고, `ClearUnitAttackDragState()` 및 `OnDestroy()`에서 즉시 숨김/정리하도록 연결했다.
+  - `BattlePlayerInputControllerTests.cs`: `DragToAttack_ShowsAnimatedRedParabolicArrowFromSourceToPointer_AndHidesOnEndOrCancel` 테스트를 추가해 포물선 상향 아치, 빨간색 색상, 애니메이션 위상 진행, 레이캐스트 비차단, 드래그 취소/종료 시 숨김과 공격 실행을 검증했다.
+- **검증**:
+  - 격리 Unity 6000.3.12f1 EditMode `BattlePlayerInputControllerTests` + `FirewallDragPreviewTests` **67/67 통과**(`TempBuild/DragAttackArrow_20261115/editmode.xml`).
+  - 대상 파일 `git diff --check` 경고 없음. (클라이언트 앱 빌드 시 반영, 서버/DB/씬 YAML 변경 없음. 예약 해제.)
+
+## 2026-11-15 — 전투 씬(`Battle_VSlice`) 소환물 → 상대 소환물 드래그 공격 추가 (AG-20261115-03)
+
+- **요청**: 기존 탭-탭 공격(내 소환물 타일 터치 → 상대 소환물 타일 터치)을 유지하면서, 공격하려는 내 소환물 타일을 누른 채 상대 소환물 타일로 드래그해 놓으면 공격하는 방식을 추가.
+- **수정**:
+  - `TileView.cs`: `DragStarted`, `Dragged`, `DragEnded`, `DragCancelled` 이벤트 및 `NotifyDragStarted` / `NotifyDragged` / `NotifyDragEnded` / `NotifyDragCancelled` 메서드 추가.
+  - `TileLongPressRelay.cs`: `IBeginDragHandler`, `IDragHandler`, `IEndDragHandler` 구현(`PointerEventData.InputButton.Left`만 허용), 길게 누르기 미리보기가 열린 뒤 또는 즉시 드래그 시 미리보기를 닫고(`HidePreviewAndResetState`) 드래그 종료 시 후속 클릭 오동작을 막으며(`_suppressCurrentPressClick`), 비활성화 시 `NotifyDragCancelled()` 호출.
+  - `BattlePlayerInputController.cs`:
+    - `RebindViews()`/`UnbindViews()`에서 아군 타일(`PlayerTileViews`) 드래그 이벤트 구독/해제, `OnDisable()`·`ClearUnitSelection()`에서 드래그 공격 상태 정리.
+    - `HandleTileDragStarted` / `HandleTileDragged` / `HandleTileDragEnded` / `HandleTileDragCancelled` 및 `HighlightDragAttackTargets` 구현: `Main` 페이즈·아군 턴·비-`IsBusy`·핸드 카드 드래그/로봇 합체 선택 모드가 아닐 때 공격 가능한 아군 소환물(`CanOccupantAttack`)에서 드래그를 시작해 공격 타일(`Selected`), 합법 적 대상(`AttackTarget`), 호버 대상(`DragHoverTarget`)을 강조하고, 점유된 상대 타일 위에서 놓으면 `TryAttackWithPlayerOccupant`로 공격 실행(비점유/아군/영역 밖 해제 시 선택·강조만 깨끗이 취소).
+    - 공용 화면 좌표 타일 조회 `ResolveHoveredTileView`를 추출해 `ResolveLegalDragHoverTile`과 `ResolveLegalAttackDragTarget`·해제 대상 탐색에 재사용.
+  - `BattlePlayerInputControllerTests.cs`: 기존 탭-탭 공격 유지, 드래그 타깃 강조 및 전열 차단/해제 공격 실행, 빈 적/아군/보드 밖 드래그 취소 후 후속 탭 공격, 소환후유증/건물/상대 턴/`IsBusy` 차단, `TileLongPressRelay` 좌/우클릭 구분·미리보기 해제·클릭 억제 및 후속 탭 선택 회귀 테스트 추가.
+- **검증**:
+  - 격리 Unity 6000.3.12f1 EditMode `BattlePlayerInputControllerTests` + `FirewallDragPreviewTests` **66/66 통과**(`TempBuild/DragAttackFix_20261115/editmode.xml`).
+  - 대상 4개 파일 `git diff --check` 경고 없음. (클라이언트 앱 빌드 시 반영, 서버/DB/씬 YAML 변경 없음. 실기기·PlayMode 조작 확인은 사용자 환경 필요. 예약 해제.)
+
+## 2026-11-15 — PvP 매칭/재접속 진입 시 `Battle_VSlice`에 `NO ACTIVE BATTLE.`·항복 버튼 없음 상태로 고립되던 버그 원인 분석 및 수정 (AG-20261115-02)
+
+- **원인**:
+  1. **직접 원인 (`OnlineBattleConnectionTester.HandleEnvelope(StateView)` / `ApplyStateView`)**: `BattleBootstrapper.StartOnlineMatchmakingBattleWithDeckCardIds`의 `Battle_VSlice` 직접 연결/재접속 경로에서 `ApplyStateView(envelope.StateView)`가 `BattleStateViewProjector.CreateLocalPerspectiveState` 등의 예외를 삼킨 뒤 `_currentProjectedBattleState == null`로 남겨 두어도, `HandleEnvelope`가 무조건 `_hasReceivedFirstStateView = true`를 설정하고 `HidePvpMatchmakingOverlay()`를 호출해 매칭 오버레이를 닫았다. 이 결과 `BattleBootstrapper.CurrentBattleState == null` 및 `HasAuthoritativeBattleState == false`가 되어 화면에는 `NO ACTIVE BATTLE.`, 자원 `0 0 0 0`, 마스터 없음, `"• 전투 기록이 없습니다."`, `END` 버튼만 보이고 `게임 메뉴`의 `게임 항복` 버튼(`CanPlayerSurrender`)도 사라졌다. 한편 서버 전투 자체는 살아 있어 이후 재접속 시 정상 플레이로 복구되었다.
+  2. **수신 전 소켓 실패 및 종료 세션 재바인딩 허점**: `DrainQueuedMessages()`에서 첫 `StateView` 전 `ConnectionClosed`/`Error` 발생 시 토스트만 띄우고 `ShowPvpMatchmakingFailureIfNeeded()`를 호출하지 않아 오버레이가 무한 대기로 남을 수 있었고, `BattleBootstrapper`가 `TryAttachToBattle` 실패 후 종료 중인 `OnlineBattleSessionCoordinator`의 `OnlineBattleConnectionTester`를 같은 프레임 `FindObjectsByType`으로 재할당할 여지도 있었다. (제보 시각 `2026-11-09 09:25 KST`·빌드 `20261108-224542-5f826052`(`85ab1ec`) 기준으로는 `AG-20261110-01` 이전의 소켓/세션 정리 누락도 함께 존재했다.)
+- **수정**:
+  - `OnlineBattleConnectionTester.cs`: `ApplyStateView` 반환값을 `bool`로 바꾸고 `CreateLocalPerspectiveState` 실패 또는 첫 화면 표시 실패 시 `_currentProjectedBattleState`와 `_hasReceivedFirstStateView`를 오염시키지 않고 `PvpMatchmakingOverlay`를 유지한 채 실패 안내·돌아가기 버튼(`ShowPvpMatchmakingFailureIfNeeded`)을 표시하도록 수정했다. `DrainQueuedMessages()`의 초기 `ConnectionClosed`/`Error`도 `HandlePreStateTransportFailure`로 오버레이 실패 상태를 표시하도록 통일하고 `IsDisposing`/`MarkDisposing()`를 추가했다.
+  - `OnlineBattleSessionCoordinator.cs`: `_isDisposing` 플래그와 `MarkAndDestroySessionObject()`를 도입해 종료/취소 즉시 `IsDisposing` 표시 및 싱글턴 해제를 수행하고 EditMode에서의 `DontDestroyOnLoad`/`Destroy` 호출을 PlayMode 가드로 보호했다.
+  - `BattleBootstrapper.cs`: `StartOnlineMatchmakingBattleWithDeckCardIds`에서 `TryAttachToBattle` 실패 시 종료 세션을 정리한 뒤 새 연결 테스터를 사용하도록 하고 `AutoAssignOnlineConnectionTester`가 `IsDisposing` 테스터를 건너뛰며 `ShowOnlineToast`가 비활성 `MonoBehaviour`에서 코루틴을 시작하지 않도록 가드했다.
+  - `OnlineBattleConnectionTesterTests.cs`: `StateView` 투영 실패 시 오버레이 유지·`HasAuthoritativeBattleState == false` 확인, 첫 `StateView` 전 연결 종료 시 오버레이 `"돌아가기"` 전환 확인, `DisposeEndedSession` 후 `AutoAssignOnlineConnectionTester` 건너뛰기 회귀 테스트 3건을 추가했다.
+- **검증**:
+  - 격리 Unity 6000.3.12f1 EditMode 5개 클래스(`OnlineBattleConnectionTesterTests`, `OnlineBattleCancellationTests`, `OnlineBattleReconnectLaunchTests`, `OnlineBattleGatewayTests`, `TutorialOnlineSessionIsolationTests`) **72/72 통과**(`TempBuild/PvpBattleEmptyStateFix_20261115/editmode.xml`).
+  - 대상 4개 파일 `git diff --check` 경고 없음. (서버 파일 변경 없음. 실기기·클라이언트 앱 재빌드 확인은 사용자 환경 필요. 예약 해제.)
+
+## 2026-11-15 — 반복 PvP 매칭 시 두 기기가 10초 넘게 매칭되지 않던 버그 원인 분석 및 수정 (AG-20261110-01)
+
+- **원인**:
+  1. **클라이언트 소켓 정리/대기 버그**: 이전 PvP 전투 종료 후 `Draft_VSlice`로 복귀할 때 `OnlineBattleSessionCoordinator`가 이전 전투 WebSocket을 닫지 않고 유지하고 있었고, 다음 매칭을 누르면 `DraftSceneController.BeginPvpMatchmakingInDraft`가 먼저 `"상대를 찾는 중입니다..."` 오버레이를 띄운 뒤 `OnlineBattleConnectionTester.ConnectForPvpMatchmaking`이 `await DisconnectAsync()`를 호출했다. 이때 `WebSocketBattleMessageSender.DisconnectAsync()`가 백그라운드 `ReceiveLoopAsync`의 `ReceiveAsync`와 겹친 상태에서 타임아웃 없는 `_socket.CloseAsync(..., CancellationToken.None)`를 호출해(특히 모바일/태블릿의 유휴·반개방 소켓에서) 무한/장시간 대기하면서 `ConnectAsync()`로 넘어가지 못하는 경우가 발생했다. 또한 `DisconnectAsync()`가 끝나기 전에 이벤트 핸들러/큐/재접속 기본값이 정리되지 않았고, 취소 후 지연 연속 실행을 막는 연결 요청 세대 가드도 없었다. (사용자가 양쪽에서 취소를 누르면 두 번째 `DisconnectAsync`가 예외로 소켓을 폐기하고 `OnlineBattleSessionCoordinator`를 `Destroy`해 다음 매칭이 즉시 성공함.)
+  2. **서버 대기방 DB/메모리 불일치 경합**: 대기 취소/끊김 시 `BattleMessageReader.ReadTextAsync`가 `finally`의 DB 정리(`DisconnectBattleConnectionAsync`)보다 먼저 WebSocket Close 응답을 보내고, `ResolveMatchForQueueAsync`는 DB의 `pvp_match_connections.connection_status='active'` / `pvp_match_reservations`만 신뢰해 인메모리 `BattleSessionManager`에서 이미 닫히거나 분리된 대기 연결을 걸러내지 못했다. 그 결과 죽은 대기 연결이 DB 대기방의 `o.count`를 채우거나 상대를 빈 대기방에 배정해 두 기기가 서로 다른 `1/2` 방에 갇힐 수 있었다.
+- **수정**:
+  - **클라이언트**:
+    - `WebSocketBattleMessageSender.cs`: `DisconnectAsync()`에서 `CancellationToken.None` 기반 `CloseAsync` 대신 `CloseOutputAsync` + 1.5초(`DisconnectCloseTimeout`) 제한 대기를 적용하고 의도적 종료 중 `ErrorReceived` 오발생을 차단했다.
+    - `OnlineBattleConnectionTester.cs`: `DisconnectAsync()` 시 즉시 이벤트 핸들러를 분리·대기 큐를 비우고(`DetachSender`/`ClearQueuedTransportMessages`), 연결 요청 세대(`_connectRequestGeneration`)로 취소·재요청 후 늦은 `ConnectAsync` 진행을 막았으며, 새 연결 시작 시 `_defaultAutomaticallyReconnectDuringBattle` 복원과 `ResetPresentationStateForNewConnection()`의 좌석/큐 초기화를 추가했다.
+    - `OnlineBattleSessionCoordinator.cs`·`BattleBootstrapper.cs`: 전투 종료 후 `Draft_VSlice` 복귀(`ReturnToDraftSceneAfterDelay`, `ReturnFromUnavailableOnlineBattle`) 시 기존 전투 WebSocket 연결을 정상 종료하고 `DisposeEndedSession()`으로 종료된 세션을 정리하도록 했다.
+  - **서버**:
+    - `BattleSession.cs`·`BattleSessionManager.cs`: `HasOpenConnectionForAccount`, `HasOpenConnectionInMatch`, `CanJoinWaitingMatchInMemory`, `SnapshotDeadWaitingConnectionsForAccount`를 추가했다.
+    - `PvpMatchReservations.cs`: `PvpMatchmakingLivenessProbe`와 `PruneDeadWaitingStateAsync`, `ReleaseReservationsForConnectionAsync`를 추가해 `ResolveMatchForQueueAsync`가 DB 자문 락(`pg_advisory_xact_lock`) 안에서 인메모리상 이미 닫힌 대기 연결·예약을 먼저 정리하고 아직 시작되지 않은 라이브 대기방만 후보로 매칭하도록 했다.
+    - `Program.cs`: `liveBattleConnections` 추적, `JoinMatch` 진입(`accountJoinLease` 내부) 시 계정의 닫힌 미시작 대기 연결 선제 정리, `matchmakingLivenessProbe` 전달, `ResolveMatchForQueueAsync` 예외/취소 시 `ReleaseReservationsForConnectionAsync` 보조 정리를 추가했다.
+- **검증**:
+  - `.NET 8` 서버 Release 빌드 오류 0.
+  - `Project333.AiChecks --opening-gold-only` 통과.
+  - 격리 PostgreSQL 18 + 루프백 서버 `RunIsolatedRunAuthorityChecks.ps1` **132개 항목 + 재시작/tombstone 검증 통과**(신규 `MatchmakingReservationChecks`의 stale DB 대기 연결 정리 + 2계정 3라운드 연속 취소/재매칭 실제 WebSocket 검증 포함).
+  - 격리 Unity 6000.3.12f1 EditMode 5개 클래스(`OnlineBattleConnectionTesterTests`, `OnlineBattleCancellationTests`, `OnlineBattleReconnectLaunchTests`, `OnlineBattleGatewayTests`, `TutorialOnlineSessionIsolationTests`) **69/69 통과**(`TempBuild/PvpMatchmakingFix_20261115/editmode_v2.xml`, 반개방 무응답 서버 상대 1.5초 제한 `DisconnectAsync` 테스트 포함).
+  - 반영 범위: 클라이언트(앱 재빌드 시 반영) + 서버(재배포 필요), DB 마이그레이션 없음. 실기기/운영 배포 확인은 미수행(사용자 환경 필요). 예약 해제.
+
+## 2026-11-09 — 전투 씬(`Battle_VSlice`) `CombatLogText`를 아군 타일 이미지 오른쪽 및 상대 핸드 아래에 배치 (AG-20261109-05 / AG-20261109-06)
+
+- **원인/요청**: 전투 씬(`Battle_VSlice`)에서 `CombatLogText`가 아군 타일들의 타일 이미지(`TileBackground`) 오른쪽에 놓이면서 동시에 상대 핸드(`OpponentHandPresenter`) 바로 아래에 배치되도록 조정 요청.
+- **수정**:
+  - `OpponentHandPresenter.cs`에 상대 핸드 카드 하단까지의 상단 기준 거리 프로퍼티(`CardBottomDistanceFromTop = _topPadding + _cardSize.y`)를 추가했다.
+  - `TileTextView.cs`에 `GetTileImageRectTransform()`(`TileBackground` 우선)을 추가하고, `BoardPresenter.cs`에 아군 타일 이미지들의 가장 오른쪽 끝 월드 좌표를 계산하는 `TryGetPlayerTilesRightEdgeWorldPosition(out Vector3 rightEdgeWorldPosition)`을 추가했다.
+  - `CombatLogTextView.cs`에 `ApplyRightOfPlayerTilesBelowOpponentHandLayout()`(및 런타임 `LateUpdate` 추적)을 구현해 `CombatLogScrollArea`(또는 `CombatLogText`)를 상단-좌측 피벗(`anchorMin = anchorMax = (0.5f, 1f)`, `pivot = (0f, 1f)`)으로 두고, 가로 시작점(`anchoredPosition.x`)은 아군 타일 이미지 우측 끝 + `_spacingRightOfPlayerTiles`(`20f`, 1080p 기준 `-260f`), 세로 상단(`anchoredPosition.y`)은 상대 핸드 하단 아래(`-(CardBottomDistanceFromTop + _spacingBelowOpponentHand)`, 기본 `-151.5f`)에 맞추도록 수정했다. `Assets/Battle_VSlice.unity`의 `CombatLogText`(`1357616571`)와 `CombatLogTextView`(`829115347`) 직렬화 값도 동일하게 동기화했다.
+- **검증**: 격리 Unity 6000.3.12f1 EditMode `CombatLogAttackPreviewTests` **41/41 통과**(신규 `CombatLogTextViewPositionsScrollAreaRightOfPlayerTileImagesAndBelowOpponentHand` 포함, `TempBuild/CombatLogRightOfPlayerTiles_20261109/editmode.xml`). 클라이언트 앱 빌드 시 반영되며 서버/DB 변경 없음. 예약 해제.
+
+## 2026-11-09 — 시작 화면(`GameStart_VSlice`) 게임 시작 버튼의 `'-3'`과 티켓 아이콘 사이 여백 제거 (AG-20261109-04)
+
+- **원인/요청**: 시작 화면의 게임 시작 버튼(`"게임 시작 (-3 [티켓아이콘])"`)에서 `'-3'` 뒤의 공백과 `Label`의 `BestFit`+`HorizontalOverflow.Overflow` 조합으로 인해 텍스트 실제 렌더링 크기(`16pt`)와 측정 너비(`34pt`)가 어긋나 `'-3'`과 티켓 아이콘 사이에 큰 여백이 발생했다.
+- **수정**: `GameStartSceneController.cs`에서 접두 텍스트의 끝 공백을 제거(`"게임 시작 (-3"`)하고, 티켓 아이콘 표시 중에는 `resizeTextForBestFit = false` 및 확정 `effectiveFontSize`를 앞 라벨(`TextAnchor.MiddleRight`)과 닫는 괄호 라벨(`TextAnchor.MiddleLeft`)에 직접 지정하며 `preferredWidth` 기준으로 `gapBeforeIcon = 0f`, `gapAfterIcon = 0f`에 맞춰 밀착 배치하도록 수정했다.
+- **검증**: 격리 Unity 6000.3.12f1 EditMode `GameStartRewardRecoveryTests` **10/10 통과**. 클라이언트 앱 빌드 시 반영되며 서버/DB 변경 없음. 예약 해제.
+
+## 2026-11-09 — 신규 계정 생성 시 기본 게임 티켓 3개 지급 (AG-20261109-03)
+
+- **요청**: 새로 생성한 계정이 기본적으로 게임 티켓 3개(1런 시작 분량)를 보유한 채 생성되도록 변경.
+- **수정**: `GuestAuthService.cs`(`Server/Project333.PvpServer/Auth/GuestAuthService.cs`)에 `public const int DefaultNewAccountTickets = 3;`을 정의하고, Game ID 회원가입(`RegisterGameIdAsync`)과 Google 신규 계정 생성(`AuthenticateGoogleAsync`)에서 `PROJECT333_NEW_ACCOUNT_TICKETS`의 기본값을 `0`에서 `DefaultNewAccountTickets`(`3`)으로 변경했다. `docs/meta_rules.md`와 `SingleLoginSessionChecks.cs`도 함께 갱신했다.
+- **검증**: `.NET 8` 서버 Release 빌드 오류 0, 격리 PostgreSQL 18 + 루프백 서버 `RunIsolatedRunAuthorityChecks.ps1 -SingleLoginOnly` **14/14 통과**(신규 계정 기본 티켓 3개 검증 포함). 운영 반영 시 서버 재배포 필요(만약 운영 환경 파일 `/etc/after333/server.production.env`에 `PROJECT333_NEW_ACCOUNT_TICKETS=0`이 명시되어 있다면 제거 또는 `3`으로 변경), DB 마이그레이션 없음. 예약 해제.
+
+## 2026-11-09 — 덱 빌딩 씬(`DeckBuilding_VSlice`) 현재 덱 목록 `CardName`에서 `'- '` 접두사 제거 (AG-20261109-02)
+
+- **요청**: 덱 빌딩 씬의 현재 덱 목록 `CardName`이 `'- 1x 레드 드래곤'`처럼 표시되던 것에서 `'- '`를 제거해 `'1x 레드 드래곤'`으로 표시되도록 변경.
+- **수정**: `DraftDeckListFormatter.BuildNameAndCostRows`(`Assets/Project333/Runtime/Presentation/Draft/DraftDeckListFormatter.cs`)에서 `BuildDeckListText`에 전달하던 `linePrefix`를 `"- "`에서 `string.Empty`로 변경하고, `DeckListCardHoldPreviewTests.NameCostColumns_ShowOnlyGroupedNamesAndRightAlignedCosts`의 기대값을 갱신했다.
+- **검증**: 격리 Unity 6000.3.12f1 EditMode `DeckListCardHoldPreviewTests` **35/35 통과**. 클라이언트 앱 빌드 시 반영되며 서버/DB 변경 없음. 예약 해제.
+
+## 2026-11-09 — 시작 화면(`GameStart_VSlice`) 게임 시작 버튼의 `'Tickets'` 텍스트를 게임 티켓 아이콘 이미지로 대체 (AG-20261109-01)
+
+- **요청**: 게임 시작 씬에서 새 런을 시작할 때 표시되는 `'게임 시작 (-3 Tickets)'` 버튼 문구에서 `'Tickets'` 텍스트를 게임 티켓 아이콘 이미지(`ServerTicketIcon128`)로 대체.
+- **수정**: `GameStartSceneController.cs`에서 새 런 시작 조건(`ShouldShowStartButtonTicketCost() == true`)일 때 `_startGameButtonLabel`에 `"게임 시작 (-3 "`를 표시하고, 같은 버튼 안에 `StartButtonTicketIcon`(`AccountWalletView.TicketResourcePath` = `"Project333/UI/ServerTicketIcon128"`)과 닫는 괄호 `StartButtonClosingParenLabel`(`")"`)을 인라인 중앙 정렬로 배치하도록 `RefreshStartButtonLabelPresentation`을 추가했다. 이어하기·보상 확인/수령·튜토리얼 연습(`GameStartSceneController.TutorialPractice.cs`) 상태에서는 티켓 아이콘과 닫는 괄호를 숨기고 단일 텍스트 라벨만 표시한다.
+- **검증**: 격리 Unity 6000.3.12f1 EditMode `GameStartRewardRecoveryTests` **10/10 통과**(신규 `StartButtonTicketCostPresentationReplacesTicketsTextWithTicketSprite` 포함). 클라이언트 앱 빌드 시 반영되며 서버/DB 변경 없음. 예약 해제.
+
+## 2026-11-08 — 시작 화면(`GameStart_VSlice`) `ServerSettingsPanel` 기본 비활성화 처리 (AG-20261108-05)
+
+- **요청**: 시작 화면(`GameStart_VSlice`)에서 `ServerSettingsPanel`이 보이지 않도록 숨김 처리.
+- **수정**: `GameStartSceneController.cs`에 `[SerializeField] private bool _showServerSettingsPanel;`(기본 `false`)을 추가하고 `RefreshServerSettingsPanelUi` 및 `ApplyServerSettingsPanelVisual`에서 `_showServerSettingsPanel && _useServerAccount`일 때만 활성화되도록 변경했으며, `Assets/GameStart_VSlice.unity`의 `ServerSettingsPanel` GameObject `m_IsActive: 0` 및 `_showServerSettingsPanel: 0`을 반영했다.
+- **검증**: 격리 Unity 6000.3.12f1 EditMode `AccountLoginGateLayoutTests` **9/9 통과**. 클라이언트 앱 빌드 시 반영되며 서버/DB 변경 없음. 예약 해제.
 
 ## 2026-11-08 — 튜토리얼 승리 직후 두 대사에서 개방방주 대사창 화면 하단 배치 (AG-20261108-04)
 

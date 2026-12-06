@@ -5,13 +5,14 @@ using UnityEngine.EventSystems;
 namespace Project333.Runtime.Presentation.Battle
 {
     [DisallowMultipleComponent]
-    public sealed class TileLongPressRelay : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler, IPointerClickHandler
+    public sealed class TileLongPressRelay : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler, IPointerClickHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
     {
         private TileTextView _owner;
         private TileView _tileView;
         private bool _pointerDown;
         private bool _previewShown;
         private bool _suppressCurrentPressClick;
+        private bool _isDragging;
         private float _pointerDownStartedAt;
 
         public TileView TileView => _tileView;
@@ -59,24 +60,55 @@ namespace Project333.Runtime.Presentation.Battle
 
         public void OnPointerUp(PointerEventData eventData)
         {
-            var completedPreview = _pointerDown && _previewShown;
-            if (_previewShown && _owner != null)
-            {
-                _owner.HideCurrentCardPreview();
-            }
-
-            ResetState();
+            var completedPreview = !_isDragging && _pointerDown && _previewShown;
+            HidePreviewAndResetState();
             if (completedPreview) PreviewReleased?.Invoke(_tileView);
         }
 
         public void OnPointerExit(PointerEventData eventData)
         {
-            if (_previewShown && _owner != null)
+            if (_isDragging)
             {
-                _owner.HideCurrentCardPreview();
+                return;
             }
 
-            ResetState();
+            HidePreviewAndResetState();
+        }
+
+        public void OnBeginDrag(PointerEventData eventData)
+        {
+            if (_tileView == null || eventData == null || eventData.button != PointerEventData.InputButton.Left)
+            {
+                return;
+            }
+
+            // Sliding off a held tile switches smoothly from preview to drag-to-attack without also triggering a click.
+            HidePreviewAndResetState();
+            _suppressCurrentPressClick = true;
+            _isDragging = true;
+            _tileView.NotifyDragStarted(eventData.position);
+        }
+
+        public void OnDrag(PointerEventData eventData)
+        {
+            if (!_isDragging || eventData == null)
+            {
+                return;
+            }
+
+            _tileView?.NotifyDragged(eventData.position);
+        }
+
+        public void OnEndDrag(PointerEventData eventData)
+        {
+            if (!_isDragging)
+            {
+                return;
+            }
+
+            _isDragging = false;
+            _suppressCurrentPressClick = true;
+            _tileView?.NotifyDragEnded(eventData != null ? eventData.position : Vector2.zero);
         }
 
         public void OnPointerClick(PointerEventData eventData)
@@ -91,6 +123,16 @@ namespace Project333.Runtime.Presentation.Battle
         }
 
         private void OnDisable()
+        {
+            HidePreviewAndResetState();
+            if (_isDragging)
+            {
+                _isDragging = false;
+                _tileView?.NotifyDragCancelled();
+            }
+        }
+
+        private void HidePreviewAndResetState()
         {
             if (_previewShown && _owner != null)
             {

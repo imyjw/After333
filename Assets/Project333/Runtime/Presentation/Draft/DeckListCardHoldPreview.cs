@@ -31,7 +31,7 @@ namespace Project333.Runtime.Presentation.Draft
         public static void Configure(Text text, IReadOnlyList<string> cardIds,
             Func<string, CardDefinitionAsset> resolver, string emptyText,
             string linePrefix = "", bool includeSummary = false, int? upgradeLevelOverride = null,
-            Action<string> previewReleased = null, bool namesAndCostsOnly = false)
+            Action<string> previewReleased = null, bool namesAndCostsOnly = false, bool showCosts = true)
         {
             if (text == null) return;
             var relay = text.GetComponent<DeckListCardHoldPreview>();
@@ -50,7 +50,7 @@ namespace Project333.Runtime.Presentation.Draft
                 relay._entries.Clear();
                 if (relay._columns == null)
                     relay._columns = text.gameObject.AddComponent<DeckListColumnsView>();
-                if (relay._columns.Configure(text, cardIds, resolver, emptyText)) relay.CancelHold();
+                if (relay._columns.Configure(text, cardIds, resolver, emptyText, showCosts)) relay.CancelHold();
                 text.supportRichText = false;
                 text.raycastTarget = true;
                 relay._configuredText = text.text;

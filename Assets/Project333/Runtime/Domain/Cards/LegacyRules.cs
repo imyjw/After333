@@ -19,9 +19,8 @@ namespace Project333.Runtime.Domain.Cards
         {
             switch (cardId)
             {
-                case "Zombie":
-                case "SkeletonArcher":
-                case "Skeleton": return LegacyEffectKind.DrawCards;
+                // Skeleton/SkeletonArcher draw Legacy replaced by 소생, and Zombie's by 좀비 감염
+                // (both 2026-11-22). DrawCards stays as a supported kind with no current card.
                 case NuclearPowerPlantRules.CardId: return LegacyEffectKind.GlobalPhysicalDamage;
                 default: return LegacyEffectKind.None;
             }

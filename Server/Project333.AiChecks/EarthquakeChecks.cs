@@ -22,13 +22,13 @@ internal static class EarthquakeChecks
         CheckReleasePools();
         foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
         {
-            for (var level = 0; level <= 13; level++) CheckCast(provider, owner, level);
+            for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++) CheckCast(provider, owner, level);
             CheckProtectionAndChain(provider, owner);
             CheckRestore(provider, owner);
             CheckPendingRevivalEvents(provider, owner);
         }
         Require(definition.Damage == 10, "An upgraded cast mutated the shared base definition.");
-        Console.WriteLine("PASS Earthquake: actual draft/reward filters, both seats Lv.0-13 Physical damage/display/exact hand/gold, building x3 before defense, protections, empty tiles, destruction chain/outcome, participant upgrades/full JSON recovery.");
+        Console.WriteLine("PASS Earthquake: actual draft/reward filters, both seats Lv.0-3 Physical damage/display/exact hand/gold, building x3 before defense, protections, empty tiles, destruction chain/outcome, participant upgrades/full JSON recovery.");
     }
     private static void CheckReleasePools()
     {
@@ -59,7 +59,7 @@ internal static class EarthquakeChecks
         var chosen = state.GetPlayer(owner).Hand.AddTemporaryReplicate(EarthquakeRules.CardId);
         state.GetPlayer(owner).Resources.Add(new ResourceSet(0, 0, 0, 3));
         var gold = state.GetPlayer(owner).Resources.Gold;
-        var events = fixture.Session.ApplyCommand(Command(owner, chosen.RuntimeId)); var damage = 10 + level;
+        var events = fixture.Session.ApplyCommand(Command(owner, chosen.RuntimeId)); var damage = 10 + 3 * level; // User 2026-12-01: +3 base damage per level.
         Require(unit.CurrentHp == 500 - (damage - 4) && building.CurrentHp == 500 - (damage * 3 - 4),
             $"{owner} Lv.{level}: Physical/building multiplier order or defense/flying/SpellPower differs.");
         Require(state.GetPlayer(enemy).Master.CurrentHp == 333 - damage && ally.CurrentHp == 500 && state.GetPlayer(owner).Master.CurrentHp == 333,
@@ -88,7 +88,8 @@ internal static class EarthquakeChecks
         var drained = Building(enemy, 3, 500, defense: 99); drained.IsDrained = true;
         foreach (var occupant in new OccupantState[] { sealedUnit, invincible, endure, drained }) Place(state, occupant);
         var events = CastNew(fixture, owner);
-        Require(sealedUnit.CurrentHp == 8 && !events.Any(e => e.TargetRuntimeId == sealedUnit.RuntimeId), "Sealbound received an area packet.");
+        // User decision 2026-11-27 (CC-20261127-04): only a blocked grey 0 packet may reach a Sealbound unit.
+        Require(sealedUnit.CurrentHp == 8 && events.Where(e => e.TargetRuntimeId == sealedUnit.RuntimeId).All(e => e.EventType == BattleEventType.DamageApplied && e.Amount == 0 && e.IsBlocked), "Sealbound received area damage or non-blocked feedback.");
         Require(invincible.CurrentHp == 8 && events.Count(e => e.EventType == BattleEventType.InvinciblePrevented && e.TargetRuntimeId == invincible.RuntimeId) == 1,
             "Invincible Physical protection feedback differs.");
         Require(endure.CurrentHp == 1 && endure.EndureUsed && drained.CurrentHp == 410,
@@ -137,23 +138,23 @@ internal static class EarthquakeChecks
 
     private static void CheckRestore(ICardDefinitionProvider provider, PlayerId owner)
     {
-        var fixture = Fixture(provider, owner, 13); var state = fixture.State; var enemy = state.GetOpponent(owner).Id;
+        var fixture = Fixture(provider, owner, CardUpgradeRules.MaxLevel); var state = fixture.State; var enemy = state.GetOpponent(owner).Id;
         var card = state.GetPlayer(owner).Hand.Add(EarthquakeRules.CardId);
         state.GetPlayer(owner).Resources.Add(new ResourceSet(0, 0, 0, 3)); Place(state, Building(enemy, 0, 500));
         var snapshot = fixture.Session.CreatePersistenceSnapshot("earthquake-recovery") with
         {
-            Participants = new[] { Participant(PlayerId.Player, owner == PlayerId.Player ? 13 : 0), Participant(PlayerId.AI, owner == PlayerId.AI ? 13 : 0) }
+            Participants = new[] { Participant(PlayerId.Player, owner == PlayerId.Player ? CardUpgradeRules.MaxLevel : 0), Participant(PlayerId.AI, owner == PlayerId.AI ? CardUpgradeRules.MaxLevel : 0) }
         };
         var saved = JsonSerializer.Deserialize<BattleSessionPersistenceSnapshot>(JsonSerializer.Serialize(snapshot))!;
         var session = new BattleSession(snapshot.MatchId, false);
         Require(session.RestoreFromPersistenceSnapshot(saved), "JSON persistence recovery failed.");
         var restored = ((BattleFlowController)typeof(BattleSession).GetField("_battleFlowController", Hidden)!.GetValue(session)!).CurrentBattleState;
         var events = session.ApplyCommand(Command(owner, card.RuntimeId));
-        Require(restored.GetPlayer(enemy).Master.CurrentHp == 310 && restored.GetBoard(enemy).GetOccupant(new TileCoord(0, 0))!.CurrentHp == 431 &&
-            events.Single(e => e.EventType == BattleEventType.SpellCast).CardSpellDamage == 23,
+        Require(restored.GetPlayer(enemy).Master.CurrentHp == 314 && restored.GetBoard(enemy).GetOccupant(new TileCoord(0, 0))!.CurrentHp == 443 &&
+            events.Single(e => e.EventType == BattleEventType.SpellCast).CardSpellDamage == 19,
             "Persisted participant level did not reach Earthquake damage/display after restore.");
         Require(session.CreatePersistenceSnapshot("earthquake-resaved").Participants!.Single(p => p.RuntimeSeatId == Dto(owner).ToString())
-            .CardUpgradeLevels[EarthquakeRules.CardId] == 13, "Participant level was lost on next save.");
+            .CardUpgradeLevels[EarthquakeRules.CardId] == CardUpgradeRules.MaxLevel, "Participant level was lost on next save.");
     }
     private static BattleSessionParticipantSnapshot Participant(PlayerId owner, int level) => new(
         Dto(owner).ToString(), owner == PlayerId.Player ? "PlayerA" : "PlayerB", "earthquake-" + owner, "run-" + owner, "deck-" + owner,
@@ -163,7 +164,7 @@ internal static class EarthquakeChecks
         var deck = Enumerable.Repeat("Goblin", 33).ToArray();
         var state = new BattleSetupService().CreateInitialState(new BattleSetupRequest(deck, deck, owner)); state.SetPhase(PhaseType.Main);
         var levels = new InMemoryCardUpgradeLevelProvider(); levels.SetUpgradeLevel(owner, EarthquakeRules.CardId, level);
-        levels.SetUpgradeLevel(state.GetOpponent(owner).Id, EarthquakeRules.CardId, level == 13 ? 0 : 13);
+        levels.SetUpgradeLevel(state.GetOpponent(owner).Id, EarthquakeRules.CardId, level == CardUpgradeRules.MaxLevel ? 0 : CardUpgradeRules.MaxLevel);
         var flow = PrototypeCardDefinitions.CreateBattleFlowController(provider, levels); flow.RestoreBattleState(state);
         var session = new BattleSession("earthquake-check-" + owner + "-" + level, serverAi);
         typeof(BattleSession).GetField("_battleFlowController", Hidden)!.SetValue(session, flow);

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using Project333.Runtime.Application.Services;
 using Project333.Runtime.Domain.Cards;
@@ -83,7 +84,7 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void CurrentCardsJson_ElfLongbowScoutIsUncommonWithPiercing()
+        public void CurrentCardsJson_ElfLongbowScoutIsUncommonWithRush()
         {
             var path = Path.Combine(Application.dataPath, "Project333/Resources/Project333/Data/cards.json");
             var database = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path));
@@ -92,10 +93,12 @@ namespace Project333.Tests.EditMode
 
             Assert.That(record, Is.Not.Null);
             Assert.That(record.Rarity, Is.EqualTo(CardRarity.Uncommon));
-            Assert.That(record.HasPiercing, Is.True);
-            Assert.That(record.SpecialEffectText, Does.Contain("관통"));
+            Assert.That(record.HasPiercing, Is.False);
+            Assert.That(record.HasRush, Is.True);
+            Assert.That(record.SpecialEffectText, Is.EqualTo("속공"));
             Assert.That(definition, Is.Not.Null);
-            Assert.That(definition.HasPiercing, Is.True);
+            Assert.That(definition.HasPiercing, Is.False);
+            Assert.That(definition.HasRush, Is.True);
         }
 
         [Test]
@@ -150,7 +153,7 @@ namespace Project333.Tests.EditMode
             Assert.That(a301.Cost.Power, Is.EqualTo(2));
             Assert.That(a301.AttackType, Is.EqualTo(AttackType.Ranged));
             Assert.That(a301.DamageType, Is.EqualTo(DamageType.Physical));
-            Assert.That(a301.Attack, Is.EqualTo(33));
+            Assert.That(a301.Attack, Is.EqualTo(30));
             Assert.That(a301.Health, Is.EqualTo(3));
             Assert.That(a301.CanMove, Is.True);
             Assert.That(a301.IsScience, Is.True);
@@ -176,7 +179,7 @@ namespace Project333.Tests.EditMode
             Assert.That(a301Record.SpecialEffectText, Does.Not.Contain("속공"));
 
             AssertSimpleFantasyUnit(provider, path, "Skeleton", 10, 10);
-            AssertSimpleFantasyUnit(provider, path, "Zombie", 20, 1);
+            AssertSimpleFantasyUnit(provider, path, "Zombie", 20, 1, expectedManaCost: 3);
             AssertSimpleFantasyUnit(provider, path, "OrcWarrior", 20, 40, expectedManaCost: 3);
 
             var werewolf = provider.GetRequired(WerewolfRules.CardId) as UnitCardDefinition;
@@ -191,7 +194,7 @@ namespace Project333.Tests.EditMode
             var werewolfRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
                 .Find(card => card.Id == WerewolfRules.CardId);
             Assert.That(werewolfRecord, Is.Not.Null);
-            Assert.That(werewolfRecord.Rarity, Is.EqualTo(CardRarity.Rare));
+            Assert.That(werewolfRecord.Rarity, Is.EqualTo(CardRarity.Uncommon));
             Assert.That(werewolfRecord.Affiliation, Is.EqualTo(CardAffiliation.Fantasy));
             Assert.That(werewolfRecord.IncludeInDraft, Is.True);
             Assert.That(werewolfRecord.IncludeInRewards, Is.True);
@@ -222,7 +225,8 @@ namespace Project333.Tests.EditMode
 
             var hero = provider.GetRequired(HeroRules.CardId) as UnitCardDefinition;
             Assert.That(hero, Is.Not.Null);
-            Assert.That(hero.Cost.Mana, Is.EqualTo(HeroRules.ManaCost));
+            Assert.That(hero.Cost.Mana, Is.Zero);
+            Assert.That(hero.Cost.Gold, Is.EqualTo(HeroRules.GoldCost));
             Assert.That(hero.AttackType, Is.EqualTo(AttackType.Melee));
             Assert.That(hero.DamageType, Is.EqualTo(DamageType.Fixed));
             Assert.That(hero.Attack, Is.EqualTo(HeroRules.BaseAttack));
@@ -237,10 +241,10 @@ namespace Project333.Tests.EditMode
             var heroRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
                 .Find(card => card.Id == HeroRules.CardId);
             Assert.That(heroRecord, Is.Not.Null);
-            Assert.That(heroRecord.Rarity, Is.EqualTo(CardRarity.Unique));
-            Assert.That(heroRecord.Affiliation, Is.EqualTo(CardAffiliation.Fantasy));
-            Assert.That(heroRecord.IncludeInDraft, Is.False);
-            Assert.That(heroRecord.IncludeInRewards, Is.False);
+            Assert.That(heroRecord.Rarity, Is.EqualTo(CardRarity.Legendary));
+            Assert.That(heroRecord.Affiliation, Is.EqualTo(CardAffiliation.Neutral));
+            Assert.That(heroRecord.IncludeInDraft, Is.True);
+            Assert.That(heroRecord.IncludeInRewards, Is.True);
             Assert.That(heroRecord.EffectText, Is.EqualTo(HeroRules.EffectDescription));
             Assert.That(heroRecord.SpecialEffectText, Is.EqualTo("속공"));
 
@@ -250,9 +254,33 @@ namespace Project333.Tests.EditMode
             Assert.That(blueDragon.Health, Is.EqualTo(50));
             Assert.That(blueDragon.HasFlying, Is.True);
 
+            var greenDragon = provider.GetRequired("GreenDragon") as UnitCardDefinition;
+            Assert.That(greenDragon, Is.Not.Null);
+            Assert.That(greenDragon.DisplayName, Is.EqualTo("청룡"));
+            Assert.That(greenDragon.Cost.Qi, Is.EqualTo(9));
+            Assert.That(greenDragon.Attack, Is.EqualTo(33));
+            Assert.That(greenDragon.Health, Is.EqualTo(55));
+            Assert.That(greenDragon.AttackType, Is.EqualTo(AttackType.Ranged));
+            Assert.That(greenDragon.DamageType, Is.EqualTo(DamageType.Physical));
+            Assert.That(greenDragon.PhysicalDefense, Is.Zero);
+            Assert.That(greenDragon.MagicDefense, Is.Zero);
+            Assert.That(greenDragon.CanMove, Is.True);
+            Assert.That(greenDragon.HasFlying, Is.True);
+            Assert.That(CardUpgradeRules.IsCardUpgradeable(greenDragon), Is.True);
+            Assert.That(CardLevelStatRules.ApplyAttackBonus("GreenDragon", greenDragon.Attack, 3), Is.EqualTo(36));
+            Assert.That(CardLevelStatRules.ApplyHpBonus("GreenDragon", greenDragon.Health, 3), Is.EqualTo(61));
+
+            var greenDragonRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
+                .Find(card => card.Id == "GreenDragon");
+            Assert.That(greenDragonRecord, Is.Not.Null);
+            Assert.That(greenDragonRecord.Affiliation, Is.EqualTo(CardAffiliation.Murim));
+            Assert.That(greenDragonRecord.Rarity, Is.EqualTo(CardRarity.Legendary));
+            Assert.That(greenDragonRecord.IncludeInDraft, Is.True);
+            Assert.That(greenDragonRecord.IncludeInRewards, Is.True);
+
             var redDragon = provider.GetRequired("RedDragon") as UnitCardDefinition;
             Assert.That(redDragon, Is.Not.Null);
-            Assert.That(redDragon.Attack, Is.EqualTo(50));
+            Assert.That(redDragon.Attack, Is.EqualTo(40));
             Assert.That(redDragon.Health, Is.EqualTo(40));
             Assert.That(redDragon.HasFlying, Is.True);
 
@@ -263,7 +291,299 @@ namespace Project333.Tests.EditMode
             var daehwandan = provider.GetRequired("Daehwandan") as ScriptedSpellCardDefinition;
             Assert.That(daehwandan, Is.Not.Null);
             Assert.That(daehwandan.Cost.Qi, Is.EqualTo(5));
+
+            var acupointSeal = provider.GetRequired(AcupointSealRules.CardId) as ScriptedSpellCardDefinition;
+            Assert.That(acupointSeal, Is.Not.Null);
+            Assert.That(acupointSeal.DisplayName, Is.EqualTo("점혈"));
+            Assert.That(acupointSeal.Cost.Qi, Is.EqualTo(1));
+            Assert.That(acupointSeal.EffectId, Is.EqualTo(AcupointSealRules.EffectId));
+            Assert.That(CardUpgradeRules.IsCardUpgradeable(acupointSeal), Is.False);
+            Assert.That(SpellCardUseRules.IsUntargeted(acupointSeal), Is.False);
+
+            var acupointRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
+                .Find(card => card.Id == AcupointSealRules.CardId);
+            Assert.That(acupointRecord, Is.Not.Null);
+            Assert.That(acupointRecord.Affiliation, Is.EqualTo(CardAffiliation.Murim));
+            Assert.That(acupointRecord.Rarity, Is.EqualTo(CardRarity.Common));
+            Assert.That(acupointRecord.IncludeInDraft, Is.True);
+            Assert.That(acupointRecord.IncludeInRewards, Is.False);
             Assert.That(daehwandan.Cost.Gold, Is.Zero);
+
+            var killingStar = provider.GetRequired(KillingStarRules.CardId) as ScriptedSpellCardDefinition;
+            Assert.That(killingStar, Is.Not.Null);
+            Assert.That(killingStar.DisplayName, Is.EqualTo(KillingStarRules.DisplayName));
+            Assert.That(killingStar.Cost.Qi, Is.EqualTo(KillingStarRules.QiCost));
+            Assert.That(killingStar.EffectId, Is.EqualTo(KillingStarRules.EffectId));
+            Assert.That(CardUpgradeRules.IsCardUpgradeable(killingStar), Is.False);
+            Assert.That(SpellCardUseRules.IsUntargeted(killingStar), Is.False);
+            var killingStarRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
+                .Find(card => card.Id == KillingStarRules.CardId);
+            Assert.That(killingStarRecord, Is.Not.Null);
+            Assert.That(killingStarRecord.Affiliation, Is.EqualTo(CardAffiliation.Murim));
+            Assert.That(killingStarRecord.Rarity, Is.EqualTo(CardRarity.Uncommon));
+            Assert.That(killingStarRecord.IncludeInDraft, Is.True);
+            Assert.That(killingStarRecord.IncludeInRewards, Is.False);
+
+            var flashbang = provider.GetRequired(FlashbangRules.CardId) as ScriptedSpellCardDefinition;
+            Assert.That(flashbang, Is.Not.Null);
+            Assert.That(flashbang.DisplayName, Is.EqualTo("섬광탄"));
+            Assert.That(flashbang.Cost.Power, Is.EqualTo(1));
+            Assert.That(flashbang.EffectId, Is.EqualTo(FlashbangRules.EffectId));
+            Assert.That(CardUpgradeRules.IsCardUpgradeable(flashbang), Is.False);
+            Assert.That(SpellCardUseRules.IsUntargeted(flashbang), Is.True);
+
+            var flashbangRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
+                .Find(card => card.Id == FlashbangRules.CardId);
+            Assert.That(flashbangRecord, Is.Not.Null);
+            Assert.That(flashbangRecord.Affiliation, Is.EqualTo(CardAffiliation.ScienceCivilization));
+            Assert.That(flashbangRecord.Rarity, Is.EqualTo(CardRarity.Common));
+            Assert.That(flashbangRecord.IncludeInDraft, Is.True);
+            Assert.That(flashbangRecord.IncludeInRewards, Is.False);
+
+            var shaolinElder = provider.GetRequired("ShaolinAbbot") as UnitCardDefinition;
+            Assert.That(shaolinElder, Is.Not.Null);
+            Assert.That(shaolinElder.DisplayName, Is.EqualTo("소림 방장"));
+            Assert.That(shaolinElder.Cost.Qi, Is.EqualTo(6));
+            Assert.That(shaolinElder.Attack, Is.EqualTo(20));
+            Assert.That(shaolinElder.Health, Is.EqualTo(50));
+            Assert.That(shaolinElder.PhysicalDefense, Is.EqualTo(20));
+            Assert.That(shaolinElder.MagicDefense, Is.EqualTo(0));
+            Assert.That(provider.GetAll().Any(card => card.CardId == "ShaolinElder"), Is.False, "Old CardId was renamed to ShaolinAbbot.");
+            Assert.That(shaolinElder.HasEndure, Is.True);
+            Assert.That(shaolinElder.CanMove, Is.True);
+            Assert.That(CardUpgradeRules.IsCardUpgradeable(shaolinElder), Is.True);
+            var elderLv3 = CardLevelStatRules.CalculateBonus("ShaolinAbbot", 3);
+            Assert.That(elderLv3.AttackBonus, Is.EqualTo(3));
+            Assert.That(elderLv3.HpBonus, Is.EqualTo(6));
+
+            var shaolinElderRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
+                .Find(card => card.Id == "ShaolinAbbot");
+            Assert.That(shaolinElderRecord, Is.Not.Null);
+            Assert.That(shaolinElderRecord.Affiliation, Is.EqualTo(CardAffiliation.Murim));
+            Assert.That(shaolinElderRecord.Rarity, Is.EqualTo(CardRarity.Uncommon));
+            Assert.That(shaolinElderRecord.IncludeInDraft, Is.True);
+            Assert.That(shaolinElderRecord.IncludeInRewards, Is.True);
+            Assert.That(shaolinElderRecord.Races, Is.EqualTo(new[] { UnitRace.Human }));
+
+            var emeiAbbot = provider.GetRequired("EmeiAbbot") as UnitCardDefinition;
+            Assert.That(emeiAbbot, Is.Not.Null);
+            Assert.That(emeiAbbot.DisplayName, Is.EqualTo("아미 방장"));
+            Assert.That(emeiAbbot.Cost.Qi, Is.EqualTo(5));
+            Assert.That(emeiAbbot.Attack, Is.EqualTo(20));
+            Assert.That(emeiAbbot.Health, Is.EqualTo(50));
+            Assert.That(emeiAbbot.DamageType, Is.EqualTo(DamageType.Magic));
+            Assert.That(emeiAbbot.PhysicalDefense, Is.EqualTo(0));
+            Assert.That(emeiAbbot.MagicDefense, Is.EqualTo(20));
+            Assert.That(emeiAbbot.HasEndure && emeiAbbot.CanMove, Is.True);
+            Assert.That(CardUpgradeRules.IsCardUpgradeable(emeiAbbot), Is.True);
+            var emeiAbbotLv3 = CardLevelStatRules.CalculateBonus("EmeiAbbot", 3);
+            Assert.That(emeiAbbotLv3.AttackBonus, Is.EqualTo(3));
+            Assert.That(emeiAbbotLv3.HpBonus, Is.EqualTo(6));
+            var emeiAbbotRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
+                .Find(card => card.Id == "EmeiAbbot");
+            Assert.That(emeiAbbotRecord.Rarity, Is.EqualTo(CardRarity.Uncommon));
+            Assert.That(emeiAbbotRecord.Affiliation, Is.EqualTo(CardAffiliation.Murim));
+            Assert.That(emeiAbbotRecord.IncludeInDraft && emeiAbbotRecord.IncludeInRewards, Is.True);
+            Assert.That(emeiAbbotRecord.Races, Is.EqualTo(new[] { UnitRace.Human }));
+
+            var emei = provider.GetRequired("Emei_1st_Disciple") as UnitCardDefinition;
+            Assert.That(emei, Is.Not.Null);
+            Assert.That(emei.DisplayName, Is.EqualTo("아미 1대 제자"));
+            Assert.That(emei.Cost.Qi, Is.EqualTo(1));
+            Assert.That(emei.Attack, Is.EqualTo(10));
+            Assert.That(emei.Health, Is.EqualTo(10));
+            Assert.That(emei.AttackType, Is.EqualTo(AttackType.Melee));
+            Assert.That(emei.DamageType, Is.EqualTo(DamageType.Magic));
+            Assert.That(emei.HasEndure, Is.True);
+            Assert.That(emei.CanMove, Is.True);
+            Assert.That(CardUpgradeRules.IsCardUpgradeable(emei), Is.True);
+            var emeiLv3 = CardLevelStatRules.CalculateBonus("Emei_1st_Disciple", 3);
+            Assert.That(emeiLv3.AttackBonus, Is.EqualTo(3));
+            Assert.That(emeiLv3.HpBonus, Is.EqualTo(6));
+            var emeiRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
+                .Find(card => card.Id == "Emei_1st_Disciple");
+            Assert.That(emeiRecord.Affiliation, Is.EqualTo(CardAffiliation.Murim));
+            Assert.That(emeiRecord.Rarity, Is.EqualTo(CardRarity.Common));
+            Assert.That(emeiRecord.IncludeInDraft && emeiRecord.IncludeInRewards, Is.True);
+            Assert.That(emeiRecord.Races, Is.EqualTo(new[] { UnitRace.Human }));
+
+            var huashan = provider.GetRequired("Huashan_1st_Disciple") as UnitCardDefinition;
+            Assert.That(huashan, Is.Not.Null);
+            Assert.That(huashan.DisplayName, Is.EqualTo("화산파1대제자"));
+            Assert.That(huashan.Cost.Qi, Is.EqualTo(3));
+            Assert.That(huashan.Attack, Is.EqualTo(20));
+            Assert.That(huashan.Health, Is.EqualTo(20));
+            Assert.That(huashan.AttackType, Is.EqualTo(AttackType.Melee));
+            Assert.That(huashan.DamageType, Is.EqualTo(DamageType.Physical));
+            Assert.That(huashan.HasPiercing, Is.True);
+            Assert.That(huashan.CanMove, Is.True);
+            Assert.That(CardUpgradeRules.IsCardUpgradeable(huashan), Is.True);
+            var huashanLv3 = CardLevelStatRules.CalculateBonus("Huashan_1st_Disciple", 3);
+            Assert.That(huashanLv3.AttackBonus, Is.EqualTo(3));
+            Assert.That(huashanLv3.HpBonus, Is.EqualTo(6));
+            var huashanRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
+                .Find(card => card.Id == "Huashan_1st_Disciple");
+            Assert.That(huashanRecord, Is.Not.Null);
+            Assert.That(huashanRecord.Affiliation, Is.EqualTo(CardAffiliation.Murim));
+            Assert.That(huashanRecord.Rarity, Is.EqualTo(CardRarity.Common));
+            Assert.That(huashanRecord.IncludeInDraft, Is.True);
+            Assert.That(huashanRecord.IncludeInRewards, Is.True);
+            Assert.That(huashanRecord.Races, Is.EqualTo(new[] { UnitRace.Human }));
+
+            var huashanElder = provider.GetRequired("HuashanElder") as UnitCardDefinition;
+            Assert.That(huashanElder, Is.Not.Null);
+            Assert.That(huashanElder.DisplayName, Is.EqualTo("화산파 장로"));
+            Assert.That(huashanElder.Cost.Qi, Is.EqualTo(6));
+            Assert.That(huashanElder.Attack, Is.EqualTo(30));
+            Assert.That(huashanElder.Health, Is.EqualTo(40));
+            Assert.That(huashanElder.AttackType, Is.EqualTo(AttackType.Melee));
+            Assert.That(huashanElder.DamageType, Is.EqualTo(DamageType.Physical));
+            Assert.That(huashanElder.PhysicalDefense, Is.EqualTo(0));
+            Assert.That(huashanElder.MagicDefense, Is.EqualTo(0));
+            Assert.That(huashanElder.HasPiercing, Is.True);
+            Assert.That(huashanElder.HasRush, Is.True);
+            Assert.That(huashanElder.CanMove, Is.True);
+            Assert.That(CardUpgradeRules.IsCardUpgradeable(huashanElder), Is.True);
+            var huashanElderLv3 = CardLevelStatRules.CalculateBonus("HuashanElder", 3);
+            Assert.That(huashanElderLv3.AttackBonus, Is.EqualTo(3));
+            Assert.That(huashanElderLv3.HpBonus, Is.EqualTo(6));
+            var huashanElderRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
+                .Find(card => card.Id == "HuashanElder");
+            Assert.That(huashanElderRecord, Is.Not.Null);
+            Assert.That(huashanElderRecord.Affiliation, Is.EqualTo(CardAffiliation.Murim));
+            Assert.That(huashanElderRecord.Rarity, Is.EqualTo(CardRarity.Uncommon));
+            Assert.That(huashanElderRecord.IncludeInDraft, Is.True);
+            Assert.That(huashanElderRecord.IncludeInRewards, Is.True);
+            Assert.That(huashanElderRecord.Races, Is.EqualTo(new[] { UnitRace.Human }));
+
+            var assassin = provider.GetRequired(AssassinRules.CardId) as UnitCardDefinition;
+            Assert.That(assassin, Is.Not.Null);
+            Assert.That(assassin.DisplayName, Is.EqualTo(AssassinRules.DisplayName));
+            Assert.That(assassin.Cost.Qi, Is.EqualTo(AssassinRules.QiCost));
+            Assert.That(assassin.Attack, Is.EqualTo(AssassinRules.BaseAttack));
+            Assert.That(assassin.Health, Is.EqualTo(AssassinRules.BaseHealth));
+            Assert.That(assassin.AttackType, Is.EqualTo(AttackType.Melee));
+            Assert.That(assassin.DamageType, Is.EqualTo(DamageType.Physical));
+            Assert.That(assassin.PhysicalDefense, Is.EqualTo(0));
+            Assert.That(assassin.MagicDefense, Is.EqualTo(0));
+            Assert.That(assassin.HasHiding, Is.True);
+            Assert.That(assassin.CanMove, Is.True);
+            Assert.That(CardUpgradeRules.IsCardUpgradeable(assassin), Is.True);
+            var assassinLv3 = CardLevelStatRules.CalculateBonus(AssassinRules.CardId, 3);
+            Assert.That(assassinLv3.AttackBonus, Is.EqualTo(3));
+            Assert.That(assassinLv3.HpBonus, Is.EqualTo(6));
+            var assassinRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
+                .Find(card => card.Id == AssassinRules.CardId);
+            Assert.That(assassinRecord, Is.Not.Null);
+            Assert.That(assassinRecord.Affiliation, Is.EqualTo(CardAffiliation.Murim));
+            Assert.That(assassinRecord.Rarity, Is.EqualTo(CardRarity.Common));
+            Assert.That(assassinRecord.IncludeInDraft, Is.True);
+            Assert.That(assassinRecord.IncludeInRewards, Is.True);
+            Assert.That(assassinRecord.Races, Is.EqualTo(new[] { UnitRace.Human }));
+
+            var masterAssassin = provider.GetRequired(MasterAssassinRules.CardId) as UnitCardDefinition;
+            Assert.That(masterAssassin, Is.Not.Null);
+            Assert.That(masterAssassin.DisplayName, Is.EqualTo(MasterAssassinRules.DisplayName));
+            Assert.That(masterAssassin.Cost.Qi, Is.EqualTo(MasterAssassinRules.QiCost));
+            Assert.That(masterAssassin.Attack, Is.EqualTo(MasterAssassinRules.BaseAttack));
+            Assert.That(masterAssassin.Health, Is.EqualTo(MasterAssassinRules.BaseHealth));
+            Assert.That(masterAssassin.AttackType, Is.EqualTo(AttackType.Melee));
+            Assert.That(masterAssassin.DamageType, Is.EqualTo(DamageType.Physical));
+            Assert.That(masterAssassin.PhysicalDefense, Is.EqualTo(0));
+            Assert.That(masterAssassin.MagicDefense, Is.EqualTo(0));
+            Assert.That(masterAssassin.HasHiding, Is.True);
+            Assert.That(masterAssassin.CanMove, Is.True);
+            Assert.That(CardUpgradeRules.IsCardUpgradeable(masterAssassin), Is.True);
+            var masterAssassinLv3 = CardLevelStatRules.CalculateBonus(MasterAssassinRules.CardId, 3);
+            Assert.That(masterAssassinLv3.AttackBonus, Is.EqualTo(3));
+            Assert.That(masterAssassinLv3.HpBonus, Is.EqualTo(6));
+            var masterAssassinRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
+                .Find(card => card.Id == MasterAssassinRules.CardId);
+            Assert.That(masterAssassinRecord, Is.Not.Null);
+            Assert.That(masterAssassinRecord.Affiliation, Is.EqualTo(CardAffiliation.Murim));
+            Assert.That(masterAssassinRecord.Rarity, Is.EqualTo(CardRarity.Common));
+            Assert.That(masterAssassinRecord.IncludeInDraft, Is.True);
+            Assert.That(masterAssassinRecord.IncludeInRewards, Is.True);
+            Assert.That(masterAssassinRecord.Races, Is.EqualTo(new[] { UnitRace.Human }));
+
+            var stalactiteMilk = provider.GetRequired(StalactiteMilkRules.CardId) as ScriptedSpellCardDefinition;
+            Assert.That(stalactiteMilk, Is.Not.Null);
+            Assert.That(stalactiteMilk.DisplayName, Is.EqualTo(StalactiteMilkRules.DisplayName));
+            Assert.That(stalactiteMilk.Cost.Qi, Is.EqualTo(StalactiteMilkRules.QiCost));
+            Assert.That(stalactiteMilk.EffectId, Is.EqualTo(StalactiteMilkRules.EffectId));
+            Assert.That(CardUpgradeRules.IsCardUpgradeable(stalactiteMilk), Is.False);
+            var stalactiteMilkRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
+                .Find(card => card.Id == StalactiteMilkRules.CardId);
+            Assert.That(stalactiteMilkRecord, Is.Not.Null);
+            Assert.That(stalactiteMilkRecord.Affiliation, Is.EqualTo(CardAffiliation.Murim));
+            Assert.That(stalactiteMilkRecord.Rarity, Is.EqualTo(CardRarity.Rare));
+            Assert.That(stalactiteMilkRecord.IncludeInDraft, Is.True);
+            Assert.That(stalactiteMilkRecord.IncludeInRewards, Is.False);
+
+            var emp = provider.GetRequired(EmpRules.CardId) as ScriptedSpellCardDefinition;
+            Assert.That(emp, Is.Not.Null);
+            Assert.That(emp.DisplayName, Is.EqualTo(EmpRules.DisplayName));
+            Assert.That(emp.Cost.Power, Is.EqualTo(EmpRules.PowerCost));
+            Assert.That(emp.EffectId, Is.EqualTo(EmpRules.EffectId));
+            Assert.That(CardUpgradeRules.IsCardUpgradeable(emp), Is.False);
+            var empRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
+                .Find(card => card.Id == EmpRules.CardId);
+            Assert.That(empRecord, Is.Not.Null);
+            Assert.That(empRecord.Affiliation, Is.EqualTo(CardAffiliation.ScienceCivilization));
+            Assert.That(empRecord.Rarity, Is.EqualTo(CardRarity.Common));
+            Assert.That(empRecord.IncludeInDraft, Is.True);
+            Assert.That(empRecord.IncludeInRewards, Is.False);
+
+            var gaebangBeggar = provider.GetRequired(GaebangBeggarRules.CardId) as UnitCardDefinition;
+            Assert.That(gaebangBeggar, Is.Not.Null);
+            Assert.That(gaebangBeggar.DisplayName, Is.EqualTo(GaebangBeggarRules.DisplayName));
+            Assert.That(gaebangBeggar.Cost.Qi, Is.EqualTo(GaebangBeggarRules.QiCost));
+            Assert.That(gaebangBeggar.Attack, Is.EqualTo(GaebangBeggarRules.BaseAttack));
+            Assert.That(gaebangBeggar.Health, Is.EqualTo(GaebangBeggarRules.BaseHealth));
+            Assert.That(gaebangBeggar.AttackType, Is.EqualTo(AttackType.Melee));
+            Assert.That(gaebangBeggar.DamageType, Is.EqualTo(DamageType.Physical));
+            Assert.That(gaebangBeggar.CanMove, Is.True);
+            Assert.That(CardUpgradeRules.IsCardUpgradeable(gaebangBeggar), Is.True);
+            var gaebangBeggarLv3 = CardLevelStatRules.CalculateBonus(GaebangBeggarRules.CardId, 3);
+            Assert.That(gaebangBeggarLv3.AttackBonus, Is.EqualTo(3));
+            Assert.That(gaebangBeggarLv3.HpBonus, Is.EqualTo(6));
+            var gaebangBeggarRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
+                .Find(card => card.Id == GaebangBeggarRules.CardId);
+            Assert.That(gaebangBeggarRecord, Is.Not.Null);
+            Assert.That(gaebangBeggarRecord.Affiliation, Is.EqualTo(CardAffiliation.Murim));
+            Assert.That(gaebangBeggarRecord.Rarity, Is.EqualTo(CardRarity.Common));
+            Assert.That(gaebangBeggarRecord.IncludeInDraft, Is.True);
+            Assert.That(gaebangBeggarRecord.IncludeInRewards, Is.True);
+            Assert.That(gaebangBeggarRecord.Races, Is.EqualTo(new[] { UnitRace.Human }));
+
+            var phoenix = provider.GetRequired(PhoenixRules.CardId) as UnitCardDefinition;
+            Assert.That(phoenix, Is.Not.Null);
+            Assert.That(phoenix.DisplayName, Is.EqualTo(PhoenixRules.DisplayName));
+            Assert.That(phoenix.Cost.Gold, Is.EqualTo(PhoenixRules.GoldCost));
+            Assert.That(phoenix.Attack, Is.EqualTo(PhoenixRules.BaseAttack));
+            Assert.That(phoenix.Health, Is.EqualTo(PhoenixRules.BaseHealth));
+            Assert.That(phoenix.AttackType, Is.EqualTo(AttackType.Melee));
+            Assert.That(phoenix.DamageType, Is.EqualTo(DamageType.Magic));
+            Assert.That(phoenix.PhysicalDefense, Is.EqualTo(0));
+            Assert.That(phoenix.MagicDefense, Is.EqualTo(0));
+            Assert.That(phoenix.HasFlying, Is.True);
+            Assert.That(phoenix.CanMove, Is.True);
+            Assert.That(CardUpgradeRules.IsCardUpgradeable(phoenix), Is.True);
+            var phoenixLv2 = CardLevelStatRules.CalculateBonus(PhoenixRules.CardId, 2);
+            Assert.That(phoenixLv2.AttackBonus, Is.EqualTo(0));
+            Assert.That(phoenixLv2.HpBonus, Is.EqualTo(6));
+            var phoenixLv3 = CardLevelStatRules.CalculateBonus(PhoenixRules.CardId, 3);
+            Assert.That(phoenixLv3.AttackBonus, Is.EqualTo(3));
+            Assert.That(phoenixLv3.HpBonus, Is.EqualTo(6));
+
+            var phoenixRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
+                .Find(card => card.Id == PhoenixRules.CardId);
+            Assert.That(phoenixRecord, Is.Not.Null);
+            Assert.That(phoenixRecord.Affiliation, Is.EqualTo(CardAffiliation.Neutral));
+            Assert.That(phoenixRecord.Rarity, Is.EqualTo(CardRarity.Rare));
+            Assert.That(phoenixRecord.IncludeInDraft, Is.True);
+            Assert.That(phoenixRecord.IncludeInRewards, Is.True);
+            Assert.That(phoenixRecord.Races, Is.EqualTo(new[] { UnitRace.Beast }));
 
             var snowGinseng = provider.GetRequired(TenThousandYearSnowGinsengRules.CardId)
                 as PersistentResourceSpellCardDefinition;
@@ -333,15 +653,16 @@ namespace Project333.Tests.EditMode
             Assert.That(inn.DamageType, Is.EqualTo(DamageType.None));
             Assert.That(inn.PhysicalDefense, Is.Zero);
             Assert.That(inn.MagicDefense, Is.Zero);
-            Assert.That(inn.TurnStartResourceGain.Gold, Is.EqualTo(InnRules.TurnStartGoldGain));
+            Assert.That(inn.TurnStartResourceGain.Qi, Is.EqualTo(InnRules.TurnStartQiGain));
+            Assert.That(inn.TurnStartResourceGain.Gold, Is.Zero);
 
             var innRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
                 .Find(card => card.Id == InnRules.CardId);
             Assert.That(innRecord, Is.Not.Null);
             Assert.That(innRecord.Rarity, Is.EqualTo(CardRarity.Common));
             Assert.That(innRecord.Affiliation, Is.EqualTo(CardAffiliation.Murim));
-            Assert.That(innRecord.IncludeInDraft, Is.False);
-            Assert.That(innRecord.IncludeInRewards, Is.False);
+            Assert.That(innRecord.IncludeInDraft, Is.True);
+            Assert.That(innRecord.IncludeInRewards, Is.True);
 
             var powerPlant = provider.GetRequired(PowerPlantRules.CardId) as BuildingCardDefinition;
             Assert.That(powerPlant, Is.Not.Null);
@@ -928,7 +1249,7 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void Validate_InnWithWrongGoldGain_Fails()
+        public void Validate_InnWithWrongQiGain_Fails()
         {
             var inn = new JsonCardDefinitionRecord
             {
@@ -936,24 +1257,24 @@ namespace Project333.Tests.EditMode
                 DisplayName = "객잔",
                 DefinitionType = JsonCardDefinitionKind.Building,
                 Rarity = CardRarity.Common,
-                IncludeInDraft = false,
-                IncludeInRewards = false,
+                IncludeInDraft = true,
+                IncludeInRewards = true,
                 Affiliation = CardAffiliation.Murim,
                 ChargeTileFootprint = ChargeTileFootprint.OneByOne,
                 Cost = new JsonResourceSet { Qi = InnRules.QiCost },
-                EffectText = "내 턴 시작 시 골드 +2",
+                EffectText = "내 턴 시작 시 기 +2",
                 Attack = 0,
                 Health = InnRules.BaseHealth,
                 PhysicalDefense = 0,
                 MagicDefense = 0,
                 CanAttack = false,
                 DamageType = DamageType.None,
-                TurnStartResourceGain = new JsonResourceSet { Gold = 2 },
+                TurnStartResourceGain = new JsonResourceSet { Qi = 2 },
             };
 
             var result = CardDatabaseValidator.Validate(CreateDraftCompatibleDatabase(inn));
 
-            Assert.That(result.Errors, Has.Some.Contains("Inn must grant exactly 1 gold"));
+            Assert.That(result.Errors, Has.Some.Contains("Inn must grant exactly 1 qi"));
         }
 
         [Test]
@@ -1563,9 +1884,14 @@ namespace Project333.Tests.EditMode
             Assert.That(record.Affiliation, Is.EqualTo(CardAffiliation.Fantasy), cardId);
             Assert.That(record.IncludeInDraft, Is.True, cardId);
             Assert.That(record.IncludeInRewards, Is.True, cardId);
-            var expectedEffect = LegacyRules.HasLegacy(cardId) ? LegacyRules.DrawDescription : string.Empty;
+            // 좀비 감염 (2026-11-22) replaced Zombie's draw Legacy with its infection card text.
+            var expectedEffect = cardId == ZombieRules.CardId ? ZombieRules.EffectText
+                : LegacyRules.HasLegacy(cardId) ? LegacyRules.DrawDescription : string.Empty;
             Assert.That(record.EffectText, Is.EqualTo(expectedEffect), cardId);
-            Assert.That(record.SpecialEffectText, Is.EqualTo(expectedEffect), cardId);
+            // 소생 cards (Skeleton since 2026-11-22) carry the trait name only, with no card effect text.
+            var expectedSpecial = ReviveRules.HasRevive(cardId) ? ReviveRules.SpecialEffectText
+                : cardId == ZombieRules.CardId ? string.Empty : expectedEffect;
+            Assert.That(record.SpecialEffectText, Is.EqualTo(expectedSpecial), cardId);
         }
     }
 }

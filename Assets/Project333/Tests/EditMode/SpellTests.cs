@@ -333,7 +333,9 @@ namespace Project333.Tests.EditMode
             turnStartService.ResolveTurnStart(battleState);
 
             Assert.That(goldAfterCasting, Is.EqualTo(startingGold - 2));
-            Assert.That(battleState.Player.Resources.Gold, Is.EqualTo(goldAfterCasting + 2));
+            // Turn 2 is still within both players' first turns, so no base Gold: only the persistent +1.
+            Assert.That(battleState.TurnNumber, Is.EqualTo(2));
+            Assert.That(battleState.Player.Resources.Gold, Is.EqualTo(goldAfterCasting + 1));
         }
 
         [Test]
@@ -462,13 +464,15 @@ namespace Project333.Tests.EditMode
             var turnStartService = new TurnStartService();
             battleState.Player.Hand.Add(TenThousandYearSnowGinsengRules.CardId);
             battleState.Player.Resources.Add(new ResourceSet(mana: 0, qi: 0, power: 0, gold: 1));
+            // Opening Gold (3 for the first player) is granted at setup, so measure the spend relatively.
+            var goldBeforeCasting = battleState.Player.Resources.Gold;
 
             spellService.CastPersistentResourceSpell(
                 battleState,
                 PlayerId.Player,
                 TenThousandYearSnowGinsengRules.CardId);
 
-            Assert.That(battleState.Player.Resources.Gold, Is.Zero);
+            Assert.That(battleState.Player.Resources.Gold, Is.EqualTo(goldBeforeCasting - TenThousandYearSnowGinsengRules.GoldCost));
 
             for (var ownerTurnStart = 1;
                  ownerTurnStart <= TenThousandYearSnowGinsengRules.OwnerTurnStarts;

@@ -25,7 +25,7 @@ namespace Project333.Tests.EditMode
             Assert.That(record.Rarity, Is.EqualTo(CardRarity.Rare));
             Assert.That(record.Affiliation, Is.EqualTo(CardAffiliation.ScienceCivilization));
             Assert.That(record.IncludeInDraft && record.IncludeInRewards, Is.True);
-            Assert.That(d.Attack, Is.EqualTo(6));
+            Assert.That(d.Attack, Is.EqualTo(10));
             Assert.That(d.Health, Is.EqualTo(30));
             Assert.That(d.Cost.Power, Is.EqualTo(4));
             Assert.That(d.Cost.Mana + d.Cost.Qi + d.Cost.Gold, Is.Zero);
@@ -40,23 +40,21 @@ namespace Project333.Tests.EditMode
                 "Assets/Project333/Resources/Project333/Data/cards.json")).Errors, Is.Empty);
         }
 
+        // User 2026-12-01: Lv.1 HP +3, Lv.2 HP +3, Lv.3 ATK +1 (max level 3).
         [TestCase(0, 0, 0)]
-        [TestCase(1, 0, 1)]
-        [TestCase(3, 0, 3)]
-        [TestCase(6, 0, 6)]
-        [TestCase(9, 0, 9)]
-        [TestCase(12, 0, 12)]
-        [TestCase(13, 1, 12)]
-        public void Upgrade_OnlyLevelThirteenGrantsAttack(int level, int atk, int hp)
+        [TestCase(1, 0, 3)]
+        [TestCase(2, 0, 6)]
+        [TestCase(3, 1, 6)]
+        public void Upgrade_TwoHpLevelsThenOneAttack(int level, int atk, int hp)
         {
             var bonus = CardLevelStatRules.CalculateBonus("A-212", level);
             Assert.That(bonus.AttackBonus, Is.EqualTo(atk));
             Assert.That(bonus.HpBonus, Is.EqualTo(hp));
         }
 
-        [TestCase(0, 6, 30)]
-        [TestCase(12, 6, 42)]
-        [TestCase(13, 7, 42)]
+        [TestCase(0, 10, 30)]
+        [TestCase(2, 10, 36)]
+        [TestCase(3, 11, 36)]
         public void SummonAndAttack_ApplyLevelAndFourSeparatePhysicalHits(int level, int atk, int hp)
         {
             var provider = Database().CreateProvider();

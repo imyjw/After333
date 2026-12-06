@@ -22,8 +22,8 @@ MonoBehaviour:
     _gold: 0
   _affiliation: 1
   _chargeTileFootprint: 1
-  _effectText: 
-  _specialEffectText: "\uB9C8\uB098 +1"
+  _effectText: "\uC0DD\uC0B0:\uB9C8\uB098+1"
+  _specialEffectText: 
   _hasReplicate: 0
   _boardSprite: {fileID: -1189008354, guid: d797ff20d0ca28845bf82b26f7e6396a, type: 3}
   _boardAnimatorController: {fileID: 9100000, guid: 2e15f1178132d4c4e92eb0581ea0e21a, type: 2}

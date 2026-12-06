@@ -32,6 +32,8 @@ namespace Project333.Runtime.Presentation.Battle
 
     public static class OccupantSpecialEffectTooltipCatalog
     {
+        public const string SpellPowerTooltipDescription = "마법 데미지를 입힐 때, 주문력만큼 증폭된 마법 데미지를 입힙니다.";
+
         public static IReadOnlyList<OccupantSpecialEffectTooltip> Build(
             CardDefinition definition,
             OccupantState occupant)
@@ -45,6 +47,10 @@ namespace Project333.Runtime.Presentation.Battle
             if (Project333.Runtime.Application.Services.ActiveEffectService.HasActiveEffect(occupant))
                 Add(entries, "액티브", "소환물의 액티브 버튼을 눌러 액티브 효과를 발동시킬 수 있다.");
             if (occupant.HasLegacy) Add(entries, "유산", LegacyRules.TooltipDescription);
+            if (occupant.HasRevive && !occupant.ReviveUsed) Add(entries, "소생", ReviveRules.TooltipDescription);
+            if ((occupant.Kind == OccupantKind.Unit || occupant.Kind == OccupantKind.Building) &&
+                ProductionRules.HasProduction(occupant.TurnStartResourceGain))
+                Add(entries, ProductionRules.Title, ProductionRules.TooltipDescription);
             var powerUpkeep = GetPowerUpkeep(occupant);
             if (powerUpkeep > 0)
             {
@@ -57,9 +63,13 @@ namespace Project333.Runtime.Presentation.Battle
                     "공격·반격·액티브 발동·이동·전열 차단이 불가능하고 카드 효과와 특수효과가 무효화된다. 물리·마법 방어력을 0으로 취급하며 받는 데미지가 3배가 된다.");
             }
 
-            if (occupant.HasBerserker)
+            if (occupant.HasInnateBerserker)
             {
-                Add(entries, "버서커", "잃은 HP 1당 공격력이 1 증가한다.");
+                Add(entries, "버서커", KillingStarRules.InnateBerserkerTooltip);
+            }
+            else if (occupant.HasGrantedBerserker)
+            {
+                Add(entries, "버서커", KillingStarRules.GrantedBerserkerTooltip(occupant.GrantedBerserkerBaselineHp));
             }
 
             if (occupant.HitsPerAttack > 1)
@@ -108,7 +118,7 @@ namespace Project333.Runtime.Presentation.Battle
                 Add(
                     entries,
                     "흡혈",
-                    "공격·반격 후 생존하면 적에게 실제로 입힌 피해만큼 회복한다.");
+                    "공격·반격 계산 후 공격한 유닛에게 실제로 입힌 피해만큼 회복한다.");
             }
 
             if (occupant.HasRush)
@@ -142,10 +152,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (occupant.HasHiding)
             {
-                Add(
-                    entries,
-                    "은신",
-                    "상대의 일반 공격과 단일 대상 마법의 대상이 되지 않으며 전열을 막지 않는다. 은신 상태에서 일반 공격 시 해당 공격의 모든 타격이 치명타가 되고 은신이 해제된다. 피해를 받으면 은신이 해제된다.");
+                AddHidingWithCritical(entries);
             }
 
             if (occupant.HasFlying)
@@ -156,12 +163,21 @@ namespace Project333.Runtime.Presentation.Battle
                     "비행이 없는 근접 유닛의 일반 공격 데미지를 절반만 받는다. 전열 차단을 무시하며, 전열 차단을 하지 않는다.");
             }
 
+            if (string.Equals(occupant.CardId, BlueDragonPresentationAssets.CardId, StringComparison.Ordinal) ||
+                string.Equals(occupant.CardId, FrostRules.CardId, StringComparison.Ordinal))
+            {
+                Add(
+                    entries,
+                    "빙결",
+                    "일반 공격·반격·액티브 발동·이동·전열 차단 불가");
+            }
+
             if (occupant.SpellPower > 0)
             {
                 Add(
                     entries,
                     $"주문력 +{occupant.SpellPower}",
-                    "마법 데미지를 입힐 때, 주문력만큼의 추가 마법 데미지를 준다.");
+                    SpellPowerTooltipDescription);
             }
 
             if (HasInnateInvincible(definition))
@@ -179,22 +195,68 @@ namespace Project333.Runtime.Presentation.Battle
                 return Build(definition, new UnitState("preview", unit.CardId,
                     Project333.Runtime.Domain.Battle.PlayerId.Player, new Project333.Runtime.Domain.Board.TileCoord(0, 0),
                     unit.AttackType, unit.Attack, unit.Health, unit.CanMove, unit.IsScience, unit.SciencePowerUpkeep,
-                    maxAttacksPerTurn: unit.MaxAttacksPerTurn, hitsPerAttack: unit.HitsPerAttack,
+                    turnStartResourceGain: unit.TurnStartResourceGain, maxAttacksPerTurn: unit.MaxAttacksPerTurn, hitsPerAttack: unit.HitsPerAttack,
                     hasBerserker: unit.HasBerserker, hasEndure: unit.HasEndure, hasShielder: unit.HasShielder,
                     hasLifeSteal: unit.HasLifeSteal, hasRush: unit.HasRush, hasHiding: unit.HasHiding,
                     hasFlying: unit.HasFlying, spellPower: unit.SpellPower, hasPiercing: unit.HasPiercing));
             if (definition is BuildingCardDefinition building)
                 return Build(definition, new BuildingState("preview", building.CardId,
                     Project333.Runtime.Domain.Battle.PlayerId.Player, new Project333.Runtime.Domain.Board.TileCoord(0, 0),
-                    building.CanAttack, building.Attack, building.Health, sciencePowerUpkeep: building.SciencePowerUpkeep,
+                    building.CanAttack, building.Attack, building.Health,
+                    turnStartResourceGain: building.TurnStartResourceGain, sciencePowerUpkeep: building.SciencePowerUpkeep,
                     hasFlying: building.HasFlying, spellPower: building.SpellPower, hasPiercing: building.HasPiercing));
             var entries = new List<OccupantSpecialEffectTooltip>();
+            if (definition is PersistentResourceSpellCardDefinition persistent &&
+                ProductionRules.HasProduction(persistent.TurnStartResourceGain))
+                Add(entries, ProductionRules.Title, ProductionRules.TooltipDescription);
             if (definition is ScriptedSpellCardDefinition spell &&
                 spell.CardId == NuclearRules.CardId && spell.EffectId == NuclearRules.EffectId)
                 Add(entries, "낙진", "양쪽 턴 시작마다 10의 고정 피해를 받는다.");
             if (definition is ScriptedSpellCardDefinition firewall &&
                 firewall.CardId == FirewallRules.CardId && firewall.EffectId == FirewallRules.EffectId)
                 Add(entries, firewall.DisplayName, FirewallRules.EffectDescription);
+            if (definition is ScriptedSpellCardDefinition acupointSeal &&
+                acupointSeal.CardId == AcupointSealRules.CardId && acupointSeal.EffectId == AcupointSealRules.EffectId)
+                Add(entries, "스턴", "일반 공격·반격·액티브 발동 불가");
+            if (definition is ScriptedSpellCardDefinition jetpack &&
+                jetpack.CardId == JetpackRules.CardId && jetpack.EffectId == JetpackRules.EffectId)
+                Add(entries, "비행", "비행이 없는 근접 유닛의 일반 공격 데미지를 절반만 받는다. 전열 차단을 무시하며, 전열 차단을 하지 않는다.");
+            if (definition is ScriptedSpellCardDefinition tome &&
+                tome.CardId == StarAbsorbingTomeRules.CardId && tome.EffectId == StarAbsorbingTomeRules.EffectId)
+                Add(entries, "흡혈", "공격·반격 계산 후 공격한 유닛에게 실제로 입힌 피해만큼 회복한다.");
+            if (definition is ScriptedSpellCardDefinition closedDoor &&
+                closedDoor.CardId == ClosedDoorTrainingRules.CardId && closedDoor.EffectId == ClosedDoorTrainingRules.EffectId)
+                Add(entries, ProductionRules.Title, ProductionRules.TooltipDescription);
+            if (definition is ScriptedSpellCardDefinition manaPotion &&
+                manaPotion.CardId == ManaPotionRules.CardId && manaPotion.EffectId == ManaPotionRules.EffectId)
+                Add(entries, "주문력", SpellPowerTooltipDescription);
+            if (definition is ScriptedSpellCardDefinition killingStar &&
+                killingStar.CardId == KillingStarRules.CardId && killingStar.EffectId == KillingStarRules.EffectId)
+                Add(entries, "버서커", KillingStarRules.SpellCardBerserkerTooltip);
+            if (definition is ScriptedSpellCardDefinition flashbang &&
+                flashbang.CardId == FlashbangRules.CardId && flashbang.EffectId == FlashbangRules.EffectId)
+            {
+                AddHidingWithCritical(entries);
+                Add(entries, "스턴", "일반 공격·반격·액티브 발동 불가");
+            }
+            if (definition is ScriptedSpellCardDefinition cryoGrenade &&
+                cryoGrenade.CardId == CryoGrenadeRules.CardId && cryoGrenade.EffectId == CryoGrenadeRules.EffectId)
+            {
+                Add(entries, "빙결", "일반 공격·반격·액티브 발동·이동·전열 차단 불가");
+            }
+            if (definition is ScriptedSpellCardDefinition emp &&
+                emp.CardId == EmpRules.CardId && emp.EffectId == EmpRules.EffectId)
+            {
+                // EMP targets power-upkeep summons; the amount varies per summon, so no number here.
+                Add(
+                    entries,
+                    "전력소모",
+                    "내 턴 시작 시 표시된 만큼의 전력을 지불해야한다. 지불하지 못하면 '방전' 디버프가 부여된다.");
+                Add(
+                    entries,
+                    "방전",
+                    "공격·반격·액티브 발동·이동·전열 차단이 불가능하고 카드 효과와 특수효과가 무효화된다. 물리·마법 방어력을 0으로 취급하며 받는 데미지가 3배가 된다.");
+            }
             if (definition != null && definition.HasReplicate)
                 Add(entries, "복제", "사용 후 원래 카드의 임시 사본을 손패에 추가한다. 사본은 턴 종료 시 사라진다.");
             if (definition != null && definition.HasTrap)
@@ -202,6 +264,19 @@ namespace Project333.Runtime.Presentation.Battle
             return entries;
         }
 
+
+        public const string HidingTooltipDescription =
+            "상대의 일반 공격과 단일 대상 마법의 대상이 되지 않으며 전열을 막지 않는다. 은신 상태에서 일반 공격 시 해당 공격의 모든 타격이 치명타가 되고 은신이 해제된다. 피해를 받으면 은신이 해제된다.";
+        public const string CriticalTooltipDescription =
+            "방어력 등 피해 계산을 마친 최종 피해를 2배로 준다.";
+
+        // User rule 2026-11-22: wherever 은신 is shown, 치명타 is always shown right after it,
+        // so every current and future Hiding card gets both tooltips from this single helper.
+        private static void AddHidingWithCritical(List<OccupantSpecialEffectTooltip> entries)
+        {
+            Add(entries, "은신", HidingTooltipDescription);
+            Add(entries, "치명타", CriticalTooltipDescription);
+        }
 
         public static int GetLeftColumnCount(int totalCount)
         {

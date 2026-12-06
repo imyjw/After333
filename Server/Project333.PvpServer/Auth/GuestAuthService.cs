@@ -23,6 +23,7 @@ public sealed partial class GuestAuthService
     private const int LegacyGameIdMaxLength = 32;
     private const int PasswordMaxLength = 128;
     private const int DisplayNameMaxLength = 32;
+    public const int DefaultNewAccountTickets = 3;
 
     private readonly DbConnectionFactory _connectionFactory;
     private readonly AuthTokenService _tokenService;
@@ -66,7 +67,7 @@ public sealed partial class GuestAuthService
         var passwordHash = HashPassword(password);
         var clientContext = BuildClientContext(request?.ClientVersion, httpContext);
         var tokenPair = CreateSessionTokenPair();
-        var newAccountTickets = ResolveInt("PROJECT333_NEW_ACCOUNT_TICKETS", 0);
+        var newAccountTickets = ResolveInt("PROJECT333_NEW_ACCOUNT_TICKETS", DefaultNewAccountTickets);
         var newAccountResourceGold = ResolveLong("PROJECT333_NEW_ACCOUNT_RESOURCE_GOLD", 0);
 
         await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken);
@@ -249,7 +250,7 @@ public sealed partial class GuestAuthService
             cancellationToken);
         var clientContext = BuildClientContext(request?.ClientVersion, httpContext);
         var tokenPair = CreateSessionTokenPair();
-        var newAccountTickets = ResolveInt("PROJECT333_NEW_ACCOUNT_TICKETS", 0);
+        var newAccountTickets = ResolveInt("PROJECT333_NEW_ACCOUNT_TICKETS", DefaultNewAccountTickets);
         var newAccountResourceGold = ResolveLong("PROJECT333_NEW_ACCOUNT_RESOURCE_GOLD", 0);
 
         await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken);

@@ -20,7 +20,7 @@ namespace Project333.Runtime.Application.Services
             var random = ScenarioRandom(source, sample);
             var processor = new BattleCommandProcessor(
                 new PlayCardService(_provider, new SummonService(), _levels),
-                new SpellService(_provider, _levels), new MoveService(),
+                new SpellService(_provider, _levels, random.Next), new MoveService(),
                 new AttackService(new TargetingService(), random.Next), new EndTurnService(random));
             try
             {
@@ -30,7 +30,7 @@ namespace Project333.Runtime.Application.Services
                     if (copy.IsEnded) break;
                 }
                 if (!copy.IsEnded && copy.Phase == PhaseType.TurnStart)
-                    new TurnStartService(new ScienceUpkeepService(), new RobotFactoryService(_provider, random)).ResolveTurnStart(copy);
+                    new TurnStartService(new ScienceUpkeepService(), new RobotFactoryService(_provider, random), random.Next).ResolveTurnStart(copy);
                 return copy;
             }
             catch (Exception error) when (error is InvalidOperationException || error is ArgumentException)

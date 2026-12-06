@@ -27,12 +27,14 @@ namespace Project333.Runtime.Presentation.Battle
     {
         internal CardPreviewTooltipLayoutResult(CardPreviewTooltipRect card,
             CardPreviewTooltipRect[] abilities, CardPreviewTooltipRect[] attached,
-            CardPreviewTooltipRect[] influences, float textScale)
+            CardPreviewTooltipRect[] influences, float textScale, CardPreviewTooltipRect cardFooter = default)
         {
             Card = card; Abilities = abilities; Attached = attached;
-            Influences = influences; TextScale = textScale;
+            Influences = influences; TextScale = textScale; CardFooter = cardFooter;
         }
         public CardPreviewTooltipRect Card { get; }
+        // Strip attached directly under the card (zero height when not requested).
+        public CardPreviewTooltipRect CardFooter { get; }
         public IReadOnlyList<CardPreviewTooltipRect> Abilities { get; }
         public IReadOnlyList<CardPreviewTooltipRect> Attached { get; }
         public IReadOnlyList<CardPreviewTooltipRect> Influences { get; }
@@ -48,8 +50,12 @@ namespace Project333.Runtime.Presentation.Battle
             int abilityCount, int attachedCount, int influenceCount,
             Func<CardPreviewTooltipZone, int, float, float, float> measureHeight = null,
             float preferredPanelWidth = 340f, float preferredPanelHeight = 116f,
-            float edgePadding = 24f, float sideGap = 28f, float gap = 12f)
+            float edgePadding = 24f, float sideGap = 28f, float gap = 12f,
+            float cardFooterHeight = 0f, float cardFooterGap = 0f)
         {
+            // The footer belongs to the card block: it shrinks with the card, never with the tooltips.
+            cardFooterHeight = Math.Max(0f, cardFooterHeight);
+            cardFooterGap = cardFooterHeight > 0f ? Math.Max(0f, cardFooterGap) : 0f;
             width = Math.Max(1f, width); height = Math.Max(1f, height);
             cardWidth = Math.Max(1f, cardWidth); cardHeight = Math.Max(1f, cardHeight);
             abilityCount = Math.Max(0, abilityCount);
@@ -86,6 +92,7 @@ namespace Project333.Runtime.Presentation.Battle
                     var scale = 1f - cardStep * 0.05f;
                     var resolvedCardWidth = Math.Min(cardWidth * scale, availableWidth);
                     var resolvedCardHeight = cardHeight * (resolvedCardWidth / cardWidth);
+                    var footerScale = resolvedCardWidth / cardWidth;
                     Candidate best = null;
                     for (var bandColumns = minimumColumns; bandColumns <= maximumColumns; bandColumns++)
                     {
@@ -93,7 +100,8 @@ namespace Project333.Runtime.Presentation.Battle
                         {
                             var candidate = CreateCandidate(availableWidth, resolvedCardWidth, resolvedCardHeight,
                                 abilityCount, attachedCount, influenceCount, bandColumns, sideColumns,
-                                minimumPanelWidth, preferredPanelWidth, sideGap, gap, textScale, Measure);
+                                minimumPanelWidth, preferredPanelWidth, sideGap, gap, textScale, Measure,
+                                cardFooterHeight * footerScale, cardFooterGap * footerScale);
                             if (candidate == null || candidate.Height > availableHeight + 0.01f) continue;
                             if (best == null || candidate.Score > best.Score) best = candidate;
                         }
@@ -104,12 +112,14 @@ namespace Project333.Runtime.Presentation.Battle
 
             // Exceptional tiny canvases or future catalogs with far more effects:
             // keep every entry in bounds, without hidden pages or clipped text.
+            var fallbackCardScale = Math.Min(0.25f, availableWidth * 0.30f / cardWidth);
             var fallback = CreateCandidate(availableWidth,
                 Math.Min(cardWidth * 0.25f, availableWidth * 0.30f),
-                cardHeight * Math.Min(0.25f, availableWidth * 0.30f / cardWidth),
+                cardHeight * fallbackCardScale,
                 abilityCount, attachedCount, influenceCount, maximumColumns, 1,
                 0f, preferredPanelWidth, Math.Min(sideGap, availableWidth * 0.03f),
-                Math.Min(gap, availableWidth * 0.02f), 14f / 17f, Measure);
+                Math.Min(gap, availableWidth * 0.02f), 14f / 17f, Measure,
+                cardFooterHeight * fallbackCardScale, cardFooterGap * fallbackCardScale);
             return fallback.ToResult(Math.Min(1f, availableHeight / Math.Max(1f, fallback.Height)));
         }
 
@@ -117,8 +127,10 @@ namespace Project333.Runtime.Presentation.Battle
             int abilityCount, int attachedCount, int influenceCount, int bandColumns,
             int sideColumns, float minimumPanelWidth, float preferredPanelWidth,
             float sideGap, float gap, float textScale,
-            Func<CardPreviewTooltipZone, int, float, float, float> measure)
+            Func<CardPreviewTooltipZone, int, float, float, float> measure,
+            float footerHeight = 0f, float footerGap = 0f)
         {
+            var cardBlockHeight = cardHeight + footerGap + footerHeight;
             var leftCount = (abilityCount + 1) / 2;
             var rightCount = abilityCount - leftCount;
             sideColumns = Math.Max(1, Math.Min(sideColumns, Math.Max(1, leftCount)));
@@ -136,7 +148,7 @@ namespace Project333.Runtime.Presentation.Battle
             var right = MakeGrid(CardPreviewTooltipZone.Ability, rightCount, leftCount,
                 sideColumns, Math.Max(1f, sideColumns * sideWidth + (sideColumns - 1) * gap),
                 sideWidth, gap, textScale, measure);
-            var middleHeight = Math.Max(cardHeight, Math.Max(left.Height, right.Height));
+            var middleHeight = Math.Max(cardBlockHeight, Math.Max(left.Height, right.Height));
             var topGap = influenceCount > 0 ? gap : 0f;
             var bottomGap = attachedCount > 0 ? gap : 0f;
             var height = above.Height + topGap + middleHeight + bottomGap + below.Height;
@@ -148,9 +160,12 @@ namespace Project333.Runtime.Presentation.Battle
             var bottom = new CardPreviewTooltipRect[attachedCount];
             CopyPlaced(above, top, 0, 0f, middleY + middleHeight * 0.5f + topGap + above.Height * 0.5f);
             CopyPlaced(below, bottom, 0, 0f, middleY - middleHeight * 0.5f - bottomGap - below.Height * 0.5f);
-            return new Candidate(new CardPreviewTooltipRect(0f, middleY, cardWidth, cardHeight),
+            var cardY = middleY + (footerGap + footerHeight) * 0.5f;
+            var footer = new CardPreviewTooltipRect(0f, cardY - cardHeight * 0.5f - footerGap - footerHeight * 0.5f,
+                footerHeight > 0f ? cardWidth : 0f, footerHeight);
+            return new Candidate(new CardPreviewTooltipRect(0f, cardY, cardWidth, cardHeight),
                 sides, bottom, top, textScale, height,
-                above.PanelWidth + below.PanelWidth + (abilityCount > 0 ? sideWidth * 2f : 0f));
+                above.PanelWidth + below.PanelWidth + (abilityCount > 0 ? sideWidth * 2f : 0f), footer);
         }
 
         private static Grid MakeGrid(CardPreviewTooltipZone zone, int count, int indexOffset,
@@ -212,9 +227,10 @@ namespace Project333.Runtime.Presentation.Battle
             private readonly float _textScale;
             public Candidate(CardPreviewTooltipRect card, CardPreviewTooltipRect[] abilities,
                 CardPreviewTooltipRect[] attached, CardPreviewTooltipRect[] influences,
-                float textScale, float height, float score)
+                float textScale, float height, float score, CardPreviewTooltipRect footer = default)
             { _card = card; _abilities = abilities; _attached = attached; _influences = influences;
-                _textScale = textScale; Height = height; Score = score; }
+                _textScale = textScale; Height = height; Score = score; _footer = footer; }
+            private readonly CardPreviewTooltipRect _footer;
             public float Height { get; }
             public float Score { get; }
             public CardPreviewTooltipLayoutResult ToResult(float scale)
@@ -225,7 +241,8 @@ namespace Project333.Runtime.Presentation.Battle
                     return boxes;
                 }
                 return new CardPreviewTooltipLayoutResult(_card.Scaled(scale),
-                    Scale(_abilities), Scale(_attached), Scale(_influences), _textScale * scale);
+                    Scale(_abilities), Scale(_attached), Scale(_influences), _textScale * scale,
+                    _footer.Scaled(scale));
             }
         }
     }

@@ -360,7 +360,9 @@ namespace Project333.Tests.EditMode
             Assert.That(controller.IsPracticeSceneReady, Is.False);
             AttachCurrentScene();
             var completedDraft = PracticeComponent<DraftSceneController>();
-            Assert.That(completedDraft.TutorialDeckListText.text, Does.Contain("x "));
+            // Draft deck rows (user 2026-12-02: rarity strip + "Nx" name rows instead of bullet text).
+            Assert.That(completedDraft.TutorialDeckListText.GetComponentsInChildren<Text>().Any(t => t.name == "CardName" && t.text.Contains("x ")), Is.True);
+            Assert.That(completedDraft.TutorialDeckListText.GetComponentsInChildren<Image>().Any(i => i.name == "RarityStrip"), Is.True);
             Assert.That(completedDraft.TutorialDeckListText.GetComponent<DeckListCardHoldPreview>(), Is.Not.Null);
             Field<Button>(completedDraft, "_startPveBattleButton").onClick.Invoke();
             Field<Button>(completedDraft, "_startPvpBattleButton").onClick.Invoke();
@@ -781,6 +783,74 @@ namespace Project333.Tests.EditMode
             Assert.That(Button("NextButton").GetComponentInChildren<Text>().text, Is.EqualTo("튜토리얼 마치기"));
             Button("NextButton").onClick.Invoke();
             Assert.That(returned, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TutorialSceneGuideIdleFramesHaveNoMissingSpritesAndControllerSkipsNullSlots()
+        {
+            var tutorialScene = EditorSceneManager.OpenScene("Assets/Tutorial_VSlice.unity", OpenSceneMode.Additive);
+            try
+            {
+                var sceneController = InScene<TutorialSceneController>(tutorialScene).Single();
+                var serializedFrames = Field<Sprite[]>(sceneController, "_guideIdleFrames");
+                Assert.That(serializedFrames, Is.Not.Null);
+                Assert.That(serializedFrames.Length, Is.GreaterThanOrEqualTo(3));
+                Assert.That(serializedFrames.All(s => s != null), Is.True,
+                    "Tutorial_VSlice _guideIdleFrames must not contain missing/null sprite references that flash white.");
+            }
+            finally
+            {
+                EditorSceneManager.CloseScene(tutorialScene, true);
+            }
+
+            var tex = new Texture2D(4, 4);
+            var validSprite = Sprite.Create(tex, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f));
+            try
+            {
+                var controller = Create();
+                controller.Configure(new[] { null, validSprite, null }, null);
+                var refresh = typeof(TutorialSceneController).GetMethod("RefreshGuidePortrait", BindingFlags.Instance | BindingFlags.NonPublic);
+                refresh.Invoke(controller, null);
+                var guide = _host.GetComponentsInChildren<Image>(true).First(x => x.name == "GuidePortrait");
+                Assert.That(guide.sprite, Is.EqualTo(validSprite),
+                    "Null idle frames must be filtered out so the guide portrait never flashes white.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(validSprite);
+                Object.DestroyImmediate(tex);
+            }
+        }
+
+        [Test]
+        public void DeckBuildingTutorialNextDialogueDoesNotReplayOfferEntranceEffects()
+        {
+            var controller = Create();
+            SelectChapterTwo();
+
+            var draftPresenter = PracticeComponent<DraftOverlayPresenter>();
+            var auras = draftPresenter.GetComponentsInChildren<DraftCardRarityAuraView>(true);
+            var effects = draftPresenter.GetComponentInChildren<DraftSceneEffectsController>(true);
+            Assert.That(auras.Length, Is.EqualTo(3));
+            Assert.That(effects, Is.Not.Null);
+
+            // Initial entry plays the opening presentation once.
+            Assert.That(auras.All(a => a.IsPlayingEntrance), Is.True);
+            Assert.That(effects.IsLegendaryOpeningActive, Is.True);
+
+            // Complete initial animations.
+            foreach (var aura in auras) aura.AdvanceAnimation(0.5f);
+            effects.AdvanceEffects(1.0f);
+            Assert.That(auras.All(a => !a.IsPlayingEntrance), Is.True);
+            Assert.That(effects.IsLegendaryOpeningActive, Is.False);
+
+            // Clicking Next on GaebangChief's dialogue while on the same offer must NOT replay entrance/burst.
+            Assert.That(Button("NextButton").gameObject.activeSelf, Is.True);
+            Button("NextButton").onClick.Invoke();
+            Assert.That(auras.All(a => !a.IsPlayingEntrance), Is.True,
+                "Advancing tutorial dialogue must not replay card entrance animation.");
+            Assert.That(effects.IsLegendaryOpeningActive, Is.False,
+                "Advancing tutorial dialogue must not replay legendary opening burst.");
         }
 
         [Test]

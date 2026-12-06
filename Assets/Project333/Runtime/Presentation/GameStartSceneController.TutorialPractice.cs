@@ -71,7 +71,7 @@ namespace Project333.Runtime.Presentation.Startup
         {
             if (_startGameButton != null)
                 _startGameButton.interactable = true;
-            if (_startGameButtonLabel != null) { _startGameButtonLabel.gameObject.SetActive(true); _startGameButtonLabel.enabled = true; _startGameButtonLabel.text = "게임 시작"; }
+            if (_startGameButtonLabel != null) RefreshStartButtonLabelPresentation(false, "게임 시작");
             if (_ticketText != null)
                 AccountWalletView.Attach(_ticketText, false, false)?.Render(true, _tutorialPracticeTickets, 0);
             if (_accountInfoText != null)

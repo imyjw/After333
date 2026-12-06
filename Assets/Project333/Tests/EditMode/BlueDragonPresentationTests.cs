@@ -24,11 +24,11 @@ namespace Project333.Tests.EditMode
         private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
         private const string ResourceRoot = "Project333/Presentation/BlueDragon/";
 
-        [TestCase("Idle", 4, 12f, true)]
+        // User-authored BlueDragon motions (2026-11): no Run state, every clip at 12fps.
+        [TestCase("Idle", 3, 12f, true)]
         [TestCase("Attack", 6, 12f, false)]
-        [TestCase("BeAttacked", 6, 15f, false)]
-        [TestCase("Run", 6, 12f, true)]
-        [TestCase("Death", 6, 8f, false)]
+        [TestCase("BeAttacked", 2, 12f, false)]
+        [TestCase("Death", 8, 12f, false)]
         public void ControllerMotion_UsesCompleteFramesAndAuthoredDuration(string stateName, int count, float fps, bool loop)
         {
             var clip = BoardAnimationControllerTestUtility.Clip("BlueDragon", stateName);
@@ -43,27 +43,22 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void Controller_HasFiveMotionSheetsAndDefaultsToIdle()
+        public void Controller_HasFourMotionSheetsAndDefaultsToIdle()
         {
+            // BlueDragon is a ranged unit with no Run motion; it never uses the power upkeep that EMP drains.
+            var stateMachine = BoardAnimationControllerTestUtility.Controller("BlueDragon").layers[0].stateMachine;
+            Assert.That(stateMachine.states.Select(s => s.state.name),
+                Is.EquivalentTo(new[] { "Idle", "Attack", "BeAttacked", "Death" }));
             var sheets = new HashSet<Texture2D>();
-            foreach (var state in new[] { "Idle", "Attack", "BeAttacked", "Run", "Death" })
+            foreach (var state in new[] { "Idle", "Attack", "BeAttacked", "Death" })
                 sheets.Add(BoardAnimationControllerTestUtility.Frames(BoardAnimationControllerTestUtility.Clip("BlueDragon", state))[0].texture);
-            Assert.That(sheets.Count, Is.EqualTo(5));
-            Assert.That(BoardAnimationControllerTestUtility.Controller("BlueDragon").layers[0].stateMachine.defaultState.name, Is.EqualTo("Idle"));
+            Assert.That(sheets.Count, Is.EqualTo(4));
+            Assert.That(stateMachine.defaultState.name, Is.EqualTo("Idle"));
         }
 
-        [Test]
-        public void DrainedControllerClip_HoldsOriginalIdleFirstFrame()
-        {
-            var idle = BoardAnimationControllerTestUtility.Frames(BoardAnimationControllerTestUtility.Clip("BlueDragon", "Idle"));
-            var drained = BoardAnimationControllerTestUtility.Frames(BoardAnimationControllerTestUtility.Clip("BlueDragon", "Drained"));
-            Assert.That(drained.Length, Is.EqualTo(1));
-            Assert.That(drained[0], Is.SameAs(idle[0]));
-        }
         [TestCase("Attack", 6, 1)]
-        [TestCase("BeAttacked", 6, 1)]
-        [TestCase("Run", 6, 1)]
-        [TestCase("Death", 6, 1)]
+        [TestCase("BeAttacked", 2, 1)]
+        [TestCase("Death", 8, 1)]
         [TestCase("WaterAtlas", 4, 3)]
         public void PresentationAtlas_IsPackagedAndPreservesPixelArt(string resourceName, int columns, int rows)
         {
@@ -75,7 +70,8 @@ namespace Project333.Tests.EditMode
             Assert.That(texture.height / rows, Is.GreaterThan(0));
             if (rows == 1)
             {
-                Assert.That(texture.width, Is.EqualTo(3072));
+                // One 512x512 cell per frame the clip and sprite slicing reference.
+                Assert.That(texture.width, Is.EqualTo(columns * 512), resourceName + " sheet width must match its frame count.");
                 Assert.That(texture.height, Is.EqualTo(512));
             }
             Assert.That(texture.filterMode, Is.EqualTo(FilterMode.Point));
@@ -188,13 +184,16 @@ namespace Project333.Tests.EditMode
             }
         }
 
-        [TestCase(false)]
-        [TestCase(true)]
-        public void CancelCombat_RestoresPassivePoseAndStopsTravelFromMovingItAgain(bool drained)
+        [Test]
+        public void CancelCombat_RestoresPassivePoseAndStopsTravelFromMovingItAgain()
         {
-            var root = CreatePresentationHarness(drained, out var bootstrapper, out var view, out var image);
+            var root = CreatePresentationHarness(false, out var bootstrapper, out var view, out var image);
+            var tileObject = view.gameObject;
             try
             {
+                // AnimateVisualTravel skips inactive views, so the tile must be active.
+                tileObject.transform.SetParent(null, false);
+                Assert.That(view.isActiveAndEnabled, Is.True);
                 view.RestoreVisualLayout();
                 var passivePosition = view.GetVisualWorldPosition();
                 view.PlayAttackAnimation();
@@ -215,16 +214,93 @@ namespace Project333.Tests.EditMode
                 Assert.That(image.sprite, Is.SameAs(originalIdle));
                 var sequence = typeof(TileTextView).GetField("_activeSpriteSequence", PrivateInstance).GetValue(view);
                 Assert.That(sequence, Is.Not.Null);
-                var actualFrames = (IReadOnlyList<Sprite>)sequence.GetType().GetProperty("Frames").GetValue(sequence);
-                Assert.That(actualFrames.Count, Is.EqualTo(drained ? 1 : 4));
                 Assert.That((bool)sequence.GetType().GetProperty("IsLooping").GetValue(sequence), Is.True);
                 Assert.That(travel.MoveNext(), Is.False, "Cancelled travel must stop before writing another position.");
                 Assert.That(Vector3.Distance(view.GetVisualWorldPosition(), passivePosition), Is.LessThan(0.001f));
             }
             finally
             {
+                Object.DestroyImmediate(tileObject);
                 Object.DestroyImmediate(root);
             }
+        }
+
+        [Test]
+        public void IceBreathAttack_ReturnsToIdleAfterTheNonLoopingAttackClip()
+        {
+            var root = CreatePresentationHarness(false, out _, out var view, out var image);
+            var tileObject = view.gameObject;
+            try
+            {
+                // The one-shot return needs an active view to schedule its coroutine.
+                tileObject.transform.SetParent(null, false);
+                Assert.That(view.isActiveAndEnabled, Is.True);
+
+                var duration = view.PlayAttackAnimationThenIdle();
+
+                Assert.That(duration, Is.EqualTo(0.5f).Within(0.0001f), "Attack is 6 frames at 12fps.");
+                Assert.That(GetField(view, "_oneShotStateName"), Is.EqualTo("Attack"));
+                Assert.That(GetField(view, "_scanReturnCoroutine"), Is.Not.Null,
+                    "Ice Breath has no combat sequence to restore Idle, so the view must schedule it.");
+                Assert.That(GetField(view, "_blueDragonUsesScaledMotion"), Is.True);
+
+                // EditMode does not tick MonoBehaviour coroutines: drive the scheduled return manually.
+                view.StopAllCoroutines();
+                var runtimeId = (string)GetField(view, "_scanRuntimeId");
+                Assert.That(runtimeId, Is.EqualTo("blue-dragon-visual-test"));
+                var returnToIdle = (IEnumerator)typeof(TileTextView).GetMethod("ReturnToIdleAfterScan", PrivateInstance)
+                    .Invoke(view, new object[] { runtimeId, 0f });
+                while (returnToIdle.MoveNext()) { }
+
+                var originalIdle = AssetDatabase.LoadAllAssetsAtPath("Assets/Unit/BlueDragon/Idle.png")
+                    .OfType<Sprite>().OrderBy(sprite => sprite.rect.x).First();
+                Assert.That(image.sprite, Is.SameAs(originalIdle), "The dragon must not stay on the last Attack frame.");
+                var sequence = GetField(view, "_activeSpriteSequence");
+                Assert.That(sequence, Is.Not.Null);
+                Assert.That((bool)sequence.GetType().GetProperty("IsLooping").GetValue(sequence), Is.True,
+                    "Idle must loop again instead of holding a single frame.");
+                Assert.That(GetField(view, "_blueDragonUsesScaledMotion"), Is.False);
+                Assert.That(GetField(view, "_oneShotStateName"), Is.Null);
+            }
+            finally
+            {
+                Object.DestroyImmediate(tileObject);
+                Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
+        public void CombatAttack_CancelsPendingIceBreathIdleReturn()
+        {
+            var root = CreatePresentationHarness(false, out _, out var view, out _);
+            var tileObject = view.gameObject;
+            try
+            {
+                tileObject.transform.SetParent(null, false);
+                view.PlayAttackAnimationThenIdle();
+                Assert.That(GetField(view, "_scanReturnCoroutine"), Is.Not.Null);
+
+                view.PlayAttackAnimation();
+
+                Assert.That(GetField(view, "_scanReturnCoroutine"), Is.Null,
+                    "A following combat attack restores Idle itself; the stale return must not cut it short.");
+                Assert.That(GetField(view, "_oneShotStateName"), Is.Null);
+            }
+            finally
+            {
+                Object.DestroyImmediate(tileObject);
+                Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
+        public void IceBreathVfx_UsesSelfRestoringAttackOnTheSourceDragon()
+        {
+            var source = System.IO.File.ReadAllText(
+                "Assets/Project333/Runtime/Presentation/Battle/BlueDragonIceBreathVfx.cs");
+            Assert.That(source, Does.Contain("sourceView.PlayAttackAnimationThenIdle();"));
+            Assert.That(source, Does.Not.Contain("sourceView.PlayAttackAnimation();"),
+                "Plain PlayAttackAnimation leaves the dragon frozen on the last Attack frame after Ice Breath.");
         }
 
         [Test]
@@ -296,6 +372,11 @@ namespace Project333.Tests.EditMode
         private static void SetField(object instance, string fieldName, object value)
         {
             instance.GetType().GetField(fieldName, PrivateInstance).SetValue(instance, value);
+        }
+
+        private static object GetField(object instance, string fieldName)
+        {
+            return instance.GetType().GetField(fieldName, PrivateInstance).GetValue(instance);
         }
         private static Type AssetsType
         {

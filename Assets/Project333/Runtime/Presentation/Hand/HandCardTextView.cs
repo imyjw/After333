@@ -7,6 +7,7 @@ using Project333.Runtime.Presentation.Cards;
 using Project333.Runtime.Presentation.Tutorial;
 using System;
 using System.Collections.Generic;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -56,7 +57,8 @@ namespace Project333.Runtime.Presentation.Hand
         [SerializeField] private Text _runtimeStatAttackTemplateText;
         [SerializeField] private Text _runtimeStatHpTemplateText;
         [SerializeField] private Color _runtimeStatOverlayBackgroundColor = new Color(0.03f, 0.025f, 0.02f, 0.92f);
-        [SerializeField] private Color _runtimeStatOverlayTextColor = new Color(1f, 0.9f, 0.58f, 1f);
+        [SerializeField] private Color _runtimeStatOverlayTextColor = Color.white;
+        public static readonly Color SpellPowerAmplifiedTextColor = new Color(0.22f, 0.62f, 1f, 1f);
         [SerializeField] private int _runtimeStatOverlayFontSize = 34;
 
         [Header("Runtime Hand Card Stat Layout")]
@@ -67,6 +69,10 @@ namespace Project333.Runtime.Presentation.Hand
         private const string CardDefinitionJsonResourcePath = "Project333/Data/cards";
         private const int MinimumRuntimeCardSortingBaseOrder = 1200;
         private static readonly Dictionary<string, Sprite> OpaqueRuntimeSpriteCache = new Dictionary<string, Sprite>(StringComparer.Ordinal);
+        // Only copies made here are destroyed on release; a fallback source sprite is a shared asset.
+        private static readonly HashSet<Sprite> OwnedOpaqueRuntimeSprites = new HashSet<Sprite>();
+        private static int s_liveHandCardViewCount;
+        private bool _countedAsLiveHandCardView;
         private static ICardDefinitionProvider s_runtimeCardDefinitionProvider;
         private static bool s_runtimeCardDefinitionProviderLoadAttempted;
         private static Sprite s_runtimeWhiteSprite;
@@ -137,6 +143,12 @@ namespace Project333.Runtime.Presentation.Hand
 
         private void Awake()
         {
+            if (UnityEngine.Application.isPlaying && !_countedAsLiveHandCardView)
+            {
+                _countedAsLiveHandCardView = true;
+                RegisterLiveHandCardView();
+            }
+
             AutoAssignView();
             AutoAssignRuntimeStatOverlayTemplate();
             CacheLegacyCanvas();
@@ -193,6 +205,12 @@ namespace Project333.Runtime.Presentation.Hand
             if (_createdRuntimeVisualAtRuntime && _runtimeCardRect != null)
             {
                 Destroy(_runtimeCardRect.gameObject);
+            }
+
+            if (_countedAsLiveHandCardView)
+            {
+                _countedAsLiveHandCardView = false;
+                UnregisterLiveHandCardView();
             }
         }
 
@@ -1434,11 +1452,18 @@ namespace Project333.Runtime.Presentation.Hand
             if (_runtimeStatAttackText != null)
             {
                 _runtimeStatAttackText.text = stats.Attack.ToString();
+                _runtimeStatAttackText.color = stats.IsSpellPowerAmplified
+                    ? SpellPowerAmplifiedTextColor
+                    : (_runtimeStatAttackTemplateText != null ? _runtimeStatAttackTemplateText.color : Color.white);
             }
 
             if (_runtimeStatHpText != null)
             {
                 _runtimeStatHpText.text = stats.HasHp ? stats.Hp.ToString() : string.Empty;
+                if (_runtimeStatHpTemplateText == null)
+                {
+                    _runtimeStatHpText.color = Color.white;
+                }
             }
 
             SetRuntimeStatOverlayVisible(true, stats.HasHp);
@@ -1624,11 +1649,13 @@ namespace Project333.Runtime.Presentation.Hand
                 return false;
             }
 
-            if (OpaqueRuntimeSpriteCache.TryGetValue(cardId, out artworkSprite))
+            if (OpaqueRuntimeSpriteCache.TryGetValue(cardId, out artworkSprite) && artworkSprite != null)
             {
-                return artworkSprite != null;
+                return true;
             }
 
+            // A destroyed entry (released cache) is rebuilt instead of hiding the artwork.
+            OpaqueRuntimeSpriteCache.Remove(cardId);
             if (!CardArtworkLibrary.TryGetArtwork(cardId, out var sourceSprite) || sourceSprite == null)
             {
                 return false;
@@ -1644,6 +1671,41 @@ namespace Project333.Runtime.Presentation.Hand
             return true;
         }
 
+        // Memory fix 2026-12-03 (CC-20261203-07/08): the copy used to keep the full 1086x1448 RGBA32 art
+        // readable (~12.6MB per card, never freed). It is now capped, GPU-only and freed with the hand UI.
+        internal static Vector2Int ResolveOpaqueRuntimeArtworkSize(int width, int height, int maxSide)
+        {
+            width = Mathf.Max(1, width);
+            height = Mathf.Max(1, height);
+            var largestSide = Mathf.Max(width, height);
+            if (maxSide <= 0 || largestSide <= maxSide)
+            {
+                return new Vector2Int(width, height);
+            }
+
+            var scale = (float)maxSide / largestSide;
+            return new Vector2Int(
+                Mathf.Clamp(Mathf.RoundToInt(width * scale), 1, maxSide),
+                Mathf.Clamp(Mathf.RoundToInt(height * scale), 1, maxSide));
+        }
+
+        internal static void ForceOpaqueAlpha(NativeArray<Color32> pixels)
+        {
+            for (var i = 0; i < pixels.Length; i++)
+            {
+                var pixel = pixels[i];
+                if (pixel.a > 0 && pixel.a < byte.MaxValue)
+                {
+                    pixel.a = byte.MaxValue;
+                    pixels[i] = pixel;
+                }
+            }
+        }
+
+        // A hand card is never shown taller than ~864px (370 ref units x 1.75 selected scale x 1440/1080 on a
+        // 1440p phone); 1024 keeps headroom for larger screens.
+        internal const int OpaqueRuntimeArtworkMaxSide = 1024;
+
         private static Sprite CreateOpaqueRuntimeSprite(string cardId, Sprite sourceSprite)
         {
             var sourceTexture = sourceSprite.texture;
@@ -1652,60 +1714,109 @@ namespace Project333.Runtime.Presentation.Hand
                 return null;
             }
 
-            var copiedTexture = CopyTextureReadable(sourceTexture);
+            var copySize = ResolveOpaqueRuntimeArtworkSize(
+                sourceTexture.width, sourceTexture.height, OpaqueRuntimeArtworkMaxSide);
+            var copiedTexture = CopyTextureReadable(sourceTexture, copySize.x, copySize.y);
             if (copiedTexture == null)
             {
                 return sourceSprite;
             }
 
+            copiedTexture.name = $"{cardId}_OpaqueRuntime";
             copiedTexture.filterMode = sourceTexture.filterMode;
             copiedTexture.wrapMode = TextureWrapMode.Clamp;
+            // Edit the texture's own CPU buffer in place (no managed pixel array), upload once, then drop
+            // the CPU copy: nothing reads these pixels back (the edge glow blits on the GPU).
+            ForceOpaqueAlpha(copiedTexture.GetPixelData<Color32>(0));
+            copiedTexture.Apply(false, true);
 
-            var pixels = copiedTexture.GetPixels32();
-            for (var i = 0; i < pixels.Length; i++)
-            {
-                if (pixels[i].a > 0)
-                {
-                    pixels[i].a = byte.MaxValue;
-                }
-            }
-
-            copiedTexture.SetPixels32(pixels);
-            copiedTexture.Apply(false, false);
-
-            var rect = sourceSprite.rect;
+            var scaleX = (float)copySize.x / sourceTexture.width;
+            var scaleY = (float)copySize.y / sourceTexture.height;
+            var sourceRect = sourceSprite.rect;
+            var rectX = Mathf.Clamp(sourceRect.x * scaleX, 0f, copySize.x - 1f);
+            var rectY = Mathf.Clamp(sourceRect.y * scaleY, 0f, copySize.y - 1f);
+            var rect = new Rect(
+                rectX,
+                rectY,
+                Mathf.Clamp(sourceRect.width * scaleX, 1f, copySize.x - rectX),
+                Mathf.Clamp(sourceRect.height * scaleY, 1f, copySize.y - rectY));
             var pivot = new Vector2(
-                sourceSprite.pivot.x / Mathf.Max(1f, rect.width),
-                sourceSprite.pivot.y / Mathf.Max(1f, rect.height));
+                sourceSprite.pivot.x / Mathf.Max(1f, sourceRect.width),
+                sourceSprite.pivot.y / Mathf.Max(1f, sourceRect.height));
 
-            var sprite = Sprite.Create(copiedTexture, rect, pivot, sourceSprite.pixelsPerUnit);
+            var sprite = Sprite.Create(copiedTexture, rect, pivot, sourceSprite.pixelsPerUnit * scaleY);
             sprite.name = $"{cardId}_OpaqueRuntime";
+            OwnedOpaqueRuntimeSprites.Add(sprite);
             return sprite;
         }
 
-        private static Texture2D CopyTextureReadable(Texture sourceTexture)
+        private static Texture2D CopyTextureReadable(Texture sourceTexture, int width, int height)
         {
-            var width = sourceTexture.width;
-            var height = sourceTexture.height;
-
             var renderTexture = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             var previous = RenderTexture.active;
+            var previousFilterMode = sourceTexture.filterMode;
+            var isDownscaling = width != sourceTexture.width || height != sourceTexture.height;
 
             try
             {
+                // Point-filtered art would drop whole pixel rows while shrinking; sample it smoothly once.
+                if (isDownscaling) sourceTexture.filterMode = FilterMode.Bilinear;
                 Graphics.Blit(sourceTexture, renderTexture);
                 RenderTexture.active = renderTexture;
 
                 var copiedTexture = new Texture2D(width, height, TextureFormat.RGBA32, false, false);
                 copiedTexture.ReadPixels(new Rect(0f, 0f, width, height), 0, 0);
-                copiedTexture.Apply(false, false);
                 return copiedTexture;
             }
             finally
             {
+                if (isDownscaling) sourceTexture.filterMode = previousFilterMode;
                 RenderTexture.active = previous;
                 RenderTexture.ReleaseTemporary(renderTexture);
             }
+        }
+
+        // The cache only lives while a hand UI exists; leaving the battle/tutorial scene frees every copy.
+        internal static void RegisterLiveHandCardView() => s_liveHandCardViewCount++;
+
+        internal static void UnregisterLiveHandCardView()
+        {
+            s_liveHandCardViewCount = Mathf.Max(0, s_liveHandCardViewCount - 1);
+            if (s_liveHandCardViewCount == 0)
+            {
+                ReleaseOpaqueRuntimeArtworkCache();
+            }
+        }
+
+        internal static void ReleaseOpaqueRuntimeArtworkCache()
+        {
+            foreach (var sprite in OwnedOpaqueRuntimeSprites)
+            {
+                if (sprite == null) continue;
+                var texture = sprite.texture;
+                DestroyRuntimeObject(sprite);
+                if (texture != null) DestroyRuntimeObject(texture);
+            }
+
+            OwnedOpaqueRuntimeSprites.Clear();
+            OpaqueRuntimeSpriteCache.Clear();
+            HandCardEdgeGlow.ReleaseAll();
+        }
+
+        private static void DestroyRuntimeObject(UnityEngine.Object target)
+        {
+            if (UnityEngine.Application.isPlaying) Destroy(target);
+            else DestroyImmediate(target);
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetOpaqueRuntimeArtworkCache()
+        {
+            s_liveHandCardViewCount = 0;
+            s_runtimeCardDefinitionProvider = null;
+            s_runtimeCardDefinitionProviderLoadAttempted = false;
+            OwnedOpaqueRuntimeSprites.Clear();
+            OpaqueRuntimeSpriteCache.Clear();
         }
 
         private static Sprite GetRuntimeWhiteSprite()
@@ -1899,13 +2010,25 @@ namespace Project333.Runtime.Presentation.Hand
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ClearCache()
+        private static void ClearCache() => ReleaseAll();
+
+        // Halos are keyed by the opaque hand copies, so they are released together with that cache.
+        internal static void ReleaseAll()
         {
             foreach (var halo in Cache.Values)
             {
                 if (halo == null) continue;
-                UnityEngine.Object.Destroy(halo.texture);
-                UnityEngine.Object.Destroy(halo);
+                var texture = halo.texture;
+                if (UnityEngine.Application.isPlaying)
+                {
+                    if (texture != null) UnityEngine.Object.Destroy(texture);
+                    UnityEngine.Object.Destroy(halo);
+                }
+                else
+                {
+                    if (texture != null) UnityEngine.Object.DestroyImmediate(texture);
+                    UnityEngine.Object.DestroyImmediate(halo);
+                }
             }
             Cache.Clear();
         }

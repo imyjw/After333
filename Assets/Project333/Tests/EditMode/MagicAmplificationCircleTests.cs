@@ -2,167 +2,129 @@ using System;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
-using Project333.Runtime.Application.Commands;
-using Project333.Runtime.Application.Online;
 using Project333.Runtime.Application.Services;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Domain.Board;
 using Project333.Runtime.Domain.Cards;
+using Project333.Runtime.Domain.Effects;
 using Project333.Runtime.Domain.Resources;
 using Project333.Runtime.Infrastructure.Data;
+using Project333.Runtime.Presentation.Battle;
+using Project333.Runtime.Presentation.OwnedCards;
+using UnityEditor;
 
 namespace Project333.Tests.EditMode
 {
+    // User-confirmed 2026-11-22: MagicAmplificationCircle is now a non-attacking SpellPower Building.
     public sealed class MagicAmplificationCircleTests
     {
         private const string CardId = MagicAmplificationCircleRules.CardId;
-        private static ICardDefinitionProvider Provider() =>
-            JsonCardDefinitionDatabase.FromJson(File.ReadAllText("Assets/Project333/Resources/Project333/Data/cards.json")).CreateProvider();
-        private static BattleState State(PlayerId owner = PlayerId.Player)
+        private const string AssetPath = "Assets/Project333/ScriptableObjects/StarterTen/Cards/MagicAmplificationCircle.asset";
+        private const string CatalogPath = "Assets/Project333/ScriptableObjects/StarterTen/StarterTenCardCatalog.asset";
+        private const string JsonPath = "Assets/Project333/Resources/Project333/Data/cards.json";
+
+        private static JsonCardDefinitionDatabase Database() => JsonCardDefinitionDatabase.FromJson(File.ReadAllText(JsonPath));
+
+        private static BattleState State()
         {
-            var deck=Enumerable.Repeat("Goblin",33).ToArray();
-            var state=new BattleSetupService().CreateInitialState(new BattleSetupRequest(deck,deck,owner));
+            var deck = Enumerable.Repeat("Goblin", 33).ToArray();
+            var state = new BattleSetupService().CreateInitialState(new BattleSetupRequest(deck, deck, PlayerId.Player));
             state.SetPhase(PhaseType.Main);
-            foreach(var player in new[]{state.Player,state.AI})
-            {
-                foreach(var id in player.Hand.CardIds.ToArray())player.Hand.Remove(id);
-                player.Resources.Spend(player.Resources.Clone());
-            }
             return state;
         }
-        private static void Cast(BattleState state)
+
+        private static BuildingState Summon(BattleState state, int column, int level = 0)
         {
-            var owner=state.ActivePlayerId;
-            state.GetPlayer(owner).Hand.Add(CardId);
-            state.GetPlayer(owner).Resources.Add(new ResourceSet(1,0,0,0));
-            new SpellService(Provider()).CastScriptedSpell(state,owner,CardId);
-        }
-        private static UnitState Unit(BattleState state,PlayerId owner,int col=0,string id="Goblin",int spellPower=0)
-        {
-            var unit=new UnitState(Guid.NewGuid().ToString(),id,owner,new TileCoord(col,0),AttackType.Melee,
-                5,100,true,false,0,damageType:DamageType.Magic,spellPower:spellPower);
-            unit.HasSummoningSickness=false;
-            state.GetBoard(owner).Place(unit.Position,unit);
-            return unit;
+            state.Player.Hand.Add(CardId);
+            state.Player.Resources.Add(new ResourceSet(MagicAmplificationCircleRules.ManaCost, 0, 0, 0));
+            var levels = new InMemoryCardUpgradeLevelProvider();
+            levels.SetUpgradeLevel(PlayerId.Player, CardId, level);
+            return new PlayCardService(Database().CreateProvider(), new SummonService(), levels)
+                .PlayBuildingCard(state, PlayerId.Player, CardId, new TileCoord(column, 1));
         }
 
         [Test]
-        public void Definition_MatchesConfirmedMetadataAndExclusions()
+        public void Definition_IsCommonFantasyBuildingWithSpellPowerAndHpOnlyUpgrades()
         {
-            var json=File.ReadAllText("Assets/Project333/Resources/Project333/Data/cards.json");
-            Assert.That(CardDatabaseValidator.ValidateJson(json).Errors,Is.Empty);
-            var card=JsonCardDefinitionDatabase.FromJson(json).Cards.Single(c=>c.Id==CardId);
-            Assert.That(card.Rarity,Is.EqualTo(CardRarity.Common));
-            Assert.That(card.Affiliation,Is.EqualTo(CardAffiliation.Fantasy));
-            Assert.That(card.Cost.Mana,Is.EqualTo(1));
-            Assert.That(card.IncludeInDraft||card.IncludeInRewards,Is.False);
-            Assert.That(CardUpgradeRules.IsCardUpgradeable(Provider().GetRequired(CardId)),Is.False);
+            var database = Database();
+            Assert.That(CardDatabaseValidator.Validate(database).Errors, Is.Empty);
+            var record = database.Cards.Single(card => card.Id == CardId);
+            Assert.That(record.DefinitionType, Is.EqualTo(JsonCardDefinitionKind.Building));
+            Assert.That(record.DisplayName, Is.EqualTo("마법 증폭진"));
+            Assert.That(record.Rarity, Is.EqualTo(CardRarity.Common));
+            Assert.That(record.Affiliation, Is.EqualTo(CardAffiliation.Fantasy));
+            Assert.That(record.Cost.Mana, Is.EqualTo(2));
+            Assert.That(record.IncludeInDraft, Is.True);
+            Assert.That(record.IncludeInRewards, Is.True);
+
+            var definition = (BuildingCardDefinition)database.CreateProvider().GetRequired(CardId);
+            Assert.That(definition.CanAttack, Is.False);
+            Assert.That(definition.Attack, Is.Zero);
+            Assert.That(definition.Health, Is.EqualTo(10));
+            Assert.That(definition.PhysicalDefense, Is.Zero);
+            Assert.That(definition.MagicDefense, Is.Zero);
+            Assert.That(definition.SpellPower, Is.EqualTo(10));
+            Assert.That(CardUpgradeRules.IsCardUpgradeable(definition), Is.True);
+            for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++)
+            {
+                var bonus = CardLevelStatRules.CalculateBonus(CardId, level);
+                Assert.That(bonus.HpBonus, Is.EqualTo(3 * level), "HP +3 at every level (user 2026-12-01).");
+                Assert.That(bonus.AttackBonus, Is.Zero, "No ATK increase at any level.");
+            }
+
+            var asset = AssetDatabase.LoadAssetAtPath<BuildingCardDefinitionAsset>(AssetPath);
+            Assert.That(asset, Is.Not.Null, "The native asset keeps its path/GUID but is now a Building asset.");
+            var native = (BuildingCardDefinition)asset.ToDefinition();
+            Assert.That(native.Health, Is.EqualTo(10));
+            Assert.That(native.SpellPower, Is.EqualTo(10));
+            Assert.That(native.CanAttack, Is.False);
+            Assert.That(native.Cost.Mana, Is.EqualTo(2));
+            Assert.That(AssetDatabase.LoadAssetAtPath<CardDefinitionCatalogAsset>(CatalogPath).Cards.Any(card => card == asset), Is.True);
+            Assert.That(OwnedCardsUpgradeTableData.Build(definition).IsUpgradeable, Is.True);
         }
 
-        [Test]
-        public void Cast_StacksSpendsAndDiscards_AddsToActiveOccupantsOnly()
+        [TestCase(0, 10)]
+        [TestCase(3, 19)]
+        public void SummonedBuilding_AddsSpellPowerWhileActiveAndStacks(int level, int hp)
         {
-            var state=State();var source=Unit(state,PlayerId.Player,spellPower:20);
-            Cast(state);Cast(state);
-            Assert.That(SpellPowerRules.GetTotal(state,PlayerId.Player),Is.EqualTo(40));
-            Assert.That(SpellPowerRules.GetTotal(state,PlayerId.AI),Is.Zero);
-            Assert.That(state.Player.Resources.Mana,Is.Zero);
-            Assert.That(state.Player.Hand.CardIds,Does.Not.Contain(CardId));
-            Assert.That(state.Player.Discard.CardIds.Count(id=>id==CardId),Is.EqualTo(2));
-            source.ApplyErasure();
-            Assert.That(SpellPowerRules.GetTotal(state,PlayerId.Player),Is.EqualTo(20));
-            state.PlayerBoard.Remove(source.Position);
-            Assert.That(SpellPowerRules.GetTotal(state,PlayerId.Player),Is.EqualTo(20));
-        }
+            var state = State();
+            var first = Summon(state, 0, level);
+            Assert.That(first.MaxHp, Is.EqualTo(hp));
+            Assert.That(first.CanAttackAsBuilding, Is.False);
+            Assert.That(SpellPowerRules.GetTotal(state, PlayerId.Player), Is.EqualTo(10));
+            Assert.That(SpellPowerRules.ApplyCurrent(state, PlayerId.Player, 20, DamageType.Magic), Is.EqualTo(30));
+            Assert.That(SpellPowerRules.ApplyCurrent(state, PlayerId.Player, 20, DamageType.Physical), Is.EqualTo(20));
+            Assert.That(SpellPowerRules.GetTotal(state, PlayerId.AI), Is.Zero);
 
-        [TestCase(DamageType.Magic,23)][TestCase(DamageType.Physical,3)][TestCase(DamageType.Fixed,3)]
-        public void Bonus_OnlyAmplifiesMagic(DamageType type,int expected)
-        {
-            var state=State();Cast(state);Cast(state);
-            Assert.That(SpellPowerRules.ApplyCurrent(state,PlayerId.Player,3,type),Is.EqualTo(expected));
-        }
+            Summon(state, 1, level);
+            Assert.That(SpellPowerRules.GetTotal(state, PlayerId.Player), Is.EqualTo(20), "Two circles add together.");
 
-        [Test]
-        public void AttackAndCounterattack_UseRespectiveOwnersCurrentBonus()
-        {
-            var state=State();
-            // Cast on each owner's main turn without ending it, to exercise both damage sources.
-            Cast(state);
-            state.RestoreRuntimeState(state.TurnNumber,PlayerId.AI,PhaseType.Main);Cast(state);
-            state.RestoreRuntimeState(state.TurnNumber,PlayerId.Player,PhaseType.Main);
-            var attacker=Unit(state,PlayerId.Player);var defender=Unit(state,PlayerId.AI);
-            new AttackService(new TargetingService()).Attack(state,PlayerId.Player,attacker.Position,defender.Position);
-            Assert.That(attacker.CurrentHp,Is.EqualTo(85));
-            Assert.That(defender.CurrentHp,Is.EqualTo(85));
-        }
-
-        [Test]
-        public void EndTurn_AppliesToRedDragonThenExpiresBeforeFirewallNextTurn()
-        {
-            var state=State();Cast(state);
-            Unit(state,PlayerId.Player,id:"RedDragon");
-            var target=Unit(state,PlayerId.AI);
-            state.Player.Hand.Add("Firewall");state.Player.Resources.Add(new ResourceSet(3,0,0,0));
-            new SpellService(Provider()).CastScriptedSpell(state,PlayerId.Player,"Firewall",PlayerId.AI,target.Position);
             new EndTurnService().EndTurn(state);
-            Assert.That(target.CurrentHp,Is.EqualTo(57)); // 33 + 10
-            Assert.That(SpellPowerRules.GetTotal(state,PlayerId.Player),Is.Zero);
-            new TurnStartService().ResolveTurnStart(state);
-            Assert.That(target.CurrentHp,Is.EqualTo(24)); // only 33 on next turn
+            Assert.That(SpellPowerRules.GetTotal(state, PlayerId.Player), Is.EqualTo(20), "Building SpellPower is not a turn buff.");
+
+            first.IsDrained = true;
+            Assert.That(SpellPowerRules.GetTotal(state, PlayerId.Player), Is.EqualTo(10), "A suppressed circle provides none.");
         }
 
         [Test]
-        public void ImmediateSpell_UsesStackedBonusBeforeDefense()
+        public void Tooltip_ShowsSpellPowerOnTheBuilding()
         {
-            var state=State();Cast(state);Cast(state);
-            var target=Unit(state,PlayerId.AI);
-            state.Player.Hand.Add("firebolt");state.Player.Resources.Add(new ResourceSet(1,0,0,0));
-            new SpellService(Provider()).CastDamageSpell(state,PlayerId.Player,"firebolt",PlayerId.AI,target.Position);
-            Assert.That(target.CurrentHp,Is.EqualTo(70));
-        }
-
-        [TestCase("resources")][TestCase("wrong-turn")][TestCase("target")]
-        public void InvalidCast_DoesNotConsumeOrGrantEffect(string reason)
-        {
-            var state=State();state.Player.Hand.Add(CardId);
-            if(reason!="resources")state.Player.Resources.Add(new ResourceSet(1,0,0,0));
-            if(reason=="wrong-turn")state.RestoreRuntimeState(state.TurnNumber,PlayerId.AI,PhaseType.Main);
-            var before=AiBattleStateCopy.PositionKey(state);
-            var service=new SpellService(Provider());
-            Assert.Throws<InvalidOperationException>(()=>{
-                if(reason=="target")service.CastScriptedSpell(state,PlayerId.Player,CardId,PlayerId.Player,state.Player.Master.Position);
-                else service.CastScriptedSpell(state,PlayerId.Player,CardId);
-            });
-            Assert.That(AiBattleStateCopy.PositionKey(state),Is.EqualTo(before));
-        }
-
-        [TestCase(PlayerId.Player)][TestCase(PlayerId.AI)]
-        public void ProjectionAndAiClone_PreserveStacksAndOwnerTurnExpiry(PlayerId viewer)
-        {
-            var state=State(PlayerId.AI);Cast(state);Cast(state);
-            var key=AiBattleStateCopy.PositionKey(state);
-            var copy=AiBattleStateCopy.Create(state);
-            Assert.That(AiBattleStateCopy.PositionKey(copy),Is.EqualTo(key));
-            var projected=BattleStateViewProjector.CreateLocalPerspectiveState(new BattleStateViewFactory().CreateForPlayer(state,"magic",viewer));
-            var projectedOwner=viewer==PlayerId.AI?PlayerId.Player:PlayerId.AI;
-            Assert.That(SpellPowerRules.GetTotal(projected,projectedOwner),Is.EqualTo(20));
-            new EndTurnService().EndTurn(projected);
-            Assert.That(SpellPowerRules.GetTotal(projected,projectedOwner),Is.Zero);
-            Assert.That(SpellPowerRules.GetTotal(state,PlayerId.AI),Is.EqualTo(20));
+            var state = State();
+            var circle = Summon(state, 0);
+            var titles = OccupantSpecialEffectTooltipCatalog.Build(Database().CreateProvider().GetRequired(CardId), circle)
+                .Select(entry => entry.Title);
+            Assert.That(titles, Has.Member("주문력 +10"));
         }
 
         [Test]
-        public void Ai_CanBuffBeforeLethalSpell()
+        public void LegacySpellTurnBuff_FromOlderSnapshotsStillTotalsAndExpires()
         {
-            var state=State(PlayerId.AI);
-            state.Player.Master.CurrentHp=20;
-            state.AI.Hand.Add(CardId);state.AI.Hand.Add("firebolt");
-            state.AI.Resources.Add(new ResourceSet(2,0,0,0));
-            var options=new AiSearchOptions {MaxMilliseconds=1000};
-            var ai=new AiDecisionService(Provider(),new TargetingService(),ZeroCardUpgradeLevelProvider.Instance,options);
-            var command=ai.GetNextCommand(state) as CastScriptedSpellCommand;
-            Assert.That(command,Is.Not.Null);
-            Assert.That(command.CardId,Is.EqualTo(CardId));
+            var state = State();
+            state.PersistentEffects.Add(new PersistentEffectState(CardId, PlayerId.Player,
+                MagicAmplificationCircleRules.EffectId, state.TurnNumber, "내 턴 종료 시", new ResourceSet()));
+            Assert.That(SpellPowerRules.GetTotal(state, PlayerId.Player), Is.EqualTo(10));
+            new EndTurnService().EndTurn(state);
+            Assert.That(SpellPowerRules.GetTotal(state, PlayerId.Player), Is.Zero);
         }
     }
 }

@@ -17,6 +17,7 @@ namespace Project333.Runtime.Presentation.Draft
             public RectTransform Rect;
             public Text Name;
             public Text Cost;
+            public Image Rarity;
         }
 
         private readonly List<Row> _rows = new List<Row>();
@@ -25,13 +26,14 @@ namespace Project333.Runtime.Presentation.Draft
         public bool HasRows => _rows.Count > 0;
         public float ContentHeight { get; private set; }
 
+        // Rows show a rarity strip left of the "Nx" count (user 2026-12-02); showCosts false hides the cost column (Draft scene).
         public bool Configure(Text source, IReadOnlyList<string> cardIds,
-            Func<string, CardDefinitionAsset> resolver, string emptyText)
+            Func<string, CardDefinitionAsset> resolver, string emptyText, bool showCosts = true)
         {
             _source = source;
             var values = new List<Tuple<string, string, string>>();
             DraftDeckListFormatter.BuildNameAndCostRows(cardIds, resolver, emptyText,
-                (id, name, cost) => values.Add(Tuple.Create(id, name, cost)));
+                (id, name, cost) => values.Add(Tuple.Create(id, name, showCosts ? cost : string.Empty)));
             var unchanged = _rows.Count == values.Count;
             for (var i = 0; unchanged && i < values.Count; i++)
                 unchanged = _rows[i].CardId == values[i].Item1 &&
@@ -49,6 +51,7 @@ namespace Project333.Runtime.Presentation.Draft
                     var row = new Row { CardId = value.Item1, Rect = (RectTransform)rowObject.transform };
                     row.Name = CreateText(row.Rect, "CardName", value.Item2, TextAnchor.UpperLeft);
                     row.Cost = CreateText(row.Rect, "CardCost", value.Item3, TextAnchor.UpperRight);
+                    row.Rarity = CreateRarityStrip(row.Rect, resolver?.Invoke(value.Item1)?.Rarity ?? CardRarity.Common);
                     _rows.Add(row);
                 }
             }
@@ -68,6 +71,16 @@ namespace Project333.Runtime.Presentation.Draft
             text.raycastTarget = false;
             text.verticalOverflow = VerticalWrapMode.Overflow;
             return text;
+        }
+
+        private static Image CreateRarityStrip(RectTransform parent, CardRarity rarity)
+        {
+            var obj = new GameObject("RarityStrip", typeof(RectTransform), typeof(Image));
+            obj.transform.SetParent(parent, false);
+            var image = obj.GetComponent<Image>();
+            image.color = Project333.Runtime.Presentation.CardRarityColors.Strip(rarity);
+            image.raycastTarget = false;
+            return image;
         }
 
         private void CopyStyle(Text target)
@@ -94,18 +107,30 @@ namespace Project333.Runtime.Presentation.Draft
                     CopyStyle(row.Cost);
                     costWidth = Mathf.Max(costWidth, row.Cost.preferredWidth);
                 }
-                costWidth = Mathf.Min(width - 1f, Mathf.Ceil(costWidth) + 2f);
-                var gap = Mathf.Min(12f, width * .05f);
+                var hasCosts = costWidth > 0f;
+                costWidth = hasCosts ? Mathf.Min(width - 1f, Mathf.Ceil(costWidth) + 2f) : 0f;
+                var gap = hasCosts ? Mathf.Min(12f, width * .05f) : 0f;
+                var fontSize = Mathf.Max(1f, _source.fontSize);
+                var stripWidth = Mathf.Max(4f, Mathf.Round(fontSize * .22f));
+                var nameLeft = stripWidth + Mathf.Round(fontSize * .35f);
+                var nameWidth = Mathf.Max(1f, width - costWidth - gap - nameLeft);
                 var top = 0f;
                 foreach (var row in _rows)
                 {
                     row.Name.horizontalOverflow = HorizontalWrapMode.Wrap;
                     row.Cost.horizontalOverflow = HorizontalWrapMode.Overflow;
-                    Position(row.Name.rectTransform, 0f, 0f, Mathf.Max(1f, width - costWidth - gap), 1f);
+                    Position(row.Name.rectTransform, nameLeft, 0f, nameWidth, 1f);
                     var height = Mathf.Ceil(Mathf.Max(row.Name.preferredHeight, row.Cost.preferredHeight));
                     Position(row.Rect, 0f, -top, width, height);
-                    Position(row.Name.rectTransform, 0f, 0f, Mathf.Max(1f, width - costWidth - gap), height);
+                    Position(row.Name.rectTransform, nameLeft, 0f, nameWidth, height);
                     Position(row.Cost.rectTransform, width - costWidth, 0f, costWidth, height);
+                    if (row.Rarity != null)
+                    {
+                        // Centered on the first text line, left of the "Nx" count.
+                        var lineHeight = Mathf.Min(height, Mathf.Ceil(fontSize * 1.15f));
+                        var stripHeight = Mathf.Min(lineHeight, Mathf.Round(fontSize * .9f));
+                        Position(row.Rarity.rectTransform, 0f, -Mathf.Round((lineHeight - stripHeight) * .5f), stripWidth, stripHeight);
+                    }
                     top += height + 4f;
                 }
                 ContentHeight = Mathf.Max(0f, top - 4f);

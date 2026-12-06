@@ -30,7 +30,7 @@ MonoBehaviour:
   _boardAnimatorController: {fileID: 9100000, guid: 96d2d0d396818d24dbc6380f8d565c28, type: 2}
   _attackType: 0
   _damageType: 2
-  _attack: 50
+  _attack: 40
   _health: 40
   _physicalDefense: 0
   _magicDefense: 0

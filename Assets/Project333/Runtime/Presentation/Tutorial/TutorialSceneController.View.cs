@@ -28,7 +28,8 @@ namespace Project333.Runtime.Presentation.Tutorial
             RefreshTutorialControlsLayout();
             _guidePortrait = Rect(_safeRoot,"GuidePortrait",new Vector2(.006f,.002f),new Vector2(.15f,.17f)).gameObject.AddComponent<Image>();
             _guidePortrait.preserveAspect = true; _guidePortrait.raycastTarget = false;
-            if (_guideIdleFrames.Length > 0) _guidePortrait.sprite = _guideIdleFrames[0];
+            var validIdleFrames = EnsureValidGuideIdleFrames();
+            if (validIdleFrames.Length > 0) _guidePortrait.sprite = validIdleFrames[0];
             var dialoguePanel = Panel(_safeRoot,"DialoguePanel",new Vector2(.15f,.016f),new Vector2(.985f,.165f));
             Project333.Runtime.Presentation.Hand.PreserveExpandedHand.Attach(dialoguePanel.gameObject);
             var speaker = Label(dialoguePanel,"Speaker","개방 방주",25,Gold,TextAnchor.MiddleLeft);

@@ -35,8 +35,8 @@ namespace Project333.Tests.EditMode
             Assert.That(asset.Rarity, Is.EqualTo(record.Rarity).And.EqualTo(CardRarity.Common));
             Assert.That(asset.Affiliation, Is.EqualTo(record.Affiliation).And.EqualTo(CardAffiliation.Fantasy));
             Assert.That(asset.ChargeTileFootprint, Is.EqualTo(record.ChargeTileFootprint).And.EqualTo(ChargeTileFootprint.OneByOne));
-            Assert.That(asset.EffectText, Is.EqualTo(record.EffectText).And.EqualTo(LegacyRules.DrawDescription));
-            Assert.That(asset.SpecialEffectText, Is.EqualTo(record.SpecialEffectText).And.EqualTo(LegacyRules.DrawDescription));
+            Assert.That(asset.EffectText, Is.EqualTo(record.EffectText).And.Empty);
+            Assert.That(asset.SpecialEffectText, Is.EqualTo(record.SpecialEffectText).And.EqualTo(ReviveRules.SpecialEffectText));
             Assert.That(record.IncludeInDraft && record.IncludeInRewards, Is.True);
             Assert.That(unit.Cost.Mana, Is.EqualTo(1));
             Assert.That(unit.Cost.Qi + unit.Cost.Power + unit.Cost.Gold, Is.Zero);
@@ -55,8 +55,8 @@ namespace Project333.Tests.EditMode
             Assert.That(unit.InvincibleDuration, Is.EqualTo(InvincibleDurationType.None));
             Assert.That(unit.TurnStartResourceGain.Mana + unit.TurnStartResourceGain.Qi + unit.TurnStartResourceGain.Power + unit.TurnStartResourceGain.Gold, Is.Zero);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(unit), Is.True);
-            Assert.That(CardLevelStatRules.ApplyAttackBonus(CardId, unit.Attack, 13), Is.EqualTo(14));
-            Assert.That(CardLevelStatRules.ApplyHpBonus(CardId, unit.Health, 13), Is.EqualTo(12));
+            Assert.That(CardLevelStatRules.ApplyAttackBonus(CardId, unit.Attack, 3), Is.EqualTo(13));
+            Assert.That(CardLevelStatRules.ApplyHpBonus(CardId, unit.Health, 3), Is.EqualTo(9));
         }
 
         [Test]

@@ -12,5 +12,7 @@ namespace Project333.Runtime.Domain.Effects
         EnemyRangedUnitAttacksMaster = 4,
         // A successfully initialized ordinary enemy Unit played from hand.
         EnemyUnitSummoned = 5,
+        // Any enemy Unit or Master attacking any living occupant (Unit, Master, or Building) of the trap owner.
+        EnemyUnitAttacksOccupant = 6,
     }
 }

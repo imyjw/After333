@@ -355,12 +355,12 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void CastDamageSpells_AppliesOneDamagePerUpgradeLevel()
+        public void CastDamageSpells_AppliesThreeDamagePerUpgradeLevel()
         {
             var battleState = CreateBattleState();
             var upgrades = new InMemoryCardUpgradeLevelProvider();
-            upgrades.SetUpgradeLevel(PlayerId.Player, "Firewall", 13);
-            upgrades.SetUpgradeLevel(PlayerId.Player, "firebolt", 5);
+            upgrades.SetUpgradeLevel(PlayerId.Player, "Firewall", 3);
+            upgrades.SetUpgradeLevel(PlayerId.Player, "firebolt", 2);
             var spellService = CreateSpellService(
                 new CardDefinition[]
                 {
@@ -386,8 +386,8 @@ namespace Project333.Tests.EditMode
                 PlayerId.AI,
                 battleState.AI.Master.Position);
 
-            Assert.That(battleState.PersistentEffects[0].EffectDamage, Is.EqualTo(46));
-            Assert.That(battleState.AI.Master.CurrentHp, Is.EqualTo(masterHpBefore - 15));
+            Assert.That(battleState.PersistentEffects[0].EffectDamage, Is.EqualTo(42));
+            Assert.That(battleState.AI.Master.CurrentHp, Is.EqualTo(masterHpBefore - 16));
         }
 
         [Test]
@@ -395,7 +395,7 @@ namespace Project333.Tests.EditMode
         {
             var battleState = CreateBattleState();
             var upgrades = new InMemoryCardUpgradeLevelProvider();
-            upgrades.SetUpgradeLevel(PlayerId.Player, TimedBombRules.CardId, 5);
+            upgrades.SetUpgradeLevel(PlayerId.Player, TimedBombRules.CardId, 2);
             var spellService = CreateSpellService(
                 new CardDefinition[] { CreateTimedBombDefinition() },
                 upgrades);
@@ -417,7 +417,7 @@ namespace Project333.Tests.EditMode
             Assert.That(battleState.PersistentEffects[0].RemainingTriggers,
                 Is.EqualTo(TimedBombRules.TurnStartsUntilDetonation));
             Assert.That(battleState.PersistentEffects[0].EffectDamage,
-                Is.EqualTo(TimedBombRules.BaseDamage + 5));
+                Is.EqualTo(TimedBombRules.BaseDamage + 6));
             Assert.That(battleState.PersistentEffects[0].EffectDamageType, Is.EqualTo(DamageType.Physical));
             Assert.That(battleState.TimedBombCountdownEvents, Is.Empty, "Casting shows 3 without advancing the countdown.");
         }
@@ -637,7 +637,7 @@ namespace Project333.Tests.EditMode
             var effect = battleState.PersistentEffects[0];
             Assert.That(effect.TargetStartColumn, Is.EqualTo(BiochemicalBombRules.RightAreaStartColumn));
             Assert.That(effect.RemainingTriggers, Is.EqualTo(BiochemicalBombRules.TriggerCount));
-            Assert.That(effect.EffectDamage, Is.EqualTo(28));
+            Assert.That(effect.EffectDamage, Is.EqualTo(34));
             Assert.That(effect.EffectDamageType, Is.EqualTo(DamageType.Fixed));
             Assert.That(battleState.Player.Hand.Contains(BiochemicalBombRules.CardId), Is.False);
             Assert.That(battleState.Player.Discard.CardIds, Does.Contain(BiochemicalBombRules.CardId));

@@ -25,6 +25,9 @@ namespace Project333.Runtime.Application.Services
                 if (!effect.IsExpired && effect.OwnerId == ownerId &&
                     string.Equals(effect.EffectId, MagicAmplificationCircleRules.EffectId, StringComparison.Ordinal))
                     total = checked(total + MagicAmplificationCircleRules.SpellPowerBonus);
+                else if (!effect.IsExpired && effect.OwnerId == ownerId &&
+                    string.Equals(effect.EffectId, ManaPotionRules.EffectId, StringComparison.Ordinal))
+                    total = checked(total + effect.SpellPowerBonus);
             }
 
             return total;

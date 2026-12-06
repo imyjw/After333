@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Domain.Board;
 using Project333.Runtime.Domain.Cards;
@@ -8,6 +9,40 @@ using Project333.Runtime.Infrastructure.Data;
 
 namespace Project333.Runtime.Application.Services
 {
+    public readonly struct TrapAttackResolution
+    {
+        public static readonly TrapAttackResolution None = default;
+
+        private TrapAttackResolution(
+            bool wasTriggered,
+            bool wasCancelled,
+            bool wasRedirected,
+            PlayerId redirectedTargetOwnerId,
+            TileCoord redirectedTargetCoord,
+            OccupantState? redirectedTarget)
+        {
+            WasTriggered = wasTriggered;
+            WasCancelled = wasCancelled;
+            WasRedirected = wasRedirected;
+            RedirectedTargetOwnerId = redirectedTargetOwnerId;
+            RedirectedTargetCoord = redirectedTargetCoord;
+            RedirectedTarget = redirectedTarget;
+        }
+
+        public bool WasTriggered { get; }
+        public bool WasCancelled { get; }
+        public bool WasRedirected { get; }
+        public PlayerId RedirectedTargetOwnerId { get; }
+        public TileCoord RedirectedTargetCoord { get; }
+        public OccupantState? RedirectedTarget { get; }
+
+        public static TrapAttackResolution Cancelled() =>
+            new TrapAttackResolution(true, true, false, default, default, null);
+
+        public static TrapAttackResolution Redirected(PlayerId targetOwnerId, TileCoord targetCoord, OccupantState target) =>
+            new TrapAttackResolution(true, false, true, targetOwnerId, targetCoord, target);
+    }
+
     public sealed class TrapService
     {
         private readonly ICardDefinitionProvider _cards;
@@ -48,7 +83,8 @@ namespace Project333.Runtime.Application.Services
             var trap = new ArmedTrapState(handCard.RuntimeId, ownerId, definition.CardId,
                 definition.TriggerType, definition.EffectType, definition.ActivationCost,
                 state.TurnNumber, level, handCard.IsTemporaryReplicate,
-                definition.EffectType == TrapEffectType.DamageSummonedUnitPhysical
+                definition.EffectType == TrapEffectType.DamageSummonedUnitPhysical ||
+                definition.EffectType == TrapEffectType.CancelAttackAndDamageAttackerPhysical
                     ? CardLevelSpellRules.ApplyDamageBonus(definition.Damage, level) : 0);
 
             // Validate and capture before touching the hand. Installation never pays activation cost.
@@ -64,6 +100,16 @@ namespace Project333.Runtime.Application.Services
         public static bool TryResolveAcceptedAttack(BattleState state, OccupantState attacker,
             PlayerId targetOwnerId, TileCoord targetCoord, OccupantState target)
         {
+            TryResolveAcceptedAttack(state, attacker, targetOwnerId, targetCoord, target, null, out var resolution);
+            return resolution.WasCancelled;
+        }
+
+        /// <summary>Called once after accepted attack validation and HuanShu resolution, before Shielder/combat.</summary>
+        public static bool TryResolveAcceptedAttack(BattleState state, OccupantState attacker,
+            PlayerId targetOwnerId, TileCoord targetCoord, OccupantState target,
+            Func<int, int>? randomIndexSelector, out TrapAttackResolution resolution)
+        {
+            resolution = TrapAttackResolution.None;
             if (state == null || state.IsEnded || attacker == null || target == null ||
                 !attacker.IsAlive || !IsUnitOrMaster(attacker) ||
                 attacker.OwnerId == targetOwnerId || !target.IsAlive ||
@@ -80,6 +126,28 @@ namespace Project333.Runtime.Application.Services
                 var owner = state.GetPlayer(trap.OwnerId);
                 var cost = trap.ActivationCost;
                 if (!owner.Resources.CanAfford(cost)) continue;
+
+                if (trap.EffectType == TrapEffectType.RedirectAttackToRandomEnemyOccupant)
+                {
+                    var candidates = CollectRedirectCandidates(state, attacker);
+                    if (candidates.Count == 0) continue;
+                    var selectedIndex = randomIndexSelector != null
+                        ? randomIndexSelector(candidates.Count)
+                        : new Random().Next(candidates.Count);
+                    if (selectedIndex < 0 || selectedIndex >= candidates.Count)
+                        throw new InvalidOperationException("IllusionArray random target selector returned an invalid index.");
+                    var chosen = candidates[selectedIndex];
+                    var redirectedAttackerCoord = attacker.Position;
+                    owner.Resources.Spend(cost);
+                    state.ArmedTraps.RemoveAt(index);
+                    owner.Discard.Add(trap.CardId);
+                    state.RecordTrapEvent(new BattleTrapEvent(BattleTrapEventKind.Triggered,
+                        trap.OwnerId, state.GetArmedTrapCount(trap.OwnerId), trap.CardId,
+                        trap.RuntimeId, trap.UpgradeLevel, attacker.OwnerId, attacker.RuntimeId,
+                        attacker.CardId, redirectedAttackerCoord));
+                    resolution = TrapAttackResolution.Redirected(attacker.OwnerId, chosen.Position, chosen);
+                    return true;
+                }
 
                 // Capture effective ATK before payment, HP loss, or any resulting aura/death change.
                 var reflectedDamage = trap.EffectType == TrapEffectType.ReflectAttackerAttackAsMagic
@@ -104,6 +172,16 @@ namespace Project333.Runtime.Application.Services
                     // destruction queue, aura withdrawal, last words and Demon King revival.
                     OccupantDestructionService.DestroyOccupant(state, attacker.OwnerId, attacker);
                 }
+                else if (trap.EffectType == TrapEffectType.CancelAttackAndDamageAttackerPhysical)
+                {
+                    // 반탄강기: the captured level-adjusted amount hits the attacker itself as common
+                    // Physical effect damage (physical defense, Endure, Invincible, Sealbound, Drained
+                    // amplification, Hiding reveal). No Shielder transfer, Flying halving, spell power or critical.
+                    var actualDamage = DamageResolutionRules.ApplyEffectDamage(attacker, trap.EffectAmount, DamageType.Physical);
+                    BattleValuePopupRecorder.RecordDamage(state, attacker, actualDamage,
+                        BattleValueChangeCause.Spell, DamageType.Physical, trap.OwnerId,
+                        trap.RuntimeId, trap.CardId);
+                }
                 else if (trap.EffectType == TrapEffectType.ReflectAttackerAttackAsMagic)
                 {
                     // Reflection hits the attacking unit itself; it is not a new targeted spell
@@ -116,7 +194,9 @@ namespace Project333.Runtime.Application.Services
                 state.RecordTrapEvent(new BattleTrapEvent(BattleTrapEventKind.Triggered,
                     trap.OwnerId, state.GetArmedTrapCount(trap.OwnerId), trap.CardId,
                     trap.RuntimeId, trap.UpgradeLevel, attacker.OwnerId, attacker.RuntimeId,
-                    attacker.CardId, attackerCoord, addedToHand));
+                    attacker.CardId, attackerCoord, addedToHand,
+                    effectAmount: trap.EffectType == TrapEffectType.CancelAttackAndDamageAttackerPhysical ? trap.EffectAmount : 0));
+                resolution = TrapAttackResolution.Cancelled();
                 return true;
             }
             return false;
@@ -183,10 +263,42 @@ namespace Project333.Runtime.Application.Services
                 return attacker.Kind == OccupantKind.Unit && target.Kind == OccupantKind.Master &&
                     ReferenceEquals(state.GetPlayer(trap.OwnerId).Master, target);
 
+            if (trap.TriggerType == TrapTriggerType.EnemyUnitAttacksOccupant &&
+                trap.EffectType == TrapEffectType.RedirectAttackToRandomEnemyOccupant)
+                return IsUnitOrMaster(attacker) && target.IsAlive && HasRedirectCandidate(state, attacker);
+
             return trap.TriggerType == TrapTriggerType.EnemyUnitAttacksUnit &&
-                trap.EffectType == TrapEffectType.ReflectAttackerAttackAsMagic &&
+                (trap.EffectType == TrapEffectType.ReflectAttackerAttackAsMagic ||
+                 trap.EffectType == TrapEffectType.CancelAttackAndDamageAttackerPhysical) &&
                 IsUnitOrMaster(attacker) && IsUnitOrMaster(target);
         }
+
+        private static bool HasRedirectCandidate(BattleState state, OccupantState attacker)
+        {
+            foreach (var candidate in state.GetBoard(attacker.OwnerId).EnumerateOccupants())
+            {
+                if (IsValidRedirectCandidate(attacker, candidate))
+                    return true;
+            }
+            return false;
+        }
+
+        private static List<OccupantState> CollectRedirectCandidates(BattleState state, OccupantState attacker)
+        {
+            var candidates = new List<OccupantState>();
+            foreach (var candidate in state.GetBoard(attacker.OwnerId).EnumerateOccupants())
+            {
+                if (IsValidRedirectCandidate(attacker, candidate))
+                    candidates.Add(candidate);
+            }
+            return candidates;
+        }
+
+        private static bool IsValidRedirectCandidate(OccupantState attacker, OccupantState? candidate) =>
+            candidate != null &&
+            !ReferenceEquals(candidate, attacker) &&
+            candidate.IsAlive &&
+            candidate.CanBeAffected;
 
         private static bool IsUnitOrMaster(OccupantState occupant) =>
             occupant.Kind == OccupantKind.Unit || occupant.Kind == OccupantKind.Master;

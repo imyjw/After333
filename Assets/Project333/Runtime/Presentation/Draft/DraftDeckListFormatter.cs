@@ -89,7 +89,7 @@ namespace Project333.Runtime.Presentation.Draft
             string emptyText, Action<string, string, string> onRow)
         {
             var ranges = new List<Tuple<string, int, int>>();
-            var names = BuildDeckListText(cardIds, resolver, emptyText, "- ", onEntry: (id, start, length) =>
+            var names = BuildDeckListText(cardIds, resolver, emptyText, string.Empty, onEntry: (id, start, length) =>
                 ranges.Add(Tuple.Create(id, start, length)));
             foreach (var range in ranges)
                 onRow?.Invoke(range.Item1, names.Substring(range.Item2, range.Item3),

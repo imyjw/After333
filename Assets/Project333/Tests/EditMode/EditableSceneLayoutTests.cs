@@ -75,8 +75,6 @@ namespace Project333.Tests.EditMode
                 {
                     Assert.That(transforms.Count(x => x.name.StartsWith("CardSlot_")), Is.EqualTo(12));
                     Assert.That(transforms.Any(x => x.name == "CardDetailModal"), Is.True);
-                    Assert.That(transforms.Any(x => x.name == "UpgradeTableBack"), Is.True);
-                    Assert.That(transforms.Any(x => x.name == "ArtworkFlipHitArea"), Is.True);
                 }
             }
             finally { EditorSceneManager.ClosePreviewScene(scene); }

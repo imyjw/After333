@@ -61,6 +61,7 @@ namespace Project333.Runtime.Presentation.Battle
             public float ElapsedSeconds;
             public bool Playing;
             public Rect BodyRect;
+            public float CellSide;
 
         }
 
@@ -90,17 +91,20 @@ namespace Project333.Runtime.Presentation.Battle
 
         // Called AFTER the board has applied a confirmed local/projected state. Keep value
         // copies, since the local gateway mutates occupant instances in place.
-        public void Observe(BattleState state, BoardPresenter board)
+        // Returns true when any occupant (summon or master, either side) gained attack in this state.
+        public bool Observe(BattleState state, BoardPresenter board)
         {
-            if (state == null || board == null) { Cancel(); return; }
+            if (state == null || board == null) { Cancel(); return false; }
             _current.Clear();
             _cues.Clear();
             ObserveBoard(state.PlayerBoard);
             ObserveBoard(state.AIBoard);
             var swap = _previous; _previous = _current; _current = swap;
             _hasBaseline = true;
+            var attackIncreased = false;
             foreach (var cue in _cues)
             {
+                if ((cue.Kind & OccupantStatIncreaseKind.Attack) != 0) attackIncreased = true;
                 var tiles = cue.Owner == PlayerId.Player ? board.PlayerTileViews : board.AITileViews;
                 if (tiles == null) continue;
                 foreach (var tile in tiles)
@@ -110,6 +114,7 @@ namespace Project333.Runtime.Presentation.Battle
                     break;
                 }
             }
+            return attackIncreased;
         }
 
         private void ObserveBoard(Project333.Runtime.Domain.Board.BoardState board)
@@ -161,7 +166,7 @@ namespace Project333.Runtime.Presentation.Battle
             track.OverlayCanvas.overrideSorting = true;
             track.OverlayCanvas.sortingLayerID = canvas.sortingLayerID;
             track.OverlayCanvas.sortingOrder = OverlaySortingOrder;
-            track.Graphic.Present(track.BodyRect, 0f, kind);
+            track.Graphic.Present(track.BodyRect, 0f, kind, track.CellSide);
             return DurationSeconds;
         }
 
@@ -345,6 +350,11 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             track.BodyRect = Rect.MinMaxRect(minimum.x, minimum.y, maximum.x, maximum.y);
+            // Uniform aura size (user decision 2026-11-25): one art pixel of the tile's visual cell, the same square
+            // every unit sprite and character VFX is laid out in, so the aura no longer scales with the body.
+            track.CellSide = Vector2.Distance(
+                track.Root.InverseTransformPoint(track.View.GetVisualNormalizedWorldPosition(Vector2.zero)),
+                track.Root.InverseTransformPoint(track.View.GetVisualNormalizedWorldPosition(Vector2.right)));
             return track.BodyRect.width > 1f && track.BodyRect.height > 1f;
         }
 
@@ -479,7 +489,7 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
 
-            track.Graphic.Present(track.BodyRect, age / DurationSeconds, track.Kind);
+            track.Graphic.Present(track.BodyRect, age / DurationSeconds, track.Kind, track.CellSide);
         }
 
         private static void CancelTrack(Track track)
@@ -527,57 +537,86 @@ namespace Project333.Runtime.Presentation.Battle
         }
     }
 
-    // Shared two-stage geometry; only the palette varies with the increased attributes.
+    // Pixel-art aura sheets per colour (Presentation/StatIncrease/{Attack,Health,Both}, 10 frames each,
+    // 40x52 native cells). Size is uniform for every unit (user decision 2026-11-25): one aura pixel = one art pixel
+    // of the 64 px unit cell (tile visual cell / 64). The aura's foot line (native y 44) sits on the occupant's
+    // body bottom and it is centred on the body horizontally; only the size ignores the body. The phase metrics below follow the same timeline the sheets were drawn on
+    // (ground burst for t < RipplePhaseEnd, rising elements from RisingQiStart).
     public sealed class StatIncreaseQiGraphic : MaskableGraphic
     {
-        private const int RingSegments = 28;
-        private const int StreamSteps = 8;
-        private Color CrimsonQiColor = new Color(0.90f, 0.14f, 0.18f, 1f);
-        private Color ScarletQiColor = new Color(1.00f, 0.24f, 0.22f, 1f);
-        private Color CoreQiColor = new Color(1.00f, 0.50f, 0.44f, 1f);
+        public const string ResourceFolder = "Project333/Presentation/StatIncrease/";
+        public const int FrameCount = 10;
+        private const float NativeWidth = 40f, NativeHeight = 52f, NativeFootY = 44f;
+        private const float NativeBodyWidth = 14f, NativeBodyHeight = 20f;
+        public const float UnitCellArtPixels = 64f;
+
+        private static readonly Dictionary<OccupantStatIncreaseKind, Sprite[]> s_frames =
+            new Dictionary<OccupantStatIncreaseKind, Sprite[]>();
 
         private Rect _bodyRect;
+        private float _cellSide;
         private float _normalizedTime = 1f;
+        private OccupantStatIncreaseKind _kind = OccupantStatIncreaseKind.Attack;
+        private Sprite _sprite;
 
-        public override Texture mainTexture => Texture2D.whiteTexture;
+        public override Texture mainTexture => _sprite != null ? _sprite.texture : Texture2D.whiteTexture;
 
         public float NormalizedTime => _normalizedTime;
         public float RippleAlpha { get; private set; }
         public float RisingQiAlpha { get; private set; }
         public float PrimaryRippleRadiusX { get; private set; }
         public float RisingQiCenterY { get; private set; }
+        public Sprite CurrentFrame => _sprite;
 
-        public Color PrimaryColor => CrimsonQiColor;
+        // Representative hue of the current sheet (ENDESGA red / green / gold).
+        public Color PrimaryColor =>
+            _kind == OccupantStatIncreaseKind.MaxHealth ? new Color(0.353f, 0.773f, 0.310f, 1f) :
+            _kind == OccupantStatIncreaseKind.Both ? new Color(1.000f, 0.784f, 0.145f, 1f) :
+            new Color(0.918f, 0.196f, 0.235f, 1f);
 
-        public void Present(Rect bodyRect, float normalizedTime, OccupantStatIncreaseKind kind)
+        public static IReadOnlyList<Sprite> GetFrames(OccupantStatIncreaseKind kind)
         {
-            if (kind == OccupantStatIncreaseKind.MaxHealth)
-            {
-                CrimsonQiColor = new Color(0.10f, 0.80f, 0.25f, 1f);
-                ScarletQiColor = new Color(0.20f, 1.00f, 0.38f, 1f);
-                CoreQiColor = new Color(0.55f, 1.00f, 0.65f, 1f);
-            }
-            else if (kind == OccupantStatIncreaseKind.Both)
-            {
-                CrimsonQiColor = new Color(0.95f, 0.76f, 0.08f, 1f);
-                ScarletQiColor = new Color(1.00f, 0.90f, 0.16f, 1f);
-                CoreQiColor = new Color(1.00f, 1.00f, 0.55f, 1f);
-            }
-            else
-            {
-                CrimsonQiColor = new Color(0.90f, 0.14f, 0.18f, 1f);
-                ScarletQiColor = new Color(1.00f, 0.24f, 0.22f, 1f);
-                CoreQiColor = new Color(1.00f, 0.50f, 0.44f, 1f);
-            }
+            if (kind != OccupantStatIncreaseKind.MaxHealth && kind != OccupantStatIncreaseKind.Both)
+                kind = OccupantStatIncreaseKind.Attack;
+            if (s_frames.TryGetValue(kind, out var cached) && cached != null && cached.Length > 0 && cached[0] != null)
+                return cached;
+            var name = kind == OccupantStatIncreaseKind.MaxHealth ? "Health" : kind == OccupantStatIncreaseKind.Both ? "Both" : "Attack";
+            var frames = Resources.LoadAll<Sprite>(ResourceFolder + name);
+            Array.Sort(frames, (a, b) => FrameIndex(a).CompareTo(FrameIndex(b)));
+            s_frames[kind] = frames;
+            return frames;
+        }
+
+        private static int FrameIndex(Sprite sprite)
+        {
+            var name = sprite.name;
+            var underscore = name.LastIndexOf('_');
+            return underscore >= 0 && int.TryParse(name.Substring(underscore + 1), out var index) ? index : 0;
+        }
+
+        /// <param name="cellSide">Side of the tile's visual cell (same space as bodyRect); fixes the aura size.
+        /// 0 falls back to fitting the body (legacy).</param>
+        public void Present(Rect bodyRect, float normalizedTime, OccupantStatIncreaseKind kind, float cellSide = 0f)
+        {
+            _cellSide = cellSide;
+            _kind = kind == OccupantStatIncreaseKind.MaxHealth || kind == OccupantStatIncreaseKind.Both
+                ? kind
+                : OccupantStatIncreaseKind.Attack;
             _bodyRect = bodyRect;
             _normalizedTime = Mathf.Clamp01(normalizedTime);
+            var frames = GetFrames(_kind);
+            _sprite = frames.Count == 0 || _normalizedTime >= 1f
+                ? null
+                : frames[Mathf.Min(frames.Count - 1, Mathf.FloorToInt(_normalizedTime * frames.Count))];
             UpdateMetrics();
+            SetMaterialDirty();
             SetVerticesDirty();
         }
 
         public void ClearEffect()
         {
             _normalizedTime = 1f;
+            _sprite = null;
             RippleAlpha = 0f;
             RisingQiAlpha = 0f;
             PrimaryRippleRadiusX = 0f;
@@ -600,7 +639,8 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 var p = Mathf.Clamp01(_normalizedTime / OccupantStatIncreaseVfx.RipplePhaseEndNormalized);
                 var ease = 1f - (1f - p) * (1f - p);
-                PrimaryRippleRadiusX = Mathf.Lerp(_bodyRect.width * 0.38f, _bodyRect.width * 1.18f, ease);
+                var scale = PixelScale();
+                PrimaryRippleRadiusX = (7f + 10f * ease) * scale;
                 var fadeIn = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(p / 0.18f));
                 var fadeOut = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.32f, 1f, p));
                 RippleAlpha = OccupantStatIncreaseVfx.MaximumRippleAlpha * fadeIn * fadeOut;
@@ -630,245 +670,41 @@ namespace Project333.Runtime.Presentation.Battle
             }
         }
 
+        // UI units per native pixel: one art pixel of the unit cell (uniform for every unit).
+        public float PixelScale() =>
+            _cellSide > 0f
+                ? _cellSide / UnitCellArtPixels
+                : Mathf.Max(_bodyRect.width / NativeBodyWidth, _bodyRect.height / NativeBodyHeight);
+
         protected override void OnPopulateMesh(VertexHelper vh)
         {
             vh.Clear();
-            UpdateMetrics();
-            if (_normalizedTime >= 1f || _bodyRect.width <= 1f || _bodyRect.height <= 1f)
+            if (_sprite == null || _normalizedTime >= 1f || _bodyRect.width <= 1f || _bodyRect.height <= 1f)
             {
                 return;
             }
 
-            var width = _bodyRect.width;
-            var height = _bodyRect.height;
-            var cx = _bodyRect.center.x;
-            var footY = _bodyRect.yMin + height * 0.08f;
-            var topY = _bodyRect.yMax + height * 0.10f;
-            var footCenter = new Vector2(cx, footY);
-
-            // Stage 1: Circular ground ripple expanding outward from the Master's feet.
-            if (RippleAlpha > 0.004f)
-            {
-                var p1 = Mathf.Clamp01(_normalizedTime / OccupantStatIncreaseVfx.RipplePhaseEndNormalized);
-                var thickness1 = Mathf.Lerp(width * 0.20f, width * 0.09f, p1);
-                var rx1 = PrimaryRippleRadiusX;
-                var ry1 = rx1 * 0.34f;
-                var outerColor1 = WithAlpha(CrimsonQiColor, RippleAlpha * 0.72f);
-                var coreColor1 = WithAlpha(Color.Lerp(ScarletQiColor, CoreQiColor, 0.45f), RippleAlpha);
-                AddFeatheredEllipseRing(vh, footCenter, rx1, ry1, thickness1, coreColor1, outerColor1);
-
-                // Subtle inner echo ring for a crisp martial-arts Qi pulse.
-                if (_normalizedTime >= 0.07f && _normalizedTime <= 0.58f)
-                {
-                    var p2 = Mathf.Clamp01((_normalizedTime - 0.07f) / 0.51f);
-                    var ease2 = 1f - (1f - p2) * (1f - p2);
-                    var rx2 = Mathf.Lerp(width * 0.22f, width * 0.86f, ease2);
-                    var ry2 = rx2 * 0.34f;
-                    var thickness2 = Mathf.Lerp(width * 0.15f, width * 0.07f, p2);
-                    var a2 = OccupantStatIncreaseVfx.MaximumRippleAlpha * 0.76f *
-                             Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(p2 / 0.20f)) *
-                             (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.30f, 1f, p2)));
-                    if (a2 > 0.004f)
-                    {
-                        AddFeatheredEllipseRing(
-                            vh,
-                            footCenter,
-                            rx2,
-                            ry2,
-                            thickness2,
-                            WithAlpha(ScarletQiColor, a2),
-                            WithAlpha(CrimsonQiColor, a2 * 0.58f));
-                    }
-                }
-            }
-
-            // Stage 2: Rising Qi ribbons and motes ascending along the Master's flanks and fading out.
-            if (RisingQiAlpha > 0.004f)
-            {
-                var q = Mathf.Clamp01(
-                    (_normalizedTime - OccupantStatIncreaseVfx.RisingQiStartNormalized) /
-                    (1f - OccupantStatIncreaseVfx.RisingQiStartNormalized));
-
-                for (var sideIndex = 0; sideIndex < 2; sideIndex++)
-                {
-                    var side = sideIndex == 0 ? -1f : 1f;
-                    for (var layer = 0; layer < 3; layer++)
-                    {
-                        var delay = layer * 0.08f;
-                        var sq = Mathf.Clamp01((q - delay) / (1f - delay));
-                        if (sq <= 0f || sq >= 1f) continue;
-
-                        var localEnv = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(sq / 0.20f)) *
-                                       (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.48f, 1f, sq)));
-                        var streamAlpha = OccupantStatIncreaseVfx.MaximumRisingQiAlpha * localEnv * (1f - layer * 0.12f);
-                        if (streamAlpha <= 0.004f) continue;
-
-                        var yMid = Mathf.Lerp(footY + height * 0.10f, topY - height * 0.04f, Mathf.SmoothStep(0f, 1f, sq));
-                        var streamLen = height * Mathf.Lerp(0.38f, 0.54f, Mathf.Sin(sq * Mathf.PI));
-                        var y0 = Mathf.Max(footY - height * 0.02f, yMid - streamLen * 0.5f);
-                        var y1 = Mathf.Min(topY + height * 0.10f, yMid + streamLen * 0.5f);
-                        if (y1 - y0 <= 1f) continue;
-
-                        var baseHalfWidth = width * Mathf.Lerp(0.15f, 0.095f, layer * 0.5f);
-                        var outerTint = Color.Lerp(CrimsonQiColor, ScarletQiColor, layer * 0.35f);
-                        var innerTint = Color.Lerp(ScarletQiColor, CoreQiColor, 0.55f);
-                        AddRisingQiRibbon(
-                            vh,
-                            cx,
-                            footY,
-                            height,
-                            width,
-                            side,
-                            layer,
-                            sq,
-                            y0,
-                            y1,
-                            baseHalfWidth,
-                            WithAlpha(outerTint, streamAlpha * 0.78f),
-                            WithAlpha(innerTint, streamAlpha));
-                    }
-                }
-
-                // Small rising Qi motes along the outer silhouette.
-                for (var i = 0; i < 6; i++)
-                {
-                    var side = (i % 2 == 0) ? -1f : 1f;
-                    var band = i / 2;
-                    var seed = 0.17f * i;
-                    var mq = Mathf.Clamp01((q - band * 0.07f) / (1f - band * 0.07f));
-                    if (mq <= 0f || mq >= 1f) continue;
-
-                    var moteAlpha = RisingQiAlpha * 0.90f * Mathf.Sin(mq * Mathf.PI);
-                    if (moteAlpha <= 0.004f) continue;
-
-                    var y = Mathf.Lerp(footY + height * 0.08f, topY + height * 0.06f, mq);
-                    var hNorm = Mathf.Clamp01((y - footY) / Mathf.Max(1f, height));
-                    var xOffset = side * width * (0.44f + band * 0.14f - hNorm * 0.06f) +
-                                  Mathf.Sin(hNorm * 5f + seed * 6f) * width * 0.04f;
-                    var moteSize = new Vector2(width * 0.11f, height * 0.14f) * Mathf.Lerp(0.95f, 0.60f, mq);
-                    var moteColor = WithAlpha(Color.Lerp(ScarletQiColor, CoreQiColor, 0.5f), moteAlpha);
-                    AddDiamond(vh, new Vector2(cx + xOffset, y), moteSize, moteColor);
-                }
-            }
+            var scale = PixelScale();
+            var width = NativeWidth * scale;
+            var height = NativeHeight * scale;
+            var left = _bodyRect.center.x - width * 0.5f;
+            var bottom = _bodyRect.yMin - (NativeHeight - NativeFootY) * scale;
+            var texture = _sprite.texture;
+            var uv = _sprite.textureRect;
+            var u0 = uv.xMin / texture.width;
+            var u1 = uv.xMax / texture.width;
+            var v0 = uv.yMin / texture.height;
+            var v1 = uv.yMax / texture.height;
+            var tint = color;
+            vh.AddVert(new Vector3(left, bottom), tint, new Vector2(u0, v0));
+            vh.AddVert(new Vector3(left, bottom + height), tint, new Vector2(u0, v1));
+            vh.AddVert(new Vector3(left + width, bottom + height), tint, new Vector2(u1, v1));
+            vh.AddVert(new Vector3(left + width, bottom), tint, new Vector2(u1, v0));
+            vh.AddTriangle(0, 1, 2);
+            vh.AddTriangle(2, 3, 0);
         }
 
-        private static void AddFeatheredEllipseRing(
-            VertexHelper vh,
-            Vector2 center,
-            float radiusX,
-            float radiusY,
-            float thickness,
-            Color coreColor,
-            Color edgeColor)
-        {
-            var half = Mathf.Max(0.5f, thickness * 0.5f);
-            var innerRx = Mathf.Max(0.5f, radiusX - half);
-            var innerRy = Mathf.Max(0.5f, radiusY - half * 0.38f);
-            var outerRx = radiusX + half;
-            var outerRy = radiusY + half * 0.38f;
-            var clearEdge = new Color(edgeColor.r, edgeColor.g, edgeColor.b, 0f);
-
-            var baseVert = vh.currentVertCount;
-            for (var i = 0; i <= RingSegments; i++)
-            {
-                var angle = (float)i / RingSegments * Mathf.PI * 2f;
-                var cos = Mathf.Cos(angle);
-                var sin = Mathf.Sin(angle);
-
-                var pInner = center + new Vector2(cos * innerRx, sin * innerRy);
-                var pMid = center + new Vector2(cos * radiusX, sin * radiusY);
-                var pOuter = center + new Vector2(cos * outerRx, sin * outerRy);
-
-                vh.AddVert(pInner, clearEdge, new Vector2(0f, 0f));
-                vh.AddVert(pMid, coreColor, new Vector2(0.5f, 0.5f));
-                vh.AddVert(pOuter, clearEdge, new Vector2(1f, 1f));
-            }
-
-            for (var i = 0; i < RingSegments; i++)
-            {
-                var i0 = baseVert + i * 3;
-                var i1 = baseVert + (i + 1) * 3;
-
-                vh.AddTriangle(i0, i0 + 1, i1 + 1);
-                vh.AddTriangle(i0, i1 + 1, i1);
-
-                vh.AddTriangle(i0 + 1, i0 + 2, i1 + 2);
-                vh.AddTriangle(i0 + 1, i1 + 2, i1 + 1);
-            }
-        }
-
-        private static void AddRisingQiRibbon(
-            VertexHelper vh,
-            float centerX,
-            float footY,
-            float bodyHeight,
-            float bodyWidth,
-            float side,
-            int layer,
-            float streamProgress,
-            float y0,
-            float y1,
-            float maxHalfWidth,
-            Color edgeColor,
-            Color coreColor)
-        {
-            var clearEdge = new Color(edgeColor.r, edgeColor.g, edgeColor.b, 0f);
-            var baseVert = vh.currentVertCount;
-
-            for (var step = 0; step <= StreamSteps; step++)
-            {
-                var t = (float)step / StreamSteps;
-                var y = Mathf.Lerp(y0, y1, t);
-                var hNorm = Mathf.Clamp01((y - footY) / Mathf.Max(1f, bodyHeight));
-                var flankOffset = bodyWidth * (0.42f + layer * 0.13f - hNorm * 0.08f);
-                var wave = Mathf.Sin(hNorm * 4.2f - streamProgress * 5.0f + layer * 1.3f) * bodyWidth * 0.05f;
-                var x = centerX + side * (flankOffset + wave);
-
-                var taper = Mathf.Sin(t * Mathf.PI);
-                var halfW = Mathf.Max(0.25f, maxHalfWidth * taper);
-                var localCore = new Color(coreColor.r, coreColor.g, coreColor.b, coreColor.a * taper);
-
-                vh.AddVert(new Vector2(x - halfW, y), clearEdge, new Vector2(0f, t));
-                vh.AddVert(new Vector2(x, y), localCore, new Vector2(0.5f, t));
-                vh.AddVert(new Vector2(x + halfW, y), clearEdge, new Vector2(1f, t));
-            }
-
-            for (var step = 0; step < StreamSteps; step++)
-            {
-                var i0 = baseVert + step * 3;
-                var i1 = baseVert + (step + 1) * 3;
-
-                vh.AddTriangle(i0, i0 + 1, i1 + 1);
-                vh.AddTriangle(i0, i1 + 1, i1);
-
-                vh.AddTriangle(i0 + 1, i0 + 2, i1 + 2);
-                vh.AddTriangle(i0 + 1, i1 + 2, i1 + 1);
-            }
-        }
-
-        private static void AddDiamond(VertexHelper vh, Vector2 center, Vector2 size, Color coreColor)
-        {
-            var edge = new Color(coreColor.r, coreColor.g, coreColor.b, 0f);
-            var halfX = size.x * 0.5f;
-            var halfY = size.y * 0.5f;
-            var start = vh.currentVertCount;
-
-            vh.AddVert(center, coreColor, new Vector2(0.5f, 0.5f));
-            vh.AddVert(center + new Vector2(0f, halfY), edge, new Vector2(0.5f, 1f));
-            vh.AddVert(center + new Vector2(halfX, 0f), edge, new Vector2(1f, 0.5f));
-            vh.AddVert(center + new Vector2(0f, -halfY), edge, new Vector2(0.5f, 0f));
-            vh.AddVert(center + new Vector2(-halfX, 0f), edge, new Vector2(0f, 0.5f));
-
-            vh.AddTriangle(start, start + 1, start + 2);
-            vh.AddTriangle(start, start + 2, start + 3);
-            vh.AddTriangle(start, start + 3, start + 4);
-            vh.AddTriangle(start, start + 4, start + 1);
-        }
-
-        private static Color WithAlpha(Color color, float alpha)
-        {
-            color.a = Mathf.Clamp01(alpha);
-            return color;
-        }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetFrameCache() => s_frames.Clear();
     }
 }

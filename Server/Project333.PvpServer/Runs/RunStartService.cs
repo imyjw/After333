@@ -467,6 +467,84 @@ public sealed class RunStartService
             reward);
     }
 
+    public async Task<AbandonRunResponse> AbandonRunAsync(
+        AuthenticatedAccount account,
+        AbandonRunRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (account == null)
+        {
+            throw new ArgumentNullException(nameof(account));
+        }
+
+        var runId = ParseRunId(request?.RunId);
+
+        await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        const string lockSql = """
+            select id, status, mode, wins, losses, ticket_cost_paid, started_at, reward_claimed_at
+            from draft_runs
+            where id = @runId
+              and account_id = @accountId
+            for update;
+            """;
+
+        RunSummaryDto currentRun;
+        await using (var lockCommand = new NpgsqlCommand(lockSql, connection, transaction))
+        {
+            lockCommand.Parameters.AddWithValue("runId", runId);
+            lockCommand.Parameters.AddWithValue("accountId", account.Account.Id);
+            await using var reader = await lockCommand.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                throw new RunServiceException("run_not_found", "Draft run was not found for this account.");
+            }
+
+            currentRun = ReadRunSummary(reader);
+        }
+
+        var wallet = await LoadRewardWalletAsync(connection, transaction, account.Account.Id, cancellationToken);
+
+        if (string.Equals(currentRun.Status, "completed", StringComparison.OrdinalIgnoreCase))
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return new AbandonRunResponse(account.Account, wallet, currentRun);
+        }
+
+        const string abandonSql = """
+            update draft_runs
+            set losses = 3,
+                status = 'completed',
+                ended_reason = 'losses_3',
+                completed_at = coalesce(completed_at, now()),
+                updated_at = now()
+            where id = @runId
+              and account_id = @accountId
+              and status in ('drafting', 'ready', 'in_progress')
+            returning id, status, mode, wins, losses, ticket_cost_paid, started_at, reward_claimed_at;
+            """;
+
+        RunSummaryDto abandonedRun;
+        await using (var updateCommand = new NpgsqlCommand(abandonSql, connection, transaction))
+        {
+            updateCommand.Parameters.AddWithValue("runId", runId);
+            updateCommand.Parameters.AddWithValue("accountId", account.Account.Id);
+            await using var reader = await updateCommand.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                throw new RunServiceException(
+                    "run_abandon_failed",
+                    "This run can no longer be abandoned.");
+            }
+
+            abandonedRun = ReadRunSummary(reader);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return new AbandonRunResponse(account.Account, wallet, abandonedRun);
+    }
+
     public async Task<ActiveRunStateDto> GetLatestRunStateForAccountAsync(
         Guid accountId,
         CancellationToken cancellationToken)

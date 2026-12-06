@@ -154,7 +154,7 @@ namespace Project333.Tests.EditMode
         {
             var first = State();
             first.AI.Hand.Add(TrapReturnCardRules.CardId, "own-hand", false);
-            first.ArmedTraps.Add(Armed(PlayerId.Player, "hidden-a", 999, "private-a", 1, 13, true));
+            first.ArmedTraps.Add(Armed(PlayerId.Player, "hidden-a", 999, "private-a", 1, 3, true));
             var second = AiBattleStateCopy.Create(first);
             second.ArmedTraps[0] = Armed(PlayerId.Player, "hidden-b", 0, "private-b", 5);
             Assert.That(AiBattleStateCopy.PositionKey(first), Is.EqualTo(AiBattleStateCopy.PositionKey(second)));

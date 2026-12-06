@@ -27,7 +27,8 @@ namespace Project333.Runtime.Application.Services
                     effect.AppliedTurn, effect.EndConditionText, effect.TurnStartResourceGain.Clone(),
                     effect.OwnerTurnStartsRemaining, effect.TargetRuntimeId, effect.TargetRow,
                     effect.RemainingTriggers, effect.EffectDamage, effect.EffectDamageType,
-                    effect.TargetsOwnerBoard, effect.CapturedSpellPower, effect.TargetStartColumn);
+                    effect.TargetsOwnerBoard, effect.CapturedSpellPower, effect.TargetStartColumn,
+                    effect.SpellPowerBonus, effect.TotalTriggers);
                 copy.RestoreRuntimeState(effect.OwnerTurnStartsRemaining, effect.IsExpired, effect.RemainingTriggers);
                 result.PersistentEffects.Add(copy);
             }
@@ -127,6 +128,7 @@ namespace Project333.Runtime.Application.Services
                     .Append(effect.OwnerTurnStartsRemaining).Append(',').Append(effect.TargetsOwnerBoard).Append(',')
                     .Append(effect.EffectDamage).Append(',').Append(effect.EffectDamageType).Append(',').Append(effect.IsExpired)
                     .Append(',').Append(effect.AppliedTurn).Append(',').Append(effect.CapturedSpellPower)
+                    .Append(',').Append(effect.SpellPowerBonus)
                     .Append(',').Append(effect.TurnStartResourceGain.Mana).Append(',').Append(effect.TurnStartResourceGain.Qi)
                     .Append(',').Append(effect.TurnStartResourceGain.Power).Append(',').Append(effect.TurnStartResourceGain.Gold);
             return key.ToString();
@@ -152,6 +154,7 @@ namespace Project333.Runtime.Application.Services
                 .Append(',').Append(o.HasSummoningSickness).Append(',').Append(o.WasSummonedThisTurn)
                 .Append(',').Append(o.IsDrained).Append(',').Append(o.IsErasure).Append(',').Append(o.IsSealbound)
                 .Append(',').Append(o.StunTurnEndsRemaining).Append(',').Append(o.FreezeTurnEndsRemaining)
+                .Append(',').Append(o.ClosedDoorTurnEndsRemaining)
                 .Append(',').Append(o.SealboundOwnerTurnStartsRemaining).Append(',').Append(o.EndureUsed)
                 .Append(',').Append(o.HidingRevealed).Append(',').Append(o.IsUnderHuanShu)
                 .Append(',').Append(o.HuanShuEligibleAfterTurnNumber).Append(',').Append(o.PhysicalDefense)
@@ -159,14 +162,15 @@ namespace Project333.Runtime.Application.Services
                 .Append(',').Append(o.DemonKingRevivalTurnStartsRemaining).Append(',').Append(o.OwnerId)
                 .Append(',').Append(o.AttackType).Append(',').Append(o.DamageType).Append(',').Append(o.CanMove)
                 .Append(',').Append(o.MaxAttacksPerTurn).Append(',').Append(o.HitsPerAttack)
-                .Append(',').Append(o.HasBerserker).Append(',').Append(o.HasEndure).Append(',').Append(o.HasShielder)
+                .Append(',').Append(o.HasBerserker).Append(',').Append(o.GrantedBerserkerBaselineHp).Append(',').Append(o.NanoMachineHealAmount).Append(',').Append(o.HasEndure).Append(',').Append(o.HasShielder)
                 .Append(',').Append(o.HasLifeSteal).Append(',').Append(o.HasRush).Append(',').Append(o.HasHiding)
-                .Append(',').Append(o.HasFlying).Append(',').Append(o.HasPiercing).Append(',').Append(o.SpellPower)
+                .Append(',').Append(o.HasFlying).Append(',').Append(o.HasGrantedFlying).Append(',').Append(o.HasGrantedLifeSteal).Append(',').Append(o.HasPiercing).Append(',').Append(o.SpellPower)
                 .Append(',').Append(o.OriginalAttack).Append(',').Append(o.OriginalMaxHp)
                 .Append(',').Append(o.OriginalPhysicalDefense).Append(',').Append(o.OriginalMagicDefense)
                 .Append(',').Append(o.DemonKingRevivalCountdownPlayerId).Append(',').Append(o.DemonKingRevivalEligibleAfterTurnNumber)
                 .Append(',').Append(o.FalloutPlayerStacks).Append(',').Append(o.FalloutAiStacks)
                 .Append(',').Append(o.LastActiveEffectTurnNumber)
+                .Append(',').Append(o.LastPhoenixRevivalTurnNumber).Append(',').Append(o.ReviveUsed)
                 .Append(',').Append(o.TurnStartResourceGain.Mana).Append(',').Append(o.TurnStartResourceGain.Qi)
                 .Append(',').Append(o.TurnStartResourceGain.Power).Append(',').Append(o.TurnStartResourceGain.Gold);
             if (o is UnitState u) key.Append(',').Append(string.Join("|", u.Races)).Append(',').Append(u.SciencePowerUpkeep);

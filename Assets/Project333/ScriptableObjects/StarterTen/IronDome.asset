@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: IronDome
   m_EditorClassIdentifier: Project333.Runtime::Project333.Runtime.Infrastructure.Data.TrapSpellCardDefinitionAsset
   _cardId: IronDome
-  _displayName: "\uD2B8\uB7A9 - \uC544\uC774\uC5B8 \uB3D4"
+  _displayName: "\uD2B8\uB7A9-\uC544\uC774\uC5B8 \uB3D4"
   _rarity: 2
   _cost:
     _mana: 0

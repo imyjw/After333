@@ -85,6 +85,38 @@ namespace Project333.Tests.EditMode
             Assert.That(layout.Card.Y, Is.GreaterThan(0f));
         }
 
+        // 소환물 롱프레스 창의 물리·마법 방어력 띠 (user 2026-12-03: 카드 아래).
+        [TestCase(1920f, 1080f, 6, 8, 4)]
+        [TestCase(1280f, 720f, 6, 8, 4)]
+        [TestCase(1920f, 1080f, 0, 0, 0)]
+        [TestCase(800f, 450f, 4, 5, 3)]
+        [TestCase(400f, 225f, 12, 14, 6)]
+        public void Calculate_CardFooterSitsDirectlyUnderCardAboveAttachedBand(
+            float width, float height, int abilityCount, int attachedCount, int influenceCount)
+        {
+            var layout = CardPreviewTooltipLayout.Calculate(width, height, 660f, 930f,
+                abilityCount, attachedCount, influenceCount, cardFooterHeight: 84f, cardFooterGap: 10f);
+            var footer = layout.CardFooter;
+            var cardScale = layout.Card.Width / 660f;
+            Assert.That(footer.Width, Is.EqualTo(layout.Card.Width).Within(0.01f));
+            Assert.That(footer.X, Is.EqualTo(layout.Card.X).Within(0.01f));
+            Assert.That(footer.Height, Is.EqualTo(84f * cardScale).Within(0.05f), "Footer shrinks with the card.");
+            Assert.That(layout.Card.Bottom - footer.Top, Is.EqualTo(10f * cardScale).Within(0.05f));
+            Assert.That(footer.Bottom, Is.GreaterThanOrEqualTo(-height * 0.5f - 0.01f));
+            foreach (var rect in layout.Attached)
+                Assert.That(rect.Top, Is.LessThanOrEqualTo(footer.Bottom + 0.01f));
+            foreach (var rect in layout.Abilities)
+                Assert.That(rect.Right <= footer.Left + 0.01f || rect.Left >= footer.Right - 0.01f, Is.True);
+        }
+
+        [Test]
+        public void Calculate_WithoutFooterKeepsPreviousCardPlacement()
+        {
+            var before = CardPreviewTooltipLayout.Calculate(1920f, 1080f, 440f, 620f, 2, 10, 1);
+            Assert.That(before.CardFooter.Height, Is.Zero);
+            Assert.That(before.CardFooter.Width, Is.Zero);
+        }
+
         [Test]
         public void Calculate_ReusesMeasurementsAcrossSearchCandidates()
         {

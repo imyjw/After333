@@ -142,6 +142,51 @@ namespace Project333.Tests.EditMode
             Assert.AreEqual("보상 수령하기", Invoke<string>("BuildStartButtonLabel"));
         }
 
+        [Test]
+        public void StartButtonTicketCostPresentationReplacesTicketsTextWithTicketSprite()
+        {
+            var buttonGo = new GameObject("StartGameButton", typeof(RectTransform), typeof(UnityEngine.UI.Button));
+            buttonGo.transform.SetParent(_root.transform, false);
+            var buttonRect = (RectTransform)buttonGo.transform;
+            buttonRect.sizeDelta = new Vector2(420f, 114f);
+
+            var labelGo = new GameObject("Label", typeof(RectTransform), typeof(UnityEngine.UI.Text));
+            labelGo.transform.SetParent(buttonRect, false);
+            var label = labelGo.GetComponent<UnityEngine.UI.Text>();
+            label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            label.fontSize = 34;
+
+            SetController("_startGameButton", buttonGo.GetComponent<UnityEngine.UI.Button>());
+            SetController("_startGameButtonLabel", label);
+            SetSession("Tickets", 3);
+
+            _controller.RefreshUiFromExternalState();
+
+            Assert.AreEqual("게임 시작 (-3", label.text);
+            Assert.AreEqual(TextAnchor.MiddleRight, label.alignment);
+            var icon = buttonRect.Find("StartButtonTicketIcon")?.GetComponent<UnityEngine.UI.Image>();
+            var suffix = buttonRect.Find("StartButtonClosingParenLabel")?.GetComponent<UnityEngine.UI.Text>();
+            Assert.IsNotNull(icon);
+            Assert.IsTrue(icon.gameObject.activeSelf);
+            Assert.IsNotNull(icon.sprite);
+            Assert.IsNotNull(suffix);
+            Assert.IsTrue(suffix.gameObject.activeSelf);
+            Assert.AreEqual(")", suffix.text);
+            Assert.AreEqual(TextAnchor.MiddleLeft, suffix.alignment);
+            var labelRightEdge = label.rectTransform.anchoredPosition.x + label.rectTransform.sizeDelta.x * 0.5f;
+            var iconLeftEdge = icon.rectTransform.anchoredPosition.x - icon.rectTransform.sizeDelta.x * 0.5f;
+            Assert.AreEqual(labelRightEdge, iconLeftEdge, 0.01f);
+
+            SetSession("ActiveRunId", Guid.NewGuid().ToString("D"));
+            SetSession("ActiveRunStatus", "ready");
+            SetSession("ActiveDeckId", Guid.NewGuid().ToString("D"));
+            _controller.RefreshUiFromExternalState();
+
+            Assert.AreEqual("이어하기", label.text);
+            Assert.IsFalse(icon.gameObject.activeSelf);
+            Assert.IsFalse(suffix.gameObject.activeSelf);
+        }
+
         private void Remember(string server, string owner, string run)
         {
             PendingRunRewardPresentation.Remember(server, owner, run);

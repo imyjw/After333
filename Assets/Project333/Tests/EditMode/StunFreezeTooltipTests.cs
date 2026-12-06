@@ -28,8 +28,8 @@ namespace Project333.Tests.EditMode
             PlayerId.Player, new TileCoord(0, 0), AttackType.Melee, 10, 100,
             true, false, 0, hasBerserker: true, hasShielder: true, spellPower: 20);
 
-        [TestCase(true, "스턴")]
-        [TestCase(false, "빙결")]
+        [TestCase(true, "스턴:공격·반격·액티브 불가")]
+        [TestCase(false, "빙결:공격·반격·액티브 발동·이동·전열 차단 불가")]
         public void Attached_UsesDebuffNameWithoutDurationOrDescription(bool stun, string title)
         {
             var unit = Unit();
@@ -46,10 +46,10 @@ namespace Project333.Tests.EditMode
         {
             var unit = Unit(); unit.ApplyStun(1); unit.ApplyFreeze(2);
             Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null, unit, null)
-                .Select(e => e.Title), Is.EquivalentTo(new[] { "스턴", "빙결" }));
+                .Select(e => e.Title), Is.EquivalentTo(new[] { "스턴:공격·반격·액티브 불가", "빙결:공격·반격·액티브 발동·이동·전열 차단 불가" }));
             unit.ResolveActionDebuffsTurnEnd();
             Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null, unit, null)
-                .Select(e => e.Title), Is.EqualTo(new[] { "빙결" }));
+                .Select(e => e.Title), Is.EqualTo(new[] { "빙결:공격·반격·액티브 발동·이동·전열 차단 불가" }));
             unit.ResolveActionDebuffsTurnEnd();
             Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null, unit, null), Is.Empty);
         }

@@ -19,7 +19,8 @@ namespace Project333.Runtime.Domain.Battle
         Piercing = 10,
         NuclearPowerPlant = 11,
         BiochemicalBomb = 12,
-        Fallout = 13
+        Fallout = 13,
+        GreenDragon = 14
     }
 
     public sealed class BattleValuePopupEvent
@@ -55,7 +56,10 @@ namespace Project333.Runtime.Domain.Battle
             DamageType damageType,
             int hpBefore,
             int hpAfter,
-            bool isInvinciblePrevented = false)
+            bool isInvinciblePrevented = false,
+            bool isCritical = false,
+            bool isEndureTriggered = false,
+            bool isBlocked = false)
         {
             RuntimeId = runtimeId ?? string.Empty;
             OwnerId = ownerId;
@@ -70,6 +74,9 @@ namespace Project333.Runtime.Domain.Battle
             HpBefore = hpBefore < 0 ? 0 : hpBefore;
             HpAfter = hpAfter < 0 ? 0 : hpAfter;
             IsInvinciblePrevented = isInvinciblePrevented;
+            IsCritical = isCritical && !isHealing;
+            IsEndureTriggered = isEndureTriggered && !isHealing;
+            IsBlocked = isBlocked && !isHealing && Amount == 0 && !isInvinciblePrevented && !IsEndureTriggered;
         }
 
         public string RuntimeId { get; }
@@ -97,5 +104,36 @@ namespace Project333.Runtime.Domain.Battle
         public int HpAfter { get; }
 
         public bool IsInvinciblePrevented { get; }
+
+        // Normal-attack damage dealt from Hiding (치명타). Presentation only; the amount already includes it.
+        public bool IsCritical { get; }
+
+        // 불굴 triggered by this packet (the unit stayed at HP 1). Kept even when no HP was lost (2026-11-27).
+        public bool IsEndureTriggered { get; }
+
+        // A damage packet that hit but removed no HP (defence, Sealbound...). Shown as a grey "0" (2026-11-27).
+        public bool IsBlocked { get; }
+
+        // Every damage packet is worth showing: real HP change, Invincible, Endure or a blocked "0".
+        public bool HasPresentationValue => Amount > 0 || IsInvinciblePrevented || IsEndureTriggered || IsBlocked;
+
+        // Fixed-count multi-trigger effects (Firewall, bombs...): which trigger of how many produced this packet.
+        // 0 = not part of such an effect. Combat log only (2026-12-03).
+        public int TriggerIndex { get; private set; }
+
+        public int TriggerCount { get; private set; }
+
+        public void AssignTriggerProgress(int triggerIndex, int triggerCount)
+        {
+            if (triggerCount <= 0 || triggerIndex < 1 || triggerIndex > triggerCount)
+            {
+                TriggerIndex = 0;
+                TriggerCount = 0;
+                return;
+            }
+
+            TriggerIndex = triggerIndex;
+            TriggerCount = triggerCount;
+        }
     }
 }

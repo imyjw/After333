@@ -68,6 +68,23 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
+        public void TemporaryReplicateArtwork_PulsesTranslucentCyanTintAndRestoresFullAlphaWhenFocused()
+        {
+            var ordinary = HandCardTextView.EvaluateTemporaryReplicateArtworkColor(Color.white, false, false, 0.5f);
+            Assert.That(ordinary, Is.EqualTo(Color.white));
+
+            var peak = HandCardTextView.EvaluateTemporaryReplicateArtworkColor(Color.white, true, false, 0.5f);
+            var trough = HandCardTextView.EvaluateTemporaryReplicateArtworkColor(Color.white, true, false, 1.5f);
+            Assert.That(peak.r, Is.LessThan(peak.b));
+            Assert.That(peak.a, Is.EqualTo(HandCardTextView.TemporaryReplicateMaxAlpha).Within(0.001f));
+            Assert.That(trough.a, Is.EqualTo(HandCardTextView.TemporaryReplicateMinAlpha).Within(0.001f));
+
+            var focused = HandCardTextView.EvaluateTemporaryReplicateArtworkColor(Color.white, true, true, 1.5f);
+            Assert.That(focused.a, Is.EqualTo(1f).Within(0.001f));
+            Assert.That(focused.r, Is.LessThan(focused.b));
+        }
+
+        [Test]
         public void TemporaryPreviewExplainsExpiryAndOrdinaryCardClearsItsMarkerAndDescription()
         {
             var owner = new GameObject("TemporaryPreview");

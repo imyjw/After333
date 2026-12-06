@@ -123,6 +123,10 @@ namespace Project333.Runtime.Application.Online
                 MaxAttacksPerTurn = occupant.MaxAttacksPerTurn,
                 HitsPerAttack = occupant.HitsPerAttack,
                 HasBerserker = occupant.HasBerserker,
+                GrantedBerserkerBaselineHp = occupant.GrantedBerserkerBaselineHp,
+                HasGrantedFlying = occupant.HasGrantedFlying,
+                HasGrantedLifeSteal = occupant.HasGrantedLifeSteal,
+                NanoMachineHealAmount = occupant.NanoMachineHealAmount,
                 SciencePowerUpkeep = GetSciencePowerUpkeep(occupant),
                 PhysicalDefense = occupant.PhysicalDefense,
                 MagicDefense = occupant.MagicDefense,
@@ -158,12 +162,15 @@ namespace Project333.Runtime.Application.Online
                 FalloutPlayerStacks = occupant.FalloutPlayerStacks,
                 FalloutAiStacks = occupant.FalloutAiStacks,
                 LastActiveEffectTurnNumber = occupant.LastActiveEffectTurnNumber,
+                LastPhoenixRevivalTurnNumber = occupant.LastPhoenixRevivalTurnNumber,
+                ReviveUsed = occupant.ReviveUsed,
                 EndureUsed = occupant.EndureUsed,
                 WasSummonedThisTurn = occupant.WasSummonedThisTurn,
                 HasSummoningSickness = occupant.HasSummoningSickness,
                 RemainingAttacksThisTurn = occupant.RemainingAttacksThisTurn,
                 StunTurnEndsRemaining = occupant.StunTurnEndsRemaining,
-                FreezeTurnEndsRemaining = occupant.FreezeTurnEndsRemaining
+                FreezeTurnEndsRemaining = occupant.FreezeTurnEndsRemaining,
+                ClosedDoorTurnEndsRemaining = occupant.ClosedDoorTurnEndsRemaining
             };
 
             foreach (var source in occupant.ErasedOrcChieftainSourceRuntimeIds)
@@ -232,6 +239,7 @@ namespace Project333.Runtime.Application.Online
                     TargetsOwnerBoard = persistentEffect.TargetsOwnerBoard,
                     CapturedSpellPower = persistentEffect.CapturedSpellPower,
                     TargetStartColumn = persistentEffect.TargetStartColumn,
+                    SpellPowerBonus = persistentEffect.SpellPowerBonus,
                     IsExpired = persistentEffect.IsExpired
                 });
             }

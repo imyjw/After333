@@ -1,12 +1,12 @@
 ﻿# Battle Rules
 
-2026-10-20 문서 대조: 현재 카드 기본값·비용은 [카드 목록](card_catalog.md)을 따르며 상단 기5·개방 분타 기2·마정석 꾸러미 골드6·파이어스피어30·파이어월15·뉴클리어 전력13을 반영했다. 시작 손패5장, 첫 턴 전 배정 골드3/4, 이후 기본 골드+3·드로우1을 유지한다. 턴 시작 판정 순서는 아래 2026-10-26 확정 Turn Structure를 따른다.
+2026-11-22 문서 대조: 현재 카드 기본값·비용은 [카드 목록](card_catalog.md)(79종 / 네이티브 카탈로그 75종)을 따르며 상단 기5·개방 분타 기2·객잔 기2(턴 시작 기+1)·마정석 꾸러미 골드6·파이어스피어30·파이어월15·뉴클리어 전력15 및 11-17~11-22 신규·변경 카드(청룡·영물:산군·점혈·섬광탄·소림 장로·불사조·천살성·화산파1대제자·화산파 장로·살수·살문주·영약:공청석유·개방 거지·EMP·공중전함·생체 강화제·라이프 인젝터·나노머신, `기계` 종족 표시명)를 반영했다. 시작 손패5장, 첫 턴 전 배정 골드3/4, 이후 기본 골드+3·드로우1을 유지한다. 턴 시작 판정 순서는 아래 2026-10-26 확정 Turn Structure를 따른다.
 
 ## Document Purpose
 
 This document is the source of truth for battle setup, tile notation, actions, targeting, and combat resolution.
 
-Current-source review: 2026-10-01. Confirmed implemented rules below are distinct from the explicitly listed Open Issues / TBD. Dated test/build records in linked documents describe those runs, not deployment status.
+Current-source review: 2026-11-22. Confirmed implemented rules below are distinct from the explicitly listed Open Issues / TBD. Dated test/build records in linked documents describe those runs, not deployment status.
 
 - High-level overview: [game_design.md](./game_design.md)
 - Draft design: [draft_rules.md](./draft_rules.md)
@@ -510,11 +510,11 @@ For a drained recipient, both defenses are first treated as `0`, then the result
 
 - Inn (`Inn`, `객잔`) is a Common, non-attacking `1x1` Murim building with cost `2 Qi`, ATK `0`, HP `20`, defense `0/0`, and DamageType `None`.
 - It starts triggering on its owner's next turn start after it is summoned; it never triggers immediately on summon.
-- During the active-occupant resource-gain step, each living Inn whose effects are not suppressed grants its owner `1 Gold`.
-- Multiple active Inns stack and each grants `1 Gold` independently.
+- During the active-occupant resource-gain step, each living Inn whose effects are not suppressed grants its owner `1 Qi`.
+- Multiple active Inns stack and each grants `1 Qi` independently.
 - Drained, Erasure, and Sealbound suppress this effect. It resumes on a later owner turn start after suppression ends.
 - Inn upgrades grant HP `+1` at every level and never grant the normal milestone ATK bonus.
-- Inn remains excluded from draft offers and random card rewards until its card art is ready.
+- Inn is enabled in draft offers and random card rewards.
 
 ### Power Bank
 
@@ -678,6 +678,7 @@ The matrix lists damage before mitigation; each hit uses the defenses and effect
 ### LifeSteal
 
 - A LifeSteal occupant heals by the actual HP it removes with an attack or counterattack after defense, drained multiplication, and remaining-HP limits are applied.
+- User-confirmed 2026-11-30: only HP removed from Units and Masters counts; damage dealt to Buildings never heals. Own-side Units and Masters hit through HuanShu (including own-side Piercing or Shielder recipients) still count.
 - LifeSteal does not trigger while the occupant's effects are suppressed.
 - In the final melee exchange, the final attack hit (including Piercing) and every counterattack hit are applied before LifeSteal. Sum the actual HP removed by that participant during this exchange; occupants at `0` or less HP cannot heal, and only surviving LifeSteal occupants recover that total. Earlier attack hits retain their existing per-hit LifeSteal timing.
 - If a LifeSteal attacker or counterattacker is defeated by the same melee exchange, it does not heal from that exchange.
@@ -818,9 +819,16 @@ The matrix lists damage before mitigation; each hit uses the defenses and effect
 - User-confirmed base ATK revision 2026-10-01: `OrcWarrior` / 오크 전사 has base `20 ATK / 40 HP`. Its Common Fantasy Orc identity, `3 Mana` cost, melee Physical attack, defense `0 / 0`, movement and lack of innate traits remain unchanged.
 - Its existing standard upgrade schedule remains ATK `+1` at Lv.3/6/9/13 and HP `+1` at all other levels through Lv.13, reaching `24 ATK / 49 HP` before combat effects. Draft and random rewards remain enabled.
 
+### Killing Star
+
+- User-confirmed 2026-11-20: `KillingStar` / 천살성 is an Uncommon Murim `ScriptedSpell` (`killing_star`) costing `4 Qi`, draft enabled, random rewards disabled, not upgradeable, no damage.
+- Target (User-confirmed 2026-11-30: 마스터 제외): one living own or enemy Unit that has no Berserker. Masters, buildings, empty tiles, Sealbound occupants, enemy Hiding occupants, innate Berserker occupants and occupants that already received Berserker are illegal. It does not stack.
+- Effect: grants Berserker whose baseline is the target's Current HP at cast time (`GrantedBerserkerBaselineHp`), not Max HP. ATK bonus is `max(0, baseline - Current HP)` under the existing suppression and attack-action capture rules; the cast itself never changes ATK and healing above the baseline gives no bonus.
+- User-confirmed 2026-11-20: Erasure removes the granted Berserker (innate Berserker stays and is suppressed); Phoenix and Demon King revival clear it; movement, ownership transfer and reconnect keep the baseline.
+
 ### Orc Berserker
 
-- User-confirmed 2026-09-30, base ATK revised 2026-10-01: `OrcBerserker` / 오크 광전사 is an Uncommon Fantasy `1x1` Unit of Orc race costing `5 Mana`, movable, with melee Physical damage, base `20 ATK / 50 HP` and Physical/Magic Defense `0 / 0`.
+- User-confirmed 2026-09-30, base ATK revised 2026-10-01 / 2026-11-28: `OrcBerserker` / 오크 광전사 is an Uncommon Fantasy `1x1` Unit of Orc race costing `5 Mana`, movable, with melee Physical damage, base `30 ATK / 50 HP` and Physical/Magic Defense `0 / 0`.
 - No separate card effect. Its sole innate trait is Berserker: current ATK adds the current missing HP, `max(0, Max HP - Current HP)`, under the existing suppression, recovery and attack-action capture rules. It has one hit per normal attack or eligible counterattack and no Rush.
 - Upgrade eligibility and every level were explicitly supplied: ATK `+1` at Lv.3/6/9/13, HP `+1` at all other levels through Lv.13. Lv.13 base stats are `24 ATK / 59 HP` before combat effects; cost, defenses, movement, race and Berserker remain unchanged.
 - Draft and random rewards are enabled. Preserve the user-created `CardArtwork/OrcBerserker.png` and share the existing `Assets/Unit/Orc/OrcWarrior.controller`; no new animation assets or bespoke battle effect are added.
@@ -956,14 +964,14 @@ The matrix lists damage before mitigation; each hit uses the defenses and effect
 - Physical and Fixed damage packets never receive SpellPower, even when their source card is a Spell.
 - Use the damage source owner's current allied SpellPower immediately before resolving that damage, including damage to allies.
 - If one Spell produces mixed damage types, only its Magic packets receive the bonus.
-- Sum every living, active allied occupant's SpellPower and the owner's unexpired Magic Amplification Circle bonuses with no maximum. Drained, Erasure, and Sealbound occupants provide none; Hiding and Flying do not suppress SpellPower.
+- Sum every living, active allied occupant's SpellPower (including Magic Amplification Circle buildings) and the owner's unexpired Mana Potion bonuses (plus legacy Magic Amplification Circle turn buffs from older snapshots) with no maximum. Drained, Erasure, and Sealbound occupants provide none; Hiding and Flying do not suppress SpellPower.
 - Resolve raw Magic damage as `base damage after applicable upgrades/buffs + current total SpellPower`, then apply defense and existing damage rules. Add the bonus once to the original packet; Shielder redirection and overflow do not add it again. This is one increased damage packet, not a separate extra hit.
 - Area Magic damage receives the full current bonus for every target. One simultaneous area effect reads the total before any target loses HP; later effects recalculate after the earlier effect finishes.
 - Multi-hit Magic damage receives the full bonus on every hit. A normal hit and its Piercing target share that hit's current bonus. Existing simultaneous final melee hit/counterattack resolution reads each side's total before applying that exchange; it does not make counterattacks sequential.
 - Persistent or delayed Magic damage does not capture SpellPower at cast time. Every trigger uses the effect owner's current allied total, including sources summoned, killed, suppressed, or reactivated after casting.
 - Reconnect preserves occupants and their current states. `CapturedSpellPower` is retained only as a legacy wire/snapshot field and is ignored by damage resolution; new effects leave it at zero.
 - Every separately played Replicate copy also uses the owner's current SpellPower whenever its Magic damage resolves.
-- Tooltip: `마법 데미지를 입힐 때, 주문력만큼의 추가 마법 데미지를 준다.`
+- Tooltip: `마법 데미지를 입힐 때, 주문력만큼 증폭된 마법 데미지를 입힙니다.`
 - Destroy, remove, set-HP, or other effects that do not calculate a Magic damage amount receive no SpellPower bonus.
 - Robot Fusion does not transfer SpellPower from absorbed materials. Card-level upgrades do not increase an occupant's SpellPower unless a future card-specific rule explicitly says so.
 - SpellPower is implemented. Omitting `spellPower` or setting it to `0` means that occupant provides no bonus; its Magic damage can still benefit from other active allied sources.
@@ -991,7 +999,7 @@ The matrix lists damage before mitigation; each hit uses the defenses and effect
 
 ### Hero Attack Kill Bonus
 
-- Hero is a Human, Unique 1x1 Fantasy Unit: melee Fixed damage, base 33 ATK / 33 HP, defense 0/0, cost 3 mana, movable, with Rush.
+- Hero is a Human, Legendary 1x1 Neutral Unit: melee Fixed damage, base 33 ATK / 33 HP, defense 0/0, cost 3 gold, movable, with Rush.
 - No innate Invincible and no turn-end growth. Special-effect text is 속공; card effect text is 상대방 소환물을 공격해 파괴할 때마다 공격력 또는 체력+33.
 - After its own normal attack and simultaneous counterattack resolve, a living, unsuppressed Hero gains either permanent Base ATK +33 or Max/Current HP +33 with equal 50% probability per enemy non-Master occupant killed by that attack. Units and buildings both qualify. Each destroyed occupant counts once even for multiple hits; attack damage redirected to a Shielder and Piercing damage qualify.
 - Counterattack kills, friendly kills under HuanShu, Master kills, spells, and collateral deaths from destruction effects do not qualify. A Hero killed in simultaneous combat cannot revive itself with this bonus.
@@ -1052,7 +1060,7 @@ The matrix lists damage before mitigation; each hit uses the defenses and effect
 - 미래 트랩은 `TrapSpellCardDefinition`의 타입화된 조건·효과·발동 비용으로 추가한다. 새 카드의 구체 조건·비용·효과·강화/등장 정책은 사용자 확정이 필요하며 문구만으로 새 판정을 만들지 않는다.
 
 <a id="trap-return"></a>
-### 트랩: 리턴 (TrapReturn)
+### 트랩-리턴 (TrapReturn)
 
 - 중립 Rare 마법, 설치 비용 0, 발동 비용 **전투 골드 4**, 강화 불가. 드래프트와 랜덤 보상에는 포함하며, 보상은 강화 불가 제외 정책의 사용자 지정 예외다.
 - 문구: `트랩: 골드-4. 상대방 유닛이 내 마스터 공격 시, 그 유닛을 패로 되돌린다.(마스터 제외)`
@@ -1062,6 +1070,22 @@ The matrix lists damage before mitigation; each hit uses the defenses and effect
 - 손패가 가득 차면 반환 카드를 추가하지 않고 소실시킨다. 드로우 실패 피해나 반환 카드의 버림 더미 추가는 없으며 트랩 비용·소모·전장 제거·공격 취소는 이루어진다. 골드가 부족하면 해당 트랩은 그대로 남겨 다음 트랩을 검사하고, 다른 트랩도 발동하지 않으면 원래 공격은 정상 진행한다.
 - 발동하면 승인된 공격 행동 전체를 취소한다. 마스터/쉴더에 피해를 주지 않고 연타·관통·반격·흡혈 및 공격 타격 연출도 발생하지 않는다. 반환된 유닛 자체는 사망/파괴가 아니므로 처치 보상·사망 효과·마왕 부활·죽음 모션을 발생시키지 않는다. 해당 유닛의 퇴장에 따른 기존 오라 정리 등은 보존한다.
 - JSON `damage: 0`, `damageType: "Magic"`은 카드 메타데이터다. 실제 피해는 없으며 주문력·마법 증폭·방어력·불굴·무적 계산으로 리턴을 피해 효과로 바꾸지 않는다.
+
+### 트랩-반탄강기 (ReboundingQi)
+
+- 트랩-반탄강기(`ReboundingQi`): 무림 Uncommon 마법(`TrapSpell`), 사용자 확정 2026-11-23. 드래프트·랜덤 보상 On, 강화 가능(효과 수치 +1/레벨).
+- 문구: `트랩(기2):상대방 유닛이 내 유닛을 공격할 때, 그 공격을 취소하고 물리 데미지를 입힌다.`
+- 트랩. 설치 무료, 발동 기 2(부족분은 전투 골드 1:1 대체). 상대 유닛·마스터가 내 유닛·마스터를 일반 공격하면(미러 필드와 같은 `EnemyUnitAttacksUnit` 조건·처리 순서: 적법성·공격 비용·환술 최종 대상 확정 뒤, 쉴더·연타·관통·반격 전) 공격 전체를 취소하고 공격자 본인에게 효과 수치만큼 Physical 효과 피해를 준다. 기본 30, 강화 레벨마다 +1(Lv.13 43), 설치 시점 레벨을 포착. 물리 방어·불굴·무적·봉인·방전 증폭·은신 해제는 공통 효과 피해 규칙, 쉴더 이전·비행 반감·주문력·치명타·연타·흡혈 없음. 공격 횟수 1회 소진, 이미 낸 공격 비용 미환급. 건물 대상·건물 공격자 제외. 같은 트랩 중복 설치 불가, 성공 발동 시 1회 소모. 발동 비용이 부족하면 설치된 채 남고 다른 트랩 검사 후 원래 공격 진행.
+- 구현: `ReboundingQiCardRules`, `TrapEffectType.CancelAttackAndDamageAttackerPhysical`(5), `TrapService.TryResolveAcceptedAttack`. 연출·로그·서버 사망 판정은 미러 필드와 같은 경로(`IsAttackCancelDamageTrapCard`, `WasReflectedByTrap`)를 쓴다.
+
+### 트랩-진법 (IllusionArray)
+
+- 트랩-진법(`IllusionArray`): 무림 Uncommon 마법(`TrapSpell`), 사용자 확정 2026-11-27. 강화 불가, 드래프트 On·랜덤 보상 Off.
+- 문구: `트랩:상대 유닛이 공격 시 그 공격을 취소시키고 무작위 상대방 소환물을 공격하게 한다.`
+- 설치 무료, 발동 비용 기 4(부족분은 전투 골드 1:1 대체), 같은 CardId 중복 설치 불가.
+- 발동 시점: 내가 발동 비용을 지불할 수 있고, 상대 유닛(마스터 포함)이 내 소환물(유닛·마스터·건물)을 일반 공격할 때(적법성·공격 비용·환술 최종 대상 확정 뒤, 쉴더·연타·관통·반격 전) 설치 순서대로 판정한다. 상대 전장에 공격자 본인을 제외한 살아 있고 영향 가능한 소환물(유닛·마스터·건물, 은신·비행 포함, 봉인 제외)이 1기 이상 있어야 발동하며, 없으면 설치된 채 유지된다.
+- 효과: 발동 비용을 지불하고 트랩 1장을 소비해 원래 공격을 취소하고, 서버가 공격자 본인 전장의 유효 후보 중 1기를 동일 확률로 선택해 그 대상을 상대로 일반 전투를 진행한다. 공격자의 공격 횟수는 1회 소진되며, 상대 근거리 유닛이 상대의 다른 근거리 유닛(또는 마스터)을 공격하면 일반 규칙대로 반격(다중 타격 포함)도 발생한다. 쉴더·관통·흡혈·은신 치명타·비행 반감·처치·마스터 패배 등 일반 공격 규칙을 그대로 적용한다.
+- 구현: `IllusionArrayCardRules`, `TrapTriggerType.EnemyUnitAttacksOccupant`(6), `TrapEffectType.RedirectAttackToRandomEnemyOccupant`(6), `TrapService.TryResolveAcceptedAttack`, `AttackService.Attack`, `BattleSession.Traps.cs`.
 
 ### TrapMirrorField
 
@@ -1087,14 +1111,37 @@ The matrix lists damage before mitigation; each hit uses the defenses and effect
 
 ### Nuclear and Fallout
 
-Updated 2026-10-08: Nuclear is a Legendary Science spell costing 13 Power. It immediately deals one Fixed packet of 100 + account upgrade level to every current occupant on the opponent board, including the Master. It does not destroy the entire field directly. All area packets resolve before defeated-occupant triggers/chains and Master outcome checks; standard Invincible, Endure, Sealbound and Drained rules apply, Shielder/Hiding do not avoid area damage, and defense/SpellPower do not apply. Nuclear is upgradeable, +1 immediate damage at every level through Lv.13 (113); draft/rewards are enabled following the user-provided card artwork registration. Each cast also permanently adds one Fallout stack only to Units already on the opponent board at cast time, including the Master. Later summons receive no inherited stacks; each later cast adds only one new stack to its own current eligible recipients. Buildings receive neither new Fallout stacks nor Fallout turn-start damage; the immediate hit still includes them. Fallout deals one Fixed packet of 10 times stacks at every global turn start, after base Gold/direct destruction and before Timed Bomb, tile area damage, survivor resource production, upkeep, factory generation, and draw; Nuclear upgrades do not increase this tick. Erasure and ownership transfer do not remove acquired Fallout. Only acquired occupant stacks survive transfer/reconnect. The legacy board counter is retained for snapshot compatibility but has no ongoing effect. Sealbound prevents new stacks during the cast; release/revival/placement never inherit historical board stacks. See [complete rules](nuclear_fallout.md).
+Updated 2026-10-08: Nuclear is a Legendary Science spell costing 15 Power. It immediately deals one Fixed packet of 100 + account upgrade level to every current occupant on the opponent board, including the Master. It does not destroy the entire field directly. All area packets resolve before defeated-occupant triggers/chains and Master outcome checks; standard Invincible, Endure, Sealbound and Drained rules apply, Shielder/Hiding do not avoid area damage, and defense/SpellPower do not apply. Nuclear is upgradeable, +1 immediate damage at every level through Lv.13 (113); draft/rewards are enabled following the user-provided card artwork registration. Each cast also permanently adds one Fallout stack only to Units already on the opponent board at cast time, including the Master. Later summons receive no inherited stacks; each later cast adds only one new stack to its own current eligible recipients. Buildings receive neither new Fallout stacks nor Fallout turn-start damage; the immediate hit still includes them. Fallout deals one Fixed packet of 10 times stacks at every global turn start, after base Gold/direct destruction and before Timed Bomb, tile area damage, survivor resource production, upkeep, factory generation, and draw; Nuclear upgrades do not increase this tick. Erasure and ownership transfer do not remove acquired Fallout. Only acquired occupant stacks survive transfer/reconnect. The legacy board counter is retained for snapshot compatibility but has no ongoing effect. Sealbound prevents new stacks during the cast; release/revival/placement never inherit historical board stacks. See [complete rules](nuclear_fallout.md).
 
 ### Magic Amplification Circle
 
-- MagicAmplificationCircle: Common Fantasy spell, mana 1, no upgrade, excluded from draft/rewards.
-- No target. Each successful cast grants its owner SpellPower +10 until the end of their turn; multiple casts add together. This player-owned bonus is independent of occupant suppression or death.
-- Apply it to all Magic damage through the usual live SpellPower total. Retain it during owner turn-end effects, then expire it before the next turn starts. Thus Red Dragon benefits, but next-turn Firewall does not.
-- Existing persistent-effect snapshot/view/AI paths preserve owner, stacks and expiry. See [card details](magic_amplification_circle.md).
+- User-confirmed 2026-11-22: `MagicAmplificationCircle` / 마법 증폭진 is now a Common Fantasy `1x1` **Building** costing `2 Mana`, HP `10`, Physical/Magic Defense `0 / 0`, cannot attack or move, enabled in draft and random rewards. Name, CardId and native asset GUID are unchanged.
+- Its only trait is SpellPower `+10` (`specialEffectText: "주문력+10"`), summed with other living, active allied SpellPower under the existing suppression rules (Drained, Erasure, Sealbound give none). It is no longer a turn buff and does not expire at turn end.
+- Upgradeable: HP `+1` at every level (Lv.13 HP `23`), no ATK increase.
+- Legacy: the former spell's player-owned turn buff (`magic_amplification_circle` persistent effect, +10 until owner turn end) is no longer castable, but snapshots saved before the conversion still restore, total and expire it unchanged. See [card details](magic_amplification_circle.md).
+
+### Mana Potion
+
+- User-confirmed 2026-11-22: `ManaPotion` / 마나포션 is a Common Fantasy `ScriptedSpell` (`mana_potion`) costing `1 Mana`, enabled in draft and random rewards, no target, no damage.
+- Each successful cast grants its owner SpellPower `+10 + upgrade level` (Lv.13 `+23`) until the end of the current turn; casts stack by adding their stored amounts. It is player-owned (like the former spell form of Magic Amplification Circle), applies to turn-end Magic effects and expires before the next turn starts.
+- Upgradeable: effect amount `+1` per level. The cast-time amount is stored in `PersistentEffectState.SpellPowerBonus` and preserved by view/snapshot/AI copies.
+
+### HP Potion
+
+- User-confirmed 2026-11-22: `HPPotion` / 체력 포션 is a Common Fantasy `ScriptedSpell` (`hp_potion`) costing `3 Mana` (revised 2026-11-23 from 1), enabled in draft and random rewards, upgradeable (effect amount `+1` per level).
+- Target: one living own or enemy Unit or Master. Buildings, empty tiles, Sealbound occupants and enemy Hiding occupants are illegal.
+- Effect: immediately heals `20 + upgrade level` HP (Lv.13 `33`; revised 2026-11-23 from 10), capped at Max HP. A full-HP target is legal and heals 0. No damage, no persistent effect.
+
+### Jetpack
+
+- User-confirmed 2026-11-22: `Jetpack` / 제트팩 is a Common ScienceCivilization `ScriptedSpell` (`jetpack`) costing `5 Power`, draft enabled, random rewards disabled, not upgradeable, no damage.
+- Target: one living own or enemy Unit without Flying. Masters, Buildings, empty tiles, Sealbound occupants, enemy Hiding occupants and Units that already fly (innate or granted) are illegal. It does not stack.
+- Effect: grants permanent Flying under the existing Flying rules. Implementation choice consistent with Killing Star (report to user): Erasure and Phoenix/Demon King revival remove the granted Flying (innate Flying stays and is suppressed); movement, ownership transfer and reconnect keep it (`HasGrantedFlying`).
+
+### Revive (소생)
+
+- User-confirmed 2026-11-22: new shared trait 소생, registered by CardId in `ReviveRules` (currently `Skeleton`, `SkeletonArcher`, whose draw-one Legacy was removed).
+- Once per battle, when the summon dies from HP damage or is directly destroyed, it stays on its tile and revives with HP `1`. Reset like Phoenix: original (upgraded) stats, temporary buffs/debuffs and granted traits cleared, summoning sickness (cannot attack that turn). Any death effects (Legacy) still resolve. Suppressed (Drained, Erasure, Sealbound) summons do not revive; Masters never have it. `ReviveUsed` is preserved by view/snapshot/AI copies.
 
 ## Open Issues / TBD
 
@@ -1129,7 +1176,7 @@ These unresolved rules do not make the implemented Nuclear/Fallout or Magic Ampl
 - 손패·드래프트/덱 빌딩의 제시 카드·덱 목록에도 좌우 특수효과 설명을 표시한다. 손패의 임시 복제는 아래, 아군 주문력·마법 증폭진은 위에 출처별로 표시한다. 적용된 상태가 없는 영역은 숨긴다. 미소환 카드에 소환물/타일 전용 상태를 부여하거나 표시하지 않는다. 상세: occupant_status_tooltips.md.
 
 <a id="explosivereactivearmour"></a>
-### 트랩 - 반응 장갑 (ExplosiveReactiveArmour)
+### 트랩-반응 장갑 (ExplosiveReactiveArmour)
 
 - 과학문명 Rare 트랩 마법, 설치 무료·발동 전력 4, 강화 불가, 덱 빌딩 On·랜덤 보상 Off다. 전력을 먼저 쓰고 부족분은 전투 골드로 1:1 대체한다.
 - 문구: `트랩: 전력-4. 상대방 유닛이 내 마스터를 근접 공격 시, 그 공격을 취소하고 그 유닛을 파괴한다.(마스터 제외)`
@@ -1141,10 +1188,10 @@ These unresolved rules do not make the implemented Nuclear/Fallout or Magic Ampl
 - 설치 전후 비공개·마스터 ?/Xn·같은 CardId 중복 설치 불가·1회 소모는 공통 트랩 규칙이다. 성공 발동 시 양쪽 화면 중앙에 실제 반응 장갑 카드 그림을 공개한다. 재접속은 현재 상태만 복원한다.
 - 타입화된 정의는 `EnemyMeleeUnitAttacksMaster`(3) / `DestroyAttacker`, JSON `damage: 0`, `damageType: "None"`이다. 기존 `EnemyUnitAttacksMaster`(1)와 `EnemyUnitAttacksUnit`(2)의 값·조건은 변경하지 않는다. 수치 피해 주문으로 해석하지 않는다.
 - 설치 당시 조건·발동 비용을 보존하는 공통 계약에 따라, 수정된 전력4·근접 전용 정의는 새로 설치하는 트랩에 적용한다. 수정 전 이미 설치된 트랩과 그 상태의 복원은 포착된 `EnemyUnitAttacksMaster`(1)·전력5를 유지하며, 재접속만으로 새 조건·비용으로 바꾸지 않는다.
-- 성공 발동 시 첫 컷의 배리어를 마스터와 공격자 사이에 표시하고, 두 번째 컷부터 공격자 쪽으로 폭발을 퍼뜨려 덮는 순간 실제 사망 모션으로 이어진다. 로컬·AI·온라인 동일한 성공 발동 연출이며 재접속 상태 복원에서는 재생하지 않는다. 자산·방향·타이밍은 [반응 장갑 연출](reactive_armour_presentation.md)을 참고한다.
+- 성공 발동 시(2026-11-23 사용자 결정) 공격자가 먼저 Run 모션으로 내 마스터 앞까지 근접 이동한 뒤 Attack 모션을 재생하고, 그와 동시에 발동 연출을 시작한다. 첫 컷의 배리어를 마스터와 공격자 사이에 표시하고, 두 번째 컷부터 공격자 쪽으로 폭발을 퍼뜨려 덮는 순간 실제 사망 모션으로 이어진다. 로컬·AI·온라인 동일한 성공 발동 연출이며 재접속 상태 복원에서는 재생하지 않는다. 자산·방향·타이밍은 [반응 장갑 연출](reactive_armour_presentation.md)을 참고한다.
 
 <a id="irondome"></a>
-### 트랩 - 아이언 돔 (IronDome)
+### 트랩-아이언 돔 (IronDome)
 
 - 과학문명 Rare 트랩 마법, 설치 무료·발동 전력 4, 강화 불가, 덱 빌딩 On·랜덤 보상 Off다. 전력을 먼저 쓰고 부족분은 전투 골드로 1:1 대체한다.
 - 문구: `트랩: 전력-4. 상대방 원거리 유닛이 내 마스터 공격 시, 그 공격을 취소하고 그 유닛을 파괴한다.(마스터 제외)`
@@ -1157,7 +1204,7 @@ These unresolved rules do not make the implemented Nuclear/Fallout or Magic Ampl
 
 <a id="summontrap"></a>
 
-### 트랩 - 서먼 트랩 (SummonTrap)
+### 트랩-서먼 트랩 (SummonTrap)
 
 - 중립 Common 트랩 마법이다. 설치 무료·발동 전투 골드 1, 강화 가능, 덱 빌딩·랜덤 보상 On이다. 문구: `트랩: 골드-1. 상대방이 유닛을 소환하면 그 유닛에게 물리 데미지 20을 입힌다.`
 - 조건은 상대 일반 유닛을 손패에서 성공적으로 소환한 경우(`PlayUnitCard`)다. 카드/손패/위치/자원 검증과 실제 배치, 소환 비용 지불·손패 소비, 강화·속공·오라·낙진·무적 등 기존 정상 소환 초기화를 완료한 뒤 판정한다. 실패한 소환, 건물·마스터, 이동·고독·패 반환·부활은 이 조건에 포함하지 않는다. 현재 구현되지 않은 미래 효과 소환 판정을 임의로 추가하지 않는다.
@@ -1183,8 +1230,80 @@ These unresolved rules do not make the implemented Nuclear/Fallout or Magic Ampl
 
 - 전장 타일에 소환된 소환물이 실제로 사망/파괴되어 제거될 때 그 시점 소유자의 유산을 한 번 발동한다. HP피해 사망, 직접 파괴, 턴 시작 파괴/지속피해와 연쇄 폭발 모두 공통 파괴 큐를 사용한다. 이동·자리교환·손패 반환·합체 재료 제거는 사망/파괴가 아니므로 발동하지 않는다.
 - 공통 툴팁: **사망/파괴 시 효과를 발동한다.**
-- 좀비(`Zombie`), 스켈레톤 아처(`SkeletonArcher`), 스켈레톤(`Skeleton`): **유산: 카드를 1장 드로우한다.** 강화 레벨과 관계없이1장이다. 덱에서 뽑는 실제 드로우이며 기존 손패10장 제한·초과 카드 소멸·누적 덱 소진 피해를 그대로 사용한다. 드로우 이벤트에 소유자·출처 CardId를 기록하므로 기존 서버 드로우 통지와 내 덱→손패 연출을 사용한다.
+- (2026-11-22 갱신) 좀비는 유산을 삭제하고 아래 **좀비 감염**으로, 스켈레톤·스켈레톤 아처는 소생으로 교체되어 현재 드로우 유산 카드는 없다. 이전 규칙: 좀비(`Zombie`), 스켈레톤 아처(`SkeletonArcher`), 스켈레톤(`Skeleton`): **유산: 카드를 1장 드로우한다.** 강화 레벨과 관계없이1장이다. 덱에서 뽑는 실제 드로우이며 기존 손패10장 제한·초과 카드 소멸·누적 덱 소진 피해를 그대로 사용한다. 드로우 이벤트에 소유자·출처 CardId를 기록하므로 기존 서버 드로우 통지와 내 덱→손패 연출을 사용한다.
 - 원자력 발전소(`NuclearPowerPlant`): **유산: 전장 전체에 30의 물리 데미지를 입힌다.** 기존 양쪽 전장/마스터·방어력·봉인 보호·연쇄 폭발 판정은 유지한다. 턴 시작 전력+3과 HP강화는 그대로이며 폭발30은 강화로 증가하지 않는다.
 - 다른 공통 효과와 같이 망각·방전·봉인으로 억제된 상태에서는 발동하지 않는다. 스턴/빙결은 행동 제한이므로 그 자체로 유산을 억제하지 않는다. 불굴로 생존하거나 마왕의 부활 봉인에 들어가는 등 실제 제거가 일어나지 않으면 유산을 발동하지 않는다.
 - 같은 피해/파괴 묶음의 제거를 정리한 뒤 큐에 보관한 유산을 순서대로 해소하고 연쇄 사망을 수집한다. 같은 소환물을 중복 처리하지 않는다. 유산 드로우의 덱 소진 피해로 양쪽 마스터가 쓰러질 수 있으므로 해당 묶음의 모든 유산을 정리한 뒤 기존 최종HP/무승부 규칙으로 승패를 판정한다. 일반 드로우의 중간 사망 즉시 종료 동작은 유지한다.
 - 공용 `LegacyRules`가 현재4카드의 종류·수치를 등록한다. `CardDefinition.HasLegacy`/`OccupantState.HasLegacy`는 기존 CardId와 망각 상태에서 도출하고, `HasActiveLegacyEffect`가 실제 억제를 검사한다. 기존 상태 복제·서버 복원·시청자별 DTO는 같은 필드로 복구하므로 새 네트워크 플래그/DB열을 추가하지 않는다. 원전 폭발용 AI 우선순위 술어는 폭발에만 적용하며 드로우 유산을 폭발로 오인하지 않는다.
+
+## 2026-11-17 ~ 2026-11-22 추가·확정 카드 규칙 요약
+
+- **청룡 (`GreenDragon`)**: 무림 레전더리 드래곤 유닛, 기 9, 33/55, 원거리 물리, 비행, 표준 강화(Lv.13 37/64), 드래프트·보상 On. 내 턴 종료 시 내 전장의 건물을 제외한 생존 아군 유닛과 마스터의 체력을 33 회복한다(봉인 제외, 망각·방전·봉인 중 미발동).
+- **영물:산군 (`Sangun`)**: 무림 언커먼 야수 유닛, 기 4, 30/30, 근거리 물리, 표준 강화(Lv.13 34/39), 드래프트·보상 On. 살아 있고 효과가 억제되지 않은 동안 자신 포함 아군 전장의 야수(`UnitRace.Beast`) 유닛에게 산군마다 ATK +10 오라를 부여한다(중첩 가능, 공격력만 증가하므로 퇴장 시 연쇄 사망 없음).
+- **점혈 (`AcupointSeal`)**: 무림 커먼 마법(`acupoint_seal`), 기 1, 강화 불가, 드래프트 On·보상 Off. 선택한 아군·상대 유닛 또는 마스터(건물·봉인·적 은신 제외)에게 2턴 종료 동안 스턴을 부여한다.
+- **섬광탄 (`Flashbang`)**: 과학문명 커먼 마법(`flashbang`), 전력 1, 강화 불가, 드래프트 On·보상 Off. 비지정 마법으로 상대 전장의 비봉인 생존 소환물(유닛·건물·마스터) 전체의 은신을 먼저 해제(`RevealHiding`)하고 턴 종료까지 스턴(1턴 종료)을 부여한다.
+- **소림 방장 (`ShaolinAbbot`, 2026-11-22 소림 장로 `ShaolinElder`에서 이름·CardId 변경)**: 무림 언커먼 인간 유닛, 기 6, 20/50, 물리/마법 방어력 20/0, 근거리 물리, 불굴(`hasEndure: true`), 표준 강화(Lv.13 24/59), 드래프트·보상 On.
+- **불사조 (`Phoenix`)**: 중립 레어 야수 유닛, 골드 6, 30/20, 근거리 마법, 비행, 표준 강화(Lv.13 34/29), 드래프트·보상 On. 1턴에 1번(`LastPhoenixRevivalTurnNumber != currentTurn`), 사망/직접 파괴 시 같은 타일에서 기본+강화 반영 능력치로 즉시 부활하며 임시 버프·상태이상을 모두 초기화한다(망각·방전·봉인 중 사망하거나 같은 턴 두 번째 사망이면 영구 제거).
+- **화산파1대제자 (`Huashan_1st_Disciple`) & 화산파 장로 (`HuashanElder`)**: 무림 인간 근거리 물리 유닛, 표준 강화, 드래프트·보상 On. 1대제자는 커먼·기 3·20/20·`관통`; 장로는 언커먼·기 6·30/40·`관통`+`속공`.
+- **살수 (`Assassin`) & 살문주 (`MasterAssassin`)**: 무림 커먼 인간 근거리 물리 유닛, 초기 `은신`(`hasHiding: true`), 표준 강화, 드래프트·보상 On. 살수는 기 4·25/10, 살문주는 기 7·35/20. 두 카드 모두 일반 공격으로 다른 유닛(`OccupantKind.Unit`, 건물·마스터 제외)을 1기 이상 처치하고 반격·사망 처리 후에도 살아남았으며 효과가 억제되지 않았을 때 다시 은신 상태에 돌입한다(`ReenterHiding()`). 살문주는 일반 공격으로 다른 유닛을 처치할 때(효과 미억제 시, 동시 반격 사망 포함) 소유자가 전투 골드 +1을 추가로 얻는다.
+- **영약:공청석유 (`StalactiteMilk`)**: 무림 레어 마법(`stalactite_milk`), 기 5, 강화 불가, 드래프트 On·보상 Off. 선택한 아군·상대 단일 유닛(마스터·건물·봉인·적 은신 제외)의 모든 상태이상 7종(스턴·빙결·환술·낙진·방전·망각 및 해당 유닛의 `cheonra_jimang` 지연 파괴)을 먼저 해제한 뒤 최대 체력(`MaxHp`)까지 완전히 회복한다.
+- **개방 거지 (`GaebangBeggar`)**: 무림 커먼 인간 유닛, 기 2, 10/5, 근거리 물리, 표준 강화(Lv.13 14/14), 드래프트·보상 On. 일반 공격·근접 반격·쉴더 초과 피해로 상대 마스터에게 실제 피해(`actualDamage > 0`)를 입힐 때(효과 미억제 시, 동시 반격 사망 포함; 유닛/건물·0 피해·환술 아군 마스터 타격 제외) 소유자가 전투 골드 +1을 얻는다.
+- **EMP (`EMP`)**: 과학문명 커먼 마법(`emp`), 전력 1, 강화 불가, 드래프트 On·보상 Off. 비지정 즉시 마법으로 상대 전장의 살아 있고 마스터·봉인·망각이 아니며 `sciencePowerUpkeep > 0`인 모든 유닛·건물을 즉시 방전(`IsDrained = true`)시킨다.
+- **대공포 (`AntiAircraftGun`, 2026-11-25 사용자 확정; 2026-11-28 HP 30 변경)**: 과학문명 커먼 기계(`UnitRace.Robot`) 유닛, 전력 3, 20/30, 방어 0/0, 원거리 물리, **이동 불가**(`canMove: false`, 특수효과 문구 `이동 불가`), 전력 소모 없음(`isScience: false`), 표준 강화(Lv.13 24/39), 드래프트·보상 On. 카드 효과 `비행 소환물을 공격할 때 3배의 데미지를 입힌다.`: 대공포의 일반 공격에서 **원래 대상**이 활성 비행(`HasActiveFlying`)이면 그 대상에 대한 최종 피해(방어·비행 반감 적용 후, 치명타 배수 전)를 3배로 한다(`AntiAircraftGunRules.GetDamageMultiplier` → `DamageResolutionRules` `targetMultiplier`). 쉴더가 비행 대상을 대신 막으면 쉴더가 원래 대상 기준의 3배 피해 묶음을 받는다(기존 쉴더 이전 규칙). 대공포가 방전·망각·봉인이면 무효. 원거리 유닛은 반격하지 않으므로 대공포 자신의 공격에만 적용된다. 연출: Attack 1프레임 포구 화염과 함께 거의 일직선(약간만 떠오르는) 포탄이 대상으로 날아가 대공 폭발(`AntiAircraftGunShell`).
+- **장갑차 (`ArmoredVehicle`, 2026-11-24 사용자 확정; 2026-11-26 HP 35 → 25 변경)**: 과학문명 커먼 기계(`UnitRace.Robot`) 유닛, 전력 3, 15/25, 방어 20/0, 근거리 물리, 이동 가능, `전력 소모:1`(`isScience`, `sciencePowerUpkeep: 1`), 카드 효과 없음, 1회 공격. 표준 강화(Lv.3/6/9/13 ATK +1, 나머지 HP +1; Lv.13 19/34). 드래프트·보상 On. 연출: 공용 근접 이동(Run) 후 Attack에서 돌진 충돌(전용 코드 없음). `로봇 공장` 생성 후보(기계 + 드래프트 On)와 `로봇 합체`·`EMP` 대상에 포함된다.
+- **탱크 (`Tank`, 2026-11-24 사용자 확정; 2026-11-28 전력 소모 2, 60/60 변경)**: 과학문명 언커먼 기계(`UnitRace.Robot`) 유닛, 전력 8, 60/60, 방어 10/0, 원거리 물리, 이동 가능, `전력 소모:2`(`isScience`, `sciencePowerUpkeep: 2`), 카드 효과 없음, 1회 공격. 표준 강화(Lv.3/6/9/13 ATK +1, 나머지 HP +1; Lv.13 64/69). 드래프트·보상 On. 연출: Attack 1프레임 포구 화염과 함께 포탄 VFX(`TankShell`)가 대상에게 날아가 폭발(반격 포함). `로봇 공장` 생성 후보(기계 + 드래프트 On)와 `로봇 합체`·`EMP` 대상에 포함된다.
+- **A-413 (`A-413`, 2026-11-23 사용자 확정; 2026-11-26 CardId `A413` → `A-413` 통일)**: 과학문명 커먼 기계(`UnitRace.Robot`) 군용 로봇개 유닛, 전력 5(2026-11-24 사용자 변경, 이전 6), 10/10, 방어 0/0, 원거리 물리, 이동 가능, `3연타`·`전력 소모:1`(`hitsPerAttack: 3`, `isScience`, `sciencePowerUpkeep: 1`), 카드 효과 없음. 강화: Lv.3·Lv.13에만 ATK +1, 나머지 레벨 HP +1(Lv.13 12/21, `CardLevelStatRules`의 A413 전용 분기). 드래프트·보상 On. 연타 판정은 공용 `hitsPerAttack` 규칙 그대로이며, 연출은 등 위 소총에서 공격당 연타 수×2발의 예광탄을 쏘는 VFX(`A413BulletBurst`, 반격 포함). `로봇 공장` 생성 후보(기계 + 드래프트 On)와 `로봇 합체`·`EMP` 대상에 포함된다.
+- **스텔스 폭격기 (`StealthBomber`, 2026-11-23 사용자 확정; 2026-11-26 이동 가능 변경; 2026-11-28 전력 소모 2 변경)**: 과학문명 언커먼 기계(`UnitRace.Robot`) 유닛, 전력 4, 40/4, 방어 0/0, 원거리 물리, **이동 가능**(`canMove: true`), `은신`·`비행`·`전력 소모:2`(`hasHiding`, `hasFlying`, `isScience`, `sciencePowerUpkeep: 2`), 표준 강화(Lv.3/6/9/13 ATK +1, 나머지 HP +1; Lv.13 44/13), 드래프트·보상 On. 카드 효과 `건물을 공격하면 다시 은신한다.`: 일반 공격의 서버 확정 실제 대상(환술 반영)이 건물(`OccupantKind.Building`)이면, 공격·반격·사망 처리 후 폭격기가 살아 있고 효과가 억제되지 않았을 때(방전·망각·봉인 아님) 다시 은신한다(`StealthBomberRules.ShouldReenterHidingAfterAttack` → `ReenterHiding()`). 건물 파괴 여부와 관계없다. 유닛·마스터 대상, 트랩으로 취소된 공격은 재은신하지 않는다. 은신에서 시작한 공격의 치명타 규칙은 그대로다. `로봇 공장` 생성 후보(기계 + 드래프트 On)와 `로봇 합체`·`EMP` 대상에 포함된다.
+- **공중전함 (`SkyBattleship`, 2026-11-28 전력 소모 3, HP 60 변경)**: 과학문명 언커먼 기계(`UnitRace.Robot`) 유닛, 전력 10, 100/60, 방어 0/0, 원거리 물리, 이동 가능, `비행` 및 `전력 소모:3`(`isScience: true`, `sciencePowerUpkeep: 3`), 표준 강화(Lv.13 104/69), 드래프트·보상 On. `로봇 공장` 생성 후보와 `로봇 합체` 및 `EMP` 대상에 포함된다.
+- **생체 강화제 (`BioEnhancer`)**: 과학문명 커먼 마법(`bio_enhancer`), 전력 3, 강화 가능(Lv.1~13 매 레벨 효과 수치 +1: Lv.0 +10 → Lv.13 +23), 드래프트·보상 On. 선택한 아군 또는 상대 단일 유닛(마스터·건물·봉인·적 은신 제외)의 공격력을 효과 수치만큼 영구 증가시킨다(중첩 가능, 망각 시 제거, 공통 공격력 상승 연출 및 상태 툴팁 `생체 강화제: 공격력 +N` 적용).
+- **라이프 인젝터 (`LifeInjector`)**: 과학문명 커먼 마법(`life_injector`), 전력 3, 강화 가능(Lv.1~13 매 레벨 효과 수치 +1: Lv.0 +10 → Lv.13 +23), 드래프트·보상 On. 선택한 아군 또는 상대 단일 유닛(마스터 포함, 건물·봉인·적 은신 제외)의 최대 체력과 현재 체력을 효과 수치만큼 함께 영구 증가시킨다(중첩 가능, 망각 시 최대 체력 증가가 제거되고 현재 체력은 최대 체력 이하로 조정, 공통 체력 상승 연출 및 상태 툴팁 `라이프 인젝터: 체력 +N` 적용).
+- **나노머신 (`NanoMachine`)**: 과학문명 언커먼 마법(`nano_machine`), 전력 3, 강화 가능(Lv.1~13 매 레벨 효과 수치 +1: Lv.0 +10 → Lv.13 +23), 드래프트·보상 On. 선택한 아군 또는 상대 단일 유닛(마스터·건물·봉인·적 은신 제외)에게 소유자 턴 종료 시마다 효과 수치만큼 체력을 회복하는 효과를 부여한다(중첩 가능하여 `NanoMachineHealAmount` 누적, 방전·봉인 중 미발동, 망각·부활 시 영구 제거, 상태 툴팁 `나노머신: 내 턴 종료 시 체력 +N 회복` 적용).
+- **랜덤 박스 (`RandomBox`)**: 중립 언커먼 마법(`random_box`), 비용 FREE(0), 강화 불가, 드래프트 On·보상 Off. 비지정 즉시 마법으로 사용 시 마나(33%)·기(33%)·전력(34%) 중 하나를 추첨해 즉시 3 얻는다(`BattleResourceChangeEvent` 기록, 온라인은 서버 권위 추첨 후 `SpellCast.EffectId` 결과 토큰 `random_box:mana|qi|power` 전달). 화면 중앙에서 `Idle → Open → Open_Mana/Open_Qi/Open_Power` 연출(`RandomBoxVfx`)을 재생한다.
+- **랜덤 머신 (`RandomMachine`)**: 중립 언커먼 건물, 비용 골드 3, 0/20, 방어 0/0, 공격·이동 불가, 매 레벨 HP +1(Lv.13 0/33), 드래프트·보상 On. 소유자 턴 시작 시 살아 있고 효과가 억제되지 않았으면 마나(33%)·기(33%)·전력(34%) 중 하나를 추첨해 3 생산한다(`BattleResourceChangeEvent` 및 `BattleAreaSpellEffectEvent` `random_machine:mana|qi|power` 기록). 보드 `RandomMachine.controller`에서 당첨 `Win_Mana` / `Win_Qi` / `Win_Power` 애니메이션(1.0초) 재생이 끝난 뒤 자원이 UI에 반영되고 `Idle`로 복귀한다.
+
+### 좀비 감염 (Zombie, 2026-11-22)
+
+- 좀비(`Zombie`): 판타지 커먼 언데드 유닛, 마나 3, 20/1, 근거리 물리, 이동 가능, 표준 강화, 드래프트·보상 On. 문구: `상대 유닛을 처치할 시, 20/1 좀비로 만들고 제어권을 얻는다.`
+- 좀비의 일반 공격(관통·쉴더 피해 포함) 또는 반격 피해로 상대 **유닛**의 HP가 0 이하가 되면, 그 순간 감염되어 좀비 소유자의 20/1 좀비(언데드, 근거리 물리, 이동 가능, 감염 능력 보유, 강화 미적용)가 된다. 좀비 소유자 전장의 Tile_00→Tile_09 순서((0,0),(0,1),(1,0),(1,1)…(4,1)) 첫 빈 타일에 소환되며 그 턴에는 공격할 수 없다. 감염 판정 시점에 아직 치워지지 않은 사망 소환물(같은 교환에서 죽은 좀비 포함)의 타일은 비어 있지 않다. 감염된 유닛은 사망 처리 전에 전장에서 제거되므로 소생·불사조·마왕 부활과 유산 등 사망 효과가 발동하지 않는다. 빈 타일이 없으면 감염은 무효이고 피해자는 일반 사망 규칙(부활·유산 포함)을 따른다. 좀비가 같은 교환에서 죽어도 감염된다. 망각·방전·봉인 중인 좀비는 감염시키지 않으며 마스터·건물은 감염되지 않는다. 손패에서 내는 좀비 카드는 기존 표준 강화를 유지한다.
+
+### 폐관수련 (ClosedDoorTraining, 2026-11-23)
+
+- 폐관수련(`ClosedDoorTraining`): 무림 Common 마법(`ScriptedSpell`, effectId `closed_door_training`), 기 3, 드래프트 On·보상 Off, 강화 불가. 문구: `7턴동안 내 마스터가 행동(공격,반격,이동) 불가능 되고, 생산:기+2`
+- 사용 즉시 내 마스터가 공격·반격·이동(유닛과의 자리 교환 포함) 불가. 사용 시점부터 나와 상대의 턴 종료를 합쳐 7번째 턴 종료 순간 해제. 지속 중 내 턴 시작마다 기+2(내 턴에 사용하면 총 3번). 대상 없음, 진행 중 재사용 불가(비용 미지불로 거부), 강화 불가. 마스터의 턴 종료 카운터(`OccupantState.ClosedDoorTurnEndsRemaining`, 스턴처럼 매 턴 종료 감소)로 저장하며 온라인 DTO·AI 복제·서버 스냅샷에 포함. 마스터 롱프레스 하단에 `폐관수련` 상태와 남은 턴을 표시하고, 카드 롱프레스에는 `생산` 툴팁을 표시한다.
+
+### 비급:흡성대법 (StarAbsorbingTome, 2026-11-23)
+
+- 비급:흡성대법(`StarAbsorbingTome`): 무림 Rare 마법(`ScriptedSpell`, effectId `star_absorbing_tome`), 강화 불가, 드래프트 On·보상 Off. 문구: `선택한 유닛에게 흡혈을 부여한다. 마스터에게 사용할 경우 기8을 소모한다.`
+- 내 쪽·상대 쪽의 흡혈 없는 유닛 또는 마스터 1개를 선택해 사망 시까지 흡혈을 부여한다(건물·봉인·이미 흡혈 보유 제외, 상대 은신 유닛 지정 불가). 비용은 유닛 대상 기 4, 마스터 대상 기 8(부족분은 전투 골드 1:1 대체). 손패 표시 비용은 기 4이며, 마스터 대상 가능 여부는 기 8 지불 가능성까지 포함해 판정한다. 중첩 불가. 부여분은 `OccupantState.HasGrantedLifeSteal`로 구분해 온라인 DTO·AI 복제·서버 스냅샷에 저장하며, 망각·마왕 부활·불사조/소생 초기화 때 제거된다. 카드와 부여받은 소환물·마스터의 롱프레스 특수효과 툴팁에 `흡혈`을 표시한다.
+
+### 벽곡단 (FastingPill, 2026-11-23)
+
+- 벽곡단(`FastingPill`): 무림 Common 마법(`ScriptedSpell`, effectId `fasting_pill`), 기 1, 드래프트·보상 On, 강화 가능(효과 수치 +1/레벨). 문구: `선택한 유닛의 체력을 회복한다.`
+- 체력 포션과 같은 회복 규칙: 내 쪽·상대 쪽 유닛 또는 마스터 1개의 체력을 즉시 10(+강화 레벨, Lv.13 23) 회복, 최대 체력 초과 없음, 봉인·상대 은신 대상 불가. 회복량은 벽곡단 자체 값 10을 유지한다(체력 포션은 2026-11-23부터 20). 대상·레벨 계산은 `FastingPillRules`가 `HPPotionRules`에 위임한다.
+
+### 알라의 요술봉 (RPG, 2026-11-25)
+
+- 알라의 요술봉(`RPG`): 과학문명 Common 마법(`DamageSpell`), 전력 4, 드래프트·보상 On, 강화 가능(매 레벨 피해 +1: Lv.0 40 → Lv.13 53). 문구: `선택한 소환물에게 물리 데미지를 입힌다.`
+- 아군·상대 단일 소환물(유닛·건물·마스터, 봉인·적 은신 제외)에게 물리 피해를 입힌다. 물리 방어력·비행·방전 배수 등 공용 물리 피해 규칙을 그대로 따른다.
+
+### 빙결 수류탄 (CryoGrenade, 2026-11-25)
+
+- 빙결 수류탄(`CryoGrenade`): 과학문명 Common 마법(`ScriptedSpell`, effectId `cryo_grenade`), 전력 1, 강화 불가, 드래프트 On·보상 Off. 문구: `2×2타일을 선택한다. 선택한 타일에 2턴동안 빙결을 부여한다.`
+- 아군·상대 어느 쪽 전장에서든 2×2(4칸) 타일 영역을 선택해 해당 영역의 생존·비봉인 소환물(유닛·건물·마스터)에 전역 턴 종료 2회 지속되는 `빙결`을 부여한다. 중첩 불가이며 이미 빙결된 대상은 남은 턴과 2턴 중 더 긴 쪽을 유지한다. 롱프레스 창 특수효과 툴팁에 `빙결`을 표시하며 시전 시 선택한 2×2 타일 중앙에 타일 기준 고정 크기의 8프레임 폭발 VFX(`CryoGrenadeVfx`)를 재생한다.
+
+### 백린 수류탄 (WhitePhosphorusGrenade, 2026-11-26)
+
+- 백린 수류탄(`WhitePhosphorusGrenade`): 과학문명 Common 마법(`ScriptedSpell`, effectId `white_phosphorus_grenade`), 전력 3, 드래프트·보상 On, 강화 가능(매 레벨 피해 +1: Lv.0 20 → Lv.13 33). 문구: `2×2타일을 선택한다. 선택한 타일에 10턴 동안 턴 종료 시 물리 데미지를 입힌다.`
+- 아군·상대 어느 쪽 전장에서든 2×2(4칸) 타일 영역을 선택해 전역 10턴(양쪽 플레이어 누구든 턴 종료 시마다 1회 발동·차감) 동안 해당 2×2 영역의 생존·비봉인 소환물(유닛·건물·마스터)에게 물리 피해를 입히는 지속 영역 효과를 설치한다(중첩 가능). 시전 시 2×2 중앙에 타일 기준 고정 크기 폭발 VFX(`WhitePhosphorusGrenadeVfx`)를 재생하고, 매 턴 종료 발동 시마다 선택된 2×2(4칸) 타일에 `RedDragonEndTurnFlamesVfx`를 재생한다.
+
+### 무형지독 (FormlessPoision, 2026-11-26)
+
+- 무형지독(`FormlessPoision`): 무림 Unique 마법(`ScriptedSpell`, effectId `formless_poision`), 기 7, 강화 불가, 드래프트 On·보상 Off. 문구: `선택한 유닛(마스터 제외)을 파괴한다.`
+- 아군·상대 전장의 살아 있고 봉인되지 않은 단일 유닛(`OccupantKind.Unit`, 마스터·건물·적 은신 제외)을 선택해 즉시 파괴한다(`OccupantDestructionService.DestroyOccupant`: 방어력·불굴·무적을 무시하고 즉시 파괴하며 마왕 부활 봉인·불사조 부활·소생·유산 등 사망 후속 규칙을 따른다).
+
+### 프로스트 (Frost, 2026-11-30)
+
+- 프로스트(`Frost`): 판타지 Uncommon 유닛, 종족 정령(`Elemental`), 마나 3, 근거리 물리 ATK 10 / HP 40 / 방어 0/0, 이동 가능, 표준 강화(Lv.3/6/9/13 ATK+1, 그 외 HP+1 → Lv.13 14/49), 드래프트 On·보상 On. 문구: `상대에게 피해를 입힌 후, 2턴 동안 빙결시킨다.`
+- 사용자 확정: 프로스트의 일반 공격 **및 반격**으로 실제 HP 피해(>0)를 입힌 각 대상(유닛·건물·마스터, 쉴더·초과분·관통 수령자 포함)에 빙결을 전역 턴 종료 2회 부여한다(`FrostRules.FreezeTurnEnds = 2`, 기존 빙결 규칙: 중첩 시 큰 값 유지, 봉인 대상 제외).
+- 피해 후 부여이므로 같은 교환의 동시 반격은 막지 않는다. 막혀 0이 된 피해·무적으로 막힌 피해는 빙결을 걸지 않으며, 프로스트가 망각·방전·봉인으로 효과가 억제되면 발동하지 않는다.
+- 구현: `AttackService.ResolveAttackHit`(모든 공격·반격 피해 지점의 공통 처리) → `FrostRules.ApplyOnHitFreeze`.

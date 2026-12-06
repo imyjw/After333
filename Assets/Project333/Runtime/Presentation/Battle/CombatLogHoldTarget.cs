@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Project333.Runtime.Application.Online;
 using TMPro;
@@ -15,6 +16,7 @@ namespace Project333.Runtime.Presentation.Battle
         private BattleBootstrapper _source;
         private CombatLogAttackPreview _preview;
         private BattleCombatLogEntryDto _heldEntry;
+        private Action<bool> _highlightCallback;
         private int _pointerId;
         private Vector2 _pressPosition;
         private float _pressedAt;
@@ -32,9 +34,20 @@ namespace Project333.Runtime.Presentation.Battle
                 !int.TryParse(id.Substring(7), out var index) || !_source.TryGetCombatLogAttackPreview(index, out var entry) ||
                 !entry.HasHoldPreview) return;
 
+            BeginEntryHold(entry, eventData, null);
+        }
+
+        public void BeginEntryHold(BattleCombatLogEntryDto entry, PointerEventData eventData, Action<bool> onHighlightChanged)
+        {
+            if (_pressed || entry == null || !entry.HasHoldPreview || eventData == null ||
+                eventData.button != PointerEventData.InputButton.Left) return;
             _heldEntry = CloneForHold(entry);
-            _pressPosition = eventData.position; _pointerId = eventData.pointerId;
-            _pressedAt = Time.unscaledTime; _pressed = true;
+            _highlightCallback = onHighlightChanged;
+            _pressPosition = eventData.position;
+            _pointerId = eventData.pointerId;
+            _pressedAt = Time.unscaledTime;
+            _pressed = true;
+            _highlightCallback?.Invoke(true);
         }
         private static BattleCombatLogEntryDto CloneForHold(BattleCombatLogEntryDto entry)
         {
@@ -82,14 +95,21 @@ namespace Project333.Runtime.Presentation.Battle
             var threshold = EventSystem.current != null ? EventSystem.current.pixelDragThreshold : 10;
             if ((position - _pressPosition).sqrMagnitude > threshold * threshold) { CancelHold(); return; }
             if (now - _pressedAt < HoldSeconds || (_preview != null && _preview.IsVisible)) return;
-            if (_preview == null) _preview = CombatLogAttackPreview.Create(gameObject.scene, _text.font);
+            if (_preview == null)
+            {
+                var font = _text != null ? _text.font : CombatLogTextView.ResolveRuntimeKoreanFontAsset();
+                _preview = CombatLogAttackPreview.Create(gameObject.scene, font);
+            }
             _preview.Show(_heldEntry);
         }
         public void OnPointerUp(PointerEventData e) { if (_pressed && e.pointerId == _pointerId) CancelHold(); }
         public void OnPointerExit(PointerEventData e) { if (_pressed && e.pointerId == _pointerId) CancelHold(); }
         public void CancelHold()
         {
+            var cb = _highlightCallback;
+            _highlightCallback = null;
             _pressed = false; _heldEntry = null;
+            cb?.Invoke(false);
             if (_preview != null) _preview.Hide();
         }
         private void OnApplicationFocus(bool focused) { if (!focused) CancelHold(); }

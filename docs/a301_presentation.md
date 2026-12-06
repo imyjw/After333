@@ -47,7 +47,7 @@
 ## VFX와 효과음
 
 - 레이저 VFX는 `Assets/Project333/Runtime/Presentation/Battle/A301LaserAttack.cs`에서 UI 도형으로 그린다. 별도 파이어브레스 같은 VFX PNG가 없으며 붉은 광선·가느다란 흰 중심선·약한 외곽광·청록 발사광·짧은 대상 타격광으로 구성된다. 임의의 대상 방향에 맞춰 발사구와 실제 피격점을 직선으로 연결하므로 캐릭터 Attack PNG에 긴 가로 광선을 포함하지 않는다.
-- 발사구 좌표와 타이밍은 같은 폴더의 `A301PresentationAssets.cs`가 제공한다. 발사구 좌표는 발사 컷 2·3의 실제 발사구 중심을 측정한 `(349.08/512, 70.56/512)`이며 Unity의 아래쪽을 원점으로 계산한다. 캐릭터의 표시 방향과 UI 위치에 맞춰 좌표도 변환된다.
+- 발사구 좌표와 타이밍은 같은 폴더의 `A301PresentationAssets.cs`가 제공한다. 발사구 좌표는 발사 컷 2·3의 실제 발사구 중심을 측정한 `(335.08/512, 59.45/512)`이며(2026-11-24 사용자가 스프라이트를 약 0.85배로 줄여 이전 `(349.08/512, 70.56/512)`에서 재측정, `A301EmitterPointTests`가 발사구 위에 있는지 검사) Unity의 아래쪽을 원점으로 계산한다. 캐릭터의 표시 방향과 UI 위치에 맞춰 좌표도 변환된다.
 - 대상 타격광은 다른 유닛 VFX와 같은 공통 하향 피격 위치인 `TileTextView.GetVisualImpactWorldPosition()`에 나타난다. 발사구와 대상의 표시 위치를 프레임마다 따라가며 클릭을 가로막지 않는다.
 - 발사음은 `Assets/Project333/Resources/Project333/Units/A-301/Audio/LaserShot.wav`, Resources 키는 `Project333/Units/A-301/Audio/LaserShot`이다. **0.260초 mono PCM16 / 44,100Hz**이며 둥근 하강 chirp와 아주 약한 공기감으로 제작했다. 16ms 어택·50ms 릴리즈, peak **-14.000dBFS**·RMS **-25.011dBFS**, 발사 시 gain **0.30**으로 한 번 재생한다. 사용자 피드백을 반영한 A-212의 낮춘 음량과 비슷한 수준이다.
 - 피격음은 기존 공통 `Assets/Project333/Resources/Project333/Audio/Common/UnitHit.wav`다. A-301 전용 피격·이동·사망음은 추가하지 않았다. 파일 측정만으로 실제 청취의 편안함을 확인했다고 주장하지 않는다.

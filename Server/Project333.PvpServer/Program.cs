@@ -1459,6 +1459,94 @@ app.MapPost("/runs/claim-rewards", async (
     }
 });
 
+app.MapPost("/runs/abandon", async (
+    HttpContext context,
+    GuestAuthService guestAuthService,
+    RunStartService runStartService,
+    AuditLogService auditLogService) =>
+{
+    if (!guestAuthService.IsDatabaseConfigured || !runStartService.IsDatabaseConfigured)
+    {
+        return AuthErrorResult(
+            "db_not_configured",
+            "PROJECT333_DB_CONNECTION is not set. Account APIs require PostgreSQL.",
+            StatusCodes.Status503ServiceUnavailable);
+    }
+
+    AbandonRunRequest? request = null;
+    if (context.Request.ContentLength is > 0)
+    {
+        try
+        {
+            request = await JsonSerializer.DeserializeAsync<AbandonRunRequest>(
+                context.Request.Body,
+                jsonOptions,
+                context.RequestAborted);
+        }
+        catch (JsonException ex)
+        {
+            return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest);
+        }
+    }
+
+    try
+    {
+        var account = await guestAuthService.GetCurrentAccountAsync(
+            context.Request.Headers.Authorization.ToString(),
+            context.RequestAborted);
+        var response = await runStartService.AbandonRunAsync(
+            account,
+            request,
+            context.RequestAborted);
+        await auditLogService.LogAsync(
+            "runs.abandon.success",
+            new
+            {
+                accountId = response.Account.Id,
+                runId = response.Run.Id,
+                response.Run.Wins,
+                response.Run.Losses,
+                response.Run.Status,
+                remoteEndpoint = ResolveRemoteEndpoint(context),
+                userAgent = ResolveUserAgent(context)
+            },
+            CancellationToken.None);
+        return Results.Json(response, jsonOptions);
+    }
+    catch (AuthServiceException ex)
+    {
+        await auditLogService.LogAsync(
+            "runs.abandon.failed",
+            new
+            {
+                ex.Code,
+                requestedRunId = request?.RunId,
+                remoteEndpoint = ResolveRemoteEndpoint(context),
+                userAgent = ResolveUserAgent(context)
+            },
+            CancellationToken.None);
+        return AuthErrorResult(ex.Code, ex.Message, StatusCodes.Status401Unauthorized);
+    }
+    catch (RunServiceException ex)
+    {
+        var statusCode = ex.Code is "run_abandon_failed"
+            ? StatusCodes.Status409Conflict
+            : StatusCodes.Status400BadRequest;
+        await auditLogService.LogAsync(
+            "runs.abandon.failed",
+            new
+            {
+                ex.Code,
+                requestedRunId = request?.RunId,
+                statusCode,
+                remoteEndpoint = ResolveRemoteEndpoint(context),
+                userAgent = ResolveUserAgent(context)
+            },
+            CancellationToken.None);
+        return AuthErrorResult(ex.Code, ex.Message, statusCode);
+    }
+});
+
 app.Map("/battle", async (
     HttpContext context,
     AuditLogService auditLogService) =>

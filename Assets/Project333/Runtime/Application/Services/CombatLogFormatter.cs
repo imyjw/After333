@@ -57,9 +57,13 @@ namespace Project333.Runtime.Application.Services
             var name = string.IsNullOrWhiteSpace(cardId) ? "소환물" : ResolveCardName(cardId, cardNameResolver);
             var coord = sourceCoord.HasValue ? sourceCoord.Value.ToString() : string.Empty;
             var activation = $"{owner} {name}{coord} 액티브 발동";
-            return cardId == PowerPlantRules.CardId
-                ? $"{activation}: 골드 {PowerPlantRules.TriggerGoldCost} 소모, 전력 {PowerPlantRules.PowerGain} 획득"
-                : activation;
+            if (cardId == PowerPlantRules.CardId)
+                return $"{activation}: 골드 {PowerPlantRules.TriggerGoldCost} 소모, 전력 {PowerPlantRules.PowerGain} 획득";
+            // R-320 (2026-11-30/12-06): the repair is its own heal line and the active is free,
+            // so the activation line stays bare; listing "체력 20 회복" here showed the heal twice.
+            if (cardId == GigaFactoryRules.CardId)
+                return $"{activation}: 전력 {GigaFactoryRules.ActivePowerCost} 소모, 선택한 기계 종족 카드 획득";
+            return activation;
         }
 
         private static string FormatScriptedSpell(PlayerId actorId, CastScriptedSpellCommand command,

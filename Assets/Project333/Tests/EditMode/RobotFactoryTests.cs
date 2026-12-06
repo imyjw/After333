@@ -185,8 +185,9 @@ namespace Project333.Tests.EditMode
                     new FixedUpgradeLevelProvider("Robot-A", 3))
                 .PlayUnitCard(battleState, PlayerId.Player, "Robot-A", new TileCoord(1, 0));
 
-            Assert.That(unit.BaseAttack, Is.EqualTo(2));
-            Assert.That(unit.MaxHp, Is.EqualTo(3));
+            // Base 1/1 + standard Lv.3 (user 2026-12-01): ATK +3, HP +6.
+            Assert.That(unit.BaseAttack, Is.EqualTo(4));
+            Assert.That(unit.MaxHp, Is.EqualTo(7));
         }
 
         [Test]

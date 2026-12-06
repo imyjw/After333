@@ -315,9 +315,9 @@ namespace Project333.Tests.EditMode
             level.SetUpgradeLevel(PlayerId.AI, "Golem", 3);
             var summoned = new PlayCardService(Provider(definition), new SummonService(), level)
                 .PlayUnitCard(state, PlayerId.AI, card.CardId, AttackCoord, card.RuntimeId);
-            Assert.That(summoned.BaseAttack, Is.EqualTo(11));
-            Assert.That(summoned.MaxHp, Is.EqualTo(22));
-            Assert.That(summoned.CurrentHp, Is.EqualTo(22));
+            Assert.That(summoned.BaseAttack, Is.EqualTo(13));
+            Assert.That(summoned.MaxHp, Is.EqualTo(26));
+            Assert.That(summoned.CurrentHp, Is.EqualTo(26));
             Assert.That(summoned.PhysicalDefense, Is.Zero);
             Assert.That(summoned.MagicDefense, Is.Zero);
             Assert.That(summoned.CombatStatBuffs, Is.Empty);
@@ -478,7 +478,7 @@ namespace Project333.Tests.EditMode
             var state = State(PlayerId.Player);
             state.Player.Hand.Add(definition.CardId, "trap", false);
             var levels = new InMemoryCardUpgradeLevelProvider();
-            levels.SetUpgradeLevel(PlayerId.Player, definition.CardId, 13);
+            levels.SetUpgradeLevel(PlayerId.Player, definition.CardId, 3);
             var trap = new TrapService(Provider(definition), levels)
                 .Install(state, PlayerId.Player, definition.CardId, "trap");
             Assert.That(CardUpgradeRules.IsCardUpgradeable(definition), Is.False);

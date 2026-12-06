@@ -26,7 +26,8 @@ namespace Project333.Runtime.Presentation.OwnedCards
         [SerializeField, HideInInspector] private int _collectionVisualVersion;
         public int CollectionVisualVersion => _collectionVisualVersion;
 
-        private const int GridColumnCount = 6;
+        // 5x2 pages (user 2026-12-02); the scene still holds the former 12 slots, extras are hidden.
+        private const int GridColumnCount = 5; // 5x2 pages (user 2026-12-02)
         private const int GridRowCount = 2;
         private const int CardsPerPage = GridColumnCount * GridRowCount;
 
@@ -69,11 +70,6 @@ namespace Project333.Runtime.Presentation.OwnedCards
         [SerializeField] private Vector2 _detailPanelAnchorMax = new Vector2(0.96f, 0.82f);
         [SerializeField] private Color _detailPanelColor = new Color(0.045f, 0.06f, 0.095f, 0.96f);
         [SerializeField] private Color _detailAccentColor = new Color(1f, 0.86f, 0.48f, 1f);
-        [SerializeField] private Color _detailStatTextColor = new Color(1f, 0.93f, 0.58f, 1f);
-        [SerializeField] private Color _detailBonusStatColor = new Color(0.3f, 1f, 0.4f, 1f);
-        [SerializeField] private int _detailStatFontSize = 34;
-        [SerializeField] private Vector2 _detailAttackStatNormalizedPosition = HandCardStatOverlayLayout.DefaultAttackPosition;
-        [SerializeField] private Vector2 _detailHpStatNormalizedPosition = HandCardStatOverlayLayout.DefaultHpPosition;
         [SerializeField] private Color _upgradeButtonColor = new Color(0.18f, 0.36f, 0.2f, 0.96f);
         [SerializeField] private Color _upgradeButtonUnavailableColor = new Color(0.23f, 0.24f, 0.28f, 0.82f);
         [SerializeField] private string _accountServerUrl = "http://127.0.0.1:7333";
@@ -89,9 +85,6 @@ namespace Project333.Runtime.Presentation.OwnedCards
         private readonly List<CardGridSlot> _gridSlots = new List<CardGridSlot>(CardsPerPage);
         private int _currentPageIndex;
         private string _selectedCardId = string.Empty;
-        private bool _detailStatLayoutDirty = true;
-        private Vector2 _lastDetailArtworkRectSize = new Vector2(float.NaN, float.NaN);
-        private Sprite _lastDetailArtworkSprite;
         private static readonly string[] KoreanFontCandidates =
         {
             "Malgun Gothic",
@@ -127,19 +120,14 @@ namespace Project333.Runtime.Presentation.OwnedCards
             AutoAssignSceneReferences();
             EnsureCardGridUi();
             ApplyStaticVisuals();
-            _detailStatLayoutDirty = true;
             RefreshOwnedCardsFromUi();
         }
 
         private void LateUpdate()
         {
             ResizeCardDetailWindow();
-            RefreshDetailStatOverlayLayoutIfNeeded();
-        }
-
-        private void OnRectTransformDimensionsChange()
-        {
-            _detailStatLayoutDirty = true;
+            SyncDetailIdleSprite();
+            RefreshDetailStatusVisibility();
         }
 
         private void OnDisable()
@@ -152,7 +140,6 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
         private void OnDestroy()
         {
-            ResetDetailArtworkFlipToFront();
             CancelRefresh();
             CancelUpgrade();
         }
@@ -257,6 +244,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
             _currentPageIndex--;
             RenderCurrentPage();
+            PlayGridPageSlide(-1);
         }
 
         public void ShowNextPageFromUi()
@@ -269,18 +257,20 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
             _currentPageIndex++;
             RenderCurrentPage();
+            PlayGridPageSlide(1);
         }
 
         public void SelectCardFromGrid(string cardId)
         {
             if (IsTutorialCollectionMode && (cardId != TutorialUpgradePractice.CardId || !TutorialCollectionActionAllowed(TutorialAction.SelectUpgradeCard))) return;
-            if (string.IsNullOrWhiteSpace(cardId) || !HasCardEntry(cardId))
+            // Run-deck rows may open a card the current tab/filter hides.
+            if (string.IsNullOrWhiteSpace(cardId) || !HasCardEntry(cardId) && (IsTutorialCollectionMode || !HasCollectionItem(cardId)))
             {
                 return;
             }
 
-            if (!_isCardDetailOpen || !string.Equals(_selectedCardId, cardId, StringComparison.Ordinal))
-                ResetDetailArtworkFlipToFront();
+            if (!string.Equals(_selectedCardId, cardId, StringComparison.OrdinalIgnoreCase)) StopUpgradeCelebration();
+            CloseCollectionFilterPopupFromUi();
             _selectedCardId = cardId;
             RenderCurrentPage();
             RenderSelectedCardDetail();
@@ -311,6 +301,8 @@ namespace Project333.Runtime.Presentation.OwnedCards
             }
 
             var requestedCardId = _selectedCardId;
+            var modelBeforeUpgrade = _detailModel;
+            PlayLevelUpButtonPress();
             CancelUpgrade();
             _upgradeCancellation = new CancellationTokenSource();
             _isUpgradingCard = true;
@@ -328,6 +320,9 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 if (IsTutorialCollectionMode) return;
                 AccountSessionState.ApplyUpgradeCardResponse(response);
                 ApplyUpgradeResponseToOwnedCards(response);
+                // Celebrate only the server-confirmed level, and only if that card is still on screen.
+                if (_isCardDetailOpen && string.Equals(_selectedCardId, requestedCardId, StringComparison.OrdinalIgnoreCase))
+                    PlayUpgradeCelebration(modelBeforeUpgrade, _detailModel);
 
                 var upgradedCard = response.ResolvedUpgradedCard;
                 var upgradedCardId = upgradedCard?.ResolvedCardId ?? requestedCardId;
@@ -367,6 +362,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             var collection = meResponse?.ResolvedCollectionSummary;
             var ownedCards = collection?.ResolvedOwnedCards ?? Array.Empty<OwnedCardDto>();
             RebuildOwnedCardLookup(ownedCards);
+            SetActiveRunDeck(meResponse);
             RebuildCardGridEntries();
             if (!HasCardEntry(_selectedCardId))
             {
@@ -434,26 +430,8 @@ namespace Project333.Runtime.Presentation.OwnedCards
         {
             _cardGridEntries.Clear();
             if (IsTutorialCollectionMode) { RebuildTutorialCardEntries(); return; }
-            var seenCardIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            if (_cardCatalogAsset?.Cards != null)
-            {
-                foreach (var cardAsset in _cardCatalogAsset.Cards)
-                {
-                    if (cardAsset == null ||
-                        IsMasterCard(cardAsset) ||
-                        string.IsNullOrWhiteSpace(cardAsset.CardId) ||
-                        !seenCardIds.Add(cardAsset.CardId))
-                    {
-                        continue;
-                    }
-
-                    _cardGridEntries.Add(new CardGridEntry(
-                        cardAsset.CardId,
-                        string.IsNullOrWhiteSpace(cardAsset.DisplayName) ? cardAsset.CardId : cardAsset.DisplayName,
-                        ResolveCardArtwork(cardAsset.CardId, cardAsset)));
-                }
-            }
+            // Civilization tab + filters, sorted by civilization → total cost → name (user 2026-12-02).
+            if (RebuildCollectionEntries()) return;
 
             if (_cardGridEntries.Count == 0)
             {
@@ -507,13 +485,13 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 var copyCount = ownedCard?.ResolvedCopyCount ?? 0;
                 var upgradeLevel = ownedCard?.ResolvedUpgradeLevel ?? 0;
                 var cardAsset = ResolveCardAsset(entry.CardId);
-                var upgradeProgressText = BuildGridUpgradeProgressText(copyCount, upgradeLevel, cardAsset);
+                var slotState = BuildGridSlotState(copyCount, upgradeLevel, cardAsset);
                 var isUpgradeReady = IsGridCardUpgradeReady(copyCount, upgradeLevel, cardAsset);
                 _gridSlots[slotIndex].SetCard(
                     entry,
                     copyCount,
                     upgradeLevel,
-                    upgradeProgressText,
+                    slotState,
                     isUpgradeReady,
                     _gridSlotColor,
                     _gridSlotEmptyArtworkColor,
@@ -521,27 +499,58 @@ namespace Project333.Runtime.Presentation.OwnedCards
                     _upgradeReadyGlowColor,
                     _upgradeReadyGlowDistance,
                     string.Equals(entry.CardId, _selectedCardId, StringComparison.OrdinalIgnoreCase),
-                    SelectCardFromGrid);
+                    SelectCardFromGrid,
+                    IsTutorialCollectionMode ? null : (Action<Component, string>)ShowGridHoldPreview);
             }
 
             RefreshPageControls();
         }
 
-        private static string BuildGridUpgradeProgressText(
-            int copyCount,
-            int upgradeLevel,
-            CardDefinitionAsset cardAsset)
+        internal const string GridStarFilledHex = "#FFD54A";
+        internal const string GridStarEmptyHex = "#4A5560";
+
+        // Slot caption under each card (user 2026-12-02): level stars + copies toward the next level and a bar;
+        // "미보유" (dimmed card) when not owned, "강화 불가 · xN" when the card cannot be upgraded.
+        private static GridSlotState BuildGridSlotState(int copyCount, int upgradeLevel, CardDefinitionAsset cardAsset)
         {
-            var safeCopyCount = Mathf.Max(0, copyCount);
-            var safeUpgradeLevel = Mathf.Max(0, upgradeLevel);
-            if (!IsCardUpgradeable(cardAsset))
+            var copies = Mathf.Max(0, copyCount);
+            var level = Mathf.Max(0, upgradeLevel);
+            var owned = copies > 0 || level > 0;
+            if (!owned) return new GridSlotState("미보유", false, false, 0f, false);
+            if (!IsCardUpgradeable(cardAsset)) return new GridSlotState($"강화 불가 · x{copies}", true, false, 0f, false);
+            var stars = GridStars(level);
+            if (!CardUpgradeRules.TryGetNextUpgradeCost(level, out var cost))
+                return new GridSlotState(stars + " MAX", true, true, 1f, true);
+            var fill = cost.RequiredCopyCount <= 0 ? 1f : Mathf.Clamp01(copies / (float)cost.RequiredCopyCount);
+            return new GridSlotState($"{stars}  {copies}/{cost.RequiredCopyCount}", true, true, fill, fill >= 1f);
+        }
+
+        private static string GridStars(int level)
+        {
+            var filled = Mathf.Clamp(level, 0, CardUpgradeRules.MaxLevel);
+            var builder = new StringBuilder();
+            if (filled > 0) builder.Append("<color=").Append(GridStarFilledHex).Append('>').Append('★', filled).Append("</color>");
+            if (filled < CardUpgradeRules.MaxLevel)
+                builder.Append("<color=").Append(GridStarEmptyHex).Append('>').Append('★', CardUpgradeRules.MaxLevel - filled).Append("</color>");
+            return builder.ToString();
+        }
+
+        private readonly struct GridSlotState
+        {
+            public GridSlotState(string text, bool isOwned, bool showBar, float barFill, bool barComplete)
             {
-                return "강화불가";
+                Text = text;
+                IsOwned = isOwned;
+                ShowBar = showBar;
+                BarFill = barFill;
+                BarComplete = barComplete;
             }
 
-            return CardUpgradeRules.TryGetNextUpgradeCost(safeUpgradeLevel, out var cost)
-                ? $"Lv.{safeUpgradeLevel}  {safeCopyCount}/{cost.RequiredCopyCount}"
-                : $"Lv.{safeUpgradeLevel}  MAX";
+            public string Text { get; }
+            public bool IsOwned { get; }
+            public bool ShowBar { get; }
+            public float BarFill { get; }
+            public bool BarComplete { get; }
         }
 
         private bool IsGridCardUpgradeReady(
@@ -585,15 +594,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
             if (string.IsNullOrWhiteSpace(_selectedCardId))
             {
-                SetDetailText("카드를 선택하세요.", string.Empty, string.Empty);
-                SetDetailStatOverlayVisible(false);
-                if (_detailArtworkImage != null)
-                {
-                    _detailArtworkImage.sprite = null;
-                    _detailArtworkImage.enabled = false;
-                }
-
-                RefreshDetailUpgradeTable(null);
+                RenderDetailWindow(OwnedCardDetailModel.Unavailable("카드를 선택하세요.", string.Empty), null);
                 RefreshUpgradeButtonState();
                 return;
             }
@@ -605,100 +606,42 @@ namespace Project333.Runtime.Presentation.OwnedCards
             _ownedCardLookup.TryGetValue(_selectedCardId, out var ownedCard);
             var copyCount = ownedCard?.ResolvedCopyCount ?? 0;
             var upgradeLevel = ownedCard?.ResolvedUpgradeLevel ?? 0;
-            var artwork = ResolveCardArtwork(_selectedCardId, cardAsset);
-
-            if (_detailArtworkImage != null)
-            {
-                _detailArtworkImage.sprite = artwork;
-                _detailArtworkImage.enabled = artwork != null;
-                _detailArtworkImage.color = artwork != null ? Color.white : _gridSlotEmptyArtworkColor;
-                _detailArtworkImage.preserveAspect = true;
-                _detailStatLayoutDirty = true;
-            }
-
-            var title = displayName;
-            var ownership = BuildUpgradePreviewText(copyCount, upgradeLevel, cardAsset);
-            SetDetailText(
-                title,
-                ownership,
-                BuildDetailMetaText(cardAsset, upgradeLevel));
-            RefreshDetailStatOverlay(cardAsset, upgradeLevel);
-            RefreshDetailUpgradeTable(cardAsset);
+            RenderDetailWindow(BuildDetailModel(cardAsset, displayName, copyCount, upgradeLevel), cardAsset);
             RefreshUpgradeButtonState();
         }
 
-        private string BuildUpgradePreviewText(
-            int copyCount,
-            int upgradeLevel,
-            CardDefinitionAsset cardAsset)
-        {
-            var safeCopyCount = Mathf.Max(0, copyCount);
-            var safeUpgradeLevel = Mathf.Max(0, upgradeLevel);
-            if (!IsCardUpgradeable(cardAsset))
-            {
-                return $"보유: x{safeCopyCount}    Lv.{safeUpgradeLevel}\n강화: 불가능";
-            }
-
-            if (!CardUpgradeRules.TryGetNextUpgradeCost(safeUpgradeLevel, out var cost))
-            {
-                return $"보유: x{safeCopyCount}    Lv.{safeUpgradeLevel}\n강화: 최대 레벨 ({CardUpgradeRules.MaxLevel})";
-            }
-
-            var serverGold = DisplayedCollectionGold;
-            var hasEnoughCopies = safeCopyCount >= cost.RequiredCopyCount;
-            var hasEnoughGold = serverGold >= cost.RequiredResourceGold;
-            var status = hasEnoughCopies && hasEnoughGold
-                ? "강화 가능"
-                : "재료 부족";
-            var nextStatChangeText = BuildNextUpgradeStatChangeText(cardAsset, safeUpgradeLevel, cost.LevelTo);
-            return
-                $"보유: x{safeCopyCount}    Lv.{safeUpgradeLevel}\n" +
-                $"다음 강화: Lv.{cost.LevelTo}{nextStatChangeText}\n" +
-                $"필요 카드: {safeCopyCount}/{cost.RequiredCopyCount}    필요 골드: {serverGold}/{cost.RequiredResourceGold}\n" +
-                $"상태: {status}";
-        }
-
-        private static string BuildNextUpgradeStatChangeText(
+        private OwnedCardDetailModel BuildDetailModel(
             CardDefinitionAsset cardAsset,
-            int currentLevel,
-            int nextLevel)
-        {
-            if (!HasBattleStats(cardAsset))
-            {
-                return string.Empty;
-            }
-
-            var currentBonus = CardLevelStatRules.CalculateBonus(cardAsset.CardId, currentLevel);
-            var nextBonus = CardLevelStatRules.CalculateBonus(cardAsset.CardId, nextLevel);
-            var attackDelta = nextBonus.AttackBonus - currentBonus.AttackBonus;
-            var hpDelta = nextBonus.HpBonus - currentBonus.HpBonus;
-
-            if (attackDelta > 0)
-            {
-                return $" (공격력+{attackDelta})";
-            }
-
-            return hpDelta > 0
-                ? $" (Hp+{hpDelta})"
-                : string.Empty;
-        }
-
-        private static bool HasBattleStats(CardDefinitionAsset cardAsset)
+            string displayName,
+            int copyCount,
+            int upgradeLevel)
         {
             if (cardAsset == null)
             {
-                return false;
+                return OwnedCardDetailModel.Unavailable(displayName, "카드 정보를 찾을 수 없습니다.");
             }
 
+            CardDefinition definition;
             try
             {
-                var definition = ResolveCurrentDefinition(cardAsset);
-                return definition is UnitCardDefinition || definition is BuildingCardDefinition;
+                definition = ResolveCurrentDefinition(cardAsset);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                return false;
+                return OwnedCardDetailModel.Unavailable(displayName, $"카드 정의 변환 실패: {ex.Message}");
             }
+
+            var record = ResolveCurrentRecord(cardAsset.CardId);
+            return OwnedCardDetailModel.Build(
+                definition,
+                displayName,
+                record?.Rarity ?? cardAsset.Rarity,
+                record?.Affiliation ?? cardAsset.Affiliation,
+                record?.EffectText ?? cardAsset.EffectText,
+                record?.SpecialEffectText ?? cardAsset.SpecialEffectText,
+                copyCount,
+                upgradeLevel,
+                DisplayedCollectionGold);
         }
 
         private static bool IsCardUpgradeable(CardDefinitionAsset cardAsset)
@@ -772,20 +715,11 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 return;
             }
 
-            var canUpgrade = TryGetSelectedUpgradeCost(out var cost, out var stateText);
+            var canUpgrade = TryGetSelectedUpgradeCost(out _, out _);
             var isInteractable = canUpgrade && (IsTutorialCollectionMode ? TutorialCollectionActionAllowed(TutorialAction.UpgradePracticeCard) : !PendingAccountOperation.HasAnyPending(AccountServerUrl)) && !_isRefreshing && !_isUpgradingCard;
             _upgradeButton.interactable = isInteractable;
-
-            if (_upgradeButtonLabel != null)
-            {
-                _upgradeButtonLabel.text = "강화";
-            }
-
-            var image = _upgradeButton.GetComponent<Image>();
-            if (image != null)
-            {
-                image.color = isInteractable ? _upgradeButtonColor : _upgradeButtonUnavailableColor;
-            }
+            // Red with the arrow only when Level Up is possible; otherwise grey with the reason (user 2026-12-02).
+            RefreshLevelUpButtonVisual(isInteractable);
         }
 
         private CardDefinitionAsset ResolveCardAsset(string cardId)
@@ -798,285 +732,6 @@ namespace Project333.Runtime.Presentation.OwnedCards
             }
 
             return null;
-        }
-
-        private void SetDetailText(string title, string ownership, string meta)
-        {
-            if (_detailTitleText != null)
-            {
-                _detailTitleText.text = title ?? string.Empty;
-            }
-
-            if (_detailOwnershipText != null)
-            {
-                _detailOwnershipText.text = ownership ?? string.Empty;
-            }
-
-            if (_detailMetaText != null)
-            {
-                if (_detailMetaText.text != (meta ?? string.Empty) &&
-                    _detailMetaText.GetComponentInParent<ScrollRect>() != null)
-                {
-                    _detailMetaText.rectTransform.anchoredPosition = Vector2.zero;
-                }
-                _detailMetaText.text = meta ?? string.Empty;
-            }
-        }
-
-        private void RefreshDetailStatOverlay(CardDefinitionAsset cardAsset, int upgradeLevel)
-        {
-            EnsureDetailPanelUi();
-
-            if (_detailArtworkImage == null ||
-                _detailArtworkImage.sprite == null)
-            {
-                SetDetailStatOverlayVisible(false);
-                return;
-            }
-
-            if (!TryBuildDetailStatDisplay(cardAsset, upgradeLevel, out var statDisplay))
-            {
-                SetDetailStatOverlayVisible(false);
-                return;
-            }
-
-            if (_detailAttackValueText != null)
-            {
-                _detailAttackValueText.text = statDisplay.Attack.ToString();
-            }
-
-            if (_detailHpValueText != null)
-            {
-                _detailHpValueText.text = statDisplay.HasHp ? statDisplay.Hp.ToString() : string.Empty;
-            }
-
-            _detailStatLayoutDirty = true;
-            ResizeCardDetailWindow();
-            RefreshDetailStatOverlayLayoutIfNeeded();
-            SetDetailStatOverlayVisible(true, statDisplay.HasHp);
-        }
-
-        private void RefreshDetailStatOverlayLayoutIfNeeded()
-        {
-            if (_detailArtworkImage == null || _detailArtworkImage.sprite == null)
-            {
-                return;
-            }
-
-            var artworkRectTransform = _detailArtworkImage.rectTransform;
-            var artworkRectSize = artworkRectTransform.rect.size;
-            var sizeChanged = (_lastDetailArtworkRectSize - artworkRectSize).sqrMagnitude > 0.01f;
-            var spriteChanged = _lastDetailArtworkSprite != _detailArtworkImage.sprite;
-            if (!_detailStatLayoutDirty && !sizeChanged && !spriteChanged)
-            {
-                return;
-            }
-
-            var renderedSpriteRect = HandCardStatOverlayLayout.CalculateRenderedSpriteRect(_detailArtworkImage);
-            PositionDetailStatText(
-                _detailAttackValueText,
-                artworkRectTransform,
-                renderedSpriteRect,
-                _detailAttackStatNormalizedPosition);
-            PositionDetailStatText(
-                _detailHpValueText,
-                artworkRectTransform,
-                renderedSpriteRect,
-                _detailHpStatNormalizedPosition);
-
-            _lastDetailArtworkRectSize = artworkRectSize;
-            _lastDetailArtworkSprite = _detailArtworkImage.sprite;
-            _detailStatLayoutDirty = false;
-        }
-
-
-        private static void PositionDetailStatText(Text text, RectTransform artworkRectTransform,
-            Rect renderedSpriteRect, Vector2 normalizedSpritePosition)
-        {
-            HandCardStatOverlayLayout.PositionStatText(text?.rectTransform, artworkRectTransform,
-                renderedSpriteRect, normalizedSpritePosition);
-        }
-
-        private void SetDetailStatOverlayVisible(bool visible, bool showHp = true)
-        {
-            _detailFrontShowsStats = visible;
-            _detailFrontShowsHp = showHp;
-            visible = visible && !_detailArtworkBackVisible;
-            if (_detailAttackValueText != null)
-            {
-                _detailAttackValueText.enabled = visible;
-            }
-
-            if (_detailHpValueText != null)
-            {
-                _detailHpValueText.enabled = visible && showHp;
-            }
-        }
-
-        private static bool TryBuildDetailStatDisplay(
-            CardDefinitionAsset cardAsset,
-            int upgradeLevel,
-            out CardStatDisplay statDisplay)
-        {
-            statDisplay = default;
-            if (cardAsset == null)
-            {
-                return false;
-            }
-
-            CardDefinition definition;
-            try
-            {
-                definition = ResolveCurrentDefinition(cardAsset);
-            }
-            catch (Exception)
-            {
-                return false;
-            }
-
-            return CardStatDisplay.TryCreate(definition, upgradeLevel, out statDisplay);
-        }
-
-        private string BuildDetailMetaText(CardDefinitionAsset cardAsset, int upgradeLevel)
-        {
-            if (cardAsset == null)
-            {
-                return "카드 정보를 찾을 수 없습니다.";
-            }
-
-            CardDefinition definition = null;
-            try
-            {
-                definition = ResolveCurrentDefinition(cardAsset);
-            }
-            catch (Exception ex)
-            {
-                return $"카드 정의 변환 실패: {ex.Message}";
-            }
-
-            var builder = new StringBuilder();
-            builder.AppendLine($"타입: {FormatCardType(definition.CardType)}");
-            var record = ResolveCurrentRecord(cardAsset.CardId);
-            builder.AppendLine($"희귀도: {FormatRarity(record?.Rarity ?? cardAsset.Rarity)}");
-            builder.AppendLine($"비용: {FormatCost(record == null ? cardAsset.Cost : new ResourceSetData(record.Cost.Mana, record.Cost.Qi, record.Cost.Power, record.Cost.Gold))}");
-            if (definition is UnitCardDefinition raceUnit)
-            {
-                builder.AppendLine($"종족: {FormatUnitRaces(raceUnit.Races)}");
-            }
-            builder.AppendLine($"소속: {FormatAffiliation(record?.Affiliation ?? cardAsset.Affiliation)}");
-            builder.AppendLine($"차지 타일: {FormatChargeTileFootprint(record?.ChargeTileFootprint ?? cardAsset.ChargeTileFootprint)}");
-
-            if (definition is UnitCardDefinition unit)
-            {
-                var currentAttack = CardLevelStatRules.ApplyAttackBonus(unit.CardId, unit.Attack, upgradeLevel);
-                var currentHp = CardLevelStatRules.ApplyHpBonus(unit.CardId, unit.Health, upgradeLevel);
-                builder.AppendLine($"근거리/원거리: {FormatAttackType(unit.AttackType)}");
-                builder.AppendLine($"데미지 속성: {FormatDamageType(unit.DamageType)}");
-                builder.AppendLine($"물리/마법 방어력: {unit.PhysicalDefense} / {unit.MagicDefense}");
-                builder.AppendLine(
-                    $"ATK/HP: {FormatLeveledStat(unit.Attack, currentAttack)} / {FormatLeveledStat(unit.Health, currentHp)}");
-                builder.AppendLine($"이동 가능 여부: {(unit.CanMove ? "가능" : "불가능")}");
-            }
-            else if (definition is BuildingCardDefinition building)
-            {
-                var currentAttack = CardLevelStatRules.ApplyAttackBonus(building.CardId, building.Attack, upgradeLevel);
-                var currentHp = CardLevelStatRules.ApplyHpBonus(building.CardId, building.Health, upgradeLevel);
-                builder.AppendLine($"데미지 속성: {FormatDamageType(building.DamageType)}");
-                builder.AppendLine($"물리/마법 방어력: {building.PhysicalDefense} / {building.MagicDefense}");
-                builder.AppendLine(
-                    $"ATK/HP: {FormatLeveledStat(building.Attack, currentAttack)} / {FormatLeveledStat(building.Health, currentHp)}");
-                builder.AppendLine($"공격 가능 여부: {(building.CanAttack ? "가능" : "불가능")}");
-            }
-            else if (definition is DamageSpellCardDefinition damageSpell)
-            {
-                builder.AppendLine($"데미지 속성: {FormatDamageType(damageSpell.DamageType)}");
-                builder.AppendLine($"피해량: {FormatLeveledStat(damageSpell.Damage, CardLevelSpellRules.ApplyDamageBonus(damageSpell.Damage, upgradeLevel))}");
-            }
-
-            else if (definition is TrapSpellCardDefinition trap && trap.CardId == SummonTrapCardRules.CardId)
-            {
-                builder.AppendLine("데미지 속성: 물리");
-                builder.AppendLine($"피해량: {FormatLeveledStat(trap.Damage, CardLevelSpellRules.ApplyDamageBonus(trap.Damage, upgradeLevel))}");
-                builder.AppendLine($"발동 비용: 골드 {trap.ActivationCost.Gold}");
-            }
-
-            if (definition is ScriptedSpellCardDefinition scripted && scripted.Damage > 0 && scripted.DamageType != DamageType.None)
-            {
-                builder.AppendLine($"데미지 속성: {FormatDamageType(scripted.DamageType)}");
-                builder.AppendLine($"피해량: {FormatLeveledStat(scripted.Damage, CardLevelSpellRules.ApplyDamageBonus(scripted.Damage, upgradeLevel))}");
-            }
-
-            builder.AppendLine();
-            var effectText = CardStatDisplay.GetEffectText(definition, record?.EffectText ?? cardAsset.EffectText, upgradeLevel);
-            var hasRulesText = false;
-            if (!string.IsNullOrWhiteSpace(effectText))
-            {
-                builder.AppendLine(upgradeLevel > 0 && definition.CardId != NuclearRules.CardId && definition.CardId != EarthquakeRules.CardId && definition.CardId != MeteorRules.CardId &&
-                    CardStatDisplay.TryGetSpellDamage(definition, 0, 0, out _) ? "효과 (기본 수치)" : "효과");
-                builder.AppendLine(effectText.Trim());
-                builder.AppendLine();
-                hasRulesText = true;
-            }
-
-            if (!string.IsNullOrWhiteSpace(cardAsset.SpecialEffectText))
-            {
-                builder.AppendLine("특수효과");
-                builder.AppendLine(CardStatDisplay.GetEffectText(definition, record?.SpecialEffectText ?? cardAsset.SpecialEffectText, upgradeLevel).Trim());
-                hasRulesText = true;
-            }
-
-            if (!hasRulesText)
-            {
-                builder.AppendLine("효과 없음");
-            }
-
-            return builder.ToString().TrimEnd();
-        }
-
-        private string FormatLeveledStat(int baseValue, int currentValue)
-        {
-            var bonus = currentValue - baseValue;
-            if (bonus <= 0)
-            {
-                return currentValue.ToString();
-            }
-
-            var colorHex = ColorUtility.ToHtmlStringRGB(_detailBonusStatColor);
-            return $"{currentValue}({baseValue}<color=#{colorHex}>+{bonus}</color>)";
-        }
-
-        private static string FormatCardType(CardType cardType)
-        {
-            switch (cardType)
-            {
-                case CardType.Unit:
-                    return "유닛";
-                case CardType.Building:
-                    return "건물";
-                case CardType.Spell:
-                    return "마법";
-                default:
-                    return cardType.ToString();
-            }
-        }
-
-        private static string FormatRarity(CardRarity rarity)
-        {
-            switch (rarity)
-            {
-                case CardRarity.Common:
-                    return "커먼";
-                case CardRarity.Uncommon:
-                    return "언커먼";
-                case CardRarity.Rare:
-                    return "레어";
-                case CardRarity.Unique:
-                    return "유니크";
-                case CardRarity.Legendary:
-                    return "레전더리";
-                default:
-                    return rarity.ToString();
-            }
         }
 
         private static string s_ownedCardJson;
@@ -1103,119 +758,6 @@ namespace Project333.Runtime.Presentation.OwnedCards
             return ResolveCurrentRecord(asset.CardId)?.ToDefinition() ?? asset.ToDefinition();
         }
 
-        private static string FormatUnitRaces(IReadOnlyList<UnitRace> races)
-        {
-            if (races == null || races.Count == 0) return "없음";
-            var names = new string[races.Count];
-            for (var i = 0; i < races.Count; i++)
-            {
-                switch (races[i])
-                {
-                    case UnitRace.Robot: names[i] = "로봇"; break;
-                    case UnitRace.Goblin: names[i] = "고블린"; break;
-                    case UnitRace.Human: names[i] = "인간"; break;
-                    case UnitRace.Dragon: names[i] = "드래곤"; break;
-                    case UnitRace.Vampire: names[i] = "뱀파이어"; break;
-                    case UnitRace.Undead: names[i] = "언데드"; break;
-                    case UnitRace.Orc: names[i] = "오크"; break;
-                    case UnitRace.Beast: names[i] = "야수"; break;
-                    case UnitRace.Elf: names[i] = "엘프"; break;
-                    default: names[i] = races[i].ToString(); break;
-                }
-            }
-            return string.Join(", ", names);
-        }
-
-        private static string FormatAffiliation(CardAffiliation affiliation)
-        {
-            switch (affiliation)
-            {
-                case CardAffiliation.Murim:
-                    return "무림";
-                case CardAffiliation.Fantasy:
-                    return "판타지";
-                case CardAffiliation.ScienceCivilization:
-                    return "과학문명";
-                case CardAffiliation.Neutral:
-                    return "중립";
-                default:
-                    return affiliation.ToString();
-            }
-        }
-
-        private static string FormatChargeTileFootprint(ChargeTileFootprint footprint)
-        {
-            switch (footprint)
-            {
-                case ChargeTileFootprint.None:
-                    return "없음";
-                case ChargeTileFootprint.OneByOne:
-                    return "1X1";
-                case ChargeTileFootprint.TwoByOne:
-                    return "2X1";
-                case ChargeTileFootprint.TwoByTwo:
-                    return "2X2";
-                default:
-                    return footprint.ToString();
-            }
-        }
-
-        private static string FormatAttackType(AttackType attackType)
-        {
-            switch (attackType)
-            {
-                case AttackType.Melee:
-                    return "근거리";
-                case AttackType.Ranged:
-                    return "원거리";
-                default:
-                    return attackType.ToString();
-            }
-        }
-
-        private static string FormatDamageType(DamageType damageType)
-        {
-            switch (damageType)
-            {
-                case DamageType.None:
-                    return "없음";
-                case DamageType.Physical:
-                    return "물리";
-                case DamageType.Magic:
-                    return "마법";
-                case DamageType.Fixed:
-                    return "고정";
-                default:
-                    return damageType.ToString();
-            }
-        }
-
-        private static string FormatCost(ResourceSetData cost)
-        {
-            var parts = new List<string>();
-            if (cost.Mana > 0)
-            {
-                parts.Add($"마나 {cost.Mana}");
-            }
-
-            if (cost.Qi > 0)
-            {
-                parts.Add($"기 {cost.Qi}");
-            }
-
-            if (cost.Power > 0)
-            {
-                parts.Add($"전력 {cost.Power}");
-            }
-
-            if (cost.Gold > 0)
-            {
-                parts.Add($"골드 {cost.Gold}");
-            }
-
-            return parts.Count > 0 ? string.Join(", ", parts) : "없음";
-        }
-
         private int CalculatePageCount()
         {
             return Mathf.Max(1, Mathf.CeilToInt(_cardGridEntries.Count / (float)CardsPerPage));
@@ -1238,8 +780,12 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
             if (_pageText != null)
             {
-                _pageText.text = $"{_currentPageIndex + 1} / {pageCount}";
+                _pageText.text = IsTutorialCollectionMode
+                    ? $"{_currentPageIndex + 1} / {pageCount}"
+                    : $"{CollectionTabName()} {_currentPageIndex + 1} / {pageCount}";
             }
+
+            RefreshCollectionChrome();
         }
 
         private Sprite ResolveCardArtwork(string cardId, CardDefinitionAsset cardAsset)
@@ -1305,7 +851,11 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
         private void SetStatus(string status)
         {
-            if (_detailStatusText != null) _detailStatusText.text = status ?? string.Empty;
+            if (_detailStatusText != null)
+            {
+                _detailStatusText.text = status ?? string.Empty;
+                MarkDetailStatusShown();
+            }
             if (_statusText != null)
             {
                 _statusText.text = status ?? string.Empty;
@@ -1461,7 +1011,6 @@ namespace Project333.Runtime.Presentation.OwnedCards
             {
                 _detailArtworkImage.preserveAspect = true;
                 _detailArtworkImage.raycastTarget = false;
-                EnsureDetailStatOverlayUi(_detailArtworkImage.rectTransform);
             }
 
             _detailOwnershipText = FindOrCreateText(
@@ -1506,121 +1055,8 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 ref _upgradeButtonLabel,
                 applyDefaultPanelLayout);
             ConfigureUpgradeButton();
-            RefreshUpgradeButtonState();
             ApplyCardDetailModalLayout();
-        }
-
-        private void EnsureDetailStatOverlayUi(RectTransform artworkRoot)
-        {
-            if (artworkRoot == null)
-            {
-                return;
-            }
-
-            _detailAttackValueText = FindOrCreateDetailStatText(
-                artworkRoot,
-                "AttackValueText",
-                ref _detailAttackValueText,
-                isHp: false);
-            _detailHpValueText = FindOrCreateDetailStatText(
-                artworkRoot,
-                "HpValueText",
-                ref _detailHpValueText,
-                isHp: true);
-        }
-
-        private Text FindOrCreateDetailStatText(
-            RectTransform parent,
-            string objectName,
-            ref Text cachedText,
-            bool isHp)
-        {
-            if (parent == null)
-            {
-                return null;
-            }
-
-            var shouldApplyDefaultLayout = false;
-            var shouldApplyDefaultStyle = false;
-            if (cachedText == null)
-            {
-                if (parent.Find(objectName) is RectTransform existingTransform)
-                {
-                    cachedText = existingTransform.GetComponent<Text>();
-                    if (cachedText == null)
-                    {
-                        cachedText = existingTransform.gameObject.AddComponent<Text>();
-                        shouldApplyDefaultStyle = true;
-                    }
-                }
-                else
-                {
-                    var textObject = new GameObject(objectName, typeof(RectTransform), typeof(Text));
-                    RegisterEditorCreatedObject(textObject);
-                    var textRect = textObject.GetComponent<RectTransform>();
-                    textRect.SetParent(parent, false);
-                    cachedText = textObject.GetComponent<Text>();
-                    shouldApplyDefaultLayout = true;
-                    shouldApplyDefaultStyle = true;
-                }
-            }
-
-            if (cachedText == null)
-            {
-                return null;
-            }
-
-            if (shouldApplyDefaultLayout)
-            {
-                ApplyDefaultDetailStatTextRect(cachedText.rectTransform, isHp);
-            }
-
-            if (shouldApplyDefaultStyle)
-            {
-                ConfigureDetailStatText(cachedText);
-            }
-
-            cachedText.enabled = false;
-            cachedText.raycastTarget = false;
-            return cachedText;
-        }
-
-        private void ApplyDefaultDetailStatTextRect(RectTransform rectTransform, bool isHp)
-        {
-            if (rectTransform == null)
-            {
-                return;
-            }
-
-            var anchor = isHp
-                ? new Vector2(0.895f, 0.085f)
-                : new Vector2(0.115f, 0.085f);
-            rectTransform.anchorMin = anchor;
-            rectTransform.anchorMax = anchor;
-            rectTransform.pivot = new Vector2(0.5f, 0.5f);
-            rectTransform.anchoredPosition = Vector2.zero;
-            rectTransform.sizeDelta = new Vector2(70f, 54f);
-            rectTransform.localScale = Vector3.one;
-            rectTransform.localRotation = Quaternion.identity;
-        }
-
-        private void ConfigureDetailStatText(Text text)
-        {
-            if (text == null)
-            {
-                return;
-            }
-
-            text.font = ResolveRuntimeFont();
-            text.fontSize = _detailStatFontSize;
-            text.fontStyle = FontStyle.Bold;
-            text.alignment = TextAnchor.MiddleCenter;
-            text.color = _detailStatTextColor;
-            text.horizontalOverflow = HorizontalWrapMode.Overflow;
-            text.verticalOverflow = VerticalWrapMode.Truncate;
-            text.resizeTextForBestFit = false;
-            text.supportRichText = false;
-            text.raycastTarget = false;
+            RefreshUpgradeButtonState();
         }
 
         private Button FindOrCreateDetailButton(
@@ -1911,6 +1347,14 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 }
 
                 _gridSlots.Add(new CardGridSlot(slotTransform));
+            }
+
+            // Slots saved for the former 6x2 page stay in the scene but are not used.
+            for (var i = CardsPerPage; i < 32; i++)
+            {
+                var legacy = _cardGridRoot.Find($"CardSlot_{i:00}");
+                if (legacy == null) break;
+                if (legacy.gameObject.activeSelf) legacy.gameObject.SetActive(false);
             }
         }
 
@@ -2296,9 +1740,20 @@ namespace Project333.Runtime.Presentation.OwnedCards
             private readonly Image _artworkImage;
             private readonly Text _fallbackNameText;
             private readonly Text _countLevelText;
+            private readonly Project333.Runtime.Presentation.Draft.CardHoldPreview _hold;
+            private RectTransform _copyBar;
+            private RectTransform _copyBarFill;
+            private Image _copyBarFillImage;
 
             public CardGridSlot(RectTransform root)
             {
+                _hold = root != null
+                    ? root.GetComponent<Project333.Runtime.Presentation.Draft.CardHoldPreview>() ??
+                      root.gameObject.AddComponent<Project333.Runtime.Presentation.Draft.CardHoldPreview>()
+                    : null;
+                _copyBar = root != null ? root.Find("CopyBar") as RectTransform : null;
+                _copyBarFill = _copyBar != null ? _copyBar.Find("Fill") as RectTransform : null;
+                _copyBarFillImage = _copyBarFill != null ? _copyBarFill.GetComponent<Image>() : null;
                 _root = root;
                 _backgroundImage = root != null ? root.GetComponent<Image>() : null;
                 _button = root != null ? root.GetComponent<Button>() ?? root.gameObject.AddComponent<Button>() : null;
@@ -2356,13 +1811,28 @@ namespace Project333.Runtime.Presentation.OwnedCards
                     _countLevelText.text = string.Empty;
                     _countLevelText.enabled = false;
                 }
+
+                if (_copyBar != null) _copyBar.gameObject.SetActive(false);
+                if (_hold != null)
+                {
+                    _hold.Configure(() => null, null);
+                    _hold.CancelHold();
+                }
+            }
+
+            // Created by the gallery layout (Layout.cs); the slot only paints it.
+            public void BindCopyBar(RectTransform bar, RectTransform fill)
+            {
+                _copyBar = bar;
+                _copyBarFill = fill;
+                _copyBarFillImage = fill != null ? fill.GetComponent<Image>() : null;
             }
 
             public void SetCard(
                 CardGridEntry entry,
                 int copyCount,
                 int upgradeLevel,
-                string upgradeProgressText,
+                GridSlotState slotState,
                 bool isUpgradeReady,
                 Color slotColor,
                 Color emptyArtworkColor,
@@ -2370,7 +1840,8 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 Color upgradeReadyGlowColor,
                 Vector2 upgradeReadyGlowDistance,
                 bool isSelected,
-                Action<string> clickHandler)
+                Action<string> clickHandler,
+                Action<Component, string> showPreview)
             {
                 if (_root != null)
                 {
@@ -2392,7 +1863,12 @@ namespace Project333.Runtime.Presentation.OwnedCards
                     var selectedCardId = entry.CardId;
                     if (clickHandler != null)
                     {
-                        _button.onClick.AddListener(() => clickHandler(selectedCardId));
+                        // A completed long press opens the preview instead of the detail window.
+                        _button.onClick.AddListener(() =>
+                        {
+                            if (_hold != null && _hold.SuppressClick) return;
+                            clickHandler(selectedCardId);
+                        });
                     }
                 }
 
@@ -2409,9 +1885,31 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 {
                     _artworkImage.sprite = entry.Artwork;
                     _artworkImage.enabled = true;
-                    _artworkImage.color = hasArtwork ? Color.white : emptyArtworkColor;
+                    // Unowned cards are dimmed (user 2026-12-02).
+                    _artworkImage.color = !hasArtwork ? emptyArtworkColor
+                        : slotState.IsOwned ? Color.white
+                        : new Color(.7f, .7f, .74f, .95f); // lighter unowned dim (user 2026-12-02)
                     _artworkImage.preserveAspect = true;
                     _artworkImage.raycastTarget = false;
+                }
+
+                if (_hold != null)
+                {
+                    var previewCardId = entry.CardId;
+                    _hold.Configure(() => showPreview != null ? previewCardId : null,
+                        owner => showPreview?.Invoke(owner, previewCardId));
+                }
+
+                if (_copyBar != null)
+                {
+                    _copyBar.gameObject.SetActive(slotState.ShowBar);
+                    if (slotState.ShowBar && _copyBarFill != null)
+                    {
+                        _copyBarFill.anchorMax = new Vector2(Mathf.Clamp01(slotState.BarFill), 1f);
+                        _copyBarFill.gameObject.SetActive(slotState.BarFill > 0f);
+                        if (_copyBarFillImage != null)
+                            _copyBarFillImage.color = slotState.BarComplete ? new Color(.36f, .9f, .48f, 1f) : new Color(1f, .83f, .3f, 1f);
+                    }
                 }
 
                 if (_fallbackNameText != null)
@@ -2424,10 +1922,11 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 if (_countLevelText != null)
                 {
                     _countLevelText.enabled = true;
-                    _countLevelText.text = string.IsNullOrWhiteSpace(upgradeProgressText)
+                    _countLevelText.supportRichText = true;
+                    _countLevelText.text = string.IsNullOrWhiteSpace(slotState.Text)
                         ? $"Lv.{Mathf.Max(0, upgradeLevel)}"
-                        : upgradeProgressText;
-                    _countLevelText.color = copyCount > 0
+                        : slotState.Text;
+                    _countLevelText.color = slotState.IsOwned
                         ? countTextColor
                         : new Color(0.72f, 0.72f, 0.76f, 0.92f);
                 }

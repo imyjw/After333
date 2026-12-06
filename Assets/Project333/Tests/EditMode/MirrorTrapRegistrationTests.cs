@@ -127,10 +127,10 @@ namespace Project333.Tests.EditMode
         {
             var catalog = AssetDatabase.LoadAssetAtPath<CardDefinitionCatalogAsset>(CatalogPath);
             Assert.That(catalog, Is.Not.Null);
-            Assert.That(catalog.Cards.Count, Is.EqualTo(53));
+            Assert.That(catalog.Cards.Count, Is.EqualTo(115));
             Assert.That(catalog.Cards.All(card => card != null), Is.True);
-            Assert.That(catalog.Cards.Select(card => card.CardId).Distinct().Count(), Is.EqualTo(53));
-            Assert.That(catalog.Cards.Count(card => card.HasTrap), Is.EqualTo(5));
+            Assert.That(catalog.Cards.Select(card => card.CardId).Distinct().Count(), Is.EqualTo(115));
+            Assert.That(catalog.Cards.Count(card => card.HasTrap), Is.EqualTo(7));
             Assert.That(catalog.Cards[49].CardId, Is.EqualTo(TrapMirrorFieldCardRules.CardId));
             Assert.That(catalog.Cards[48].CardId, Is.EqualTo(TrapReturnCardRules.CardId));
             Assert.That(catalog.Cards.Single(card => card.CardId == TrapMirrorFieldCardRules.CardId),
@@ -155,7 +155,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(source.LoadImage(File.ReadAllBytes(ArtPath), false), Is.True);
                 Assert.That(sprite.rect, Is.EqualTo(new Rect(0, 0, source.width, source.height)));
                 Assert.That(sprite.pivot, Is.EqualTo(new Vector2(source.width / 2f, source.height / 2f)));
-                Assert.That(source.GetPixel(0, 0).a, Is.Zero, "Generated portrait keeps real alpha rather than a black bitmap backdrop.");
+                Assert.That(source.GetPixels32().Any(pixel => pixel.a < 255), Is.True, "Card frame keeps real alpha rather than a black bitmap backdrop.");
             }
             finally { Object.DestroyImmediate(source); }
             var importer = AssetImporter.GetAtPath(ArtPath) as TextureImporter;

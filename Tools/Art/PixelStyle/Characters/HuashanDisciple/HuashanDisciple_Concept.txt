@@ -1,0 +1,36 @@
+# After333: 화산파 1대제자 시안 (1 frame, 17x18 art px, facing right)
+# Base: Assets/Unit/Shaolin_1st_Disciple Idle frame 0 (12x16 body) + topknot hair, black robe, red plum on chest, plain sword.
+# Render: py Tools/Art/PixelStyle/after333_pixel_style.py render Tools/Art/PixelStyle/Characters/HuashanDisciple/HuashanDisciple_Concept.txt TempBuild/HuashanPixel/HuashanDisciple_Concept.png
+K=#000000
+H=#3d3d3d
+h=#5d5d5d
+A=#e69c69
+B=#f6ca9f
+C=#ffffff
+d=#1b1b1b
+e=#5d5d5d
+f=#3d3d3d
+R=#ea323c
+Y=#ffc825
+g=#c7cfdd
+G=#92a1b9
+N=#8a4836
+--- frame 0
+....KKK..........
+...KhHHK.........
+...KKKKKK....K...
+..KHhhHHHK..KgK..
+.KHhHHHHHHK.KgK..
+.KHHHBBBBBK.KgK..
+.KHHABBBBBK.KgK..
+.KHABBBBBBK.KGK..
+.KHACKBBCKK.KGK..
+.KHACKBBCKK.KGK..
+..KABBBBBBK.KGK..
+.KddeReeeKKKYYYK.
+KdddRYRffeeKBBBK.
+KBBKfRfffKKKAAAK.
+KBBKdddddK..KNK..
+.KKefffdfKK..K...
+..KefffffK.......
+..KKKKKKKK.......

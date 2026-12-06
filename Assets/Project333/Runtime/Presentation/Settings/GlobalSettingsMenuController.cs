@@ -43,6 +43,8 @@ namespace Project333.Runtime.Presentation.Settings
         [SerializeField] private RectTransform _mainPanel;
         [SerializeField] private Text _mainTitleText;
         [SerializeField] private Button _closeButton;
+        [SerializeField] private Button _abandonRunButton;
+        [SerializeField] private Text _abandonRunButtonLabel;
         [SerializeField] private Button _surrenderButton;
         [SerializeField] private Text _surrenderButtonLabel;
         [SerializeField] private Button _settingsButton;
@@ -61,6 +63,16 @@ namespace Project333.Runtime.Presentation.Settings
         [SerializeField] private Slider _effectsVolumeSlider;
         [SerializeField] private Text _effectsVolumeValueText;
         [SerializeField] private Button _audioBackButton;
+
+        private Button _combatLogHiddenButton;
+        private Button _combatLogCompactButton;
+        private Button _combatLogExpandedButton;
+        private Button _combatLogFontSmallButton;
+        private Button _combatLogFontNormalButton;
+        private Button _combatLogFontLargeButton;
+        private Button _combatLogOpacityLightButton;
+        private Button _combatLogOpacityNormalButton;
+        private Button _combatLogOpacityDarkButton;
 
         [Header("Confirmation")]
         [SerializeField] private RectTransform _confirmationPanel;
@@ -200,20 +212,29 @@ namespace Project333.Runtime.Presentation.Settings
 
         private void OnDisable()
         {
-            if (!IsTutorialPracticeMode) After333AudioSettings.Save();
+            if (!IsTutorialPracticeMode)
+            {
+                After333AudioSettings.Save();
+                After333CombatLogSettings.Save();
+            }
         }
 
         private void OnApplicationPause(bool paused)
         {
-            if (paused)
+            if (paused && !IsTutorialPracticeMode)
             {
-                if (!IsTutorialPracticeMode) After333AudioSettings.Save();
+                After333AudioSettings.Save();
+                After333CombatLogSettings.Save();
             }
         }
 
         private void OnApplicationQuit()
         {
-            if (!IsTutorialPracticeMode) After333AudioSettings.Save();
+            if (!IsTutorialPracticeMode)
+            {
+                After333AudioSettings.Save();
+                After333CombatLogSettings.Save();
+            }
         }
 
         private void Update()
@@ -260,6 +281,13 @@ namespace Project333.Runtime.Presentation.Settings
                     if (ownedCardsController != null && ownedCardsController.IsCardDetailOpen)
                     {
                         ownedCardsController.CloseCardDetailFromUi();
+                        return;
+                    }
+
+                    // The collection filter popup closes before the scene is left (2026-12-02).
+                    if (ownedCardsController != null && ownedCardsController.IsCollectionFilterPopupOpen)
+                    {
+                        ownedCardsController.CloseCollectionFilterPopupFromUi();
                         return;
                     }
 
@@ -431,6 +459,17 @@ namespace Project333.Runtime.Presentation.Settings
                 layout.childForceExpandHeight = false;
             }
 
+            _abandonRunButton = ResolveOrCreateStackButton(
+                _abandonRunButton,
+                "AbandonRunButton",
+                stack,
+                new Color(0.65f, 0.055f, 0.045f, 1f),
+                out _abandonRunButtonLabel);
+            ConfigureLabel(_abandonRunButtonLabel, "포기", 28);
+            if (_abandonRunButton != null)
+            {
+                _abandonRunButton.transform.SetAsFirstSibling();
+            }
             _surrenderButton = ResolveOrCreateStackButton(
                 _surrenderButton,
                 "SurrenderButton",
@@ -466,6 +505,8 @@ namespace Project333.Runtime.Presentation.Settings
                 EnsureBuildInfoLabel();
             }
 
+            ApplyMainPanelTheme();
+
             EnsureAudioPanel();
             EnsureConfirmationPanel();
 
@@ -493,6 +534,48 @@ namespace Project333.Runtime.Presentation.Settings
             _buildInfoText.supportRichText = false;
         }
 
+        private void ApplyMainPanelTheme()
+        {
+            if (_mainPanel == null)
+            {
+                return;
+            }
+
+            NoticeTheme.Dialog(_mainPanel);
+            if (_mainTitleText != null)
+            {
+                _mainTitleText.fontSize = 36;
+            }
+
+            if (_buildInfoText != null)
+            {
+                _buildInfoText.fontSize = 18;
+                _buildInfoText.color = new Color(0.7f, 0.78f, 0.82f, 1f);
+            }
+
+            ApplyRedActionButtonStyle(_abandonRunButton);
+        }
+
+        private static void ApplyRedActionButtonStyle(Button button)
+        {
+            if (button == null)
+            {
+                return;
+            }
+
+            if (button.TryGetComponent<Image>(out var image))
+            {
+                image.color = new Color(0.65f, 0.055f, 0.045f, 1f);
+            }
+
+            var colors = button.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = new Color(1f, 0.88f, 0.88f, 1f);
+            colors.pressedColor = new Color(0.82f, 0.68f, 0.68f, 1f);
+            colors.selectedColor = colors.normalColor;
+            button.colors = colors;
+        }
+
         private void EnsureAudioPanel()
         {
             _audioPanel = ResolveOrCreatePanel(
@@ -501,8 +584,8 @@ namespace Project333.Runtime.Presentation.Settings
                 _modalRoot,
                 new Vector2(720f, 720f),
                 new Color(0.025f, 0.065f, 0.085f, 0.99f));
-            // Existing saved panels retain their authored dimensions; make room for the third row.
-            _audioPanel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.Max(720f, _audioPanel.rect.height));
+            // Existing saved panels retain their authored dimensions; make room for audio + combat log settings.
+            _audioPanel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.Max(980f, _audioPanel.rect.height));
             ResolveOrCreateText(
                 null,
                 "TitleText",
@@ -601,6 +684,144 @@ namespace Project333.Runtime.Presentation.Settings
                 FontStyle.Bold,
                 "100%");
 
+            ResolveOrCreateText(
+                null,
+                "CombatLogSizeLabel",
+                _audioPanel,
+                new Vector2(0f, 1f),
+                new Vector2(0f, 1f),
+                new Vector2(300f, 44f),
+                new Vector2(72f, -586f),
+                25,
+                FontStyle.Bold,
+                "전투기록 창",
+                TextAnchor.MiddleLeft);
+            _combatLogHiddenButton = ResolveOrCreateButton(
+                _combatLogHiddenButton,
+                "CombatLogHiddenButton",
+                _audioPanel,
+                new Vector2(1f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(90f, 48f),
+                new Vector2(-272f, -586f),
+                new Color(0.08f, 0.20f, 0.28f, 1f),
+                out var hiddenLabel);
+            ConfigureLabel(hiddenLabel, "숨김", 22);
+            _combatLogCompactButton = ResolveOrCreateButton(
+                _combatLogCompactButton,
+                "CombatLogCompactButton",
+                _audioPanel,
+                new Vector2(1f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(90f, 48f),
+                new Vector2(-172f, -586f),
+                new Color(0.08f, 0.20f, 0.28f, 1f),
+                out var compactLabel);
+            ConfigureLabel(compactLabel, "축소", 22);
+            _combatLogExpandedButton = ResolveOrCreateButton(
+                _combatLogExpandedButton,
+                "CombatLogExpandedButton",
+                _audioPanel,
+                new Vector2(1f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(90f, 48f),
+                new Vector2(-72f, -586f),
+                new Color(0.08f, 0.20f, 0.28f, 1f),
+                out var expandedLabel);
+            ConfigureLabel(expandedLabel, "확대", 22);
+
+            ResolveOrCreateText(
+                null,
+                "CombatLogFontSizeLabel",
+                _audioPanel,
+                new Vector2(0f, 1f),
+                new Vector2(0f, 1f),
+                new Vector2(300f, 44f),
+                new Vector2(72f, -668f),
+                25,
+                FontStyle.Bold,
+                "전투기록 글자",
+                TextAnchor.MiddleLeft);
+            _combatLogFontSmallButton = ResolveOrCreateButton(
+                _combatLogFontSmallButton,
+                "CombatLogFontSmallButton",
+                _audioPanel,
+                new Vector2(1f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(90f, 48f),
+                new Vector2(-272f, -668f),
+                new Color(0.08f, 0.20f, 0.28f, 1f),
+                out var smallLabel);
+            ConfigureLabel(smallLabel, "작게", 22);
+            _combatLogFontNormalButton = ResolveOrCreateButton(
+                _combatLogFontNormalButton,
+                "CombatLogFontNormalButton",
+                _audioPanel,
+                new Vector2(1f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(90f, 48f),
+                new Vector2(-172f, -668f),
+                new Color(0.08f, 0.20f, 0.28f, 1f),
+                out var normalLabel);
+            ConfigureLabel(normalLabel, "보통", 22);
+            _combatLogFontLargeButton = ResolveOrCreateButton(
+                _combatLogFontLargeButton,
+                "CombatLogFontLargeButton",
+                _audioPanel,
+                new Vector2(1f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(90f, 48f),
+                new Vector2(-72f, -668f),
+                new Color(0.08f, 0.20f, 0.28f, 1f),
+                out var largeLabel);
+            ConfigureLabel(largeLabel, "크게", 22);
+
+            ResolveOrCreateText(
+                null,
+                "CombatLogOpacityLabel",
+                _audioPanel,
+                new Vector2(0f, 1f),
+                new Vector2(0f, 1f),
+                new Vector2(300f, 44f),
+                new Vector2(72f, -750f),
+                25,
+                FontStyle.Bold,
+                "전투기록 배경",
+                TextAnchor.MiddleLeft);
+            _combatLogOpacityLightButton = ResolveOrCreateButton(
+                _combatLogOpacityLightButton,
+                "CombatLogOpacityLightButton",
+                _audioPanel,
+                new Vector2(1f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(90f, 48f),
+                new Vector2(-272f, -750f),
+                new Color(0.08f, 0.20f, 0.28f, 1f),
+                out var opacityLightLabel);
+            ConfigureLabel(opacityLightLabel, "연하게", 21);
+            _combatLogOpacityNormalButton = ResolveOrCreateButton(
+                _combatLogOpacityNormalButton,
+                "CombatLogOpacityNormalButton",
+                _audioPanel,
+                new Vector2(1f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(90f, 48f),
+                new Vector2(-172f, -750f),
+                new Color(0.08f, 0.20f, 0.28f, 1f),
+                out var opacityNormalLabel);
+            ConfigureLabel(opacityNormalLabel, "보통", 21);
+            _combatLogOpacityDarkButton = ResolveOrCreateButton(
+                _combatLogOpacityDarkButton,
+                "CombatLogOpacityDarkButton",
+                _audioPanel,
+                new Vector2(1f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(90f, 48f),
+                new Vector2(-72f, -750f),
+                new Color(0.08f, 0.20f, 0.28f, 1f),
+                out var opacityDarkLabel);
+            ConfigureLabel(opacityDarkLabel, "진하게", 21);
+
             _audioBackButton = ResolveOrCreateButton(
                 _audioBackButton,
                 "BackButton",
@@ -678,8 +899,18 @@ namespace Project333.Runtime.Presentation.Settings
             BindButton(_settingsButton, OpenAudioSettings);
             BindButton(_logoutButton, RequestLogout);
             BindButton(_quitButton, RequestQuit);
+            BindButton(_abandonRunButton, RequestAbandonRun);
             BindButton(_surrenderButton, RequestSurrender);
             BindButton(_audioBackButton, ReturnToMainMenu);
+            BindButton(_combatLogHiddenButton, SetCombatLogHidden);
+            BindButton(_combatLogCompactButton, () => SetCombatLogExpanded(false));
+            BindButton(_combatLogExpandedButton, () => SetCombatLogExpanded(true));
+            BindButton(_combatLogFontSmallButton, () => SetCombatLogTextSize(CombatLogTextSizeOption.Small));
+            BindButton(_combatLogFontNormalButton, () => SetCombatLogTextSize(CombatLogTextSizeOption.Normal));
+            BindButton(_combatLogFontLargeButton, () => SetCombatLogTextSize(CombatLogTextSizeOption.Large));
+            BindButton(_combatLogOpacityLightButton, () => SetCombatLogBackgroundOpacity(CombatLogOpacityOption.Light));
+            BindButton(_combatLogOpacityNormalButton, () => SetCombatLogBackgroundOpacity(CombatLogOpacityOption.Normal));
+            BindButton(_combatLogOpacityDarkButton, () => SetCombatLogBackgroundOpacity(CombatLogOpacityOption.Dark));
             BindButton(_confirmationCancelButton, ReturnToMainMenu);
             BindButton(_confirmationAcceptButton, AcceptConfirmation);
 
@@ -704,6 +935,17 @@ namespace Project333.Runtime.Presentation.Settings
 
         private void RefreshContextButtons()
         {
+            var isDraftScene = string.Equals(_sceneName, "Draft_VSlice", StringComparison.Ordinal);
+            var draftController = isDraftScene
+                ? FindSceneComponent<DraftSceneController>(gameObject.scene)
+                : null;
+            var canShowAbandonRun = !IsTutorialPracticeMode && draftController != null && draftController.CanAbandonCurrentRun;
+            SetActive(_abandonRunButton == null ? null : _abandonRunButton.transform as RectTransform, canShowAbandonRun);
+            if (_abandonRunButton != null)
+            {
+                _abandonRunButton.interactable = canShowAbandonRun;
+            }
+
             var isBattleScene = string.Equals(_sceneName, "Battle_VSlice", StringComparison.Ordinal);
             var battleBootstrapper = isBattleScene
                 ? FindSceneComponent<BattleBootstrapper>(gameObject.scene)
@@ -746,13 +988,72 @@ namespace Project333.Runtime.Presentation.Settings
             }
 
             RefreshVolumeLabels();
+            RefreshCombatLogSettingButtons();
             ShowOnly(_audioPanel);
+        }
+
+        private void SetCombatLogHidden()
+        {
+            if (IsTutorialPracticeMode) return;
+            After333CombatLogSettings.SetHidden(true);
+            RefreshCombatLogSettingButtons();
+        }
+
+        private void SetCombatLogExpanded(bool expanded)
+        {
+            if (IsTutorialPracticeMode) return;
+            After333CombatLogSettings.SetWindowMode(hidden: false, expanded: expanded);
+            RefreshCombatLogSettingButtons();
+        }
+
+        private void SetCombatLogTextSize(CombatLogTextSizeOption size)
+        {
+            if (IsTutorialPracticeMode) return;
+            After333CombatLogSettings.SetTextSize(size);
+            RefreshCombatLogSettingButtons();
+        }
+
+        private void SetCombatLogBackgroundOpacity(CombatLogOpacityOption opacity)
+        {
+            if (IsTutorialPracticeMode) return;
+            After333CombatLogSettings.SetBackgroundOpacity(opacity);
+            RefreshCombatLogSettingButtons();
+        }
+
+        private void RefreshCombatLogSettingButtons()
+        {
+            ApplyToggleOptionStyle(_combatLogHiddenButton, After333CombatLogSettings.IsHidden);
+            ApplyToggleOptionStyle(_combatLogCompactButton, !After333CombatLogSettings.IsHidden && !After333CombatLogSettings.IsExpanded);
+            ApplyToggleOptionStyle(_combatLogExpandedButton, !After333CombatLogSettings.IsHidden && After333CombatLogSettings.IsExpanded);
+            ApplyToggleOptionStyle(_combatLogFontSmallButton, After333CombatLogSettings.TextSize == CombatLogTextSizeOption.Small);
+            ApplyToggleOptionStyle(_combatLogFontNormalButton, After333CombatLogSettings.TextSize == CombatLogTextSizeOption.Normal);
+            ApplyToggleOptionStyle(_combatLogFontLargeButton, After333CombatLogSettings.TextSize == CombatLogTextSizeOption.Large);
+            ApplyToggleOptionStyle(_combatLogOpacityLightButton, After333CombatLogSettings.BackgroundOpacity == CombatLogOpacityOption.Light);
+            ApplyToggleOptionStyle(_combatLogOpacityNormalButton, After333CombatLogSettings.BackgroundOpacity == CombatLogOpacityOption.Normal);
+            ApplyToggleOptionStyle(_combatLogOpacityDarkButton, After333CombatLogSettings.BackgroundOpacity == CombatLogOpacityOption.Dark);
+        }
+
+        private static void ApplyToggleOptionStyle(Button button, bool selected)
+        {
+            if (button == null) return;
+            var img = button.GetComponent<Image>();
+            if (img != null)
+            {
+                img.color = selected
+                    ? new Color(0.14f, 0.45f, 0.58f, 1f)
+                    : new Color(0.08f, 0.16f, 0.22f, 0.92f);
+            }
         }
 
         private void ReturnToMainMenu()
         {
             _pendingConfirmationAction = null;
-            if (!IsTutorialPracticeMode) After333AudioSettings.Save();
+            if (!IsTutorialPracticeMode)
+            {
+                After333AudioSettings.Save();
+                After333CombatLogSettings.Save();
+            }
+            ApplyMainPanelTheme();
             RefreshContextButtons();
             ShowOnly(_mainPanel);
         }
@@ -794,6 +1095,28 @@ namespace Project333.Runtime.Presentation.Settings
             {
                 _effectsVolumeValueText.text = $"{Mathf.RoundToInt(After333AudioSettings.EffectsVolume * 100f)}%";
             }
+        }
+
+        private void RequestAbandonRun()
+        {
+            if (IsTutorialPracticeMode) return;
+            var draftController = FindSceneComponent<DraftSceneController>(gameObject.scene);
+            if (draftController == null || !draftController.CanAbandonCurrentRun)
+            {
+                ShowNotice("포기 불가", "현재 포기할 수 있는 진행 중인 런이 없습니다.");
+                return;
+            }
+
+            ShowConfirmation(
+                "런 포기",
+                "정말 포기하시겠습니까?\n포기하시면 즉시 런 패배 처리가 되고, 보상을 수령합니다.",
+                "포기",
+                () =>
+                {
+                    var controller = FindSceneComponent<DraftSceneController>(gameObject.scene);
+                    CloseMenu();
+                    controller?.AbandonRunFromSettingsMenu();
+                });
         }
 
         private void RequestSurrender()

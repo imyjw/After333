@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3009c6625a5e04942abb529a14d6fb06, type: 3}
+  m_Name: NanoMachine
+  m_EditorClassIdentifier: Project333.Runtime::Project333.Runtime.Infrastructure.Data.ScriptedSpellCardDefinitionAsset
+  _cardId: NanoMachine
+  _displayName: "\uB098\uB178\uBA38\uC2E0"
+  _rarity: 1
+  _cost:
+    _mana: 0
+    _qi: 0
+    _power: 3
+    _gold: 0
+  _affiliation: 2
+  _chargeTileFootprint: 0
+  _effectText: "선택한 유닛(마스터 제외)은 내 턴 종료 시 체력을 회복한다."
+  _specialEffectText: 
+  _hasReplicate: 0
+  _boardSprite: {fileID: 0}
+  _boardAnimatorController: {fileID: 0}
+  _effectId: nano_machine
+  _damage: 0
+  _damageType: 0
+  _triggerCount: 0
+  _effectAmount: 10

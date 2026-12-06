@@ -59,8 +59,8 @@ internal static class TimedBombChecks
         CheckTick(third.Single(e => e.EventType == BattleEventType.TimedBombCountdown), owner, 1, 1, 0);
         var tickIndex = third.ToList().FindIndex(e => e.EventType == BattleEventType.TimedBombCountdown);
         var damageIndex = third.ToList().FindIndex(e => e.EventType == BattleEventType.DamageApplied && e.SourceCardId == TimedBombRules.CardId);
-        Require(damageIndex > tickIndex && restored.GetOpponent(owner).Master.CurrentHp == hpBefore - 38 &&
-            restored.PersistentEffects[1].IsExpired, "Detonation order or stored level-five physical damage changed after recovery.");
+        Require(damageIndex > tickIndex && restored.GetOpponent(owner).Master.CurrentHp == hpBefore - 39 &&
+            restored.PersistentEffects[1].IsExpired, "Detonation order or stored level-two physical damage changed after recovery.");
         var repeated = new List<BattleEventDto>();
         typeof(BattleSession).GetMethod("AppendValuePopupEvents", PrivateInstance)!.Invoke(restoredSession,
             new object[] { repeated, ToDto(owner) });
@@ -84,7 +84,7 @@ internal static class TimedBombChecks
             "First bomb damage must remain between its own cue and the next bomb's cue.");
         CheckTick(events[3], owner, 2, 1, 0);
         Require(events[4].EventType == BattleEventType.DamageApplied && events[5].EventType == BattleEventType.DamageApplied &&
-            target.CurrentHp == 124, "Second bomb packet order or independent damage changed.");
+            target.CurrentHp == 122, "Second bomb packet order or independent damage changed."); // 2 x Lv.2 (33 + 6)
     }
 
     private static void CheckMixedAreaEffects(ICardDefinitionProvider provider, PlayerId owner, bool detonate)
@@ -118,8 +118,8 @@ internal static class TimedBombChecks
             e.EventType == BattleEventType.AreaSpellEffectTriggered ? "area:" + e.EffectId : "damage:" + e.SourceCardId);
         Require(actual.SequenceEqual(expected), "Mixed effects lost countdown/bomb damage/fallout/area cue-damage order: " +
             string.Join(", ", actual));
-        Require(target.CurrentHp == 200 - (detonate ? 38 : 0) - 10 - 10 - 25 &&
-            fixture.State.GetOpponent(owner).Master.CurrentHp == 333 - (detonate ? 38 : 0) - 10 - 25,
+        Require(target.CurrentHp == 200 - (detonate ? 39 : 0) - 10 - 10 - 25 &&
+            fixture.State.GetOpponent(owner).Master.CurrentHp == 333 - (detonate ? 39 : 0) - 10 - 25,
             "Mixed presentation events changed battle damage.");
         Require(events.Where(e => e.EventType == BattleEventType.AreaSpellEffectTriggered).All(e =>
             e.SourceOwnerId == ToDto(owner) && e.TargetOwnerId == ToDto(enemy)), "Mixed area cue lost caster/target seat.");
@@ -160,7 +160,7 @@ internal static class TimedBombChecks
         state.SetPhase(PhaseType.Main);
         var old = new PersistentEffectState("old", owner, "old", 0, "", new ResourceSet());
         old.Expire(); state.PersistentEffects.Add(old);
-        var upgrades = new InMemoryCardUpgradeLevelProvider(); upgrades.SetUpgradeLevel(owner, TimedBombRules.CardId, 5);
+        var upgrades = new InMemoryCardUpgradeLevelProvider(); upgrades.SetUpgradeLevel(owner, TimedBombRules.CardId, 2);
         var flow = PrototypeCardDefinitions.CreateBattleFlowController(provider, upgrades); flow.RestoreBattleState(state);
         var session = new BattleSession("timed-bomb-check-" + owner, false);
         typeof(BattleSession).GetField("_battleFlowController", PrivateInstance)!.SetValue(session, flow);

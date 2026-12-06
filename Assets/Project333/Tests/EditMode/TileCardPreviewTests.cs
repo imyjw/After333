@@ -110,7 +110,8 @@ namespace Project333.Tests.EditMode
                 Assert.That(attached.Length, Is.EqualTo(drained ? 1 : 0));
                 if (drained)
                 {
-                    Assert.That(attached[0].Find("Title").GetComponent<TMP_Text>().text, Is.EqualTo("방전"));
+                    Assert.That(attached[0].Find("Title").GetComponent<TMP_Text>().text,
+                        Is.EqualTo("방전:모든 행동 불가 및 모든 효과·방어력 무효화, 받는 데미지 3배"));
                     Assert.That(attached[0].Find("Description").gameObject.activeSelf, Is.False);
                 }
                 Assert.That(occupant.IsDrained, Is.EqualTo(drained));
@@ -177,7 +178,7 @@ namespace Project333.Tests.EditMode
             AssertPosition("AttackValueText", new Vector2(-drawnWidth * 0.41f, -drawnHeight * 0.445f));
             AssertPosition("HpValueText", new Vector2(drawnWidth * 0.42f, -drawnHeight * 0.445f));
             Assert.That(Stat("AttackValueText").fontSize,
-                Is.EqualTo(Mathf.RoundToInt(44f * drawnHeight / 620f)));
+                Is.EqualTo(Mathf.RoundToInt(44f * drawnHeight / 930f)));
         }
 
         [Test]
@@ -200,7 +201,7 @@ namespace Project333.Tests.EditMode
             AssertPosition("AttackValueText", new Vector2(-drawnWidth * 0.4f, -drawnHeight * 0.44f));
             AssertPosition("HpValueText", new Vector2(drawnWidth * 0.4f, -drawnHeight * 0.42f));
             Assert.That(Stat("AttackValueText").fontSize,
-                Is.EqualTo(Mathf.RoundToInt(55f * drawnHeight / 620f)));
+                Is.EqualTo(Mathf.RoundToInt(55f * drawnHeight / 930f)));
         }
 
         [Test]
@@ -232,7 +233,7 @@ namespace Project333.Tests.EditMode
             Assert.That(attached.Select(panel => panel.Find("Title").GetComponent<TMP_Text>().text),
                 Does.Contain("용사: 공격력 +33"));
             Assert.That(attached.Select(panel => panel.Find("Title").GetComponent<TMP_Text>().text),
-                Does.Contain("낙진"));
+                Does.Contain("낙진: 양쪽 턴 시작마다 10의 고정 피해를 입는다."));
             Assert.That(influences[0].Find("Title").GetComponent<TMP_Text>().text,
                 Is.EqualTo("마법 증폭진: 주문력 +10"));
             foreach (var panel in attached)
@@ -246,7 +247,7 @@ namespace Project333.Tests.EditMode
                 var description = panel.Find("Description").GetComponent<TMP_Text>();
                 Assert.That(description.text, Is.Empty);
                 Assert.That(description.gameObject.activeSelf, Is.False);
-                Assert.That(panel.rect.height, Is.LessThan(116f));
+                Assert.That(panel.rect.height, Is.LessThan(151f));
             }
             foreach (var text in TooltipRoot().GetComponentsInChildren<TMP_Text>())
                 Assert.That(text.raycastTarget, Is.False);

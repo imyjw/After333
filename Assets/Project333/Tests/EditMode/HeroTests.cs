@@ -9,6 +9,10 @@ using Project333.Runtime.Domain.Board;
 using Project333.Runtime.Domain.Cards;
 using Project333.Runtime.Domain.Resources;
 using Project333.Runtime.Infrastructure.Data;
+using Project333.Runtime.Presentation.Battle;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
 
 namespace Project333.Tests.EditMode
 {
@@ -195,16 +199,40 @@ namespace Project333.Tests.EditMode
             var json=File.ReadAllText("Assets/Project333/Resources/Project333/Data/cards.json");
             Assert.That(CardDatabaseValidator.ValidateJson(json).Errors,Is.Empty);
             var provider=JsonCardDefinitionDatabase.FromJson(json).CreateProvider();
-            var state=State();state.Player.Hand.Add("Hero");state.Player.Resources.Add(new ResourceSet(3,0,0,0));
+            var state=State();state.Player.Hand.Add("Hero");state.Player.Resources.Add(new ResourceSet(0,0,0,3));
             var hero=new PlayCardService(provider).PlayUnitCard(state,PlayerId.Player,"Hero",new TileCoord(0,0));
             Assert.That(hero.BaseAttack,Is.EqualTo(33));
             Assert.That(hero.MaxHp,Is.EqualTo(33));
             Assert.That(hero.HasSummoningSickness,Is.False);
             Assert.That(hero.HasRush,Is.True);
             Assert.That(hero.InvincibleEffects,Is.Empty);
-            var bonus=CardLevelStatRules.CalculateBonus("Hero",13);
-            Assert.That(33+bonus.AttackBonus,Is.EqualTo(39));
-            Assert.That(33+bonus.HpBonus,Is.EqualTo(42));
+            var bonus=CardLevelStatRules.CalculateBonus("Hero",3);
+            Assert.That(33+bonus.AttackBonus,Is.EqualTo(36));
+            Assert.That(33+bonus.HpBonus,Is.EqualTo(39));
+
+            var asset = AssetDatabase.LoadAssetAtPath<UnitCardDefinitionAsset>("Assets/Project333/ScriptableObjects/StarterTen/Cards/Hero.asset");
+            Assert.That(asset, Is.Not.Null);
+            Assert.That(asset.CardId, Is.EqualTo("Hero"));
+            Assert.That(asset.Rarity, Is.EqualTo(CardRarity.Legendary));
+            Assert.That(asset.Affiliation, Is.EqualTo(CardAffiliation.Neutral));
+            Assert.That(asset.Cost.Gold, Is.EqualTo(3));
+            Assert.That(asset.BoardSprite, Is.Not.Null);
+            Assert.That(asset.BoardAnimatorController, Is.Not.Null);
+
+            var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>("Assets/Unit/Hero/Hero.controller");
+            Assert.That(controller, Is.Not.Null);
+            Assert.That(asset.BoardAnimatorController, Is.SameAs(controller));
+            var states = controller.layers[0].stateMachine.states.Select(s => s.state).ToDictionary(s => s.name);
+            Assert.That(controller.layers[0].stateMachine.defaultState.name, Is.EqualTo("Idle"));
+            foreach (var stateName in new[] { "Idle", "Run", "Attack", "BeAttacked", "Death" })
+            {
+                Assert.That(states.ContainsKey(stateName), Is.True, "Missing Hero state: " + stateName);
+                Assert.That(states[stateName].motion, Is.Not.Null, "Missing Hero motion: " + stateName);
+            }
+
+            var catalog = AssetDatabase.LoadAssetAtPath<CardDefinitionCatalogAsset>("Assets/Project333/ScriptableObjects/StarterTen/StarterTenCardCatalog.asset");
+            Assert.That(catalog.Cards.Count(c => c != null && c.CardId == "Hero"), Is.EqualTo(1));
+            Assert.That(Resources.Load<Sprite>("Project333/CardArtwork/Hero"), Is.Not.Null);
         }
 
         [Test]
@@ -220,6 +248,23 @@ namespace Project333.Tests.EditMode
                 Assert.That(copy.HasRush,Is.True);
                 Assert.That(copy.InvincibleEffects,Is.Empty);
             }
+        }
+
+        [Test]
+        public void HeroHolySlashVfx_LoadsSixSquareFramesAndDedicatedRouting()
+        {
+            var sheet = Resources.Load<Texture2D>(SangunClawSlashVfx.HeroHolySlashSheetResourcePath);
+            Assert.That(sheet, Is.Not.Null);
+            Assert.That(sheet.width, Is.EqualTo(512 * SangunClawSlashVfx.FrameCount));
+            Assert.That(sheet.height, Is.EqualTo(512));
+
+            var frames = SangunClawSlashVfx.GetFrames(SangunClawSlashVfx.HeroHolySlashSheetResourcePath);
+            Assert.That(frames, Is.Not.Null);
+            Assert.That(frames.Count, Is.EqualTo(SangunClawSlashVfx.FrameCount));
+            Assert.That(SangunClawSlashVfx.HeroHolySlashDurationSeconds, Is.GreaterThan(0f));
+            Assert.That(SangunClawSlashVfx.HeroHolySlashBaseSize, Is.GreaterThan(0f));
+            Assert.That(SangunClawSlashVfx.UsesWhiteDiagonalSlashVfx(HeroRules.CardId), Is.False);
+            Assert.That(SangunClawSlashVfx.UsesCommonFistImpactVfx(HeroRules.CardId), Is.False);
         }
     }
 }

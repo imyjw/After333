@@ -112,6 +112,7 @@ namespace Project333.Runtime.Presentation.Startup
         [SerializeField] private Color _googleAuthTextColor = Color.white;
         [SerializeField] private int _googleAuthFontSize = 21;
         [Header("Server Endpoint")]
+        [SerializeField] private bool _showServerSettingsPanel;
         [SerializeField] private RectTransform _serverSettingsPanel;
         [SerializeField] private Text _serverSettingsTitleText;
         [SerializeField] private InputField _serverHttpUrlInput;
@@ -206,6 +207,16 @@ namespace Project333.Runtime.Presentation.Startup
         private bool _serverApplyButtonNeedsDefaultLayout;
         private bool _serverResetButtonNeedsDefaultLayout;
         private bool _hasLoadedSavedAccountCredentials;
+        private Image _startGameButtonTicketIcon;
+        private Text _startGameButtonClosingParenLabel;
+        private Sprite _startGameButtonTicketSprite;
+        private Vector2 _startGameButtonLabelOriginalOffsetMin;
+        private Vector2 _startGameButtonLabelOriginalOffsetMax;
+        private TextAnchor _startGameButtonLabelOriginalAlignment = TextAnchor.MiddleCenter;
+        private int _startGameButtonLabelOriginalFontSize;
+        private bool _startGameButtonLabelOriginalBestFit;
+        private HorizontalWrapMode _startGameButtonLabelOriginalHorizontalOverflow;
+        private bool _startGameButtonLabelOriginalLayoutCaptured;
 #if UNITY_EDITOR
         private bool _hasQueuedEditorStartUiRefresh;
 #endif
@@ -1022,7 +1033,7 @@ namespace Project333.Runtime.Presentation.Startup
             {
                 _startGameButtonLabel.gameObject.SetActive(true);
                 _startGameButtonLabel.enabled = true;
-                _startGameButtonLabel.text = BuildStartButtonLabel();
+                RefreshStartButtonLabelPresentation(ShouldShowStartButtonTicketCost());
             }
 
             if (_shopButton != null)
@@ -1518,6 +1529,314 @@ namespace Project333.Runtime.Presentation.Startup
             return $"게임 시작 (-{_ticketCost} Tickets)";
         }
 
+        private bool ShouldShowStartButtonTicketCost()
+        {
+            if (_useServerAccount && AccountSessionState.HasResumableRun)
+            {
+                return false;
+            }
+
+            if (_useServerAccount && (AccountSessionState.HasUnclaimedLatestRunRewards || HasPendingRunRewardPresentation))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        private void RefreshStartButtonLabelPresentation(bool showTicketIcon, string overridePlainLabel = null)
+        {
+            if (_startGameButtonLabel == null)
+            {
+                return;
+            }
+
+            _startGameButtonLabel.gameObject.SetActive(true);
+            _startGameButtonLabel.enabled = true;
+            var labelRect = _startGameButtonLabel.rectTransform;
+            if (!_startGameButtonLabelOriginalLayoutCaptured && labelRect != null)
+            {
+                _startGameButtonLabelOriginalOffsetMin = labelRect.offsetMin;
+                _startGameButtonLabelOriginalOffsetMax = labelRect.offsetMax;
+                _startGameButtonLabelOriginalAlignment = _startGameButtonLabel.alignment;
+                _startGameButtonLabelOriginalFontSize = _startGameButtonLabel.fontSize;
+                _startGameButtonLabelOriginalBestFit = _startGameButtonLabel.resizeTextForBestFit;
+                _startGameButtonLabelOriginalHorizontalOverflow = _startGameButtonLabel.horizontalOverflow;
+                _startGameButtonLabelOriginalLayoutCaptured = true;
+            }
+
+            if (!showTicketIcon)
+            {
+                if (labelRect != null && _startGameButtonLabelOriginalLayoutCaptured)
+                {
+                    labelRect.anchorMin = Vector2.zero;
+                    labelRect.anchorMax = Vector2.one;
+                    labelRect.pivot = new Vector2(0.5f, 0.5f);
+                    labelRect.offsetMin = _startGameButtonLabelOriginalOffsetMin;
+                    labelRect.offsetMax = _startGameButtonLabelOriginalOffsetMax;
+                    _startGameButtonLabel.alignment = _startGameButtonLabelOriginalAlignment;
+                    _startGameButtonLabel.fontSize = _startGameButtonLabelOriginalFontSize;
+                    _startGameButtonLabel.resizeTextForBestFit = _startGameButtonLabelOriginalBestFit;
+                    _startGameButtonLabel.horizontalOverflow = _startGameButtonLabelOriginalHorizontalOverflow;
+                }
+
+                _startGameButtonLabel.text = overridePlainLabel ?? BuildStartButtonLabel();
+                if (_startGameButtonTicketIcon != null)
+                {
+                    _startGameButtonTicketIcon.gameObject.SetActive(false);
+                }
+
+                if (_startGameButtonClosingParenLabel != null)
+                {
+                    _startGameButtonClosingParenLabel.gameObject.SetActive(false);
+                }
+
+                return;
+            }
+
+            var parentRect = labelRect != null ? labelRect.parent as RectTransform : null;
+            if (parentRect == null)
+            {
+                _startGameButtonLabel.text = BuildStartButtonLabel();
+                return;
+            }
+
+            EnsureStartButtonTicketCostWidgets(parentRect);
+            var prefixText = $"게임 시작 (-{_ticketCost}";
+            const string suffixText = ")";
+            _startGameButtonLabel.text = prefixText;
+            if (_startGameButtonClosingParenLabel != null)
+            {
+                CopyStartButtonLabelStyle(_startGameButtonLabel, _startGameButtonClosingParenLabel);
+                _startGameButtonClosingParenLabel.text = suffixText;
+                _startGameButtonClosingParenLabel.gameObject.SetActive(true);
+            }
+
+            if (_startGameButtonTicketIcon != null)
+            {
+                _startGameButtonTicketIcon.gameObject.SetActive(_startGameButtonTicketIcon.sprite != null);
+            }
+
+            LayoutStartButtonTicketCostWidgets(parentRect, labelRect, prefixText, suffixText);
+        }
+
+        private void EnsureStartButtonTicketCostWidgets(RectTransform parentRect)
+        {
+            if (_startGameButtonTicketSprite == null)
+            {
+                _startGameButtonTicketSprite = LoadSpriteFromResources(AccountWalletView.TicketResourcePath);
+            }
+
+            if (_startGameButtonTicketIcon == null)
+            {
+                var existingIcon = parentRect.Find("StartButtonTicketIcon")?.GetComponent<Image>();
+                if (existingIcon != null)
+                {
+                    _startGameButtonTicketIcon = existingIcon;
+                }
+                else
+                {
+                    var iconObject = new GameObject("StartButtonTicketIcon", typeof(RectTransform), typeof(Image));
+                    RegisterEditorCreatedObject(iconObject);
+                    iconObject.transform.SetParent(parentRect, false);
+                    iconObject.layer = parentRect.gameObject.layer;
+                    _startGameButtonTicketIcon = iconObject.GetComponent<Image>();
+                }
+            }
+
+            if (_startGameButtonTicketIcon != null)
+            {
+                _startGameButtonTicketIcon.sprite = _startGameButtonTicketSprite;
+                _startGameButtonTicketIcon.color = Color.white;
+                _startGameButtonTicketIcon.preserveAspect = true;
+                _startGameButtonTicketIcon.raycastTarget = false;
+            }
+
+            if (_startGameButtonClosingParenLabel == null)
+            {
+                var existingSuffix = parentRect.Find("StartButtonClosingParenLabel")?.GetComponent<Text>();
+                if (existingSuffix != null)
+                {
+                    _startGameButtonClosingParenLabel = existingSuffix;
+                }
+                else
+                {
+                    var suffixObject = new GameObject("StartButtonClosingParenLabel", typeof(RectTransform), typeof(Text));
+                    RegisterEditorCreatedObject(suffixObject);
+                    suffixObject.transform.SetParent(parentRect, false);
+                    suffixObject.layer = parentRect.gameObject.layer;
+                    _startGameButtonClosingParenLabel = suffixObject.GetComponent<Text>();
+                }
+            }
+        }
+
+        private static void CopyStartButtonLabelStyle(Text source, Text target)
+        {
+            if (source == null || target == null)
+            {
+                return;
+            }
+
+            target.font = source.font;
+            target.fontSize = source.fontSize;
+            target.fontStyle = source.fontStyle;
+            target.color = source.color;
+            target.supportRichText = source.supportRichText;
+            target.resizeTextForBestFit = source.resizeTextForBestFit;
+            target.resizeTextMinSize = source.resizeTextMinSize;
+            target.resizeTextMaxSize = source.resizeTextMaxSize;
+            target.horizontalOverflow = HorizontalWrapMode.Overflow;
+            target.verticalOverflow = source.verticalOverflow;
+            target.alignment = TextAnchor.MiddleCenter;
+            target.raycastTarget = false;
+
+            var sourceShadow = source.GetComponent<Shadow>();
+            if (sourceShadow != null)
+            {
+                var targetShadow = target.GetComponent<Shadow>() ?? target.gameObject.AddComponent<Shadow>();
+                targetShadow.effectColor = sourceShadow.effectColor;
+                targetShadow.effectDistance = sourceShadow.effectDistance;
+                targetShadow.useGraphicAlpha = sourceShadow.useGraphicAlpha;
+            }
+        }
+
+        private void LayoutStartButtonTicketCostWidgets(
+            RectTransform parentRect,
+            RectTransform labelRect,
+            string prefixText,
+            string suffixText)
+        {
+            var baseFontSize = _startGameButtonLabelOriginalLayoutCaptured
+                ? _startGameButtonLabelOriginalFontSize
+                : _startGameButtonLabel.fontSize;
+            var useBestFit = _startGameButtonLabelOriginalLayoutCaptured
+                ? _startGameButtonLabelOriginalBestFit
+                : _startGameButtonLabel.resizeTextForBestFit;
+            var effectiveFontSize = useBestFit
+                ? Mathf.Max(baseFontSize, _startGameButtonLabel.resizeTextMaxSize)
+                : baseFontSize;
+            if (effectiveFontSize <= 0)
+            {
+                effectiveFontSize = 30;
+            }
+
+            var extents = parentRect.rect.size;
+            if (extents.x <= 1f || extents.y <= 1f)
+            {
+                extents = new Vector2(420f, 114f);
+            }
+
+            _startGameButtonLabel.resizeTextForBestFit = false;
+            _startGameButtonLabel.fontSize = effectiveFontSize;
+            _startGameButtonLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _startGameButtonLabel.alignment = TextAnchor.MiddleRight;
+            if (_startGameButtonClosingParenLabel != null)
+            {
+                _startGameButtonClosingParenLabel.resizeTextForBestFit = false;
+                _startGameButtonClosingParenLabel.fontSize = effectiveFontSize;
+                _startGameButtonClosingParenLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+                _startGameButtonClosingParenLabel.alignment = TextAnchor.MiddleLeft;
+            }
+
+            var prefixWidth = MeasureStartButtonTextWidth(_startGameButtonLabel, prefixText, extents, effectiveFontSize);
+            var suffixWidth = MeasureStartButtonTextWidth(
+                _startGameButtonClosingParenLabel ?? _startGameButtonLabel,
+                suffixText,
+                extents,
+                effectiveFontSize);
+            var iconSize = Mathf.Clamp(effectiveFontSize * 1.15f, 26f, 40f);
+            const float gapBeforeIcon = 0f;
+            const float gapAfterIcon = 0f;
+            var totalWidth = prefixWidth + gapBeforeIcon + iconSize + gapAfterIcon + suffixWidth;
+            var maxContentWidth = Mathf.Max(220f, extents.x - 72f);
+            if (totalWidth > maxContentWidth && totalWidth > 1f)
+            {
+                var minFontSize = useBestFit ? Mathf.Max(14, _startGameButtonLabel.resizeTextMinSize) : 14;
+                effectiveFontSize = Mathf.Clamp(
+                    Mathf.FloorToInt(effectiveFontSize * (maxContentWidth / totalWidth)),
+                    minFontSize,
+                    effectiveFontSize);
+                _startGameButtonLabel.fontSize = effectiveFontSize;
+                if (_startGameButtonClosingParenLabel != null)
+                {
+                    _startGameButtonClosingParenLabel.fontSize = effectiveFontSize;
+                }
+
+                prefixWidth = MeasureStartButtonTextWidth(_startGameButtonLabel, prefixText, extents, effectiveFontSize);
+                suffixWidth = MeasureStartButtonTextWidth(
+                    _startGameButtonClosingParenLabel ?? _startGameButtonLabel,
+                    suffixText,
+                    extents,
+                    effectiveFontSize);
+                iconSize = Mathf.Clamp(effectiveFontSize * 1.15f, 24f, 40f);
+                totalWidth = prefixWidth + gapBeforeIcon + iconSize + gapAfterIcon + suffixWidth;
+            }
+
+            var startX = -totalWidth * 0.5f;
+            var boxHeight = Mathf.Max(effectiveFontSize + 18f, iconSize + 8f);
+
+            labelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            labelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            labelRect.pivot = new Vector2(0.5f, 0.5f);
+            labelRect.sizeDelta = new Vector2(prefixWidth, boxHeight);
+            labelRect.anchoredPosition = new Vector2(startX + prefixWidth * 0.5f, 0f);
+
+            if (_startGameButtonTicketIcon != null)
+            {
+                var iconRect = _startGameButtonTicketIcon.rectTransform;
+                iconRect.anchorMin = new Vector2(0.5f, 0.5f);
+                iconRect.anchorMax = new Vector2(0.5f, 0.5f);
+                iconRect.pivot = new Vector2(0.5f, 0.5f);
+                iconRect.sizeDelta = new Vector2(iconSize, iconSize);
+                iconRect.anchoredPosition = new Vector2(startX + prefixWidth + gapBeforeIcon + iconSize * 0.5f, 0f);
+            }
+
+            if (_startGameButtonClosingParenLabel != null)
+            {
+                var suffixRect = _startGameButtonClosingParenLabel.rectTransform;
+                suffixRect.anchorMin = new Vector2(0.5f, 0.5f);
+                suffixRect.anchorMax = new Vector2(0.5f, 0.5f);
+                suffixRect.pivot = new Vector2(0.5f, 0.5f);
+                suffixRect.sizeDelta = new Vector2(suffixWidth, boxHeight);
+                suffixRect.anchoredPosition = new Vector2(
+                    startX + prefixWidth + gapBeforeIcon + iconSize + gapAfterIcon + suffixWidth * 0.5f,
+                    0f);
+            }
+        }
+
+        private static float MeasureStartButtonTextWidth(
+            Text textComponent,
+            string content,
+            Vector2 extents,
+            int fontSize)
+        {
+            if (textComponent != null)
+            {
+                var preferred = textComponent.preferredWidth;
+                if (preferred > 1f)
+                {
+                    return preferred;
+                }
+
+                var generator = new TextGenerator();
+                var settings = textComponent.GetGenerationSettings(extents);
+                settings.resizeTextForBestFit = false;
+                settings.fontSize = fontSize;
+                settings.scaleFactor = 1f;
+                settings.horizontalOverflow = HorizontalWrapMode.Overflow;
+                settings.verticalOverflow = VerticalWrapMode.Overflow;
+                var generated = generator.GetPreferredWidth(content, settings);
+                if (generated > 1f)
+                {
+                    return generated;
+                }
+            }
+
+            return string.IsNullOrEmpty(content)
+                ? 0f
+                : content.Length * fontSize * 0.62f;
+        }
+
         private string BuildStatusText()
         {
             if (_useServerAccount)
@@ -1934,7 +2253,7 @@ namespace Project333.Runtime.Presentation.Startup
         {
             if (_serverSettingsPanel != null)
             {
-                _serverSettingsPanel.gameObject.SetActive(_useServerAccount);
+                _serverSettingsPanel.gameObject.SetActive(_showServerSettingsPanel && _useServerAccount);
             }
 
             if (_serverHttpUrlInput != null && !_serverHttpUrlInput.isFocused)
@@ -3382,6 +3701,8 @@ namespace Project333.Runtime.Presentation.Startup
             {
                 return;
             }
+
+            _serverSettingsPanel.gameObject.SetActive(_showServerSettingsPanel && _useServerAccount);
 
             if (_serverSettingsPanelNeedsDefaultLayout)
             {

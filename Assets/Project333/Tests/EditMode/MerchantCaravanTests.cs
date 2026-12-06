@@ -14,7 +14,7 @@ namespace Project333.Tests.EditMode
     public sealed class MerchantCaravanTests
     {
         [TestCase(0, 20)]
-        [TestCase(13, 33)]
+        [TestCase(3, 29)]
         public void Health_UsesNerfedBaseAndKeepsHpUpgrades(int level, int expectedHp)
         {
             var database = JsonCardDefinitionDatabase.FromJson(

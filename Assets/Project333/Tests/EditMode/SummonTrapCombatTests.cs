@@ -18,7 +18,7 @@ namespace Project333.Tests.EditMode
         private const string Id = "SummonTrap";
         private static readonly TileCoord MasterCoord = new TileCoord(2, 1);
         private static readonly TileCoord TargetCoord = new TileCoord(0, 1);
-        private static readonly int[] Levels = Enumerable.Range(0, 14).ToArray();
+        private static readonly int[] Levels = Enumerable.Range(0, CardUpgradeRules.MaxLevel + 1).ToArray(); // User 2026-12-01: max Lv.3, +3 damage/level.
 
         [Test]
         public void NewEnumsAppendWithoutReinterpretingExistingInstalledRules()
@@ -41,13 +41,13 @@ namespace Project333.Tests.EditMode
                 var definition = Definition();
                 var provider = new InMemoryCardDefinitionProvider(new CardDefinition[] { definition, Target() });
                 var installed = Install(state, owner, definition, levels: levels);
-                Assert.That(installed.EffectAmount, Is.EqualTo(20 + level));
+                Assert.That(installed.EffectAmount, Is.EqualTo(20 + 3 * level));
                 Assert.That(installed.UpgradeLevel, Is.EqualTo(level));
-                levels.SetUpgradeLevel(owner, Id, 13 - level);
+                levels.SetUpgradeLevel(owner, Id, CardUpgradeRules.MaxLevel - level);
                 state.GetPlayer(owner).Resources.Add(new ResourceSet(0, 0, 0, 1));
                 var unit = Play(state, Opponent(owner), provider);
-                Assert.That(unit.CurrentHp, Is.EqualTo(100 - 20 - level), "Wrong level at " + owner + "/" + level);
-                Assert.That(state.TrapEvents.Single().EffectAmount, Is.EqualTo(20 + level));
+                Assert.That(unit.CurrentHp, Is.EqualTo(100 - 20 - 3 * level), "Wrong level at " + owner + "/" + level);
+                Assert.That(state.TrapEvents.Single().EffectAmount, Is.EqualTo(20 + 3 * level));
                 Assert.That(state.TrapEvents.Single().UpgradeLevel, Is.EqualTo(level));
                 Assert.That(state.GetPlayer(owner).Resources.Gold, Is.Zero);
                 Assert.That(state.GetPlayer(owner).Discard.CardIds, Is.EqualTo(new[] { Id }));
@@ -136,7 +136,8 @@ namespace Project333.Tests.EditMode
             Assert.That(unit.IsHiding, Is.EqualTo(seal == 0), "Sealbound takes priority while sealed; the trap must not permanently reveal Hiding.");
             Assert.That(state.ArmedTraps, Is.Empty);
             Assert.That(state.TrapEvents.Count, Is.EqualTo(1));
-            Assert.That(state.ValuePopupEvents, Is.Empty);
+            var blocked = state.ValuePopupEvents.Single();
+            Assert.That(blocked.IsBlocked && blocked.Amount == 0, Is.True, "A fully protected hit is shown as a grey 0 (2026-11-27).");
             for (var i = 0; i < seal; i++) unit.ResolveSealboundOwnerTurnStart();
             Assert.That(unit.IsHiding, Is.True, "After Sealbound release the preserved Hiding becomes active.");
             Assert.That(unit.CurrentHp, Is.EqualTo(100));
@@ -277,7 +278,7 @@ namespace Project333.Tests.EditMode
         public void PrivateCapturedAmountSurvivesWireAndReconnectAndEnemyGetsOnlyCount(PlayerId owner)
         {
             var state = State(owner); var levels = new InMemoryCardUpgradeLevelProvider();
-            levels.SetUpgradeLevel(owner, Id, 13); Install(state, owner, Definition(), levels: levels);
+            levels.SetUpgradeLevel(owner, Id, 3); Install(state, owner, Definition(), levels: levels);
             foreach (var viewer in new[] { owner, Opponent(owner) })
             {
                 var view = new BattleStateViewFactory().CreateForPlayer(state, "summon-private", viewer);
@@ -289,8 +290,8 @@ namespace Project333.Tests.EditMode
                 Assert.That(projected.LastSummonedOccupant, Is.Null);
                 if (viewer == owner)
                 {
-                    Assert.That(projected.ArmedTraps.Single().EffectAmount, Is.EqualTo(33));
-                    Assert.That(projected.ArmedTraps.Single().UpgradeLevel, Is.EqualTo(13));
+                    Assert.That(projected.ArmedTraps.Single().EffectAmount, Is.EqualTo(29));
+                    Assert.That(projected.ArmedTraps.Single().UpgradeLevel, Is.EqualTo(3));
                     Assert.That(projected.ArmedTraps.Single().TriggerType, Is.EqualTo(TrapTriggerType.EnemyUnitSummoned));
                     Assert.That(projected.ArmedTraps.Single().ActivationCost.Gold, Is.EqualTo(1));
                 }

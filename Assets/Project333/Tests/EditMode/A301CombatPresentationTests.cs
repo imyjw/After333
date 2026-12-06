@@ -35,9 +35,11 @@ namespace Project333.Tests.EditMode
             {
                 var clip = BoardAnimationControllerTestUtility.Clip("A-301", state);
                 var frames = BoardAnimationControllerTestUtility.Frames(clip);
-                Assert.That(frames.Length, Is.EqualTo(8), state);
+                // Redrawn A-301 clips (committed 2026-10-12): Idle 6 / Attack 6 / Death 8 frames at 12fps.
+                Assert.That(frames.Length, Is.EqualTo(state == "Death" ? 8 : 6), state);
                 Assert.That(frames.All(f => f != null && f.rect.size == new Vector2(512, 512)), Is.True);
-                Assert.That(clip.length, Is.EqualTo(state == "Attack" ? .8f : 1f).Within(.001f));
+                Assert.That(clip.frameRate, Is.EqualTo(12f), state);
+                Assert.That(clip.length, Is.EqualTo(frames.Length / 12f).Within(.001f));
                 Assert.That(AnimationUtility.GetAnimationClipSettings(clip).loopTime, Is.EqualTo(state == "Idle"));
             }
             var sound = (AudioClip)AssetsType.GetProperty("AttackSound", Static).GetValue(null);
@@ -132,10 +134,18 @@ namespace Project333.Tests.EditMode
                 Assert.That(fixture.PopupCount, Is.EqualTo(1));
                 AssertState(fixture.Left, "Attack"); AssertState(fixture.Right, "BeAttacked");
                 Assert.That(fixture.Effect.GetComponents<AudioSource>().Any(a => a.isPlaying), Is.True);
-                Assert.That(fixture.Right.GetComponents<AudioSource>().Any(a => a.isPlaying), Is.True, "Target uses the common UnitHit at emission.");
+                // User decision: the shared UnitHit waits until LaserShot ends (PROGRESS "공격 효과음이 끝난 뒤").
+                Assert.That(fixture.Right.GetComponents<AudioSource>().Any(a => a.isPlaying), Is.False, "UnitHit is held while LaserShot plays.");
+                var targetHitHeard = false;
                 Assert.That(Vector3.Distance(fixture.Left.GetVisualWorldPosition(), origin), Is.LessThan(.01f), "Flying ranged unit remains on its tile.");
-                while (!completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return null;
-                Assert.That(completion.Done, Is.True); AssertState(fixture.Left, "Idle"); AssertState(fixture.Right, "Idle");
+                while (!completion.Done && Time.realtimeSinceStartup < completion.Deadline)
+                {
+                    targetHitHeard |= fixture.Right.GetComponents<AudioSource>().Any(a => a.isPlaying);
+                    yield return null;
+                }
+                targetHitHeard |= fixture.Right.GetComponents<AudioSource>().Any(a => a.isPlaying);
+                Assert.That(completion.Done, Is.True); Assert.That(targetHitHeard, Is.True, "Target plays the common UnitHit after LaserShot.");
+                AssertState(fixture.Left, "Idle"); AssertState(fixture.Right, "Idle");
                 Assert.That(fixture.Left.GetComponent<TileView>().CurrentOccupant.CurrentHp, Is.EqualTo(100));
                 Assert.That(fixture.Right.GetComponent<TileView>().CurrentOccupant.CurrentHp, Is.EqualTo(100), "Presentation never applies the recorded damage.");
                 fixture.Capture("a301-hover-idle.png");
@@ -271,7 +281,8 @@ namespace Project333.Tests.EditMode
                 fixture.Capture("a301-death-collapse.png");
                 while (!completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return null;
                 Assert.That(completion.Done, Is.True);
-                Assert.That(Time.realtimeSinceStartup - deathStarted, Is.GreaterThanOrEqualTo(.95f));
+                var deathLength = BoardAnimationControllerTestUtility.Clip("A-301", "Death").length;
+                Assert.That(Time.realtimeSinceStartup - deathStarted, Is.GreaterThanOrEqualTo(deathLength * .95f), "The whole registered Death clip plays.");
                 Assert.That(fixture.Right.GetComponent<TileView>().CurrentOccupant.CurrentHp, Is.EqualTo(100));
             }
             finally { fixture.Dispose(); }
@@ -305,7 +316,7 @@ namespace Project333.Tests.EditMode
                 Set(Bootstrapper, "_a301LaserAttack", Effect); Canvas.ForceUpdateCanvases();
             }
             internal Image Beam => Root.GetComponentsInChildren<Image>(true).SingleOrDefault(i => i.name == "LaserBeam2");
-            internal int PopupCount => Root.GetComponentsInChildren<TMP_Text>(true).Count(t => t.name == "ValuePopupText" && t.text == "6");
+            internal int PopupCount => Root.GetComponentsInChildren<TMP_Text>(true).Count(t => t.name == "ValuePopupText" && t.text == "-6");
             internal void WarmResources() => AssetsType.GetProperty("AttackSound", Static).GetValue(null);
             internal TileTextView AddSecondary()
             {

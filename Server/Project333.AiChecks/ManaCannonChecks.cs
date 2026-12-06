@@ -35,12 +35,12 @@ internal static class ManaCannonChecks
         CheckPools(database, record);
         foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
         {
-            for (var level = 0; level <= 13; level++)
+            for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++)
                 foreach (var goldPayment in new[] { false, true }) CheckSession(provider, owner, level, goldPayment);
             CheckTransfer(provider, owner);
         }
         CheckActualServerAi(provider);
-        Console.WriteLine("PASS ManaCannon: 56 actual both-seat x Lv.0-13 x Mana/Gold summons and ranged Magic attacks, exact chosen hand, no counter, attack affordability/retry, current-owner Gu payment, Erasure/Drained/Seal, full JSON participant upgrades/identity/races/buffs/resource/view recovery and actual server AI.");
+        Console.WriteLine("PASS ManaCannon: 16 actual both-seat x Lv.0-3 x Mana/Gold summons and ranged Magic attacks, exact chosen hand, no counter, attack affordability/retry, current-owner Gu payment, Erasure/Drained/Seal, full JSON participant upgrades/identity/races/buffs/resource/view recovery and actual server AI.");
     }
 
     private static void CheckPools(JsonCardDefinitionDatabase database, JsonCardDefinitionRecord record)
@@ -63,7 +63,8 @@ internal static class ManaCannonChecks
 
     private static void CheckSession(ICardDefinitionProvider provider, PlayerId owner, int level, bool goldPayment)
     {
-        var gain = new[] { 3, 6, 9, 13 }.Count(milestone => level >= milestone); var attack = 40 + gain; var hp = 10 + level - gain;
+        // Standard (user 2026-12-01): Lv.1/2 HP +3, Lv.3 ATK +3.
+        var gain = level >= 3 ? 3 : 0; var attack = 40 + gain; var hp = 10 + 3 * (level >= 2 ? 2 : level);
         var state = State(owner); var levels = new InMemoryCardUpgradeLevelProvider(); levels.SetUpgradeLevel(owner, CardId, level);
         var session = Session(provider, state, levels, "mana-cannon-" + owner + "-" + level + "-" + goldPayment);
         SetResources(state.GetPlayer(owner).Resources, 2, 0);
@@ -140,7 +141,7 @@ internal static class ManaCannonChecks
     private static void CheckTransfer(ICardDefinitionProvider provider, PlayerId previousOwner)
     {
         var state = State(previousOwner); var controller = state.GetOpponent(previousOwner).Id;
-        var levels = new InMemoryCardUpgradeLevelProvider(); levels.SetUpgradeLevel(previousOwner, CardId, 13);
+        var levels = new InMemoryCardUpgradeLevelProvider(); levels.SetUpgradeLevel(previousOwner, CardId, 3);
         var session = Session(provider, state, levels, "mana-cannon-gu-" + previousOwner);
         SetResources(state.GetPlayer(previousOwner).Resources, 2, 0); var hand = state.GetPlayer(previousOwner).Hand.Add(CardId);
         session.ApplyCommand(new ClientBattleCommandMessage { ActorId = Dto(previousOwner), CommandType = OnlineBattleCommandType.PlayUnitCard,
@@ -166,7 +167,7 @@ internal static class ManaCannonChecks
         Require(state.GetPlayer(controller).Resources.Gold == 1, "Sealbound rejection consumed payment.");
         cannon.RestoreSuppressionStates(false, false); cannon.HasSummoningSickness = false; cannon.RemainingAttacksThisTurn = 1;
         session.ApplyCommand(Attack(controller, cannon, previousOwner, target.Position, state.TurnNumber));
-        Require(cannon.OwnerId == controller && cannon.Attack == 44 && cannon.MaxHp == 19 && target.CurrentHp == 56 &&
+        Require(cannon.OwnerId == controller && cannon.Attack == 43 && cannon.MaxHp == 16 && target.CurrentHp == 57 &&
             state.GetPlayer(controller).Resources.Gold == 0 && state.GetPlayer(previousOwner).Resources.Mana == 3 && state.GetPlayer(previousOwner).Resources.Gold == 2,
             "Gu attack used the prior owner's payment or baseline.");
         var snapshot = session.CreatePersistenceSnapshot("mana-cannon-transferred"); var recovered = Recover(snapshot); var received = GetState(recovered);
@@ -174,7 +175,7 @@ internal static class ManaCannonChecks
         transferred.HasSummoningSickness = false; transferred.RemainingAttacksThisTurn = 1;
         var before = AiBattleStateCopy.PositionKey(received);
         ExpectRejected(() => recovered.ApplyCommand(Attack(controller, transferred, previousOwner, target.Position, received.TurnNumber)), "자원이 부족합니다.");
-        Require(AiBattleStateCopy.PositionKey(received) == before && transferred.OriginalAttack == 44 && transferred.Races.Count == 0,
+        Require(AiBattleStateCopy.PositionKey(received) == before && transferred.OriginalAttack == 43 && transferred.Races.Count == 0,
             "Transferred JSON restore forgot the attack payment or original summoner baseline.");
     }
 

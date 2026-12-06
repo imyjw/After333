@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using Project333.Runtime.Infrastructure.Data;
+using Project333.Runtime.Presentation;
 using Project333.Runtime.Presentation.Draft;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -415,7 +417,7 @@ namespace Project333.Tests.EditMode
             ConfigureColumns(new[] { "cheap", "expensive", "cheap" });
             var labels = _text.GetComponentsInChildren<Text>();
             Assert.That(Array.ConvertAll(labels, t => t.text), Is.EquivalentTo(new[]
-                { "", "- 1x Zulu", "9M", "- 2x Alpha", "1M" }));
+                { "", "1x Zulu", "9M", "2x Alpha", "1M" }));
             foreach (var label in labels)
             {
                 if (label.name != "CardCost") continue;
@@ -430,6 +432,42 @@ namespace Project333.Tests.EditMode
                 Relay.OnPointerUp(pointer);
                 Assert.That(DeckCardPreviewOverlay.IsVisibleFor(Relay), Is.False);
             }
+        }
+
+        [Test]
+        public void NameCostColumns_ShowRarityStripLeftOfTheCount()
+        {
+            typeof(CardDefinitionAsset).GetField("_rarity", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                .SetValue(_cards["expensive"], CardRarity.Rare);
+            _text.rectTransform.sizeDelta = new Vector2(400, 2000);
+            ConfigureColumns(new[] { "cheap", "expensive" });
+            foreach (Transform row in _text.transform)
+            {
+                if (!row.gameObject.activeSelf) continue;
+                var strip = row.Find("RarityStrip") as RectTransform;
+                var name = row.Find("CardName").GetComponent<Text>();
+                Assert.That(strip, Is.Not.Null, "User 2026-12-02: rarity strip on every deck row.");
+                Assert.That(strip.GetComponent<Image>().raycastTarget, Is.False);
+                Assert.That(strip.anchoredPosition.x + strip.rect.width, Is.LessThan(name.rectTransform.anchoredPosition.x),
+                    "The strip sits left of the \"Nx\" count.");
+                var expected = CardRarityColors.Strip(name.text.EndsWith("Zulu") ? CardRarity.Rare : CardRarity.Common);
+                Assert.That(strip.GetComponent<Image>().color, Is.EqualTo(expected));
+            }
+        }
+
+        [Test]
+        public void NameCostColumns_CanHideCostsForTheDraftScene()
+        {
+            _text.rectTransform.sizeDelta = new Vector2(400, 2000);
+            DeckListCardHoldPreview.Configure(_text, new[] { "cheap", "expensive" }, id => _cards[id], "Empty",
+                namesAndCostsOnly: true, showCosts: false);
+            Canvas.ForceUpdateCanvases();
+            var costs = _text.GetComponentsInChildren<Text>().Where(t => t.name == "CardCost").ToList();
+            Assert.That(costs.All(c => c.text == string.Empty), Is.True);
+            var name = _text.transform.GetChild(0).Find("CardName").GetComponent<Text>();
+            Assert.That(name.rectTransform.anchoredPosition.x + name.rectTransform.rect.width, Is.EqualTo(400f).Within(.5f),
+                "Without a cost column the name uses the full row width.");
+            Assert.That(_text.GetComponent<DeckListColumnsView>().ContentHeight, Is.GreaterThan(0f));
         }
 
         [Test]

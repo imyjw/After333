@@ -25,6 +25,14 @@ public sealed record SelectDraftCardRequest(
 public sealed record ClaimRunRewardsRequest(
     string? RunId);
 
+public sealed record AbandonRunRequest(
+    string? RunId);
+
+public sealed record AbandonRunResponse(
+    AuthAccountDto Account,
+    WalletDto Wallet,
+    RunSummaryDto Run);
+
 public sealed record RunSummaryDto(
     Guid Id,
     string Status,

@@ -17,7 +17,7 @@ namespace Project333.Tests.EditMode
             var definition=asset.ToDefinition();var practice=new TutorialUpgradePractice();
             Assert.That(CardStatDisplay.TryCreate(definition,0,out var before),Is.True);
             Assert.That(CardStatDisplay.TryCreate(definition,1,out var after),Is.True);
-            Assert.That(after.Hp,Is.EqualTo(before.Hp+1));
+            Assert.That(after.Hp,Is.EqualTo(before.Hp+3)); // User 2026-12-01 standard Lv.1 HP +3.
             Assert.That(practice.TryUpgrade(Catalog.Cards.First(a=>a.CardId=="ManaPond").ToDefinition()),Is.False);
             Assert.That(practice.Gold,Is.EqualTo(3));Assert.That(practice.Copies,Is.EqualTo(3));
             Assert.That(practice.TryUpgrade(definition),Is.True);
@@ -44,7 +44,7 @@ namespace Project333.Tests.EditMode
                 }
                 Assert.That(session.PerformAction(action),Is.True);
             }
-            Assert.That(actions,Is.EqualTo(new[]{TutorialAction.SelectUpgradeCard,TutorialAction.ShowUpgradeTable,TutorialAction.RestoreCardArtwork,TutorialAction.UpgradePracticeCard}));
+            Assert.That(actions,Is.EqualTo(new[]{TutorialAction.SelectUpgradeCard,TutorialAction.UpgradePracticeCard})); // Level table removed 2026-12-02.
             Assert.That(session.CurrentStep.Cue,Is.EqualTo(TutorialCue.TutorialFarewell));
             var old=session.UpgradePractice;session.SelectChapter(6);
             Assert.That(session.UpgradePractice,Is.Not.SameAs(old));Assert.That(session.UpgradePractice.Level,Is.Zero);Assert.That(session.UpgradePractice.Gold,Is.EqualTo(3));Assert.That(session.UpgradePractice.Copies,Is.EqualTo(3));

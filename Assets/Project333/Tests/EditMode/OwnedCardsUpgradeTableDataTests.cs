@@ -25,47 +25,51 @@ namespace Project333.Tests.EditMode
             Assert.That(table.IsUpgradeable, Is.True);
             Assert.That(table.EmptyMessage, Is.Empty);
             Assert.That(table.ColumnHeaders, Is.EqualTo(new[] { "레벨", "HP", "ATK", "효과" }));
-            Assert.That(table.Rows.Select(row => row.Level), Is.EqualTo(Enumerable.Range(1, 13)));
-            for (var level = 1; level <= 13; level++)
+            // User 2026-12-01 standard: Lv.1 HP +3, Lv.2 HP +3, Lv.3 ATK +3 (max level 3).
+            Assert.That(table.Rows.Select(row => row.Level), Is.EqualTo(Enumerable.Range(1, 3)));
+            for (var level = 1; level <= 3; level++)
             {
-                var attackLevel = level == 3 || level == 6 || level == 9 || level == 13;
+                var attackLevel = level == 3;
                 var row = table.Rows[level - 1];
-                Assert.That(row.AttackIncrease, Is.EqualTo(attackLevel ? 1 : 0), "Lv." + level);
-                Assert.That(row.HpIncrease, Is.EqualTo(attackLevel ? 0 : 1), "Lv." + level);
-                Assert.That(row.AttackText, Is.EqualTo(attackLevel ? "+1" : "—"));
-                Assert.That(row.HpText, Is.EqualTo(attackLevel ? "—" : "+1"));
+                Assert.That(row.AttackIncrease, Is.EqualTo(attackLevel ? 3 : 0), "Lv." + level);
+                Assert.That(row.HpIncrease, Is.EqualTo(attackLevel ? 0 : 3), "Lv." + level);
+                Assert.That(row.AttackText, Is.EqualTo(attackLevel ? "+3" : "—"));
+                Assert.That(row.HpText, Is.EqualTo(attackLevel ? "—" : "+3"));
                 Assert.That(row.EffectText, Is.EqualTo("—"));
             }
-            Assert.That(table.Rows.Sum(row => row.AttackIncrease), Is.EqualTo(4));
-            Assert.That(table.Rows.Sum(row => row.HpIncrease), Is.EqualTo(9));
+            Assert.That(table.Rows.Sum(row => row.AttackIncrease), Is.EqualTo(3));
+            Assert.That(table.Rows.Sum(row => row.HpIncrease), Is.EqualTo(6));
         }
 
         [TestCase("A-212")]
         [TestCase("Cerberus")]
-        public void OnlyLevelThirteenAttackScheduleRetainsTwelveHpIncrements(string cardId)
+        [TestCase("A-413")]
+        public void SmallAttackScheduleShowsTwoHpRowsThenOneAttack(string cardId)
         {
+            // User 2026-12-01: Lv.1 HP +3, Lv.2 HP +3, Lv.3 ATK +1.
             var table = OwnedCardsUpgradeTableData.Build(Unit(cardId));
-            for (var index = 0; index < 12; index++)
+            Assert.That(table.Rows.Count, Is.EqualTo(3));
+            for (var index = 0; index < 2; index++)
             {
-                Assert.That(table.Rows[index].HpIncrease, Is.EqualTo(1));
+                Assert.That(table.Rows[index].HpIncrease, Is.EqualTo(3));
                 Assert.That(table.Rows[index].AttackIncrease, Is.Zero);
             }
-            Assert.That(table.Rows[12].HpIncrease, Is.Zero);
-            Assert.That(table.Rows[12].AttackIncrease, Is.EqualTo(1));
-            Assert.That(table.Rows.Sum(row => row.HpIncrease), Is.EqualTo(12));
+            Assert.That(table.Rows[2].HpIncrease, Is.Zero);
+            Assert.That(table.Rows[2].AttackIncrease, Is.EqualTo(1));
+            Assert.That(table.Rows.Sum(row => row.HpIncrease), Is.EqualTo(6));
             Assert.That(table.Rows.Sum(row => row.AttackIncrease), Is.EqualTo(1));
         }
 
         [TestCase("Hero")]
         [TestCase("DemonKing")]
-        public void TripleAttackLevelThirteenIsDisplayedAsPlusThree(string cardId)
+        public void HeroAndDemonKingUseTheStandardThreeLevelSchedule(string cardId)
         {
             var table = OwnedCardsUpgradeTableData.Build(Unit(cardId));
-            Assert.That(table.Rows[12].AttackIncrease, Is.EqualTo(3));
-            Assert.That(table.Rows[12].AttackText, Is.EqualTo("+3"));
-            Assert.That(table.Rows[12].HpText, Is.EqualTo("—"));
-            Assert.That(table.Rows.Sum(row => row.AttackIncrease), Is.EqualTo(6));
-            Assert.That(table.Rows.Sum(row => row.HpIncrease), Is.EqualTo(9));
+            Assert.That(table.Rows[2].AttackIncrease, Is.EqualTo(3));
+            Assert.That(table.Rows[2].AttackText, Is.EqualTo("+3"));
+            Assert.That(table.Rows[2].HpText, Is.EqualTo("—"));
+            Assert.That(table.Rows.Sum(row => row.AttackIncrease), Is.EqualTo(3));
+            Assert.That(table.Rows.Sum(row => row.HpIncrease), Is.EqualTo(6));
         }
 
         [TestCase("ManaPond")]
@@ -75,20 +79,21 @@ namespace Project333.Tests.EditMode
         [TestCase("MerchantCaravan")]
         [TestCase("PowerPlant")]
         [TestCase("NuclearPowerPlant")]
+        [TestCase("RandomMachine")]
         public void HpOnlyBuildingsNeverShowAnAttackOrIncomeIncrease(string cardId)
         {
             var building = new BuildingCardDefinition(cardId, cardId,
                 new ResourceSet(5, 0, 0, 0), false, 0, 20,
                 new ResourceSet(1, 2, 3, 4), spellPower: 20);
             var table = OwnedCardsUpgradeTableData.Build(building);
-            Assert.That(table.Rows.Count, Is.EqualTo(13));
+            Assert.That(table.Rows.Count, Is.EqualTo(3));
             foreach (var row in table.Rows)
             {
-                Assert.That(row.HpText, Is.EqualTo("+1"));
+                Assert.That(row.HpText, Is.EqualTo("+3"));
                 Assert.That(row.AttackText, Is.EqualTo("—"));
                 Assert.That(row.EffectText, Is.EqualTo("—"));
             }
-            Assert.That(table.Rows.Sum(row => row.HpIncrease), Is.EqualTo(13));
+            Assert.That(table.Rows.Sum(row => row.HpIncrease), Is.EqualTo(9));
             Assert.That(table.ColumnHeaders.Count, Is.EqualTo(4), "No cost, production or spell-power columns.");
             Assert.That(building.SpellPower, Is.EqualTo(20));
             Assert.That(building.TurnStartResourceGain.Gold, Is.EqualTo(4));
@@ -109,15 +114,15 @@ namespace Project333.Tests.EditMode
             Assert.That(table.IsUpgradeable, Is.True);
             Assert.That(table.EffectLabel, Is.EqualTo(label));
             Assert.That(table.ColumnHeaders[3], Is.EqualTo(label));
-            Assert.That(table.Rows.Count, Is.EqualTo(13));
+            Assert.That(table.Rows.Count, Is.EqualTo(3));
             foreach (var row in table.Rows)
             {
-                Assert.That(row.EffectIncrease, Is.EqualTo(1), "Damage per hit/tick, not trigger count or building multiplier.");
-                Assert.That(row.EffectText, Is.EqualTo("+1"));
+                Assert.That(row.EffectIncrease, Is.EqualTo(3), "Damage per hit/tick, not trigger count or building multiplier.");
+                Assert.That(row.EffectText, Is.EqualTo("+3"));
                 Assert.That(row.HpText, Is.EqualTo("—"));
                 Assert.That(row.AttackText, Is.EqualTo("—"));
             }
-            Assert.That(table.Rows.Sum(row => row.EffectIncrease), Is.EqualTo(13));
+            Assert.That(table.Rows.Sum(row => row.EffectIncrease), Is.EqualTo(9));
         }
 
         [TestCase("PlasmaShield", "plasma_shield")]
@@ -138,7 +143,7 @@ namespace Project333.Tests.EditMode
         public void EveryIneligibleSpellClearlyHasNoUpgradeRows()
         {
             var ineligible = Definitions().Where(card => !CardUpgradeRules.IsCardUpgradeable(card)).ToArray();
-            Assert.That(ineligible.Length, Is.EqualTo(16));
+            Assert.That(ineligible.Length, Is.EqualTo(25));
             foreach (var definition in ineligible)
             {
                 var table = OwnedCardsUpgradeTableData.Build(definition);
@@ -178,7 +183,7 @@ namespace Project333.Tests.EditMode
             var definition = Unit("Golem");
             var first = OwnedCardsUpgradeTableData.Build(definition);
             var second = OwnedCardsUpgradeTableData.Build(definition);
-            Assert.That(second.Rows.Select(row => row.Level), Is.EqualTo(Enumerable.Range(1, 13)));
+            Assert.That(second.Rows.Select(row => row.Level), Is.EqualTo(Enumerable.Range(1, 3)));
             Assert.That(second.Rows.Select(row => row.HpIncrease), Is.EqualTo(first.Rows.Select(row => row.HpIncrease)));
             Assert.Throws<NotSupportedException>(() =>
                 ((IList<OwnedCardUpgradeRow>)first.Rows).RemoveAt(0));
@@ -190,8 +195,8 @@ namespace Project333.Tests.EditMode
         public void AllCanonicalDefinitionsMatchEveryActualLevelAndFinalTotal()
         {
             var definitions = Definitions();
-            Assert.That(definitions.Count, Is.EqualTo(61));
-            Assert.That(definitions.Count(CardUpgradeRules.IsCardUpgradeable), Is.EqualTo(44));
+            Assert.That(definitions.Count, Is.EqualTo(90));
+            Assert.That(definitions.Count(CardUpgradeRules.IsCardUpgradeable), Is.EqualTo(65));
             foreach (var definition in definitions)
                 AssertAgainstActualRules(definition);
         }
@@ -201,7 +206,7 @@ namespace Project333.Tests.EditMode
         {
             var catalog = AssetDatabase.LoadAssetAtPath<CardDefinitionCatalogAsset>(CatalogPath);
             Assert.That(catalog, Is.Not.Null);
-            Assert.That(catalog.Cards.Count, Is.EqualTo(55));
+            Assert.That(catalog.Cards.Count, Is.EqualTo(86));
             var canonical = Definitions().ToDictionary(card => card.CardId, StringComparer.Ordinal);
             foreach (var asset in catalog.Cards)
             {
@@ -251,11 +256,11 @@ namespace Project333.Tests.EditMode
                 return;
             }
 
-            Assert.That(table.Rows.Count, Is.EqualTo(13), definition.CardId);
+            Assert.That(table.Rows.Count, Is.EqualTo(CardUpgradeRules.MaxLevel), definition.CardId);
             Assert.That(table.EmptyMessage, Is.Empty, definition.CardId);
             var previous = ActualValues(definition, 0);
             var baseValues = previous;
-            for (var level = 1; level <= 13; level++)
+            for (var level = 1; level <= CardUpgradeRules.MaxLevel; level++)
             {
                 var actual = ActualValues(definition, level);
                 var row = table.Rows[level - 1];
@@ -268,7 +273,7 @@ namespace Project333.Tests.EditMode
             Assert.That(new[] { table.Rows.Sum(row => row.HpIncrease), table.Rows.Sum(row => row.AttackIncrease),
                 table.Rows.Sum(row => row.EffectIncrease) },
                 Is.EqualTo(new[] { previous[0] - baseValues[0], previous[1] - baseValues[1], previous[2] - baseValues[2] }),
-                definition.CardId + " Lv.13 totals");
+                definition.CardId + " Lv.3 totals");
         }
 
         private static int[] ActualValues(CardDefinition definition, int level)
@@ -280,6 +285,17 @@ namespace Project333.Tests.EditMode
             }
             if (definition is ScriptedSpellCardDefinition daehwandan && daehwandan.EffectId == DaehwandanCardRules.EffectId)
                 return new[] { 0, 0, DaehwandanCardRules.GetAttackBonus(daehwandan.EffectAmount, level) };
+            if (definition is ScriptedSpellCardDefinition bioEnhancer && bioEnhancer.EffectId == BioEnhancerRules.EffectId)
+                return new[] { 0, 0, BioEnhancerRules.GetAttackBonus(bioEnhancer.EffectAmount, level) };
+            if (definition is ScriptedSpellCardDefinition lifeInjector && lifeInjector.EffectId == LifeInjectorRules.EffectId)
+                return new[] { 0, 0, LifeInjectorRules.GetHealthBonus(lifeInjector.EffectAmount, level) };
+            if (definition is ScriptedSpellCardDefinition hpPotion &&
+                (hpPotion.EffectId == HPPotionRules.EffectId || hpPotion.EffectId == FastingPillRules.EffectId))
+                return new[] { 0, 0, HPPotionRules.GetHealAmount(hpPotion.EffectAmount, level) };
+            if (definition is ScriptedSpellCardDefinition manaPotion && manaPotion.EffectId == ManaPotionRules.EffectId)
+                return new[] { 0, 0, ManaPotionRules.GetSpellPowerBonus(manaPotion.EffectAmount, level) };
+            if (definition is ScriptedSpellCardDefinition nanoMachine && nanoMachine.EffectId == NanoMachineRules.EffectId)
+                return new[] { 0, 0, NanoMachineRules.GetHealAmount(nanoMachine.EffectAmount, level) };
             if (definition is ScriptedSpellCardDefinition shield &&
                 shield.EffectId == PlasmaShieldRules.EffectId)
                 return new[] { 0, 0, PlasmaShieldRules.GetDefenseBonus(shield.EffectAmount, level) };

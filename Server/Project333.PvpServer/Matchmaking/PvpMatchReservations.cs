@@ -2,6 +2,11 @@ using Npgsql;
 
 namespace Project333.PvpServer.Matchmaking;
 
+public sealed record PvpMatchmakingLivenessProbe(
+    Func<string, string, string, bool> IsWaitingConnectionAlive,
+    Func<string, bool> IsReservationConnectionAlive,
+    Func<string, bool> CanMatchAcceptQueuedJoin);
+
 public sealed partial class PvpMatchmakingService
 {
     // An internal join lease, not a new battle/reconnect timer. A failed process
@@ -13,7 +18,15 @@ public sealed partial class PvpMatchmakingService
         await command.ExecuteNonQueryAsync(ct);
     }
 
-    public async Task<PvpMatchmakingMatchAssignment> ResolveMatchForQueueAsync(PvpMatchmakingQueueRequest request, CancellationToken ct)
+    public Task<PvpMatchmakingMatchAssignment> ResolveMatchForQueueAsync(
+        PvpMatchmakingQueueRequest request,
+        CancellationToken ct) =>
+        ResolveMatchForQueueAsync(request, livenessProbe: null, ct);
+
+    public async Task<PvpMatchmakingMatchAssignment> ResolveMatchForQueueAsync(
+        PvpMatchmakingQueueRequest request,
+        PvpMatchmakingLivenessProbe? livenessProbe,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         var account = ParseRequiredGuid(request.AccountId, nameof(request.AccountId));
@@ -24,6 +37,8 @@ public sealed partial class PvpMatchmakingService
         await using var tx = await db.BeginTransactionAsync(ct);
         await LockMatchmakingAsync(db, tx, ct);
         await ExpireReservationsAsync(db, tx, ct);
+        if (livenessProbe != null)
+            await PruneDeadWaitingStateAsync(db, tx, livenessProbe, ct);
         await using (var challenge = new NpgsqlCommand("""
             select exists(select 1 from ai_challenge_attempts where account_id=@account and status in ('reserved','active'));
             """, db, tx))
@@ -34,6 +49,8 @@ public sealed partial class PvpMatchmakingService
         }
 
         // The same account cannot obtain several pending seats through parallel sockets.
+        Guid? deadOwnReservationId = null;
+        string? deadOwnReservationConnectionId = null;
         await using (var own = new NpgsqlCommand("""
             select m.match_id, r.id, r.seat, r.connection_id, r.run_id, r.deck_id
             from pvp_match_reservations r join pvp_matches m on m.id=r.match_id
@@ -44,13 +61,30 @@ public sealed partial class PvpMatchmakingService
             await using var reader = await own.ExecuteReaderAsync(ct);
             if (await reader.ReadAsync(ct))
             {
-                if (reader.GetString(3) != connectionId ||
-                    (reader.IsDBNull(4) ? (Guid?)null : reader.GetGuid(4)) != run ||
-                    (reader.IsDBNull(5) ? (Guid?)null : reader.GetGuid(5)) != deck)
-                    throw new InvalidOperationException("This account already has a pending matchmaking connection.");
-                var result = new PvpMatchmakingMatchAssignment(reader.GetString(0), false, false, reader.GetString(2), reader.GetGuid(1));
-                await reader.DisposeAsync(); await tx.CommitAsync(ct); return result;
+                var existingResId = reader.GetGuid(1);
+                var existingConnId = reader.GetString(3);
+                if (existingConnId != connectionId &&
+                    livenessProbe != null &&
+                    !livenessProbe.IsReservationConnectionAlive(existingConnId))
+                {
+                    deadOwnReservationId = existingResId;
+                    deadOwnReservationConnectionId = existingConnId;
+                }
+                else
+                {
+                    if (existingConnId != connectionId ||
+                        (reader.IsDBNull(4) ? (Guid?)null : reader.GetGuid(4)) != run ||
+                        (reader.IsDBNull(5) ? (Guid?)null : reader.GetGuid(5)) != deck)
+                        throw new InvalidOperationException("This account already has a pending matchmaking connection.");
+                    var result = new PvpMatchmakingMatchAssignment(reader.GetString(0), false, false, reader.GetString(2), existingResId);
+                    await reader.DisposeAsync(); await tx.CommitAsync(ct); return result;
+                }
             }
+        }
+        if (deadOwnReservationId.HasValue)
+        {
+            await DeleteReservationRowAsync(db, tx, deadOwnReservationId.Value, deadOwnReservationConnectionId!, ct);
+            await CancelEmptyWaitingMatchesAsync(db, tx, ct);
         }
 
         await using (var own = new NpgsqlCommand("""
@@ -86,11 +120,22 @@ public sealed partial class PvpMatchmakingService
                 ) s
             ) o
             where m.match_status='waiting' and m.started_at is null and m.opponent_kind='human' and o.count=1
-            order by m.created_at, m.id limit 1 for update of m;
+            order by m.created_at, m.id for update of m;
             """, db, tx))
         {
             await using var reader = await candidate.ExecuteReaderAsync(ct);
-            if (await reader.ReadAsync(ct)) { matchDbId = reader.GetGuid(0); matchId = reader.GetString(1); seat = reader.GetString(2); }
+            while (await reader.ReadAsync(ct))
+            {
+                var candidateDbId = reader.GetGuid(0);
+                var candidateMatchId = reader.GetString(1);
+                var candidateSeat = reader.GetString(2);
+                if (livenessProbe != null && !livenessProbe.CanMatchAcceptQueuedJoin(candidateMatchId))
+                    continue;
+                matchDbId = candidateDbId;
+                matchId = candidateMatchId;
+                seat = candidateSeat;
+                break;
+            }
         }
         var created = !matchDbId.HasValue;
         if (created)
@@ -121,6 +166,37 @@ public sealed partial class PvpMatchmakingService
         await using var db = await _connectionFactory.OpenConnectionAsync(ct);
         await using var tx = await db.BeginTransactionAsync(ct);
         await LockMatchmakingAsync(db, tx, ct);
+        await DeleteReservationRowAsync(db, tx, reservationId, connectionId, ct);
+        await CancelEmptyWaitingMatchesAsync(db, tx, ct);
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task ReleaseReservationsForConnectionAsync(string connectionId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(connectionId))
+        {
+            return;
+        }
+
+        await using var db = await _connectionFactory.OpenConnectionAsync(ct);
+        await using var tx = await db.BeginTransactionAsync(ct);
+        await LockMatchmakingAsync(db, tx, ct);
+        await using (var command = new NpgsqlCommand("""
+            with removed as (delete from pvp_match_reservations where connection_id=@connection returning match_id,account_id)
+            update pvp_match_queue q set queue_status='canceled', canceled_at=clock_timestamp(), updated_at=clock_timestamp()
+            from removed r where q.matched_match_id=r.match_id and q.account_id=r.account_id and q.queue_status='matched';
+            """, db, tx))
+        {
+            command.Parameters.AddWithValue("connection", connectionId);
+            await command.ExecuteNonQueryAsync(ct);
+        }
+        await CancelEmptyWaitingMatchesAsync(db, tx, ct);
+        await tx.CommitAsync(ct);
+    }
+
+    private static async Task DeleteReservationRowAsync(
+        NpgsqlConnection db, NpgsqlTransaction tx, Guid reservationId, string connectionId, CancellationToken ct)
+    {
         await using var command = new NpgsqlCommand("""
             with removed as (delete from pvp_match_reservations where id=@id and connection_id=@connection returning match_id,account_id)
             update pvp_match_queue q set queue_status='canceled', canceled_at=clock_timestamp(), updated_at=clock_timestamp()
@@ -129,8 +205,65 @@ public sealed partial class PvpMatchmakingService
         command.Parameters.AddWithValue("id", reservationId);
         command.Parameters.AddWithValue("connection", connectionId);
         await command.ExecuteNonQueryAsync(ct);
-        await CancelEmptyWaitingMatchesAsync(db, tx, ct);
-        await tx.CommitAsync(ct);
+    }
+
+    private static async Task PruneDeadWaitingStateAsync(
+        NpgsqlConnection db, NpgsqlTransaction tx, PvpMatchmakingLivenessProbe probe, CancellationToken ct)
+    {
+        var staleReservations = new List<(Guid ReservationId, string ConnectionId)>();
+        await using (var resQuery = new NpgsqlCommand("""
+            select r.id, r.connection_id
+            from pvp_match_reservations r
+            join pvp_matches m on m.id = r.match_id
+            where m.match_status = 'waiting' and m.started_at is null and m.opponent_kind = 'human';
+            """, db, tx))
+        {
+            await using var reader = await resQuery.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                var resId = reader.GetGuid(0);
+                var connId = reader.GetString(1);
+                if (!probe.IsReservationConnectionAlive(connId))
+                    staleReservations.Add((resId, connId));
+            }
+        }
+        foreach (var (resId, connId) in staleReservations)
+        {
+            await DeleteReservationRowAsync(db, tx, resId, connId, ct);
+            Console.WriteLine($"[matchmaking] pruned stale waiting reservation id={resId} connection={connId}");
+        }
+
+        var staleConnections = new List<(Guid MatchDbId, string MatchId, Guid AccountId, string ConnectionId)>();
+        await using (var connQuery = new NpgsqlCommand("""
+            select m.id, m.match_id, c.account_id, c.connection_id
+            from pvp_match_connections c
+            join pvp_matches m on m.id = c.match_id
+            where m.match_status = 'waiting' and m.started_at is null and m.opponent_kind = 'human'
+              and c.connection_status = 'active';
+            """, db, tx))
+        {
+            await using var reader = await connQuery.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                var matchDbId = reader.GetGuid(0);
+                var matchId = reader.GetString(1);
+                var accountId = reader.GetGuid(2);
+                var connId = reader.GetString(3);
+                if (!probe.IsWaitingConnectionAlive(matchId, accountId.ToString("D"), connId))
+                    staleConnections.Add((matchDbId, matchId, accountId, connId));
+            }
+        }
+        foreach (var (matchDbId, matchId, accountId, connId) in staleConnections)
+        {
+            if (await CloseConnectionAsync(db, tx, matchDbId, accountId, connId, ct))
+            {
+                await ReleaseWaitingPlayerAsync(db, tx, matchDbId, accountId, ct);
+                Console.WriteLine($"[matchmaking] pruned stale waiting connection match={matchId} account={accountId:D} connection={connId}");
+            }
+        }
+
+        if (staleReservations.Count > 0 || staleConnections.Count > 0)
+            await CancelEmptyWaitingMatchesAsync(db, tx, ct);
     }
 
     private static async Task ExpireReservationsAsync(NpgsqlConnection db, NpgsqlTransaction tx, CancellationToken ct)

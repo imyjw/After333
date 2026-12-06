@@ -48,8 +48,8 @@ namespace Project333.Tests.EditMode
             Assert.That(unit.InvincibleDuration,Is.EqualTo(InvincibleDurationType.None));
             Assert.That(unit.MaxAttacksPerTurn,Is.EqualTo(1));Assert.That(unit.HitsPerAttack,Is.EqualTo(1));
             Assert.That(CardUpgradeRules.IsCardUpgradeable(unit),Is.True);
-            Assert.That(CardLevelStatRules.ApplyAttackBonus("ManaCannon",unit.Attack,13),Is.EqualTo(44));
-            Assert.That(CardLevelStatRules.ApplyHpBonus("ManaCannon",unit.Health,13),Is.EqualTo(19));
+            Assert.That(CardLevelStatRules.ApplyAttackBonus("ManaCannon",unit.Attack,3),Is.EqualTo(43));
+            Assert.That(CardLevelStatRules.ApplyHpBonus("ManaCannon",unit.Health,3),Is.EqualTo(16));
         }
 
         [TestCase("Idle",8,true)]
@@ -104,14 +104,21 @@ namespace Project333.Tests.EditMode
             Assert.That(run.frameRate,Is.EqualTo(8));Assert.That(run.length,Is.EqualTo(1f).Within(.001f));
             Assert.That(AnimationUtility.GetAnimationClipSettings(run).loopTime,Is.True);Assert.That(runKeys.Length,Is.EqualTo(8));
             for(int i=0;i<8;i++){Assert.That(runKeys[i].value,Is.SameAs(idleKeys[i].value));Assert.That(runKeys[i].time,Is.EqualTo(idleKeys[i].time));}
-            foreach(string name in new[]{"BeAttacked","Drained"})
             {
-                var clip=AssetDatabase.LoadAssetAtPath<AnimationClip>(UnitFolder+name+".anim");
-                var keys=AnimationUtility.GetObjectReferenceCurve(clip,EditorCurveBinding.PPtrCurve("",typeof(SpriteRenderer),"m_Sprite"));
+                var drained=AssetDatabase.LoadAssetAtPath<AnimationClip>(UnitFolder+"Drained.anim");
+                var keys=AnimationUtility.GetObjectReferenceCurve(drained,EditorCurveBinding.PPtrCurve("",typeof(SpriteRenderer),"m_Sprite"));
                 Assert.That(keys.Length,Is.EqualTo(1));Assert.That(keys[0].time,Is.Zero);Assert.That(keys[0].value,Is.SameAs(firstIdle));
-                Assert.That(clip.frameRate,Is.EqualTo(name=="BeAttacked"?12:1));
-                Assert.That(clip.length,Is.EqualTo(name=="BeAttacked"?1f/12:1f).Within(.001f));
-                Assert.That(AnimationUtility.GetAnimationClipSettings(clip).loopTime,Is.EqualTo(name=="Drained"));
+                Assert.That(drained.frameRate,Is.EqualTo(1));Assert.That(drained.length,Is.EqualTo(1f).Within(.001f));
+                Assert.That(AnimationUtility.GetAnimationClipSettings(drained).loopTime,Is.True);
+            }
+            {
+                // BeAttacked became a real short hit motion (12fps, one key per frame) instead of an Idle hold.
+                var hit=AssetDatabase.LoadAssetAtPath<AnimationClip>(UnitFolder+"BeAttacked.anim");
+                var keys=AnimationUtility.GetObjectReferenceCurve(hit,EditorCurveBinding.PPtrCurve("",typeof(SpriteRenderer),"m_Sprite"));
+                Assert.That(keys.Length,Is.GreaterThanOrEqualTo(1));Assert.That(hit.frameRate,Is.EqualTo(12));
+                Assert.That(keys.All(key=>key.value is Sprite),Is.True);
+                Assert.That(hit.length,Is.EqualTo(keys.Length/12f).Within(.001f));
+                Assert.That(AnimationUtility.GetAnimationClipSettings(hit).loopTime,Is.False);
             }
             Assert.That(Card().BoardAnimatorController,Is.SameAs(controller));Assert.That(Card().BoardSprite,Is.SameAs(firstIdle));
         }
@@ -176,7 +183,9 @@ namespace Project333.Tests.EditMode
             Assert.That(importer.npotScale,Is.EqualTo(TextureImporterNPOTScale.None));Assert.That(importer.alphaIsTransparency,Is.True);
             Assert.That(importer.maxTextureSize,Is.GreaterThanOrEqualTo(4096));Assert.That(importer.isReadable,Is.EqualTo(readable));
             Assert.That(importer.GetPlatformTextureSettings("Standalone").overridden,Is.False);
-            Assert.That(importer.GetPlatformTextureSettings("Android").overridden,Is.False);
+            // 2026-12-03 user decision (CC-20261203-10): battle sheets use ASTC 6x6 on Android and iOS.
+            foreach(var platform in new[]{"Android","iPhone"}){var mobile=importer.GetPlatformTextureSettings(platform);
+                var boardSheet=path.StartsWith("Assets/Unit/")||path.StartsWith("Assets/Building/");Assert.That(mobile.overridden,Is.EqualTo(boardSheet),platform);if(boardSheet)Assert.That(mobile.format,Is.EqualTo(TextureImporterFormat.ASTC_6x6),platform);}
             var settings=new TextureImporterSettings();importer.ReadTextureSettings(settings);
             Assert.That(settings.spriteMeshType,Is.EqualTo(SpriteMeshType.FullRect));
         }

@@ -9,13 +9,27 @@ namespace Project333.Tests.EditMode
 {
     public sealed class TrapCombatLogTests
     {
-        [TestCase(PlayerId.Player)] [TestCase(PlayerId.AI)]
-        public void InstallationNeverLooksUpHiddenIdentityEvenForMalformedLog(PlayerId owner)
+        [Test]
+        public void OpponentInstallationNeverLooksUpHiddenIdentityEvenForMalformedLog()
         {
-            var log=new BattleCombatLogEntryDto{EntryType=BattleCombatLogEntryType.TrapInstalled,SourceOwnerId=owner,SourceCardId="secret",TargetCardId="also-secret"};
+            var log=new BattleCombatLogEntryDto{EntryType=BattleCombatLogEntryType.TrapInstalled,SourceOwnerId=PlayerId.AI,SourceCardId="secret",TargetCardId="also-secret"};
             var text=BattleCombatLogEntryFormatter.Format(log,id=>throw new InvalidOperationException("Hidden lookup: "+id));
             Assert.That(text,Does.Contain("트랩").And.Contain("설치").And.Not.Contain("secret"));
-            Assert.That(CombatLogFormatter.FormatCommand(owner,new InstallTrapCommand("secret")),Does.Contain("트랩").And.Not.Contain("secret"));
+            Assert.That(CombatLogFormatter.FormatCommand(PlayerId.AI,new InstallTrapCommand("secret")),Does.Contain("트랩").And.Not.Contain("secret"));
+        }
+        [Test]
+        public void OwnInstallationNamesTrapWhenProvidedAndFallsBackToGenericWhenEmpty()
+        {
+            var named=BattleCombatLogEntryFormatter.Format(
+                new BattleCombatLogEntryDto{EntryType=BattleCombatLogEntryType.TrapInstalled,SourceOwnerId=PlayerId.Player,SourceCardId="TrapReturn"},
+                id=>id=="TrapReturn"?"트랩-리턴":throw new InvalidOperationException("Unexpected lookup: "+id));
+            Assert.That(named,Is.EqualTo("플레이어가 트랩-리턴을 설치"));
+
+            var generic=BattleCombatLogEntryFormatter.Format(
+                new BattleCombatLogEntryDto{EntryType=BattleCombatLogEntryType.TrapInstalled,SourceOwnerId=PlayerId.Player,SourceCardId=string.Empty},
+                id=>throw new InvalidOperationException("Unexpected lookup: "+id));
+            Assert.That(generic,Is.EqualTo("플레이어가 트랩을 설치"));
+            Assert.That(CombatLogFormatter.FormatCommand(PlayerId.Player,new InstallTrapCommand("secret")),Does.Contain("트랩").And.Not.Contain("secret"));
         }
         [TestCase(PlayerId.Player)] [TestCase(PlayerId.AI)]
         public void MirrorActivationNamesReflectionWithoutReturningTheAttacker(PlayerId owner)
@@ -27,8 +41,8 @@ namespace Project333.Tests.EditMode
         }
         [Test] public void SuccessfulActivationNamesTheNowPublicCardAndReturnedUnit()
         {
-            var text=BattleCombatLogEntryFormatter.Format(new BattleCombatLogEntryDto{EntryType=BattleCombatLogEntryType.TrapTriggered,SourceOwnerId=PlayerId.Player,SourceCardId="TrapReturn",TargetCardId="Skeleton"},id=>id=="TrapReturn"?"트랩: 리턴":"스켈레톤");
-            Assert.That(text,Does.Contain("트랩: 리턴").And.Contain("스켈레톤").And.Contain("패").And.Contain("취소"));
+            var text=BattleCombatLogEntryFormatter.Format(new BattleCombatLogEntryDto{EntryType=BattleCombatLogEntryType.TrapTriggered,SourceOwnerId=PlayerId.Player,SourceCardId="TrapReturn",TargetCardId="Skeleton"},id=>id=="TrapReturn"?"트랩-리턴":"스켈레톤");
+            Assert.That(text,Does.Contain("트랩-리턴").And.Contain("스켈레톤").And.Contain("패").And.Contain("취소"));
         }
     }
 }

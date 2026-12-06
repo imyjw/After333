@@ -26,6 +26,8 @@ static class SingleLoginSessionChecks
         service.LoginSessionsChanged += _ => Interlocked.Increment(ref eventCount);
         var gameId = "single." + Guid.NewGuid().ToString("N")[..12];
         var a = await service.RegisterGameIdAsync(new(gameId, Password, "Single login fixture", "0.1.0-dev"), Context("A"), ct);
+        Require(a.Wallet.Tickets == GuestAuthService.DefaultNewAccountTickets && a.Wallet.ResourceGold == 0,
+            "New accounts must start with 3 tickets by default when PROJECT333_NEW_ACCOUNT_TICKETS is not overridden.");
         Require(eventCount==1, "Observer exceptions must not fail a committed registration or skip later observers.");
         var aAuth = await service.GetCurrentAccountAsync(Bearer(a.SessionToken), ct);
         Require(aAuth.LoginFamilyId.HasValue && await service.IsLoginFamilyCurrentAsync(a.Account.Id, aAuth.LoginFamilyId.Value, ct),

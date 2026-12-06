@@ -46,7 +46,7 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void Definition_IsLegendarySciencePowerThirteen_UpgradeableFixedDamage_InDraftAndRewards()
+        public void Definition_IsLegendarySciencePowerFifteen_UpgradeableFixedDamage_InDraftAndRewards()
         {
             var json=File.ReadAllText("Assets/Project333/Resources/Project333/Data/cards.json");
             Assert.That(CardDatabaseValidator.ValidateJson(json).Errors,Is.Empty);
@@ -55,7 +55,7 @@ namespace Project333.Tests.EditMode
             Assert.That(record.Affiliation,Is.EqualTo(CardAffiliation.ScienceCivilization));
             Assert.That(record.IncludeInDraft,Is.True);
             Assert.That(record.IncludeInRewards,Is.True);
-            Assert.That(record.Cost.Power,Is.EqualTo(13));
+            Assert.That(record.Cost.Power,Is.EqualTo(15)); // user 2026-12-02 (was 13)
             Assert.That(record.Damage,Is.EqualTo(NuclearRules.BaseDamage));
             Assert.That(record.DamageType,Is.EqualTo(DamageType.Fixed));
             Assert.That(CardUpgradeRules.IsCardUpgradeable(Provider().GetRequired("Nuclear")),Is.True);
@@ -117,8 +117,8 @@ namespace Project333.Tests.EditMode
             Assert.That(lastNuclearDamage,Is.LessThan(firstExplosion),"Every immediate AoE packet precedes queued reactor explosions.");
         }
 
-        [TestCase(PlayerId.Player,0)][TestCase(PlayerId.Player,1)][TestCase(PlayerId.Player,3)][TestCase(PlayerId.Player,13)]
-        [TestCase(PlayerId.AI,0)][TestCase(PlayerId.AI,1)][TestCase(PlayerId.AI,3)][TestCase(PlayerId.AI,13)]
+        [TestCase(PlayerId.Player,0)][TestCase(PlayerId.Player,1)][TestCase(PlayerId.Player,2)][TestCase(PlayerId.Player,3)]
+        [TestCase(PlayerId.AI,0)][TestCase(PlayerId.AI,1)][TestCase(PlayerId.AI,2)][TestCase(PlayerId.AI,3)]
         public void Cast_UsesCasterUpgradeOnceForSelectedTemporaryRuntime_AndNeverAddsSpellPower(PlayerId caster,int level)
         {
             var state=State(caster);var enemy=state.GetOpponent(caster).Id;
@@ -129,17 +129,17 @@ namespace Project333.Tests.EditMode
             var permanent=hand.Add("Nuclear");var selected=hand.AddTemporaryReplicate("Nuclear");
             state.GetPlayer(caster).Resources.Add(new ResourceSet(0,0,NuclearRules.PowerCost,0));
             var levels=new InMemoryCardUpgradeLevelProvider();levels.SetUpgradeLevel(caster,"Nuclear",level);
-            levels.SetUpgradeLevel(enemy,"Nuclear",13-level);
+            levels.SetUpgradeLevel(enemy,"Nuclear",CardUpgradeRules.MaxLevel-level);
             var provider=Provider();var baseDefinition=(ScriptedSpellCardDefinition)provider.GetRequired("Nuclear");
             new SpellService(provider,levels).CastScriptedSpell(state,caster,"Nuclear",selected.RuntimeId);
-            Assert.That(target.CurrentHp,Is.EqualTo(500-100-level));
-            Assert.That(state.GetPlayer(enemy).Master.CurrentHp,Is.EqualTo(333-100-level));
+            Assert.That(target.CurrentHp,Is.EqualTo(500-100-3*level));
+            Assert.That(state.GetPlayer(enemy).Master.CurrentHp,Is.EqualTo(333-100-3*level));
             Assert.That(mage.CurrentHp,Is.EqualTo(500));
             Assert.That(hand.Contains("Nuclear",selected.RuntimeId),Is.False);
             Assert.That(hand.Contains("Nuclear",permanent.RuntimeId),Is.True);
             Assert.That(baseDefinition.Damage,Is.EqualTo(100),"Shared base definitions are not modified or pre-upgraded.");
             var damage=state.ValuePopupEvents.Single(e=>e.RuntimeId==target.RuntimeId&&e.SourceCardId=="Nuclear");
-            Assert.That(damage.Amount,Is.EqualTo(100+level));Assert.That(damage.DamageType,Is.EqualTo(DamageType.Fixed));
+            Assert.That(damage.Amount,Is.EqualTo(100+3*level));Assert.That(damage.DamageType,Is.EqualTo(DamageType.Fixed));
             Assert.That(damage.SourceOwnerId,Is.EqualTo(caster));Assert.That(damage.Cause,Is.EqualTo(BattleValueChangeCause.Spell));
             Assert.That(target.FalloutStacks,Is.EqualTo(1));
         }

@@ -1,4 +1,5 @@
 using System;
+using Project333.Runtime.Domain.Cards;
 
 namespace Project333.Runtime.Infrastructure.Data
 {
@@ -12,8 +13,7 @@ namespace Project333.Runtime.Infrastructure.Data
         public static int GetAttackBonus(int baseAmount, int upgradeLevel)
         {
             if (baseAmount < 0) throw new ArgumentOutOfRangeException(nameof(baseAmount));
-            var level = upgradeLevel < 0 || upgradeLevel > CardUpgradeRules.MaxLevel ? 0 : upgradeLevel;
-            return baseAmount + level;
+            return SpellUpgradeRules.ApplyLevelBonus(baseAmount, upgradeLevel);
         }
     }
 }

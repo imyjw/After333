@@ -1,0 +1,50 @@
+# After333 pixel style sample: 무림 검객 Idle (2 frames, 17x16 art px, facing right)
+# Render: py Tools/Art/PixelStyle/after333_pixel_style.py render Tools/Art/PixelStyle/Samples/MurimSwordsman_Idle.txt TempBuild/PixelStyleTrial/MurimSwordsman_Idle.png
+K=#000000
+H=#272727
+h=#3d3d3d
+R=#c42430
+S=#f6ca9f
+s=#e69c69
+B=#0069aa
+b=#00396d
+L=#0098dc
+E=#8a4836
+G=#92a1b9
+g=#c7cfdd
+N=#5d2c28
+Y=#ffc825
+--- frame 0
+....KKKKKK....K..
+...KHhhHHHK..KgK.
+..KHhHHHHHHK.KgK.
+..KRRRRRRRRK.KgK.
+KKKHHSSSSSSK.KGK.
+KRKHSSKSSKSK.KGK.
+.KRKHSKSSKSK.KGK.
+..KKHsSSSSsK.KGK.
+...KKsssssK.KYYYK
+..KBBKBLLBKKSSSK.
+.KSKBBBLLBBKKNK..
+.KSKBEEEEEBK.K...
+..KKbBBLBBbK.....
+...KbBBLBBK......
+...KbK..KbK......
+...KK....KK......
+--- frame 1 (upper body 1px down, lower torso compressed)
+.................
+....KKKKKK....K..
+...KHhhHHHK..KgK.
+..KHhHHHHHHK.KgK.
+..KRRRRRRRRK.KgK.
+KKKHHSSSSSSK.KGK.
+KRKHSSKSSKSK.KGK.
+.KRKHSKSSKSK.KGK.
+..KKHsSSSSsK.KGK.
+...KKsssssK.KYYYK
+..KBBKBLLBKKSSSK.
+.KSKBBBLLBBKKNK..
+.KSKBEEEEEBK.K...
+...KbBBLBBK......
+...KbK..KbK......
+...KK....KK......

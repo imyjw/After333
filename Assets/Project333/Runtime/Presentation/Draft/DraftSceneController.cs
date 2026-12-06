@@ -93,12 +93,12 @@ namespace Project333.Runtime.Presentation.Draft
         [Header("Server Wallet Display")]
         [SerializeField] private Text _serverWalletText;
         [SerializeField] private bool _autoCreateServerWalletDisplay = true;
-        [SerializeField] private Vector2 _serverWalletAnchor = new Vector2(1f, 1f);
-        [SerializeField] private Vector2 _serverWalletOffset = new Vector2(-28f, -24f);
-        [SerializeField] private Vector2 _serverWalletSize = new Vector2(360f, 92f);
+        [SerializeField] private Vector2 _serverWalletAnchor = new Vector2(1f, 0.5f);
+        [SerializeField] private Vector2 _serverWalletOffset = new Vector2(-385f, 0f);
+        [SerializeField] private Vector2 _serverWalletSize = new Vector2(360f, 80f);
         [SerializeField] private Vector2 _serverWalletTextPadding = new Vector2(18f, 10f);
         [SerializeField] private int _serverWalletFontSize = 22;
-        [SerializeField] private Color _serverWalletPanelColor = new Color(0.035f, 0.055f, 0.09f, 0.88f);
+        [SerializeField] private Color _serverWalletPanelColor = new Color(0f, 0f, 0f, 0f);
         [SerializeField] private Color _serverWalletTextColor = new Color(0.96f, 0.93f, 0.78f, 1f);
         [Header("Development Smoke Panel")]
         [SerializeField] private bool _showDevelopmentSmokePanel;
@@ -189,6 +189,7 @@ namespace Project333.Runtime.Presentation.Draft
         private bool _isSavingDraftPicks;
         private bool _isReturningToStartFromDeckBuilding;
         private bool _isClaimingRewards;
+        private bool _isAbandoningRun;
         private RunRewardRevealView _runRewardReveal;
         private string _rewardPresentationRunId;
         private string _rewardPresentationAccountId;
@@ -556,10 +557,18 @@ namespace Project333.Runtime.Presentation.Draft
                 {
                     DraftRunSessionState.SetDraftDeck(result.CompletedDeckCardIds);
                     _draftSessionService = null;
-                    _draftOverlayPresenter?.Hide();
+                    _draftOverlayPresenter?.PlayDeckCompleteCelebration(result.CompletedDeckCardIds);
                     SetStatus("Draft complete. Saving deck to server...");
                     RefreshStaticUi();
+                    var celebrationDelay = Task.Delay(650);
                     var savedDeck = await SaveCompletedDraftDeckToServerAsync(result.CompletedDeckCardIds);
+                    await celebrationDelay;
+                    if (this == null)
+                    {
+                        return;
+                    }
+
+                    _draftOverlayPresenter?.Hide();
                     RefreshStaticUi();
                     if (savedDeck)
                     {
@@ -1122,6 +1131,98 @@ namespace Project333.Runtime.Presentation.Draft
             }
         }
 
+        public bool CanAbandonCurrentRun =>
+            !IsTutorialPracticeMode &&
+            !_isPreparingBattle &&
+            !_isLoadingBattleScene &&
+            !_isSavingCompletedDeck &&
+            !_isSavingDraftPicks &&
+            !_isReturningToStartFromDeckBuilding &&
+            !_isClaimingRewards &&
+            !_isAbandoningRun &&
+            !_isPvpMatchmakingActive &&
+            !_isCancellingPvpMatchmaking &&
+            !_isPvpReconnectMatchmaking &&
+            AccountSessionState.IsAuthenticated &&
+            !AccountSessionState.HasUnclaimedLatestRunRewards &&
+            !string.IsNullOrWhiteSpace(ResolveAbandonableRunId());
+
+        public void AbandonRunFromSettingsMenu()
+        {
+            if (!CanAbandonCurrentRun)
+            {
+                return;
+            }
+
+            _ = AbandonRunAsync();
+        }
+
+        private static string ResolveAbandonableRunId()
+        {
+            if (AccountSessionState.HasResumableRun && !string.IsNullOrWhiteSpace(AccountSessionState.ActiveRunId))
+            {
+                return AccountSessionState.ActiveRunId;
+            }
+
+            return DraftRunSessionState.ServerRunId;
+        }
+
+        private async Task AbandonRunAsync()
+        {
+            if (!CanAbandonCurrentRun)
+            {
+                return;
+            }
+
+            var runId = ResolveAbandonableRunId();
+            var sessionToken = AccountSessionState.SessionToken;
+            var serverUrl = AccountServerUrl;
+            if (string.IsNullOrWhiteSpace(runId) || string.IsNullOrWhiteSpace(sessionToken))
+            {
+                return;
+            }
+
+            _isAbandoningRun = true;
+            SetStatus("런을 포기하고 보상을 준비하고 있습니다.");
+            RefreshStaticUi();
+            try
+            {
+                var client = new ServerRunClient(serverUrl);
+                var response = await client.AbandonRunAsync(sessionToken, runId, destroyCancellationToken);
+                if (this == null || !isActiveAndEnabled)
+                {
+                    return;
+                }
+
+                AccountSessionState.ApplyAbandonRunResponse(response);
+                var wins = response.ResolvedRun?.ResolvedWins ?? AccountSessionState.LatestRunWins;
+                var losses = response.ResolvedRun?.ResolvedLosses ?? AccountSessionState.LatestRunLosses;
+                DraftRunSessionState.ApplyServerRunRecord(wins, losses);
+                RefreshStaticUi();
+                ClaimRewardsFromUi();
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"After333 abandon run failed: {ex.Message}");
+                if (this != null && isActiveAndEnabled)
+                {
+                    SetStatus($"런 포기 처리에 실패했습니다: {ex.Message}");
+                    RefreshStaticUi();
+                }
+            }
+            finally
+            {
+                if (this != null)
+                {
+                    _isAbandoningRun = false;
+                    RefreshStaticUi();
+                }
+            }
+        }
+
         private bool CanApplyRewardAttempt(CancellationTokenSource attempt, string session, string accountId, string serverUrl)
         {
             return this != null && isActiveAndEnabled && !attempt.IsCancellationRequested && ReferenceEquals(_claimRewardsCancellation, attempt) &&
@@ -1194,19 +1295,23 @@ namespace Project333.Runtime.Presentation.Draft
 
             if (_deckListText != null)
             {
+                // Rows with a rarity strip left of the count, no cost column (user 2026-12-02; was "•  " text lines).
                 DeckListCardHoldPreview.Configure(
-                    _deckListText, visibleDeckCardIds, ResolveCardAsset, "No drafted deck yet.", "•  ");
+                    _deckListText, visibleDeckCardIds, ResolveCardAsset, "No drafted deck yet.",
+                    namesAndCostsOnly: true, showCosts: false);
 
                 if (_runtimeDeckListDisplayText != null)
                 {
                     DeckListCardHoldPreview.Configure(
-                        _runtimeDeckListDisplayText, visibleDeckCardIds, ResolveCardAsset, "No drafted deck yet.", "•  ");
+                        _runtimeDeckListDisplayText, visibleDeckCardIds, ResolveCardAsset, "No drafted deck yet.",
+                        namesAndCostsOnly: true, showCosts: false);
                 }
 
                  if (_runtimeDeckPanelText != null)
                  {
                      DeckListCardHoldPreview.Configure(
-                         _runtimeDeckPanelText, visibleDeckCardIds, ResolveCardAsset, "No drafted deck yet.", "•  ");
+                         _runtimeDeckPanelText, visibleDeckCardIds, ResolveCardAsset, "No drafted deck yet.",
+                         namesAndCostsOnly: true, showCosts: false);
                  }
 
                 if (_runtimeDeckSummaryText != null)
@@ -1214,7 +1319,7 @@ namespace Project333.Runtime.Presentation.Draft
                     _runtimeDeckSummaryText.text = BuildDeckSummaryText(visibleDeckCardIds);
                 }
 
-                RefreshDeckListViewport();
+                RefreshDeckListViewport(visibleDeckCardIds);
             }
 
             var hasDraftDeck = DraftRunSessionState.HasDraftedDeckReady;
@@ -2197,9 +2302,16 @@ namespace Project333.Runtime.Presentation.Draft
                         AccountSessionState.ActiveRunId,
                         AccountSessionState.ActiveDeckId);
                     _draftSessionService = null;
-                    _draftOverlayPresenter?.Hide();
+                    _draftOverlayPresenter?.PlayDeckCompleteCelebration(completedCardIds);
                     SetStatus("Draft complete. Server deck verified (33/33).");
                     RefreshStaticUi();
+                    await Task.Delay(650);
+                    if (this == null)
+                    {
+                        return;
+                    }
+
+                    _draftOverlayPresenter?.Hide();
                     LoadDraftSceneAfterDeckBuildingComplete();
                     return;
                 }
@@ -3161,23 +3273,34 @@ namespace Project333.Runtime.Presentation.Draft
                 return;
             }
 
-            var canvasObject = new GameObject(
-                "DraftServerWalletCanvas",
-                typeof(Canvas),
-                typeof(CanvasScaler));
-            RegisterEditorCreatedObject(canvasObject);
-            _serverWalletCanvas = canvasObject.GetComponent<Canvas>();
-            _serverWalletCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            _serverWalletCanvas.sortingOrder = 3200;
+            var headerPanel = ResolveHeaderPanel();
+            Transform panelParent;
+            if (headerPanel != null)
+            {
+                panelParent = headerPanel;
+                _serverWalletCanvas = null;
+            }
+            else
+            {
+                var canvasObject = new GameObject(
+                    "DraftServerWalletCanvas",
+                    typeof(Canvas),
+                    typeof(CanvasScaler));
+                RegisterEditorCreatedObject(canvasObject);
+                _serverWalletCanvas = canvasObject.GetComponent<Canvas>();
+                _serverWalletCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                _serverWalletCanvas.sortingOrder = 3200;
 
-            var scaler = canvasObject.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 1f;
+                var scaler = canvasObject.GetComponent<CanvasScaler>();
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(1920f, 1080f);
+                scaler.matchWidthOrHeight = 1f;
+                panelParent = canvasObject.transform;
+            }
 
             var panelObject = new GameObject("DraftServerWalletPanel", typeof(RectTransform), typeof(Image));
             RegisterEditorCreatedObject(panelObject);
-            panelObject.transform.SetParent(canvasObject.transform, false);
+            panelObject.transform.SetParent(panelParent, false);
             _serverWalletPanelRect = panelObject.GetComponent<RectTransform>();
             _serverWalletPanelImage = panelObject.GetComponent<Image>();
             _serverWalletPanelImage.raycastTarget = false;
@@ -3199,6 +3322,24 @@ namespace Project333.Runtime.Presentation.Draft
             ApplyServerWalletDisplaySettings();
         }
 
+        private RectTransform ResolveHeaderPanel()
+        {
+            if (_returnToStartButton != null &&
+                _returnToStartButton.transform.parent is RectTransform buttonParent &&
+                string.Equals(buttonParent.name, "HeaderPanel", StringComparison.Ordinal))
+            {
+                return buttonParent;
+            }
+
+            if (transform.Find("HeaderPanel") is RectTransform childHeader)
+            {
+                return childHeader;
+            }
+
+            var headerObject = GameObject.Find("HeaderPanel");
+            return headerObject != null ? headerObject.transform as RectTransform : null;
+        }
+
         private void RefreshServerWalletDisplay()
         {
             if (_serverWalletText == null)
@@ -3207,7 +3348,7 @@ namespace Project333.Runtime.Presentation.Draft
             }
 
             ApplyServerWalletDisplaySettings();
-            AccountWalletView.ShowSession(_serverWalletText, vertical: true);
+            AccountWalletView.ShowSession(_serverWalletText, vertical: false);
         }
 
         private void ApplyServerWalletDisplaySettings()
@@ -3228,7 +3369,7 @@ namespace Project333.Runtime.Presentation.Draft
                         Mathf.Clamp01(_serverWalletAnchor.y));
                     _serverWalletPanelRect.anchorMin = anchor;
                     _serverWalletPanelRect.anchorMax = anchor;
-                    _serverWalletPanelRect.pivot = new Vector2(1f, 1f);
+                    _serverWalletPanelRect.pivot = new Vector2(1f, 0.5f);
                     _serverWalletPanelRect.anchoredPosition = _serverWalletOffset;
                     _serverWalletPanelRect.sizeDelta = new Vector2(
                         Mathf.Max(1f, _serverWalletSize.x),
@@ -4098,15 +4239,24 @@ namespace Project333.Runtime.Presentation.Draft
             DraftRunSessionState.SetDraftDeck(_draftSessionService.DeckState.CardIds);
         }
 
-        private void RefreshDeckListViewport()
+        // Bug 2026-11-30: RefreshStaticUi runs on every 3-second server poll (and many other events), and this
+        // always jumped the list back to the top while the player was scrolling. Only a changed deck resets it.
+        private string _lastDeckListViewportSignature;
+
+        private void RefreshDeckListViewport(IReadOnlyList<string> visibleDeckCardIds)
         {
+            var signature = visibleDeckCardIds == null ? string.Empty : string.Join("|", visibleDeckCardIds);
+            var resetToTop = !string.Equals(signature, _lastDeckListViewportSignature, StringComparison.Ordinal);
+            _lastDeckListViewportSignature = signature;
+            var previousPosition = _deckListScrollRect != null ? _deckListScrollRect.verticalNormalizedPosition : 1f;
+
             PrepareDeckListTextLayout();
             EnsureRuntimeDeckListDisplayText();
             EnsureRuntimeDeckPanelText();
 
             if (_deckListScrollRect == null)
             {
-                RefreshRuntimeDeckPanelScrollLayout(resetToTop: true);
+                RefreshRuntimeDeckPanelScrollLayout(resetToTop);
                 return;
             }
 
@@ -4115,7 +4265,7 @@ namespace Project333.Runtime.Presentation.Draft
                 : 1f;
             var activeDeckListText = _runtimeDeckListDisplayText != null ? _runtimeDeckListDisplayText : _deckListText;
             var preferredTextHeight = activeDeckListText != null
-                ? Mathf.Max(activeDeckListText.preferredHeight + 16f, viewportHeight)
+                ? Mathf.Max(DeckListContentHeight(activeDeckListText) + 16f, viewportHeight)
                 : viewportHeight;
 
             var contentRect = _deckListScrollRect.content;
@@ -4141,13 +4291,23 @@ namespace Project333.Runtime.Presentation.Draft
             }
 
             Canvas.ForceUpdateCanvases();
-            if (contentRect != null)
+            if (resetToTop && contentRect != null)
             {
                 contentRect.anchoredPosition = Vector2.zero;
             }
 
-            _deckListScrollRect.verticalNormalizedPosition = 1f;
-            RefreshRuntimeDeckPanelScrollLayout(resetToTop: true);
+            _deckListScrollRect.verticalNormalizedPosition = resetToTop ? 1f : Mathf.Clamp01(previousPosition);
+            RefreshRuntimeDeckPanelScrollLayout(resetToTop);
+        }
+
+        // Deck lists now render as rows (DeckListColumnsView); their height replaces the empty source text's preferredHeight.
+        private static float DeckListContentHeight(Text text)
+        {
+            if (text == null) return 0f;
+            var columns = text.GetComponent<DeckListColumnsView>();
+            if (columns == null || !columns.HasRows) return text.preferredHeight;
+            columns.RefreshLayout();
+            return columns.ContentHeight;
         }
 
         private void PrepareDeckListTextLayout()
@@ -4167,7 +4327,7 @@ namespace Project333.Runtime.Presentation.Draft
                 return;
             }
 
-            var targetHeight = Mathf.Max(_deckListText.preferredHeight + 16f, 64f);
+            var targetHeight = Mathf.Max(DeckListContentHeight(_deckListText) + 16f, 64f);
             textRect.anchorMin = new Vector2(0f, 1f);
             textRect.anchorMax = new Vector2(1f, 1f);
             textRect.pivot = new Vector2(0.5f, 1f);
@@ -4517,7 +4677,7 @@ namespace Project333.Runtime.Presentation.Draft
             ConfigureRuntimeDeckPanelTopAnchoredRect(_runtimeDeckPanelText.rectTransform, viewportHeight);
             LayoutRebuilder.ForceRebuildLayoutImmediate(_runtimeDeckPanelText.rectTransform);
 
-            var contentHeight = Mathf.Max(viewportHeight, _runtimeDeckPanelText.preferredHeight + 4f);
+            var contentHeight = Mathf.Max(viewportHeight, DeckListContentHeight(_runtimeDeckPanelText) + 4f);
             ConfigureRuntimeDeckPanelTopAnchoredRect(_runtimeDeckPanelScrollContent, contentHeight);
             ConfigureRuntimeDeckPanelTopAnchoredRect(_runtimeDeckPanelText.rectTransform, contentHeight);
             LayoutRebuilder.ForceRebuildLayoutImmediate(_runtimeDeckPanelScrollContent);

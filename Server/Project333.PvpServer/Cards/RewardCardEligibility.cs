@@ -2,7 +2,7 @@ using Project333.Runtime.Infrastructure.Data;
 
 namespace Project333.PvpServer.Cards;
 
-// Shared by run rewards and shop packs. Do not expand the explicit TrapReturn exception.
+// Shared by run rewards and shop packs. Only upgradeable, reward-enabled non-Master cards are eligible.
 public static class RewardCardEligibility
 {
     public static bool IsRewardableCard(JsonCardDefinitionRecord? card)
@@ -13,8 +13,7 @@ public static class RewardCardEligibility
         try
         {
             var definition = card.ToDefinition();
-            return definition is TrapSpellCardDefinition && definition.CardId == TrapReturnCardRules.CardId ||
-                   CardUpgradeRules.IsCardUpgradeable(definition);
+            return CardUpgradeRules.IsCardUpgradeable(definition);
         }
         catch (Exception) { return false; }
     }

@@ -291,7 +291,7 @@ namespace Project333.Tests.EditMode
             Assert.That(state.LastAttackResolution.WasCancelledByTrap, Is.True);
             Assert.That(state.ArmedTraps, Is.Empty);
             Assert.That(state.Player.Resources.Mana, Is.Zero);
-            if (protection == "defense") Assert.That(state.ValuePopupEvents, Is.Empty);
+            if (protection == "defense") Assert.That(state.ValuePopupEvents.Single().IsBlocked, Is.True, "Fully blocked reflection shows a grey 0 (2026-11-27).");
             else if (protection == "invincible") Assert.That(state.ValuePopupEvents.Single().IsInvinciblePrevented, Is.True);
             else Assert.That(state.ValuePopupEvents.Single().Amount, Is.EqualTo(99));
         }

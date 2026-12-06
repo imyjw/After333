@@ -312,7 +312,6 @@ MonoBehaviour:
   - {fileID: 1978632845, guid: d26136b326fc03f47b83dfe1fe3e36c2, type: 3}
   - {fileID: -758316950, guid: d26136b326fc03f47b83dfe1fe3e36c2, type: 3}
   - {fileID: 925211267, guid: d26136b326fc03f47b83dfe1fe3e36c2, type: 3}
-  - {fileID: -1935143525, guid: d26136b326fc03f47b83dfe1fe3e36c2, type: 3}
   _guideGoldFrame: {fileID: 681213106, guid: f2ee3cb13f756674c9dfc8d6dcc095fe, type: 3}
   _practiceCardCatalog: {fileID: 11400000, guid: d932562c5c4766d43adce3f999c666c8, type: 2}
 --- !u!4 &584022491

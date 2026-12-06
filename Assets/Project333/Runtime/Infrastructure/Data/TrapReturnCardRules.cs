@@ -6,7 +6,7 @@ namespace Project333.Runtime.Infrastructure.Data
     public static class TrapReturnCardRules
     {
         public const string CardId = "TrapReturn";
-        public const string DisplayName = "트랩: 리턴";
+        public const string DisplayName = "트랩-리턴";
         public const int ActivationGoldCost = 4;
         public const string SpecialEffectText = "트랩: 골드-4. 상대방 유닛이 내 마스터 공격 시, 그 유닛을 패로 되돌린다.(마스터 제외)";
 

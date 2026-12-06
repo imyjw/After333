@@ -5,7 +5,7 @@ namespace Project333.Runtime.Domain.Cards
     public static class HeroRules
     {
         public const string CardId = "Hero";
-        public const int ManaCost = 3;
+        public const int GoldCost = 3;
         public const int BaseAttack = 33;
         public const int BaseHealth = 33;
         public const int PhysicalDefense = 0;

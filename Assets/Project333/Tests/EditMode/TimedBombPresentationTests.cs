@@ -413,7 +413,7 @@ namespace Project333.Tests.EditMode
         private static IReadOnlyList<BattleValuePopupEvent> Clone(BattleState state)=>
             (IReadOnlyList<BattleValuePopupEvent>)typeof(BattleBootstrapper).GetMethod("CloneValuePopupEvents",Static).Invoke(null,new object[]{state});
         private static List<IReadOnlyList<BattleEventDto>> Groups(IReadOnlyList<BattleEventDto> events)=>
-            (List<IReadOnlyList<BattleEventDto>>)typeof(BattleBootstrapper).GetMethod("BuildOnlineAnimationGroups",Static).Invoke(null,new object[]{events});
+            (List<IReadOnlyList<BattleEventDto>>)typeof(BattleBootstrapper).GetMethod("BuildOnlineAnimationGroups",Static).Invoke(null,new object[]{events,null});
         private static BattleEventDto Damage(BattleValuePopupEvent popup)=>new BattleEventDto
         {
             EventType=BattleEventType.DamageApplied,SourceCardId=popup.SourceCardId,SourceOwnerId=popup.SourceOwnerId,

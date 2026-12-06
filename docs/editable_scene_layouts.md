@@ -18,7 +18,7 @@
 | `Assets/DeckBuilding_VSlice.unity` | 카드 선택 3슬롯, ATK/HP 텍스트 틀, 덱 목록·스크롤·뒤로 버튼, 지갑·설정 |
 | `Assets/Draft_VSlice.unity` | 덱 목록, 골드 던전·전투 버튼, 보상·매칭 안내 UI, 지갑·설정 |
 | `Assets/GameStart_VSlice.unity` | 현재 시작 화면, 튜토리얼·선물함·지갑·설정, 로그인 UI 구조 |
-| `Assets/OwnedCards_VSlice.unity` | 6×2 카드 슬롯, 페이지 버튼, 카드 상세·뒤집는 강화표 구조, 지갑·설정 |
+| `Assets/OwnedCards_VSlice.unity` | 카드 슬롯(2026-12-02부터 5×2 사용, 저장된 12칸 중 11~12번째는 실행 중 숨김), 문명 탭·필터(HeaderPanel 안)·현재 런 덱 패널(Play/materialize 시 생성; `PageText`는 숨기고 `StatusText`는 OwnedCardsPanel 안으로 이동), 페이지 버튼, 카드 상세 창 구조(2026-12-02 가로형 개편 이후 새 요소는 Play·materialize 시 생성), 지갑·설정 |
 | `Assets/Battle_VSlice.unity` | 현재 배경·양쪽 전장 타일, 자원 아이콘, 덱·상대 손패·내 손패의 UI 틀, END·설정 버튼, 턴/오류/매칭/합체 안내 UI |
 
 편집 모드에서는 로그인하지 않고 서버·광고 SDK·로컬 전투도 시작하지 않는다. 실제 덱·제시 카드·보유 수량·계정 골드·전투 손패·소환물은 Play에서 기존 흐름대로 채운다. 지갑은 `-`, 전투 자원은 편집용 0, 턴은 `Turn — / —`로 표시한다. 빈 카드 슬롯은 편집할 위치를 보여주는 틀이며 실제 보유 카드가 아니다.

@@ -5,9 +5,11 @@ namespace Project333.Runtime.Infrastructure.Data
 {
     public static class CardUpgradeRules
     {
-        public const int MaxLevel = 13;
+        // User 2026-12-01: max level 13 -> 3. Target Lv.1/2/3 cost 3/33/333 copies and the same account gold.
+        public const int MaxLevel = 3;
         private const string FireboltCardId = "firebolt";
         private const string FirewallCardId = "Firewall";
+        private const string RpgCardId = "RPG";
 
         public static bool IsCardUpgradeable(CardDefinition cardDefinition)
         {
@@ -25,14 +27,23 @@ namespace Project333.Runtime.Infrastructure.Data
                 case CardType.Spell:
                     return string.Equals(cardDefinition.CardId, FireboltCardId, StringComparison.OrdinalIgnoreCase) ||
                            string.Equals(cardDefinition.CardId, FirewallCardId, StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(cardDefinition.CardId, RpgCardId, StringComparison.OrdinalIgnoreCase) ||
                            string.Equals(cardDefinition.CardId, BiochemicalBombRules.CardId, StringComparison.OrdinalIgnoreCase) ||
                            string.Equals(cardDefinition.CardId, NuclearRules.CardId, StringComparison.OrdinalIgnoreCase) ||
                            string.Equals(cardDefinition.CardId, EarthquakeRules.CardId, StringComparison.OrdinalIgnoreCase) ||
                            string.Equals(cardDefinition.CardId, MeteorRules.CardId, StringComparison.OrdinalIgnoreCase) ||
                            string.Equals(cardDefinition.CardId, FireSpearRules.CardId, StringComparison.OrdinalIgnoreCase) ||
                            string.Equals(cardDefinition.CardId, SummonTrapCardRules.CardId, StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(cardDefinition.CardId, ReboundingQiCardRules.CardId, StringComparison.OrdinalIgnoreCase) ||
                            string.Equals(cardDefinition.CardId, DaehwandanCardRules.CardId, StringComparison.OrdinalIgnoreCase) ||
-                           string.Equals(cardDefinition.CardId, TimedBombRules.CardId, StringComparison.OrdinalIgnoreCase);
+                           string.Equals(cardDefinition.CardId, BioEnhancerRules.CardId, StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(cardDefinition.CardId, LifeInjectorRules.CardId, StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(cardDefinition.CardId, NanoMachineRules.CardId, StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(cardDefinition.CardId, ManaPotionRules.CardId, StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(cardDefinition.CardId, HPPotionRules.CardId, StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(cardDefinition.CardId, FastingPillRules.CardId, StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(cardDefinition.CardId, TimedBombRules.CardId, StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(cardDefinition.CardId, WhitePhosphorusGrenadeRules.CardId, StringComparison.OrdinalIgnoreCase);
 
                 default:
                     return false;
@@ -57,11 +68,8 @@ namespace Project333.Runtime.Infrastructure.Data
             var requiredAmount = nextLevel switch
             {
                 1 => 3,
-                2 => 6,
-                3 => 10,
-                4 => 20,
-                5 => 30,
-                _ => 33,
+                2 => 33,
+                _ => 333,
             };
             cost = new CardUpgradeCost(
                 normalizedCurrentLevel,

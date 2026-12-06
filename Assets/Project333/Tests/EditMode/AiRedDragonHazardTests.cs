@@ -42,21 +42,21 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void EnemyRedDragon_HoldsActualElfLongbowScoutThatWouldDieBeforeItsFirstAttack()
+        public void EnemyRedDragon_HoldsActualGoblinThatWouldDieBeforeItsFirstAttack()
         {
             var state = State();
             AddDragon(state);
             var jsonPath = Path.Combine(Application.dataPath, "Project333", "Resources", "Project333", "Data", "cards.json");
             var provider = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(jsonPath)).CreateProvider();
-            var card = (UnitCardDefinition)provider.GetRequired("ElfLongbowScout");
+            var card = (UnitCardDefinition)provider.GetRequired("Goblin");
             state.AI.Hand.Add(card.CardId);
             state.AI.Resources.Add(card.Cost);
 
             var command = Planner(provider).GetNextCommand(state);
 
             Assert.That(command, Is.TypeOf<EndTurnCommand>());
-            var scout = new PlayCardService(provider).PlayUnitCard(state, PlayerId.AI, card.CardId, SummonTile);
-            Assert.That(scout.HasSummoningSickness, Is.True);
+            var goblin = new PlayCardService(provider).PlayUnitCard(state, PlayerId.AI, card.CardId, SummonTile);
+            Assert.That(goblin.HasSummoningSickness, Is.True);
             ResolveUntilNextAiMain(state);
             Assert.That(state.AIBoard.GetOccupant(SummonTile), Is.Null);
         }
@@ -229,8 +229,8 @@ namespace Project333.Tests.EditMode
             AddDragon(state);
             var army = state.AIBoard.EnumerateOccupants().Where(unit => unit.Kind != OccupantKind.Master).ToArray();
             foreach (var unit in army) unit.CurrentHp = 100;
-            // Reduced-HP fixture isolates a real BlueDragon end-turn heal before the enemy's lethal trigger.
-            var card = new UnitCardDefinition("BlueDragon", "Blue Dragon", new ResourceSet(0, 0, 0, 1),
+            // Reduced-HP fixture isolates a real GreenDragon end-turn heal before the enemy's lethal trigger.
+            var card = new UnitCardDefinition("GreenDragon", "Green Dragon", new ResourceSet(0, 0, 0, 1),
                 AttackType.Ranged, 0, 20, canMove: false, isScience: false, sciencePowerUpkeep: 0);
             var provider = GiveCard(state, card);
 

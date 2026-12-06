@@ -57,9 +57,16 @@ namespace Project333.Tests.EditMode
             var controller = card.BoardAnimatorController as AnimatorController;
             Assert.That(controller, Is.Not.Null);
             var states = controller.layers[0].stateMachine.states.Select(s => s.state).ToArray();
-            var actions = card is UnitCardDefinitionAsset
-                ? new[] { "Idle", "Run", "Attack", "BeAttacked", "Death", "Drained" }
-                : new[] { "Idle", "BeAttacked", "Death", "Drained" };
+            // User rules 2026-12-03: only cards with "전력 소모:n" need a Drained state,
+            // and ranged attackers never walk, so they need no Run state.
+            var record = Database().Cards.Single(c => c.Id == id);
+            var needsDrained = record.SpecialEffectText.Contains("전력 소모");
+            var actions = (card is UnitCardDefinitionAsset
+                    ? new[] { "Idle", "Run", "Attack", "BeAttacked", "Death", "Drained" }
+                    : new[] { "Idle", "BeAttacked", "Death", "Drained" })
+                .Where(action => action != "Drained" || needsDrained)
+                .Where(action => action != "Run" || record.AttackType != AttackType.Ranged)
+                .ToArray();
             foreach (var action in actions)
             {
                 var state = states.SingleOrDefault(s => s.name == action);
@@ -80,7 +87,8 @@ namespace Project333.Tests.EditMode
         {
             var robots = Database().ToDefinitions().OfType<UnitCardDefinition>()
                 .Where(c => c.HasRace(UnitRace.Robot) && c.IncludeInDraft).Select(c => c.CardId);
-            Assert.That(robots, Is.EquivalentTo(new[] { "A-111", "A-212", "A-301" }));
+            // More robots were released later (A-112, SkyBattleship, Tank...); the original three must remain.
+            Assert.That(robots, Is.SupersetOf(new[] { "A-111", "A-212", "A-301" }));
         }
 
         private static JsonCardDefinitionDatabase Database()

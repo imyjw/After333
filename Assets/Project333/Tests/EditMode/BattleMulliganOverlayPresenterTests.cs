@@ -97,13 +97,13 @@ namespace Project333.Tests.EditMode
 
             var hasStats = BattleMulliganOverlayPresenter.TryBuildCardStatValues(
                 definition,
-                upgradeLevel: 5,
+                upgradeLevel: 3,
                 out var attack,
                 out var hp);
 
             Assert.That(hasStats, Is.True);
-            Assert.That(attack, Is.EqualTo(21));
-            Assert.That(hp, Is.EqualTo(34));
+            Assert.That(attack, Is.EqualTo(23));
+            Assert.That(hp, Is.EqualTo(36));
         }
 
         [Test]
@@ -117,12 +117,12 @@ namespace Project333.Tests.EditMode
 
             var hasStats = BattleMulliganOverlayPresenter.TryBuildCardStatValues(
                 definition,
-                upgradeLevel: 5,
+                upgradeLevel: 2,
                 out var damage,
                 out var hp);
 
             Assert.That(hasStats, Is.True);
-            Assert.That(damage, Is.EqualTo(15));
+            Assert.That(damage, Is.EqualTo(16));
             Assert.That(hp, Is.Zero);
         }
     }

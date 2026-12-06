@@ -23,6 +23,18 @@ namespace Project333.Tests.EditMode
             AssertTitlesAreReadOnly(Snapshot(permanent), "용사: 공격력 +33");
         }
 
+        // 2026-11-30: 오크 대족장/오크 주술사 auras showed their raw CardId ("OrcWarchief") in the tooltip.
+        [Test]
+        public void WarchiefAndShamanAurasShowKoreanNames()
+        {
+            var warchief = new CombatStatBuffState(OrcWarchiefRules.CardId, attackBonus: 30, sourceRuntimeId: "warchief-a");
+            AssertTitlesAreReadOnly(Snapshot(warchief), "오크 대족장: 공격력 +30");
+            var secondWarchief = new CombatStatBuffState(OrcWarchiefRules.CardId, attackBonus: 30, sourceRuntimeId: "warchief-b");
+            AssertTitlesAreReadOnly(Snapshot(warchief, secondWarchief), "오크 대족장 ×2: 공격력 +60");
+            var shaman = new CombatStatBuffState(OrcShamanRules.CardId, maxHpBonus: 10, sourceRuntimeId: "shaman-a");
+            AssertTitlesAreReadOnly(Snapshot(shaman), "오크 주술사: 체력 +10");
+        }
+
         private static UnitState Snapshot(params CombatStatBuffState[] records)
         {
             var unit = new UnitState("orc-recipient", "OrcWarrior", PlayerId.Player, new TileCoord(0, 0),

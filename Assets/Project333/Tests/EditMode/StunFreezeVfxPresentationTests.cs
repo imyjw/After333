@@ -394,6 +394,7 @@ namespace Project333.Tests.EditMode
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             yield return new EnterPlayMode();
             var fixture = new Fixture();
+            var starSizes = new List<Vector2>();
             try
             {
                 foreach (var card in NativeShapes)
@@ -413,6 +414,11 @@ namespace Project333.Tests.EditMode
                         Assert.That(Overlay(view, StarName).raycastTarget || Overlay(view, IceName).raycastTarget, Is.False);
                         Assert.That(AnimatorOf(view).speed, Is.Zero);
                     }
+                    // User decision 2026-11-22: stun stars keep one size regardless of the summon's body size.
+                    starSizes.Add(Overlay(fixture.Left, StarName).rectTransform.rect.size);
+                    Assert.That(Overlay(fixture.Right, StarName).rectTransform.rect.size.x, Is.EqualTo(starSizes[0].x).Within(.5f), card);
+                    Assert.That(starSizes[starSizes.Count - 1].x, Is.EqualTo(starSizes[0].x).Within(.5f), card);
+                    Assert.That(starSizes[starSizes.Count - 1].y, Is.EqualTo(starSizes[0].y).Within(.5f), card);
                     var viewToMove = fixture.Left; var star = Overlay(viewToMove, StarName); var ice = Overlay(viewToMove, IceName);
                     var starOffset = star.rectTransform.position - Visual(viewToMove).rectTransform.position;
                     viewToMove.SetVisualWorldPosition(viewToMove.GetVisualWorldPosition() + new Vector3(17, -8, 0));

@@ -123,7 +123,7 @@ namespace Project333.Tests.EditMode
                     while (Time.realtimeSinceStartup < deadline && !completion.Done)
                     {
                         var packetCount = fixture.Root.GetComponentsInChildren<TMP_Text>(true)
-                            .Count(t => t.name == "ValuePopupText" && t.text == "10");
+                            .Count(t => t.name == "ValuePopupText" && t.text == "-10");
                         if (fixture.Sparks(false).gameObject.activeSelf && fixture.Sparks(true).gameObject.activeSelf && packetCount == 2)
                         {
                             AssertState(source, "Attack"); AssertState(target, "Attack");

@@ -16,8 +16,12 @@ namespace Project333.Runtime.Application.Services
         private const string CheonraJimangEffectId = "cheonra_jimang";
         private const string FirewallEffectId = "firewall";
 
+        private static readonly object SharedRandomLock = new object();
+        private static readonly Random SharedRandom = new Random();
+
         private readonly ScienceUpkeepService _scienceUpkeepService;
         private readonly RobotFactoryService _robotFactoryService;
+        private readonly Func<int, int, int> _randomRange;
 
         public TurnStartService()
             : this(
@@ -40,10 +44,20 @@ namespace Project333.Runtime.Application.Services
 
         public TurnStartService(
             ScienceUpkeepService scienceUpkeepService,
-            RobotFactoryService robotFactoryService)
+            RobotFactoryService robotFactoryService,
+            Func<int, int, int> randomRange = null)
         {
             _scienceUpkeepService = scienceUpkeepService ?? throw new ArgumentNullException(nameof(scienceUpkeepService));
             _robotFactoryService = robotFactoryService ?? throw new ArgumentNullException(nameof(robotFactoryService));
+            _randomRange = randomRange ?? NextSharedRandom;
+        }
+
+        private static int NextSharedRandom(int minInclusive, int maxExclusive)
+        {
+            lock (SharedRandomLock)
+            {
+                return SharedRandom.Next(minInclusive, maxExclusive);
+            }
         }
 
         public void ResolveTurnStart(BattleState battleState)
@@ -67,7 +81,11 @@ namespace Project333.Runtime.Application.Services
             battleState.ClearResourceChangeEvents();
             // The online flow serializes EndTurn and the following TurnStart together.
             // Preserve its pending Dragon activation until the event exporter consumes it.
-            battleState.AreaSpellEffectEvents.RemoveAll(effect => effect.EffectId != EndTurnService.RedDragonFlamesEffectId);
+            battleState.AreaSpellEffectEvents.RemoveAll(effect =>
+                effect.EffectId != EndTurnService.RedDragonFlamesEffectId &&
+                effect.EffectId != EndTurnService.BlueDragonIceBreathEffectId &&
+                effect.EffectId != WhitePhosphorusGrenadeRules.TurnEndBurnEffectId);
+            battleState.PersistentTriggerEvents.RemoveAll(trigger => trigger == null || !trigger.IsTurnEnd);
             battleState.ClearTimedBombCountdownEvents();
 
             var activePlayer = battleState.GetPlayer(battleState.ActivePlayerId);
@@ -104,6 +122,7 @@ namespace Project333.Runtime.Application.Services
             if (!battleState.IsEnded)
             {
                 BattleDrawService.DrawCards(activePlayer, battleState, BaseDrawCount);
+                ResolveScoutDroneTurnStartDraws(battleState, activePlayer);
             }
 
             if (!battleState.IsEnded)
@@ -111,6 +130,50 @@ namespace Project333.Runtime.Application.Services
                 ResolveSealboundOwnerTurnStarts(battleState);
                 OccupantDestructionService.ResolveDefeatedOccupants(battleState);
                 if (!battleState.IsEnded) battleState.SetPhase(PhaseType.Main);
+            }
+        }
+
+        private static void ResolveScoutDroneTurnStartDraws(BattleState battleState, PlayerState activePlayer)
+        {
+            var board = battleState.GetBoard(activePlayer.Id);
+            if (board == null)
+            {
+                return;
+            }
+
+            foreach (var occupant in board.EnumerateOccupants())
+            {
+                if (battleState.IsEnded)
+                {
+                    return;
+                }
+
+                if (ScoutDroneRules.CanTriggerTurnStartDraw(occupant))
+                {
+                    BattleDrawService.DrawCards(
+                        activePlayer,
+                        battleState,
+                        ScoutDroneRules.TurnStartDrawCount,
+                        ScoutDroneRules.CardId);
+                }
+                else if (FlyingEyeRules.CanTriggerTurnStartDraw(occupant))
+                {
+                    // 플라잉 아이 (2026-12-02): same timing, order and suppression as ScoutDrone.
+                    BattleDrawService.DrawCards(
+                        activePlayer,
+                        battleState,
+                        FlyingEyeRules.TurnStartDrawCount,
+                        FlyingEyeRules.CardId);
+                }
+                else if (FlyingEyesRules.CanTriggerTurnStartDraw(occupant))
+                {
+                    // 플라잉 아이즈 (2026-12-02): draws 2 at the same timing.
+                    BattleDrawService.DrawCards(
+                        activePlayer,
+                        battleState,
+                        FlyingEyesRules.TurnStartDrawCount,
+                        FlyingEyesRules.CardId);
+                }
             }
         }
 
@@ -152,7 +215,8 @@ namespace Project333.Runtime.Application.Services
                 effect.ResolveTrigger();
                 battleState.RecordTimedBombCountdown(new BattleTimedBombCountdownEvent(effectIndex,
                     effect.SourceCardId, effect.OwnerId, battleState.GetOpponent(effect.OwnerId).Id,
-                    remainingTriggersBefore, effect.RemainingTriggers, valuePopupEventIndex, valuePopupEventIndex));
+                    remainingTriggersBefore, effect.RemainingTriggers, valuePopupEventIndex, valuePopupEventIndex,
+                    effect.TotalTriggers));
                 return;
             }
 
@@ -184,10 +248,17 @@ namespace Project333.Runtime.Application.Services
             }
 
             effect.ResolveTrigger();
+            var valuePopupEventEndIndex = battleState.ValuePopupEvents.Count;
+            BattleValuePopupRecorder.AssignTriggerProgress(battleState, valuePopupEventIndex,
+                valuePopupEventEndIndex, effect.TotalTriggers, effect.RemainingTriggers);
+            BattleValuePopupRecorder.RecordTriggerFallbackIfNoDamageLogged(battleState, valuePopupEventIndex,
+                valuePopupEventEndIndex, effect.SourceCardId, effect.OwnerId, effect.TotalTriggers,
+                effect.RemainingTriggers, isTurnEnd: false);
             OccupantDestructionService.ResolveDefeatedOccupants(battleState);
             battleState.RecordTimedBombCountdown(new BattleTimedBombCountdownEvent(effectIndex,
                 effect.SourceCardId, effect.OwnerId, targetPlayer.Id, remainingTriggersBefore,
-                effect.RemainingTriggers, valuePopupEventIndex, battleState.ValuePopupEvents.Count));
+                effect.RemainingTriggers, valuePopupEventIndex, valuePopupEventEndIndex,
+                effect.TotalTriggers));
         }
 
         private static void ResolveCheonraJimang(BattleState battleState, PersistentEffectState persistentEffect)
@@ -338,6 +409,7 @@ namespace Project333.Runtime.Application.Services
                 targetCoords,
                 battleState.ValuePopupEvents.Count));
 
+            var popupStartIndex = battleState.ValuePopupEvents.Count;
             foreach (var target in targets)
             {
                 if (target.IsSealbound || targetBoard.GetOccupant(target.Position) != target)
@@ -360,6 +432,12 @@ namespace Project333.Runtime.Application.Services
             }
 
             effect.ResolveTrigger();
+            var popupEndIndex = battleState.ValuePopupEvents.Count;
+            BattleValuePopupRecorder.AssignTriggerProgress(battleState, popupStartIndex,
+                popupEndIndex, effect.TotalTriggers, effect.RemainingTriggers);
+            BattleValuePopupRecorder.RecordTriggerFallbackIfNoDamageLogged(battleState, popupStartIndex,
+                popupEndIndex, effect.SourceCardId, effect.OwnerId, effect.TotalTriggers,
+                effect.RemainingTriggers, isTurnEnd: false);
             OccupantDestructionService.ResolveDefeatedOccupants(battleState);
         }
 
@@ -428,7 +506,7 @@ namespace Project333.Runtime.Application.Services
                 gold: goldGain));
         }
 
-        private static void GainOccupantResources(BattleState battleState)
+        private void GainOccupantResources(BattleState battleState)
         {
             var activePlayer = battleState.GetPlayer(battleState.ActivePlayerId);
             var activeBoard = battleState.GetBoard(battleState.ActivePlayerId);
@@ -438,6 +516,45 @@ namespace Project333.Runtime.Application.Services
                 if (!occupant.IsAlive || occupant.EffectsSuppressed)
                 {
                     continue;
+                }
+
+                if (string.Equals(occupant.CardId, RandomMachineRules.CardId, StringComparison.Ordinal))
+                {
+                    var roll = _randomRange(0, RandomMachineRules.TotalWeight);
+                    var outcome = RandomMachineRules.ResolveOutcome(roll);
+                    var randomGain = RandomMachineRules.CreateResourceGain(outcome);
+                    activePlayer.Resources.Add(randomGain);
+                    battleState.RecordResourceChange(new BattleResourceChangeEvent(
+                        activePlayer.Id,
+                        occupant.CardId,
+                        gained: randomGain));
+                    battleState.RecordAreaSpellEffect(new BattleAreaSpellEffectEvent(
+                        RandomMachineRules.ToOutcomeToken(outcome),
+                        occupant.CardId,
+                        occupant.OwnerId,
+                        occupant.OwnerId,
+                        new[] { occupant.Position },
+                        battleState.ValuePopupEvents.Count));
+                    continue;
+                }
+
+                if (occupant.Kind == OccupantKind.Master && occupant.IsInClosedDoorTraining)
+                {
+                    // 폐관수련: 생산:기+2 at each of the owner's turn starts while it lasts.
+                    var trainingGain = new ResourceSet(0, ClosedDoorTrainingRules.TurnStartQiGain, 0, 0);
+                    activePlayer.Resources.Add(trainingGain);
+                    var trainingEvent = new BattleResourceChangeEvent(
+                        activePlayer.Id,
+                        ClosedDoorTrainingRules.CardId,
+                        gained: trainingGain);
+                    if (ClosedDoorTrainingRules.TryGetTurnEndsProgress(
+                            occupant.ClosedDoorTurnEndsRemaining, out var turnEndsElapsed))
+                    {
+                        // User decision 2026-12-04: shown as "(elapsed turn ends/7)" (2/7, 4/7, 6/7).
+                        trainingEvent.WithTriggerProgress(turnEndsElapsed, ClosedDoorTrainingRules.TurnEnds);
+                    }
+
+                    battleState.RecordResourceChange(trainingEvent);
                 }
 
                 if (!HasAnyResourceGain(occupant.TurnStartResourceGain))
@@ -464,10 +581,18 @@ namespace Project333.Runtime.Application.Services
                 {
                     var resourceGain = persistentEffect.TurnStartResourceGain.Clone();
                     activePlayer.Resources.Add(resourceGain);
-                    battleState.RecordResourceChange(new BattleResourceChangeEvent(
+                    var resourceEvent = new BattleResourceChangeEvent(
                         activePlayer.Id,
                         persistentEffect.SourceCardId,
-                        gained: resourceGain));
+                        gained: resourceGain);
+                    // This start consumes one of the remaining owner turn starts (resolved just below).
+                    if (TriggerProgress.TryResolve(persistentEffect.TotalTriggers,
+                            persistentEffect.OwnerTurnStartsRemaining - 1, out var triggerIndex))
+                    {
+                        resourceEvent.WithTriggerProgress(triggerIndex, persistentEffect.TotalTriggers);
+                    }
+
+                    battleState.RecordResourceChange(resourceEvent);
                 }
 
                 persistentEffect.ResolveOwnerTurnStart();

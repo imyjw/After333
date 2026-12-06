@@ -29,7 +29,7 @@ MonoBehaviour:
   _attackType: 0
   _damageType: 1
   _attack: 20
-  _health: 30
+  _health: 20
   _physicalDefense: 3
   _magicDefense: 0
   _hitsPerAttack: 1

@@ -196,6 +196,58 @@ public sealed class BattleSessionManager
         }
     }
 
+    public bool HasOpenConnectionInMatch(string matchId, string accountId, string? connectionId = null)
+    {
+        if (string.IsNullOrWhiteSpace(matchId) || string.IsNullOrWhiteSpace(accountId))
+        {
+            return false;
+        }
+
+        return TryGet(matchId, out var session) &&
+               session != null &&
+               !session.IsBattleEnded &&
+               session.HasOpenConnectionForAccount(accountId, connectionId);
+    }
+
+    public bool CanJoinWaitingMatchInMemory(string matchId)
+    {
+        if (string.IsNullOrWhiteSpace(matchId))
+        {
+            return false;
+        }
+
+        return !TryGet(matchId, out var session) ||
+               session == null ||
+               session.CanAcceptQueuedHumanJoin;
+    }
+
+    public IReadOnlyList<(BattleSession Session, BattleClientConnection Connection)> SnapshotDeadWaitingConnectionsForAccount(string accountId)
+    {
+        if (string.IsNullOrWhiteSpace(accountId))
+        {
+            return Array.Empty<(BattleSession, BattleClientConnection)>();
+        }
+
+        List<BattleSession> sessions;
+        lock (_gate)
+        {
+            sessions = _sessions.Values
+                .Where(session => !session.IsBattleStarted)
+                .ToList();
+        }
+
+        var deadConnections = new List<(BattleSession, BattleClientConnection)>();
+        foreach (var session in sessions)
+        {
+            foreach (var connection in session.SnapshotDeadWaitingConnections(accountId))
+            {
+                deadConnections.Add((session, connection));
+            }
+        }
+
+        return deadConnections;
+    }
+
     public PendingReconnectStatusSnapshot? FindReconnectStatus(string reconnectIdentityKey, bool useServerAiOpponent = false)
     {
         if (string.IsNullOrWhiteSpace(reconnectIdentityKey))

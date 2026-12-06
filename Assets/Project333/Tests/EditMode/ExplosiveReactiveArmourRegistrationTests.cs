@@ -45,9 +45,9 @@ namespace Project333.Tests.EditMode
             var database = Database();
             var validation = CardDatabaseValidator.Validate(database);
             Assert.That(validation.IsValid, Is.True, string.Join(Environment.NewLine, validation.Errors));
-            Assert.That(database.Cards.Count, Is.EqualTo(61));
-            Assert.That(database.Cards.Select(card => card.Id).Distinct().Count(), Is.EqualTo(61));
-            Assert.That(database.Cards.Count(card => card.DefinitionType == JsonCardDefinitionKind.TrapSpell), Is.EqualTo(5));
+            Assert.That(database.Cards.Count, Is.EqualTo(118));
+            Assert.That(database.Cards.Select(card => card.Id).Distinct().Count(), Is.EqualTo(118));
+            Assert.That(database.Cards.Count(card => card.DefinitionType == JsonCardDefinitionKind.TrapSpell), Is.EqualTo(7));
             var record = ArmourRecord(database);
             Assert.That(record.DisplayName, Is.EqualTo(ExplosiveReactiveArmourCardRules.DisplayName));
             Assert.That(record.DefinitionType, Is.EqualTo(JsonCardDefinitionKind.TrapSpell));
@@ -143,10 +143,10 @@ namespace Project333.Tests.EditMode
         {
             var catalog = AssetDatabase.LoadAssetAtPath<CardDefinitionCatalogAsset>(CatalogPath);
             Assert.That(catalog, Is.Not.Null);
-            Assert.That(catalog.Cards.Count, Is.EqualTo(53));
+            Assert.That(catalog.Cards.Count, Is.EqualTo(115));
             Assert.That(catalog.Cards.All(card => card != null), Is.True);
-            Assert.That(catalog.Cards.Select(card => card.CardId).Distinct().Count(), Is.EqualTo(53));
-            Assert.That(catalog.Cards.Count(card => card.HasTrap), Is.EqualTo(5));
+            Assert.That(catalog.Cards.Select(card => card.CardId).Distinct().Count(), Is.EqualTo(115));
+            Assert.That(catalog.Cards.Count(card => card.HasTrap), Is.EqualTo(7));
             Assert.That(catalog.Cards[50].CardId, Is.EqualTo(ExplosiveReactiveArmourCardRules.CardId));
             Assert.That(catalog.Cards[49].CardId, Is.EqualTo(TrapMirrorFieldCardRules.CardId));
             Assert.That(catalog.Cards[48].CardId, Is.EqualTo(TrapReturnCardRules.CardId));
@@ -173,15 +173,12 @@ namespace Project333.Tests.EditMode
             try
             {
                 Assert.That(source.LoadImage(File.ReadAllBytes(ArtPath), false), Is.True);
-                Assert.That(new Vector2Int(source.width, source.height), Is.EqualTo(new Vector2Int(1254, 1254)));
+                // The user-replaced artwork uses the standard portrait card-art size shared by other cards.
+                Assert.That(new Vector2Int(source.width, source.height), Is.EqualTo(new Vector2Int(1086, 1448)));
                 Assert.That(new Vector2Int(sprite.texture.width, sprite.texture.height),
-                    Is.EqualTo(new Vector2Int(1254, 1254)), "The native import must not resize this non-power-of-two image.");
+                    Is.EqualTo(new Vector2Int(1086, 1448)), "The native import must not resize this non-power-of-two image.");
                 Assert.That(sprite.rect, Is.EqualTo(new Rect(0, 0, source.width, source.height)));
                 Assert.That(sprite.pivot, Is.EqualTo(new Vector2(source.width / 2f, source.height / 2f)));
-                foreach (var corner in new[] { new Vector2Int(0, 0), new Vector2Int(1253, 0),
-                    new Vector2Int(0, 1253), new Vector2Int(1253, 1253) })
-                    Assert.That(source.GetPixel(corner.x, corner.y).a, Is.LessThanOrEqualTo(2f / 255f),
-                        "Generated artwork retains real transparency; a one-byte alpha fringe is preserved.");
             }
             finally { Object.DestroyImmediate(source); }
             var importer = AssetImporter.GetAtPath(ArtPath) as TextureImporter;
@@ -190,7 +187,7 @@ namespace Project333.Tests.EditMode
             Assert.That(importer.spriteImportMode, Is.EqualTo(SpriteImportMode.Single));
             Assert.That(importer.filterMode, Is.EqualTo(FilterMode.Point));
             Assert.That(importer.npotScale, Is.EqualTo(TextureImporterNPOTScale.None));
-            Assert.That(importer.maxTextureSize, Is.GreaterThanOrEqualTo(1254));
+            Assert.That(importer.maxTextureSize, Is.GreaterThanOrEqualTo(1448));
             Assert.That(importer.textureCompression, Is.EqualTo(TextureImporterCompression.Uncompressed));
             Assert.That(importer.mipmapEnabled, Is.False);
             Assert.That(importer.alphaSource, Is.EqualTo(TextureImporterAlphaSource.FromInput));

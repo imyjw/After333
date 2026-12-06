@@ -31,7 +31,7 @@ namespace Project333.Tests.EditMode
             Assert.That(record.Affiliation, Is.EqualTo(CardAffiliation.Fantasy));
             Assert.That(record.ChargeTileFootprint, Is.EqualTo(ChargeTileFootprint.OneByOne));
             Assert.That(record.IncludeInDraft && record.IncludeInRewards, Is.True);
-            Assert.That(record.EffectText, Is.EqualTo(LegacyRules.DrawDescription)); Assert.That(record.SpecialEffectText, Is.EqualTo(LegacyRules.DrawDescription));
+            Assert.That(record.EffectText, Is.Empty); Assert.That(record.SpecialEffectText, Is.EqualTo(ReviveRules.SpecialEffectText));
             Assert.That(definition.Cost.Mana, Is.EqualTo(1));
             Assert.That(definition.Cost.Qi + definition.Cost.Power + definition.Cost.Gold, Is.Zero);
             Assert.That(definition.Attack, Is.EqualTo(10)); Assert.That(definition.Health, Is.EqualTo(3));
@@ -47,20 +47,11 @@ namespace Project333.Tests.EditMode
             Assert.That(database.CreateProvider().GetAll().Where(card => card.IncludeInDraft).Select(card => card.CardId), Contains.Item(CardId));
         }
 
+        // User 2026-12-01 standard: Lv.1 HP +3, Lv.2 HP +3, Lv.3 ATK +3 (max level 3).
         [TestCase(0, 10, 3)]
-        [TestCase(1, 10, 4)]
-        [TestCase(2, 10, 5)]
-        [TestCase(3, 11, 5)]
-        [TestCase(4, 11, 6)]
-        [TestCase(5, 11, 7)]
-        [TestCase(6, 12, 7)]
-        [TestCase(7, 12, 8)]
-        [TestCase(8, 12, 9)]
-        [TestCase(9, 13, 9)]
-        [TestCase(10, 13, 10)]
-        [TestCase(11, 13, 11)]
-        [TestCase(12, 13, 12)]
-        [TestCase(13, 14, 12)]
+        [TestCase(1, 10, 6)]
+        [TestCase(2, 10, 9)]
+        [TestCase(3, 13, 9)]
         public void SharedProviderAndSummon_ApplyEveryConfirmedLevelForBothOwners(int level, int attack, int hp)
         {
             foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
@@ -85,22 +76,22 @@ namespace Project333.Tests.EditMode
         [TestCase(PlayerId.AI)]
         public void ActualRangedAttack_DamagesMeleeTargetWithoutReceivingACounterattack(PlayerId owner)
         {
-            var archer = Summon(13, owner, out var state);
+            var archer = Summon(3, owner, out var state);
             var enemy = state.GetOpponent(owner).Id;
             var target = new UnitState("melee", "fixture", enemy, new TileCoord(0, 0), AttackType.Melee,
                 200, 100, true, false, 0, physicalDefense: 2);
             state.GetBoard(enemy).Place(target.Position, target);
             archer.HasSummoningSickness = false;
             new AttackService().Attack(state, owner, archer.Position, target.Position);
-            Assert.That(target.CurrentHp, Is.EqualTo(88), "The ranged Physical packet uses upgraded ATK 14 minus DEF 2.");
-            Assert.That(archer.CurrentHp, Is.EqualTo(12), "A ranged attack receives no melee counterattack.");
+            Assert.That(target.CurrentHp, Is.EqualTo(89), "The ranged Physical packet uses upgraded ATK 13 minus DEF 2.");
+            Assert.That(archer.CurrentHp, Is.EqualTo(9), "A ranged attack receives no melee counterattack.");
             Assert.That(archer.RemainingAttacksThisTurn, Is.Zero);
             Assert.That(state.ValuePopupEvents.Single().Cause, Is.EqualTo(BattleValueChangeCause.NormalAttack));
             Assert.That(state.ValuePopupEvents.Single().SourceRuntimeId, Is.EqualTo(archer.RuntimeId));
         }
 
         [TestCase(0, 10, 3)]
-        [TestCase(13, 14, 12)]
+        [TestCase(3, 13, 9)]
         public void Erasure_RemovesOnlyCombatModifiers_PreservingUpgradeRaceAndRangedRules(int level, int attack, int hp)
         {
             foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
@@ -123,21 +114,21 @@ namespace Project333.Tests.EditMode
         [TestCase(PlayerId.AI)]
         public void AiCopyAndOppositeViewerProjection_PreserveIdentityStatsAndUndeadRace(PlayerId owner)
         {
-            var archer = Summon(13, owner, out var state);
+            var archer = Summon(3, owner, out var state);
             DamageResolutionRules.ApplyEffectDamage(archer, 2, DamageType.Fixed);
             var clone = AiBattleStateCopy.Create(state);
             var copied = clone.GetBoard(owner).GetOccupant(archer.Position);
             Assert.That(copied.RuntimeId, Is.EqualTo(archer.RuntimeId));
-            Assert.That(copied.CurrentHp, Is.EqualTo(10)); Assert.That(copied.Attack, Is.EqualTo(14));
+            Assert.That(copied.CurrentHp, Is.EqualTo(7)); Assert.That(copied.Attack, Is.EqualTo(13));
             var view = new BattleStateViewFactory().CreateForPlayer(state, "skeleton-archer", state.GetOpponent(owner).Id);
             var projected = BattleStateViewProjector.CreateLocalPerspectiveState(view);
             var received = (UnitState)projected.AIBoard.GetOccupant(archer.Position);
             Assert.That(received.RuntimeId, Is.EqualTo(archer.RuntimeId)); Assert.That(received.OwnerId, Is.EqualTo(PlayerId.AI));
             Assert.That(received.Races, Is.EqualTo(new[] { UnitRace.Undead }));
-            Assert.That(received.Attack, Is.EqualTo(14)); Assert.That(received.CurrentHp, Is.EqualTo(10));
-            Assert.That(received.OriginalAttack, Is.EqualTo(14)); Assert.That(received.OriginalMaxHp, Is.EqualTo(12));
+            Assert.That(received.Attack, Is.EqualTo(13)); Assert.That(received.CurrentHp, Is.EqualTo(7));
+            Assert.That(received.OriginalAttack, Is.EqualTo(13)); Assert.That(received.OriginalMaxHp, Is.EqualTo(9));
             copied.CurrentHp = 1;
-            Assert.That(archer.CurrentHp, Is.EqualTo(10));
+            Assert.That(archer.CurrentHp, Is.EqualTo(7));
         }
 
         [TestCase("cost")]

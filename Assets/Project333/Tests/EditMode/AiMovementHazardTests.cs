@@ -103,7 +103,7 @@ namespace Project333.Tests.EditMode
             var wounded = Unit(state, "wounded", 0, 1, 100);
             wounded.CurrentHp = 20;
             var guard = Unit(state, "guard", 4, 0, 100);
-            Unit(state, "healer", 4, 1, 100, cardId: "BlueDragon");
+            Unit(state, "healer", 4, 1, 100, cardId: "GreenDragon");
             var move = new MoveOccupantCommand(guard.Position, new TileCoord(0, 0));
             var projected = Project(state, move);
 

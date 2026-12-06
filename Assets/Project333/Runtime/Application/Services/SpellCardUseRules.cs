@@ -25,8 +25,21 @@ namespace Project333.Runtime.Application.Services
                 case PlasmaShieldRules.EffectId:
                 case ManaShieldRules.EffectId:
                 case BiochemicalBombRules.EffectId:
+                case CryoGrenadeRules.EffectId:
+                case WhitePhosphorusGrenadeRules.EffectId:
                 case GuRules.EffectId:
                 case HuanShuRules.EffectId:
+                case AcupointSealRules.EffectId:
+                case KillingStarRules.EffectId:
+                case StalactiteMilkRules.EffectId:
+                case BioEnhancerRules.EffectId:
+                case LifeInjectorRules.EffectId:
+                case NanoMachineRules.EffectId:
+                case HPPotionRules.EffectId:
+                case FastingPillRules.EffectId:
+                case JetpackRules.EffectId:
+                case StarAbsorbingTomeRules.EffectId:
+                case FormlessPoisionRules.EffectId:
                     return true;
                 default:
                     return false;

@@ -30,13 +30,30 @@ namespace Project333.Runtime.Infrastructure.Data
             FireSpearRules.EffectId,
             PlasmaShieldRules.EffectId,
             ManaShieldRules.EffectId,
-            MagicAmplificationCircleRules.EffectId,
             PowerBankRules.EffectId,
             JarOfGreedRules.EffectId,
             ManaStoneRules.EffectId,
             ManaStoneBundleRules.EffectId,
             GuRules.EffectId,
             HuanShuRules.EffectId,
+            AcupointSealRules.EffectId,
+            CryoGrenadeRules.EffectId,
+            WhitePhosphorusGrenadeRules.EffectId,
+            FlashbangRules.EffectId,
+            KillingStarRules.EffectId,
+            StalactiteMilkRules.EffectId,
+            EmpRules.EffectId,
+            BioEnhancerRules.EffectId,
+            FormlessPoisionRules.EffectId,
+            LifeInjectorRules.EffectId,
+            NanoMachineRules.EffectId,
+            ManaPotionRules.EffectId,
+            ClosedDoorTrainingRules.EffectId,
+            StarAbsorbingTomeRules.EffectId,
+            HPPotionRules.EffectId,
+            FastingPillRules.EffectId,
+            JetpackRules.EffectId,
+            RandomBoxRules.EffectId,
         };
 
         public static CardDatabaseValidationResult ValidateJson(string json)
@@ -382,6 +399,28 @@ namespace Project333.Runtime.Infrastructure.Data
                 ValidatePowerPlant(card, result);
             }
 
+            if (string.Equals(card.Id, RandomMachineRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateRandomMachine(card, result);
+            }
+
+            var mentionsRevive = !string.IsNullOrEmpty(card.SpecialEffectText) && card.SpecialEffectText.Contains(ReviveRules.SpecialEffectText);
+            if (ReviveRules.HasRevive(card.Id) &&
+                (!mentionsRevive || (card.DefinitionType != JsonCardDefinitionKind.Unit && card.DefinitionType != JsonCardDefinitionKind.Building)))
+                result.AddError(card.Id + " must be a Unit or Building whose specialEffectText lists its registered 소생.");
+            if (!ReviveRules.HasRevive(card.Id) && mentionsRevive)
+                result.AddError(card.Id + " specialEffectText contains 소생 but the card is not registered in ReviveRules.");
+
+            if ((card.DefinitionType == JsonCardDefinitionKind.Unit || card.DefinitionType == JsonCardDefinitionKind.Building) &&
+                card.TurnStartResourceGain != null)
+            {
+                var gainSet = new Project333.Runtime.Domain.Resources.ResourceSet(card.TurnStartResourceGain.Mana, card.TurnStartResourceGain.Qi,
+                    card.TurnStartResourceGain.Power, card.TurnStartResourceGain.Gold);
+                if (ProductionRules.HasProduction(gainSet) &&
+                    (string.IsNullOrEmpty(card.EffectText) || !card.EffectText.StartsWith(ProductionRules.Describe(gainSet), StringComparison.Ordinal)))
+                    result.AddError(card.Id + " effectText must start with its 생산 wording '" + ProductionRules.Describe(gainSet) + "'.");
+            }
+
             if (LegacyRules.HasLegacy(card.Id))
             {
                 var expected = LegacyRules.GetEffectKind(card.Id) == LegacyEffectKind.DrawCards
@@ -418,6 +457,21 @@ namespace Project333.Runtime.Infrastructure.Data
                     card.DamageType != DamageType.None || card.TriggerCount != 0 ||
                     card.HasReplicate || card.HasTrap || !card.IncludeInDraft || card.IncludeInRewards)
                     result.AddError("JarOfGreed must be a non-upgradeable draft-included/reward-excluded Rare Neutral spell costing 1 Gold and drawing 2 cards.");
+            }
+
+            if (string.Equals(card.Id, RandomBoxRules.CardId, StringComparison.Ordinal) ||
+                string.Equals(card.EffectId, RandomBoxRules.EffectId, StringComparison.Ordinal))
+            {
+                if (card.Id != RandomBoxRules.CardId || card.DisplayName != RandomBoxRules.DisplayName ||
+                    card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell || card.Rarity != CardRarity.Uncommon ||
+                    card.Affiliation != CardAffiliation.Neutral || card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                    card.EffectId != RandomBoxRules.EffectId || card.EffectText != RandomBoxRules.EffectDescription ||
+                    !string.IsNullOrWhiteSpace(card.SpecialEffectText) ||
+                    card.Cost == null || card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Power != 0 || card.Cost.Gold != 0 ||
+                    card.EffectAmount != RandomBoxRules.ResourceGainAmount || card.Damage != 0 ||
+                    card.DamageType != DamageType.None || card.TriggerCount != 0 ||
+                    card.HasReplicate || card.HasTrap || !card.IncludeInDraft || card.IncludeInRewards)
+                    result.AddError("RandomBox must be a non-upgradeable draft-included/reward-excluded Uncommon Neutral free spell granting 3 of Mana (33%), Qi (33%), or Power (34%).");
             }
 
             if (string.Equals(card.Id, PowerBankRules.CardId, StringComparison.Ordinal))
@@ -463,6 +517,51 @@ namespace Project333.Runtime.Infrastructure.Data
                 ValidateOrcChieftain(card, result);
             }
 
+            if (string.Equals(card.Id, SangunRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateSangun(card, result);
+            }
+
+            if (string.Equals(card.Id, "ShaolinAbbot", StringComparison.Ordinal))
+            {
+                ValidateShaolinAbbot(card, result);
+            }
+
+            if (string.Equals(card.Id, "EmeiAbbot", StringComparison.Ordinal))
+            {
+                ValidateEmeiAbbot(card, result);
+            }
+
+            if (string.Equals(card.Id, "Emei_1st_Disciple", StringComparison.Ordinal))
+            {
+                ValidateEmeiFirstDisciple(card, result);
+            }
+
+            if (string.Equals(card.Id, "Huashan_1st_Disciple", StringComparison.Ordinal))
+            {
+                ValidateHuashanFirstDisciple(card, result);
+            }
+
+            if (string.Equals(card.Id, "HuashanElder", StringComparison.Ordinal))
+            {
+                ValidateHuashanElder(card, result);
+            }
+
+            if (string.Equals(card.Id, AssassinRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateAssassin(card, result);
+            }
+
+            if (string.Equals(card.Id, MasterAssassinRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateMasterAssassin(card, result);
+            }
+
+            if (string.Equals(card.Id, PhoenixRules.CardId, StringComparison.Ordinal))
+            {
+                ValidatePhoenix(card, result);
+            }
+
             if (string.Equals(card.Id, ManaCannonRules.CardId, StringComparison.Ordinal))
             {
                 ValidateManaCannon(card, result);
@@ -471,6 +570,16 @@ namespace Project333.Runtime.Infrastructure.Data
             if (string.Equals(card.Id, GaebangChiefRules.CardId, StringComparison.Ordinal))
             {
                 ValidateGaebangChief(card, result);
+            }
+
+            if (string.Equals(card.Id, GaebangBeggarRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateGaebangBeggar(card, result);
+            }
+
+            if (string.Equals(card.Id, MurimGrandStrategistRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateMurimGrandStrategist(card, result);
             }
 
             if (string.Equals(card.Id, "ElfElder", StringComparison.Ordinal) ||
@@ -488,21 +597,158 @@ namespace Project333.Runtime.Infrastructure.Data
                 ValidateOrcBerserker(card, result);
             }
 
+            if (string.Equals(card.Id, OrcWarchiefRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateOrcWarchief(card, result);
+            }
+
+            if (string.Equals(card.Id, OrcShamanRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateOrcShaman(card, result);
+            }
+
+            if (string.Equals(card.Id, MimicRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateMimic(card, result);
+            }
+
+            if (string.Equals(card.Id, "Orge", StringComparison.Ordinal))
+            {
+                ValidateOrge(card, result);
+            }
+
+            if (string.Equals(card.Id, "Troll", StringComparison.Ordinal))
+            {
+                ValidateTroll(card, result);
+            }
+
+            if (string.Equals(card.Id, "Salamander", StringComparison.Ordinal))
+            {
+                ValidateSalamander(card, result);
+            }
+
+            if (string.Equals(card.Id, FrostRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateFrost(card, result);
+            }
+
+            if (string.Equals(card.Id, "Ignis", StringComparison.Ordinal))
+            {
+                ValidateIgnis(card, result);
+            }
+
+            if (string.Equals(card.Id, "Kraken", StringComparison.Ordinal))
+            {
+                ValidateKraken(card, result);
+            }
+
             if (string.Equals(card.Id, DemonKingRules.CardId, StringComparison.Ordinal))
             {
                 ValidateDemonKing(card, result);
             }
 
+            if (string.Equals(card.Id, "GreenDragon", StringComparison.Ordinal))
+            {
+                ValidateGreenDragon(card, result);
+            }
+
+            if (string.Equals(card.Id, "SkyBattleship", StringComparison.Ordinal))
+            {
+                ValidateSkyBattleship(card, result);
+            }
+
+            if (string.Equals(card.Id, StealthBomberRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateStealthBomber(card, result);
+            }
+
+            if (string.Equals(card.Id, A413Rules.CardId, StringComparison.Ordinal))
+            {
+                ValidateA413(card, result);
+            }
+
+            if (string.Equals(card.Id, TankRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateTank(card, result);
+            }
+
+            if (string.Equals(card.Id, ArmoredVehicleRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateArmoredVehicle(card, result);
+            }
+
+            if (string.Equals(card.Id, AntiAircraftGunRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateAntiAircraftGun(card, result);
+            }
+
+            if (string.Equals(card.Id, "A-112", StringComparison.Ordinal))
+            {
+                ValidateA112(card, result);
+            }
+
+            if (string.Equals(card.Id, "A-113", StringComparison.Ordinal))
+            {
+                ValidateA113(card, result);
+            }
+
+            if (string.Equals(card.Id, R320Rules.CardId, StringComparison.Ordinal))
+            {
+                ValidateR320(card, result);
+            }
+
+            if (string.Equals(card.Id, GigaFactoryRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateGigaFactory(card, result);
+            }
+
+            if (string.Equals(card.Id, ScoutDroneRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateScoutDrone(card, result);
+            }
+
+            if (string.Equals(card.Id, FlyingEyeRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateFlyingEye(card, result);
+            }
+
+            if (string.Equals(card.Id, FlyingEyesRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateFlyingEyes(card, result);
+            }
+
+            if (string.Equals(card.Id, "RPG", StringComparison.Ordinal))
+            {
+                ValidateRpg(card, result);
+            }
+
+            if (string.Equals(card.Id, CryoGrenadeRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateCryoGrenade(card, result);
+            }
+
+            if (string.Equals(card.Id, WhitePhosphorusGrenadeRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateWhitePhosphorusGrenade(card, result);
+            }
+
             if (string.Equals(card.Id, MagicAmplificationCircleRules.CardId, StringComparison.Ordinal))
             {
-                if (card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell || card.Rarity != CardRarity.Common ||
-                    card.Affiliation != CardAffiliation.Fantasy || card.ChargeTileFootprint != ChargeTileFootprint.None ||
-                    card.EffectId != MagicAmplificationCircleRules.EffectId ||
-                    card.EffectText != MagicAmplificationCircleRules.EffectDescription ||
+                var gain = card.TurnStartResourceGain;
+                if (card.DisplayName != MagicAmplificationCircleRules.DisplayName ||
+                    card.DefinitionType != JsonCardDefinitionKind.Building || card.Rarity != CardRarity.Common ||
+                    card.Affiliation != CardAffiliation.Fantasy || card.ChargeTileFootprint != ChargeTileFootprint.OneByOne ||
                     card.Cost == null || card.Cost.Mana != MagicAmplificationCircleRules.ManaCost ||
                     card.Cost.Power != 0 || card.Cost.Qi != 0 || card.Cost.Gold != 0 ||
-                    card.IncludeInDraft || card.IncludeInRewards)
-                    result.AddError("MagicAmplificationCircle must be an unreleased Common Fantasy spell costing 1 mana with its confirmed effect.");
+                    card.CanAttack || card.Attack != 0 || card.Health != MagicAmplificationCircleRules.BaseHealth ||
+                    card.PhysicalDefense != 0 || card.MagicDefense != 0 ||
+                    card.SpellPower != MagicAmplificationCircleRules.BuildingSpellPower ||
+                    card.SpecialEffectText != MagicAmplificationCircleRules.SpecialEffectText ||
+                    !string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                    card.HasFlying || card.HasPiercing || card.SciencePowerUpkeep != 0 || card.HasReplicate ||
+                    gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0 ||
+                    !card.IncludeInDraft || !card.IncludeInRewards)
+                    result.AddError("MagicAmplificationCircle must be the released Common 1x1 Fantasy Building 마법 증폭진: 2 mana, HP 10, DEF 0/0, cannot attack, SpellPower +10, no other effect, draft and rewards enabled.");
             }
 
             if (string.Equals(card.Id, ManaShieldRules.CardId, StringComparison.Ordinal))
@@ -517,6 +763,216 @@ namespace Project333.Runtime.Infrastructure.Data
                     card.Cost.Gold != 0 || card.Cost.Qi != 0 || card.Cost.Power != 0 ||
                     !card.IncludeInDraft || card.IncludeInRewards || card.HasReplicate)
                     result.AddError("ManaShield must be a released Fantasy Common spell costing 1 mana, with a stackable permanent magic-defense bonus of 10 to one Unit or Building, no damage, draft enabled, rewards disabled, and no upgrades.");
+            }
+
+            if (string.Equals(card.Id, AcupointSealRules.CardId, StringComparison.Ordinal))
+            {
+                if (card.DisplayName != "점혈" || card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
+                    card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.Murim ||
+                    card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                    card.EffectId != AcupointSealRules.EffectId || card.EffectText != AcupointSealRules.EffectDescription ||
+                    !string.IsNullOrWhiteSpace(card.SpecialEffectText) || card.TriggerCount != 0 ||
+                    card.EffectAmount != 0 || card.Damage != 0 || card.DamageType != DamageType.None ||
+                    card.Cost == null || card.Cost.Qi != AcupointSealRules.QiCost ||
+                    card.Cost.Gold != 0 || card.Cost.Mana != 0 || card.Cost.Power != 0 ||
+                    !card.IncludeInDraft || card.IncludeInRewards || card.HasReplicate)
+                    result.AddError("AcupointSeal must be a released Murim Common spell costing 1 qi, stunning one Unit or Master for 2 turn ends, no damage, draft enabled, rewards disabled, and no upgrades.");
+            }
+
+            if (string.Equals(card.Id, KillingStarRules.CardId, StringComparison.Ordinal))
+            {
+                if (card.DisplayName != KillingStarRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
+                    card.Rarity != CardRarity.Uncommon || card.Affiliation != CardAffiliation.Murim ||
+                    card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                    card.EffectId != KillingStarRules.EffectId || card.EffectText != KillingStarRules.EffectDescription ||
+                    !string.IsNullOrWhiteSpace(card.SpecialEffectText) || card.TriggerCount != 0 ||
+                    card.EffectAmount != 0 || card.Damage != 0 || card.DamageType != DamageType.None ||
+                    card.Cost == null || card.Cost.Qi != KillingStarRules.QiCost ||
+                    card.Cost.Gold != 0 || card.Cost.Mana != 0 || card.Cost.Power != 0 ||
+                    !card.IncludeInDraft || card.IncludeInRewards || card.HasReplicate)
+                    result.AddError("KillingStar must be a released Murim Uncommon spell costing 4 qi, granting cast-time-HP Berserker to one Unit or Master without Berserker, no damage, draft enabled, rewards disabled, and no upgrades.");
+            }
+
+            if (string.Equals(card.Id, StalactiteMilkRules.CardId, StringComparison.Ordinal))
+            {
+                if (card.DisplayName != StalactiteMilkRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
+                    card.Rarity != CardRarity.Rare || card.Affiliation != CardAffiliation.Murim ||
+                    card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                    card.EffectId != StalactiteMilkRules.EffectId || card.EffectText != StalactiteMilkRules.EffectDescription ||
+                    !string.IsNullOrWhiteSpace(card.SpecialEffectText) || card.TriggerCount != 0 ||
+                    card.EffectAmount != 0 || card.Damage != 0 || card.DamageType != DamageType.None ||
+                    card.Cost == null || card.Cost.Qi != StalactiteMilkRules.QiCost ||
+                    card.Cost.Gold != 0 || card.Cost.Mana != 0 || card.Cost.Power != 0 ||
+                    !card.IncludeInDraft || card.IncludeInRewards || card.HasReplicate)
+                    result.AddError("StalactiteMilk must be a released Murim Rare spell costing 5 qi, fully healing one Unit (excluding Master) and clearing all status debuffs, no damage, draft enabled, rewards disabled, and no upgrades.");
+            }
+
+            if (string.Equals(card.Id, EmpRules.CardId, StringComparison.Ordinal))
+            {
+                if (card.DisplayName != EmpRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
+                    card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.ScienceCivilization ||
+                    card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                    card.EffectId != EmpRules.EffectId || card.EffectText != EmpRules.EffectDescription ||
+                    !string.IsNullOrWhiteSpace(card.SpecialEffectText) || card.TriggerCount != 0 ||
+                    card.EffectAmount != 0 || card.Damage != 0 || card.DamageType != DamageType.None ||
+                    card.Cost == null || card.Cost.Power != EmpRules.PowerCost ||
+                    card.Cost.Gold != 0 || card.Cost.Mana != 0 || card.Cost.Qi != 0 ||
+                    !card.IncludeInDraft || card.IncludeInRewards || card.HasReplicate)
+                    result.AddError("EMP must be a released ScienceCivilization Common spell costing 1 power, draining all opponent power-upkeep summons, no damage, draft enabled, rewards disabled, and no upgrades.");
+            }
+
+            if (string.Equals(card.Id, BioEnhancerRules.CardId, StringComparison.Ordinal))
+            {
+                if (card.DisplayName != BioEnhancerRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
+                    card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.ScienceCivilization ||
+                    card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                    card.EffectId != BioEnhancerRules.EffectId || card.EffectText != BioEnhancerRules.EffectDescription ||
+                    !string.IsNullOrWhiteSpace(card.SpecialEffectText) || card.TriggerCount != 0 ||
+                    card.EffectAmount != BioEnhancerRules.BaseEffectAmount || card.Damage != 0 || card.DamageType != DamageType.None ||
+                    card.Cost == null || card.Cost.Power != BioEnhancerRules.PowerCost ||
+                    card.Cost.Gold != 0 || card.Cost.Mana != 0 || card.Cost.Qi != 0 ||
+                    !card.IncludeInDraft || !card.IncludeInRewards || card.HasReplicate)
+                    result.AddError("BioEnhancer must be a released ScienceCivilization Common spell costing 3 power, granting stackable ATK +10 (+1 per level) to one Unit (excluding Master), no damage, draft and rewards enabled.");
+            }
+
+            if (string.Equals(card.Id, FormlessPoisionRules.CardId, StringComparison.Ordinal))
+            {
+                if (card.DisplayName != FormlessPoisionRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
+                    card.Rarity != CardRarity.Unique || card.Affiliation != CardAffiliation.Murim ||
+                    card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                    card.EffectId != FormlessPoisionRules.EffectId || card.EffectText != FormlessPoisionRules.EffectDescription ||
+                    !string.IsNullOrWhiteSpace(card.SpecialEffectText) || card.TriggerCount != 0 ||
+                    card.EffectAmount != 0 || card.Damage != 0 || card.DamageType != DamageType.None ||
+                    card.Cost == null || card.Cost.Qi != FormlessPoisionRules.QiCost ||
+                    card.Cost.Gold != 0 || card.Cost.Mana != 0 || card.Cost.Power != 0 ||
+                    !card.IncludeInDraft || card.IncludeInRewards || card.HasReplicate)
+                    result.AddError("FormlessPoision must be a released Murim Unique spell costing 7 qi, destroying one Unit (excluding Master), no damage, draft enabled and rewards disabled.");
+            }
+
+            if (string.Equals(card.Id, LifeInjectorRules.CardId, StringComparison.Ordinal))
+            {
+                if (card.DisplayName != LifeInjectorRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
+                    card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.ScienceCivilization ||
+                    card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                    card.EffectId != LifeInjectorRules.EffectId || card.EffectText != LifeInjectorRules.EffectDescription ||
+                    !string.IsNullOrWhiteSpace(card.SpecialEffectText) || card.TriggerCount != 0 ||
+                    card.EffectAmount != LifeInjectorRules.BaseEffectAmount || card.Damage != 0 || card.DamageType != DamageType.None ||
+                    card.Cost == null || card.Cost.Power != LifeInjectorRules.PowerCost ||
+                    card.Cost.Gold != 0 || card.Cost.Mana != 0 || card.Cost.Qi != 0 ||
+                    !card.IncludeInDraft || !card.IncludeInRewards || card.HasReplicate)
+                    result.AddError("LifeInjector must be a released ScienceCivilization Common spell costing 3 power, granting stackable Max/Current HP +10 (+1 per level) to one Unit or Master, no damage, draft and rewards enabled.");
+            }
+
+            if (string.Equals(card.Id, JetpackRules.CardId, StringComparison.Ordinal))
+            {
+                if (card.DisplayName != JetpackRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
+                    card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.ScienceCivilization ||
+                    card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                    card.EffectId != JetpackRules.EffectId || card.EffectText != JetpackRules.EffectDescription ||
+                    !string.IsNullOrWhiteSpace(card.SpecialEffectText) || card.TriggerCount != 0 ||
+                    card.EffectAmount != 0 || card.Damage != 0 || card.DamageType != DamageType.None ||
+                    card.Cost == null || card.Cost.Power != JetpackRules.PowerCost ||
+                    card.Cost.Gold != 0 || card.Cost.Mana != 0 || card.Cost.Qi != 0 ||
+                    !card.IncludeInDraft || card.IncludeInRewards || card.HasReplicate)
+                    result.AddError("Jetpack must be a released ScienceCivilization Common spell costing 5 power, granting non-stacking Flying to one Unit (excluding Master), no damage, draft enabled, rewards disabled, and no upgrades.");
+            }
+
+            if (string.Equals(card.Id, FastingPillRules.CardId, StringComparison.Ordinal))
+            {
+                if (card.DisplayName != FastingPillRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
+                    card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.Murim ||
+                    card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                    card.EffectId != FastingPillRules.EffectId || card.EffectText != FastingPillRules.EffectDescription ||
+                    !string.IsNullOrWhiteSpace(card.SpecialEffectText) || card.TriggerCount != 0 ||
+                    card.EffectAmount != FastingPillRules.BaseEffectAmount || card.Damage != 0 || card.DamageType != DamageType.None ||
+                    card.Cost == null || card.Cost.Qi != FastingPillRules.QiCost ||
+                    card.Cost.Mana != 0 || card.Cost.Gold != 0 || card.Cost.Power != 0 ||
+                    !card.IncludeInDraft || !card.IncludeInRewards || card.HasReplicate)
+                    result.AddError("FastingPill must be a released Murim Common spell costing 1 qi, immediately healing one own or enemy Unit or Master by 10 (+1 per level), no damage, draft and rewards enabled.");
+            }
+
+            if (string.Equals(card.Id, HPPotionRules.CardId, StringComparison.Ordinal))
+            {
+                if (card.DisplayName != HPPotionRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
+                    card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.Fantasy ||
+                    card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                    card.EffectId != HPPotionRules.EffectId || card.EffectText != HPPotionRules.EffectDescription ||
+                    !string.IsNullOrWhiteSpace(card.SpecialEffectText) || card.TriggerCount != 0 ||
+                    card.EffectAmount != HPPotionRules.BaseEffectAmount || card.Damage != 0 || card.DamageType != DamageType.None ||
+                    card.Cost == null || card.Cost.Mana != HPPotionRules.ManaCost ||
+                    card.Cost.Gold != 0 || card.Cost.Qi != 0 || card.Cost.Power != 0 ||
+                    !card.IncludeInDraft || !card.IncludeInRewards || card.HasReplicate)
+                    result.AddError("HPPotion must be a released Fantasy Common spell costing 3 mana, immediately healing one own or enemy Unit or Master by 20 (+1 per level), no damage, draft and rewards enabled.");
+            }
+
+            if (string.Equals(card.Id, StarAbsorbingTomeRules.CardId, StringComparison.Ordinal))
+            {
+                if (card.DisplayName != StarAbsorbingTomeRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
+                    card.Rarity != CardRarity.Rare || card.Affiliation != CardAffiliation.Murim ||
+                    card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                    card.EffectId != StarAbsorbingTomeRules.EffectId || card.EffectText != StarAbsorbingTomeRules.EffectDescription ||
+                    !string.IsNullOrWhiteSpace(card.SpecialEffectText) || card.TriggerCount != 0 ||
+                    card.EffectAmount != 0 || card.Damage != 0 || card.DamageType != DamageType.None ||
+                    card.Cost == null || card.Cost.Qi != StarAbsorbingTomeRules.UnitQiCost ||
+                    card.Cost.Mana != 0 || card.Cost.Gold != 0 || card.Cost.Power != 0 ||
+                    !card.IncludeInDraft || card.IncludeInRewards || card.HasReplicate)
+                    result.AddError("StarAbsorbingTome must be a Murim Rare spell costing Qi 4 (Qi 8 on a Master) that grants Life Steal to one own or enemy Unit or Master without it, no upgrade, draft enabled and rewards disabled.");
+            }
+
+            if (string.Equals(card.Id, ClosedDoorTrainingRules.CardId, StringComparison.Ordinal))
+            {
+                if (card.DisplayName != ClosedDoorTrainingRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
+                    card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.Murim ||
+                    card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                    card.EffectId != ClosedDoorTrainingRules.EffectId || card.EffectText != ClosedDoorTrainingRules.EffectText ||
+                    !string.IsNullOrWhiteSpace(card.SpecialEffectText) || card.TriggerCount != 0 ||
+                    card.EffectAmount != 0 || card.Damage != 0 || card.DamageType != DamageType.None ||
+                    card.Cost == null || card.Cost.Qi != ClosedDoorTrainingRules.QiCost ||
+                    card.Cost.Mana != 0 || card.Cost.Gold != 0 || card.Cost.Power != 0 ||
+                    !card.IncludeInDraft || card.IncludeInRewards || card.HasReplicate)
+                    result.AddError("ClosedDoorTraining must be a Murim Common spell costing Qi 3 that locks the caster's Master (attack, counterattack, move) for 7 turn ends with Qi +2 at each own turn start, no target, no upgrade, draft enabled and rewards disabled.");
+            }
+
+            if (string.Equals(card.Id, ManaPotionRules.CardId, StringComparison.Ordinal))
+            {
+                if (card.DisplayName != ManaPotionRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
+                    card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.Fantasy ||
+                    card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                    card.EffectId != ManaPotionRules.EffectId || card.EffectText != ManaPotionRules.EffectDescription ||
+                    !string.IsNullOrWhiteSpace(card.SpecialEffectText) || card.TriggerCount != 0 ||
+                    card.EffectAmount != ManaPotionRules.BaseEffectAmount || card.Damage != 0 || card.DamageType != DamageType.None ||
+                    card.Cost == null || card.Cost.Mana != ManaPotionRules.ManaCost ||
+                    card.Cost.Gold != 0 || card.Cost.Qi != 0 || card.Cost.Power != 0 ||
+                    !card.IncludeInDraft || !card.IncludeInRewards || card.HasReplicate)
+                    result.AddError("ManaPotion must be a released Fantasy Common spell costing 1 mana, granting stackable SpellPower +10 (+1 per level) until the turn ends, no target or damage, draft and rewards enabled.");
+            }
+
+            if (string.Equals(card.Id, NanoMachineRules.CardId, StringComparison.Ordinal))
+            {
+                if (card.DisplayName != NanoMachineRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
+                    card.Rarity != CardRarity.Uncommon || card.Affiliation != CardAffiliation.ScienceCivilization ||
+                    card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                    card.EffectId != NanoMachineRules.EffectId || card.EffectText != NanoMachineRules.EffectDescription ||
+                    !string.IsNullOrWhiteSpace(card.SpecialEffectText) || card.TriggerCount != 0 ||
+                    card.EffectAmount != NanoMachineRules.BaseEffectAmount || card.Damage != 0 || card.DamageType != DamageType.None ||
+                    card.Cost == null || card.Cost.Power != NanoMachineRules.PowerCost ||
+                    card.Cost.Gold != 0 || card.Cost.Mana != 0 || card.Cost.Qi != 0 ||
+                    !card.IncludeInDraft || !card.IncludeInRewards || card.HasReplicate)
+                    result.AddError("NanoMachine must be a released ScienceCivilization Uncommon spell costing 3 power, granting stackable end-turn HP heal +10 (+1 per level) to one Unit (excluding Master), no damage, draft and rewards enabled.");
+            }
+
+            if (string.Equals(card.Id, FlashbangRules.CardId, StringComparison.Ordinal))
+            {
+                if (card.DisplayName != FlashbangRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
+                    card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.ScienceCivilization ||
+                    card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                    card.EffectId != FlashbangRules.EffectId || card.EffectText != FlashbangRules.EffectDescription ||
+                    !string.IsNullOrWhiteSpace(card.SpecialEffectText) || card.TriggerCount != 0 ||
+                    card.EffectAmount != 0 || card.Damage != 0 || card.DamageType != DamageType.None ||
+                    card.Cost == null || card.Cost.Power != FlashbangRules.PowerCost ||
+                    card.Cost.Gold != 0 || card.Cost.Mana != 0 || card.Cost.Qi != 0 ||
+                    !card.IncludeInDraft || card.IncludeInRewards || card.HasReplicate)
+                    result.AddError("Flashbang must be a released ScienceCivilization Common spell costing 1 power, revealing Hiding and stunning all enemy occupants until turn end, no damage, draft enabled, rewards disabled, and no upgrades.");
             }
 
             if (string.Equals(card.Id, PlasmaShieldRules.CardId, StringComparison.Ordinal))
@@ -581,9 +1037,9 @@ namespace Project333.Runtime.Infrastructure.Data
                     card.Affiliation != CardAffiliation.ScienceCivilization || card.ChargeTileFootprint != ChargeTileFootprint.None ||
                     card.EffectId != NuclearRules.EffectId || card.EffectText != NuclearRules.EffectDescription ||
                     card.Damage != 100 || card.DamageType != DamageType.Fixed ||
-                    card.Cost == null || card.Cost.Power != 13 || card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Gold != 0 ||
+                    card.Cost == null || card.Cost.Power != NuclearRules.PowerCost || card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Gold != 0 ||
                     !card.IncludeInDraft || !card.IncludeInRewards)
-                    result.AddError("Nuclear must be a released Legendary Science spell costing 13 power with Fixed damage 100 and its confirmed effect, enabled in draft and rewards.");
+                    result.AddError($"Nuclear must be a released Legendary Science spell costing {NuclearRules.PowerCost} power with Fixed damage 100 and its confirmed effect, enabled in draft and rewards.");
             }
 
             if (string.Equals(card.Id, HeroRules.CardId, StringComparison.Ordinal))
@@ -597,18 +1053,18 @@ namespace Project333.Runtime.Infrastructure.Data
             CardDatabaseValidationResult result)
         {
             if (card.DefinitionType != JsonCardDefinitionKind.Unit ||
-                card.Rarity != CardRarity.Unique ||
-                card.Affiliation != CardAffiliation.Fantasy ||
+                card.Rarity != CardRarity.Legendary ||
+                card.Affiliation != CardAffiliation.Neutral ||
                 card.ChargeTileFootprint != ChargeTileFootprint.OneByOne)
             {
-                result.AddError("Hero must be a Unique 1x1 Fantasy Unit.");
+                result.AddError("Hero must be a Legendary 1x1 Neutral Unit.");
             }
 
             if (card.Cost == null ||
-                card.Cost.Mana != HeroRules.ManaCost ||
-                card.Cost.Qi != 0 || card.Cost.Power != 0 || card.Cost.Gold != 0)
+                card.Cost.Mana != 0 ||
+                card.Cost.Qi != 0 || card.Cost.Power != 0 || card.Cost.Gold != HeroRules.GoldCost)
             {
-                result.AddError("Hero must cost exactly 3 mana.");
+                result.AddError("Hero must cost exactly 3 gold.");
             }
 
             if (card.AttackType != AttackType.Melee ||
@@ -628,9 +1084,9 @@ namespace Project333.Runtime.Infrastructure.Data
                 result.AddError("Hero must have Rush and no innate Invincible.");
             }
 
-            if (card.IncludeInDraft || card.IncludeInRewards)
+            if (!card.IncludeInDraft || !card.IncludeInRewards)
             {
-                result.AddError("Hero must stay disabled in draft and rewards until its art is ready.");
+                result.AddError("Hero must be enabled in draft and rewards.");
             }
 
             if (card.EffectText != HeroRules.EffectDescription || card.SpecialEffectText != "속공")
@@ -758,6 +1214,422 @@ namespace Project333.Runtime.Infrastructure.Data
                 gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
                 result.AddError("ElfElder must have only Piercing and Rush, one ordinary attack, no card effect, resource production or upkeep.");
         }
+
+        private static void ValidateGreenDragon(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != "청룡" || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Legendary || card.Affiliation != CardAffiliation.Murim ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("GreenDragon must be a released Legendary 1x1 Murim Unit 청룡, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Qi != 9 || card.Cost.Mana != 0 || card.Cost.Power != 0 || card.Cost.Gold != 0)
+                result.AddError("GreenDragon must cost exactly 9 qi.");
+            if (card.Attack != 33 || card.Health != 55 || card.AttackType != AttackType.Ranged ||
+                card.DamageType != DamageType.Physical || card.PhysicalDefense != 0 || card.MagicDefense != 0 || !card.CanMove)
+                result.AddError("GreenDragon must use ranged Physical ATK 33, HP 55, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Dragon)
+                result.AddError("GreenDragon must have exactly the Dragon race.");
+            var gain = card.TurnStartResourceGain;
+            if (card.EffectText != "내 턴 종료 시 내 타일들 위의 유닛들의 체력 +33 회복" || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != "비행" || !card.HasFlying || card.HasBerserker || card.HasEndure ||
+                card.HasShielder || card.HasLifeSteal || card.HasRush || card.CanAttackOnSummon || card.HasReplicate ||
+                card.HasHiding || card.HasPiercing || card.IsScience || card.SciencePowerUpkeep != 0 ||
+                card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 || card.SealboundOwnerTurnStarts != 0 ||
+                card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None || card.InvincibleOwnerTurns != 0 ||
+                gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("GreenDragon must have only its end-turn healing effect and Flying, one ordinary attack, no resource production or upkeep.");
+        }
+
+        private static void ValidateSkyBattleship(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != "공중전함" || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Uncommon || card.Affiliation != CardAffiliation.ScienceCivilization ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("SkyBattleship must be a released Uncommon 1x1 ScienceCivilization Unit 공중전함, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Power != 10 || card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Gold != 0)
+                result.AddError("SkyBattleship must cost exactly 10 power.");
+            if (card.Attack != 100 || card.Health != 60 || card.AttackType != AttackType.Ranged ||
+                card.DamageType != DamageType.Physical || card.PhysicalDefense != 0 || card.MagicDefense != 0 || !card.CanMove)
+                result.AddError("SkyBattleship must use ranged Physical ATK 100, HP 60, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Robot)
+                result.AddError("SkyBattleship must have exactly the Robot (기계) race.");
+            var gain = card.TurnStartResourceGain;
+            if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                !card.HasFlying || !card.IsScience || card.SciencePowerUpkeep != 3 ||
+                card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal ||
+                card.HasRush || card.CanAttackOnSummon || card.HasReplicate || card.HasHiding || card.HasPiercing ||
+                card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 || card.SealboundOwnerTurnStarts != 0 ||
+                card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None || card.InvincibleOwnerTurns != 0 ||
+                gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("SkyBattleship must have only Flying and sciencePowerUpkeep 3, one ordinary attack, no card effect or resource production.");
+        }
+        private static void ValidateAntiAircraftGun(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != AntiAircraftGunRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.ScienceCivilization ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("AntiAircraftGun must be a released Common 1x1 ScienceCivilization Unit 대공포, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Power != AntiAircraftGunRules.PowerCost || card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Gold != 0)
+                result.AddError("AntiAircraftGun must cost exactly 3 power.");
+            if (card.Attack != AntiAircraftGunRules.BaseAttack || card.Health != AntiAircraftGunRules.BaseHealth ||
+                card.AttackType != AttackType.Ranged || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != AntiAircraftGunRules.PhysicalDefense || card.MagicDefense != AntiAircraftGunRules.MagicDefense || card.CanMove)
+                result.AddError("AntiAircraftGun must use ranged Physical ATK 20, HP 30, DEF 0/0 and be immovable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Robot)
+                result.AddError("AntiAircraftGun must have exactly the Robot (기계) race.");
+            if (card.EffectText != AntiAircraftGunRules.EffectText || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != AntiAircraftGunRules.SpecialEffectText)
+                result.AddError("AntiAircraftGun must have its flying x3 effect text and the 이동 불가 special effect.");
+            var gain = card.TurnStartResourceGain;
+            if (card.IsScience || card.SciencePowerUpkeep != 0 || card.HitsPerAttack != 1 ||
+                card.HasHiding || card.HasFlying || card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal ||
+                card.HasRush || card.CanAttackOnSummon || card.HasReplicate || card.HasPiercing ||
+                card.MaxAttacksPerTurn != 1 || card.SealboundOwnerTurnStarts != 0 ||
+                card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None || card.InvincibleOwnerTurns != 0 ||
+                gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("AntiAircraftGun must have no power upkeep, one ordinary single-hit attack and no other special effects.");
+        }
+
+        private static void ValidateWhitePhosphorusGrenade(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != WhitePhosphorusGrenadeRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
+                card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.ScienceCivilization ||
+                card.ChargeTileFootprint != ChargeTileFootprint.None || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("WhitePhosphorusGrenade must be a released Common ScienceCivilization ScriptedSpell 백린 수류탄, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Power != WhitePhosphorusGrenadeRules.PowerCost || card.Cost.Gold != 0)
+                result.AddError("WhitePhosphorusGrenade must cost exactly 3 power.");
+            if (card.EffectId != WhitePhosphorusGrenadeRules.EffectId || card.EffectText != WhitePhosphorusGrenadeRules.EffectDescription ||
+                !string.IsNullOrWhiteSpace(card.SpecialEffectText) || card.Damage != WhitePhosphorusGrenadeRules.BaseDamage ||
+                card.DamageType != DamageType.Physical || card.TriggerCount != WhitePhosphorusGrenadeRules.TriggerCount ||
+                card.EffectAmount != 0 || card.HasReplicate)
+                result.AddError("WhitePhosphorusGrenade must use effectId white_phosphorus_grenade with 20 Physical damage, 10 triggers, and no replicate.");
+        }
+
+        private static void ValidateCryoGrenade(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != CryoGrenadeRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
+                card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.ScienceCivilization ||
+                card.ChargeTileFootprint != ChargeTileFootprint.None || !card.IncludeInDraft || card.IncludeInRewards)
+                result.AddError("CryoGrenade must be a released Common ScienceCivilization ScriptedSpell 빙결 수류탄, enabled in draft and excluded from rewards.");
+            if (card.Cost == null || card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Power != CryoGrenadeRules.PowerCost || card.Cost.Gold != 0)
+                result.AddError("CryoGrenade must cost exactly 1 power.");
+            if (card.EffectId != CryoGrenadeRules.EffectId || card.EffectText != CryoGrenadeRules.EffectDescription ||
+                !string.IsNullOrWhiteSpace(card.SpecialEffectText) || card.Damage != 0 || card.DamageType != DamageType.None ||
+                card.TriggerCount != 0 || card.EffectAmount != 0 || card.HasReplicate)
+                result.AddError("CryoGrenade must use effectId cryo_grenade with 2x2 freeze effectText and no direct damage or replicate.");
+        }
+
+        private static void ValidateRpg(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != "알라의 요술봉" || card.DefinitionType != JsonCardDefinitionKind.DamageSpell ||
+                card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.ScienceCivilization ||
+                card.ChargeTileFootprint != ChargeTileFootprint.None || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("RPG must be a released Common ScienceCivilization DamageSpell 알라의 요술봉, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Power != 4 || card.Cost.Gold != 0)
+                result.AddError("RPG must cost exactly 4 power.");
+            if (card.DamageType != DamageType.Physical || card.Damage != 40)
+                result.AddError("RPG must deal exactly 40 Physical damage.");
+            if (card.EffectText != "선택한 소환물에게 물리 데미지를 입힌다." || !string.IsNullOrWhiteSpace(card.SpecialEffectText))
+                result.AddError("RPG effectText must be '선택한 소환물에게 물리 데미지를 입힌다.' with no specialEffectText.");
+            if (card.HasReplicate)
+                result.AddError("RPG must not have Replicate.");
+        }
+
+        private static void ValidateA112(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != "A-112" || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.ScienceCivilization ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("A-112 must be a released Common 1x1 ScienceCivilization Unit A-112, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Power != 4 || card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Gold != 0)
+                result.AddError("A-112 must cost exactly 4 power.");
+            if (card.Attack != 60 || card.Health != 30 ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != 0 || card.MagicDefense != 0 || !card.CanMove)
+                result.AddError("A-112 must use melee Physical ATK 60, HP 30, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Robot)
+                result.AddError("A-112 must have exactly the Robot (기계) race.");
+            if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != "전력 소모:1")
+                result.AddError("A-112 must have no effectText/effectId and specialEffectText '전력 소모:1'.");
+            var gain = card.TurnStartResourceGain;
+            if (!card.IsScience || card.SciencePowerUpkeep != 1 || card.HitsPerAttack != 1 ||
+                card.HasHiding || card.HasFlying || card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal ||
+                card.HasRush || card.CanAttackOnSummon || card.HasReplicate || card.HasPiercing ||
+                card.MaxAttacksPerTurn != 1 || card.SealboundOwnerTurnStarts != 0 ||
+                card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None || card.InvincibleOwnerTurns != 0 ||
+                gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("A-112 must have power upkeep 1, one ordinary single-hit attack and no other special effects.");
+        }
+
+        private static void ValidateA113(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != "A-113" || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.ScienceCivilization ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("A-113 must be a released Common 1x1 ScienceCivilization Unit A-113, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Power != 5 || card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Gold != 0)
+                result.AddError("A-113 must cost exactly 5 power.");
+            if (card.Attack != 40 || card.Health != 30 ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != 0 || card.MagicDefense != 0 || !card.CanMove)
+                result.AddError("A-113 must use melee Physical ATK 40, HP 30, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Robot)
+                result.AddError("A-113 must have exactly the Robot (기계) race.");
+            if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != "관통, 전력소모:1")
+                result.AddError("A-113 must have no effectText/effectId and specialEffectText '관통, 전력소모:1'.");
+            var gain = card.TurnStartResourceGain;
+            if (!card.IsScience || card.SciencePowerUpkeep != 1 || !card.HasPiercing || card.HitsPerAttack != 1 ||
+                card.HasHiding || card.HasFlying || card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal ||
+                card.HasRush || card.CanAttackOnSummon || card.HasReplicate ||
+                card.MaxAttacksPerTurn != 1 || card.SealboundOwnerTurnStarts != 0 ||
+                card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None || card.InvincibleOwnerTurns != 0 ||
+                gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("A-113 must have Piercing, power upkeep 1, one ordinary single-hit attack and no other special effects.");
+        }
+
+        private static void ValidateR320(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != R320Rules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.ScienceCivilization ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("R-320 must be a released Common 1x1 ScienceCivilization Unit R-320, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Power != R320Rules.PlayPowerCost ||
+                card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Gold != 0)
+                result.AddError($"R-320 must cost exactly {R320Rules.PlayPowerCost} power.");
+            if (card.Attack != R320Rules.BaseAttack || card.Health != R320Rules.BaseHealth ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != 0 || card.MagicDefense != 0 || !card.CanMove)
+                result.AddError("R-320 must use melee Physical ATK 3, HP 20, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Robot)
+                result.AddError("R-320 must have exactly the Robot (기계) race.");
+            if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != R320Rules.SpecialEffectText)
+                result.AddError("R-320 must have no effectText/effectId and exact active repair specialEffectText.");
+            var gain = card.TurnStartResourceGain;
+            if (card.IsScience || card.SciencePowerUpkeep != 0 || card.HasPiercing || card.HitsPerAttack != 1 ||
+                card.HasHiding || card.HasFlying || card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal ||
+                card.HasRush || card.CanAttackOnSummon || card.HasReplicate ||
+                card.MaxAttacksPerTurn != 1 || card.SealboundOwnerTurnStarts != 0 ||
+                card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None || card.InvincibleOwnerTurns != 0 ||
+                (gain != null && (gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)))
+                result.AddError("R-320 must have no power upkeep and no unrelated special effects.");
+        }
+
+        private static void ValidateGigaFactory(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != GigaFactoryRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Building ||
+                card.Rarity != CardRarity.Rare || card.Affiliation != CardAffiliation.ScienceCivilization ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("GigaFactory must be a released Rare 1x1 ScienceCivilization Building 기가 팩토리, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Power != GigaFactoryRules.PlayPowerCost ||
+                card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Gold != 0)
+                result.AddError("GigaFactory must cost exactly 3 power.");
+            if (card.Attack != 0 || card.Health != GigaFactoryRules.BaseHealth || card.CanAttack ||
+                card.DamageType != DamageType.None || card.PhysicalDefense != 0 || card.MagicDefense != 0)
+                result.AddError("GigaFactory must use ATK 0, HP 20, DEF 0/0, no attack, and DamageType None.");
+            if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != GigaFactoryRules.SpecialEffectText)
+                result.AddError("GigaFactory must have no effectText/effectId and exact active copy specialEffectText.");
+            var gain = card.TurnStartResourceGain;
+            if (card.SciencePowerUpkeep != 0 || card.HasPiercing || card.HasFlying || card.CanAttackOnSummon ||
+                card.HasReplicate || card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 ||
+                card.InvincibleDuration != InvincibleDurationType.None || card.InvincibleOwnerTurns != 0 ||
+                (gain != null && (gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)))
+                result.AddError("GigaFactory must have no power upkeep and no unrelated special effects.");
+        }
+
+        private static void ValidateScoutDrone(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != ScoutDroneRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.ScienceCivilization ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("ScoutDrone must be a released Common 1x1 ScienceCivilization Unit 정찰 드론, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Power != ScoutDroneRules.PowerCost || card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Gold != 0)
+                result.AddError("ScoutDrone must cost exactly 2 power.");
+            if (card.Attack != ScoutDroneRules.BaseAttack || card.Health != ScoutDroneRules.BaseHealth ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != 0 || card.MagicDefense != 0 || !card.CanMove)
+                result.AddError("ScoutDrone must use melee Physical ATK 10, HP 10, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Robot)
+                result.AddError("ScoutDrone must have exactly the Robot (기계) race.");
+            if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != ScoutDroneRules.SpecialEffectText || !card.HasFlying)
+                result.AddError("ScoutDrone must have no effectText/effectId, exact turn-start draw + 비행 specialEffectText, and Flying.");
+            var gain = card.TurnStartResourceGain;
+            if (card.IsScience || card.SciencePowerUpkeep != 0 || card.HasPiercing || card.HitsPerAttack != 1 ||
+                card.HasHiding || card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal ||
+                card.HasRush || card.CanAttackOnSummon || card.HasReplicate ||
+                card.MaxAttacksPerTurn != 1 || card.SealboundOwnerTurnStarts != 0 ||
+                card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None || card.InvincibleOwnerTurns != 0 ||
+                (gain != null && (gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)))
+                result.AddError("ScoutDrone must have no power upkeep and no unrelated special effects.");
+        }
+
+        // 플라잉 아이 (user-confirmed 2026-12-02).
+        private static void ValidateFlyingEye(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != FlyingEyeRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.Neutral ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("FlyingEye must be a released Common 1x1 Neutral Unit 플라잉 아이, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Gold != FlyingEyeRules.GoldCost || card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Power != 0)
+                result.AddError($"FlyingEye must cost exactly {FlyingEyeRules.GoldCost} gold.");
+            if (card.Attack != FlyingEyeRules.BaseAttack || card.Health != FlyingEyeRules.BaseHealth ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != 0 || card.MagicDefense != 0 || !card.CanMove)
+                result.AddError($"FlyingEye must use melee Physical ATK {FlyingEyeRules.BaseAttack}, HP {FlyingEyeRules.BaseHealth}, DEF 0/0 and be movable.");
+            if (card.Races != null && card.Races.Length != 0)
+                result.AddError("FlyingEye must have no race.");
+            if (card.EffectText != FlyingEyeRules.EffectText || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != FlyingEyeRules.SpecialEffectText || !card.HasFlying)
+                result.AddError("FlyingEye must have the exact turn-start draw effectText, no effectId, and only Flying (비행).");
+            var gain = card.TurnStartResourceGain;
+            if (card.IsScience || card.SciencePowerUpkeep != 0 || card.HasPiercing || card.HitsPerAttack != 1 ||
+                card.HasHiding || card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal ||
+                card.HasRush || card.CanAttackOnSummon || card.HasReplicate ||
+                card.MaxAttacksPerTurn != 1 || card.SealboundOwnerTurnStarts != 0 ||
+                card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None || card.InvincibleOwnerTurns != 0 ||
+                (gain != null && (gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)))
+                result.AddError("FlyingEye must have no upkeep and no special effects other than Flying.");
+        }
+
+        // 플라잉 아이즈 (user-confirmed 2026-12-02).
+        private static void ValidateFlyingEyes(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != FlyingEyesRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.Neutral ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("FlyingEyes must be a released Common 1x1 Neutral Unit 플라잉 아이즈, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Gold != FlyingEyesRules.GoldCost || card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Power != 0)
+                result.AddError($"FlyingEyes must cost exactly {FlyingEyesRules.GoldCost} gold.");
+            if (card.Attack != FlyingEyesRules.BaseAttack || card.Health != FlyingEyesRules.BaseHealth ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != 0 || card.MagicDefense != 0 || !card.CanMove)
+                result.AddError($"FlyingEyes must use melee Physical ATK {FlyingEyesRules.BaseAttack}, HP {FlyingEyesRules.BaseHealth}, DEF 0/0 and be movable.");
+            if (card.Races != null && card.Races.Length != 0)
+                result.AddError("FlyingEyes must have no race.");
+            if (card.EffectText != FlyingEyesRules.EffectText || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != FlyingEyesRules.SpecialEffectText || !card.HasFlying)
+                result.AddError("FlyingEyes must have the exact turn-start draw effectText, no effectId, and only Flying (비행).");
+            var gain = card.TurnStartResourceGain;
+            if (card.IsScience || card.SciencePowerUpkeep != 0 || card.HasPiercing || card.HitsPerAttack != 1 ||
+                card.HasHiding || card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal ||
+                card.HasRush || card.CanAttackOnSummon || card.HasReplicate ||
+                card.MaxAttacksPerTurn != 1 || card.SealboundOwnerTurnStarts != 0 ||
+                card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None || card.InvincibleOwnerTurns != 0 ||
+                (gain != null && (gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)))
+                result.AddError("FlyingEyes must have no upkeep and no special effects other than Flying.");
+        }
+
+        private static void ValidateArmoredVehicle(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != ArmoredVehicleRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.ScienceCivilization ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("ArmoredVehicle must be a released Common 1x1 ScienceCivilization Unit 장갑차, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Power != ArmoredVehicleRules.PowerCost || card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Gold != 0)
+                result.AddError("ArmoredVehicle must cost exactly 3 power.");
+            if (card.Attack != ArmoredVehicleRules.BaseAttack || card.Health != ArmoredVehicleRules.BaseHealth ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != ArmoredVehicleRules.PhysicalDefense || card.MagicDefense != ArmoredVehicleRules.MagicDefense || !card.CanMove)
+                result.AddError("ArmoredVehicle must use melee Physical ATK 15, HP 25, DEF 20/0 and be able to move.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Robot)
+                result.AddError("ArmoredVehicle must have exactly the Robot (기계) race.");
+            if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != ArmoredVehicleRules.SpecialEffectText)
+                result.AddError("ArmoredVehicle must have no card effect and only the 전력 소모:1 special effect.");
+            var gain = card.TurnStartResourceGain;
+            if (!card.IsScience || card.SciencePowerUpkeep != ArmoredVehicleRules.PowerUpkeep || card.HitsPerAttack != 1 ||
+                card.HasHiding || card.HasFlying || card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal ||
+                card.HasRush || card.CanAttackOnSummon || card.HasReplicate || card.HasPiercing ||
+                card.MaxAttacksPerTurn != 1 || card.SealboundOwnerTurnStarts != 0 ||
+                card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None || card.InvincibleOwnerTurns != 0 ||
+                gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("ArmoredVehicle must have only sciencePowerUpkeep 1, one ordinary single-hit attack, no resource production.");
+        }
+
+        private static void ValidateTank(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != TankRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Uncommon || card.Affiliation != CardAffiliation.ScienceCivilization ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("Tank must be a released Uncommon 1x1 ScienceCivilization Unit 탱크, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Power != TankRules.PowerCost || card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Gold != 0)
+                result.AddError("Tank must cost exactly 8 power.");
+            if (card.Attack != TankRules.BaseAttack || card.Health != TankRules.BaseHealth ||
+                card.AttackType != AttackType.Ranged || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != TankRules.PhysicalDefense || card.MagicDefense != TankRules.MagicDefense || !card.CanMove)
+                result.AddError("Tank must use ranged Physical ATK 60, HP 60, DEF 10/0 and be able to move.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Robot)
+                result.AddError("Tank must have exactly the Robot (기계) race.");
+            if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != TankRules.SpecialEffectText)
+                result.AddError("Tank must have no card effect and only the 전력 소모:2 special effect.");
+            var gain = card.TurnStartResourceGain;
+            if (!card.IsScience || card.SciencePowerUpkeep != TankRules.PowerUpkeep || card.HitsPerAttack != 1 ||
+                card.HasHiding || card.HasFlying || card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal ||
+                card.HasRush || card.CanAttackOnSummon || card.HasReplicate || card.HasPiercing ||
+                card.MaxAttacksPerTurn != 1 || card.SealboundOwnerTurnStarts != 0 ||
+                card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None || card.InvincibleOwnerTurns != 0 ||
+                gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("Tank must have only sciencePowerUpkeep 2, one ordinary single-hit attack, no resource production.");
+        }
+
+        private static void ValidateA413(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != A413Rules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.ScienceCivilization ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("A-413 must be a released Common 1x1 ScienceCivilization Unit A-413, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Power != A413Rules.PowerCost || card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Gold != 0)
+                result.AddError($"A-413 must cost exactly {A413Rules.PowerCost} power.");
+            if (card.Attack != A413Rules.BaseAttack || card.Health != A413Rules.BaseHealth ||
+                card.AttackType != AttackType.Ranged || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != A413Rules.PhysicalDefense || card.MagicDefense != A413Rules.MagicDefense || !card.CanMove)
+                result.AddError("A-413 must use ranged Physical ATK 10, HP 10, DEF 0/0 and be able to move.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Robot)
+                result.AddError("A-413 must have exactly the Robot (기계) race.");
+            if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != A413Rules.SpecialEffectText)
+                result.AddError("A-413 must have no card effect and the 3연타/전력 소모:1 special effects.");
+            var gain = card.TurnStartResourceGain;
+            if (card.HitsPerAttack != A413Rules.HitsPerAttack || !card.IsScience || card.SciencePowerUpkeep != A413Rules.PowerUpkeep ||
+                card.HasHiding || card.HasFlying || card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal ||
+                card.HasRush || card.CanAttackOnSummon || card.HasReplicate || card.HasPiercing ||
+                card.MaxAttacksPerTurn != 1 || card.SealboundOwnerTurnStarts != 0 ||
+                card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None || card.InvincibleOwnerTurns != 0 ||
+                gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("A-413 must have only Triple Attack (hitsPerAttack 3) and sciencePowerUpkeep 1, one attack per turn, no resource production.");
+        }
+
+        private static void ValidateStealthBomber(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != StealthBomberRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Uncommon || card.Affiliation != CardAffiliation.ScienceCivilization ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("StealthBomber must be a released Uncommon 1x1 ScienceCivilization Unit 스텔스 폭격기, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Power != StealthBomberRules.PowerCost || card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Gold != 0)
+                result.AddError("StealthBomber must cost exactly 4 power.");
+            if (card.Attack != StealthBomberRules.BaseAttack || card.Health != StealthBomberRules.BaseHealth ||
+                card.AttackType != AttackType.Ranged || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != StealthBomberRules.PhysicalDefense || card.MagicDefense != StealthBomberRules.MagicDefense || !card.CanMove)
+                result.AddError("StealthBomber must use ranged Physical ATK 40, HP 4, DEF 0/0 and be able to move.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Robot)
+                result.AddError("StealthBomber must have exactly the Robot (기계) race.");
+            if (card.EffectText != StealthBomberRules.EffectText || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != StealthBomberRules.SpecialEffectText)
+                result.AddError("StealthBomber must have its building-attack rehide text and 은신/비행/전력 소모:2 special effects.");
+            var gain = card.TurnStartResourceGain;
+            if (!card.HasHiding || !card.HasFlying || !card.IsScience || card.SciencePowerUpkeep != StealthBomberRules.PowerUpkeep ||
+                card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal ||
+                card.HasRush || card.CanAttackOnSummon || card.HasReplicate || card.HasPiercing ||
+                card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 || card.SealboundOwnerTurnStarts != 0 ||
+                card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None || card.InvincibleOwnerTurns != 0 ||
+                gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("StealthBomber must have only Hiding, Flying and sciencePowerUpkeep 2, one ordinary attack, no resource production.");
+        }
+
         private static void ValidateSkeletonArcher(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
         {
             if (card.DisplayName != "스켈레톤아처" || card.DefinitionType != JsonCardDefinitionKind.Unit ||
@@ -772,14 +1644,14 @@ namespace Project333.Runtime.Infrastructure.Data
             if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Undead)
                 result.AddError("SkeletonArcher must have exactly the Undead race.");
             var gain = card.TurnStartResourceGain;
-            if (card.EffectText != LegacyRules.DrawDescription || !string.IsNullOrWhiteSpace(card.EffectId) ||
-                card.SpecialEffectText != LegacyRules.DrawDescription || card.HasBerserker || card.HasEndure ||
+            if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != ReviveRules.SpecialEffectText || card.HasBerserker || card.HasEndure ||
                 card.HasShielder || card.HasLifeSteal || card.HasRush || card.CanAttackOnSummon || card.HasReplicate ||
                 card.HasHiding || card.HasFlying || card.HasPiercing || card.IsScience || card.SciencePowerUpkeep != 0 ||
                 card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 || card.SealboundOwnerTurnStarts != 0 ||
                 card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None || card.InvincibleOwnerTurns != 0 ||
                 gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
-                result.AddError("SkeletonArcher must have draw-one Legacy, one ordinary attack, no other innate traits, and no resource production or upkeep.");
+                result.AddError("SkeletonArcher must have only 소생, one ordinary attack, no card effect or other innate traits, and no resource production or upkeep.");
         }
 
         private static void ValidateOrcChieftain(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
@@ -807,6 +1679,548 @@ namespace Project333.Runtime.Infrastructure.Data
                 result.AddError("OrcChieftain must have one ordinary attack, no innate traits and no resource production or upkeep.");
         }
 
+        private static void ValidateSangun(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != SangunRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Uncommon || card.Affiliation != CardAffiliation.Murim ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("Sangun must be the released Uncommon 1x1 Murim Unit 영물:산군.");
+            if (card.Cost == null || card.Cost.Mana != 0 || card.Cost.Qi != SangunRules.QiCost ||
+                card.Cost.Power != 0 || card.Cost.Gold != 0)
+                result.AddError("Sangun must cost exactly 4 qi.");
+            if (card.Attack != SangunRules.BaseAttack || card.Health != SangunRules.BaseHealth ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != 0 || card.MagicDefense != 0 || !card.CanMove)
+                result.AddError("Sangun must use melee Physical ATK 30, HP 30, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Beast)
+                result.AddError("Sangun must have exactly the Beast race.");
+            if (card.EffectText != "내 야수들의 공격력+10" || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                !string.IsNullOrWhiteSpace(card.SpecialEffectText))
+                result.AddError("Sangun must describe its Beast ATK +10 aura as a card effect and have no innate traits.");
+            var gain = card.TurnStartResourceGain;
+            if (card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal || card.HasRush ||
+                card.CanAttackOnSummon || card.HasReplicate || card.HasHiding || card.HasFlying || card.HasPiercing ||
+                card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
+                card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
+                card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("Sangun must have one ordinary attack, no innate traits and no resource production or upkeep.");
+        }
+
+        private static void ValidateShaolinAbbot(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != "소림 방장" || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Uncommon || card.Affiliation != CardAffiliation.Murim ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("ShaolinAbbot must be the released Uncommon 1x1 Murim Unit 소림 방장 (renamed from ShaolinElder 2026-11-22).");
+            if (card.Cost == null || card.Cost.Mana != 0 || card.Cost.Qi != 6 ||
+                card.Cost.Power != 0 || card.Cost.Gold != 0)
+                result.AddError("ShaolinAbbot must cost exactly 6 qi.");
+            if (card.Attack != 20 || card.Health != 50 ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != 20 || card.MagicDefense != 0 || !card.CanMove)
+                result.AddError("ShaolinAbbot must use melee Physical ATK 20, HP 50, DEF 20/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Human)
+                result.AddError("ShaolinAbbot must have exactly the Human race.");
+            if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != "불굴" || !card.HasEndure)
+                result.AddError("ShaolinAbbot must have Endure (불굴) and no card effect.");
+            var gain = card.TurnStartResourceGain;
+            if (card.HasBerserker || card.HasShielder || card.HasLifeSteal || card.HasRush ||
+                card.CanAttackOnSummon || card.HasReplicate || card.HasHiding || card.HasFlying || card.HasPiercing ||
+                card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
+                card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
+                card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("ShaolinAbbot must have one ordinary attack, only Endure, and no resource production or upkeep.");
+        }
+
+        private static void ValidateEmeiAbbot(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != "아미 방장" || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Uncommon || card.Affiliation != CardAffiliation.Murim ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("EmeiAbbot must be the released Uncommon 1x1 Murim Unit 아미 방장, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Mana != 0 || card.Cost.Qi != 5 ||
+                card.Cost.Power != 0 || card.Cost.Gold != 0)
+                result.AddError("EmeiAbbot must cost exactly 5 qi.");
+            if (card.Attack != 20 || card.Health != 50 ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Magic ||
+                card.PhysicalDefense != 0 || card.MagicDefense != 20 || !card.CanMove)
+                result.AddError("EmeiAbbot must use melee Magic ATK 20, HP 50, DEF 0/20 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Human)
+                result.AddError("EmeiAbbot must have exactly the Human race.");
+            if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != "불굴" || !card.HasEndure)
+                result.AddError("EmeiAbbot must have Endure (불굴) and no card effect.");
+            var gain = card.TurnStartResourceGain;
+            if (card.HasBerserker || card.HasShielder || card.HasLifeSteal || card.HasRush ||
+                card.CanAttackOnSummon || card.HasReplicate || card.HasHiding || card.HasFlying || card.HasPiercing ||
+                card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
+                card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
+                card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("EmeiAbbot must have one ordinary attack, only Endure, and no resource production or upkeep.");
+        }
+
+        private static void ValidateEmeiFirstDisciple(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != "아미 1대 제자" || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.Murim ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("Emei_1st_Disciple must be the released Common 1x1 Murim Unit 아미 1대 제자, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Mana != 0 || card.Cost.Qi != 1 ||
+                card.Cost.Power != 0 || card.Cost.Gold != 0)
+                result.AddError("Emei_1st_Disciple must cost exactly 1 qi.");
+            if (card.Attack != 10 || card.Health != 10 ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Magic ||
+                card.PhysicalDefense != 0 || card.MagicDefense != 0 || !card.CanMove)
+                result.AddError("Emei_1st_Disciple must use melee Magic ATK 10, HP 10, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Human)
+                result.AddError("Emei_1st_Disciple must have exactly the Human race.");
+            if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != "불굴" || !card.HasEndure)
+                result.AddError("Emei_1st_Disciple must have Endure (불굴) and no card effect.");
+            var gain = card.TurnStartResourceGain;
+            if (card.HasBerserker || card.HasShielder || card.HasLifeSteal || card.HasRush ||
+                card.CanAttackOnSummon || card.HasReplicate || card.HasHiding || card.HasFlying || card.HasPiercing ||
+                card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
+                card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
+                card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("Emei_1st_Disciple must have one ordinary attack, only Endure, and no resource production or upkeep.");
+        }
+
+        private static void ValidateHuashanFirstDisciple(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != "화산파1대제자" || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.Murim ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("Huashan_1st_Disciple must be the released Common 1x1 Murim Unit 화산파1대제자, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Mana != 0 || card.Cost.Qi != 3 ||
+                card.Cost.Power != 0 || card.Cost.Gold != 0)
+                result.AddError("Huashan_1st_Disciple must cost exactly 3 qi.");
+            if (card.Attack != 20 || card.Health != 20 ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != 0 || card.MagicDefense != 0 || !card.CanMove)
+                result.AddError("Huashan_1st_Disciple must use melee Physical ATK 20, HP 20, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Human)
+                result.AddError("Huashan_1st_Disciple must have exactly the Human race.");
+            if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != "관통" || !card.HasPiercing)
+                result.AddError("Huashan_1st_Disciple must have Piercing (관통) and no card effect.");
+            var gain = card.TurnStartResourceGain;
+            if (card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal || card.HasRush ||
+                card.CanAttackOnSummon || card.HasReplicate || card.HasHiding || card.HasFlying ||
+                card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
+                card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
+                card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("Huashan_1st_Disciple must have one ordinary attack, only Piercing, and no resource production or upkeep.");
+        }
+
+        private static void ValidateHuashanElder(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != "화산파 장로" || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Uncommon || card.Affiliation != CardAffiliation.Murim ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("HuashanElder must be the released Uncommon 1x1 Murim Unit 화산파 장로, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Mana != 0 || card.Cost.Qi != 6 ||
+                card.Cost.Power != 0 || card.Cost.Gold != 0)
+                result.AddError("HuashanElder must cost exactly 6 qi.");
+            if (card.Attack != 30 || card.Health != 40 ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != 0 || card.MagicDefense != 0 || !card.CanMove)
+                result.AddError("HuashanElder must use melee Physical ATK 30, HP 40, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Human)
+                result.AddError("HuashanElder must have exactly the Human race.");
+            if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != "관통\n속공" || !card.HasPiercing || !card.HasRush)
+                result.AddError("HuashanElder must have Piercing and Rush (관통/속공) and no card effect.");
+            var gain = card.TurnStartResourceGain;
+            if (card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal ||
+                card.HasReplicate || card.HasHiding || card.HasFlying ||
+                card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
+                card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
+                card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("HuashanElder must have one ordinary attack, only Piercing and Rush, and no resource production or upkeep.");
+        }
+
+        private static void ValidateAssassin(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != AssassinRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.Murim ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("Assassin must be the released Common 1x1 Murim Unit 살수, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Mana != 0 || card.Cost.Qi != AssassinRules.QiCost ||
+                card.Cost.Power != 0 || card.Cost.Gold != 0)
+                result.AddError("Assassin must cost exactly 4 qi.");
+            if (card.Attack != AssassinRules.BaseAttack || card.Health != AssassinRules.BaseHealth ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != AssassinRules.PhysicalDefense || card.MagicDefense != AssassinRules.MagicDefense || !card.CanMove)
+                result.AddError("Assassin must use melee Physical ATK 25, HP 10, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Human)
+                result.AddError("Assassin must have exactly the Human race.");
+            if (card.EffectText != AssassinRules.EffectText || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != AssassinRules.SpecialEffectText || !card.HasHiding)
+                result.AddError("Assassin must have its kill-rehide effect text and Hiding (은신).");
+            var gain = card.TurnStartResourceGain;
+            if (card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal || card.HasRush ||
+                card.CanAttackOnSummon || card.HasReplicate || card.HasFlying || card.HasPiercing ||
+                card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
+                card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
+                card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("Assassin must have one ordinary attack, only Hiding, and no resource production or upkeep.");
+        }
+
+        private static void ValidateMasterAssassin(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != MasterAssassinRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.Murim ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("MasterAssassin must be the released Common 1x1 Murim Unit 살문주, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Mana != 0 || card.Cost.Qi != MasterAssassinRules.QiCost ||
+                card.Cost.Power != 0 || card.Cost.Gold != 0)
+                result.AddError("MasterAssassin must cost exactly 7 qi.");
+            if (card.Attack != MasterAssassinRules.BaseAttack || card.Health != MasterAssassinRules.BaseHealth ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != MasterAssassinRules.PhysicalDefense || card.MagicDefense != MasterAssassinRules.MagicDefense || !card.CanMove)
+                result.AddError("MasterAssassin must use melee Physical ATK 35, HP 20, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Human)
+                result.AddError("MasterAssassin must have exactly the Human race.");
+            if (card.EffectText != MasterAssassinRules.EffectText || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != MasterAssassinRules.SpecialEffectText || !card.HasHiding)
+                result.AddError("MasterAssassin must have its kill-gold-and-rehide effect text and Hiding (은신).");
+            var gain = card.TurnStartResourceGain;
+            if (card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal || card.HasRush ||
+                card.CanAttackOnSummon || card.HasReplicate || card.HasFlying || card.HasPiercing ||
+                card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
+                card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
+                card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("MasterAssassin must have one ordinary attack, only Hiding, and no resource production or upkeep.");
+        }
+
+        private static void ValidateGaebangBeggar(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != GaebangBeggarRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.Murim ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("GaebangBeggar must be the released Common 1x1 Murim Unit 개방 거지, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Mana != 0 || card.Cost.Qi != GaebangBeggarRules.QiCost ||
+                card.Cost.Power != 0 || card.Cost.Gold != 0)
+                result.AddError("GaebangBeggar must cost exactly 2 qi.");
+            if (card.Attack != GaebangBeggarRules.BaseAttack || card.Health != GaebangBeggarRules.BaseHealth ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != GaebangBeggarRules.PhysicalDefense || card.MagicDefense != GaebangBeggarRules.MagicDefense || !card.CanMove)
+                result.AddError("GaebangBeggar must use melee Physical ATK 10, HP 5, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Human)
+                result.AddError("GaebangBeggar must have exactly the Human race.");
+            if (card.EffectText != GaebangBeggarRules.EffectText || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                !string.IsNullOrWhiteSpace(card.SpecialEffectText))
+                result.AddError("GaebangBeggar must have its enemy-master-damage gold gain effect text and no special effect text.");
+            var gain = card.TurnStartResourceGain;
+            if (card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal || card.HasRush ||
+                card.CanAttackOnSummon || card.HasReplicate || card.HasHiding || card.HasFlying || card.HasPiercing ||
+                card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
+                card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
+                card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("GaebangBeggar must have one ordinary attack, no special flags, and no resource production or upkeep.");
+        }
+
+        private static void ValidateMurimGrandStrategist(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != MurimGrandStrategistRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Rare || card.Affiliation != CardAffiliation.Murim ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("MurimGrandStrategist must be the released Rare 1x1 Murim Unit 무림맹 총군사, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Mana != 0 || card.Cost.Qi != MurimGrandStrategistRules.QiCost ||
+                card.Cost.Power != 0 || card.Cost.Gold != 0)
+                result.AddError("MurimGrandStrategist must cost exactly 7 qi.");
+            if (card.Attack != MurimGrandStrategistRules.BaseAttack || card.Health != MurimGrandStrategistRules.BaseHealth ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != MurimGrandStrategistRules.PhysicalDefense || card.MagicDefense != MurimGrandStrategistRules.MagicDefense || !card.CanMove)
+                result.AddError("MurimGrandStrategist must use melee Physical ATK 3, HP 20, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Human)
+                result.AddError("MurimGrandStrategist must have exactly the Human race.");
+            if (card.EffectText != MurimGrandStrategistRules.EffectText || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                !string.IsNullOrWhiteSpace(card.SpecialEffectText))
+                result.AddError("MurimGrandStrategist must have its friendly unit attack +20 aura effect text and no special effect text.");
+            var gain = card.TurnStartResourceGain;
+            if (card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal || card.HasRush ||
+                card.CanAttackOnSummon || card.HasReplicate || card.HasHiding || card.HasFlying || card.HasPiercing ||
+                card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
+                card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
+                card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("MurimGrandStrategist must have one ordinary attack, no special flags, and no resource production or upkeep.");
+        }
+
+        private static void ValidateOrcWarchief(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != OrcWarchiefRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Unique || card.Affiliation != CardAffiliation.Fantasy ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("OrcWarchief must be the released Unique 1x1 Fantasy Unit 오크 대족장, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Mana != OrcWarchiefRules.ManaCost || card.Cost.Qi != 0 ||
+                card.Cost.Power != 0 || card.Cost.Gold != 0)
+                result.AddError("OrcWarchief must cost exactly 8 mana.");
+            if (card.Attack != OrcWarchiefRules.BaseAttack || card.Health != OrcWarchiefRules.BaseHealth ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != OrcWarchiefRules.PhysicalDefense || card.MagicDefense != OrcWarchiefRules.MagicDefense || !card.CanMove)
+                result.AddError("OrcWarchief must use melee Physical ATK 60, HP 70, DEF 10/10 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Orc)
+                result.AddError("OrcWarchief must have exactly the Orc race.");
+            if (card.EffectText != OrcWarchiefRules.EffectText || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != OrcWarchiefRules.SpecialEffectText || !card.HasEndure)
+                result.AddError("OrcWarchief must have its Orc ATK +30 aura effect text and Endure (불굴).");
+            var gain = card.TurnStartResourceGain;
+            if (card.HasBerserker || card.HasShielder || card.HasLifeSteal || card.HasRush ||
+                card.CanAttackOnSummon || card.HasReplicate || card.HasHiding || card.HasFlying || card.HasPiercing ||
+                card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
+                card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
+                card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("OrcWarchief must have one ordinary attack, only Endure, and no resource production or upkeep.");
+        }
+
+        private static void ValidateOrcShaman(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != OrcShamanRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Uncommon || card.Affiliation != CardAffiliation.Fantasy ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("OrcShaman must be the released Uncommon 1x1 Fantasy Unit 오크 주술사, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Mana != OrcShamanRules.ManaCost || card.Cost.Qi != 0 ||
+                card.Cost.Power != 0 || card.Cost.Gold != 0)
+                result.AddError("OrcShaman must cost exactly 4 mana.");
+            if (card.Attack != OrcShamanRules.BaseAttack || card.Health != OrcShamanRules.BaseHealth ||
+                card.AttackType != AttackType.Ranged || card.DamageType != DamageType.Magic ||
+                card.PhysicalDefense != OrcShamanRules.PhysicalDefense || card.MagicDefense != OrcShamanRules.MagicDefense || !card.CanMove)
+                result.AddError("OrcShaman must use ranged Magic ATK 20, HP 20, DEF 0/10 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Orc)
+                result.AddError("OrcShaman must have exactly the Orc race.");
+            if (card.EffectText != OrcShamanRules.EffectText || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                !string.IsNullOrWhiteSpace(card.SpecialEffectText))
+                result.AddError("OrcShaman must have its Orc HP +10 aura effect text and no special effect text.");
+            var gain = card.TurnStartResourceGain;
+            if (card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal || card.HasRush ||
+                card.CanAttackOnSummon || card.HasReplicate || card.HasHiding || card.HasFlying || card.HasPiercing ||
+                card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
+                card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
+                card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("OrcShaman must have one ordinary attack, no special flags, and no resource production or upkeep.");
+        }
+
+        private static void ValidateMimic(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != MimicRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.Fantasy ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("Mimic must be the released Common 1x1 Fantasy Unit 미믹, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Mana != MimicRules.ManaCost || card.Cost.Qi != 0 ||
+                card.Cost.Power != 0 || card.Cost.Gold != 0)
+                result.AddError("Mimic must cost exactly 1 mana.");
+            if (card.Attack != MimicRules.BaseAttack || card.Health != MimicRules.BaseHealth ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != MimicRules.PhysicalDefense || card.MagicDefense != MimicRules.MagicDefense || !card.CanMove)
+                result.AddError("Mimic must use melee Physical ATK 30, HP 30, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 0)
+                result.AddError("Mimic must have no unit race.");
+            if (card.EffectText != MimicRules.EffectText || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                !string.IsNullOrWhiteSpace(card.SpecialEffectText))
+                result.AddError("Mimic must have its on-death opponent gold +1 effect text and no special effect text.");
+            var gain = card.TurnStartResourceGain;
+            if (card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal || card.HasRush ||
+                card.CanAttackOnSummon || card.HasReplicate || card.HasHiding || card.HasFlying || card.HasPiercing ||
+                card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
+                card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
+                card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("Mimic must have one ordinary attack, no special flags, and no resource production or upkeep.");
+        }
+
+        private static void ValidateOrge(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != "오우거" || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.Fantasy ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("Orge must be the released Common 1x1 Fantasy Unit 오우거, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Mana != 4 || card.Cost.Qi != 0 ||
+                card.Cost.Power != 0 || card.Cost.Gold != 0)
+                result.AddError("Orge must cost exactly 4 mana.");
+            if (card.Attack != 30 || card.Health != 50 ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != 0 || card.MagicDefense != 0 || !card.CanMove)
+                result.AddError("Orge must use melee Physical ATK 30, HP 50, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 0)
+                result.AddError("Orge must have no unit race.");
+            if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                !string.IsNullOrWhiteSpace(card.SpecialEffectText))
+                result.AddError("Orge must have no card effect or special effect text.");
+            var gain = card.TurnStartResourceGain;
+            if (card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal || card.HasRush ||
+                card.CanAttackOnSummon || card.HasReplicate || card.HasHiding || card.HasFlying || card.HasPiercing ||
+                card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
+                card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
+                card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("Orge must have one ordinary attack, no special flags, and no resource production or upkeep.");
+        }
+
+        private static void ValidateTroll(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != "트롤" || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.Fantasy ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("Troll must be the released Common 1x1 Fantasy Unit 트롤, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Mana != 6 || card.Cost.Qi != 0 ||
+                card.Cost.Power != 0 || card.Cost.Gold != 0)
+                result.AddError("Troll must cost exactly 6 mana.");
+            if (card.Attack != 40 || card.Health != 60 ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != 10 || card.MagicDefense != 0 || !card.CanMove)
+                result.AddError("Troll must use melee Physical ATK 40, HP 60, DEF 10/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 0)
+                result.AddError("Troll must have no unit race.");
+            if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                !string.IsNullOrWhiteSpace(card.SpecialEffectText))
+                result.AddError("Troll must have no card effect or special effect text.");
+            var gain = card.TurnStartResourceGain;
+            if (card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal || card.HasRush ||
+                card.CanAttackOnSummon || card.HasReplicate || card.HasHiding || card.HasFlying || card.HasPiercing ||
+                card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
+                card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
+                card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("Troll must have one ordinary attack, no special flags, and no resource production or upkeep.");
+        }
+
+        // 이그니스 (user-confirmed 2026-11-30): Fantasy Uncommon Elemental unit, mana 3, melee Magic 45/20, no effect.
+        private static void ValidateIgnis(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != "이그니스" || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Uncommon || card.Affiliation != CardAffiliation.Fantasy ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("Ignis must be the released Uncommon 1x1 Fantasy Unit 이그니스, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Mana != 3 || card.Cost.Qi != 0 ||
+                card.Cost.Power != 0 || card.Cost.Gold != 0)
+                result.AddError("Ignis must cost exactly 3 mana.");
+            if (card.Attack != 45 || card.Health != 20 ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Magic ||
+                card.PhysicalDefense != 0 || card.MagicDefense != 0 || !card.CanMove)
+                result.AddError("Ignis must use melee Magic ATK 45, HP 20, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Elemental)
+                result.AddError("Ignis must have exactly the Elemental (정령) race.");
+            if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                !string.IsNullOrWhiteSpace(card.SpecialEffectText))
+                result.AddError("Ignis must have no card effect or special effect text.");
+            var gain = card.TurnStartResourceGain;
+            if (card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal || card.HasRush ||
+                card.CanAttackOnSummon || card.HasReplicate || card.HasHiding || card.HasFlying || card.HasPiercing ||
+                card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
+                card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
+                card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("Ignis must have one ordinary attack, no special flags, and no resource production or upkeep.");
+        }
+
+        // 크라켄 (user-confirmed 2026-12-01): Neutral Uncommon Beast unit, gold 4, melee Physical 40/50, no effect.
+        private static void ValidateKraken(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != "크라켄" || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Uncommon || card.Affiliation != CardAffiliation.Neutral ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("Kraken must be the released Uncommon 1x1 Neutral Unit 크라켄, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Mana != 0 || card.Cost.Qi != 0 ||
+                card.Cost.Power != 0 || card.Cost.Gold != 4)
+                result.AddError("Kraken must cost exactly 4 gold.");
+            if (card.Attack != 40 || card.Health != 50 ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != 0 || card.MagicDefense != 0 || !card.CanMove)
+                result.AddError("Kraken must use melee Physical ATK 40, HP 50, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Beast)
+                result.AddError("Kraken must have exactly the Beast (야수) race.");
+            if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                !string.IsNullOrWhiteSpace(card.SpecialEffectText))
+                result.AddError("Kraken must have no card effect or special effect text.");
+            var gain = card.TurnStartResourceGain;
+            if (card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal || card.HasRush ||
+                card.CanAttackOnSummon || card.HasReplicate || card.HasHiding || card.HasFlying || card.HasPiercing ||
+                card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
+                card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
+                card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("Kraken must have one ordinary attack, no special flags, and no resource production or upkeep.");
+        }
+
+        private static void ValidateFrost(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != FrostRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Uncommon || card.Affiliation != CardAffiliation.Fantasy ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("Frost must be the released Uncommon 1x1 Fantasy Unit 프로스트, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Mana != FrostRules.ManaCost || card.Cost.Qi != 0 ||
+                card.Cost.Power != 0 || card.Cost.Gold != 0)
+                result.AddError("Frost must cost exactly 3 mana.");
+            if (card.Attack != FrostRules.BaseAttack || card.Health != FrostRules.BaseHealth ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != 0 || card.MagicDefense != 0 || !card.CanMove)
+                result.AddError("Frost must use melee Physical ATK 10, HP 40, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Elemental)
+                result.AddError("Frost must have exactly the Elemental (정령) race.");
+            if (card.EffectText != FrostRules.EffectText || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                !string.IsNullOrWhiteSpace(card.SpecialEffectText))
+                result.AddError("Frost must use its confirmed freeze effect text and no special effect text.");
+            var gain = card.TurnStartResourceGain;
+            if (card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal || card.HasRush ||
+                card.CanAttackOnSummon || card.HasReplicate || card.HasHiding || card.HasFlying || card.HasPiercing ||
+                card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
+                card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
+                card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("Frost must have one ordinary attack, no special flags, and no resource production or upkeep.");
+        }
+
+        private static void ValidateSalamander(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != "샐러맨더" || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.Fantasy ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("Salamander must be the released Common 1x1 Fantasy Unit 샐러맨더, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Mana != 3 || card.Cost.Qi != 0 ||
+                card.Cost.Power != 0 || card.Cost.Gold != 0)
+                result.AddError("Salamander must cost exactly 3 mana.");
+            if (card.Attack != 30 || card.Health != 30 ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != 0 || card.MagicDefense != 0 || !card.CanMove)
+                result.AddError("Salamander must use melee Physical ATK 30, HP 30, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Beast)
+                result.AddError("Salamander must have exactly the Beast race.");
+            if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                !string.IsNullOrWhiteSpace(card.SpecialEffectText))
+                result.AddError("Salamander must have no card effect or special effect text.");
+            var gain = card.TurnStartResourceGain;
+            if (card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal || card.HasRush ||
+                card.CanAttackOnSummon || card.HasReplicate || card.HasHiding || card.HasFlying || card.HasPiercing ||
+                card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
+                card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
+                card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("Salamander must have one ordinary attack, no special flags, and no resource production or upkeep.");
+        }
+
+        private static void ValidatePhoenix(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != PhoenixRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Rare || card.Affiliation != CardAffiliation.Neutral ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("Phoenix must be the released Rare 1x1 Neutral Unit 불사조.");
+            if (card.Cost == null || card.Cost.Mana != 0 || card.Cost.Qi != 0 ||
+                card.Cost.Power != 0 || card.Cost.Gold != PhoenixRules.GoldCost)
+                result.AddError("Phoenix must cost exactly 6 gold.");
+            if (card.Attack != PhoenixRules.BaseAttack || card.Health != PhoenixRules.BaseHealth ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Magic ||
+                card.PhysicalDefense != PhoenixRules.PhysicalDefense || card.MagicDefense != PhoenixRules.MagicDefense || !card.CanMove)
+                result.AddError("Phoenix must use melee Magic ATK 30, HP 20, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Beast)
+                result.AddError("Phoenix must have exactly the Beast race.");
+            if (card.EffectText != PhoenixRules.EffectText || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != PhoenixRules.SpecialEffectText || !card.HasFlying)
+                result.AddError("Phoenix must have its once-per-turn revival effect text and Flying (비행).");
+            var gain = card.TurnStartResourceGain;
+            if (card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal || card.HasRush ||
+                card.CanAttackOnSummon || card.HasReplicate || card.HasHiding || card.HasPiercing ||
+                card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
+                card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
+                card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("Phoenix must have one ordinary attack, only Flying, and no resource production or upkeep.");
+        }
+
         private static void ValidateOrcBerserker(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
         {
             if (card.DisplayName != OrcBerserkerRules.DisplayName ||
@@ -822,7 +2236,7 @@ namespace Project333.Runtime.Infrastructure.Data
             if (card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
                 card.Attack != OrcBerserkerRules.BaseAttack || card.Health != OrcBerserkerRules.BaseHealth ||
                 card.PhysicalDefense != 0 || card.MagicDefense != 0 || !card.CanMove)
-                result.AddError("OrcBerserker must use melee Physical ATK 20, HP 50, DEF 0/0, and be movable.");
+                result.AddError("OrcBerserker must use melee Physical ATK 30, HP 50, DEF 0/0, and be movable.");
 
             if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Orc)
                 result.AddError("OrcBerserker must have exactly the Orc race.");
@@ -844,11 +2258,11 @@ namespace Project333.Runtime.Infrastructure.Data
             CardDatabaseValidationResult result)
         {
             if (card.DefinitionType != JsonCardDefinitionKind.Unit ||
-                card.Rarity != CardRarity.Rare ||
+                card.Rarity != CardRarity.Uncommon ||
                 card.Affiliation != CardAffiliation.Fantasy ||
                 card.ChargeTileFootprint != ChargeTileFootprint.OneByOne)
             {
-                result.AddError("Werewolf must be a Rare 1x1 Fantasy Unit.");
+                result.AddError("Werewolf must be an Uncommon 1x1 Fantasy Unit.");
             }
 
             if (card.Cost == null ||
@@ -1252,10 +2666,7 @@ namespace Project333.Runtime.Infrastructure.Data
             }
 
 
-            if (string.IsNullOrWhiteSpace(card.EffectText) ||
-                !card.EffectText.Contains("턴 시작") ||
-                !card.EffectText.Contains("골드") ||
-                !card.EffectText.Contains(MerchantCaravanRules.TurnStartGoldGain.ToString()))
+            if (card.EffectText != "생산:골드+" + MerchantCaravanRules.TurnStartGoldGain)
             {
                 result.AddError("MerchantCaravan effectText must describe its turn-start gold +3 effect.");
             }
@@ -1295,25 +2706,77 @@ namespace Project333.Runtime.Infrastructure.Data
             }
 
             if (card.TurnStartResourceGain == null ||
-                card.TurnStartResourceGain.Gold != InnRules.TurnStartGoldGain ||
+                card.TurnStartResourceGain.Qi != InnRules.TurnStartQiGain ||
                 card.TurnStartResourceGain.Mana != 0 ||
-                card.TurnStartResourceGain.Qi != 0 ||
+                card.TurnStartResourceGain.Gold != 0 ||
                 card.TurnStartResourceGain.Power != 0)
             {
-                result.AddError("Inn must grant exactly 1 gold at its owner's turn start.");
+                result.AddError("Inn must grant exactly 1 qi at its owner's turn start.");
             }
 
-            if (card.IncludeInDraft || card.IncludeInRewards)
+            if (!card.IncludeInDraft || !card.IncludeInRewards)
             {
-                result.AddError("Inn must stay disabled in draft and rewards until its art is ready.");
+                result.AddError("Inn must be enabled in draft and rewards.");
             }
 
-            if (string.IsNullOrWhiteSpace(card.EffectText) ||
-                !card.EffectText.Contains("턴 시작") ||
-                !card.EffectText.Contains("골드") ||
-                !card.EffectText.Contains(InnRules.TurnStartGoldGain.ToString()))
+            if (card.EffectText != "생산:기+" + InnRules.TurnStartQiGain)
             {
-                result.AddError("Inn effectText must describe its turn-start gold +1 effect.");
+                result.AddError("Inn effectText must describe its turn-start qi +1 effect.");
+            }
+        }
+
+        private static void ValidateRandomMachine(
+            JsonCardDefinitionRecord card,
+            CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != RandomMachineRules.DisplayName ||
+                card.DefinitionType != JsonCardDefinitionKind.Building ||
+                card.Rarity != CardRarity.Uncommon ||
+                card.Affiliation != CardAffiliation.Neutral ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne)
+            {
+                result.AddError("RandomMachine must be an Uncommon 1x1 Neutral Building named 랜덤 머신.");
+            }
+
+            if (card.Cost == null ||
+                card.Cost.Gold != RandomMachineRules.GoldCost ||
+                card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Power != 0)
+            {
+                result.AddError("RandomMachine must cost exactly 3 gold.");
+            }
+
+            if (card.Attack != 0 ||
+                card.Health != RandomMachineRules.BaseHealth ||
+                card.CanAttack ||
+                card.DamageType != DamageType.None ||
+                card.PhysicalDefense != RandomMachineRules.PhysicalDefense ||
+                card.MagicDefense != RandomMachineRules.MagicDefense)
+            {
+                result.AddError("RandomMachine must use ATK 0, HP 20, DEF 0/0, no attack, and DamageType None.");
+            }
+
+            if (card.IsScience || card.SciencePowerUpkeep != 0)
+            {
+                result.AddError("RandomMachine must not use science power upkeep.");
+            }
+
+            if (card.TurnStartResourceGain != null &&
+                (card.TurnStartResourceGain.Mana != 0 ||
+                 card.TurnStartResourceGain.Qi != 0 ||
+                 card.TurnStartResourceGain.Power != 0 ||
+                 card.TurnStartResourceGain.Gold != 0))
+            {
+                result.AddError("RandomMachine uses randomized turn-start production and must not declare fixed turnStartResourceGain.");
+            }
+
+            if (!card.IncludeInDraft || !card.IncludeInRewards)
+            {
+                result.AddError("RandomMachine must be enabled in draft and rewards.");
+            }
+
+            if (card.EffectText != RandomMachineRules.EffectDescription)
+            {
+                result.AddError("RandomMachine effectText must describe its randomized turn-start production.");
             }
         }
 
@@ -1409,9 +2872,7 @@ namespace Project333.Runtime.Infrastructure.Data
 
 
             if (string.IsNullOrWhiteSpace(card.EffectText) ||
-                !card.EffectText.Contains("턴 시작") ||
-                !card.EffectText.Contains("전력") ||
-                !card.EffectText.Contains(NuclearPowerPlantRules.TurnStartPowerGain.ToString()) ||
+                !card.EffectText.StartsWith("생산:전력+" + NuclearPowerPlantRules.TurnStartPowerGain, StringComparison.Ordinal) ||
                 !card.EffectText.Contains("유산") ||
                 !card.EffectText.Contains(NuclearPowerPlantRules.DestructionDamage.ToString()) ||
                 !card.EffectText.Contains("물리"))
@@ -1754,8 +3215,9 @@ namespace Project333.Runtime.Infrastructure.Data
                           (card.HasRush || card.CanAttackOnSummon);
             var containsShielder = ContainsToken(text, "Shielder") || text.Contains("쉴더");
             var containsLegacyGuard = ContainsToken(text, "Guard") || text.Contains("가드");
-            RequireTextWhenFlagged(card.HasBerserker, text, "Berserker", result, id);
-            RequireTextWhenFlagged(card.HasEndure, text, "Endure", result, id);
+            // Display text is Korean since 2026-12-02 (버서커/불굴); the English names stay accepted.
+            if (card.HasBerserker) RequireAnyTextContains(text, "Berserker", "버서커", result, id, "hasBerserker");
+            if (card.HasEndure) RequireAnyTextContains(text, "Endure", "불굴", result, id, "hasEndure");
             if (containsLegacyGuard)
             {
                 result.AddError(
@@ -1784,11 +3246,11 @@ namespace Project333.Runtime.Infrastructure.Data
 
             if (card.HitsPerAttack == 2)
             {
-                RequireTextContains(text, "Double Attack", result, id, "hitsPerAttack 2");
+                RequireAnyTextContains(text, "Double Attack", "2연타", result, id, "hitsPerAttack 2");
             }
             else if (card.HitsPerAttack == 3)
             {
-                RequireTextContains(text, "Triple Attack", result, id, "hitsPerAttack 3");
+                RequireAnyTextContains(text, "Triple Attack", "3연타", result, id, "hitsPerAttack 3");
             }
             else if (card.HitsPerAttack > 3)
             {
@@ -1822,12 +3284,12 @@ namespace Project333.Runtime.Infrastructure.Data
                     $"Card '{id}' has sciencePowerUpkeep but specialEffectText does not contain '전력 소모:{card.SciencePowerUpkeep}'.");
             }
 
-            if (ContainsToken(text, "Berserker") && !card.HasBerserker)
+            if ((ContainsToken(text, "Berserker") || text.Contains("버서커")) && !card.HasBerserker)
             {
                 result.AddError($"Card '{id}' specialEffectText contains Berserker but hasBerserker is false.");
             }
 
-            if (ContainsToken(text, "Endure") && !card.HasEndure)
+            if ((ContainsToken(text, "Endure") || text.Contains("불굴")) && !card.HasEndure)
             {
                 result.AddError($"Card '{id}' specialEffectText contains Endure but hasEndure is false.");
             }
@@ -2000,6 +3462,34 @@ namespace Project333.Runtime.Infrastructure.Data
                     result.AddError("ExplosiveReactiveArmour must be the Science Rare free melee-at-Master trap with Power4 direct destruction, no damage or upgrades, draft enabled and rewards disabled.");
                 return;
             }
+            if (card.Id == ReboundingQiCardRules.CardId)
+            {
+                if (card.DisplayName != ReboundingQiCardRules.DisplayName || card.Rarity != CardRarity.Uncommon ||
+                    card.Affiliation != CardAffiliation.Murim || !card.IncludeInDraft || !card.IncludeInRewards ||
+                    card.HasReplicate || card.SpecialEffectText != ReboundingQiCardRules.SpecialEffectText ||
+                    !string.IsNullOrEmpty(card.EffectText) || card.Damage != ReboundingQiCardRules.BaseDamage ||
+                    card.DamageType != DamageType.Physical || card.EffectAmount != 0 || card.TriggerCount != 0 ||
+                    card.TrapTrigger != TrapTriggerType.EnemyUnitAttacksUnit ||
+                    card.TrapEffect != TrapEffectType.CancelAttackAndDamageAttackerPhysical || card.TrapActivationCost == null ||
+                    card.TrapActivationCost.Qi != ReboundingQiCardRules.ActivationQiCost ||
+                    card.TrapActivationCost.Mana != 0 || card.TrapActivationCost.Power != 0 || card.TrapActivationCost.Gold != 0)
+                    result.AddError("ReboundingQi must be the Murim Uncommon free trap with Qi2 activation, attack cancel and Physical30 damage to the attacker, +1 damage per upgrade level, draft and rewards enabled.");
+                return;
+            }
+            if (card.Id == IllusionArrayCardRules.CardId)
+            {
+                if (card.DisplayName != IllusionArrayCardRules.DisplayName || card.Rarity != CardRarity.Uncommon ||
+                    card.Affiliation != CardAffiliation.Murim || !card.IncludeInDraft || card.IncludeInRewards ||
+                    card.HasReplicate || card.SpecialEffectText != IllusionArrayCardRules.SpecialEffectText ||
+                    !string.IsNullOrEmpty(card.EffectText) || card.Damage != 0 || card.DamageType != DamageType.None ||
+                    card.EffectAmount != 0 || card.TriggerCount != 0 ||
+                    card.TrapTrigger != TrapTriggerType.EnemyUnitAttacksOccupant ||
+                    card.TrapEffect != TrapEffectType.RedirectAttackToRandomEnemyOccupant || card.TrapActivationCost == null ||
+                    card.TrapActivationCost.Qi != IllusionArrayCardRules.ActivationQiCost ||
+                    card.TrapActivationCost.Mana != 0 || card.TrapActivationCost.Power != 0 || card.TrapActivationCost.Gold != 0)
+                    result.AddError("IllusionArray must be the Murim Uncommon free trap with Qi4 activation, attack cancel and random enemy-occupant redirect, no damage or upgrades, draft enabled and rewards disabled.");
+                return;
+            }
             if (card.Id == TrapMirrorFieldCardRules.CardId)
             {
                 if (card.DisplayName != TrapMirrorFieldCardRules.DisplayName || card.Rarity != CardRarity.Rare ||
@@ -2015,14 +3505,14 @@ namespace Project333.Runtime.Infrastructure.Data
             }
             if (card.Id != TrapReturnCardRules.CardId) return;
             if (card.DisplayName != TrapReturnCardRules.DisplayName || card.Rarity != CardRarity.Rare ||
-                card.Affiliation != CardAffiliation.Neutral || !card.IncludeInDraft || !card.IncludeInRewards ||
+                card.Affiliation != CardAffiliation.Neutral || !card.IncludeInDraft || card.IncludeInRewards ||
                 card.HasReplicate || card.SpecialEffectText != TrapReturnCardRules.SpecialEffectText ||
                 !string.IsNullOrEmpty(card.EffectText) || card.Damage != 0 || card.DamageType != DamageType.Magic ||
                 card.EffectAmount != 0 || card.TriggerCount != 0 || card.TrapTrigger != TrapTriggerType.EnemyUnitAttacksMaster ||
                 card.TrapEffect != TrapEffectType.ReturnAttackerToHand || card.TrapActivationCost == null ||
                 card.TrapActivationCost.Mana != 0 || card.TrapActivationCost.Qi != 0 || card.TrapActivationCost.Power != 0 ||
                 card.TrapActivationCost.Gold != TrapReturnCardRules.ActivationGoldCost)
-                result.AddError("TrapReturn must be the released Neutral Rare free spell with Gold4 activation, return-before-damage, and no damage or upgrades.");
+                result.AddError("TrapReturn must be the released Neutral Rare free spell with Gold4 activation, return-before-damage, draft enabled, rewards disabled, and no damage or upgrades.");
         }
 
         private static void ValidateReplicateText(
@@ -2066,6 +3556,20 @@ namespace Project333.Runtime.Infrastructure.Data
             if (!ContainsToken(text, token))
             {
                 result.AddError($"Card '{id}' has {source} but specialEffectText does not contain '{token}'.");
+            }
+        }
+
+        private static void RequireAnyTextContains(
+            string text,
+            string token,
+            string koreanToken,
+            CardDatabaseValidationResult result,
+            string id,
+            string source)
+        {
+            if (!ContainsToken(text, token) && !ContainsToken(text, koreanToken))
+            {
+                result.AddError($"Card '{id}' has {source} but specialEffectText does not contain '{token}' or '{koreanToken}'.");
             }
         }
 

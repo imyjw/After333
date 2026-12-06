@@ -477,10 +477,24 @@ namespace Project333.Runtime.Application.Accounts
                 return;
             }
 
-            var account = response.ResolvedAccount;
-            var wallet = response.ResolvedWallet;
-            var run = response.ResolvedRun;
+            ApplyRunCompletionResponse(response.ResolvedAccount, response.ResolvedWallet, response.ResolvedRun);
+        }
 
+        public static void ApplyAbandonRunResponse(AbandonRunResponse response)
+        {
+            if (response == null)
+            {
+                return;
+            }
+
+            ApplyRunCompletionResponse(response.ResolvedAccount, response.ResolvedWallet, response.ResolvedRun);
+        }
+
+        private static void ApplyRunCompletionResponse(
+            AuthAccountDto account,
+            WalletDto wallet,
+            RunSummaryDto run)
+        {
             if (account != null)
             {
                 AccountId = account.ResolvedId ?? AccountId;

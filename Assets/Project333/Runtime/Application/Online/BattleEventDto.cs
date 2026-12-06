@@ -84,6 +84,15 @@ namespace Project333.Runtime.Application.Online
 
         public int HpAfter { get; set; }
 
+        // 치명타 damage packet (normal attack from Hiding). Missing in older payloads means false.
+        public bool IsCritical { get; set; }
+
+        // 불굴 triggered by this damage packet. Missing in older payloads means false.
+        public bool IsEndureTriggered { get; set; }
+
+        // Damage packet that hit but removed no HP (grey "0"). Missing in older payloads means false.
+        public bool IsBlocked { get; set; }
+
         public bool IsDraw { get; set; }
 
         public AttackType AttackType { get; set; }

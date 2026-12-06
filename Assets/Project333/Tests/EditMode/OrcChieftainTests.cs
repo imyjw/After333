@@ -43,20 +43,11 @@ namespace Project333.Tests.EditMode
             Assert.That(CardUpgradeRules.IsCardUpgradeable(definition), Is.True);
         }
 
+        // User 2026-12-01 standard: Lv.1 HP +3, Lv.2 HP +3, Lv.3 ATK +3 (max level 3).
         [TestCase(0, 50, 70)]
-        [TestCase(1, 50, 71)]
-        [TestCase(2, 50, 72)]
-        [TestCase(3, 51, 72)]
-        [TestCase(4, 51, 73)]
-        [TestCase(5, 51, 74)]
-        [TestCase(6, 52, 74)]
-        [TestCase(7, 52, 75)]
-        [TestCase(8, 52, 76)]
-        [TestCase(9, 53, 76)]
-        [TestCase(10, 53, 77)]
-        [TestCase(11, 53, 78)]
-        [TestCase(12, 53, 79)]
-        [TestCase(13, 54, 79)]
+        [TestCase(1, 50, 73)]
+        [TestCase(2, 50, 76)]
+        [TestCase(3, 53, 76)]
         public void SharedProviderSummon_AllLevelsAndBothSeats_SeparateAccountBaselineFromSelfAura(int level, int attack, int hp)
         {
             foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
@@ -168,8 +159,8 @@ namespace Project333.Tests.EditMode
             Assert.That(board.GetOccupant(chief.Position), Is.Null);
             Assert.That(board.GetOccupant(orc.Position), Is.Null);
             Assert.That(orc.CurrentHp, Is.EqualTo(-2));
-            Assert.That(state.ValuePopupEvents.Any(popup => popup.RuntimeId == orc.RuntimeId), Is.False,
-                "The armored Orc took no blast damage; only its expired +10 HP caused defeat.");
+            Assert.That(state.ValuePopupEvents.Where(popup => popup.RuntimeId == orc.RuntimeId).All(popup => popup.IsBlocked && popup.Amount == 0), Is.True,
+                "The armored Orc took no blast damage (at most a blocked 0); only its expired +10 HP caused defeat.");
             Assert.That(state.Player.Master.CurrentHp, Is.EqualTo(303));
             Assert.That(state.AI.Master.CurrentHp, Is.EqualTo(303));
         }

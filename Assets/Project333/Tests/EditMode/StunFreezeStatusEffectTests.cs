@@ -544,5 +544,142 @@ namespace Project333.Tests.EditMode
             Assert.That(actual.Power, Is.EqualTo(expected.Power));
             Assert.That(actual.Gold, Is.EqualTo(expected.Gold));
         }
+
+        [TestCase(PlayerId.AI, true)]
+        [TestCase(PlayerId.AI, false)]
+        [TestCase(PlayerId.Player, true)]
+        [TestCase(PlayerId.Player, false)]
+        public void AcupointSeal_StunsOwnOrEnemyUnitAndMasterForTwoTurnEndsAndDecrementsEachTurnEnd(
+            PlayerId targetOwner, bool targetMaster)
+        {
+            var state = Battle(PlayerId.Player);
+            state.Player.Resources.Add(new ResourceSet(0, 5, 0, 0));
+            state.Player.Hand.Add(AcupointSealRules.CardId);
+            var spell = new ScriptedSpellCardDefinition(
+                AcupointSealRules.CardId, "점혈", new ResourceSet(0, AcupointSealRules.QiCost, 0, 0),
+                AcupointSealRules.EffectId);
+            var service = new SpellService(new InMemoryCardDefinitionProvider(new CardDefinition[] { spell }));
+
+            OccupantState target;
+            if (targetMaster)
+            {
+                target = state.GetPlayer(targetOwner).Master;
+            }
+            else
+            {
+                target = Unit("target-unit", targetOwner, new TileCoord(0, 0));
+                state.GetBoard(targetOwner).Place(target.Position, target);
+            }
+
+            service.CastScriptedSpell(state, PlayerId.Player, AcupointSealRules.CardId, targetOwner, target.Position);
+
+            Assert.That(state.Player.Resources.Qi, Is.EqualTo(4));
+            AssertDurations(target, 2, 0);
+
+            var endTurn = new EndTurnService();
+            endTurn.EndTurn(state);
+            AssertDurations(target, 1, 0);
+
+            state.SetPhase(PhaseType.Main);
+            endTurn.EndTurn(state);
+            AssertDurations(target, 0, 0);
+        }
+
+        [Test]
+        public void AcupointSeal_DoesNotStackShorterDurationAndRejectsBuildingsSealboundAndEnemyHiding()
+        {
+            var state = Battle(PlayerId.Player);
+            state.Player.Resources.Add(new ResourceSet(0, 5, 0, 0));
+            state.Player.Hand.Add(AcupointSealRules.CardId);
+            state.Player.Hand.Add(AcupointSealRules.CardId);
+            var spell = new ScriptedSpellCardDefinition(
+                AcupointSealRules.CardId, "점혈", new ResourceSet(0, AcupointSealRules.QiCost, 0, 0),
+                AcupointSealRules.EffectId);
+            var service = new SpellService(new InMemoryCardDefinitionProvider(new CardDefinition[] { spell }));
+
+            var longerStunned = Unit("longer", PlayerId.AI, new TileCoord(0, 0));
+            longerStunned.ApplyStun(4);
+            var shorterStunned = Unit("shorter", PlayerId.AI, new TileCoord(1, 0));
+            shorterStunned.ApplyStun(1);
+            var building = new BuildingState("bld", "ManaPond", PlayerId.AI, new TileCoord(3, 0), false, 0, 20);
+            var sealbound = Unit("sealed", PlayerId.AI, new TileCoord(4, 0));
+            sealbound.EnterSealbound(2);
+            var hidingEnemy = new UnitState("hiding", "hiding", PlayerId.AI, new TileCoord(0, 1),
+                AttackType.Melee, 10, 100, true, false, 0, hasHiding: true);
+
+            state.AIBoard.Place(longerStunned.Position, longerStunned);
+            state.AIBoard.Place(shorterStunned.Position, shorterStunned);
+            state.AIBoard.Place(building.Position, building);
+            state.AIBoard.Place(sealbound.Position, sealbound);
+            state.AIBoard.Place(hidingEnemy.Position, hidingEnemy);
+
+            service.CastScriptedSpell(state, PlayerId.Player, AcupointSealRules.CardId, PlayerId.AI, longerStunned.Position);
+            AssertDurations(longerStunned, 4, 0);
+
+            service.CastScriptedSpell(state, PlayerId.Player, AcupointSealRules.CardId, PlayerId.AI, shorterStunned.Position);
+            AssertDurations(shorterStunned, 2, 0);
+
+            state.Player.Hand.Add(AcupointSealRules.CardId);
+            Assert.Throws<InvalidOperationException>(() =>
+                service.CastScriptedSpell(state, PlayerId.Player, AcupointSealRules.CardId, PlayerId.AI, building.Position));
+            Assert.Throws<InvalidOperationException>(() =>
+                service.CastScriptedSpell(state, PlayerId.Player, AcupointSealRules.CardId, PlayerId.AI, sealbound.Position));
+            Assert.Throws<InvalidOperationException>(() =>
+                service.CastScriptedSpell(state, PlayerId.Player, AcupointSealRules.CardId, PlayerId.AI, hidingEnemy.Position));
+        }
+
+        [Test]
+        public void Flashbang_RevealsEnemyHidingAndStunsEnemyUnitsBuildingsAndMasterUntilTurnEnd()
+        {
+            var state = Battle(PlayerId.Player);
+            state.Player.Resources.Add(new ResourceSet(0, 0, FlashbangRules.PowerCost, 0));
+            state.Player.Hand.Add(FlashbangRules.CardId);
+            var spell = new ScriptedSpellCardDefinition(
+                FlashbangRules.CardId,
+                FlashbangRules.DisplayName,
+                new ResourceSet(0, 0, FlashbangRules.PowerCost, 0),
+                FlashbangRules.EffectId);
+            var service = new SpellService(new InMemoryCardDefinitionProvider(new CardDefinition[] { spell }));
+
+            var hidingEnemyUnit = new UnitState("enemy-hiding", "Goblin", PlayerId.AI, new TileCoord(0, 0),
+                AttackType.Melee, 10, 20, true, false, 0, hasHiding: true);
+            var enemyBuilding = new BuildingState("enemy-bldg", "ManaPond", PlayerId.AI, new TileCoord(1, 0), false, 0, 20);
+            var longerStunnedEnemy = Unit("enemy-longer", PlayerId.AI, new TileCoord(3, 0));
+            longerStunnedEnemy.ApplyStun(2);
+            var sealboundEnemy = Unit("enemy-sealed", PlayerId.AI, new TileCoord(4, 0));
+            sealboundEnemy.EnterSealbound(2);
+            var allyHidingUnit = new UnitState("ally-hiding", "Goblin", PlayerId.Player, new TileCoord(0, 0),
+                AttackType.Melee, 10, 20, true, false, 0, hasHiding: true);
+
+            state.AIBoard.Place(hidingEnemyUnit.Position, hidingEnemyUnit);
+            state.AIBoard.Place(enemyBuilding.Position, enemyBuilding);
+            state.AIBoard.Place(longerStunnedEnemy.Position, longerStunnedEnemy);
+            state.AIBoard.Place(sealboundEnemy.Position, sealboundEnemy);
+            state.PlayerBoard.Place(allyHidingUnit.Position, allyHidingUnit);
+
+            Assert.That(hidingEnemyUnit.IsHiding, Is.True);
+            service.CastScriptedSpell(state, PlayerId.Player, FlashbangRules.CardId);
+
+            Assert.That(hidingEnemyUnit.IsHiding, Is.False);
+            Assert.That(hidingEnemyUnit.HidingRevealed, Is.True);
+            AssertDurations(hidingEnemyUnit, 1, 0);
+            AssertDurations(enemyBuilding, 1, 0);
+            AssertDurations(state.AI.Master, 1, 0);
+            AssertDurations(longerStunnedEnemy, 2, 0);
+            AssertDurations(sealboundEnemy, 0, 0);
+            Assert.That(allyHidingUnit.IsHiding, Is.True);
+            AssertDurations(allyHidingUnit, 0, 0);
+            AssertDurations(state.Player.Master, 0, 0);
+
+            new EndTurnService().EndTurn(state);
+            AssertDurations(hidingEnemyUnit, 0, 0);
+            AssertDurations(enemyBuilding, 0, 0);
+            AssertDurations(state.AI.Master, 0, 0);
+            AssertDurations(longerStunnedEnemy, 1, 0);
+
+            var flashbangFrames = Project333.Runtime.Presentation.Battle.FlashbangVfx.ImpactFrames;
+            Assert.That(flashbangFrames, Is.Not.Null);
+            Assert.That(flashbangFrames.Count, Is.EqualTo(Project333.Runtime.Presentation.Battle.FlashbangVfx.FrameCount));
+        }
     }
 }

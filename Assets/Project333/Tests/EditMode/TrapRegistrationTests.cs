@@ -29,23 +29,26 @@ namespace Project333.Tests.EditMode
             var database = Database();
             var validation = CardDatabaseValidator.ValidateJson(json);
             Assert.That(validation.IsValid, Is.True, string.Join(Environment.NewLine, validation.Errors));
-            Assert.That(database.Cards.Count, Is.EqualTo(61));
-            Assert.That(database.Cards.Select(card => card.Id).Distinct().Count(), Is.EqualTo(61));
+            Assert.That(database.Cards.Count, Is.EqualTo(118));
+            Assert.That(database.Cards.Select(card => card.Id).Distinct().Count(), Is.EqualTo(118));
             var definitions = database.ToDefinitions();
-            Assert.That(definitions.Count, Is.EqualTo(61));
-            Assert.That(definitions.Count(definition => definition.HasTrap), Is.EqualTo(5));
-            Assert.That(definitions.Where(definition => definition.CardId != TrapReturnCardRules.CardId && definition.CardId != TrapMirrorFieldCardRules.CardId && definition.CardId != ExplosiveReactiveArmourCardRules.CardId && definition.CardId != IronDomeCardRules.CardId && definition.CardId != SummonTrapCardRules.CardId)
-                .All(definition => !definition.HasTrap), Is.True);
+            Assert.That(definitions.Count, Is.EqualTo(118));
+            Assert.That(definitions.Count(definition => definition.HasTrap), Is.EqualTo(7));
+            // 2026-12-03: ReboundingQi and IllusionArray joined the five original released traps.
+            Assert.That(definitions.Where(definition => definition.HasTrap).Select(definition => definition.CardId),
+                Is.EquivalentTo(new[] { TrapReturnCardRules.CardId, TrapMirrorFieldCardRules.CardId,
+                    ExplosiveReactiveArmourCardRules.CardId, IronDomeCardRules.CardId, SummonTrapCardRules.CardId,
+                    "ReboundingQi", "IllusionArray" }));
             var record = Record(database);
             var trap = record.ToDefinition() as TrapSpellCardDefinition;
             Assert.That(trap, Is.Not.Null);
-            Assert.That(record.DisplayName, Is.EqualTo("트랩: 리턴"));
+            Assert.That(record.DisplayName, Is.EqualTo("트랩-리턴"));
             Assert.That(record.DefinitionType, Is.EqualTo(JsonCardDefinitionKind.TrapSpell));
             Assert.That(record.Rarity, Is.EqualTo(CardRarity.Rare));
             Assert.That(record.Affiliation, Is.EqualTo(CardAffiliation.Neutral));
             Assert.That(record.ChargeTileFootprint, Is.EqualTo(ChargeTileFootprint.None));
             Assert.That(record.IncludeInDraft, Is.True);
-            Assert.That(record.IncludeInRewards, Is.True, "Explicit released non-upgradeable reward exception.");
+            Assert.That(record.IncludeInRewards, Is.False);
             Assert.That(record.EffectText, Is.Empty);
             Assert.That(record.SpecialEffectText, Is.EqualTo(TrapReturnCardRules.SpecialEffectText));
             Assert.That(record.Damage, Is.Zero);
@@ -175,10 +178,10 @@ namespace Project333.Tests.EditMode
         {
             var catalog = AssetDatabase.LoadAssetAtPath<CardDefinitionCatalogAsset>(CatalogPath);
             Assert.That(catalog, Is.Not.Null);
-            Assert.That(catalog.Cards.Count, Is.EqualTo(53));
+            Assert.That(catalog.Cards.Count, Is.EqualTo(115));
             Assert.That(catalog.Cards.All(card => card != null), Is.True);
-            Assert.That(catalog.Cards.Select(card => card.CardId).Distinct().Count(), Is.EqualTo(53));
-            Assert.That(catalog.Cards.Count(card => card.HasTrap), Is.EqualTo(5));
+            Assert.That(catalog.Cards.Select(card => card.CardId).Distinct().Count(), Is.EqualTo(115));
+            Assert.That(catalog.Cards.Count(card => card.HasTrap), Is.EqualTo(7));
             Assert.That(catalog.Cards[48].CardId, Is.EqualTo(TrapReturnCardRules.CardId));
             Assert.That(catalog.Cards.Single(card => card.CardId == TrapReturnCardRules.CardId),
                 Is.SameAs(AssetDatabase.LoadAssetAtPath<TrapSpellCardDefinitionAsset>(CardPath)));

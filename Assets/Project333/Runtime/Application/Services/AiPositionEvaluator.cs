@@ -124,6 +124,21 @@ namespace Project333.Runtime.Application.Services
                 // An armed free card remains useful even while saving its activation cost.
                 // Enemy count is deliberately not assigned an invented trigger or card value.
                 value += 8;
+                if (trap.TriggerType == TrapTriggerType.EnemyUnitAttacksOccupant &&
+                    trap.EffectType == TrapEffectType.RedirectAttackToRandomEnemyOccupant)
+                {
+                    if (state.AI.Resources.CanAfford(trap.ActivationCost))
+                        value += Math.Min(20, MirrorFieldThreatValue(state) * 0.25);
+                    continue;
+                }
+                if (trap.TriggerType == TrapTriggerType.EnemyUnitAttacksUnit &&
+                    trap.EffectType == TrapEffectType.CancelAttackAndDamageAttackerPhysical)
+                {
+                    // 반탄강기 cancels an attack on any AI Unit/Master like Mirror Field, with fixed damage.
+                    if (state.AI.Resources.CanAfford(trap.ActivationCost))
+                        value += Math.Min(20, MirrorFieldThreatValue(state) * 0.25);
+                    continue;
+                }
                 if (trap.TriggerType == TrapTriggerType.EnemyUnitAttacksUnit &&
                     trap.EffectType == TrapEffectType.ReflectAttackerAttackAsMagic)
                 {
@@ -176,7 +191,8 @@ namespace Project333.Runtime.Application.Services
                     if (target == null || target.Kind == OccupantKind.Building || !target.IsAlive) continue;
                     var incomingRaw = SpellPowerRules.ApplyCurrent(state, attacker.OwnerId, attacker.Attack, attacker.DamageType);
                     var incoming = DamageResolutionRules.ResolveIncomingDamage(target, incomingRaw, attacker.DamageType,
-                        DamageResolutionRules.ShouldHalveForFlying(attacker, target), attacker.IsHiding);
+                        DamageResolutionRules.ShouldHalveForFlying(attacker, target), attacker.IsHiding,
+                        DamageResolutionRules.GetTargetDamageMultiplier(attacker, target));
                     // Public potential only, bounded like Return; no opponent action is assumed to occur.
                     largestThreat = Math.Max(largestThreat,
                         Math.Min(target.CurrentHp, incoming) + Math.Min(attacker.CurrentHp, reflected));
@@ -221,7 +237,10 @@ namespace Project333.Runtime.Application.Services
                     material += unit.IsInvincible ? 12 : 0;
                     material += unit.EffectiveSpellPower * 4;
                     if (unit.CardId == "RobotFactory" || unit.CardId == "GaebangBranch") material += 14;
+                    if (unit.CardId == GigaFactoryRules.CardId) material += 10;
                     if (unit.CardId == "PowerPlant") material += player.Resources.Gold > 0 ? 7 : 1;
+                    if (unit.CardId == RandomMachineRules.CardId)
+                        material += GainValue(new ResourceSet(mana: 1, qi: 1, power: 1, gold: 0)) * 3;
                     if (unit.CardId == "Hero" || unit.CardId == "DemonKing") material += 18;
                 }
                 if (unit.IsUnderHuanShu) material -= Math.Min(Math.Max(0, material), HuanShuDisruptionValue(state, unit, ownMasterExposureHp));
@@ -364,7 +383,8 @@ namespace Project333.Runtime.Application.Services
             if (unit.Kind == OccupantKind.Master || unit.IsErasure) return false;
             var gain = unit.TurnStartResourceGain;
             return gain.Mana > 0 || gain.Qi > 0 || gain.Power > 0 || gain.Gold > 0 ||
-                unit.CardId == PowerPlantRules.CardId;
+                unit.CardId == PowerPlantRules.CardId ||
+                unit.CardId == RandomMachineRules.CardId;
         }
 
         internal static bool IsRangedThreat(OccupantState unit)

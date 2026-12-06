@@ -24,7 +24,7 @@ internal static class OrcBerserkerChecks
             record.IncludeInDraft && record.IncludeInRewards && record.Races.SequenceEqual(new[] { UnitRace.Orc }),
             "Orc Berserker metadata/races/pool flags differ.");
         var definition = (UnitCardDefinition)provider.GetRequired(CardId);
-        Require(definition.Attack == 20 && definition.Health == 50 && definition.Cost.Mana == 5 &&
+        Require(definition.Attack == 30 && definition.Health == 50 && definition.Cost.Mana == 5 &&
             definition.Cost.Gold == 0 && definition.Cost.Power == 0 && definition.Cost.Qi == 0 &&
             definition.HasBerserker && definition.HitsPerAttack == 1 && definition.MaxAttacksPerTurn == 1 &&
             definition.AttackType == AttackType.Melee && definition.DamageType == DamageType.Physical &&
@@ -48,21 +48,21 @@ internal static class OrcBerserkerChecks
         var rewards = (IReadOnlyDictionary<string, int>)rewardMethod.Invoke(null, new object[] { run, rewardPool })!;
         Require(rewards.Count == 1 && rewards[CardId] == 3, "Actual random card rewards did not grant Orc Berserker.");
         foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
-            for (var level = 0; level <= 13; level++) CheckSummonAndRestore(provider, owner, level);
-        Console.WriteLine("PASS OrcBerserker: actual Uncommon draft/reward pools, both seats Lv.0-13 exact hand/mana/summon/display, Berserker/heal/Erasure, Orc race and full JSON upgrade/state/view restoration.");
+            for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++) CheckSummonAndRestore(provider, owner, level);
+        Console.WriteLine("PASS OrcBerserker: actual Uncommon draft/reward pools, both seats Lv.0-3 exact hand/mana/summon/display, Berserker/heal/Erasure, Orc race and full JSON upgrade/state/view restoration.");
     }
 
     private static void CheckSummonAndRestore(ICardDefinitionProvider provider, PlayerId owner, int level)
     {
-        var atkGain = new[] { 3, 6, 9, 13 }.Count(milestone => level >= milestone);
-        var expectedAttack = 20 + atkGain;
-        var expectedHp = 50 + level - atkGain;
+        var atkGain = level >= 3 ? 3 : 0; // User 2026-12-01 standard: Lv.3 ATK +3
+        var expectedAttack = 30 + atkGain;
+        var expectedHp = 50 + 3 * (level >= 2 ? 2 : level); // Lv.1/2 HP +3
         var deck = Enumerable.Repeat("Goblin", 33).ToArray();
         var state = new BattleSetupService().CreateInitialState(new BattleSetupRequest(deck, deck, owner));
         state.SetPhase(PhaseType.Main);
         var levels = new InMemoryCardUpgradeLevelProvider();
         levels.SetUpgradeLevel(owner, CardId, level);
-        levels.SetUpgradeLevel(state.GetOpponent(owner).Id, CardId, level == 13 ? 0 : 13);
+        levels.SetUpgradeLevel(state.GetOpponent(owner).Id, CardId, level == CardUpgradeRules.MaxLevel ? 0 : CardUpgradeRules.MaxLevel);
         var flow = PrototypeCardDefinitions.CreateBattleFlowController(provider, levels);
         flow.RestoreBattleState(state);
         var session = new BattleSession("orc-berserker-" + owner + "-" + level, false);

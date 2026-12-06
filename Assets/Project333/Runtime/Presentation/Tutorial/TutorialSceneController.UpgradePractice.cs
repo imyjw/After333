@@ -60,10 +60,11 @@ namespace Project333.Runtime.Presentation.Tutorial
                 case TutorialCue.UpgradePracticeIntro:
                 case TutorialCue.UpgradeMaximum:
                 case TutorialCue.UpgradeAccountIsolation: AssignPracticeHighlight(0, _practiceCollection.TutorialOwnershipRect); break;
-                case TutorialCue.UpgradeTableFlip: AssignPracticeHighlight(0, _practiceCollection.TutorialArtworkRect, _practiceCollection.TutorialArtwork); break;
+                // The level table was removed (user 2026-12-02): the Level Up button shows the next increase.
+                case TutorialCue.UpgradeTableFlip:
                 case TutorialCue.UpgradeTableExplanation:
-                case TutorialCue.UpgradeVariations:
-                case TutorialCue.UpgradeTableReturn: AssignPracticeHighlight(0, _practiceCollection.TutorialUpgradeTableRect); break;
+                case TutorialCue.UpgradeVariations: AssignPracticeHighlight(0, _practiceCollection.TutorialUpgradeButtonRect); break;
+                case TutorialCue.UpgradeTableReturn: AssignPracticeHighlight(0, _practiceCollection.TutorialOwnershipRect); break;
                 case TutorialCue.UpgradePracticeCost: AssignPracticeHighlight(0, _practiceCollection.TutorialUpgradeButtonRect); break;
                 case TutorialCue.UpgradePracticeResult:
                     AssignPracticeHighlight(0, _practiceCollection.TutorialOwnershipRect); AssignPracticeHighlight(1, _practiceCollection.TutorialHpRect); break;

@@ -297,8 +297,8 @@ namespace Project333.Tests.EditMode
                 hasReplicate: true);
             var provider = new InMemoryCardDefinitionProvider(new CardDefinition[] { definition });
             var processor = new BattleCommandProcessor(
-                new PlayCardService(provider, new SummonService(), new FixedUpgradeLevelProvider(5)),
-                new SpellService(provider, new FixedUpgradeLevelProvider(5)),
+                new PlayCardService(provider, new SummonService(), new FixedUpgradeLevelProvider(3)),
+                new SpellService(provider, new FixedUpgradeLevelProvider(3)),
                 new MoveService(),
                 new AttackService(),
                 new EndTurnService());
@@ -321,8 +321,8 @@ namespace Project333.Tests.EditMode
 
             var originalUnit = battleState.PlayerBoard.GetOccupant(new TileCoord(0, 0));
             var copiedUnit = battleState.PlayerBoard.GetOccupant(new TileCoord(1, 0));
-            Assert.That(originalUnit.Attack, Is.EqualTo(11));
-            Assert.That(originalUnit.MaxHp, Is.EqualTo(24));
+            Assert.That(originalUnit.Attack, Is.EqualTo(13));
+            Assert.That(originalUnit.MaxHp, Is.EqualTo(26));
             Assert.That(copiedUnit.Attack, Is.EqualTo(originalUnit.Attack));
             Assert.That(copiedUnit.MaxHp, Is.EqualTo(originalUnit.MaxHp));
         }

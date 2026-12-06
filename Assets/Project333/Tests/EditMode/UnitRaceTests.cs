@@ -20,8 +20,18 @@ namespace Project333.Tests.EditMode
         private const string DataPath = "Assets/Project333/Resources/Project333/Data/cards.json";
 
         [TestCase("A-111", UnitRace.Robot)]
+        [TestCase("A-112", UnitRace.Robot)]
+        [TestCase("A-113", UnitRace.Robot)]
         [TestCase("A-212", UnitRace.Robot)]
         [TestCase("A-301", UnitRace.Robot)]
+        [TestCase("SkyBattleship", UnitRace.Robot)]
+        [TestCase("StealthBomber", UnitRace.Robot)]
+        [TestCase("A-413", UnitRace.Robot)]
+        [TestCase("Tank", UnitRace.Robot)]
+        [TestCase("ArmoredVehicle", UnitRace.Robot)]
+        [TestCase("AntiAircraftGun", UnitRace.Robot)]
+        [TestCase("R-320", UnitRace.Robot)]
+        [TestCase("ScoutDrone", UnitRace.Robot)]
         [TestCase("Goblin", UnitRace.Goblin)]
         [TestCase("Gwangma", UnitRace.Human)]
         [TestCase("GaebangChief", UnitRace.Human)]
@@ -34,6 +44,7 @@ namespace Project333.Tests.EditMode
         [TestCase("Hero", UnitRace.Human)]
         [TestCase("RedDragon", UnitRace.Dragon)]
         [TestCase("BlueDragon", UnitRace.Dragon)]
+        [TestCase("GreenDragon", UnitRace.Dragon)]
         [TestCase("Vampire", UnitRace.Vampire)]
         [TestCase("Skeleton", UnitRace.Undead)]
         [TestCase("SkeletonArcher", UnitRace.Undead)]
@@ -41,8 +52,26 @@ namespace Project333.Tests.EditMode
         [TestCase("OrcWarrior", UnitRace.Orc)]
         [TestCase("OrcBerserker", UnitRace.Orc)]
         [TestCase("OrcChieftain", UnitRace.Orc)]
+        [TestCase("OrcWarchief", UnitRace.Orc)]
+        [TestCase("OrcShaman", UnitRace.Orc)]
         [TestCase("Werewolf", UnitRace.Beast)]
         [TestCase("Cerberus", UnitRace.Beast)]
+        [TestCase("Sangun", UnitRace.Beast)]
+        [TestCase("ShaolinAbbot", UnitRace.Human)]
+        [TestCase("Huashan_1st_Disciple", UnitRace.Human)]
+        [TestCase("Emei_1st_Disciple", UnitRace.Human)]
+        [TestCase("EmeiAbbot", UnitRace.Human)]
+        [TestCase("HuashanElder", UnitRace.Human)]
+        [TestCase("Assassin", UnitRace.Human)]
+        [TestCase("MasterAssassin", UnitRace.Human)]
+        [TestCase("GaebangBeggar", UnitRace.Human)]
+        [TestCase("MurimGrandStrategist", UnitRace.Human)]
+        [TestCase("Phoenix", UnitRace.Beast)]
+        [TestCase("Unicorn", UnitRace.Beast)]
+        [TestCase("Salamander", UnitRace.Beast)]
+        [TestCase("Frost", UnitRace.Elemental)]
+        [TestCase("Ignis", UnitRace.Elemental)]
+        [TestCase("Kraken", UnitRace.Beast)]
         public void ConfirmedCard_HasExactlyTheAssignedRace(string id, UnitRace race)
         {
             var definition = (UnitCardDefinition)JsonCardDefinitionDatabase.FromJson(File.ReadAllText(DataPath))
@@ -53,6 +82,9 @@ namespace Project333.Tests.EditMode
         [TestCase("Golem")]
         [TestCase("DemonKing")]
         [TestCase("ManaCannon")]
+        [TestCase("Mimic")]
+        [TestCase("Orge")]
+        [TestCase("Troll")]
         public void ConfirmedRacelessCard_HasEmptyRaceCollection(string id)
         {
             var definition = (UnitCardDefinition)JsonCardDefinitionDatabase.FromJson(File.ReadAllText(DataPath))
@@ -77,7 +109,7 @@ namespace Project333.Tests.EditMode
                 }
                 else Assert.That(card.Property("races"), Is.Null);
             }
-            Assert.That(units, Is.EqualTo(27));
+            Assert.That(units, Is.EqualTo(61)); // +플라잉 아이·플라잉 아이즈 (2026-12-02)
             var verified = 0;
             foreach (var guid in AssetDatabase.FindAssets("t:UnitCardDefinitionAsset"))
             {
@@ -88,7 +120,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(asset.SpecialEffectText, Does.Not.Contain("로봇"), asset.CardId);
                 verified++;
             }
-            Assert.That(verified, Is.EqualTo(25)); // Hero/DemonKing are JSON-only unreleased cards.
+            Assert.That(verified, Is.EqualTo(60)); // DemonKing is JSON-only unreleased card.
         }
 
         [Test]

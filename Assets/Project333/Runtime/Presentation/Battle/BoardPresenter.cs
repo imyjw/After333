@@ -33,14 +33,98 @@ namespace Project333.Runtime.Presentation.Battle
         [SerializeField] private TMP_FontAsset _occupantStatFont;
 
         private BiochemicalGasVfx _biochemicalGasVfx;
+        private WhitePhosphorusTileFlameVfx _whitePhosphorusTileFlameVfx;
         private int _lastScreenWidth = -1;
         private int _lastScreenHeight = -1;
         private Rect _lastSafeArea;
         private bool _hasAppliedResponsiveLayout;
+        private readonly Vector3[] _tileEdgeCorners = new Vector3[4];
 
         public TileView[] PlayerTileViews => _playerTileViews;
 
         public TileView[] AITileViews => _aiTileViews;
+
+        public bool TryGetPlayerTilesRightEdgeWorldPosition(out Vector3 rightEdgeWorldPosition)
+        {
+            EnsureTileRegistry();
+            rightEdgeWorldPosition = default;
+            if (_playerTileViews == null || _playerTileViews.Length == 0)
+            {
+                return false;
+            }
+
+            var found = false;
+            var maxRightX = float.NegativeInfinity;
+            for (var i = 0; i < _playerTileViews.Length; i++)
+            {
+                var tileView = _playerTileViews[i];
+                if (tileView == null)
+                {
+                    continue;
+                }
+
+                var tileTextView = tileView.GetComponent<TileTextView>();
+                var tileImageRect = tileTextView != null ? tileTextView.GetTileImageRectTransform() : null;
+                if (tileImageRect == null)
+                {
+                    continue;
+                }
+
+                tileImageRect.GetWorldCorners(_tileEdgeCorners);
+                for (var c = 0; c < 4; c++)
+                {
+                    if (!found || _tileEdgeCorners[c].x > maxRightX)
+                    {
+                        maxRightX = _tileEdgeCorners[c].x;
+                        rightEdgeWorldPosition = _tileEdgeCorners[c];
+                        found = true;
+                    }
+                }
+            }
+
+            return found;
+        }
+
+        public bool TryGetOpponentTilesLeftEdgeWorldPosition(out Vector3 leftEdgeWorldPosition)
+        {
+            EnsureTileRegistry();
+            leftEdgeWorldPosition = default;
+            if (_aiTileViews == null || _aiTileViews.Length == 0)
+            {
+                return false;
+            }
+
+            var found = false;
+            var minLeftX = float.PositiveInfinity;
+            for (var i = 0; i < _aiTileViews.Length; i++)
+            {
+                var tileView = _aiTileViews[i];
+                if (tileView == null)
+                {
+                    continue;
+                }
+
+                var tileTextView = tileView.GetComponent<TileTextView>();
+                var tileImageRect = tileTextView != null ? tileTextView.GetTileImageRectTransform() : null;
+                if (tileImageRect == null)
+                {
+                    continue;
+                }
+
+                tileImageRect.GetWorldCorners(_tileEdgeCorners);
+                for (var c = 0; c < 4; c++)
+                {
+                    if (!found || _tileEdgeCorners[c].x < minLeftX)
+                    {
+                        minLeftX = _tileEdgeCorners[c].x;
+                        leftEdgeWorldPosition = _tileEdgeCorners[c];
+                        found = true;
+                    }
+                }
+            }
+
+            return found;
+        }
 
         private void Awake()
         {
@@ -100,6 +184,10 @@ namespace Project333.Runtime.Presentation.Battle
             if (_biochemicalGasVfx == null && battleState != null && battleState.PersistentEffects.Count > 0)
                 _biochemicalGasVfx = gameObject.GetComponent<BiochemicalGasVfx>() ?? gameObject.AddComponent<BiochemicalGasVfx>();
             _biochemicalGasVfx?.Present(battleState, _playerTileViews, _aiTileViews);
+
+            if (_whitePhosphorusTileFlameVfx == null && battleState != null && battleState.PersistentEffects.Count > 0)
+                _whitePhosphorusTileFlameVfx = gameObject.GetComponent<WhitePhosphorusTileFlameVfx>() ?? gameObject.AddComponent<WhitePhosphorusTileFlameVfx>();
+            _whitePhosphorusTileFlameVfx?.Present(battleState, _playerTileViews, _aiTileViews);
         }
 
         private void EnsureTileRegistry()

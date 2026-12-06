@@ -22,7 +22,7 @@ internal static class MeteorChecks
         CheckReleasePools();
         foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
         {
-            for (var level = 0; level <= 13; level++) CheckCast(provider, owner, level);
+            for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++) CheckCast(provider, owner, level);
             CheckProtectionAndChain(provider, owner);
             CheckRestore(provider, owner);
             CheckPendingRevivalEvents(provider, owner);
@@ -30,7 +30,7 @@ internal static class MeteorChecks
         }
         CheckActualServerAi(provider);
         Require(definition.Damage == 40, "An upgraded cast mutated the shared base definition.");
-        Console.WriteLine("PASS Meteor: actual draft/reward filters, both seats Lv.0-13 Magic damage/current SpellPower/display/exact hand/mana, protections/area guards, actual server AI, pending revival feedback, destruction chains/outcome, participant upgrades/full JSON recovery.");
+        Console.WriteLine("PASS Meteor: actual draft/reward filters, both seats Lv.0-3 Magic damage/current SpellPower/display/exact hand/mana, protections/area guards, actual server AI, pending revival feedback, destruction chains/outcome, participant upgrades/full JSON recovery.");
     }
     private static void CheckReleasePools()
     {
@@ -65,7 +65,7 @@ internal static class MeteorChecks
         var chosen = state.GetPlayer(owner).Hand.AddTemporaryReplicate(MeteorRules.CardId);
         state.GetPlayer(owner).Resources.Add(new ResourceSet(7, 0, 0, 0));
         var mana = state.GetPlayer(owner).Resources.Mana; var gold = state.GetPlayer(owner).Resources.Gold;
-        var events = fixture.Session.ApplyCommand(Command(owner, chosen.RuntimeId)); var damage = 40 + level + 80;
+        var events = fixture.Session.ApplyCommand(Command(owner, chosen.RuntimeId)); var damage = 40 + 3 * level + 80; // User 2026-12-01: +3 base damage per level.
         Require(unit.CurrentHp == 500 - (damage - 4) && building.CurrentHp == 500 - (damage - 4),
             $"{owner} Lv.{level}: Magic mitigation or current owner SpellPower differs; buildings must not take triple Meteor damage.");
         Require(state.GetPlayer(enemy).Master.CurrentHp == 333 - damage && ally.CurrentHp == 500 && state.GetPlayer(owner).Master.CurrentHp == 333,
@@ -81,8 +81,8 @@ internal static class MeteorChecks
         Require(!state.GetPlayer(owner).Hand.Contains(MeteorRules.CardId, chosen.RuntimeId) && state.GetPlayer(owner).Hand.Contains(MeteorRules.CardId, unused.RuntimeId) &&
             state.GetPlayer(owner).Resources.Mana == mana - 7 && state.GetPlayer(owner).Resources.Gold == gold && state.GetPlayer(owner).Discard.CardIds.Contains(MeteorRules.CardId),
             "Server did not consume exact temporary card and exactly seven Mana.");
-        Require(state.PersistentEffects.Count == 1 && state.PlayerBoard.FalloutStacks + state.AIBoard.FalloutStacks == 0,
-            "Meteor created a persistent effect beyond the existing amplification.");
+        Require(state.PersistentEffects.Count == 0 && state.PlayerBoard.FalloutStacks + state.AIBoard.FalloutStacks == 0,
+            "Meteor created a persistent effect (the circle is a building, not a turn buff).");
     }
     private static void CheckProtectionAndChain(ICardDefinitionProvider provider, PlayerId owner)
     {
@@ -93,7 +93,8 @@ internal static class MeteorChecks
         var drained = Building(enemy, 3, 500, defense: 99); drained.IsDrained = true;
         foreach (var occupant in new OccupantState[] { sealedUnit, invincible, endure, drained }) Place(state, occupant);
         var events = CastNew(fixture, owner);
-        Require(sealedUnit.CurrentHp == 8 && !events.Any(e => e.TargetRuntimeId == sealedUnit.RuntimeId), "Sealbound received an area packet.");
+        // User decision 2026-11-27 (CC-20261127-04): only a blocked grey 0 packet may reach a Sealbound unit.
+        Require(sealedUnit.CurrentHp == 8 && events.Where(e => e.TargetRuntimeId == sealedUnit.RuntimeId).All(e => e.EventType == BattleEventType.DamageApplied && e.Amount == 0 && e.IsBlocked), "Sealbound received area damage or non-blocked feedback.");
         Require(invincible.CurrentHp == 8 && events.Count(e => e.EventType == BattleEventType.InvinciblePrevented && e.TargetRuntimeId == invincible.RuntimeId) == 1,
             "Invincible Magic protection feedback differs.");
         Require(endure.CurrentHp == 1 && endure.EndureUsed && drained.CurrentHp == 380, "Endure or Drained Magic damage differs.");
@@ -163,14 +164,14 @@ internal static class MeteorChecks
     }
     private static void CheckActualServerAi(ICardDefinitionProvider provider)
     {
-        var fixture = Fixture(provider, PlayerId.AI, 13, serverAi: true); var state = fixture.State;
+        var fixture = Fixture(provider, PlayerId.AI, CardUpgradeRules.MaxLevel, serverAi: true); var state = fixture.State;
         var source = Unit(PlayerId.AI, 0, 500, spellPower: 20); source.RemainingAttacksThisTurn = 0; Place(state, source);
-        state.Player.Master.CurrentHp = 73; state.AI.Master.RemainingAttacksThisTurn = 0;
+        state.Player.Master.CurrentHp = 69; // Lv.3 Meteor 49 + SpellPower 20. state.AI.Master.RemainingAttacksThisTurn = 0;
         ClearOtherAiHand(state, "none");
         state.AI.Hand.Add(MeteorRules.CardId); state.AI.Hand.AddTemporaryReplicate(MeteorRules.CardId);
         state.AI.Resources.Add(new ResourceSet(7, 0, 0, 0));
         var events = fixture.Session.RunServerAiActionIfNeeded();
-        Require(state.Result.Winner == PlayerId.AI && events.Single(e => e.EventType == BattleEventType.SpellCast).CardSpellDamage == 73 &&
+        Require(state.Result.Winner == PlayerId.AI && events.Single(e => e.EventType == BattleEventType.SpellCast).CardSpellDamage == 69 &&
             events.Single(e => e.EventType == BattleEventType.SpellCast).SourceOwnerId == PlayerIdDto.AI,
             "Actual server AI did not choose the untargeted Meteor win using live SpellPower and account level.");
         Require(state.AI.Resources.Mana == 0 && state.AI.Hand.Count == 1 && state.AI.Hand.CardIds.Single() == MeteorRules.CardId,
@@ -178,24 +179,24 @@ internal static class MeteorChecks
     }
     private static void CheckRestore(ICardDefinitionProvider provider, PlayerId owner)
     {
-        var fixture = Fixture(provider, owner, 13); var state = fixture.State; var enemy = state.GetOpponent(owner).Id;
+        var fixture = Fixture(provider, owner, CardUpgradeRules.MaxLevel); var state = fixture.State; var enemy = state.GetOpponent(owner).Id;
         Place(state, Unit(owner, 0, 500, spellPower: 20)); Amplify(fixture, owner);
         var card = state.GetPlayer(owner).Hand.Add(MeteorRules.CardId);
         state.GetPlayer(owner).Resources.Add(new ResourceSet(7, 0, 0, 0)); Place(state, Building(enemy, 0, 500));
         var snapshot = fixture.Session.CreatePersistenceSnapshot("meteor-recovery") with
         {
-            Participants = new[] { Participant(PlayerId.Player, owner == PlayerId.Player ? 13 : 0), Participant(PlayerId.AI, owner == PlayerId.AI ? 13 : 0) }
+            Participants = new[] { Participant(PlayerId.Player, owner == PlayerId.Player ? CardUpgradeRules.MaxLevel : 0), Participant(PlayerId.AI, owner == PlayerId.AI ? CardUpgradeRules.MaxLevel : 0) }
         };
         var saved = JsonSerializer.Deserialize<BattleSessionPersistenceSnapshot>(JsonSerializer.Serialize(snapshot))!;
         var session = new BattleSession(snapshot.MatchId, false);
         Require(session.RestoreFromPersistenceSnapshot(saved), "JSON persistence recovery failed.");
         var restored = ((BattleFlowController)typeof(BattleSession).GetField("_battleFlowController", Hidden)!.GetValue(session)!).CurrentBattleState;
         var events = session.ApplyCommand(Command(owner, card.RuntimeId));
-        Require(restored.GetPlayer(enemy).Master.CurrentHp == 250 && restored.GetBoard(enemy).GetOccupant(new TileCoord(0, 0))!.CurrentHp == 417 &&
-            events.Single(e => e.EventType == BattleEventType.SpellCast).CardSpellDamage == 83,
+        Require(restored.GetPlayer(enemy).Master.CurrentHp == 254 && restored.GetBoard(enemy).GetOccupant(new TileCoord(0, 0))!.CurrentHp == 421 &&
+            events.Single(e => e.EventType == BattleEventType.SpellCast).CardSpellDamage == 79,
             "Persisted participant level, occupant SpellPower or player amplification differed after JSON restore.");
         Require(session.CreatePersistenceSnapshot("meteor-resaved").Participants!.Single(p => p.RuntimeSeatId == Dto(owner).ToString())
-            .CardUpgradeLevels[MeteorRules.CardId] == 13, "Participant level was lost on next save.");
+            .CardUpgradeLevels[MeteorRules.CardId] == CardUpgradeRules.MaxLevel, "Participant level was lost on next save.");
     }
     private static BattleSessionParticipantSnapshot Participant(PlayerId owner, int level) => new(
         Dto(owner).ToString(), owner == PlayerId.Player ? "PlayerA" : "PlayerB", "meteor-" + owner, "run-" + owner, "deck-" + owner,
@@ -205,7 +206,7 @@ internal static class MeteorChecks
         var deck = Enumerable.Repeat("Goblin", 33).ToArray();
         var state = new BattleSetupService().CreateInitialState(new BattleSetupRequest(deck, deck, owner)); state.SetPhase(PhaseType.Main);
         var levels = new InMemoryCardUpgradeLevelProvider(); levels.SetUpgradeLevel(owner, MeteorRules.CardId, level);
-        levels.SetUpgradeLevel(state.GetOpponent(owner).Id, MeteorRules.CardId, level == 13 ? 0 : 13);
+        levels.SetUpgradeLevel(state.GetOpponent(owner).Id, MeteorRules.CardId, level == CardUpgradeRules.MaxLevel ? 0 : CardUpgradeRules.MaxLevel);
         var flow = PrototypeCardDefinitions.CreateBattleFlowController(provider, levels); flow.RestoreBattleState(state);
         var session = new BattleSession("meteor-check-" + owner + "-" + level, serverAi);
         typeof(BattleSession).GetField("_battleFlowController", Hidden)!.SetValue(session, flow);
@@ -220,12 +221,9 @@ internal static class MeteorChecks
         var card = fixture.State.GetPlayer(owner).Hand.Add(MeteorRules.CardId);
         fixture.State.GetPlayer(owner).Resources.Add(new ResourceSet(7, 0, 0, 0)); return fixture.Session.ApplyCommand(Command(owner, card.RuntimeId));
     }
-    private static void Amplify((BattleSession Session, BattleState State) fixture, PlayerId owner)
-    {
-        var card = fixture.State.GetPlayer(owner).Hand.Add(MagicAmplificationCircleRules.CardId);
-        fixture.State.GetPlayer(owner).Resources.Add(new ResourceSet(1, 0, 0, 0));
-        fixture.Session.ApplyCommand(Command(owner, card.RuntimeId, card.CardId));
-    }
+    private static void Amplify((BattleSession Session, BattleState State) fixture, PlayerId owner) =>
+        Place(fixture.State, Building(owner, 4, MagicAmplificationCircleRules.BaseHealth,
+            id: MagicAmplificationCircleRules.CardId, spellPower: MagicAmplificationCircleRules.BuildingSpellPower, row: 1));
     private static void ClearOtherAiHand(BattleState state, string keepRuntimeId)
     {
         foreach (var other in state.AI.Hand.Cards.Where(c => c.RuntimeId != keepRuntimeId).ToArray()) state.AI.Hand.Remove(other.CardId, other.RuntimeId);
@@ -236,8 +234,8 @@ internal static class MeteorChecks
         int spellPower = 0, bool shielder = false, int row = 0) =>
         new(Guid.NewGuid().ToString(), "Goblin", owner, new TileCoord(col, row), AttackType.Melee, 1, hp, true, false, 0,
             hasEndure: endure, physicalDefense: 999, magicDefense: defense, hasHiding: hiding, hasFlying: flying, spellPower: spellPower, hasShielder: shielder);
-    private static BuildingState Building(PlayerId owner, int col, int hp, int defense = 0, string id = "ManaPond", int spellPower = 0) =>
-        new(Guid.NewGuid().ToString(), id, owner, new TileCoord(col, 0), false, 0, hp, physicalDefense: 0, magicDefense: defense, spellPower: spellPower);
+    private static BuildingState Building(PlayerId owner, int col, int hp, int defense = 0, string id = "ManaPond", int spellPower = 0, int row = 0) =>
+        new(Guid.NewGuid().ToString(), id, owner, new TileCoord(col, row), false, 0, hp, physicalDefense: 0, magicDefense: defense, spellPower: spellPower);
     private static void Place(BattleState state, OccupantState occupant) => state.GetBoard(occupant.OwnerId).Place(occupant.Position, occupant);
     private static PlayerIdDto Dto(PlayerId owner) => owner == PlayerId.Player ? PlayerIdDto.Player : PlayerIdDto.AI;
     private static void Require(bool condition, string message) { if (!condition) throw new Exception(message); }

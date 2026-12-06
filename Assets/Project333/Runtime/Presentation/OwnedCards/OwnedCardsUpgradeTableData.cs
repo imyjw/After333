@@ -66,7 +66,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 Array.Empty<OwnedCardUpgradeRow>());
         }
 
-        private static bool TryGetEffectValue(CardDefinition definition, int level,
+        internal static bool TryGetEffectValue(CardDefinition definition, int level,
             out int value, out string label)
         {
             value = 0;
@@ -78,12 +78,49 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 label = "물리 피해";
                 return true;
             }
+            if (definition is TrapSpellCardDefinition rebound && rebound.CardId == ReboundingQiCardRules.CardId &&
+                rebound.EffectType == Project333.Runtime.Domain.Effects.TrapEffectType.CancelAttackAndDamageAttackerPhysical)
+            {
+                value = CardLevelSpellRules.ApplyDamageBonus(rebound.Damage, level);
+                label = "물리 피해";
+                return true;
+            }
             if (definition is ScriptedSpellCardDefinition scripted)
             {
                 if (scripted.CardId == DaehwandanCardRules.CardId && scripted.EffectId == DaehwandanCardRules.EffectId)
                 {
                     value = DaehwandanCardRules.GetAttackBonus(scripted.EffectAmount, level);
                     label = "마스터 공격력 증가량";
+                    return true;
+                }
+                if (scripted.CardId == BioEnhancerRules.CardId && scripted.EffectId == BioEnhancerRules.EffectId)
+                {
+                    value = BioEnhancerRules.GetAttackBonus(scripted.EffectAmount, level);
+                    label = "공격력 증가량";
+                    return true;
+                }
+                if (scripted.CardId == LifeInjectorRules.CardId && scripted.EffectId == LifeInjectorRules.EffectId)
+                {
+                    value = LifeInjectorRules.GetHealthBonus(scripted.EffectAmount, level);
+                    label = "최대 체력 증가량";
+                    return true;
+                }
+                if (FastingPillRules.IsHealCard(scripted.CardId, scripted.EffectId))
+                {
+                    value = HPPotionRules.GetHealAmount(scripted.EffectAmount, level);
+                    label = "체력 회복량";
+                    return true;
+                }
+                if (scripted.CardId == ManaPotionRules.CardId && scripted.EffectId == ManaPotionRules.EffectId)
+                {
+                    value = ManaPotionRules.GetSpellPowerBonus(scripted.EffectAmount, level);
+                    label = "주문력 증가량";
+                    return true;
+                }
+                if (scripted.CardId == NanoMachineRules.CardId && scripted.EffectId == NanoMachineRules.EffectId)
+                {
+                    value = NanoMachineRules.GetHealAmount(scripted.EffectAmount, level);
+                    label = "체력 회복량";
                     return true;
                 }
                 // A shield's non-damage magnitude must never appear as spell damage.
@@ -136,6 +173,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 case EarthquakeRules.EffectId:
                 case MeteorRules.EffectId:
                 case FireSpearRules.EffectId:
+                case WhitePhosphorusGrenadeRules.EffectId:
                 case TimedBombRules.EffectId:
                     return true;
                 default:

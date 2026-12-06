@@ -174,7 +174,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(((IList)Property(request, "Impacts")).Count, Is.Zero, "A revival cue must not invent permanent death.");
                 Assert.That(((IList)Property(request, "ValuePopupEvents")).Count, Is.Zero);
                 Assert.That((bool)typeof(BattleBootstrapper).GetMethod("HasPresentationImpact", StaticHidden).Invoke(null, new[] { request }), Is.True);
-                var groups = (IList)typeof(BattleBootstrapper).GetMethod("BuildOnlineAnimationGroups", StaticHidden).Invoke(null, new object[] { projected });
+                var groups = (IList)typeof(BattleBootstrapper).GetMethod("BuildOnlineAnimationGroups", StaticHidden).Invoke(null, new object[] { projected, null });
                 Assert.That(groups.Count, Is.EqualTo(1)); Assert.That(((IList)groups[0]).Count, Is.EqualTo(1));
                 Assert.That((float)Invoke(f.Bootstrapper, "EstimateOnlineBattleEventAnimationGroupDuration", (object)projected),
                     Is.GreaterThanOrEqualTo(ReactiveArmourVfx.DurationSeconds));
@@ -262,7 +262,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(effect.GetComponents<AudioSource>(), Is.Empty);
                 var pivot = f.EffectImage(effect).rectTransform.TransformPoint(Vector3.zero);
                 var size = f.EffectImage(effect).rectTransform.sizeDelta;
-                Sample(effect, .22f); Assert.That(f.EffectImage(effect).sprite, Is.SameAs(frames[2]));
+                Sample(effect, .27f); Assert.That(f.EffectImage(effect).sprite, Is.SameAs(frames[2]), "Mid-frame sample: .22s sat exactly on the frame boundary.");
                 Assert.That(f.EffectImage(effect).rectTransform.sizeDelta, Is.EqualTo(size));
                 Assert.That(Vector3.Distance(pivot, f.EffectImage(effect).rectTransform.TransformPoint(Vector3.zero)), Is.LessThan(.02f));
                 Sample(effect, .77f); Assert.That(f.EffectImage(effect).color.a, Is.InRange(.01f, .99f));
@@ -285,32 +285,41 @@ namespace Project333.Tests.EditMode
         }
 
         [UnityTest]
-        public IEnumerator LocalCancellationShowsBarrierThenEngulfingExplosionBeforeDeathWithoutAttackOrHurt()
+        // User decision 2026-11-23: the attacker runs to the master, then its Attack clip and the
+        // armour activation start together; the blast still precedes Death and no Hurt plays.
+        public IEnumerator LocalCancellationRunsThenStartsAttackAndArmourTogetherBeforeDeathWithoutHurt()
         {
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); yield return new EnterPlayMode();
             using (var f = new Fixture(true))
             {
                 var attacker = f.AddAttacker(PlayerId.Player, new TileCoord(0, 1), "A-212", AttackType.Melee); f.Arm(PlayerId.AI); f.CreateBoard(); yield return null;
-                var animator = Get<Animator>(f.View(PlayerId.Player, attacker.Position), "_occupantVisualAnimator");
-                Assert.That(f.Bootstrapper.TryAttackWithPlayerOccupant(attacker.Position, f.State.AI.Master.Position, out var message), Is.True, message);
+                var attackerView = f.View(PlayerId.Player, attacker.Position);
+                var animator = Get<Animator>(attackerView, "_occupantVisualAnimator");
+                var startPosition = attackerView.GetVisualWorldPosition();
                 var effect = f.GetEffect(); var frames = Frames();
-                Assert.That(f.EffectImage(effect).sprite, Is.SameAs(frames[0]));
-                Assert.That(animator.GetCurrentAnimatorStateInfo(0).IsName("Death"), Is.False);
-                var start = Time.unscaledTime; var sawBlast = false; var sawDeath = false; var sawForbidden = false;
-                while (f.Bootstrapper.IsBusy && Time.unscaledTime - start < 4)
+                Assert.That(f.Bootstrapper.TryAttackWithPlayerOccupant(attacker.Position, f.State.AI.Master.Position, out var message), Is.True, message);
+                Assert.That((bool)Property(effect, "IsPlaying", Hidden), Is.False, "the armour waits for the approach");
+                Assert.That(animator.GetCurrentAnimatorStateInfo(0).IsName("Run"), Is.True);
+                var start = Time.unscaledTime; var sawRunBeforeEffect = false; var effectStartedWithAttack = false;
+                var movedBeforeEffect = false; var sawBlast = false; var sawDeath = false; var sawHurt = false;
+                while (f.Bootstrapper.IsBusy && Time.unscaledTime - start < 5)
                 {
                     var animation = animator.GetCurrentAnimatorStateInfo(0);
+                    var playing = (bool)Property(effect, "IsPlaying", Hidden);
+                    if (!playing && !sawBlast && animation.IsName("Run")) sawRunBeforeEffect = true;
+                    if (!playing && !sawBlast && Vector3.Distance(attackerView.GetVisualWorldPosition(), startPosition) > .01f) movedBeforeEffect = true;
+                    if (playing && !effectStartedWithAttack && f.EffectImage(effect) != null && f.EffectImage(effect).sprite == frames[0])
+                        effectStartedWithAttack = animation.IsName("Attack");
                     var image = f.EffectImage(effect);
                     if (image != null && image.gameObject.activeInHierarchy && image.sprite != frames[0]) sawBlast = true;
-                    if (animation.IsName("Death"))
-                    {
-                        Assert.That(sawBlast, Is.True); Assert.That(Time.unscaledTime - start, Is.GreaterThanOrEqualTo(ReactiveArmourVfx.EngulfDelaySeconds - .035f));
-                        sawDeath = true;
-                    }
-                    sawForbidden |= animation.IsName("Attack") || animation.IsName("BeAttacked");
+                    if (animation.IsName("Death")) { Assert.That(sawBlast, Is.True); sawDeath = true; }
+                    sawHurt |= animation.IsName("BeAttacked");
                     yield return null;
                 }
-                Assert.That(f.Bootstrapper.IsBusy, Is.False); Assert.That(sawBlast && sawDeath, Is.True); Assert.That(sawForbidden, Is.False);
+                Assert.That(f.Bootstrapper.IsBusy, Is.False);
+                Assert.That(sawRunBeforeEffect && movedBeforeEffect, Is.True, "Run toward the master first");
+                Assert.That(effectStartedWithAttack, Is.True, "armour activation starts with the Attack clip");
+                Assert.That(sawBlast && sawDeath, Is.True); Assert.That(sawHurt, Is.False);
                 AssertHidden(effect, f); Assert.That(f.State.ValuePopupEvents, Is.Empty);
                 Assert.That(f.State.AI.Master.CurrentHp, Is.EqualTo(333)); Assert.That(f.State.PlayerBoard.GetOccupant(attacker.Position), Is.Null);
             }
@@ -325,9 +334,13 @@ namespace Project333.Tests.EditMode
             {
                 var attacker = f.AddAttacker(PlayerId.AI, new TileCoord(4, 1), DemonKingRules.CardId); f.CreateBoard(); yield return null;
                 var source = Trigger(PlayerId.Player, PlayerId.AI, attacker.Position, attacker.RuntimeId);
+                var effect = f.GetEffect();
                 var duration = f.Bootstrapper.PlayOnlineBattleEventAnimations(new[] { source });
                 Assert.That(duration, Is.GreaterThanOrEqualTo(ReactiveArmourVfx.DurationSeconds));
-                var effect = f.GetEffect(); Assert.That((bool)Property(effect, "IsPlaying", Hidden), Is.True);
+                // The armour starts after the melee approach (user decision 2026-11-23).
+                var waitStart = Time.unscaledTime;
+                while (!(bool)Property(effect, "IsPlaying", Hidden) && Time.unscaledTime - waitStart < 2f) yield return null;
+                Assert.That((bool)Property(effect, "IsPlaying", Hidden), Is.True);
                 Assert.That(f.Bootstrapper.IsBusy, Is.True);
                 Assert.That(f.EffectImage(effect).sprite, Is.SameAs(Frames()[0]));
                 yield return new WaitForSecondsRealtime(.2f);

@@ -1,5 +1,7 @@
 # 소환물 애니메이션 편집
 
+2026-11-18 사용자 결정: 새로 그리는 유닛·건물·VFX 스프라이트는 구매한 유료 팩 그래픽(원본 64px·8배 확대·ENDESGA 64·검정 1px 외곽선)과 같게 만든다. 그림체·검사 도구는 [픽셀 아트 스타일 기준](pixel_art_style_guide.md)을 따른다.
+
 2026-10-20 현재 등록 유닛의 Controller→clip 키 수·Samples·StopTime·Loop Time은 [전체 연결 메타데이터](unit_animation_snapshot.md)에 다시 추출했다. 이 문서의 사용자 제작 규격은 유지하며 날짜별 옛 제작 값으로 사용자의 최신 Assets를 되돌리지 않는다.
 
 2026-10-01 현재 소스·native 연결 대조. 소환물 모션은 PNG → Animation Clip → 카드에 등록한 Animator Controller 경로를 사용한다. 아래 날짜별 제작 표는 최초 제작 기록이며 현재 컷 수·Samples·Loop Time은 현재 `.anim`과 연결한 Controller가 결정한다.
@@ -26,7 +28,7 @@
 - 개방 방주: `Assets/Unit/GaebangChief/GaebangChief.controller`, `Cards/GaebangChief.asset`.
 - 마나 대포: `Assets/Unit/ManaCannon/ManaCannon.controller`, `Cards/ManaCannon.asset`.
 - 오크 전사·오크 광전사: `Assets/Unit/Orc/OrcWarrior.controller`를 공유한다. 둘의 현재 기본 ATK는 20이며 모션 배율과는 별개다.
-- 오크 족장: `Cards/OrcChieftain.asset`은 현재 `Assets/Unit/OrcChieftian/OrcChieftian.controller`를 사용한다. `OrcChieftian`은 실제 폴더·파일 철자이며 CardId `OrcChieftain`과 구분한다. 최초 OrcWarrior 재사용 설명으로 현재 연결을 덮어쓰지 않는다.
+- 오크 족장: `Cards/OrcChieftain.asset`은 현재 `Assets/Unit/OrcChieftain/OrcChieftain.controller`를 사용한다(2026-11-29 기존 오타 경로 `OrcChieftian`에서 Unity 에디터로 정리 완료). 최초 OrcWarrior 재사용 설명으로 현재 연결을 덮어쓰지 않는다.
 - 엘프 장로(`ElfElder`): `ElfLongbowScout.controller`와 기존 엘프 장궁수 모션을 공유한다.
 - 스켈레톤아처(`SkeletonArcher`): 현재 `Assets/Unit/Skeleton/Skeleton.controller`를 사용한다.
 - 위 카드의 기존 컨트롤러 GUID와 등록을 유지한다. 캐릭터 ID를 보고 별도 Resources PNG를 잘라 우선 재생하던 경로는 제거했다.
@@ -85,7 +87,7 @@
 1. 위 `Assets/Unit/<소환물>/` 폴더의 PNG를 편집한다. 같은 프레임 수를 유지한다면 전체 크기,512px격자, 투명 배경, 발 기준선을 유지해서 덮어쓴다. `.meta`는 삭제하지 않는다.
 2. Unity가 이미지를 다시 가져오면 기존 스프라이트 참조가 갱신된다. 변경 확인은 Play Mode를 새로 시작해서 한다.
 3. 프레임 수를 바꾸려면 Sprite Editor에서512×512로 분할하고, 해당 `.anim`의 Sprite 키프레임을 수정한다. 클립의 Samples와 Loop Time으로 속도·반복을 설정한다.
-4. Animator Controller의 `Idle`, `Attack`, `BeAttacked`, `Run`, `Death`, `Drained` 상태에 원하는 클립을 연결한다. 현재 타일 호출은 이 상태 이름을 사용한다. Idle이 기본 상태다. 공격/피격/사망 뒤 다음 상태로 돌아갈 시점은 전투 연출 코드가 제어하므로 임의의 자동 전이 추가는 피한다.
+4. Animator Controller의 `Idle`, `Attack`, `BeAttacked`, `Run`, `Death`, `Drained` 상태에 원하는 클립을 연결한다. 단 `Drained`는 특수효과에 `전력 소모:n`이 있는 카드만 필요하고, 원거리 공격 유닛은 `Run`을 만들지 않는다(2026-12-03 사용자 확정). 현재 타일 호출은 이 상태 이름을 사용한다. Idle이 기본 상태다. 공격/피격/사망 뒤 다음 상태로 돌아갈 시점은 전투 연출 코드가 제어하므로 임의의 자동 전이 추가는 피한다.
 5. 컨트롤러 자체를 바꾸면 카드 `.asset`의 **Board Animator Controller**에 새 컨트롤러를 등록한다. Board Sprite는 정지/초기 표시용 이미지다.
 6. 휴대폰에는 사용자가 최신 클라이언트를 빌드·설치해야 반영된다.
 
@@ -97,7 +99,7 @@
 
 ## 제작 원본과 보관본
 
-- 현재 별도 연출 제작 모션의 편집 대상은 `Assets/Unit/BlueDragon`, `Assets/Unit/Gwangma`, `Assets/Unit/RedDragon`, `Assets/Unit/A-212`, `Assets/Unit/A-301`, `Assets/Unit/GaebangChief`, `Assets/Unit/ManaCannon`이다. 오크 족장의 현재 전용 연결은 `Assets/Unit/OrcChieftian`이다. 재사용 카드는 위 실제 연결 절의 Controller 폴더에서 편집한다.
+- 현재 별도 연출 제작 모션의 편집 대상은 `Assets/Unit/BlueDragon`, `Assets/Unit/Gwangma`, `Assets/Unit/RedDragon`, `Assets/Unit/A-212`, `Assets/Unit/A-301`, `Assets/Unit/GaebangChief`, `Assets/Unit/ManaCannon`이다. 오크 족장의 현재 전용 연결은 `Assets/Unit/OrcChieftain`이다. 재사용 카드는 위 실제 연결 절의 Controller 폴더에서 편집한다.
 - 이전 생성 통합 PNG와 변환 중간 시트는 `Tools/Art/Source/BlueDragon`, `Tools/Art/Source/Gwangma`로 옮겼다. Unity Assets 밖의 제작 기록이므로 이 파일을 수정해도 게임이 바뀌지 않는다.
 - 물 효과 `WaterAtlas.png`, 검기 `CrossSlashAtlas.png`, 레드드래곤 `FireAtlas.png`는 각 캐릭터의 Resources 경로를 사용한다.
 - 레드드래곤 생성 원본은 `Tools/Art/Source/RedDragon`, 프롬프트는 `Tools/Art/RedDragonPrompts.json`에 보관한다. `PackRedDragonSprites`는 검증용 폴더에 포장하며, `ImportRedDragonPresentation.cs`는 Unity API를 사용하는 일회성 임포트 도구다. 수동 편집 이후에는 과거 원본으로 다시 실행하지 않는다.

@@ -98,7 +98,7 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void RarityAuras_AreBlueRedAndYellow_AndLegendaryHasMostOrbitingSparks()
+        public void RarityAuras_AreBlueRedAndYellow_WithoutOrbitingSparks()
         {
             Open(); Advance(2); Advance(1);
             var commons = Find<RectTransform>("CardSlot0").Find("Card");
@@ -110,13 +110,14 @@ namespace Project333.Tests.EditMode
             Assert.That(red.r, Is.GreaterThan(red.b));
             Assert.That(yellow.r, Is.GreaterThan(.9));
             Assert.That(yellow.g, Is.GreaterThan(.6));
-            Assert.That(SparkCount(2), Is.EqualTo(4));
-            Assert.That(SparkCount(3), Is.EqualTo(6));
-            Assert.That(SparkCount(4), Is.EqualTo(10));
-            var before = Find<RectTransform>("CardSlot4").Find("Card/AuraSpark0").GetComponent<RectTransform>().anchoredPosition;
-            Advance(.7f);
-            var after = Find<RectTransform>("CardSlot4").Find("Card/AuraSpark0").GetComponent<RectTransform>().anchoredPosition;
-            Assert.That(after, Is.Not.EqualTo(before));
+            Assert.That(SparkCount(2), Is.EqualTo(0));
+            Assert.That(SparkCount(3), Is.EqualTo(0));
+            Assert.That(SparkCount(4), Is.EqualTo(0));
+            Assert.That(Find<RectTransform>("CardSlot0").Find("Card/FoilMask").gameObject.activeSelf, Is.False);
+            Assert.That(Find<RectTransform>("CardSlot1").Find("Card/FoilMask").gameObject.activeSelf, Is.False);
+            Assert.That(Find<RectTransform>("CardSlot2").Find("Card/FoilMask").gameObject.activeSelf, Is.False);
+            Assert.That(Find<RectTransform>("CardSlot3").Find("Card/FoilMask").gameObject.activeSelf, Is.True);
+            Assert.That(Find<RectTransform>("CardSlot4").Find("Card/FoilMask").gameObject.activeSelf, Is.True);
         }
 
         [TestCase(1920, 1080)]

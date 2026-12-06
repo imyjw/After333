@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3009c6625a5e04942abb529a14d6fb06, type: 3}
+  m_Name: FormlessPoision
+  m_EditorClassIdentifier: Project333.Runtime::Project333.Runtime.Infrastructure.Data.ScriptedSpellCardDefinitionAsset
+  _cardId: FormlessPoision
+  _displayName: "\uBB34\uD615\uC9C0\uB3C5"
+  _rarity: 3
+  _cost:
+    _mana: 0
+    _qi: 7
+    _power: 0
+    _gold: 0
+  _affiliation: 0
+  _chargeTileFootprint: 0
+  _effectText: "\uC120\uD0DD\uD55C \uC720\uB2DB(\uB9C8\uC2A4\uD130 \uC81C\uC678)\uC744 \uD30C\uAD34\uD55C\uB2E4."
+  _specialEffectText: 
+  _hasReplicate: 0
+  _boardSprite: {fileID: 0}
+  _boardAnimatorController: {fileID: 0}
+  _effectId: formless_poision
+  _damage: 0
+  _damageType: 0
+  _triggerCount: 0
+  _effectAmount: 0

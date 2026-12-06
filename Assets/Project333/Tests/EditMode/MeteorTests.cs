@@ -48,21 +48,22 @@ namespace Project333.Tests.EditMode
         {
             var upgrades = new InMemoryCardUpgradeLevelProvider();
             upgrades.SetUpgradeLevel(owner, MeteorRules.CardId, level);
-            upgrades.SetUpgradeLevel(state.GetOpponent(owner).Id, MeteorRules.CardId, level == 13 ? 0 : 13);
+            upgrades.SetUpgradeLevel(state.GetOpponent(owner).Id, MeteorRules.CardId, level == CardUpgradeRules.MaxLevel ? 0 : CardUpgradeRules.MaxLevel);
             if (runtimeId == null) runtimeId = state.GetPlayer(owner).Hand.Add(MeteorRules.CardId).RuntimeId;
             state.GetPlayer(owner).Resources.Add(new ResourceSet(7, 0, 0, 0));
             new SpellService(Provider(), upgrades).CastScriptedSpell(state, owner, MeteorRules.CardId, runtimeId);
         }
         private static void Amplify(BattleState state, PlayerId owner)
         {
-            var card = state.GetPlayer(owner).Hand.Add(MagicAmplificationCircleRules.CardId);
-            state.GetPlayer(owner).Resources.Add(new ResourceSet(1, 0, 0, 0));
-            new SpellService(Provider()).CastScriptedSpell(state, owner, card.CardId, card.RuntimeId);
+            var circle = new BuildingState(Guid.NewGuid().ToString(), MagicAmplificationCircleRules.CardId, owner,
+                new TileCoord(4, 1), false, 0, MagicAmplificationCircleRules.BaseHealth,
+                damageType: DamageType.None, spellPower: MagicAmplificationCircleRules.BuildingSpellPower);
+            state.GetBoard(owner).Place(circle.Position, circle);
         }
         private static IEnumerable<TestCaseData> AllLevels()
         {
             foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
-                for (var level = 0; level <= 13; level++) yield return new TestCaseData(owner, level);
+                for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++) yield return new TestCaseData(owner, level);
         }
 
         [Test]
@@ -122,7 +123,7 @@ namespace Project333.Tests.EditMode
             var beforeMana = state.GetPlayer(owner).Resources.Mana;
             var beforeGold = state.GetPlayer(owner).Resources.Gold;
             Cast(state, owner, level, selected.RuntimeId);
-            var damage = 40 + level + 80;
+            var damage = 40 + 3 * level + 80; // User 2026-12-01: +3 base damage per level.
             Assert.That(unit.CurrentHp, Is.EqualTo(500 - (damage - 4)));
             Assert.That(building.CurrentHp, Is.EqualTo(500 - (damage - 4)), "Buildings receive the same Magic packet, not Earthquake's triple packet.");
             Assert.That(state.GetPlayer(enemy).Master.CurrentHp, Is.EqualTo(333 - damage));
@@ -137,7 +138,7 @@ namespace Project333.Tests.EditMode
             Assert.That(state.GetPlayer(owner).Resources.Mana, Is.EqualTo(beforeMana));
             Assert.That(state.GetPlayer(owner).Resources.Gold, Is.EqualTo(beforeGold));
             Assert.That(state.GetPlayer(owner).Discard.Count, Is.EqualTo(discard + 1));
-            Assert.That(state.PersistentEffects.Count, Is.EqualTo(1), "Only the preexisting amplification remains.");
+            Assert.That(state.PersistentEffects.Count, Is.Zero, "Meteor creates no persistent effect (the circle is a building).");
             Assert.That(state.PlayerBoard.FalloutStacks + state.AIBoard.FalloutStacks, Is.Zero);
             var definition = Provider().GetRequired(MeteorRules.CardId);
             Assert.That(((ScriptedSpellCardDefinition)definition).Damage, Is.EqualTo(40));
@@ -145,7 +146,7 @@ namespace Project333.Tests.EditMode
             Assert.That(stats.Attack, Is.EqualTo(damage));
             Assert.That(stats.HasHp, Is.False);
             Assert.That(CardStatDisplay.GetEffectText(definition, MeteorRules.EffectDescription, level),
-                Is.EqualTo("상대 전장 전체에 마법 데미지 " + (40 + level) + "을 입힌다."));
+                Is.EqualTo("상대 전장 전체에 마법 데미지 " + (40 + 3 * level) + "을 입힌다."));
         }
 
         [TestCase(false, "normal", 463)][TestCase(true, "normal", 463)]
@@ -163,7 +164,8 @@ namespace Project333.Tests.EditMode
             if (status == "erasure") target.ApplyErasure();
             Cast(state, PlayerId.Player);
             Assert.That(target.CurrentHp, Is.EqualTo(hp));
-            if (status == "sealed") Assert.That(state.ValuePopupEvents.Any(e => e.RuntimeId == target.RuntimeId), Is.False);
+            // User decision 2026-11-27: a hit that removes no HP is kept as a blocked grey "0".
+            if (status == "sealed") Assert.That(state.ValuePopupEvents.Single(e => e.RuntimeId == target.RuntimeId).IsBlocked, Is.True);
             if (status == "invincible") Assert.That(state.ValuePopupEvents.Single(e => e.RuntimeId == target.RuntimeId).IsInvinciblePrevented, Is.True);
         }
 

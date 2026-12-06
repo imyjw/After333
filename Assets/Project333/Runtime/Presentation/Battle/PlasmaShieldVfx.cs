@@ -85,14 +85,23 @@ namespace Project333.Runtime.Presentation.Battle
             var overlay = _root.GetComponent<Canvas>(); overlay.overrideSorting = true; overlay.sortingOrder = 4908;
         }
 
+        public static Vector3 GetTileBottomCenterWorldPosition(TileTextView view)
+        {
+            if (view == null) return Vector3.zero;
+            var tileRect = view.GetTileImageRectTransform() ?? view.ActiveEffectButtonAnchor ?? view.transform as RectTransform;
+            if (tileRect == null) return view.GetVisualNormalizedWorldPosition(new Vector2(.5f, 0f));
+            var rect = tileRect.rect;
+            return tileRect.TransformPoint(new Vector3(rect.center.x, rect.yMin, 0f));
+        }
+
         private bool UpdateLayout()
         {
             if (!HasCurrentVisibleTarget() || _root == null || _root.parent == null ||
                 !_root.parent.gameObject.activeInHierarchy || _root.rect.width <= 0 || _root.rect.height <= 0) return false;
-            // Follow the shared 16px foot line in a 512px cell without measuring body bounds.
+            // Align the shield's bottom edge (pivot y=0, 0px transparent bottom pad) flush with the tile's bottom edge.
             // The independent overlay never inherits occupant scale or mirroring.
             _image.rectTransform.pivot = new Vector2(.5f,0f);
-            _image.rectTransform.anchoredPosition = _root.InverseTransformPoint(_view.GetVisualNormalizedWorldPosition(new Vector2(.5f,1f/32f)));
+            _image.rectTransform.anchoredPosition = _root.InverseTransformPoint(GetTileBottomCenterWorldPosition(_view));
             _image.rectTransform.sizeDelta = Vector2.one * FixedFrameSize;
             _image.rectTransform.localScale = Vector3.one;
             _image.rectTransform.localRotation = Quaternion.identity;

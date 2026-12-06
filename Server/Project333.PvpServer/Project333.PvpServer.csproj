@@ -45,6 +45,8 @@
     <Compile Include="..\..\Assets\Project333\Runtime\Infrastructure\Data\TrapSpellCardDefinition.cs" Link="Shared\Infrastructure\Data\TrapSpellCardDefinition.cs" />
     <Compile Include="..\..\Assets\Project333\Runtime\Infrastructure\Data\TrapReturnCardRules.cs" Link="Shared\Infrastructure\Data\TrapReturnCardRules.cs" />
     <Compile Include="..\..\Assets\Project333\Runtime\Infrastructure\Data\TrapMirrorFieldCardRules.cs" Link="Shared\Infrastructure\Data\TrapMirrorFieldCardRules.cs" />
+    <Compile Include="..\..\Assets\Project333\Runtime\Infrastructure\Data\ReboundingQiCardRules.cs" Link="Shared\Infrastructure\Data\ReboundingQiCardRules.cs" />
+    <Compile Include="..\..\Assets\Project333\Runtime\Infrastructure\Data\IllusionArrayCardRules.cs" Link="Shared\Infrastructure\Data\IllusionArrayCardRules.cs" />
     <Compile Include="..\..\Assets\Project333\Runtime\Infrastructure\Data\ExplosiveReactiveArmourCardRules.cs" Link="Shared\Infrastructure\Data\ExplosiveReactiveArmourCardRules.cs" />
     <Compile Include="..\..\Assets\Project333\Runtime\Infrastructure\Data\IronDomeCardRules.cs" Link="Shared\Infrastructure\Data\IronDomeCardRules.cs" />
     <Compile Include="..\..\Assets\Project333\Runtime\Infrastructure\Data\SummonTrapCardRules.cs" Link="Shared\Infrastructure\Data\SummonTrapCardRules.cs" />

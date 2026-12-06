@@ -63,8 +63,11 @@ namespace Project333.Tests.EditMode
             _panel.gameObject.SetActive(true);
             var stack = (RectTransform)_panel.Find("MainButtonStack");
             var buttons = stack.GetComponentsInChildren<Button>(true);
-            Assert.That(buttons.Length, Is.EqualTo(4));
-            foreach (var button in buttons) button.gameObject.SetActive(true);
+            Assert.That(buttons.Length, Is.EqualTo(5));
+            foreach (var button in buttons)
+            {
+                button.gameObject.SetActive(!string.Equals(button.name, "AbandonRunButton", System.StringComparison.Ordinal));
+            }
             Canvas.ForceUpdateCanvases();
             LayoutRebuilder.ForceRebuildLayoutImmediate(stack);
 
@@ -81,9 +84,24 @@ namespace Project333.Tests.EditMode
             Assert.That(labelBounds.yMax, Is.LessThanOrEqualTo(_panel.rect.yMax));
             foreach (var button in buttons)
             {
+                if (!button.gameObject.activeSelf) continue;
                 var buttonBounds = BoundsIn(_panel, (RectTransform)button.transform);
                 Assert.That(labelBounds.yMax, Is.LessThan(buttonBounds.yMin),
-                    "Build identity must sit below " + button.name + " even with all menu buttons visible.");
+                    "Build identity must sit below " + button.name + " even with all Battle menu buttons visible.");
+            }
+
+            foreach (var button in buttons)
+            {
+                button.gameObject.SetActive(!string.Equals(button.name, "SurrenderButton", System.StringComparison.Ordinal));
+            }
+            Canvas.ForceUpdateCanvases();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(stack);
+            foreach (var button in buttons)
+            {
+                if (!button.gameObject.activeSelf) continue;
+                var buttonBounds = BoundsIn(_panel, (RectTransform)button.transform);
+                Assert.That(labelBounds.yMax, Is.LessThan(buttonBounds.yMin),
+                    "Build identity must sit below " + button.name + " even with all Draft menu buttons visible.");
             }
         }
 
@@ -102,6 +120,33 @@ namespace Project333.Tests.EditMode
             var bottomLeft = parent.InverseTransformPoint(corners[0]);
             var topRight = parent.InverseTransformPoint(corners[2]);
             return Rect.MinMaxRect(bottomLeft.x, bottomLeft.y, topRight.x, topRight.y);
+        }
+
+        [Test]
+        public void MainPanel_UsesNoticeThemeDialogStyleForPanelAndButtons()
+        {
+            var panelImage = _panel.GetComponent<Image>();
+            Assert.That(panelImage.color, Is.EqualTo(NoticeTheme.PanelColor));
+            Assert.That(panelImage.GetComponent<Outline>()?.enabled, Is.True);
+
+            var title = _panel.Find("TitleText").GetComponent<Text>();
+            Assert.That(title.fontSize, Is.EqualTo(36));
+            Assert.That(title.color, Is.EqualTo(new Color(.96f, .97f, .99f, 1)));
+
+            foreach (var buttonName in new[] { "CloseButton", "MainButtonStack/SurrenderButton", "MainButtonStack/SettingsButton", "MainButtonStack/LogoutButton", "MainButtonStack/QuitButton" })
+            {
+                var button = _panel.Find(buttonName).GetComponent<Button>();
+                var image = button.GetComponent<Image>();
+                Assert.That(image.color, Is.EqualTo(NoticeTheme.PanelColor), buttonName);
+                Assert.That(image.GetComponent<Outline>()?.enabled, Is.True, buttonName);
+                var label = button.GetComponentInChildren<Text>(true);
+                Assert.That(label.color, Is.EqualTo(new Color(.96f, .97f, .99f, 1)), buttonName);
+            }
+
+            var abandonButton = _panel.Find("MainButtonStack/AbandonRunButton").GetComponent<Button>();
+            Assert.That(abandonButton.transform.GetSiblingIndex(), Is.EqualTo(0));
+            Assert.That(abandonButton.GetComponent<Image>().color, Is.EqualTo(new Color(0.65f, 0.055f, 0.045f, 1f)));
+            Assert.That(abandonButton.GetComponentInChildren<Text>(true).text, Is.EqualTo("포기"));
         }
     }
 }

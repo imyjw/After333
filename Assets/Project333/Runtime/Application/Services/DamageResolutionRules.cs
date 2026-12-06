@@ -25,7 +25,8 @@ namespace Project333.Runtime.Application.Services
             int damage,
             DamageType damageType,
             bool halveForFlying = false,
-            bool isCritical = false)
+            bool isCritical = false,
+            int targetMultiplier = 1)
         {
             if (recipient == null)
             {
@@ -49,7 +50,15 @@ namespace Project333.Runtime.Application.Services
                 recipient.PhysicalDefense,
                 recipient.MagicDefense);
             if (halveForFlying) resolvedDamage /= 2;
+            if (targetMultiplier > 1) resolvedDamage = checked(resolvedDamage * targetMultiplier);
             return ApplyCriticalMultiplier(resolvedDamage, isCritical);
+        }
+
+        // Card-specific multiplier on the final mitigated packet of an ordinary attack, decided by the attack's
+        // original target (e.g. 대공포 x3 against a flier). 1 when no rule applies.
+        public static int GetTargetDamageMultiplier(OccupantState attacker, OccupantState target)
+        {
+            return AntiAircraftGunRules.GetDamageMultiplier(attacker, target);
         }
 
         // Critical damage doubles the final mitigated packet, before HP/Endure limits.
@@ -107,9 +116,11 @@ namespace Project333.Runtime.Application.Services
             int damage,
             DamageType damageType,
             bool halveForFlying = false,
-            bool isCritical = false)
+            bool isCritical = false,
+            int targetMultiplier = 1)
         {
-            return ApplyDamage(recipient, damage, damageType, allowEndure: true, halveForFlying: halveForFlying, isCritical: isCritical);
+            return ApplyDamage(recipient, damage, damageType, allowEndure: true, halveForFlying: halveForFlying,
+                isCritical: isCritical, targetMultiplier: targetMultiplier);
         }
 
         public static int ApplyEffectDamage(
@@ -211,9 +222,10 @@ namespace Project333.Runtime.Application.Services
             DamageType damageType,
             bool allowEndure,
             bool halveForFlying = false,
-            bool isCritical = false)
+            bool isCritical = false,
+            int targetMultiplier = 1)
         {
-            var resolvedDamage = ResolveIncomingDamage(recipient, damage, damageType, halveForFlying, isCritical);
+            var resolvedDamage = ResolveIncomingDamage(recipient, damage, damageType, halveForFlying, isCritical, targetMultiplier);
             return ApplyResolvedDamage(recipient, resolvedDamage, allowEndure);
         }
 
@@ -239,11 +251,13 @@ namespace Project333.Runtime.Application.Services
 
             var hpBefore = recipient.CurrentHp;
             recipient.CurrentHp -= resolvedDamage;
+            recipient.MarkEndureTriggeredByLastDamage(false);
 
             if (allowEndure && recipient.CurrentHp <= 0 && recipient.CanTriggerEndure)
             {
                 recipient.CurrentHp = 1;
                 recipient.EndureUsed = true;
+                recipient.MarkEndureTriggeredByLastDamage(true);
             }
 
             var hpAfterForAbsorption = Math.Max(recipient.CurrentHp, 0);

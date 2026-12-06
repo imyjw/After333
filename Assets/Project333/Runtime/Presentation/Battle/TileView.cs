@@ -29,6 +29,10 @@ namespace Project333.Runtime.Presentation.Battle
         private OccupantState _currentOccupant;
 
         public event Action<TileView> Clicked;
+        public event Action<TileView, Vector2> DragStarted;
+        public event Action<TileView, Vector2> Dragged;
+        public event Action<TileView, Vector2> DragEnded;
+        public event Action<TileView> DragCancelled;
 
         public PlayerId OwnerId => _ownerId;
 
@@ -75,6 +79,26 @@ namespace Project333.Runtime.Presentation.Battle
         public void NotifyClicked()
         {
             Clicked?.Invoke(this);
+        }
+
+        public void NotifyDragStarted(Vector2 screenPosition)
+        {
+            DragStarted?.Invoke(this, screenPosition);
+        }
+
+        public void NotifyDragged(Vector2 screenPosition)
+        {
+            Dragged?.Invoke(this, screenPosition);
+        }
+
+        public void NotifyDragEnded(Vector2 screenPosition)
+        {
+            DragEnded?.Invoke(this, screenPosition);
+        }
+
+        public void NotifyDragCancelled()
+        {
+            DragCancelled?.Invoke(this);
         }
     }
 }

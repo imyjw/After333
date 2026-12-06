@@ -86,5 +86,29 @@ namespace Project333.Tests.EditMode
             var fatigue=records[fatigueIndex];Assert.That(fatigue.Amount,Is.EqualTo(3));Assert.That(fatigue.TargetHpHistory,Is.EqualTo(new[]{333,330}));Assert.That(Format(fatigue),Does.Contain("덱 고갈로 3의 고정 피해"));
             TutorialCombatBattle.PrepareVictory(b);log.Rebase(b);g.ExecuteCommand(PlayerId.Player,new AttackCommand(TutorialCombatBattle.MovedArcherTile,TutorialResourceBattle.MasterTile));var win=log.Capture(b);Assert.That(win.Last().EntryType,Is.EqualTo(BattleCombatLogEntryType.BattleEnded));Assert.That(Format(win.Last()),Is.EqualTo("전투 종료: 플레이어 승리"));Assert.That(log.Capture(b),Is.Empty);
         }
+        [Test]
+        public void TrapInstallCapturesPlayerCardIdentityAndPreviewWhileHidingAiIdentity()
+        {
+            var p=Provider();var g=TutorialCombatBattle.Create(p);var b=g.CurrentBattleState;
+            b.Player.Hand.Add("TrapReturn");b.AI.Hand.Add("TrapReturn");
+            var log=new TutorialCombatLogRecorder(b,p);
+            g.ExecuteCommand(PlayerId.Player,new InstallTrapCommand("TrapReturn"));
+            var playerInstall=log.Capture(b).Single();
+            Assert.That(playerInstall.EntryType,Is.EqualTo(BattleCombatLogEntryType.TrapInstalled));
+            Assert.That(playerInstall.SourceOwnerId,Is.EqualTo(PlayerId.Player));
+            Assert.That(playerInstall.SourceCardId,Is.EqualTo("TrapReturn"));
+            Assert.That(playerInstall.HasHoldPreview,Is.True);
+            Assert.That(playerInstall.TryGetSingleCardPreview(out var preview,out var owner)&&owner==PlayerId.Player&&preview.CardId=="TrapReturn",Is.True);
+            Assert.That(Format(playerInstall),Is.EqualTo("플레이어가 트랩-리턴을 설치"));
+
+            g.EndTurn();g.ResolveTurnStart();log.Capture(b);
+            g.ExecuteCommand(PlayerId.AI,new InstallTrapCommand("TrapReturn"));
+            var aiInstall=log.Capture(b).Single();
+            Assert.That(aiInstall.EntryType,Is.EqualTo(BattleCombatLogEntryType.TrapInstalled));
+            Assert.That(aiInstall.SourceOwnerId,Is.EqualTo(PlayerId.AI));
+            Assert.That(aiInstall.SourceCardId,Is.Empty);
+            Assert.That(aiInstall.HasHoldPreview,Is.False);
+            Assert.That(Format(aiInstall),Is.EqualTo("상대방이 트랩을 설치"));
+        }
     }
 }

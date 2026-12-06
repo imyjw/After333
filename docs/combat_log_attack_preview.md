@@ -125,3 +125,70 @@ Runtime 경로는 모두 `Assets/Project333/` 아래다. 카드 수치의 위치
   - `CardArtworkLibrary`는 `OpponentCardBack2`가 없을 때 `OpponentCardBack`으로 대체한다.
 - **검증**: `.NET 8` 서버 Release 빌드 오류 0, `Project333.AiChecks --combat-log-previews-only` 통과(17번 ManaStone 단독, 19번 욕망의 단지 주인 실제 카드 2장/상대 뒷면 2장·직렬화 문자열에 실제 ID 없음, 20번 로봇 공장 주인 공개/상대 뒷면·`TargetCardId` 비움, 자원 기록 출처 미리보기, JSON 복원), 격리 Unity 6000.3.12f1 EditMode 5개 클래스(`CombatLogAttackPreviewTests`, `TutorialCombatLogRecorderTests`, `BattleCombatLogEntryFormatterTests`, `JarOfGreedTests`, `LegacyTests`) **188/188 통과**(`TempBuild/CombatLogResourceDraw_20261103/editmode2.xml`). 전체 `AiChecks`는 이번 변경과 무관한 `TimedBombChecks`(혼합 지속효과 순서)에서 먼저 실패했다.
   - 서버 재배포와 클라이언트 재빌드가 필요하며, DB 마이그레이션은 필요 없다.
+
+## 전투 기록 컴팩트 카드형 행 리스트 개편 (안 2) — 2026-12-03
+
+2026-12-03 사용자 결정(`AG-20261203-01`). 서버 DTO(`BattleCombatLogEntryDto`)와 기존 롱프레스 미리보기(`CombatLogAttackPreview`)를 그대로 유지한 채, 클라이언트 전투 기록 표시를 **컴팩트 카드형 행(Row) 리스트**로 개편했다.
+
+- **시각화 및 간소화 규칙**:
+  - 좌측 4px 팀 컬러 바(아군 파랑 `#4DA8FF` · 상대 빨강 `#FF5E5E` · 중립 골드 `#E8C252`) + 카드명 소유자 색상을 적용해 `플레이어의`/`상대방의` 반복 문구를 제거했다.
+  - 타일 좌표 `(c,r)`, 전후 체력 나열(`70→50`), 피해·공격 유형 글자(`원거리 물리 공격` 등)를 생략하고, 좌측 22×22 액션/자원 아이콘(`CrossedSwords`, `DamageBurst`, `HealIcon`, `Skull`, `Mana/Qi/Power/Gold`, `PhysicalDefense` 및 신규 `Icon{Spell,Summon,Build,Move,Trap,Status,Draw,Buff}.png`) + 1줄 요약 + 우측 결과 배지(`-20`, `+20`, `Skull`, `방어`, `(n/total)`, 상태명)로 축약했다. 피해 숫자는 물리 주황·마법 파랑·고정 흰색으로 구분한다.
+  - 일반 `TurnEnded`는 생략하고 `TurnStarted`를 턴 구분선(`3턴 · 내 턴` / `3턴 · 상대 턴`)으로 표시한다(제한시간 초과 `TurnTimedOut`은 유지). 직전 공격·피해·표식 파괴에서 이미 사망 처리된 중복 `OccupantRemoved` 줄도 생략한다.
+  - `CombatLogRowContainer`의 폭은 실제 화면 우측 여백(`ComputeCompactRowWidth`)에 맞춰 자동 제한되며, 위로 스크롤해 과거 기록을 읽는 중 오래된 행이 밀려나도 읽기 위치를 유지한다.
+- **롱프레스 미리보기 연동**: `CombatLogRowItemView`는 드래그 핸들러를 가로채지 않으며(ScrollRect 스크롤 유지), 미리보기 대상 행을 0.25초 이상 길게 누르면 행 하이라이트와 함께 기존 `CombatLogHoldTarget.BeginEntryHold` → `CombatLogAttackPreview`가 열린다.
+- **클라이언트 전용 변경**: 서버 재배포·DB 마이그레이션 불필요. 주요 파일: `CombatLogCompactRowModel.cs`, `CombatLogRowItemView.cs`, `CombatLogTextView.cs`, `CombatLogHoldTarget.cs`, `BattleBootstrapper.CombatHistory.cs`.
+
+## 컴팩트 전투기록 1행 병합 및 UI·성능 개선 — 2026-12-04 (`AG-20261204-01~05`)
+
+2026-12-04 사용자 결정에 따라 다회 발동 마법 매 턴 기록(`PersistentEffectTriggered = 49`, 폐관수련 정방향 `1/7~7/7`)을 추가하고, 클라이언트 컴팩트 전투기록 표시·조작·성능을 대폭 개선했다.
+
+- **인라인 배지 배치 및 자원 아이콘 통일**:
+  - 결과 배지를 행 우측 끝이 아닌 텍스트 바로 오른쪽에 붙이고, 근접 반격은 `고블린 [-3] → 마스터 [-20]`처럼 공격자 옆 인라인 배지로 표시한다.
+  - 골드 아이콘은 `AccountWalletView.GoldResourcePath`(`ServerGoldIcon128`)로 통일하고, 자원 소모/획득 배지 안에 해당 자원 아이콘을 함께 표시한다. 전력 유지비 카드는 골드 대체 지불 시에도 좌측 아이콘은 전력으로 유지한다.
+- **단일 행동 다중 전투기록 1행 병합 (`CombatLogCompactRowModel.TryMergeSingleActionFollowUps`, 클라이언트 전용)**:
+  - 광역 마법(`Meteor`, `Earthquake`, `Nuclear`, `Firewall`, `TimedBomb`, `BiochemicalBomb`, `Flashbang`, `CryoGrenade`, `WhitePhosphorusGrenade`, `EMP`)과 일반 공격 부가 효과를 **제외한** 모든 단일 행동 다중 기록을 1행 단일 배지(`ExtraBadgeSegments`)로 병합한다.
+  - 대상: 액티브 효과(발전소 `액티브 🪙-1 ⚡+2`, R-320 `액티브 +회복`(2026-12-06부터 무비용, 이전 `⚡-1`), 기가 팩토리 `액티브 ⚡-1 획득`), 소환/건설+즉시 상태(`은신`, `봉인 N턴`), 단일 마법(피해·회복·ATK 버프·파괴 표식·자원[마정석]·드로우[욕망의 항아리]·단일 상태[점혈·환술·망각]), 트랩 발동+피해, 전력 유지비 분할 지불(`⚡-1 🪙-1`).
+- **전투기록 UX·시각화·성능 개선 1~8번 (`AG-20261204-05`, 클라이언트 전용)**:
+  1. **중앙 가로 폭 확장 + `확대`/`축소` 토글**: `BoardPresenter.TryGetOpponentTilesLeftEdgeWorldPosition`으로 양쪽 보드 사이 폭(최대 760px)을 계산하고, 우상단 버튼으로 뷰포트 높이를 아래 빈 영역까지 토글한다(`_enableExpandedArenaLayout`로 즉시 롤백 가능).
+  2. **과거 기록 열람 중 `최신으로` / `새 기록 +N` 플로팅 버튼**: 위로 스크롤된 상태에서만 우하단에 표시되며 탭 시 즉시 최하단으로 복귀한다. 2026-12-04(`AG-20261204-07`) 반투명 남색 유리 스타일(`alpha 0.72` / 새 기록 `0.80`, 외곽 글로우·상단 광택·하늘빛 테두리)과 텍스트 아래쪽 아래 방향 꺾쇠 화살표(`OwnedCardRoundedSprites.DownChevron`, 미세 부유 모션)로 개선했다.
+  3. **새 행 하이라이트**: 초기 로드 이후 새로 추가되는 일반 행에 0.45초 강조 플래시를 재생한다.
+  4. **하위 행 들여쓰기(트리)**: 광역 마법 피해/상태 행과 일반 공격 부가 효과(흡혈·관통·불굴·은신 해제·영웅 성장·마왕 부활·쉴더/환술 전환)를 14px 들여쓰기 + 좌측 L자 연결선 + 30px 높이로 묶어 표시한다.
+  5. **롱프레스 가능/불가 행 배경 구분**: 우측 미니 카드 힌트 대신, 롱프레스가 불가능한 일반 행은 배경 알파를 `0.62`배로 살짝 옅게 표시해 롱프레스 가능 행과 구분한다(2026-12-04 `AG-20261204-08`).
+  6. **보관 상한 분리 (`서버 33건 유지 · 클라이언트 99건 확대`)**: DB 스냅샷 용량 증가 없이 일반 플레이 중 클라이언트에서 최대 99건까지 누적 열람하며, 재접속 시 서버 최신 33건으로 복원한다.
+  7. **턴 구분선 시인성 강화**: 높이 `26px`, 글자 `15.5pt`, 진영별 은은한 틴트 배경 띠와 선명한 구분선을 적용한다.
+  8. **`LateUpdate` 캐싱 + 정적 한글 폰트 우선 재사용**: 화면·보드·손패·확대 상태가 변할 때만 레이아웃을 갱신하고, 이미 로드된 정적 `NotoSansKR-Regular SDF`를 우선 재사용(없을 때만 경량 `36pt / 512×512` 폴백 생성)한다.
+
+## 전투기록 설정 이동 및 추가 개선 1·2·4·5·8·10번 — 2026-12-04 (`AG-20261204-06`)
+
+2026-12-04 사용자 결정에 따라 모두 **클라이언트 전용**(서버 재배포·DB 마이그레이션 불필요)으로 반영했다.
+
+- **가로 폭 확장 롤백 + 설정 화면 이동 (`After333CombatLogSettings.cs`, `GlobalSettingsMenuController.cs`, `BoardPresenter.cs`, `CombatLogTextView.cs`)**:
+  - 기존 중앙 가로 폭 확장(`BoardPresenter.TryGetOpponentTilesLeftEdgeWorldPosition`, 최대 `760px`)과 전투기록 위 `확대`/`축소` 버튼을 제거하고 기본 최대 폭 `560px`로 복원했다.
+  - 설정 화면(`AudioPanel`)에 **`전투기록 창` (`축소` / `확대`)** 및 **`전투기록 글자` (`작게` 0.86배 / `보통` 1.0배 / `크게` 1.15배)** 옵션을 추가했다(`PlayerPrefs` 영구 저장, 전투 중 즉시 반영).
+- **① 증분 행 갱신 (`CombatLogTextView.cs`, `CombatLogRowItemView.cs`)**:
+  - 각 행의 바인드 시그니처(`StableKey`·종류·텍스트·배지·하위행·접힘·폭·글자 배율)가 변하지 않았으면 `Bind`와 `ForceRebuildLayoutImmediate`를 건너뛴다.
+- **② 애니메이션 vs 전투기록 타이밍 동기화 (`BattleBootstrapper.CombatHistory.cs`, `BattleBootstrapper.cs`)**:
+  - 온라인 전투에서 공격/마법 연출이 재생 중(`_isBusy || _presentationSequenceCoroutine != null || IsRedDragonOnlinePresentationPending`)이면 `ReplaceCombatLogEntries` 반영을 보류(`_pendingOnlineCombatLogEntries`)하고 연출 종료 시점에 일괄 표시해 스포일러를 방지한다.
+- **④ 전력 유지비 연속 행 압축 (`CombatLogCompactRowModel.cs`, `CombatLogRowItemView.cs`)**:
+  - 같은 소유자의 전력 유지비 카드 2기 이상이 연속으로 자원을 차감할 때 1행(`전력 유지비 ×N [⚡-X 🪙-Y]`)으로 합치고, 롱프레스 시 유지비 대상 유닛 카드 미리보기(`CustomHoldPreviewEntry`)를 표시한다.
+- **⑤ 과거 턴 접기/펼치기 + 턴 요약 (`CombatLogCompactRowModel.cs`, `CombatLogRowItemView.cs`, `CombatLogTextView.cs`)**:
+  - 턴 구분선(`3턴 · 내 턴`)을 탭하면 해당 턴 행을 접고 `3턴 · 내 턴 — 행동 N · 피해 -X · 처치 Y` 요약을 표시하며, 다시 탭하면 펼친다.
+- **⑧ 전투기록 탭 → 해당 소환물 타일 펄스 (`CombatLogRowItemView.cs`, `CombatLogTextView.cs`, `BattleBootstrapper.CombatHistory.cs`, `TileTextView.cs`)**:
+  - 일반 행을 짧게 탭(`0.25초` 미만, 드래그 없음)하면 기록에 등장하는 생존 소환물 타일에 0.65초 황금 테두리 펄스(`PlayCombatLogLocatePulse`)를 표시한다.
+- **⑩ 전투기록 글자 크기 설정 (`After333CombatLogSettings.cs`, `GlobalSettingsMenuController.cs`, `CombatLogRowItemView.cs`)**:
+  - `작게`/`보통`/`크게` 선택에 따라 폰트 크기·아이콘·배지·행 높이가 실시간 비례 조정된다.
+- **최상단 중앙 좌측 전투기록 · 우측 상대 핸드 배치 및 다중 줄바꿈 (`AG-20261204-09/10`)**:
+  - `CombatLogTextView`를 상대 핸드 아래가 아닌 중앙 최상단 좌측(`-_topEdgeMargin = -14px`, 중앙 폭의 최대 `38%`, `240~392px` — 기존 대비 약 70%)에 배치하고, `CombatLogRowItemView`는 한 줄에 들어가지 않는 긴 텍스트·공격 대상·배지나 접힌 턴 요약을 말줄임 잘림 없이 2줄 이상으로 자동 줄바꿈해 행 높이를 확장한다.
+  - `OpponentHandPresenter`는 전투기록 우측 ~ 상대 타일 좌측 사이 넓어진 상단 우측 공간에 맞춰 동적 배율(`zoneWidth / 520f`, `0.54× ~ 0.94×`)로 자동 도킹·확대/축소해 겹침 없이 나란히 표시한다.
+- **추가 시각·조작·복기 개선 (`AG-20261204-12`, 클라이언트 전용)**:
+  - **상·하단 스크롤 페이드 + 자동 숨김 미니 스크롤바**(`CombatLogTextView.cs`): 스크롤 가능 방향 경계에만 그라데이션 페이드를 띄우고, 스크롤 시 3px 반투명 미니 스크롤바가 1.1초 표시 후 페이드아웃된다.
+  - **턴 구분선 접힘/펼침 꺾쇠**(`CombatLogRowItemView.cs`): 턴 구분선 우측 끝에 `TurnCollapseChevron`(0° 펼침 / 90° 접힘) 표시.
+  - **결정적 핵심 행 좌측 컬러바 강조**(`CombatLogCompactRowModel.IsKeyEvent`, `CombatLogRowItemView.cs`): 처치·트랩 발동·불굴·마왕 부활·마스터 실제 피격 행의 좌측 컬러바만 `5.5px`·밝은 풀 알파(`1.0`)로 강조(일반 행은 `3.5px`·`alpha 0.50`).
+  - **설정 `전투기록 배경` 투명도**(`After333CombatLogSettings.cs`, `GlobalSettingsMenuController.cs`): `연하게(0.62×)` / `보통(1.0×)` / `진하게(1.22×)` 3단계(`PlayerPrefs` 저장·실시간 반영).
+  - **전투 종료 후 전투기록 복기 및 60초 자동 복귀**(`BattleOutcomeBannerView.cs`, `BattleBootstrapper.cs`, `AG-20261204-12/13`): 승패 배너 자동 복귀 시간을 `60초(1분)`(`AutoReturnDelaySeconds`, `BattleOutcomeReturnWait`)로 늘리고, `전투기록 보기` 외 화면을 터치하면 즉시 드래프트 씬으로 이동한다. `전투기록 보기`를 탭하면 배너와 화면 클릭 레이어를 숨기고 60초 타이머를 일시 정지해 전투기록·롱프레스 복기를 허용하며, `계속하기`를 탭하면 즉시 드래프트 씬으로 이동한다.
+  - **연속 동일 드로우 1행 압축**(`CombatLogCompactRowModel.TryBuildCompressedCardDrawRow`): 같은 소유자의 연속 `CardDrawn` 2건 이상을 `카드 드로우 ×N [드로우 +M]` 1행으로 묶고 롱프레스 시 뽑은 카드들 전체를 미리보기로 표시.
+- **외곽 프레임·숨김 토글·이동/낙진/원자력발전소 정리·미리보기 연출·탭 위치 수정 (`AG-20261204-14`, 클라이언트 전용)**:
+  - **외곽 미세 프레임 + 설정 `숨김` 연동**(`CombatLogTextView.cs`, `After333CombatLogSettings.cs`, `GlobalSettingsMenuController.cs`): 스크롤 영역 외곽에 반투명 바탕+1px 라운드 테두리(`CombatLogFrameBackdrop`·`CombatLogFrameBorder`, 투명도 설정 연동)를 두른다. 2026-12-05 사용자 요청으로 전투 화면 우상단 `숨김`/`기록(+N)` 플로팅 버튼을 제거하고, 설정 메뉴(`AudioPanel`)의 `전투기록 창` 옵션에 **`숨김` / `축소` / `확대`** 3단계(`PlayerPrefs` 저장·실시간 반영)로 이동했다.
+  - **원자력 발전소 폭발 하위 행 + 연속 이동 압축 + 낙진 그룹화**(`CombatLogCompactRowModel.cs`): 원자력 발전소 폭발 피해 행을 사망 행 아래 하위 행(`IsSubRow`)으로 들여쓰고, 좌표가 이어지는 같은 유닛의 연속 이동을 `이동 [×N]` 1행으로 압축하며, 같은 보드 동시 낙진 피해 2건 이상을 `낙진 피해 [N대상 -D]` 상위 행 + 대상 하위 행들로 묶는다.
+  - **롱프레스 미리보기 등장 연출**(`CombatLogAttackPreview.cs`): Play Mode에서 0.12초 ease-out 페이드인 + `0.94 → 1.0` 스케일 연출 적용.
+  - **탭 타일 위치 표시 버그 수정 및 생존 소환물만 표시**(`CombatLogCompactRowModel.LocateRuntimeIds`, `CombatLogRowItemView.cs`, `CombatLogTextView.cs`, `BattleBootstrapper.CombatHistory.cs`): 행별 전장 소환물 `RuntimeId`를 모델과 바인드 시그니처에 직접 보관(인덱스 밀림·비전장 항목 오인 차단)하고, 행에 등장하는 소환물 중 **하나라도** `CurrentBattleState`와 실제 `TileView.CurrentOccupant`에 살아 있으면 살아 있는 소환물들의 현재 타일만 반짝이도록 수정(모두 사망했거나 전장 소환물이 없는 행은 반짝이지 않음).

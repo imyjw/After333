@@ -57,7 +57,83 @@ internal static class CombatLogPreviewChecks
         RunSingleCardPreviewChecks();
         RunDirectedPreviewChecks();
         RunResourceDrawGenerationChecks();
-        Console.WriteLine($"PASS combat-log previews: {cases} attack cases + 17 single-card preview types + directed spell/damage/healing/trap/mark previews + resource/draw/generation previews with private card backs, both viewer seats, death/damage/heal, private hands and full persistence restore.");
+        RunMultiTriggerPersistentTickChecks();
+        Console.WriteLine($"PASS combat-log previews: {cases} attack cases + 17 single-card preview types + directed spell/damage/healing/trap/mark previews + resource/draw/generation previews + multi-trigger persistent ticks with private card backs, both viewer seats, death/damage/heal, private hands and full persistence restore.");
+    }
+
+    private static void RunMultiTriggerPersistentTickChecks()
+    {
+        using var socketA=new DeckCheckSocket();using var socketB=new DeckCheckSocket();
+        var a=new BattleClientConnection("mt-a",socketA){PlayerToken="a"};
+        var b=new BattleClientConnection("mt-b",socketB){PlayerToken="b"};
+        a.PlayerDeckCardIds.AddRange(Enumerable.Repeat("Goblin",33));b.PlayerDeckCardIds.AddRange(Enumerable.Repeat("Goblin",33));
+        var session=new BattleSession("multi-trigger-ticks",false);
+        Require(session.TryAddConnection(a,out _)&&session.TryAddConnection(b,out _),"mt seats");
+        Require(session.TryStartBattleIfReady(out _),"mt start");
+        var state=State(session);state.RestoreRuntimeState(1,PlayerId.Player,PhaseType.Main);
+        state.Player.Resources.Add(new Project333.Runtime.Domain.Resources.ResourceSet(20,20,20,20));
+        state.AI.Resources.Add(new Project333.Runtime.Domain.Resources.ResourceSet(20,20,20,20));
+
+        // Cast ClosedDoorTraining + empty-row Firewall + empty-zone WhitePhosphorusGrenade + TimedBomb
+        state.Player.Hand.Add(ClosedDoorTrainingRules.CardId);
+        state.Player.Hand.Add("Firewall");
+        state.Player.Hand.Add(WhitePhosphorusGrenadeRules.CardId);
+        state.Player.Hand.Add(TimedBombRules.CardId);
+        var allLogs=new Dictionary<long,BattleCombatLogEntryDto>();
+        void CollectLogs(){foreach(var e in session.CreatePersistenceSnapshot("mt-snap").CombatLogEntries!)allLogs[e.Sequence]=e;}
+        session.ApplyCommand(new ClientCommand{ActorId=PlayerIdDto.Player,CommandType=CommandType.CastScriptedSpell,CardId=ClosedDoorTrainingRules.CardId}); CollectLogs();
+        session.ApplyCommand(new ClientCommand{ActorId=PlayerIdDto.Player,CommandType=CommandType.CastScriptedSpell,CardId="Firewall",HasTarget=true,TargetOwnerId=PlayerIdDto.AI,TargetCoord=new TileCoordDto{Column=2,Row=0}}); CollectLogs();
+        session.ApplyCommand(new ClientCommand{ActorId=PlayerIdDto.Player,CommandType=CommandType.CastScriptedSpell,CardId=WhitePhosphorusGrenadeRules.CardId,HasTarget=true,TargetOwnerId=PlayerIdDto.AI,TargetCoord=new TileCoordDto{Column=0,Row=0}}); CollectLogs();
+        session.ApplyCommand(new ClientCommand{ActorId=PlayerIdDto.Player,CommandType=CommandType.CastScriptedSpell,CardId=TimedBombRules.CardId}); CollectLogs();
+
+        for(var step=0;step<7;step++)
+        {
+            var actor=state.ActivePlayerId==PlayerId.Player?PlayerIdDto.Player:PlayerIdDto.AI;
+            session.ApplyCommand(new ClientCommand{ActorId=actor,CommandType=CommandType.EndTurn});
+            CollectLogs();
+        }
+
+        var logs=allLogs.Values.OrderBy(e=>e.Sequence).ToList();
+        var closedDoorTicks=logs.Where(e=>e.EntryType==BattleCombatLogEntryType.PersistentEffectTriggered&&e.SourceCardId==ClosedDoorTrainingRules.CardId).ToList();
+        Require(closedDoorTicks.Select(e=>e.TriggerIndex).SequenceEqual(new[]{1,2,3,4,5,6,7}),$"ClosedDoorTraining turn-end ticks must be 1..7/7, got [{string.Join(",",closedDoorTicks.Select(e=>e.TriggerIndex))}]");
+        Require(closedDoorTicks.All(e=>e.TriggerCount==7&&e.HasHoldPreview&&e.SourcePreview?.CardId==ClosedDoorTrainingRules.CardId),"ClosedDoorTraining ticks must have TriggerCount=7 and single-card hold preview");
+        var closedDoorQiGains=logs.Where(e=>e.EntryType==BattleCombatLogEntryType.ResourceGained&&e.SourceCardId==ClosedDoorTrainingRules.CardId).ToList();
+        Require(closedDoorQiGains.Select(e=>e.TriggerIndex).SequenceEqual(new[]{2,4,6}),$"ClosedDoorTraining Qi+2 lines must use elapsed 2,4,6/7, got [{string.Join(",",closedDoorQiGains.Select(e=>e.TriggerIndex))}]");
+        Require(closedDoorQiGains.All(e=>e.TriggerCount==7),"ClosedDoorTraining Qi+2 lines must have TriggerCount=7");
+
+        var firewallTicks=logs.Where(e=>e.EntryType==BattleCombatLogEntryType.PersistentEffectTriggered&&e.SourceCardId=="Firewall").ToList();
+        Require(firewallTicks.Select(e=>e.TriggerIndex).SequenceEqual(new[]{1,2,3}),$"Empty-row Firewall ticks must be 1..3/3, got [{string.Join(",",firewallTicks.Select(e=>e.TriggerIndex))}]");
+        Require(firewallTicks.All(e=>e.TriggerCount==3&&e.HasHoldPreview),"Firewall ticks must have TriggerCount=3 and hold preview");
+
+        var wpTicks=logs.Where(e=>e.EntryType==BattleCombatLogEntryType.PersistentEffectTriggered&&e.SourceCardId==WhitePhosphorusGrenadeRules.CardId).ToList();
+        Require(wpTicks.Select(e=>e.TriggerIndex).SequenceEqual(new[]{1,2,3,4,5,6,7}),$"Empty-zone WhitePhosphorus ticks over 7 turn ends must be 1..7/10, got [{string.Join(",",wpTicks.Select(e=>e.TriggerIndex))}]");
+        Require(wpTicks.All(e=>e.TriggerCount==10&&e.HasHoldPreview),"WhitePhosphorus ticks must have TriggerCount=10 and hold preview");
+
+        var tbCountdowns=logs.Where(e=>e.EntryType==BattleCombatLogEntryType.TimedBombCountdown).ToList();
+        Require(tbCountdowns.Select(e=>e.TriggerIndex).SequenceEqual(new[]{1,2}),$"TimedBomb countdowns must be 1..2/3, got [{string.Join(",",tbCountdowns.Select(e=>e.TriggerIndex))}]");
+        var tbDamages=logs.Where(e=>e.EntryType==BattleCombatLogEntryType.Damage&&e.SourceCardId==TimedBombRules.CardId).ToList();
+        Require(tbDamages.Count==1&&tbDamages[0].TriggerIndex==3&&tbDamages[0].TriggerCount==3,$"TimedBomb detonation damage must log once with (3/3), got count={tbDamages.Count}");
+
+        // WhitePhosphorusGrenade hitting Master must log Damage ONCE at turn end (before TurnStarted), never duplicated after TurnStarted.
+        using var wpSockA=new DeckCheckSocket();using var wpSockB=new DeckCheckSocket();
+        var wpA=new BattleClientConnection("wp-a",wpSockA){PlayerToken="a"};
+        var wpB=new BattleClientConnection("wp-b",wpSockB){PlayerToken="b"};
+        wpA.PlayerDeckCardIds.AddRange(Enumerable.Repeat("Goblin",33));wpB.PlayerDeckCardIds.AddRange(Enumerable.Repeat("Goblin",33));
+        var wpSession=new BattleSession("wp-no-dup",false);
+        Require(wpSession.TryAddConnection(wpA,out _)&&wpSession.TryAddConnection(wpB,out _),"wp seats");
+        Require(wpSession.TryStartBattleIfReady(out _),"wp start");
+        var wpState=State(wpSession);wpState.RestoreRuntimeState(1,PlayerId.Player,PhaseType.Main);
+        wpState.Player.Resources.Add(new Project333.Runtime.Domain.Resources.ResourceSet(0,0,10,0));
+        wpState.Player.Hand.Add(WhitePhosphorusGrenadeRules.CardId);
+        wpSession.ApplyCommand(new ClientCommand{ActorId=PlayerIdDto.Player,CommandType=CommandType.CastScriptedSpell,CardId=WhitePhosphorusGrenadeRules.CardId,HasTarget=true,TargetOwnerId=PlayerIdDto.AI,TargetCoord=new TileCoordDto{Column=2,Row=0}});
+        wpSession.ApplyCommand(new ClientCommand{ActorId=PlayerIdDto.Player,CommandType=CommandType.EndTurn});
+        wpSession.ApplyCommand(new ClientCommand{ActorId=PlayerIdDto.AI,CommandType=CommandType.EndTurn});
+        var wpLogs=wpSession.CreatePersistenceSnapshot("wp-snap").CombatLogEntries!;
+        var wpDamages=wpLogs.Where(e=>e.EntryType==BattleCombatLogEntryType.Damage&&e.SourceCardId==WhitePhosphorusGrenadeRules.CardId).ToList();
+        Require(wpDamages.Count==2&&wpDamages.Select(e=>e.TriggerIndex).SequenceEqual(new[]{1,2}),$"WhitePhosphorusGrenade hitting Master over 2 turn ends must log Damage once per turn end (1/10, 2/10), got count={wpDamages.Count}");
+        var turn2StartSeq=wpLogs.Single(e=>e.EntryType==BattleCombatLogEntryType.TurnStarted&&e.TurnNumber==2).Sequence;
+        var turn3StartSeq=wpLogs.Single(e=>e.EntryType==BattleCombatLogEntryType.TurnStarted&&e.TurnNumber==3).Sequence;
+        Require(wpDamages[0].Sequence<turn2StartSeq&&wpDamages[1].Sequence>turn2StartSeq&&wpDamages[1].Sequence<turn3StartSeq,"WhitePhosphorusGrenade Damage must appear only before the next TurnStarted divider");
     }
 
     private static void RunResourceDrawGenerationChecks()
@@ -315,11 +391,11 @@ internal static class CombatLogPreviewChecks
         Require(firewallCast.TryGetDirectedPreview(out var fwSrc,out var fwTargets) && fwSrc.CardId=="Firewall" && fwTargets.Count>=2,"Firewall multi-target directed preview");
         Require(fwTargets.Any(t=>t.Died) && fwTargets.Any(t=>!t.Died && t.DamageTaken>0),"Firewall targets include both damaged survivor and dead unit");
 
-        // 5. Trap secrecy (#40 TrapInstalled has no preview, #41 TrapTriggered has directed preview)
+        // 5. Trap secrecy (#40 TrapInstalled: owner sees card/preview, opponent stays masked; #41 TrapTriggered has directed preview)
         state.Player.Hand.Add("ExplosiveReactiveArmour");
         session.ApplyCommand(new ClientCommand{ActorId=PlayerIdDto.Player,CommandType=CommandType.InstallTrap,CardId="ExplosiveReactiveArmour"});
         var trapInstalled=session.CreatePersistenceSnapshot("dir-trap-install").CombatLogEntries!.Last(e=>e.EntryType==BattleCombatLogEntryType.TrapInstalled);
-        Require(!trapInstalled.HasHoldPreview && trapInstalled.SourcePreview==null,"TrapInstalled must not have hold preview");
+        Require(trapInstalled.SourceCardId=="ExplosiveReactiveArmour"&&trapInstalled.HasHoldPreview&&trapInstalled.TryGetSingleCardPreview(out var trapInstallSrc,out var trapInstallOwner)&&trapInstallOwner==PlayerId.Player&&trapInstallSrc.CardId=="ExplosiveReactiveArmour"&&!trapInstallSrc.HasCombatStats,"Canonical TrapInstalled carries spell preview");
 
         // Trigger ExplosiveReactiveArmour via AI melee attack on Player Master
         state.RestoreRuntimeState(5,PlayerId.AI,PhaseType.Main);
@@ -330,15 +406,15 @@ internal static class CombatLogPreviewChecks
         Require(trapTriggered.HasHoldPreview && trapTriggered.TryGetDirectedPreview(out var trapSrc,out var trapTargets) &&
                 trapSrc.CardId=="ExplosiveReactiveArmour" && !trapSrc.HasCombatStats && trapTargets.Count==1 && trapTargets[0].Died,"TrapTriggered directed preview with destruction outcome");
 
-        // 6. Healing (#12 BlueDragon end-of-turn heal)
+        // 6. Healing (#12 GreenDragon end-of-turn heal)
         state.RestoreRuntimeState(6,PlayerId.Player,PhaseType.Main);
         state.Player.Master.CurrentHp=300;
-        var blueDragon=new UnitState("bd-1","BlueDragon",PlayerId.Player,new Project333.Runtime.Domain.Board.TileCoord(3,1),AttackType.Ranged,5,40,true,false,0,new Project333.Runtime.Domain.Resources.ResourceSet());
-        blueDragon.CurrentHp=30;
-        state.PlayerBoard.Place(new Project333.Runtime.Domain.Board.TileCoord(3,1),blueDragon);
+        var greenDragon=new UnitState("gd-1","GreenDragon",PlayerId.Player,new Project333.Runtime.Domain.Board.TileCoord(3,1),AttackType.Ranged,5,40,true,false,0,new Project333.Runtime.Domain.Resources.ResourceSet());
+        greenDragon.CurrentHp=30;
+        state.PlayerBoard.Place(new Project333.Runtime.Domain.Board.TileCoord(3,1),greenDragon);
         session.ApplyCommand(new ClientCommand{ActorId=PlayerIdDto.Player,CommandType=CommandType.EndTurn});
-        var healEntry=session.CreatePersistenceSnapshot("dir-heal").CombatLogEntries!.Last(e=>e.EntryType==BattleCombatLogEntryType.Healing && e.SourceCardId=="BlueDragon");
-        Require(healEntry.TryGetDirectedPreview(out var healSrc,out var healTargets) && healSrc.CardId=="BlueDragon" && healSrc.HasCombatStats && healTargets.Count>=1 && healTargets[0].HealAmount>0,"BlueDragon Healing directed preview with HealAmount");
+        var healEntry=session.CreatePersistenceSnapshot("dir-heal").CombatLogEntries!.Last(e=>e.EntryType==BattleCombatLogEntryType.Healing && e.SourceCardId=="GreenDragon");
+        Require(healEntry.TryGetDirectedPreview(out var healSrc,out var healTargets) && healSrc.CardId=="GreenDragon" && healSrc.HasCombatStats && healTargets.Count>=1 && healTargets[0].HealAmount>0,"GreenDragon Healing directed preview with HealAmount");
 
         // Verify viewer projection and JSON persistence for TargetPreviews
         var saved=JsonSerializer.Deserialize<BattleSessionPersistenceSnapshot>(JsonSerializer.Serialize(session.CreatePersistenceSnapshot("dir-json")))!;
@@ -354,6 +430,16 @@ internal static class CombatLogPreviewChecks
             var origHp=fwTargets[0].Hp;
             projTargets[0].Hp=999;
             Require(fwTargets[0].Hp==origHp,"Projection must not mutate TargetPreviews");
+
+            var projectedTrapInstall=view.CombatLogEntries.Last(e=>e.EntryType==BattleCombatLogEntryType.TrapInstalled);
+            if (conn.AssignedSeatId == PlayerIdDto.Player)
+            {
+                Require(projectedTrapInstall.SourceCardId=="ExplosiveReactiveArmour"&&projectedTrapInstall.HasHoldPreview&&projectedTrapInstall.SourcePreview?.CardId=="ExplosiveReactiveArmour","Owner sees installed trap card and single preview");
+            }
+            else
+            {
+                Require(projectedTrapInstall.SourceCardId==""&&!projectedTrapInstall.HasHoldPreview&&projectedTrapInstall.SourcePreview==null&&!JsonSerializer.Serialize(projectedTrapInstall).Contains("ExplosiveReactiveArmour"),"Opponent TrapInstalled must strip identity and hold preview");
+            }
         }
     }
     private static BattleState State(BattleSession session)=>((BattleFlowController)typeof(BattleSession).GetField("_battleFlowController",BindingFlags.NonPublic|BindingFlags.Instance)!.GetValue(session)!).CurrentBattleState!;

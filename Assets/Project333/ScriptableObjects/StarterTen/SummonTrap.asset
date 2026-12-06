@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: SummonTrap
   m_EditorClassIdentifier: Project333.Runtime::Project333.Runtime.Infrastructure.Data.TrapSpellCardDefinitionAsset
   _cardId: SummonTrap
-  _displayName: "\uD2B8\uB7A9 - \uC11C\uBA3C \uD2B8\uB7A9"
+  _displayName: "\uD2B8\uB7A9-\uC11C\uBA3C \uD2B8\uB7A9"
   _rarity: 0
   _cost:
     _mana: 0

@@ -77,7 +77,7 @@ namespace Project333.Editor
                 "비행");
             asset.ConfigureForTests(
                 attackType: AttackType.Melee,
-                attack: 50,
+                attack: 40,
                 health: 40,
                 canMove: true,
                 isScience: false,
@@ -126,7 +126,7 @@ namespace Project333.Editor
                 CardAffiliation.Fantasy,
                 ChargeTileFootprint.OneByOne,
                 string.Empty,
-                "흡혈: 공격 시 입힌 피해만큼 체력 회복");
+                "흡혈: 공격·반격 계산 후 공격한 유닛에게 실제로 입힌 피해만큼 회복한다.");
             asset.ConfigureForTests(
                 attackType: AttackType.Melee,
                 attack: 15,

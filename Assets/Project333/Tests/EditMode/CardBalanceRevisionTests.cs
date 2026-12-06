@@ -14,10 +14,10 @@ namespace Project333.Tests.EditMode
         private static JsonCardDefinitionDatabase Database() => JsonCardDefinitionDatabase.FromJson(
             File.ReadAllText("Assets/Project333/Resources/Project333/Data/cards.json"));
 
-        [TestCase("A-212", 6, 30, 0, 0, 4, 0)]
+        [TestCase("A-212", 10, 30, 0, 0, 4, 0)]
         [TestCase("Shieldbearer", 0, 40, 0, 0, 0, 2)]
-        [TestCase("RedDragon", 50, 40, 10, 0, 0, 0)]
-        [TestCase("Zombie", 20, 1, 1, 0, 0, 0)]
+        [TestCase("RedDragon", 40, 40, 10, 0, 0, 0)]
+        [TestCase("Zombie", 20, 1, 3, 0, 0, 0)]
         [TestCase("Shaolin_1st_Disciple", 10, 40, 0, 2, 0, 0)]
         [TestCase("Goblin", 20, 20, 2, 0, 0, 0)]
         public void SharedAndNativeUnitDefinitionsAgreeWithTheRevisedBalance(
@@ -39,8 +39,8 @@ namespace Project333.Tests.EditMode
         }
 
         [TestCase("FireSpear", 30, 3, 0)]
-        [TestCase("Firewall", 15, 3, 0)]
-        [TestCase("Nuclear", 100, 0, 13)]
+        [TestCase("Firewall", 15, 4, 0)] // current data: mana 4 (user 2026-12-02)
+        [TestCase("Nuclear", 100, 0, 15)]
         public void SharedAndNativeSpellDefinitionsAgreeWithTheRevisedBalance(
             string cardId, int damage, int mana, int power)
         {

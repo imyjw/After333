@@ -58,27 +58,30 @@ namespace Project333.Tests.EditMode
                 var args = new object[] { master, attacker, progress, Vector2.zero, 0f, 0f, 0f };
                 Assert.That((bool)typeof(IronDomeMissileVfx).GetMethod("TryBuildLayout", StaticHidden).Invoke(null, args), Is.True);
                 var actual = (Vector2)args[3]; var angle = (float)args[4];
-                Assert.That(Vector2.Distance(actual, Vector2.Lerp(master.center, attacker.center, progress)), Is.LessThan(.001f));
-                var direction = (attacker.center - master.center).normalized;
-                Assert.That(Vector2.Dot((Vector2)(Quaternion.Euler(0, 0, angle) * Vector3.right), direction), Is.GreaterThan(.999f));
+                // Interceptor arc: starts on the Master body, ends on the attacker body, bulges upward in between.
+                var delta = attacker.center - master.center;
+                var arc = Mathf.Clamp(delta.magnitude * .3f, 30f, 240f);
+                var expected = Vector2.Lerp(master.center, attacker.center, progress) + Vector2.up * (arc * 4f * progress * (1f - progress));
+                Assert.That(Vector2.Distance(actual, expected), Is.LessThan(.001f));
+                if (progress == 0f) Assert.That(Vector2.Distance(actual, master.center), Is.LessThan(.001f));
+                if (progress == 1f) Assert.That(Vector2.Distance(actual, attacker.center), Is.LessThan(.001f));
+                var tangent = (delta + Vector2.up * (arc * (4f - 8f * progress))).normalized;
+                Assert.That(Vector2.Dot((Vector2)(Quaternion.Euler(0, 0, angle) * Vector3.right), tangent), Is.GreaterThan(.999f));
                 Assert.That((float)args[5], Is.GreaterThan(40f));
                 Assert.That((float)args[6], Is.EqualTo(140f * 2.6f).Within(.001f));
             }
         }
 
         [Test]
-        public void MissileHasTransparentNativeSingleSpriteAndExplosionReusesAllSixteenTimedBombFrames()
+        public void MissileSheetHasTransparentCellsAndExplosionHasSixteenOwnFrames()
         {
-            var missile = Resources.Load<Sprite>(IronDomeMissileVfx.MissileResourcePath);
-            Assert.That(missile, Is.Not.Null);
-            var path = AssetDatabase.GetAssetPath(missile);
+            var missiles = Resources.LoadAll<Sprite>(IronDomeMissileVfx.MissileResourcePath);
+            Assert.That(missiles.Length, Is.EqualTo(3));
+            var path = AssetDatabase.GetAssetPath(missiles[0]);
             var importer = (TextureImporter)AssetImporter.GetAtPath(path);
-            Assert.That(importer.spriteImportMode, Is.EqualTo(SpriteImportMode.Single));
-            var settings = new TextureImporterSettings(); importer.ReadTextureSettings(settings);
-            Assert.That(settings.spriteMeshType, Is.EqualTo(SpriteMeshType.FullRect));
+            Assert.That(importer.spriteImportMode, Is.EqualTo(SpriteImportMode.Multiple));
             Assert.That(importer.filterMode, Is.EqualTo(FilterMode.Point));
             Assert.That(importer.mipmapEnabled, Is.False); Assert.That(importer.alphaIsTransparency, Is.True);
-            Assert.That(missile.rect.size, Is.EqualTo(new Vector2(missile.texture.width, missile.texture.height)));
             var source = new Texture2D(2, 2, TextureFormat.RGBA32, false);
             try
             {
@@ -94,7 +97,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(frames[index].name, Is.EqualTo("Explosion_" + index.ToString("00")));
                 Assert.That(frames[index].rect.size, Is.EqualTo(new Vector2(512, 512)));
                 Assert.That(AssetDatabase.GetAssetPath(frames[index]), Is.EqualTo(
-                    "Assets/Project333/Resources/Project333/SpellEffects/TimedBomb/Explosion.png"));
+                    "Assets/Project333/Resources/Project333/Vfx/IronDome/Explosion.png"));
             }
         }
 
@@ -238,7 +241,7 @@ namespace Project333.Tests.EditMode
             }
             finally { Object.DestroyImmediate(source); }
         }
-        private static Sprite[] Frames() => Resources.LoadAll<Sprite>(TimedBombPresentationVfx.ExplosionResourcePath).OrderBy(s => s.name, StringComparer.Ordinal).ToArray();
+        private static Sprite[] Frames() => Resources.LoadAll<Sprite>(IronDomeMissileVfx.ExplosionResourcePath).OrderBy(s => s.name, StringComparer.Ordinal).ToArray();
         private static void Sample(IronDomeMissileVfx effect, float elapsed)
         {
             Set(effect, "_startedAt", Time.unscaledTime - elapsed);

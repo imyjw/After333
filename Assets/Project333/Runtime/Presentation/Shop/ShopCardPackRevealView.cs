@@ -52,6 +52,8 @@ namespace Project333.Runtime.Presentation.Shop
         private readonly CardSlot[] _slots = new CardSlot[CardCount];
         private Sprite _glowSprite;
         private Texture2D _glowTexture;
+        private Sprite _shimmerSprite;
+        private Texture2D _shimmerTexture;
         private ShopCardPackRevealItem[] _items;
         private float _elapsed;
         private float _ambient;
@@ -75,9 +77,14 @@ namespace Project333.Runtime.Presentation.Shop
             public UnityEngine.UI.Text Name;
             public UnityEngine.UI.Text Rarity;
             public UnityEngine.UI.Image[] Edges;
-            public UnityEngine.UI.Image[] Sparks;
+            public UnityEngine.UI.Image[] CoreEdges;
+            public RectTransform FoilMask;
+            public UnityEngine.UI.Image FoilSweep;
             public Color Aura;
-            public int SparkCount;
+            public Color ShimmerColor;
+            public bool HasAura;
+            public bool HasFoilShimmer;
+            public bool IsUnique;
             public Vector2 Position;
             public Vector2 ArtworkSize;
         }
@@ -198,6 +205,8 @@ namespace Project333.Runtime.Presentation.Shop
         {
             Release(_glowSprite);
             Release(_glowTexture);
+            Release(_shimmerSprite);
+            Release(_shimmerTexture);
         }
 
         private void Build()
@@ -215,6 +224,7 @@ namespace Project333.Runtime.Presentation.Shop
             _hint = Text("Hint", _safeArea, "", 26, new Color(.89f, .92f, .98f));
             _pack = Rect("CardPack", _safeArea);
             _glowSprite = CreateGlowSprite();
+            _shimmerSprite = CreateShimmerSprite();
             _packGlow = Image("PackLight", _pack, new Color(.8f, .91f, 1f, .16f));
             _packGlow.sprite = _glowSprite;
             Stretch(_packGlow.rectTransform);
@@ -276,10 +286,13 @@ namespace Project333.Runtime.Presentation.Shop
             Stretch(background.rectTransform);
             NoticeTheme.Panel(background, false);
             slot.Edges = new UnityEngine.UI.Image[4];
+            slot.CoreEdges = new UnityEngine.UI.Image[4];
             for (var i = 0; i < slot.Edges.Length; i++)
             {
                 slot.Edges[i] = Image("AuraEdge" + i, slot.Card, Color.clear);
                 slot.Edges[i].sprite = _glowSprite;
+                slot.CoreEdges[i] = Image("AuraCoreEdge" + i, slot.Card, Color.clear);
+                slot.CoreEdges[i].sprite = _glowSprite;
             }
             slot.Artwork = Image("Artwork", slot.Card, Color.white);
             Stretch(slot.Artwork.rectTransform);
@@ -288,16 +301,13 @@ namespace Project333.Runtime.Presentation.Shop
             Stretch(slot.Fallback.rectTransform);
             slot.Fallback.rectTransform.offsetMin = new Vector2(12, 12);
             slot.Fallback.rectTransform.offsetMax = new Vector2(-12, -12);
-            slot.Sparks = new UnityEngine.UI.Image[10];
-            for (var i = 0; i < slot.Sparks.Length; i++)
-            {
-                slot.Sparks[i] = Image("AuraSpark" + i, slot.Card, Color.clear);
-                slot.Sparks[i].sprite = _glowSprite;
-                Center(slot.Sparks[i].rectTransform, new Vector2(25, 25), Vector2.zero);
-                var star = Image("Core", slot.Sparks[i].transform, Color.white);
-                Center(star.rectTransform, new Vector2(4, 4), Vector2.zero);
-                star.rectTransform.localEulerAngles = new Vector3(0, 0, 45);
-            }
+            slot.FoilMask = Rect("FoilMask", slot.Card);
+            Stretch(slot.FoilMask);
+            slot.FoilMask.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
+            slot.FoilSweep = Image("FoilSweepBar", slot.FoilMask, Color.clear);
+            slot.FoilSweep.sprite = _shimmerSprite;
+            slot.FoilSweep.rectTransform.localEulerAngles = new Vector3(0, 0, -26);
+            slot.FoilMask.gameObject.SetActive(false);
             slot.Name = Text("CardName", slot.Root, "", 24, Color.white);
             slot.Name.verticalOverflow = VerticalWrapMode.Truncate;
             slot.Name.resizeTextForBestFit = true;
@@ -328,10 +338,17 @@ namespace Project333.Runtime.Presentation.Shop
                 slot.Fallback.text = item.CardName + "\n" + item.CardId;
                 slot.Fallback.gameObject.SetActive(item.Artwork == null);
                 slot.Aura = RarityColor(item.Rarity);
-                slot.SparkCount = item.Rarity == CardRarity.Legendary ? 10 : item.Rarity == CardRarity.Unique ? 6 : item.Rarity == CardRarity.Rare ? 4 : 0;
-                slot.Rarity.color = slot.SparkCount == 0 ? new Color(.74f, .81f, .91f) : slot.Aura;
-                foreach (var edge in slot.Edges) edge.gameObject.SetActive(slot.SparkCount > 0);
-                for (var j = 0; j < slot.Sparks.Length; j++) slot.Sparks[j].gameObject.SetActive(j < slot.SparkCount);
+                slot.IsUnique = item.Rarity == CardRarity.Unique;
+                slot.HasAura = item.Rarity == CardRarity.Legendary || slot.IsUnique || item.Rarity == CardRarity.Rare;
+                slot.HasFoilShimmer = item.Rarity == CardRarity.Legendary || slot.IsUnique;
+                slot.ShimmerColor = item.Rarity == CardRarity.Legendary
+                    ? new Color(1f, .96f, .74f, .34f)
+                    : new Color(1f, .82f, .84f, .28f);
+                slot.Rarity.color = slot.HasAura ? slot.Aura : new Color(.74f, .81f, .91f);
+                foreach (var edge in slot.Edges) edge.gameObject.SetActive(slot.HasAura);
+                foreach (var core in slot.CoreEdges) core.gameObject.SetActive(slot.IsUnique);
+                slot.FoilMask.gameObject.SetActive(slot.HasFoilShimmer);
+                if (!slot.HasFoilShimmer) slot.FoilSweep.color = Color.clear;
             }
             _lastSize = Vector2.zero;
             RefreshLayout();
@@ -381,16 +398,33 @@ namespace Project333.Runtime.Presentation.Shop
                 slot.Group.alpha = entrance;
                 slot.Root.anchoredPosition = slot.Position + new Vector2(0, -24 * (1 - entrance));
                 slot.Root.localScale = Vector3.one * (.91f + .09f * entrance);
-                if (slot.SparkCount == 0) continue;
-                var pulse = .62f + .2f * Mathf.Sin(_ambient * 3 + i);
+                if (!slot.HasAura) continue;
+                var wave = Mathf.Sin(_ambient * 3 + i);
+                var pulse = slot.IsUnique ? Mathf.Clamp01(.88f + .12f * wave) : .62f + .2f * wave;
                 foreach (var edge in slot.Edges) edge.color = new Color(slot.Aura.r, slot.Aura.g, slot.Aura.b, pulse);
-                for (var j = 0; j < slot.SparkCount; j++)
+                if (slot.IsUnique)
                 {
-                    var along = Mathf.Repeat(_ambient * .09f + j / (float)slot.SparkCount, 1);
-                    var spark = slot.Sparks[j];
-                    spark.rectTransform.anchoredPosition = BorderPosition(along, slot.ArtworkSize);
-                    spark.color = new Color(slot.Aura.r, slot.Aura.g, slot.Aura.b, .6f + .3f * Mathf.Sin(_ambient * 5 + j));
-                    spark.rectTransform.localScale = Vector3.one * (slot.SparkCount == 10 ? 1.3f : 1);
+                    var corePulse = Mathf.Clamp01(.82f + .18f * wave);
+                    var coreColor = new Color(1f, .24f, .2f, corePulse);
+                    foreach (var core in slot.CoreEdges) core.color = coreColor;
+                }
+                if (slot.HasFoilShimmer && slot.ArtworkSize.x > 1f)
+                {
+                    const float cycleDuration = 2.8f;
+                    const float sweepDuration = .72f;
+                    var cycleTime = Mathf.Repeat(_ambient + i * .55f, cycleDuration);
+                    if (cycleTime <= sweepDuration)
+                    {
+                        var t = cycleTime / sweepDuration;
+                        var travel = slot.ArtworkSize.x * 1.35f;
+                        slot.FoilSweep.rectTransform.anchoredPosition = new Vector2(Mathf.Lerp(-travel, travel, t), 0);
+                        slot.FoilSweep.color = new Color(slot.ShimmerColor.r, slot.ShimmerColor.g, slot.ShimmerColor.b,
+                            Mathf.Clamp01(slot.ShimmerColor.a * Mathf.Sin(t * Mathf.PI)));
+                    }
+                    else
+                    {
+                        slot.FoilSweep.color = Color.clear;
+                    }
                 }
             }
         }
@@ -442,27 +476,26 @@ namespace Project333.Runtime.Presentation.Shop
             slot.Name.resizeTextMaxSize = Mathf.RoundToInt(26 * scale);
             Center(slot.Rarity.rectTransform, new Vector2(cell.x, 24 * scale), new Vector2(0, -cell.y * .5f + 14 * scale));
             slot.Rarity.fontSize = Mathf.RoundToInt(20 * scale);
-            Center(slot.Edges[0].rectTransform, new Vector2(artSize.x + 20 * scale, 28 * scale), new Vector2(0, artSize.y * .5f));
-            Center(slot.Edges[1].rectTransform, new Vector2(artSize.x + 20 * scale, 28 * scale), new Vector2(0, -artSize.y * .5f));
-            Center(slot.Edges[2].rectTransform, new Vector2(28 * scale, artSize.y + 20 * scale), new Vector2(-artSize.x * .5f, 0));
-            Center(slot.Edges[3].rectTransform, new Vector2(28 * scale, artSize.y + 20 * scale), new Vector2(artSize.x * .5f, 0));
-        }
-
-        private static Vector2 BorderPosition(float t, Vector2 size)
-        {
-            var w = size.x * .5f;
-            var h = size.y * .5f;
-            var p = t * 4;
-            if (p < 1) return new Vector2(Mathf.Lerp(-w, w, p), h);
-            if (p < 2) return new Vector2(w, Mathf.Lerp(h, -h, p - 1));
-            if (p < 3) return new Vector2(Mathf.Lerp(w, -w, p - 2), -h);
-            return new Vector2(-w, Mathf.Lerp(-h, h, p - 3));
+            var edgeThickness = (slot.IsUnique ? 38f : 28f) * scale;
+            var overhang = (slot.IsUnique ? 28f : 20f) * scale;
+            Center(slot.Edges[0].rectTransform, new Vector2(artSize.x + overhang, edgeThickness), new Vector2(0, artSize.y * .5f));
+            Center(slot.Edges[1].rectTransform, new Vector2(artSize.x + overhang, edgeThickness), new Vector2(0, -artSize.y * .5f));
+            Center(slot.Edges[2].rectTransform, new Vector2(edgeThickness, artSize.y + overhang), new Vector2(-artSize.x * .5f, 0));
+            Center(slot.Edges[3].rectTransform, new Vector2(edgeThickness, artSize.y + overhang), new Vector2(artSize.x * .5f, 0));
+            var coreThickness = 18f * scale;
+            var coreOverhang = 14f * scale;
+            Center(slot.CoreEdges[0].rectTransform, new Vector2(artSize.x + coreOverhang, coreThickness), new Vector2(0, artSize.y * .5f));
+            Center(slot.CoreEdges[1].rectTransform, new Vector2(artSize.x + coreOverhang, coreThickness), new Vector2(0, -artSize.y * .5f));
+            Center(slot.CoreEdges[2].rectTransform, new Vector2(coreThickness, artSize.y + coreOverhang), new Vector2(-artSize.x * .5f, 0));
+            Center(slot.CoreEdges[3].rectTransform, new Vector2(coreThickness, artSize.y + coreOverhang), new Vector2(artSize.x * .5f, 0));
+            var sweepWidth = Mathf.Clamp(artSize.x * .36f, 24f * scale, 120f * scale);
+            Center(slot.FoilSweep.rectTransform, new Vector2(sweepWidth, artSize.y * 1.65f), Vector2.zero);
         }
 
         private static Color RarityColor(CardRarity rarity)
         {
             if (rarity == CardRarity.Legendary) return new Color(1f, .78f, .06f);
-            if (rarity == CardRarity.Unique) return new Color(1f, .16f, .17f);
+            if (rarity == CardRarity.Unique) return new Color(1f, .08f, .1f);
             if (rarity == CardRarity.Rare) return new Color(.18f, .57f, 1f);
             return new Color(.74f, .81f, .91f);
         }
@@ -494,6 +527,26 @@ namespace Project333.Runtime.Presentation.Shop
             _glowTexture.SetPixels(pixels);
             _glowTexture.Apply(false, true);
             return Sprite.Create(_glowTexture, new Rect(0, 0, side, side), new Vector2(.5f, .5f));
+        }
+
+        private Sprite CreateShimmerSprite()
+        {
+            const int width = 64;
+            _shimmerTexture = new Texture2D(width, 4, TextureFormat.RGBA32, false)
+                { name = "ShopCardPackFoilShimmer", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var pixels = new Color[width * 4];
+            for (var x = 0; x < width; x++)
+            {
+                var u = (x + .5f) / width;
+                var centerDist = Mathf.Abs(u - .5f) * 2f;
+                var mainBand = Mathf.Pow(Mathf.Clamp01(1f - centerDist), 2.2f);
+                var crispCore = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(u - .48f) * 7f), 2f) * .45f;
+                var alpha = Mathf.Clamp01(mainBand + crispCore);
+                for (var y = 0; y < 4; y++) pixels[y * width + x] = new Color(1, 1, 1, alpha);
+            }
+            _shimmerTexture.SetPixels(pixels);
+            _shimmerTexture.Apply(false, true);
+            return Sprite.Create(_shimmerTexture, new Rect(0, 0, width, 4), new Vector2(.5f, .5f));
         }
 
         private static void SetImageOffset(RectTransform rect, Vector2 offset) => rect.offsetMin = rect.offsetMax = offset;

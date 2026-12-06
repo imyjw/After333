@@ -1,6 +1,7 @@
 using System;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Presentation;
+using Project333.Runtime.Presentation.Battle;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -36,11 +37,24 @@ namespace Project333.Runtime.Presentation.Hand
         [SerializeField] private float _minimumLargeHandScale = 0.78f;
         [SerializeField] private int _canvasSortingOrder = 45;
 
+        [Header("Top-Right Docked Layout")]
+        [SerializeField] [Range(0.45f, 1f)] private float _dockedHandScale = 0.94f;
+        [SerializeField] [Range(0.35f, 0.9f)] private float _minDockedHandScale = 0.54f;
+        [SerializeField] private float _dockedLeftGap = 16f;
+        [SerializeField] private float _dockedRightGap = 14f;
+
         private int _visibleCardCount;
         private Sprite _generatedCardBackSprite;
         private Texture2D _generatedSpriteSource;
+        private BoardPresenter _boardPresenter;
+        private CombatLogTextView _combatLogTextView;
+        private float _currentAppliedScale = 1f;
 
         public int VisibleCardCount => _visibleCardCount;
+        public bool IsDockedTopRight { get; private set; }
+        public float CurrentAppliedScale => _currentAppliedScale;
+
+        public float CardBottomDistanceFromTop => (_topPadding + _cardSize.y) * _currentAppliedScale;
 
         private void Awake()
         {
@@ -72,6 +86,10 @@ namespace Project333.Runtime.Presentation.Hand
             _arcDepth = Mathf.Max(0f, _arcDepth);
             _edgeLift = Mathf.Max(0f, _edgeLift);
             _minimumLargeHandScale = Mathf.Clamp(_minimumLargeHandScale, 0.1f, 1f);
+            _dockedHandScale = Mathf.Clamp(_dockedHandScale, 0.45f, 1f);
+            _minDockedHandScale = Mathf.Clamp(_minDockedHandScale, 0.35f, _dockedHandScale);
+            _dockedLeftGap = Mathf.Max(0f, _dockedLeftGap);
+            _dockedRightGap = Mathf.Max(0f, _dockedRightGap);
 
             ConfigureCanvas();
             ConfigureHandRoot();
@@ -377,6 +395,59 @@ namespace Project333.Runtime.Presentation.Hand
             }
         }
 
+        private bool TryComputeDockedZone(out float zoneCenterX, out float zoneWidth)
+        {
+            zoneCenterX = 0f;
+            zoneWidth = 0f;
+            if (_handRoot == null)
+            {
+                return false;
+            }
+
+            if (_boardPresenter == null)
+            {
+                _boardPresenter = FindFirstObjectByType<BoardPresenter>();
+            }
+
+            if (_boardPresenter == null ||
+                !_boardPresenter.TryGetOpponentTilesLeftEdgeWorldPosition(out var opponentLeftWorld))
+            {
+                return false;
+            }
+
+            if (_combatLogTextView == null)
+            {
+                _combatLogTextView = FindFirstObjectByType<CombatLogTextView>();
+            }
+
+            var hasPlayerRight = _boardPresenter.TryGetPlayerTilesRightEdgeWorldPosition(out var playerRightWorld);
+            var rightBound = _handRoot.InverseTransformPoint(opponentLeftWorld).x - _dockedRightGap;
+
+            float leftBound;
+            if (_combatLogTextView != null && _combatLogTextView.TryGetRightEdgeWorldPosition(out var combatLogRightWorld))
+            {
+                leftBound = _handRoot.InverseTransformPoint(combatLogRightWorld).x + _dockedLeftGap;
+                if (hasPlayerRight)
+                {
+                    var minLeft = _handRoot.InverseTransformPoint(playerRightWorld).x + _dockedLeftGap;
+                    if (leftBound < minLeft) leftBound = minLeft;
+                }
+            }
+            else if (hasPlayerRight)
+            {
+                var playerRightX = _handRoot.InverseTransformPoint(playerRightWorld).x;
+                leftBound = Mathf.Lerp(playerRightX, rightBound, 0.40f);
+            }
+            else
+            {
+                leftBound = 0f;
+            }
+
+            zoneWidth = Mathf.Max(120f, rightBound - leftBound);
+            zoneCenterX = (leftBound + rightBound) * 0.5f;
+            return true;
+        }
+
         private void ApplyLayout()
         {
             if (_handRoot == null || _cardBackImages == null || _visibleCardCount <= 0)
@@ -384,6 +455,73 @@ namespace Project333.Runtime.Presentation.Hand
                 return;
             }
 
+            // User 2026-12-04: when the battle board is present, dock the opponent hand into the top-right
+            // portion of the center space (to the right of the combat log, left of opponent tiles) and scale
+            // down smoothly whenever the remaining space is tight.
+            if (TryComputeDockedZone(out var zoneCenterX, out var zoneWidth))
+            {
+                IsDockedTopRight = true;
+                // Scale dynamically with the available top-right zone width (wider when combat log is narrower).
+                var cardScale = Mathf.Clamp(zoneWidth / 520f, _minDockedHandScale, _dockedHandScale);
+                var cardFootprintFactor = 1.10f;
+                var spacing = 0f;
+                if (_visibleCardCount > 1)
+                {
+                    var maxCenterSpan = Mathf.Max(0f, zoneWidth - _cardSize.x * cardFootprintFactor * cardScale);
+                    var fitSpacing = maxCenterSpan / (_visibleCardCount - 1);
+                    var scaledMinSpacing = _minSpacing * cardScale;
+                    var scaledMaxSpacing = _maxSpacing * cardScale;
+                    if (fitSpacing < scaledMinSpacing)
+                    {
+                        var denominator = (_visibleCardCount - 1) * _minSpacing + _cardSize.x * cardFootprintFactor;
+                        var fitScale = denominator > 0.01f ? zoneWidth / denominator : cardScale;
+                        cardScale = Mathf.Clamp(fitScale, _minDockedHandScale, cardScale);
+                        maxCenterSpan = Mathf.Max(0f, zoneWidth - _cardSize.x * cardFootprintFactor * cardScale);
+                        spacing = Mathf.Min(_maxSpacing * cardScale, maxCenterSpan / (_visibleCardCount - 1));
+                    }
+                    else
+                    {
+                        spacing = Mathf.Clamp(fitSpacing, scaledMinSpacing, scaledMaxSpacing);
+                    }
+                }
+
+                _currentAppliedScale = cardScale;
+                var scaledHalfHeight = _cardSize.y * 0.5f * cardScale;
+                var topCompensation = _topPadding < 0f ? -_topPadding * (1f - cardScale) : 0f;
+                var dockedBaseY = -(scaledHalfHeight + topCompensation);
+
+                for (var i = 0; i < _visibleCardCount && i < _cardBackImages.Length; i++)
+                {
+                    var image = _cardBackImages[i];
+                    if (image == null)
+                    {
+                        continue;
+                    }
+
+                    var layout = HandPresenterLayout.CalculateFanLayoutWithSpacing(
+                        _visibleCardCount,
+                        i,
+                        spacing,
+                        _maxRotationDegrees,
+                        _arcDepth * cardScale,
+                        _edgeLift * cardScale,
+                        1f);
+
+                    var rectTransform = image.rectTransform;
+                    rectTransform.sizeDelta = _cardSize;
+                    rectTransform.anchoredPosition = new Vector2(
+                        zoneCenterX + layout.AnchoredPosition.x,
+                        dockedBaseY - layout.AnchoredPosition.y);
+                    rectTransform.localRotation = Quaternion.Euler(0f, 0f, -layout.RotationDegrees);
+                    rectTransform.localScale = Vector3.one * cardScale;
+                    rectTransform.SetSiblingIndex(i);
+                }
+
+                return;
+            }
+
+            IsDockedTopRight = false;
+            _currentAppliedScale = 1f;
             var availableWidth = _handRoot.rect.width > 0.1f
                 ? _handRoot.rect.width * _handWidthFactor
                 : Screen.width * _handWidthFactor;

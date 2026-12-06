@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Project333.Runtime.Application.Online;
+using Project333.Runtime.Application.Services;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Domain.Board;
 using Project333.Runtime.Domain.Cards;
@@ -29,9 +30,12 @@ namespace Project333.Runtime.Application.Tutorial
         private readonly HashSet<BattleValuePopupEvent> _values = new HashSet<BattleValuePopupEvent>();
         private readonly HashSet<BattleResourceChangeEvent> _resources = new HashSet<BattleResourceChangeEvent>();
         private readonly HashSet<BattleTrapEvent> _traps = new HashSet<BattleTrapEvent>();
+        private readonly HashSet<string> _armedTrapRuntimeIds = new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<PersistentEffectState> _persistentEffects = new HashSet<PersistentEffectState>();
         private readonly HashSet<BattleCardDrawEvent> _draws = new HashSet<BattleCardDrawEvent>();
         private readonly HashSet<BattleCardGenerationEvent> _generations = new HashSet<BattleCardGenerationEvent>();
+        private readonly HashSet<BattleTimedBombCountdownEvent> _timedBombCountdowns = new HashSet<BattleTimedBombCountdownEvent>();
+        private readonly HashSet<BattlePersistentTriggerEvent> _persistentTriggers = new HashSet<BattlePersistentTriggerEvent>();
         private readonly ICardDefinitionProvider _cardDefinitions;
         public TutorialCombatLogRecorder(BattleState battle, ICardDefinitionProvider cardDefinitions = null)
         {
@@ -48,9 +52,12 @@ namespace Project333.Runtime.Application.Tutorial
             _values.Clear(); _values.UnionWith(b.ValuePopupEvents);
             _resources.Clear(); _resources.UnionWith(b.ResourceChangeEvents);
             _traps.Clear(); _traps.UnionWith(b.TrapEvents);
+            SyncArmedTrapRuntimeIds(b);
             _persistentEffects.Clear(); _persistentEffects.UnionWith(b.PersistentEffects);
             _draws.Clear(); _draws.UnionWith(b.CardDrawEvents);
             _generations.Clear(); _generations.UnionWith(b.CardGenerationEvents);
+            _timedBombCountdowns.Clear(); _timedBombCountdowns.UnionWith(b.TimedBombCountdownEvents);
+            _persistentTriggers.Clear(); _persistentTriggers.UnionWith(b.PersistentTriggerEvents);
         }
         public IReadOnlyList<BattleCombatLogEntryDto> Capture(BattleState b)
         {
@@ -63,6 +70,8 @@ namespace Project333.Runtime.Application.Tutorial
             var newEffects = b.PersistentEffects.Where(e => e != null && _persistentEffects.Add(e)).ToList();
             var draws = b.CardDrawEvents.Where(d => d != null && _draws.Add(d)).ToList();
             var generations = b.CardGenerationEvents.Where(g => g != null && _generations.Add(g)).ToList();
+            var timedBombCountdowns = b.TimedBombCountdownEvents.Where(c => c != null && _timedBombCountdowns.Add(c)).ToList();
+            var persistentTriggers = b.PersistentTriggerEvents.Where(p => p != null && _persistentTriggers.Add(p)).ToList();
             foreach (var trap in traps)
             {
                 if (trap == null) continue;
@@ -87,10 +96,23 @@ namespace Project333.Runtime.Application.Tutorial
                         trapEntry.TargetPreviews = new List<BattleCombatLogCardSnapshotDto> { trapTarget.Clone() };
                     }
                 }
+                else if (trap.OwnerId == PlayerId.Player)
+                {
+                    var installed = FindNewlyInstalledPlayerTrap(b);
+                    if (installed != null)
+                    {
+                        trapEntry.SourceCardId = installed.CardId;
+                        trapEntry.SourcePreview = BattleCombatLogCardSnapshotDto.CreateSpellCard(
+                            installed.CardId, PlayerId.Player, installed.RuntimeId);
+                    }
+                }
                 result.Add(trapEntry);
             }
             if (_phase == PhaseType.Main && b.TurnNumber != _turn)
+            {
                 result.Add(new BattleCombatLogEntryDto { EntryType = BattleCombatLogEntryType.TurnEnded, SourceOwnerId = _owner });
+                AddPersistentTriggers(result, persistentTriggers, isTurnEnd: true);
+            }
             var turnStarted = b.Phase == PhaseType.Main && (_phase != PhaseType.Main || b.TurnNumber != _turn);
             if (turnStarted)
                 result.Add(new BattleCombatLogEntryDto { EntryType = BattleCombatLogEntryType.TurnStarted, SourceOwnerId = b.ActivePlayerId, TurnNumber = b.TurnNumber });
@@ -100,6 +122,11 @@ namespace Project333.Runtime.Application.Tutorial
                 AddResources(result, resource, resource.Gained, BattleCombatLogEntryType.ResourceGained, ResourceSourcePreview(b, resource));
             }
             if (turnStarted) AddGenerations(result, b, generations);
+            if (turnStarted)
+            {
+                AddTimedBombCountdowns(result, timedBombCountdowns);
+                AddPersistentTriggers(result, persistentTriggers, isTurnEnd: false);
+            }
             var loggedMoves = new HashSet<string>();
             foreach (var o in after.Values)
             {
@@ -227,6 +254,8 @@ namespace Project333.Runtime.Application.Tutorial
                         TargetHpHistory = new List<int> { value.HpBefore, value.HpAfter },
                         TargetRemoved = Removed(after, value.RuntimeId),
                         TargetDamagePrevented = value.IsInvinciblePrevented,
+                        TriggerIndex = value.TriggerIndex,
+                        TriggerCount = value.TriggerCount,
                         SourcePreview = sourcePreview?.Clone(),
                         TargetPreview = singleTarget,
                         TargetPreviews = batchTargets.Select(t => t.Clone()).ToList()
@@ -239,6 +268,11 @@ namespace Project333.Runtime.Application.Tutorial
                 AddResources(result, resource, resource.Gained, BattleCombatLogEntryType.ResourceGained, ResourceSourcePreview(b, resource));
             }
             if (!turnStarted) AddGenerations(result, b, generations);
+            if (!turnStarted)
+            {
+                AddTimedBombCountdowns(result, timedBombCountdowns);
+                AddPersistentTriggers(result, persistentTriggers, isTurnEnd: false);
+            }
             AddDraws(result, b, draws);
             foreach (var o in after.Values)
             {
@@ -265,7 +299,51 @@ namespace Project333.Runtime.Application.Tutorial
                 result.Add(new BattleCombatLogEntryDto { EntryType = BattleCombatLogEntryType.BattleEnded,
                     TargetOwnerId = b.Result.Winner, IsDraw = b.Result.IsDraw });
             _before = after; _previewBefore = previewAfter; _phase = b.Phase; _owner = b.ActivePlayerId; _turn = b.TurnNumber; _ended = b.IsEnded; _attack = attack; _lastSummoned = lastSummoned;
+            SyncArmedTrapRuntimeIds(b);
+            foreach (var entry in result)
+            {
+                AttachSpellValue(entry.SourcePreview, b);
+                AttachSpellValue(entry.TargetPreview, b);
+                if (entry.TargetPreviews == null) continue;
+                foreach (var targetPreview in entry.TargetPreviews) AttachSpellValue(targetPreview, b);
+            }
             return result;
+        }
+
+        // Spell previews show the hand card's wand value. Tutorial practice never uses account upgrades (level 0).
+        private void AttachSpellValue(BattleCombatLogCardSnapshotDto preview, BattleState b)
+        {
+            if (preview == null || preview.HasCombatStats || preview.HasSpellValue || _cardDefinitions == null ||
+                string.IsNullOrWhiteSpace(preview.CardId) ||
+                preview.CardId == BattleCombatLogCardSnapshotDto.CardBackCardId)
+                return;
+            CardDefinition definition;
+            try { definition = _cardDefinitions.GetRequired(preview.CardId); }
+            catch (Exception) { return; }
+            if (CardStatDisplay.TryGetSpellBadge(definition, 0, SpellPowerRules.GetTotal(b, preview.OwnerId),
+                    out var value, out var amplified))
+                preview.WithSpellValue(value, amplified);
+        }
+
+        private void SyncArmedTrapRuntimeIds(BattleState b)
+        {
+            _armedTrapRuntimeIds.Clear();
+            if (b?.ArmedTraps == null) return;
+            foreach (var armed in b.ArmedTraps)
+                if (armed != null && !string.IsNullOrWhiteSpace(armed.RuntimeId)) _armedTrapRuntimeIds.Add(armed.RuntimeId);
+        }
+
+        private ArmedTrapState FindNewlyInstalledPlayerTrap(BattleState b)
+        {
+            if (b?.ArmedTraps == null) return null;
+            foreach (var armed in b.ArmedTraps)
+            {
+                if (armed == null || armed.OwnerId != PlayerId.Player ||
+                    string.IsNullOrWhiteSpace(armed.RuntimeId) || !_armedTrapRuntimeIds.Add(armed.RuntimeId))
+                    continue;
+                return armed;
+            }
+            return null;
         }
         private BattleCombatLogCardSnapshotDto BuildTrapTargetPreview(
             BattleState b,
@@ -287,7 +365,8 @@ namespace Project333.Runtime.Application.Tutorial
             preview.OwnerId = trap.TargetOwnerId;
             var hits = values.Where(v => v.RuntimeId == trap.TargetRuntimeId && !v.IsHealing).ToList();
             if (hits.Count > 0 && hits[0].HpBefore > 0) preview.Hp = hits[0].HpBefore;
-            if (string.Equals(trap.CardId, "TrapReturn", StringComparison.Ordinal))
+            if (string.Equals(trap.CardId, "TrapReturn", StringComparison.Ordinal) ||
+                string.Equals(trap.CardId, Project333.Runtime.Infrastructure.Data.IllusionArrayCardRules.CardId, StringComparison.Ordinal))
             {
                 return preview.WithOutcome(0, false);
             }
@@ -369,7 +448,7 @@ namespace Project333.Runtime.Application.Tutorial
                     var copy = mp.Clone(); copy.OwnerId = sourceOwnerId; return copy;
                 }
             }
-            if (cause == BattleValueChangeCause.BlueDragon || cause == BattleValueChangeCause.RedDragon ||
+            if (cause == BattleValueChangeCause.BlueDragon || cause == BattleValueChangeCause.GreenDragon || cause == BattleValueChangeCause.RedDragon ||
                 cause == BattleValueChangeCause.NuclearPowerPlant || cause == BattleValueChangeCause.Piercing ||
                 cause == BattleValueChangeCause.LifeSteal)
             {
@@ -395,7 +474,9 @@ namespace Project333.Runtime.Application.Tutorial
             var types = new[] { BattleCombatLogResourceType.Mana, BattleCombatLogResourceType.Qi, BattleCombatLogResourceType.Power, BattleCombatLogResourceType.Gold };
             for (var i = 0; i < amounts.Length; i++) if (amounts[i] > 0)
                 records.Add(new BattleCombatLogEntryDto { EntryType = type, SourceOwnerId = source.OwnerId,
-                    SourceCardId = source.SourceCardId, Amount = amounts[i], ResourceType = types[i], SourcePreview = sourcePreview?.Clone() });
+                    SourceCardId = source.SourceCardId, Amount = amounts[i], ResourceType = types[i],
+                    TriggerIndex = source.TriggerIndex, TriggerCount = source.TriggerCount,
+                    SourcePreview = sourcePreview?.Clone() });
         }
         // Local/tutorial logs show only the local player's private cards; the AI side gets card backs.
         private void AddDraws(List<BattleCombatLogEntryDto> records, BattleState b, List<BattleCardDrawEvent> draws)
@@ -420,6 +501,58 @@ namespace Project333.Runtime.Application.Tutorial
                     SourceCoord = Coord(g.SourceCoord), Amount = 1,
                     SourcePreview = CardOrOccupantPreview(b, g.OwnerId, g.SourceCardId, g.SourceCoord),
                     TargetPreview = target, TargetPreviews = new List<BattleCombatLogCardSnapshotDto> { target.Clone() } });
+            }
+        }
+        private static void AddTimedBombCountdowns(
+            List<BattleCombatLogEntryDto> records,
+            IReadOnlyList<BattleTimedBombCountdownEvent> countdowns)
+        {
+            foreach (var countdown in countdowns)
+            {
+                if (countdown == null || countdown.RemainingTriggersAfter <= 0 ||
+                    !TriggerProgress.TryResolve(countdown.TotalTriggers, countdown.RemainingTriggersAfter, out var triggerIndex))
+                {
+                    continue;
+                }
+
+                var cardId = string.IsNullOrWhiteSpace(countdown.SourceCardId) ? TimedBombRules.CardId : countdown.SourceCardId;
+                records.Add(new BattleCombatLogEntryDto
+                {
+                    EntryType = BattleCombatLogEntryType.TimedBombCountdown,
+                    SourceOwnerId = countdown.SourceOwnerId,
+                    TargetOwnerId = countdown.TargetOwnerId,
+                    SourceCardId = cardId,
+                    SourcePreview = BattleCombatLogCardSnapshotDto.CreateSpellCard(cardId, countdown.SourceOwnerId),
+                    TriggerIndex = triggerIndex,
+                    TriggerCount = countdown.TotalTriggers
+                });
+            }
+        }
+        private static void AddPersistentTriggers(
+            List<BattleCombatLogEntryDto> records,
+            IReadOnlyList<BattlePersistentTriggerEvent> triggers,
+            bool isTurnEnd)
+        {
+            foreach (var trigger in triggers)
+            {
+                if (trigger == null || trigger.IsTurnEnd != isTurnEnd ||
+                    string.IsNullOrWhiteSpace(trigger.SourceCardId) ||
+                    trigger.TriggerCount <= 0 ||
+                    trigger.TriggerIndex < 1 ||
+                    trigger.TriggerIndex > trigger.TriggerCount)
+                {
+                    continue;
+                }
+
+                records.Add(new BattleCombatLogEntryDto
+                {
+                    EntryType = BattleCombatLogEntryType.PersistentEffectTriggered,
+                    SourceOwnerId = trigger.SourceOwnerId,
+                    SourceCardId = trigger.SourceCardId,
+                    SourcePreview = BattleCombatLogCardSnapshotDto.CreateSpellCard(trigger.SourceCardId, trigger.SourceOwnerId),
+                    TriggerIndex = trigger.TriggerIndex,
+                    TriggerCount = trigger.TriggerCount
+                });
             }
         }
         private BattleCombatLogCardSnapshotDto ResourceSourcePreview(BattleState b, BattleResourceChangeEvent resource) =>

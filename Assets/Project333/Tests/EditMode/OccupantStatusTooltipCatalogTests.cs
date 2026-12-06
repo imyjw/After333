@@ -8,12 +8,16 @@ using Project333.Runtime.Domain.Board;
 using Project333.Runtime.Domain.Cards;
 using Project333.Runtime.Domain.Effects;
 using Project333.Runtime.Domain.Resources;
+using Project333.Runtime.Infrastructure.Data;
 using Project333.Runtime.Presentation.Battle;
 
 namespace Project333.Tests.EditMode
 {
     public sealed class OccupantStatusTooltipCatalogTests
     {
+        // Current confirmed attached-debuff title (2026-10-26); do not revert to the old name-only "낙진".
+        private const string FalloutTitle = "낙진: 양쪽 턴 시작마다 10의 고정 피해를 입는다.";
+
         private static BattleState State()
         {
             var deck = Enumerable.Repeat("Goblin", 33).ToArray();
@@ -81,7 +85,7 @@ namespace Project333.Tests.EditMode
             unit.ApplyCombatStatBuff("Daehwandan", attackBonus: 100); unit.RestoreFallout(2, 0);
             var entries = OccupantStatusTooltipCatalog.BuildAttached(null, unit, state);
             Assert.That(entries.Select(e => e.Title),
-                Is.EquivalentTo(new[] { "대환단: 공격력 +100", "망각", "낙진" }));
+                Is.EquivalentTo(new[] { "대환단: 공격력 +100", "망각", FalloutTitle }));
             Assert.That(entries.All(e => e.Description == string.Empty), Is.True);
         }
 
@@ -97,8 +101,25 @@ namespace Project333.Tests.EditMode
             Assert.That(entries.All(e => e.Description == string.Empty), Is.True);
             unit.IsDrained = true;
             entries = OccupantStatusTooltipCatalog.BuildAttached(null, unit, state);
-            Assert.That(entries.Single().Title, Is.EqualTo("방전"));
+            Assert.That(entries.Single().Title, Is.EqualTo("방전:모든 행동 불가 및 모든 효과·방어력 무효화, 받는 데미지 3배"));
             Assert.That(entries.Single().Description, Is.Empty);
+        }
+
+        [Test]
+        public void Attached_HidingShowsOnlyWhileCurrentlyHidden()
+        {
+            var state = State();
+            var hiding = new UnitState("hiding-unit", "Assassin", PlayerId.Player, new TileCoord(1, 0),
+                AttackType.Melee, 10, 100, true, false, 0, hasHiding: true);
+            state.PlayerBoard.Place(hiding.Position, hiding);
+            var entry = OccupantStatusTooltipCatalog.BuildAttached(null, hiding, state).Single(e => e.Title == "은신");
+            Assert.That(entry.Kind, Is.EqualTo(OccupantTooltipKind.Buff));
+
+            hiding.RevealHiding();
+            Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null, hiding, state).Select(e => e.Title),
+                Does.Not.Contain("은신"), "Revealed units no longer show the Hiding state.");
+            Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null, Unit(state), state).Select(e => e.Title),
+                Does.Not.Contain("은신"));
         }
 
         [Test]
@@ -229,9 +250,9 @@ namespace Project333.Tests.EditMode
             state.PlayerBoard.AddFalloutStack();
             Effect(state, "daehwandan", PlayerId.Player);
             Assert.That(OccupantStatusTooltipCatalog.BuildInfluences(null, unit, state),Is.Empty);
-            Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null, unit, state).Single().Title, Is.EqualTo("낙진"));
+            Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null, unit, state).Single().Title, Is.EqualTo(FalloutTitle));
             Assert.That(OccupantStatusTooltipCatalog.BuildInfluences(null, state.Player.Master, state),Is.Empty);
-            Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null, state.Player.Master, state).Single().Title, Is.EqualTo("낙진"));
+            Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null, state.Player.Master, state).Single().Title, Is.EqualTo(FalloutTitle));
         }
 
         [TestCase(PlayerId.Player)][TestCase(PlayerId.AI)]
@@ -243,7 +264,7 @@ namespace Project333.Tests.EditMode
             state.GetBoard(owner).AddFalloutStack();
             foreach(var occupant in new OccupantState[]{unit,state.GetPlayer(owner).Master})
             {
-                Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null,occupant,state).Single().Title,Is.EqualTo("낙진"));
+                Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null,occupant,state).Single().Title,Is.EqualTo(FalloutTitle));
                 Assert.That(OccupantStatusTooltipCatalog.BuildInfluences(null,occupant,state),Is.Empty);
             }
             Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null,building,state),Is.Empty);
@@ -272,9 +293,71 @@ namespace Project333.Tests.EditMode
         public void EmptyContext_LeavesOnlyAttachedStateAndNullOccupantIsRejected()
         {
             var unit = Unit(State()); unit.ApplyHuanShu();
-            Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null, unit, null).Single().Title, Is.EqualTo("환술"));
+            Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null, unit, null).Single().Title, Is.EqualTo("환술:공격 시 무작위 대상을 공격한다."));
             Assert.That(OccupantStatusTooltipCatalog.BuildInfluences(null, unit, null), Is.Empty);
             Assert.Throws<ArgumentNullException>(() => OccupantStatusTooltipCatalog.BuildAttached(null, null, null));
+        }
+
+        [Test]
+        public void Attached_PlayerMasterShowsOwnArmedTrapsInOrderWhileOpponentAndUnitsStayPrivate()
+        {
+            var state = State();
+            state.ArmedTraps.Add(new ArmedTrapState("own-1", PlayerId.Player, SummonTrapCardRules.CardId,
+                TrapTriggerType.EnemyUnitSummoned, TrapEffectType.DamageSummonedUnitPhysical,
+                new ResourceSet(0, 0, 0, 1), 1, upgradeLevel: 3, effectAmount: 23));
+            state.ArmedTraps.Add(new ArmedTrapState("enemy-1", PlayerId.AI, TrapReturnCardRules.CardId,
+                TrapTriggerType.EnemyUnitAttacksMaster, TrapEffectType.ReturnAttackerToHand,
+                new ResourceSet(0, 0, 0, 4), 1));
+            state.ArmedTraps.Add(new ArmedTrapState("own-2", PlayerId.Player, TrapMirrorFieldCardRules.CardId,
+                TrapTriggerType.EnemyUnitAttacksUnit, TrapEffectType.ReflectAttackerAttackAsMagic,
+                new ResourceSet(2, 0, 0, 0), 2));
+
+            CardDefinition Resolve(string id) => id switch
+            {
+                SummonTrapCardRules.CardId => SummonTrapCardRules.CreateDefinition(),
+                TrapMirrorFieldCardRules.CardId => TrapMirrorFieldCardRules.CreateDefinition(),
+                _ => null,
+            };
+
+            var playerMasterEntries = OccupantStatusTooltipCatalog.BuildAttached(
+                null, state.Player.Master, state, Resolve);
+            Assert.That(playerMasterEntries.Count, Is.EqualTo(2));
+            Assert.That(playerMasterEntries.Select(e => e.Title),
+                Is.EqualTo(new[] { "발동 대기: 트랩-서먼 트랩", "발동 대기: 트랩-미러 필드" }));
+            Assert.That(playerMasterEntries[0].Description, Does.Contain("골드 1").And.Contain("물리 피해 23"));
+            Assert.That(playerMasterEntries[1].Description, Does.Contain("마나 2").And.Contain("마법 피해 반사"));
+            Assert.That(playerMasterEntries.All(e => e.Kind == OccupantTooltipKind.State), Is.True);
+
+            var fallbackEntries = OccupantStatusTooltipCatalog.BuildAttached(null, state.Player.Master, state);
+            Assert.That(fallbackEntries.Select(e => e.Title),
+                Is.EqualTo(new[] { "발동 대기: 트랩-서먼 트랩", "발동 대기: 트랩-미러 필드" }));
+            Assert.That(fallbackEntries[0].Description, Does.Contain("골드 1").And.Contain("물리 피해 23"));
+
+            Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null, state.AI.Master, state, Resolve), Is.Empty);
+            var ownUnit = Unit(state, PlayerId.Player);
+            Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null, ownUnit, state, Resolve), Is.Empty);
+        }
+
+        [Test]
+        public void Attached_GrantedFlyingShowsBuffOnlyForJetpackGrantedUnitsAndClearsOnErasure()
+        {
+            var state = State();
+            var granted = Unit(state, PlayerId.Player, column: 0);
+            granted.GrantFlying();
+
+            var entry = OccupantStatusTooltipCatalog.BuildAttached(null, granted, state).Single(e => e.Title == "비행");
+            Assert.That(entry.Kind, Is.EqualTo(OccupantTooltipKind.Buff));
+            Assert.That(entry.Description, Is.Empty);
+
+            granted.ApplyErasure();
+            Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null, granted, state).Select(e => e.Title),
+                Does.Not.Contain("비행"), "Erasure removes Jetpack-granted Flying from attached status tooltips.");
+
+            var innateFlyer = new UnitState("innate-flyer", "Phoenix", PlayerId.Player, new TileCoord(1, 0),
+                AttackType.Melee, 30, 20, true, false, 0, hasFlying: true);
+            state.PlayerBoard.Place(innateFlyer.Position, innateFlyer);
+            Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null, innateFlyer, state).Select(e => e.Title),
+                Does.Not.Contain("비행"), "Innate Flying units show Flying only in special-effect tooltips.");
         }
     }
 }

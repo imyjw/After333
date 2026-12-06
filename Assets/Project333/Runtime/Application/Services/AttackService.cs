@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Domain.Board;
 using Project333.Runtime.Domain.Cards;
+using Project333.Runtime.Domain.Resources;
 
 namespace Project333.Runtime.Application.Services
 {
@@ -89,11 +90,27 @@ namespace Project333.Runtime.Application.Services
                 declaredDefender);
             var defenderBoard = battleState.GetBoard(resolvedTarget.OwnerId);
             var defender = resolvedTarget.Occupant;
+            var finalTargetOwnerId = resolvedTarget.OwnerId;
+            var finalTargetCoord = resolvedTarget.Coord;
             // Pay once for the declared action only after every target validation succeeds.
             // ResourceSet preserves the common Mana-first, 1:1 Gold substitution rules.
             ManaCannonRules.PayAttackCost(battleState, attacker);
-            var wasCancelledByTrap = TrapService.TryResolveAcceptedAttack(
-                battleState, attacker, resolvedTarget.OwnerId, resolvedTarget.Coord, defender);
+            TrapService.TryResolveAcceptedAttack(
+                battleState,
+                attacker,
+                finalTargetOwnerId,
+                finalTargetCoord,
+                defender,
+                _randomIndexSelector,
+                out var trapResolution);
+            if (trapResolution.WasRedirected && trapResolution.RedirectedTarget != null)
+            {
+                finalTargetOwnerId = trapResolution.RedirectedTargetOwnerId;
+                finalTargetCoord = trapResolution.RedirectedTargetCoord;
+                defender = trapResolution.RedirectedTarget;
+                defenderBoard = battleState.GetBoard(finalTargetOwnerId);
+            }
+
             battleState.RecordAttackResolution(new BattleAttackResolution(
                 attackerOwnerId,
                 attackerCoord,
@@ -101,14 +118,15 @@ namespace Project333.Runtime.Application.Services
                 attacker.CardId,
                 declaredDefenderOwnerId,
                 targetCoord,
-                resolvedTarget.OwnerId,
-                resolvedTarget.Coord,
+                finalTargetOwnerId,
+                finalTargetCoord,
                 defender.RuntimeId,
                 defender.CardId,
                 resolvedTarget.WasHuanShuRedirected,
-                wasCancelledByTrap));
+                trapResolution.WasCancelled,
+                trapResolution.WasRedirected));
 
-            if (wasCancelledByTrap)
+            if (trapResolution.WasCancelled)
             {
                 // Direct trap destruction may already have reset a revived Demon King's
                 // action count to zero. The accepted action still consumes one available use.
@@ -124,14 +142,78 @@ namespace Project333.Runtime.Application.Services
             var combatResult = ResolveCombat(
                 battleState,
                 defenderBoard,
-                resolvedTarget.Coord,
+                finalTargetCoord,
                 attacker,
                 defender,
                 isCritical);
 
+            var killedOtherUnitCount = CountDefeatedOtherUnits(attacker, combatResult.AffectedDefenders);
+            var shouldReenterAssassinHiding = ShouldReenterKillHiding(attacker, killedOtherUnitCount);
+            ResolveMasterAssassinKillGold(battleState, attacker, killedOtherUnitCount);
             ResolveHeroAttackKillBonus(attacker, combatResult.AffectedDefenders);
+            // 좀비 감염: before the shared resolver, so infected victims skip revival and 유산.
+            ZombieInfectionService.ResolveAttackInfections(
+                battleState, attacker, combatResult.AffectedDefenders, combatResult.Counterattacker);
             attacker.RemainingAttacksThisTurn -= 1;
             OccupantDestructionService.ResolveDefeatedOccupants(battleState);
+            if (shouldReenterAssassinHiding && attacker.IsAlive && !attacker.EffectsSuppressed)
+            {
+                attacker.ReenterHiding();
+            }
+
+            // 스텔스 폭격기: attacking a building (actual target) hides it again after the attack settles.
+            if (StealthBomberRules.ShouldReenterHidingAfterAttack(attacker, defender))
+            {
+                attacker.ReenterHiding();
+            }
+        }
+
+        private static int CountDefeatedOtherUnits(
+            OccupantState attacker,
+            IReadOnlyCollection<OccupantState> affectedDefenders)
+        {
+            var count = 0;
+            foreach (var defeated in affectedDefenders)
+            {
+                if (!defeated.IsAlive &&
+                    defeated.Kind == OccupantKind.Unit &&
+                    defeated != attacker)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        private static bool ShouldReenterKillHiding(
+            OccupantState attacker,
+            int killedOtherUnitCount)
+        {
+            return (AssassinRules.IsAssassin(attacker) || MasterAssassinRules.IsMasterAssassin(attacker)) &&
+                   attacker.IsAlive &&
+                   !attacker.EffectsSuppressed &&
+                   killedOtherUnitCount > 0;
+        }
+
+        private static void ResolveMasterAssassinKillGold(
+            BattleState battleState,
+            OccupantState attacker,
+            int killedOtherUnitCount)
+        {
+            if (!MasterAssassinRules.IsMasterAssassin(attacker) ||
+                attacker.EffectsSuppressed ||
+                killedOtherUnitCount <= 0)
+            {
+                return;
+            }
+
+            var gained = new ResourceSet(0, 0, 0, checked(killedOtherUnitCount * MasterAssassinRules.KillGoldGain));
+            battleState.GetPlayer(attacker.OwnerId).Resources.Add(gained);
+            battleState.RecordResourceChange(new BattleResourceChangeEvent(
+                attacker.OwnerId,
+                MasterAssassinRules.CardId,
+                gained));
         }
 
         private void ResolveHeroAttackKillBonus(OccupantState attacker, IReadOnlyCollection<OccupantState> affectedDefenders)
@@ -329,7 +411,7 @@ namespace Project333.Runtime.Application.Services
                     defenderCounterHits,
                     affectedDefenders,
                     isCritical);
-                return new CombatResolutionResult(affectedDefenders);
+                return new CombatResolutionResult(affectedDefenders, counterattacker);
             }
 
             for (var hitIndex = 0; hitIndex < hitsPerAttack; hitIndex++)
@@ -345,7 +427,7 @@ namespace Project333.Runtime.Application.Services
                     isCritical);
             }
 
-            return new CombatResolutionResult(affectedDefenders);
+            return new CombatResolutionResult(affectedDefenders, null);
         }
 
         private static void ApplyAttackDamageToDeclaredTarget(
@@ -386,8 +468,9 @@ namespace Project333.Runtime.Application.Services
                     attackerDamageType,
                     attacker.OwnerId,
                     attacker.RuntimeId,
-                    attacker.CardId);
-                ApplyAttackHitEffects(battleState, attacker, absorbedDamage);
+                    attacker.CardId,
+                    isCritical: isCritical);
+                ApplyAttackHitEffects(battleState, attacker, ResolveAttackHit(attacker, shielderInfo.Shielder, absorbedDamage));
                 var remainingDamage = Math.Max(0, resolvedShielderDamage - shielderHpBefore);
                 if (remainingDamage > 0)
                 {
@@ -403,8 +486,10 @@ namespace Project333.Runtime.Application.Services
                         attackerDamageType,
                         attacker.OwnerId,
                         attacker.RuntimeId,
-                        attacker.CardId);
-                    ApplyAttackHitEffects(battleState, attacker, overflowDamage);
+                        attacker.CardId,
+                        isCritical: isCritical);
+                    ResolveGaebangBeggarMasterDamageGold(battleState, attacker, shielderInfo.OriginalTarget, overflowDamage);
+                    ApplyAttackHitEffects(battleState, attacker, ResolveAttackHit(attacker, shielderInfo.OriginalTarget, overflowDamage));
                 }
 
                 var piercingDamage = ApplyPiercingDamageWithoutHitEffects(
@@ -453,7 +538,8 @@ namespace Project333.Runtime.Application.Services
                 defender,
                 attackerDamagePerHit,
                 attackerDamageType,
-                DamageResolutionRules.ShouldHalveForFlying(attacker, defender), isCritical);
+                DamageResolutionRules.ShouldHalveForFlying(attacker, defender), isCritical,
+                DamageResolutionRules.GetTargetDamageMultiplier(attacker, defender));
             BattleValuePopupRecorder.RecordDamage(
                 battleState,
                 defender,
@@ -462,8 +548,10 @@ namespace Project333.Runtime.Application.Services
                 attackerDamageType,
                 attacker.OwnerId,
                 attacker.RuntimeId,
-                attacker.CardId);
-            ApplyAttackHitEffects(battleState, attacker, actualDamage);
+                attacker.CardId,
+                isCritical: isCritical);
+            ResolveGaebangBeggarMasterDamageGold(battleState, attacker, defender, actualDamage);
+            ApplyAttackHitEffects(battleState, attacker, ResolveAttackHit(attacker, defender, actualDamage));
         }
 
         private static void ApplyFinalMeleeHitWithCounterattack(
@@ -514,7 +602,7 @@ namespace Project333.Runtime.Application.Services
                     defenderCounterDamage,
                     defenderCounterDamageType,
                     DamageResolutionRules.ShouldHalveForFlying(counterattacker, attacker));
-                counterattackDamage += hitDamage;
+                counterattackDamage += ResolveAttackHit(counterattacker, attacker, hitDamage);
                 BattleValuePopupRecorder.RecordDamage(
                     battleState,
                     attacker,
@@ -524,6 +612,7 @@ namespace Project333.Runtime.Application.Services
                     counterattacker.OwnerId,
                     counterattacker.RuntimeId,
                     counterattacker.CardId);
+                ResolveGaebangBeggarMasterDamageGold(battleState, counterattacker, attacker, hitDamage);
             }
 
             ApplyAttackHitEffectsIfAlive(battleState, attacker, damageDealtByAttacker);
@@ -592,7 +681,8 @@ namespace Project333.Runtime.Application.Services
                     shielderInfo.OriginalTarget,
                     attackerDamagePerHit,
                     attackerDamageType,
-                    DamageResolutionRules.ShouldHalveForFlying(attacker, shielderInfo.OriginalTarget), isCritical);
+                    DamageResolutionRules.ShouldHalveForFlying(attacker, shielderInfo.OriginalTarget), isCritical,
+                    DamageResolutionRules.GetTargetDamageMultiplier(attacker, shielderInfo.OriginalTarget));
                 BattleValuePopupRecorder.RecordDamage(
                     battleState,
                     shielderInfo.OriginalTarget,
@@ -601,8 +691,10 @@ namespace Project333.Runtime.Application.Services
                     attackerDamageType,
                     attacker.OwnerId,
                     attacker.RuntimeId,
-                    attacker.CardId);
-                return directDamage;
+                    attacker.CardId,
+                    isCritical: isCritical);
+                ResolveGaebangBeggarMasterDamageGold(battleState, attacker, shielderInfo.OriginalTarget, directDamage);
+                return ResolveAttackHit(attacker, shielderInfo.OriginalTarget, directDamage);
             }
 
             affectedDefenders.Add(shielderInfo.Shielder);
@@ -625,9 +717,10 @@ namespace Project333.Runtime.Application.Services
                 attackerDamageType,
                 attacker.OwnerId,
                 attacker.RuntimeId,
-                attacker.CardId);
+                attacker.CardId,
+                isCritical: isCritical);
 
-            var totalDamage = absorbedDamage;
+            var totalDamage = ResolveAttackHit(attacker, shielderInfo.Shielder, absorbedDamage);
             var remainingDamage = Math.Max(0, resolvedShielderDamage - shielderHpBefore);
             if (remainingDamage <= 0)
             {
@@ -646,8 +739,36 @@ namespace Project333.Runtime.Application.Services
                 attackerDamageType,
                 attacker.OwnerId,
                 attacker.RuntimeId,
-                attacker.CardId);
-            return totalDamage + overflowDamage;
+                attacker.CardId,
+                isCritical: isCritical);
+            ResolveGaebangBeggarMasterDamageGold(battleState, attacker, shielderInfo.OriginalTarget, overflowDamage);
+            return totalDamage + ResolveAttackHit(attacker, shielderInfo.OriginalTarget, overflowDamage);
+        }
+
+        private static void ResolveGaebangBeggarMasterDamageGold(
+            BattleState battleState,
+            OccupantState damageSource,
+            OccupantState damagedTarget,
+            int actualDamage)
+        {
+            if (battleState == null ||
+                damageSource == null ||
+                damagedTarget == null ||
+                actualDamage <= 0 ||
+                !GaebangBeggarRules.IsGaebangBeggar(damageSource) ||
+                damageSource.EffectsSuppressed ||
+                damagedTarget.Kind != OccupantKind.Master ||
+                damagedTarget.OwnerId == damageSource.OwnerId)
+            {
+                return;
+            }
+
+            var gained = new ResourceSet(0, 0, 0, GaebangBeggarRules.MasterDamageGoldGain);
+            battleState.GetPlayer(damageSource.OwnerId).Resources.Add(gained);
+            battleState.RecordResourceChange(new BattleResourceChangeEvent(
+                damageSource.OwnerId,
+                GaebangBeggarRules.CardId,
+                gained));
         }
 
         private static int ResolveDeclaredTargetDamage(
@@ -657,8 +778,10 @@ namespace Project333.Runtime.Application.Services
             DamageType damageType)
         {
             // Redirect the target's resolved packet; the Shielder's Flying flag never reduces it again.
+            // A target-based multiplier (대공포 vs a flier) is part of that packet, so the Shielder absorbs it.
             return DamageResolutionRules.ResolveIncomingDamage(
-                target, rawDamage, damageType, DamageResolutionRules.ShouldHalveForFlying(attacker, target));
+                target, rawDamage, damageType, DamageResolutionRules.ShouldHalveForFlying(attacker, target),
+                targetMultiplier: DamageResolutionRules.GetTargetDamageMultiplier(attacker, target));
         }
 
         private static void ApplyAttackHitEffectsIfAlive(BattleState battleState, OccupantState attacker, int actualDamageDealt)
@@ -671,6 +794,20 @@ namespace Project333.Runtime.Application.Services
             ApplyAttackHitEffects(battleState, attacker, actualDamageDealt);
         }
 
+        // Single funnel for every attack/counter damage packet: applies on-hit statuses (프로스트 freeze)
+        // and returns the 흡혈-eligible part of the damage.
+        private static int ResolveAttackHit(OccupantState attacker, OccupantState damagedTarget, int actualDamage)
+        {
+            FrostRules.ApplyOnHitFreeze(attacker, damagedTarget, actualDamage);
+            return LifeStealEligibleDamage(attacker, damagedTarget, actualDamage);
+        }
+
+        // User decisions 2026-11-30: 흡혈 heals for damage dealt to units and masters, including own-side
+        // ones hit through 환술. Damage dealt to buildings never heals.
+        private static int LifeStealEligibleDamage(OccupantState healer, OccupantState damagedTarget, int actualDamage) =>
+            healer == null || damagedTarget == null || damagedTarget.Kind == OccupantKind.Building ? 0 : actualDamage;
+
+        // actualDamageDealt is the 흡혈-eligible damage (see LifeStealEligibleDamage).
         private static void ApplyAttackHitEffects(BattleState battleState, OccupantState attacker, int actualDamageDealt)
         {
             if (attacker == null || actualDamageDealt <= 0)
@@ -713,12 +850,16 @@ namespace Project333.Runtime.Application.Services
 
         private sealed class CombatResolutionResult
         {
-            public CombatResolutionResult(IReadOnlyCollection<OccupantState> affectedDefenders)
+            public CombatResolutionResult(IReadOnlyCollection<OccupantState> affectedDefenders, OccupantState counterattacker)
             {
                 AffectedDefenders = affectedDefenders;
+                Counterattacker = counterattacker;
             }
 
             public IReadOnlyCollection<OccupantState> AffectedDefenders { get; }
+
+            // The occupant that counterattacked in this exchange, or null when no counterattack happened.
+            public OccupantState Counterattacker { get; }
         }
     }
 }

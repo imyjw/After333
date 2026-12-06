@@ -21,7 +21,7 @@ namespace Project333.Runtime.Presentation.Online
     {
         private const float MinimumAutomaticReconnectWindowSeconds = 70f;
         private const float ServerAiBoardCardStateWaitSeconds = 2f;
-        private const int MaxCombatLogEntries = 33;
+        private const int MaxCombatLogEntries = 99;
 
         [SerializeField] private string _serverUrl = "ws://127.0.0.1:7333/battle";
         [SerializeField] private string _clientVersion =
@@ -93,6 +93,8 @@ namespace Project333.Runtime.Presentation.Online
         private string _connectionSessionToken = string.Empty;
         private string _connectionServerUrl = string.Empty;
         private int _connectionGeneration;
+        private int _connectRequestGeneration;
+        private bool _defaultAutomaticallyReconnectDuringBattle = true;
         private Action<OnlineBattleEnvelope> _socketMessageHandler;
         private Action<string> _socketErrorHandler;
         private Action<string> _socketCloseHandler;
@@ -130,6 +132,8 @@ namespace Project333.Runtime.Presentation.Online
 
         public bool IsTransportConnected => _messageSender != null && _messageSender.IsConnected;
 
+        public bool IsDisposing => _isDestroying || !this;
+
         public string MatchmakingFailureMessage => _matchmakingFailureMessage;
 
         public string CurrentMatchId => _matchId;
@@ -147,16 +151,12 @@ namespace Project333.Runtime.Presentation.Online
         private void StopForSessionReplacement()
         {
             _sessionWasReplaced = true;
+            _connectRequestGeneration++;
             StopAutomaticReconnect(hideStatus: true);
             _automaticallyReconnectDuringBattle = false;
             StopPresentationQueue();
             CleanupSender(); // Closing the transport is not surrender and creates no local result.
-            lock (_queueLock)
-            {
-                _receivedMessages.Clear();
-                _receivedErrors.Clear();
-                _connectionClosedReasons.Clear();
-            }
+            ClearQueuedTransportMessages();
             SetStatus(AccountSessionState.SessionReplacedMessage);
         }
 
@@ -170,6 +170,7 @@ namespace Project333.Runtime.Presentation.Online
 
         private void Awake()
         {
+            _defaultAutomaticallyReconnectDuringBattle = _automaticallyReconnectDuringBattle;
             if (TutorialRuntimeIsolation.IsActive) return;
             _lastInternetReachability = UnityEngine.Application.internetReachability;
             AutoAssignBattleScreenPresenter();
@@ -213,9 +214,15 @@ namespace Project333.Runtime.Presentation.Online
             SendClientHeartbeatIfNeeded();
         }
 
+        internal void MarkDisposing()
+        {
+            _isDestroying = true;
+        }
+
         private async void OnDestroy()
         {
             _isDestroying = true;
+            _connectRequestGeneration++;
             StopAutomaticReconnect(hideStatus: true);
             await DisconnectAsync();
         }
@@ -253,6 +260,12 @@ namespace Project333.Runtime.Presentation.Online
                 return;
             }
 
+            if (!_sessionWasReplaced)
+            {
+                _automaticallyReconnectDuringBattle = _defaultAutomaticallyReconnectDuringBattle;
+            }
+
+            var requestGeneration = ++_connectRequestGeneration;
             StopAutomaticReconnect(hideStatus: true);
             ConfigureForLocalTest(
                 serverUrl,
@@ -267,15 +280,17 @@ namespace Project333.Runtime.Presentation.Online
             _joinAiChallengeAttemptId = aiChallengeAttemptId ?? string.Empty;
             _currentProjectedBattleState = null;
             ResetPresentationStateForNewConnection();
-            await DisconnectAsync();
+            await DisconnectAsync(invalidateConnectRequests: false);
+            if (_isDestroying || this == null || requestGeneration != _connectRequestGeneration) return;
             if (!await WaitUntilTutorialEndsAsync()) return;
+            if (_isDestroying || this == null || requestGeneration != _connectRequestGeneration) return;
             if (isReconnectAttempt)
             {
                 BeginPveReconnectFromDraft(reconnectRemainingSeconds);
                 return;
             }
 
-            await ConnectAsync();
+            await ConnectWithGenerationAsync(requestGeneration);
         }
 
         public async void ConnectForPvpMatchmaking(
@@ -289,6 +304,12 @@ namespace Project333.Runtime.Presentation.Online
                 return;
             }
 
+            if (!_sessionWasReplaced)
+            {
+                _automaticallyReconnectDuringBattle = _defaultAutomaticallyReconnectDuringBattle;
+            }
+
+            var requestGeneration = ++_connectRequestGeneration;
             StopAutomaticReconnect(hideStatus: true);
             ConfigureForLocalTest(
                 serverUrl,
@@ -304,9 +325,11 @@ namespace Project333.Runtime.Presentation.Online
             _currentProjectedBattleState = null;
             _matchmakingFailureMessage = string.Empty;
             ResetPresentationStateForNewConnection();
-            await DisconnectAsync();
+            await DisconnectAsync(invalidateConnectRequests: false);
+            if (_isDestroying || this == null || requestGeneration != _connectRequestGeneration) return;
             if (!await WaitUntilTutorialEndsAsync()) return;
-            await ConnectAsync();
+            if (_isDestroying || this == null || requestGeneration != _connectRequestGeneration) return;
+            await ConnectWithGenerationAsync(requestGeneration);
         }
 
         [ContextMenu("Send End Turn Test Command")]
@@ -548,9 +571,16 @@ namespace Project333.Runtime.Presentation.Online
             }
         }
 
-        private async System.Threading.Tasks.Task ConnectAsync()
+        private System.Threading.Tasks.Task ConnectAsync()
+        {
+            return ConnectWithGenerationAsync(expectedConnectGeneration: null);
+        }
+
+        private async System.Threading.Tasks.Task ConnectWithGenerationAsync(int? expectedConnectGeneration)
         {
             if (TutorialRuntimeIsolation.IsActive || _sessionWasReplaced || AccountSessionState.WasSessionReplaced) return;
+            if (_isDestroying || this == null) return;
+            if (expectedConnectGeneration.HasValue && expectedConnectGeneration.Value != _connectRequestGeneration) return;
             if (!UnityEngine.Application.isPlaying)
             {
                 return;
@@ -608,7 +638,15 @@ namespace Project333.Runtime.Presentation.Online
                     await _messageSender.ConnectAsync(timeoutCancellation.Token);
                 }
 
-                if (!await WaitUntilTutorialEndsAsync() || _messageSender == null) return;
+                if (!await WaitUntilTutorialEndsAsync() ||
+                    _isDestroying ||
+                    this == null ||
+                    _messageSender == null ||
+                    (expectedConnectGeneration.HasValue && expectedConnectGeneration.Value != _connectRequestGeneration))
+                {
+                    await DisconnectAsync(invalidateConnectRequests: false);
+                    return;
+                }
                 _hasAssignedSeat = false;
                 Debug.Log(
                     $"[After333 Online Join] sending match={FormatLogValue(_matchId)} account={FormatLogValue(accountId)} token={FormatLogValue(_playerToken)} localSeat={_localPlayerId} serverAi={_joinUseServerAiOpponent} matchmaking={_joinUseMatchmakingQueue} clientVersion={FormatLogValue(resolvedClientVersion)} run={FormatLogValue(_joinRunId)} deck={FormatLogValue(_joinDeckId)} deckCards={_joinPlayerDeckCardIds.Count}");
@@ -634,6 +672,11 @@ namespace Project333.Runtime.Presentation.Online
             catch (OperationCanceledException)
             {
                 if (!await WaitUntilTutorialEndsAsync()) return;
+                if (_isDestroying || this == null ||
+                    (expectedConnectGeneration.HasValue && expectedConnectGeneration.Value != _connectRequestGeneration))
+                {
+                    return;
+                }
                 var timeoutSeconds = Mathf.Max(1f, _connectTimeoutSeconds);
                 _matchmakingFailureMessage = "서버 연결 시간이 초과되었습니다. 나중에 다시 시도해주세요.";
                 SetStatus($"Connection failed: timed out after {timeoutSeconds:0.#} seconds.");
@@ -643,6 +686,11 @@ namespace Project333.Runtime.Presentation.Online
             catch (Exception ex)
             {
                 if (!await WaitUntilTutorialEndsAsync()) return;
+                if (_isDestroying || this == null ||
+                    (expectedConnectGeneration.HasValue && expectedConnectGeneration.Value != _connectRequestGeneration))
+                {
+                    return;
+                }
                 _matchmakingFailureMessage = "서버 연결에 실패했습니다. 나중에 다시 시도해주세요.";
                 SetStatus($"Connection failed: {ex.Message}");
                 PresentConnectionFailure();
@@ -739,18 +787,24 @@ namespace Project333.Runtime.Presentation.Online
             _joinUseMatchmakingQueue = useMatchmakingQueue;
         }
 
-        private async System.Threading.Tasks.Task DisconnectAsync()
+        private async System.Threading.Tasks.Task DisconnectAsync(bool invalidateConnectRequests = true)
         {
             StopAutomaticReconnect(hideStatus: true);
-            if (_messageSender == null)
+            if (invalidateConnectRequests)
             {
-                _gateway = null;
+                _connectRequestGeneration++;
+            }
+
+            var sender = DetachSender(disposeSender: false);
+            ClearQueuedTransportMessages();
+            if (sender == null)
+            {
                 return;
             }
 
             try
             {
-                await _messageSender.DisconnectAsync();
+                await sender.DisconnectAsync();
                 SetStatus("Disconnected.");
             }
             catch (Exception ex)
@@ -759,19 +813,28 @@ namespace Project333.Runtime.Presentation.Online
             }
             finally
             {
-                CleanupSender();
+                sender.Dispose();
             }
         }
 
         private void CleanupSender()
         {
+            DetachSender(disposeSender: true);
+        }
+
+        private WebSocketBattleMessageSender DetachSender(bool disposeSender)
+        {
             _connectionGeneration++;
-            if (_messageSender != null)
+            var sender = _messageSender;
+            if (sender != null)
             {
-                _messageSender.MessageReceived -= _socketMessageHandler;
-                _messageSender.ErrorReceived -= _socketErrorHandler;
-                _messageSender.ConnectionClosed -= _socketCloseHandler;
-                _messageSender.Dispose();
+                sender.MessageReceived -= _socketMessageHandler;
+                sender.ErrorReceived -= _socketErrorHandler;
+                sender.ConnectionClosed -= _socketCloseHandler;
+                if (disposeSender)
+                {
+                    sender.Dispose();
+                }
             }
 
             _messageSender = null;
@@ -788,6 +851,8 @@ namespace Project333.Runtime.Presentation.Online
                 AutoAssignBattleBootstrapper();
                 _battleBootstrapper?.HideOnlineTurnTimer();
             }
+
+            return sender;
         }
 
         private void QueueMessage(OnlineBattleEnvelope envelope)
@@ -834,31 +899,25 @@ namespace Project333.Runtime.Presentation.Online
                 }
                 else if (!_isDestroying)
                 {
-                    var message = $"Server connection closed: {closeReason}";
-                    if (_joinUseMatchmakingQueue && !_hasReceivedFirstStateView)
-                    {
-                        _matchmakingFailureMessage = "서버 연결이 종료되었습니다. 나중에 다시 시도해주세요.";
-                    }
-                    SetStatus(message);
-                    ShowOnlineErrorToast(message);
+                    HandlePreStateTransportFailure(
+                        $"Server connection closed: {closeReason}",
+                        "서버 연결이 종료되었습니다. 나중에 다시 시도해주세요.");
                 }
             }
 
             while (TryDequeueError(out var error))
             {
                 var message = $"Server connection error: {error}";
-                SetStatus(message);
                 if (CanAutomaticallyRecoverCurrentBattle() || _isAutomaticReconnectActive)
                 {
+                    SetStatus(message);
                     BeginAutomaticReconnect(error, resetCurrentSender: true);
                 }
                 else
                 {
-                    if (_joinUseMatchmakingQueue && !_hasReceivedFirstStateView)
-                    {
-                        _matchmakingFailureMessage = "서버 연결에 실패했습니다. 나중에 다시 시도해주세요.";
-                    }
-                    ShowOnlineErrorToast(message);
+                    HandlePreStateTransportFailure(
+                        message,
+                        "서버 연결에 실패했습니다. 나중에 다시 시도해주세요.");
                 }
             }
 
@@ -890,6 +949,7 @@ namespace Project333.Runtime.Presentation.Online
         private void ResetPresentationStateForNewConnection()
         {
             StopPresentationQueue();
+            ClearQueuedTransportMessages();
             AutoAssignBattleBootstrapper();
             _battleBootstrapper?.ClearOpponentPlayedCardReveals();
             _pendingStateView = null;
@@ -898,6 +958,11 @@ namespace Project333.Runtime.Presentation.Online
             _latestCombatLogSequence = 0;
             _deferStateViewUntilRealtime = 0f;
             _hasReceivedFirstStateView = false;
+            _hasAssignedSeat = false;
+            _assignedConnectionId = string.Empty;
+            _localOnlineSeatId = OnlineBattleSeatId.None;
+            _hasServerClockOffset = false;
+            _serverClockOffsetMilliseconds = 0;
         }
 
         private void StopPresentationQueue()
@@ -969,7 +1034,7 @@ namespace Project333.Runtime.Presentation.Online
 
                 // A delayed impact preserves the complete Meteor tail beyond the initial estimate.
                 while (_battleBootstrapper != null &&
-                    (_battleBootstrapper.IsRedDragonOnlinePresentationPending || _battleBootstrapper.IsMeteorOnlinePresentationPending || _battleBootstrapper.IsFireSpearOnlinePresentationPending || _battleBootstrapper.IsPlasmaShieldOnlinePresentationPending || _battleBootstrapper.IsManaShieldOnlinePresentationPending || _battleBootstrapper.IsReactiveArmourOnlinePresentationPending || _battleBootstrapper.IsIronDomeOnlinePresentationPending || _battleBootstrapper.IsSummonTrapOnlinePresentationPending))
+                    (_battleBootstrapper.IsRedDragonOnlinePresentationPending || _battleBootstrapper.IsMeteorOnlinePresentationPending || _battleBootstrapper.IsFireSpearOnlinePresentationPending || _battleBootstrapper.IsPlasmaShieldOnlinePresentationPending || _battleBootstrapper.IsManaShieldOnlinePresentationPending || _battleBootstrapper.IsStarAbsorbingOnlinePresentationPending || _battleBootstrapper.IsReactiveArmourOnlinePresentationPending || _battleBootstrapper.IsIronDomeOnlinePresentationPending || _battleBootstrapper.IsSummonTrapOnlinePresentationPending))
                 {
                     yield return null;
                     while (TutorialRuntimeIsolation.IsActive) yield return null;
@@ -1453,12 +1518,36 @@ namespace Project333.Runtime.Presentation.Online
                     return durationSeconds;
 
                 case OnlineBattleMessageType.StateView:
-                    ApplyCombatLogUpdate(envelope.StateView);
+                    var newActiveEffectEntries = ApplyCombatLogUpdate(envelope.StateView);
+                    // Live activations only: never replay entries from the first view, a reconnect or a full log replace.
+                    var playActiveEffectAnimations = _hasReceivedFirstStateView && !_isAutomaticReconnectActive;
                     _latestStateView = envelope.StateView;
                     _gateway?.ApplyServerView(envelope.StateView);
                     SetStatus(FormatStateViewEnvelope(envelope));
-                    ApplyStateView(envelope.StateView);
+                    if (!ApplyStateView(envelope.StateView) || _currentProjectedBattleState == null)
+                    {
+                        if (!_hasReceivedFirstStateView && !_isAutomaticReconnectActive)
+                        {
+                            const string projectionFailureMessage = "전투 상태를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.";
+                            if (_joinUseMatchmakingQueue)
+                            {
+                                _matchmakingFailureMessage = projectionFailureMessage;
+                            }
+
+                            ShowOnlineErrorToast(projectionFailureMessage);
+                            ShowPvpMatchmakingFailureIfNeeded(projectionFailureMessage);
+                        }
+                        else if (_isAutomaticReconnectActive)
+                        {
+                            PresentAutomaticReconnectStatus();
+                        }
+
+                        return 0f;
+                    }
+
                     HandleEndedStateView(envelope.StateView);
+                    if (playActiveEffectAnimations && newActiveEffectEntries.Count > 0 && ShouldDriveBattleScreen())
+                        _battleBootstrapper?.PlayOnlineActiveEffectAnimations(newActiveEffectEntries);
                     if (_isAutomaticReconnectActive && envelope.StateView != null)
                     {
                         CompleteAutomaticReconnect(envelope.StateView.IsEnded);
@@ -1624,23 +1713,59 @@ namespace Project333.Runtime.Presentation.Online
             return $"StateView viewer={viewerLabel} turn={view.TurnNumber} active={activeLabel} phase={view.Phase}{turnTimerText} hand={view.Player?.HandCount ?? 0} opponentHand={view.Opponent?.HandCount ?? 0} occupants={occupantCount} effects={persistentEffectCount}{goblinText}{masterHpText}";
         }
 
-        private void ApplyStateView(BattleStateViewDto view)
+        private bool ApplyStateView(BattleStateViewDto view)
         {
-            if (TutorialRuntimeIsolation.IsActive) return;
-            if (view == null)
+            if (TutorialRuntimeIsolation.IsActive || view == null)
             {
-                return;
+                return false;
             }
 
+            BattleState projectedState;
             try
             {
-                _currentProjectedBattleState = BattleStateViewProjector.CreateLocalPerspectiveState(view);
+                projectedState = BattleStateViewProjector.CreateLocalPerspectiveState(view);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[After333 Online Test:{_playerToken}/{FormatLocalSeatLabel()}] Failed to project StateView: {ex.Message}");
+                return false;
+            }
+
+            if (projectedState == null)
+            {
+                return false;
+            }
+
+            var previousState = _currentProjectedBattleState;
+            _currentProjectedBattleState = projectedState;
+            try
+            {
                 PresentProjectedStateToBattleScreen();
+                return true;
             }
             catch (Exception ex)
             {
                 Debug.LogWarning($"[After333 Online Test:{_playerToken}/{FormatLocalSeatLabel()}] Failed to present StateView to battle screen: {ex.Message}");
+                if (!_hasReceivedFirstStateView)
+                {
+                    _currentProjectedBattleState = previousState;
+                    return false;
+                }
+
+                return true;
             }
+        }
+
+        private void HandlePreStateTransportFailure(string statusMessage, string matchmakingFailureMessage)
+        {
+            if (_joinUseMatchmakingQueue && !_hasReceivedFirstStateView)
+            {
+                _matchmakingFailureMessage = matchmakingFailureMessage;
+            }
+
+            SetStatus(statusMessage);
+            ShowOnlineErrorToast(statusMessage);
+            ShowPvpMatchmakingFailureIfNeeded(_matchmakingFailureMessage);
         }
 
         private void HandleEndedStateView(BattleStateViewDto view)
@@ -1987,6 +2112,11 @@ namespace Project333.Runtime.Presentation.Online
                     Amount = battleEvent.Amount,
                     HpBefore = battleEvent.HpBefore,
                     HpAfter = battleEvent.HpAfter,
+                    // Presentation flags from the server (2026-11-27): dropping them here hid 치명타 "-n!"
+                    // and the 불굴 popup in online battles even after the server sent them.
+                    IsCritical = battleEvent.IsCritical,
+                    IsEndureTriggered = battleEvent.IsEndureTriggered,
+                    IsBlocked = battleEvent.IsBlocked,
                     AttackType = battleEvent.AttackType,
                     DamageType = battleEvent.DamageType,
                     ValueCause = battleEvent.ValueCause,
@@ -1997,11 +2127,13 @@ namespace Project333.Runtime.Presentation.Online
             return localEvents;
         }
 
-        private void ApplyCombatLogUpdate(BattleStateViewDto view)
+        // Returns the newly appended ActiveEffectActivated entries (empty when the log was replaced).
+        private List<BattleCombatLogEntryDto> ApplyCombatLogUpdate(BattleStateViewDto view)
         {
+            var newActiveEffectEntries = new List<BattleCombatLogEntryDto>();
             if (view == null)
             {
-                return;
+                return newActiveEffectEntries;
             }
 
             var shouldReplace = view.ReplaceCombatLogEntries ||
@@ -2027,8 +2159,11 @@ namespace Project333.Runtime.Presentation.Online
                         continue;
                     }
 
-                    _combatLogEntries.Add(ProjectCombatLogEntryToLocalPerspective(incomingEntry));
+                    var projectedEntry = ProjectCombatLogEntryToLocalPerspective(incomingEntry);
+                    _combatLogEntries.Add(projectedEntry);
                     _latestCombatLogSequence = incomingEntry.Sequence;
+                    if (!shouldReplace && projectedEntry.EntryType == BattleCombatLogEntryType.ActiveEffectActivated)
+                        newActiveEffectEntries.Add(projectedEntry);
                 }
             }
 
@@ -2041,6 +2176,8 @@ namespace Project333.Runtime.Presentation.Online
             {
                 _latestCombatLogSequence = view.CombatLogLatestSequence;
             }
+
+            return newActiveEffectEntries;
         }
 
         private BattleCombatLogEntryDto ProjectCombatLogEntryToLocalPerspective(
@@ -2078,7 +2215,9 @@ namespace Project333.Runtime.Presentation.Online
                 AttackType = entry.AttackType,
                 DamageType = entry.DamageType,
                 ValueCause = entry.ValueCause,
-                ResourceType = entry.ResourceType
+                ResourceType = entry.ResourceType,
+                TriggerIndex = entry.TriggerIndex,
+                TriggerCount = entry.TriggerCount
             };
         }
 

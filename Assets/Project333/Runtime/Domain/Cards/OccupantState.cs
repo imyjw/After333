@@ -80,7 +80,7 @@ namespace Project333.Runtime.Domain.Cards
             TurnStartResourceGain = turnStartResourceGain ?? new ResourceSet();
             MaxAttacksPerTurn = maxAttacksPerTurn;
             HitsPerAttack = hitsPerAttack < 1 ? 1 : hitsPerAttack;
-            HasBerserker = hasBerserker;
+            HasInnateBerserker = hasBerserker;
             HasEndure = hasEndure;
             HasShielder = hasShielder;
             HasLifeSteal = hasLifeSteal;
@@ -120,6 +120,122 @@ namespace Project333.Runtime.Domain.Cards
         public int LastActiveEffectTurnNumber { get; private set; } = -1;
         public void RestoreActiveEffectUsage(int turnNumber) => LastActiveEffectTurnNumber = turnNumber;
 
+        // Global turn number: Phoenix can revive at most once per turn.
+        public int LastPhoenixRevivalTurnNumber { get; private set; } = -1;
+        public void RestorePhoenixRevivalUsage(int turnNumber) => LastPhoenixRevivalTurnNumber = turnNumber;
+
+        // 소생: registered by CardId; the once-per-battle use survives movement, transfer and reconnect.
+        public bool HasRevive => Kind != OccupantKind.Master && !IsErasure && ReviveRules.HasRevive(CardId);
+        public bool ReviveUsed { get; private set; }
+        public void RestoreReviveUsage(bool used) => ReviveUsed = used;
+
+        public bool TryTriggerRevive()
+        {
+            if (Kind == OccupantKind.Master || !ReviveRules.HasRevive(CardId) || ReviveUsed || EffectsSuppressed)
+            {
+                return false;
+            }
+
+            ReviveUsed = true;
+            ResetForRevival(ReviveRules.RevivedHp);
+            return true;
+        }
+
+        /// <summary>Grants Berserker measured from the current HP at this moment (KillingStar).</summary>
+        public void GrantBerserker()
+        {
+            if (HasBerserker)
+                throw new InvalidOperationException("Berserker cannot be granted to an occupant that already has it.");
+            if (IsSealbound || !IsAlive) return;
+            GrantedBerserkerBaselineHp = CurrentHp;
+        }
+
+        public void RestoreGrantedBerserker(int baselineHp) =>
+            GrantedBerserkerBaselineHp = HasInnateBerserker ? 0 : Math.Max(0, baselineHp);
+
+        /// <summary>True when the current Flying came from Jetpack rather than the card itself.</summary>
+        public bool HasGrantedFlying { get; private set; }
+
+        public void GrantFlying()
+        {
+            if (Kind != OccupantKind.Unit)
+                throw new InvalidOperationException("Only Units can receive Flying.");
+            if (HasFlying)
+                throw new InvalidOperationException("Flying cannot be granted to an occupant that already flies.");
+            if (IsSealbound || !IsAlive) return;
+            HasFlying = true;
+            HasGrantedFlying = true;
+        }
+
+        // Serialized HasFlying is already effective; this only restores which part was granted.
+        public void RestoreGrantedFlying(bool granted) => HasGrantedFlying = granted && HasFlying;
+
+        private void ClearGrantedFlying()
+        {
+            if (!HasGrantedFlying) return;
+            HasFlying = false;
+            HasGrantedFlying = false;
+        }
+
+        /// <summary>True when the current Life Steal came from 비급:흡성대법 rather than the card itself.</summary>
+        public bool HasGrantedLifeSteal { get; private set; }
+
+        public void GrantLifeSteal()
+        {
+            if (Kind != OccupantKind.Unit && Kind != OccupantKind.Master)
+                throw new InvalidOperationException("Only Units and Masters can receive Life Steal.");
+            if (HasLifeSteal)
+                throw new InvalidOperationException("Life Steal cannot be granted to an occupant that already has it.");
+            if (IsSealbound || !IsAlive) return;
+            HasLifeSteal = true;
+            HasGrantedLifeSteal = true;
+        }
+
+        // Masters are rebuilt without innate traits, so a restored grant also restores the effective flag.
+        public void RestoreGrantedLifeSteal(bool granted)
+        {
+            if (!granted) { HasGrantedLifeSteal = false; return; }
+            HasLifeSteal = true;
+            HasGrantedLifeSteal = true;
+        }
+
+        private void ClearGrantedLifeSteal()
+        {
+            if (!HasGrantedLifeSteal) return;
+            HasLifeSteal = false;
+            HasGrantedLifeSteal = false;
+        }
+
+        // Set when the most recent damage application triggered 불굴; read once by the popup recorder.
+        public bool EndureTriggeredByLastDamage { get; private set; }
+        public void MarkEndureTriggeredByLastDamage(bool triggered) => EndureTriggeredByLastDamage = triggered;
+        public bool ConsumeEndureTriggeredByLastDamage()
+        {
+            var triggered = EndureTriggeredByLastDamage;
+            EndureTriggeredByLastDamage = false;
+            return triggered;
+        }
+
+        public int NanoMachineHealAmount { get; private set; }
+
+        public void AddNanoMachineHeal(int amount)
+        {
+            if (amount < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(amount));
+            }
+
+            if (amount == 0 || IsSealbound || !IsAlive)
+            {
+                return;
+            }
+
+            NanoMachineHealAmount += amount;
+        }
+
+        public void RestoreNanoMachineHeal(int amount) =>
+            NanoMachineHealAmount = Math.Max(0, amount);
+
         public string RuntimeId { get; }
         public string CardId { get; }
         public PlayerId OwnerId { get; private set; }
@@ -141,7 +257,21 @@ namespace Project333.Runtime.Domain.Cards
         public ResourceSet TurnStartResourceGain { get; private set; }
         public int MaxAttacksPerTurn { get; protected set; }
         public int HitsPerAttack { get; protected set; }
-        public bool HasBerserker { get; protected set; }
+        // Innate card trait. Granted Berserker (KillingStar) is tracked separately by its baseline HP.
+        public bool HasInnateBerserker { get; protected set; }
+        // 0 = not granted. Otherwise ATK grows by HP lost below this cast-time Current HP.
+        public int GrantedBerserkerBaselineHp { get; private set; }
+        public bool HasGrantedBerserker => GrantedBerserkerBaselineHp > 0;
+        public bool HasBerserker => HasInnateBerserker || HasGrantedBerserker;
+        public int BerserkerAttackBonus
+        {
+            get
+            {
+                if (!HasBerserker || EffectsSuppressed) return 0;
+                var baselineHp = HasInnateBerserker ? MaxHp : GrantedBerserkerBaselineHp;
+                return Math.Max(0, baselineHp - CurrentHp);
+            }
+        }
         public bool HasEndure { get; protected set; }
         public bool HasShielder { get; protected set; }
         public bool HasLifeSteal { get; protected set; }
@@ -229,9 +359,21 @@ namespace Project333.Runtime.Domain.Cards
         public int RemainingAttacksThisTurn { get; set; }
         public bool IsAlive => CurrentHp > 0;
 
-        public bool CannotAttack => IsDrained || IsSealbound || IsStunned || IsFrozen;
-        public bool CannotCounterattack => IsDrained || IsSealbound || IsStunned || IsFrozen;
-        public bool CannotMoveDueToState => IsDrained || IsSealbound || IsFrozen;
+        public bool CannotAttack => IsDrained || IsSealbound || IsStunned || IsFrozen || IsInClosedDoorTraining;
+        public bool CannotCounterattack => IsDrained || IsSealbound || IsStunned || IsFrozen || IsInClosedDoorTraining;
+        public bool CannotMoveDueToState => IsDrained || IsSealbound || IsFrozen || IsInClosedDoorTraining;
+
+        // 폐관수련 (Master only): counts every turn end of either player, like Stun.
+        public int ClosedDoorTurnEndsRemaining { get; private set; }
+        public bool IsInClosedDoorTraining => ClosedDoorTurnEndsRemaining > 0;
+        public void StartClosedDoorTraining(int turnEnds)
+        {
+            if (turnEnds < 0) throw new ArgumentOutOfRangeException(nameof(turnEnds));
+            if (Kind != OccupantKind.Master) throw new InvalidOperationException("폐관수련은 마스터에게만 적용됩니다.");
+            ClosedDoorTurnEndsRemaining = turnEnds;
+        }
+        public void RestoreClosedDoorTraining(int turnEndsRemaining) =>
+            ClosedDoorTurnEndsRemaining = Kind == OccupantKind.Master ? Math.Max(0, turnEndsRemaining) : 0;
         public bool EffectsSuppressed => IsDrained || IsErasure || IsSealbound;
         public bool CannotActivate => EffectsSuppressed || IsStunned || IsFrozen;
         public bool BuffsAndDebuffsSuppressed => IsDrained || IsSealbound;
@@ -377,6 +519,7 @@ namespace Project333.Runtime.Domain.Cards
         {
             StunTurnEndsRemaining = Math.Max(0, StunTurnEndsRemaining - 1);
             FreezeTurnEndsRemaining = Math.Max(0, FreezeTurnEndsRemaining - 1);
+            ClosedDoorTurnEndsRemaining = Math.Max(0, ClosedDoorTurnEndsRemaining - 1);
         }
 
         /// <summary>
@@ -397,10 +540,15 @@ namespace Project333.Runtime.Domain.Cards
             ClearActionDebuffs();
             IsErasure = true;
             _isDrained = false;
+            GrantedBerserkerBaselineHp = 0;
+            ClearGrantedFlying();
+            ClearGrantedLifeSteal();
+            NanoMachineHealAmount = 0;
             BaseAttack = OriginalAttack;
             MaxHp = OriginalMaxHp;
             foreach (var buff in _combatStatBuffs)
-                if (OrcChieftainRules.IsAura(buff) && !_erasedOrcChieftainSourceRuntimeIds.Contains(buff.SourceRuntimeId))
+                if ((OrcChieftainRules.IsAura(buff) || OrcWarchiefRules.IsAura(buff) || OrcShamanRules.IsAura(buff) || SangunRules.IsAura(buff) || MurimGrandStrategistRules.IsAura(buff)) &&
+                    !_erasedOrcChieftainSourceRuntimeIds.Contains(buff.SourceRuntimeId))
                     _erasedOrcChieftainSourceRuntimeIds.Add(buff.SourceRuntimeId);
             _combatStatBuffs.Clear();
             CurrentHp = Math.Min(CurrentHp, MaxHp);
@@ -445,6 +593,28 @@ namespace Project333.Runtime.Domain.Cards
 
             HidingRevealed = true;
             return true;
+        }
+
+        public bool ReenterHiding()
+        {
+            if (!HasHiding || !HidingRevealed || !IsAlive || EffectsSuppressed)
+            {
+                return false;
+            }
+
+            HidingRevealed = false;
+            return true;
+        }
+
+        public void ClearStatusDebuffs()
+        {
+            ClearActionDebuffs();
+            ClearHuanShu();
+            RestoreFallout(0, 0);
+            _isDrained = false;
+            IsErasure = false;
+            _erasedOrcChieftainSourceRuntimeIds.Clear();
+            _currentBoard?.RefreshOrcChieftainAuras();
         }
 
         public void ApplyHuanShu()
@@ -588,6 +758,10 @@ namespace Project333.Runtime.Domain.Cards
             _isDrained = false;
             HidingRevealed = false;
             EndureUsed = false;
+            GrantedBerserkerBaselineHp = 0;
+            ClearGrantedFlying();
+            ClearGrantedLifeSteal();
+            NanoMachineHealAmount = 0;
 
             BaseAttack = DemonKingRules.CalculateRevivedStat(
                 OriginalAttack,
@@ -639,6 +813,51 @@ namespace Project333.Runtime.Domain.Cards
             _isDrained = false;
             HasSummoningSickness = true;
             RemainingAttacksThisTurn = 0;
+        }
+
+        public bool TryTriggerPhoenixRevival(int turnNumber)
+        {
+            if (!PhoenixRules.IsPhoenix(this) ||
+                EffectsSuppressed ||
+                LastPhoenixRevivalTurnNumber == turnNumber)
+            {
+                return false;
+            }
+
+            LastPhoenixRevivalTurnNumber = turnNumber;
+            ResetForRevival(-1);
+            return true;
+        }
+
+        // Shared Phoenix/소생 reset: original stats, no temporary buffs or debuffs, summoning sickness.
+        // A non-positive hp revives at full Max HP.
+        private void ResetForRevival(int hp)
+        {
+            RevealHiding();
+            ClearHuanShu();
+            ClearActionDebuffs();
+            _invincibleEffects.Clear();
+            RestoreFallout(0, 0);
+            IsErasure = false;
+            _isDrained = false;
+            HidingRevealed = false;
+            EndureUsed = false;
+            GrantedBerserkerBaselineHp = 0;
+            ClearGrantedFlying();
+            ClearGrantedLifeSteal();
+            NanoMachineHealAmount = 0;
+
+            BaseAttack = OriginalAttack;
+            MaxHp = OriginalMaxHp;
+            CurrentHp = hp > 0 ? Math.Min(hp, MaxHp) : MaxHp;
+            PhysicalDefense = OriginalPhysicalDefense;
+            MagicDefense = OriginalMagicDefense;
+            _combatStatBuffs.Clear();
+            _erasedOrcChieftainSourceRuntimeIds.Clear();
+            WasSummonedThisTurn = true;
+            HasSummoningSickness = true;
+            RemainingAttacksThisTurn = 0;
+            _currentBoard?.RefreshOrcChieftainAuras();
         }
 
         /// <summary>
@@ -709,11 +928,61 @@ namespace Project333.Runtime.Domain.Cards
             _erasedOrcChieftainSourceRuntimeIds = restored;
         }
 
+        internal bool ReconcileOrcChieftainAuras(IReadOnlyList<OccupantState> sources) =>
+            ReconcileTribeAura(
+                sources,
+                OrcChieftainRules.IsRecipient(this),
+                OrcChieftainRules.IsAura,
+                OrcChieftainRules.CardId,
+                OrcChieftainRules.AuraAttackBonus,
+                OrcChieftainRules.AuraHealthBonus);
+
+        internal bool ReconcileOrcWarchiefAuras(IReadOnlyList<OccupantState> sources) =>
+            ReconcileTribeAura(
+                sources,
+                OrcWarchiefRules.IsRecipient(this),
+                OrcWarchiefRules.IsAura,
+                OrcWarchiefRules.CardId,
+                OrcWarchiefRules.AuraAttackBonus,
+                0);
+
+        internal bool ReconcileOrcShamanAuras(IReadOnlyList<OccupantState> sources) =>
+            ReconcileTribeAura(
+                sources,
+                OrcShamanRules.IsRecipient(this),
+                OrcShamanRules.IsAura,
+                OrcShamanRules.CardId,
+                0,
+                OrcShamanRules.AuraHealthBonus);
+
+        internal bool ReconcileSangunAuras(IReadOnlyList<OccupantState> sources) =>
+            ReconcileTribeAura(
+                sources,
+                SangunRules.IsRecipient(this),
+                SangunRules.IsAura,
+                SangunRules.CardId,
+                SangunRules.AuraAttackBonus,
+                0);
+
+        internal bool ReconcileMurimGrandStrategistAuras(IReadOnlyList<OccupantState> sources) =>
+            ReconcileTribeAura(
+                sources,
+                MurimGrandStrategistRules.IsRecipient(this),
+                MurimGrandStrategistRules.IsAura,
+                MurimGrandStrategistRules.CardId,
+                MurimGrandStrategistRules.AuraAttackBonus,
+                0);
+
         // Decide the complete new source set before touching HP. Ownership transfer can replace
         // an old source with a new one without transient death or an extra heal between updates.
-        internal bool ReconcileOrcChieftainAuras(IReadOnlyList<OccupantState> sources)
+        private bool ReconcileTribeAura(
+            IReadOnlyList<OccupantState> sources,
+            bool isRecipient,
+            Func<CombatStatBuffState, bool> isAura,
+            string sourceCardId,
+            int auraAttackBonus,
+            int auraHealthBonus)
         {
-            var isRecipient = OrcChieftainRules.IsRecipient(this);
             var canReceiveNew = isRecipient && IsAlive && !IsSealbound;
             var activeSourceIds = new HashSet<string>(StringComparer.Ordinal);
             if (isRecipient)
@@ -727,7 +996,7 @@ namespace Project333.Runtime.Domain.Cards
             for (var index = _combatStatBuffs.Count - 1; index >= 0; index--)
             {
                 var buff = _combatStatBuffs[index];
-                if (!OrcChieftainRules.IsAura(buff)) continue;
+                if (!isAura(buff)) continue;
                 if (activeSourceIds.Contains(buff.SourceRuntimeId))
                 {
                     retainedIds.Add(buff.SourceRuntimeId);
@@ -743,12 +1012,12 @@ namespace Project333.Runtime.Domain.Cards
                 {
                     if (source.OwnerId != OwnerId || retainedIds.Contains(source.RuntimeId) ||
                         _erasedOrcChieftainSourceRuntimeIds.Contains(source.RuntimeId)) continue;
-                    RecordCombatStatBuff(new CombatStatBuffState(OrcChieftainRules.CardId,
-                        OrcChieftainRules.AuraAttackBonus, OrcChieftainRules.AuraHealthBonus,
+                    RecordCombatStatBuff(new CombatStatBuffState(sourceCardId,
+                        auraAttackBonus, auraHealthBonus,
                         sourceRuntimeId: source.RuntimeId));
                     retainedIds.Add(source.RuntimeId);
-                    attackDelta += OrcChieftainRules.AuraAttackBonus;
-                    hpDelta += OrcChieftainRules.AuraHealthBonus;
+                    attackDelta += auraAttackBonus;
+                    hpDelta += auraHealthBonus;
                     changed = true;
                 }
             BaseAttack += attackDelta;
@@ -853,8 +1122,7 @@ namespace Project333.Runtime.Domain.Cards
                 return BaseAttack;
             }
 
-            var lostHp = Math.Max(0, MaxHp - CurrentHp);
-            return BaseAttack + lostHp;
+            return BaseAttack + BerserkerAttackBonus;
         }
     }
 }

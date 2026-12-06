@@ -48,8 +48,8 @@ namespace Project333.Tests.EditMode
             Assert.That(unit.InvincibleDuration,Is.EqualTo(InvincibleDurationType.None));
             Assert.That(unit.MaxAttacksPerTurn,Is.EqualTo(1));Assert.That(unit.HitsPerAttack,Is.EqualTo(1));
             Assert.That(CardUpgradeRules.IsCardUpgradeable(unit),Is.True);
-            Assert.That(CardLevelStatRules.ApplyAttackBonus("GaebangChief",unit.Attack,13),Is.EqualTo(14));
-            Assert.That(CardLevelStatRules.ApplyHpBonus("GaebangChief",unit.Health,13),Is.EqualTo(69));
+            Assert.That(CardLevelStatRules.ApplyAttackBonus("GaebangChief",unit.Attack,3),Is.EqualTo(13));
+            Assert.That(CardLevelStatRules.ApplyHpBonus("GaebangChief",unit.Health,3),Is.EqualTo(66));
         }
 
         [TestCase("Idle",12,true)]
@@ -61,8 +61,8 @@ namespace Project333.Tests.EditMode
             string path=UnitFolder+motion+".png";
             var texture=AssetDatabase.LoadAssetAtPath<Texture2D>(path);
             var sprites=Sprites(path);
-            bool idle=motion=="Idle";int frameCount=idle?4:8;
-            Assert.That(texture,Is.Not.Null);Assert.That(texture.width,Is.EqualTo(idle?2048:4096));Assert.That(texture.height,Is.EqualTo(512));
+            bool idle=motion=="Idle";int frameCount=idle?3:8; // user-redrawn 3-frame Idle (2026-12)
+            Assert.That(texture,Is.Not.Null);Assert.That(texture.width,Is.EqualTo(frameCount*512));Assert.That(texture.height,Is.EqualTo(512));
             Assert.That(sprites.Length,Is.EqualTo(frameCount));AssertImporter(path,false);
             for(int i=0;i<frameCount;i++)
             {
@@ -99,14 +99,21 @@ namespace Project333.Tests.EditMode
                 Assert.That(state.motion,Is.SameAs(AssetDatabase.LoadAssetAtPath<AnimationClip>(UnitFolder+state.name+".anim")));
             }
             var firstIdle=Sprites(UnitFolder+"Idle.png")[0];
-            foreach(string name in new[]{"BeAttacked","Drained"})
             {
-                var clip=AssetDatabase.LoadAssetAtPath<AnimationClip>(UnitFolder+name+".anim");
-                var keys=AnimationUtility.GetObjectReferenceCurve(clip,EditorCurveBinding.PPtrCurve("",typeof(SpriteRenderer),"m_Sprite"));
+                var drained=AssetDatabase.LoadAssetAtPath<AnimationClip>(UnitFolder+"Drained.anim");
+                var keys=AnimationUtility.GetObjectReferenceCurve(drained,EditorCurveBinding.PPtrCurve("",typeof(SpriteRenderer),"m_Sprite"));
                 Assert.That(keys.Length,Is.EqualTo(1));Assert.That(keys[0].time,Is.Zero);Assert.That(keys[0].value,Is.SameAs(firstIdle));
-                Assert.That(clip.frameRate,Is.EqualTo(name=="BeAttacked"?12:1));
-                Assert.That(clip.length,Is.EqualTo(name=="BeAttacked"?1f/12:1f).Within(.001f));
-                Assert.That(AnimationUtility.GetAnimationClipSettings(clip).loopTime,Is.EqualTo(name=="Drained"));
+                Assert.That(drained.frameRate,Is.EqualTo(1));Assert.That(drained.length,Is.EqualTo(1f).Within(.001f));
+                Assert.That(AnimationUtility.GetAnimationClipSettings(drained).loopTime,Is.True);
+            }
+            {
+                // BeAttacked became a real short hit motion (12fps, one key per frame) instead of an Idle hold.
+                var hit=AssetDatabase.LoadAssetAtPath<AnimationClip>(UnitFolder+"BeAttacked.anim");
+                var keys=AnimationUtility.GetObjectReferenceCurve(hit,EditorCurveBinding.PPtrCurve("",typeof(SpriteRenderer),"m_Sprite"));
+                Assert.That(keys.Length,Is.GreaterThanOrEqualTo(1));Assert.That(hit.frameRate,Is.EqualTo(12));
+                Assert.That(keys.All(key=>key.value is Sprite),Is.True);
+                Assert.That(hit.length,Is.EqualTo(keys.Length/12f).Within(.001f));
+                Assert.That(AnimationUtility.GetAnimationClipSettings(hit).loopTime,Is.False);
             }
             Assert.That(Card().BoardAnimatorController,Is.SameAs(controller));Assert.That(Card().BoardSprite,Is.SameAs(firstIdle));
         }
@@ -171,7 +178,9 @@ namespace Project333.Tests.EditMode
             Assert.That(importer.npotScale,Is.EqualTo(TextureImporterNPOTScale.None));Assert.That(importer.alphaIsTransparency,Is.True);
             Assert.That(importer.maxTextureSize,Is.GreaterThanOrEqualTo(4096));Assert.That(importer.isReadable,Is.EqualTo(readable));
             Assert.That(importer.GetPlatformTextureSettings("Standalone").overridden,Is.False);
-            Assert.That(importer.GetPlatformTextureSettings("Android").overridden,Is.False);
+            // 2026-12-03 user decision (CC-20261203-10): battle sheets use ASTC 6x6 on Android and iOS.
+            foreach(var platform in new[]{"Android","iPhone"}){var mobile=importer.GetPlatformTextureSettings(platform);
+                var boardSheet=path.StartsWith("Assets/Unit/")||path.StartsWith("Assets/Building/");Assert.That(mobile.overridden,Is.EqualTo(boardSheet),platform);if(boardSheet)Assert.That(mobile.format,Is.EqualTo(TextureImporterFormat.ASTC_6x6),platform);}
             var settings=new TextureImporterSettings();importer.ReadTextureSettings(settings);
             Assert.That(settings.spriteMeshType,Is.EqualTo(SpriteMeshType.FullRect));
         }
@@ -182,8 +191,8 @@ namespace Project333.Tests.EditMode
             {
                 Assert.That(texture.LoadImage(File.ReadAllBytes(path),false),Is.True);
                 bool idle=path==UnitFolder+"Idle.png";
-                var data=texture.GetPixels32();int columns=coin||idle?4:8,rows=coin?2:1;
-                int frameCount=idle?4:8;
+                var data=texture.GetPixels32();int columns=coin?4:idle?3:8,rows=coin?2:1;
+                int frameCount=coin?8:idle?3:8; // user-redrawn 3-frame Idle (2026-12)
                 for(int f=0;f<frameCount;f++)
                 {
                     int xmin=512,ymin=512,xmax=-1,ymax=-1,x0=f%columns*512,y0=(rows-1-f/columns)*512;

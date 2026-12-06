@@ -1702,11 +1702,11 @@ RectTransform:
   - {fileID: 1403658887}
   m_Father: {fileID: 958230149}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.53, y: 0.23}
-  m_AnchorMax: {x: 0.69, y: 0.86}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 0, y: 0}
-  m_Pivot: {x: 0.5, y: 0.5}
+  m_AnchorMin: {x: 1, y: 0.5}
+  m_AnchorMax: {x: 1, y: 0.5}
+  m_AnchoredPosition: {x: -130, y: 0}
+  m_SizeDelta: {x: 235, y: 65}
+  m_Pivot: {x: 1, y: 0.5}
 --- !u!114 &286829828
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4038,8 +4038,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 1, y: 1}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: -126, y: -24}
-  m_SizeDelta: {x: 280, y: 86}
+  m_AnchoredPosition: {x: -385, y: -27.5}
+  m_SizeDelta: {x: 360, y: 80}
   m_Pivot: {x: 1, y: 1}
 --- !u!114 &765502033
 MonoBehaviour:
@@ -4054,7 +4054,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.045, g: 0.105, b: 0.115, a: 1}
+  m_Color: {r: 0, g: 0, b: 0, a: 0}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -4996,7 +4996,7 @@ RectTransform:
   - {fileID: 286829827}
   m_Father: {fileID: 1667726319}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 0.87}
+  m_AnchorMin: {x: 0, y: 0.875}
   m_AnchorMax: {x: 1, y: 1}
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
@@ -10120,12 +10120,12 @@ MonoBehaviour:
   _rewardClaimToastTextColor: {r: 1, g: 0.96, b: 0.78, a: 1}
   _serverWalletText: {fileID: 1301727578}
   _autoCreateServerWalletDisplay: 1
-  _serverWalletAnchor: {x: 1, y: 1}
-  _serverWalletOffset: {x: -28, y: -24}
-  _serverWalletSize: {x: 360, y: 92}
+  _serverWalletAnchor: {x: 1, y: 0.5}
+  _serverWalletOffset: {x: -385, y: 0}
+  _serverWalletSize: {x: 360, y: 80}
   _serverWalletTextPadding: {x: 18, y: 10}
   _serverWalletFontSize: 22
-  _serverWalletPanelColor: {r: 0.035, g: 0.055, b: 0.09, a: 0.88}
+  _serverWalletPanelColor: {r: 0, g: 0, b: 0, a: 0}
   _serverWalletTextColor: {r: 0.96, g: 0.93, b: 0.78, a: 1}
   _showDevelopmentSmokePanel: 0
   _developmentSmokePanelAnchor: {x: 0, y: 1}
@@ -12282,8 +12282,8 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 958230149}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.04, y: 0.23}
-  m_AnchorMax: {x: 0.47, y: 0.83}
+  m_AnchorMin: {x: 0.025, y: 0.25}
+  m_AnchorMax: {x: 0.35, y: 0.85}
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}

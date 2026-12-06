@@ -32,13 +32,13 @@ namespace Project333.Runtime.Presentation.Hand
             marker.enabled = s_icon != null;
             if (marker.transform.parent != artwork.transform) marker.transform.SetParent(artwork.transform, false);
             var bounds = HandCardStatOverlayLayout.CalculateRenderedSpriteRect(artwork);
-            var width = bounds.width * .095f;
+            var width = bounds.width * .135f;
             var height = width * (s_icon != null ? s_icon.rect.height / s_icon.rect.width : 1.4f);
             var rect = marker.rectTransform;
             rect.anchorMin = rect.anchorMax = artwork.rectTransform.pivot;
             rect.pivot = new Vector2(.5f, .5f);
-            rect.anchoredPosition = new Vector2(bounds.xMax - bounds.width * (-.025f) - width * .5f,
-                bounds.yMax - bounds.height * (-.035f) - height * .5f);
+            rect.anchoredPosition = new Vector2(bounds.xMax - bounds.width * .02f - width * .5f,
+                bounds.yMax - bounds.height * .02f - height * .5f);
             rect.sizeDelta = new Vector2(width, height);
             rect.localRotation = Quaternion.identity;
             rect.localScale = Vector3.one;

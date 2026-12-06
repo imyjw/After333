@@ -284,12 +284,40 @@ namespace Project333.Tests.EditMode
             var projected = BattleStateViewProjector.CreateLocalPerspectiveState(view);
             var restored = projected.AIBoard.GetOccupant(targetCoord);
             var tooltip = OccupantStatusTooltipCatalog.BuildAttached(null, restored, projected)
-                .Single(entry => entry.Title == "환술");
+                .Single(entry => entry.Title == "환술:공격 시 무작위 대상을 공격한다.");
 
             Assert.That(restored.IsUnderHuanShu, Is.True);
             Assert.That(restored.HuanShuOwnerTurnsRemaining, Is.EqualTo(HuanShuRules.ActiveStateMarker));
             Assert.That(restored.HuanShuEligibleAfterTurnNumber, Is.Zero);
             Assert.That(tooltip.Description, Is.Empty);
+        }
+
+        // Bug 2026-11-28: the redirect event split the online attack from its damage, so the attack
+        // animation ran with no packets (false blocked "0", no counter/hurt) and 60/3 showed afterwards.
+        [Test]
+        public void OnlineRedirectToOwnMaster_KeepsDamageAndCounterInTheAttackGroup()
+        {
+            var attackerCoord = TileCoordDto.FromDomain(new TileCoord(2, 0));
+            var masterCoord = TileCoordDto.FromDomain(new TileCoord(2, 1));
+            var events = new List<BattleEventDto>
+            {
+                new BattleEventDto { EventType = BattleEventType.AttackStarted, SourceOwnerId = PlayerId.Player,
+                    SourceCoord = attackerCoord, TargetOwnerId = PlayerId.Player, TargetCoord = masterCoord },
+                new BattleEventDto { EventType = BattleEventType.HuanShuRedirected, SourceOwnerId = PlayerId.Player,
+                    SourceCoord = attackerCoord, TargetOwnerId = PlayerId.Player, TargetCoord = masterCoord },
+                new BattleEventDto { EventType = BattleEventType.DamageApplied, TargetOwnerId = PlayerId.Player,
+                    TargetCoord = masterCoord, Amount = 60, ValueCause = BattleValueChangeCause.NormalAttack },
+                new BattleEventDto { EventType = BattleEventType.DamageApplied, TargetOwnerId = PlayerId.Player,
+                    TargetCoord = attackerCoord, Amount = 3, ValueCause = BattleValueChangeCause.Counterattack },
+            };
+
+            var groups = (List<IReadOnlyList<BattleEventDto>>)typeof(BattleBootstrapper)
+                .GetMethod("BuildOnlineAnimationGroups", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(null, new object[] { events, null });
+
+            Assert.That(groups.Count, Is.EqualTo(1));
+            Assert.That(groups[0][0].EventType, Is.EqualTo(BattleEventType.AttackStarted));
+            Assert.That(groups[0].Count(e => e.EventType == BattleEventType.DamageApplied), Is.EqualTo(2));
         }
 
         private static SpellService CreateSpellService()

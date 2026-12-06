@@ -14,21 +14,51 @@ namespace Project333.Runtime.Presentation.Battle
             BattleCombatLogEntryDto entry,
             Func<string, string> cardNameResolver)
         {
+            var text = FormatBody(entry, cardNameResolver);
+            // User decision 2026-12-03: fixed-count multi-trigger effects end with "(n/total)".
+            // The numbers come from server-authored fields, never from the text.
+            return string.IsNullOrEmpty(text) || !entry.HasTriggerProgress
+                ? text
+                : $"{text} ({entry.TriggerIndex}/{entry.TriggerCount})";
+        }
+
+        private static string FormatBody(
+            BattleCombatLogEntryDto entry,
+            Func<string, string> cardNameResolver)
+        {
             if (entry == null)
             {
                 return string.Empty;
             }
 
             if (entry.EntryType == BattleCombatLogEntryType.TrapInstalled)
-                return $"{FormatActor(entry.SourceOwnerId)} 트랩을 설치";
+            {
+                if (entry.SourceOwnerId != PlayerId.Player || string.IsNullOrWhiteSpace(entry.SourceCardId))
+                    return $"{FormatActor(entry.SourceOwnerId)} 트랩을 설치";
+                var installedName = ResolveCardName(entry.SourceCardId, cardNameResolver);
+                return $"{FormatActor(entry.SourceOwnerId)} {AppendObjectParticle(installedName)} 설치";
+            }
 
             var sourceName = ResolveCardName(entry.SourceCardId, cardNameResolver);
             var targetName = ResolveCardName(entry.TargetCardId, cardNameResolver);
             switch (entry.EntryType)
             {
+                case BattleCombatLogEntryType.TimedBombCountdown:
+                    return $"{FormatPossessiveOwner(entry.SourceOwnerId)} {sourceName} 카운트다운";
+
+                case BattleCombatLogEntryType.PersistentEffectTriggered:
+                    return $"{FormatPossessiveOwner(entry.SourceOwnerId)} {sourceName} 발동";
+
+                case BattleCombatLogEntryType.EndureTriggered:
+                    return $"{FormatPossessiveOwner(entry.TargetOwnerId)} {targetName} 불굴 발동";
+
                 case BattleCombatLogEntryType.TrapTriggered:
                     if (entry.SourceCardId == Project333.Runtime.Infrastructure.Data.TrapMirrorFieldCardRules.CardId)
                         return $"{FormatPossessiveOwner(entry.SourceOwnerId)} {sourceName} 발동: 공격 취소 후 {targetName}에게 마법 피해 반사";
+                    if (entry.SourceCardId == Project333.Runtime.Infrastructure.Data.ReboundingQiCardRules.CardId)
+                        return $"{FormatPossessiveOwner(entry.SourceOwnerId)} {sourceName} 발동: 공격 취소 후 {targetName}에게 물리 피해";
+                    if (entry.SourceCardId == Project333.Runtime.Infrastructure.Data.IllusionArrayCardRules.CardId)
+                        return $"{FormatPossessiveOwner(entry.SourceOwnerId)} {sourceName} 발동: 공격 취소 후 {AppendSubjectParticle(targetName)} 무작위 아군 소환물을 공격";
                     return $"{FormatPossessiveOwner(entry.SourceOwnerId)} {sourceName} 발동: {targetName}을 패로 되돌리고 공격 취소";
 
                 case BattleCombatLogEntryType.ActiveEffectActivated:
@@ -162,6 +192,12 @@ namespace Project333.Runtime.Presentation.Battle
                            $"ATK +{Math.Max(0, entry.AttackBonus)}, HP +{Math.Max(0, entry.HpBonus)} 부여";
 
                 case BattleCombatLogEntryType.CardGenerated:
+                    if (string.Equals(entry.SourceCardId, GigaFactoryRules.CardId, StringComparison.Ordinal))
+                    {
+                        return string.IsNullOrWhiteSpace(entry.TargetCardId)
+                            ? "상대방이 기가 팩토리로 카드 1장을 획득"
+                            : $"플레이어가 기가 팩토리로 {AppendObjectParticle(targetName)} 획득";
+                    }
                     return string.IsNullOrWhiteSpace(entry.TargetCardId)
                         ? "상대방이 로봇 공장으로 카드 1장을 획득"
                         : $"플레이어가 로봇 공장으로 {targetName}을 획득";
@@ -275,6 +311,11 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 BattleValueChangeCause.LifeSteal => "흡혈로",
                 BattleValueChangeCause.BlueDragon => "블루 드래곤 효과로",
+                BattleValueChangeCause.GreenDragon => "청룡 효과로",
+                BattleValueChangeCause.Spell when string.Equals(entry.SourceCardId, NanoMachineRules.CardId, StringComparison.OrdinalIgnoreCase) => "나노머신 효과로",
+                BattleValueChangeCause.Spell when string.Equals(entry.SourceCardId, HPPotionRules.CardId, StringComparison.OrdinalIgnoreCase) => "체력 포션 효과로",
+                BattleValueChangeCause.Spell when string.Equals(entry.SourceCardId, FastingPillRules.CardId, StringComparison.OrdinalIgnoreCase) => "벽곡단 효과로",
+                BattleValueChangeCause.Spell when string.Equals(entry.SourceCardId, R320Rules.CardId, StringComparison.OrdinalIgnoreCase) => "R-320 효과로",
                 _ => "카드 효과로"
             };
             return $"{causeText} {FormatPossessiveOwner(entry.TargetOwnerId)} {targetName}의 HP 회복 " +

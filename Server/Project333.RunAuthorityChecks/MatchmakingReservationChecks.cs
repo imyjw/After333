@@ -116,6 +116,27 @@ static class MatchmakingReservationChecks
         Require((long)(await Scalar("select count(*) from pvp_match_reservations;"))! == 0, "Tests must release all pending leases.");
         pass("expired leases release capacity; late joins/cleanup cannot steal the replacement reservation; waiting disconnects free seats");
 
+        ar = Request(a); br = Request(b);
+        var m1a = await service.ResolveMatchForQueueAsync(ar, ct);
+        await service.RecordConnectionJoinedAsync(Record(ar, m1a), ct);
+        var m1b = await service.ResolveMatchForQueueAsync(br, ct);
+        await service.RecordConnectionJoinedAsync(Record(br, m1b), ct);
+        Require(m1a.MatchId == m1b.MatchId, "Initial two players should enter the same waiting match before start.");
+        var liveConnIds = new HashSet<string>(StringComparer.Ordinal) { br.ConnectionId };
+        var probe = new PvpMatchmakingLivenessProbe(
+            IsWaitingConnectionAlive: (_, _, connId) => liveConnIds.Contains(connId),
+            IsReservationConnectionAlive: connId => liveConnIds.Contains(connId),
+            CanMatchAcceptQueuedJoin: _ => true);
+        var arRetry = Request(a);
+        liveConnIds.Add(arRetry.ConnectionId);
+        var rejoined = await service.ResolveMatchForQueueAsync(arRetry, probe, ct);
+        Require(rejoined.MatchId == m1b.MatchId && rejoined.MatchedOpponent && rejoined.Seat == m1a.Seat,
+            "Stale dead waiting connection on a 2/2 unstarted DB room must be pruned so the re-queuing peer matches the live waiter instead of splitting rooms.");
+        await service.RecordConnectionJoinedAsync(Record(arRetry, rejoined), ct);
+        await service.RecordConnectionDisconnectedAsync(new(m1b.MatchId, a.AccountId.ToString(), arRetry.ConnectionId, rejoined.Seat, null), ct);
+        await service.RecordConnectionDisconnectedAsync(new(m1b.MatchId, b.AccountId.ToString(), br.ConnectionId, m1b.Seat, null), ct);
+        pass("liveness probe prunes stale DB waiting connections so re-queueing peers never split into separate 1/2 rooms");
+
         async Task<long> LeaseCount(Guid id)
         { await using var q = new NpgsqlCommand("select count(*) from pvp_match_reservations where id=@id;", db); q.Parameters.AddWithValue("id", id); return (long)(await q.ExecuteScalarAsync(ct))!; }
         async Task Execute(string sql) { await using var q = new NpgsqlCommand(sql, db); await q.ExecuteNonQueryAsync(ct); }
@@ -151,6 +172,79 @@ static class MatchmakingReservationChecks
             pass("four simultaneous authenticated WebSocket joins form two complete battles without match_full or lost seats");
         }
         finally { foreach (var socket in sockets) { socket.Abort(); socket.Dispose(); } }
+    }
+
+    public static async Task CheckRepeatedCancelAndRequeueNetwork(
+        TestAccount firstAccount, TestAccount secondAccount, Action<string> pass, CancellationToken ct)
+    {
+        var pairAccounts = new[] { firstAccount, secondAccount };
+        for (var round = 0; round < 3; round++)
+        {
+            using var cancelSocket = new ClientWebSocket();
+            cancelSocket.Options.SetRequestHeader("X-Project333-Client-Version", "0.1.0-dev");
+            await cancelSocket.ConnectAsync(new Uri("ws://127.0.0.1:17339/battle"), ct);
+            await Send(cancelSocket, new OnlineBattleEnvelope
+            {
+                MessageType = OnlineBattleMessageType.JoinMatch,
+                UseMatchmakingQueue = true,
+                UseServerAiOpponent = false,
+                SessionToken = firstAccount.Token,
+                PlayerToken = firstAccount.AccountId.ToString(),
+                RunId = firstAccount.RunId.ToString(),
+                DeckId = firstAccount.DeckId.ToString()
+            }, ct);
+            await Read(cancelSocket, m => m.HasAssignedSeat && m.AccountId == firstAccount.AccountId.ToString(), ct);
+            await cancelSocket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Cancel matchmaking", ct);
+
+            using var pairA = new ClientWebSocket();
+            using var pairB = new ClientWebSocket();
+            var pairSockets = new[] { pairA, pairB };
+            var pairAssigned = await Task.WhenAll(pairAccounts.Select(async (account, i) =>
+            {
+                pairSockets[i].Options.SetRequestHeader("X-Project333-Client-Version", "0.1.0-dev");
+                await pairSockets[i].ConnectAsync(new Uri("ws://127.0.0.1:17339/battle"), ct);
+                await Send(pairSockets[i], new OnlineBattleEnvelope
+                {
+                    MessageType = OnlineBattleMessageType.JoinMatch,
+                    UseMatchmakingQueue = true,
+                    UseServerAiOpponent = false,
+                    SessionToken = account.Token,
+                    PlayerToken = account.AccountId.ToString(),
+                    RunId = account.RunId.ToString(),
+                    DeckId = account.DeckId.ToString()
+                }, ct);
+                return await Read(pairSockets[i], m => m.HasAssignedSeat && m.AccountId == account.AccountId.ToString(), ct);
+            }));
+            Require(pairAssigned[0].MatchId == pairAssigned[1].MatchId &&
+                    pairAssigned[0].AssignedSeatId != pairAssigned[1].AssignedSeatId,
+                $"Repeated cancel/re-queue round {round} failed to match the two accounts into one battle.");
+            await Task.WhenAll(pairSockets.Select(s => Read(s, m => m.StateView != null, ct)));
+            for (var i = 0; i < 2; i++)
+            {
+                var expectedWinner = round % 2;
+                if (i == expectedWinner) continue;
+                await Send(pairSockets[i], new OnlineBattleEnvelope
+                {
+                    MessageType = OnlineBattleMessageType.ClientCommand,
+                    ClientCommand = new()
+                    {
+                        MatchId = pairAssigned[i].MatchId,
+                        ActorId = pairAssigned[i].AssignedSeatId,
+                        PlayerToken = pairAccounts[i].AccountId.ToString(),
+                        AccountId = pairAccounts[i].AccountId.ToString(),
+                        CommandType = Project333.PvpServer.Messages.OnlineBattleCommandType.Surrender,
+                        Sequence = 1
+                    }
+                }, ct);
+            }
+            await Task.WhenAll(pairSockets.Select(s => Read(s, m => m.StateView?.IsEnded == true, ct)));
+            foreach (var s in pairSockets)
+            {
+                if (s.State == WebSocketState.Open || s.State == WebSocketState.CloseReceived)
+                    await s.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Round finished", ct);
+            }
+        }
+        pass("repeated cancel and immediate re-queue on two accounts pairs them cleanly every round without stuck waiting rooms");
     }
     static Task Send(ClientWebSocket socket, OnlineBattleEnvelope message, CancellationToken ct) => socket.SendAsync(new ArraySegment<byte>(JsonSerializer.SerializeToUtf8Bytes(message, Json)), WebSocketMessageType.Text, true, ct);
     static async Task<OnlineBattleEnvelope> Read(ClientWebSocket socket, Func<OnlineBattleEnvelope, bool> predicate, CancellationToken ct)

@@ -42,6 +42,10 @@ namespace Project333.Runtime.Presentation.HUD
         [Tooltip("타일, 유닛, 카드 연출보다 자원 UI가 앞에 표시되도록 하는 Canvas 순위입니다.")]
         [SerializeField] private int _resourceCanvasSortingOrder = 25000;
         [SerializeField, HideInInspector] private int _resourceLayoutVersion;
+        private readonly ResourceGainIndicatorTracker _playerGainTracker = new ResourceGainIndicatorTracker();
+        private readonly ResourceGainIndicatorTracker _aiGainTracker = new ResourceGainIndicatorTracker();
+        private int _lastGainTurnNumber;
+        private bool _hasVisibleGainIndicator;
 #if UNITY_EDITOR
         private bool _editorMaterializationQueued;
 #endif
@@ -128,17 +132,83 @@ namespace Project333.Runtime.Presentation.HUD
                 _turnText.text = BattleRichTextStyler.StyleTurnSummary(turnSummary);
             }
 
+            // "+n" gain indicators: a missing battle or a lower turn number starts a new baseline.
+            var hasTurn = TryParseTurnNumber(turnSummary, out var turnNumber);
+            if (!UnityEngine.Application.isPlaying || !hasTurn || turnNumber < _lastGainTurnNumber)
+            {
+                _playerGainTracker.Reset();
+                _aiGainTracker.Reset();
+            }
+
+            _lastGainTurnNumber = hasTurn ? turnNumber : 0;
+            var now = Time.unscaledTime;
+            _playerGainTracker.Observe(ToArray(ParseResourceSummary(playerResourceSummary)), now);
+            _aiGainTracker.Observe(ToArray(ParseResourceSummary(aiResourceSummary)), now);
+
             if (_playerResourceText != null)
             {
                 _playerResourceText.text = string.Empty;
-                PresentResourceValues(_playerResourceText, ParseResourceSummary(playerResourceSummary));
             }
 
             if (_aiResourceText != null)
             {
                 _aiResourceText.text = string.Empty;
-                PresentResourceValues(_aiResourceText, ParseResourceSummary(aiResourceSummary));
             }
+
+            RefreshGainIndicatorValues(now);
+        }
+
+        private void Update()
+        {
+            if (_hasVisibleGainIndicator)
+            {
+                RefreshGainIndicatorValues(Time.unscaledTime);
+            }
+        }
+
+        private void RefreshGainIndicatorValues(float now)
+        {
+            PresentTrackedResourceValues(_playerResourceText, _playerGainTracker, now);
+            PresentTrackedResourceValues(_aiResourceText, _aiGainTracker, now);
+            _hasVisibleGainIndicator = _playerGainTracker.HasVisibleGain(now) || _aiGainTracker.HasVisibleGain(now);
+        }
+
+        private static void PresentTrackedResourceValues(TMP_Text ownerText, ResourceGainIndicatorTracker tracker, float now)
+        {
+            if (ownerText == null)
+            {
+                return;
+            }
+
+            for (var slotIndex = 0; slotIndex < ResourceSlots.Length; slotIndex++)
+            {
+                var valueText = ownerText.transform
+                    .Find($"{ResourceSlots[slotIndex].ObjectName}/Value")
+                    ?.GetComponent<TMP_Text>();
+                if (valueText != null)
+                {
+                    valueText.richText = true;
+                    var text = tracker.Format((int)ResourceSlots[slotIndex].Kind, now);
+                    if (valueText.text != text) valueText.text = text;
+                }
+            }
+        }
+
+        private static int[] ToArray(ResourceValues values) =>
+            new[] { values.Mana, values.Qi, values.Power, values.Gold };
+
+        private static bool TryParseTurnNumber(string turnSummary, out int turnNumber)
+        {
+            turnNumber = 0;
+            const string prefix = "Turn ";
+            if (string.IsNullOrEmpty(turnSummary) || !turnSummary.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            var end = turnSummary.IndexOf(' ', prefix.Length);
+            var number = end < 0 ? turnSummary.Substring(prefix.Length) : turnSummary.Substring(prefix.Length, end - prefix.Length);
+            return int.TryParse(number, out turnNumber);
         }
 
         [ContextMenu("Ensure Editable Resource Icon Rows")]

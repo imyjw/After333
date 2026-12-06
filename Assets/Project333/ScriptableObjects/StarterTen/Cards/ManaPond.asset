@@ -22,7 +22,7 @@ MonoBehaviour:
     _gold: 0
   _affiliation: 1
   _chargeTileFootprint: 1
-  _effectText: "\uD134 \uC2DC\uC791 \uC2DC \uB9C8\uB098 +3"
+  _effectText: "\uC0DD\uC0B0:\uB9C8\uB098+3"
   _specialEffectText: "\uC8FC\uBB38\uB825 +20"
   _hasReplicate: 0
   _boardSprite: {fileID: 980851926, guid: a4215456ac69ce245a08dc891390573e, type: 3}

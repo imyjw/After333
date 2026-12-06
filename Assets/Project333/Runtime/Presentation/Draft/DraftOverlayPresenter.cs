@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using Project333.Runtime.Application.Accounts;
 using Project333.Runtime.Application.Services;
 using Project333.Runtime.Infrastructure.Data;
@@ -52,6 +53,7 @@ namespace Project333.Runtime.Presentation.Draft
             public Image ArtworkImage;
             public Text AttackText;
             public Text HpText;
+            public DraftCardRarityAuraView RarityAura;
         }
 
         [Header("Canvas")]
@@ -119,6 +121,8 @@ namespace Project333.Runtime.Presentation.Draft
         private Button _backButton;
         private Text _backButtonText;
         private readonly List<DraftOptionView> _optionViews = new List<DraftOptionView>();
+        private DraftSceneEffectsController _effectsController;
+        private string _lastPresentedOfferKey;
         private float _lastOptionLayoutRootWidth = -1f;
         private float _lastOptionLayoutRootHeight = -1f;
 
@@ -160,6 +164,7 @@ namespace Project333.Runtime.Presentation.Draft
             for (var optionIndex = 0; optionIndex < _optionViews.Count; optionIndex++)
             {
                 RefreshOptionStatLayout(_optionViews[optionIndex]);
+                _optionViews[optionIndex]?.RarityAura?.RefreshBounds();
             }
         }
 
@@ -181,7 +186,7 @@ namespace Project333.Runtime.Presentation.Draft
         {
             Bind(host);
             _tutorialMode = true;
-            _localUpgradeLevelOverride = Mathf.Clamp(upgradeLevel, 0, 13);
+            _localUpgradeLevelOverride = Mathf.Clamp(upgradeLevel, 0, CardUpgradeRules.MaxLevel);
             _tutorialPreviewReleased = previewReleased;
             _tutorialInputAllowed = inputAllowed;
             _tutorialOfferClicksEnabled = false;
@@ -236,6 +241,10 @@ namespace Project333.Runtime.Presentation.Draft
             }
 
             EnsureUi();
+            var offerKey = BuildOfferPresentationKey(draftOffer);
+            var wasVisible = _rootCanvasGroup != null && _rootCanvasGroup.alpha > 0.001f;
+            var shouldPlayPresentationEffects = !wasVisible || !string.Equals(_lastPresentedOfferKey, offerKey, StringComparison.Ordinal);
+            _lastPresentedOfferKey = offerKey;
             SetVisible(true);
             RefreshTutorialOfferRects();
 
@@ -258,19 +267,77 @@ namespace Project333.Runtime.Presentation.Draft
                 if (i >= draftOffer.CandidateCards.Count)
                 {
                     SetOptionStatOverlayVisible(optionView, false);
+                    optionView.RarityAura?.Clear();
                     optionView.Button.gameObject.SetActive(false);
                     continue;
                 }
 
                 var cardAsset = draftOffer.CandidateCards[i];
+                optionView.Button.interactable = true;
                 optionView.Button.gameObject.SetActive(true);
                 ConfigureOption(optionView, cardAsset, i);
+                if (shouldPlayPresentationEffects)
+                {
+                    optionView.RarityAura?.PlayEntrance();
+                }
             }
+
+            if (shouldPlayPresentationEffects && draftOffer.IsLegendaryOpeningOffer)
+            {
+                var offerRects = new List<RectTransform>(draftOffer.CandidateCards.Count);
+                for (var i = 0; i < _optionViews.Count && i < draftOffer.CandidateCards.Count; i++)
+                {
+                    var buttonRect = _optionViews[i]?.Button != null
+                        ? _optionViews[i].Button.transform as RectTransform
+                        : null;
+                    if (buttonRect != null)
+                    {
+                        offerRects.Add(buttonRect);
+                    }
+                }
+
+                EnsureEffectsController()?.PlayLegendaryOpeningBurst(_optionsRoot, offerRects);
+            }
+        }
+
+        private static string BuildOfferPresentationKey(DraftOffer draftOffer)
+        {
+            var sb = new StringBuilder(64);
+            sb.Append(draftOffer.PickNumber).Append('|').Append(draftOffer.IsLegendaryOpeningOffer ? '1' : '0');
+            for (var i = 0; i < draftOffer.CandidateCards.Count; i++)
+            {
+                sb.Append('|').Append(draftOffer.CandidateCards[i] != null ? draftOffer.CandidateCards[i].CardId : string.Empty);
+            }
+
+            return sb.ToString();
+        }
+
+        public void PlayDeckCompleteCelebration(IReadOnlyList<string> completedCardIds)
+        {
+            EnsureUi();
+            _lastPresentedOfferKey = null;
+            SetVisible(true);
+            RefreshDeckList(completedCardIds);
+
+            for (var i = 0; i < _optionViews.Count; i++)
+            {
+                var optionView = _optionViews[i];
+                if (optionView == null) continue;
+                if (optionView.Button != null)
+                {
+                    optionView.Button.interactable = false;
+                }
+
+                optionView.RarityAura?.PlayNonSelectedDim();
+            }
+
+            EnsureEffectsController()?.PlayDeckCompleteCelebration(_deckPanelRectTransform, _deckPanelTitleText);
         }
 
         public void ShowValidationMessage(string message)
         {
             EnsureUi();
+            _lastPresentedOfferKey = null;
             SetVisible(true);
             _titleText.text = "Deck Building Cannot Start";
             _titleText.color = _titleColor;
@@ -280,6 +347,7 @@ namespace Project333.Runtime.Presentation.Draft
 
             foreach (var optionView in _optionViews)
             {
+                optionView?.RarityAura?.Clear();
                 if (optionView?.Button != null)
                 {
                     optionView.Button.gameObject.SetActive(false);
@@ -296,6 +364,8 @@ namespace Project333.Runtime.Presentation.Draft
                 if (preview != null) preview.HidePreview();
             }
 
+            _lastPresentedOfferKey = null;
+            _effectsController?.ClearAllEffects();
             if (_rootCanvasGroup == null)
             {
                 return;
@@ -321,7 +391,10 @@ namespace Project333.Runtime.Presentation.Draft
             optionView.Button.onClick.AddListener(() =>
             {
                 if (!hold.SuppressClick && TutorialInputAllowed && (!_tutorialMode || _tutorialOfferClicksEnabled))
+                {
+                    PlayOptionPickFeedback(optionIndex, cardAsset);
                     _host?.SelectDraftCard(cardId);
+                }
             });
 
             if (cardAsset != null && CardArtworkLibrary.TryGetArtwork(cardAsset.CardId, out var artwork))
@@ -336,6 +409,71 @@ namespace Project333.Runtime.Presentation.Draft
             }
 
             RefreshOptionStatOverlay(optionView, cardAsset);
+            RefreshOptionRarityAura(optionView, cardAsset, optionIndex);
+        }
+
+        private static void RefreshOptionRarityAura(DraftOptionView optionView, CardDefinitionAsset cardAsset, int optionIndex)
+        {
+            if (optionView == null)
+            {
+                return;
+            }
+
+            if (optionView.RarityAura == null)
+            {
+                optionView.RarityAura = DraftCardRarityAuraView.EnsureAttached(optionView.Button, optionView.ArtworkImage);
+            }
+
+            if (optionView.RarityAura == null)
+            {
+                return;
+            }
+
+            if (cardAsset == null)
+            {
+                optionView.RarityAura.Clear();
+                return;
+            }
+
+            optionView.RarityAura.SetRarity(cardAsset.Rarity, optionIndex);
+        }
+
+        private void PlayOptionPickFeedback(int selectedOptionIndex, CardDefinitionAsset cardAsset)
+        {
+            for (var i = 0; i < _optionViews.Count; i++)
+            {
+                var view = _optionViews[i];
+                if (view?.RarityAura == null) continue;
+
+                if (i == selectedOptionIndex)
+                {
+                    view.RarityAura.PlayPickFlash();
+                }
+                else
+                {
+                    view.RarityAura.PlayNonSelectedDim();
+                }
+            }
+
+            if (selectedOptionIndex >= 0 && selectedOptionIndex < _optionViews.Count)
+            {
+                var selectedButtonRect = _optionViews[selectedOptionIndex]?.Button?.transform as RectTransform;
+                EnsureEffectsController()?.PlayPickToDeckTrail(
+                    selectedButtonRect,
+                    _deckPanelRectTransform,
+                    _deckPanelTitleText,
+                    cardAsset != null ? (CardRarity?)cardAsset.Rarity : null);
+            }
+        }
+
+        private DraftSceneEffectsController EnsureEffectsController()
+        {
+            if (_effectsController == null && _rootRectTransform != null)
+            {
+                _effectsController = DraftSceneEffectsController.EnsureAttached(_rootRectTransform, _optionsRoot);
+            }
+
+            return _effectsController;
         }
 
         private void RefreshOptionStatOverlay(DraftOptionView optionView, CardDefinitionAsset cardAsset)
@@ -788,9 +926,7 @@ namespace Project333.Runtime.Presentation.Draft
             ApplyResponsiveChromeLayout(layoutScale, rootRect);
 
             var rightPadding = Mathf.Max(0f, _deckPanelRightPadding) * layoutScale;
-            var deckPanelWidth = Mathf.Min(
-                Mathf.Max(1f, _deckPanelReferenceSize.x * layoutScale),
-                rootRect.width * 0.4f);
+            var deckPanelWidth = ResolveDeckPanelWidth(layoutScale, rootRect);
             var deckPanelLeft = rootRect.xMax - rightPadding - deckPanelWidth;
 
             var optionCount = _optionViews.Count;
@@ -896,21 +1032,17 @@ namespace Project333.Runtime.Presentation.Draft
             if (_deckPanelRectTransform != null)
             {
                 var rightPadding = Mathf.Max(0f, _deckPanelRightPadding) * layoutScale;
-                var panelWidth = Mathf.Min(
-                    Mathf.Max(1f, _deckPanelReferenceSize.x * layoutScale),
-                    rootRect.width * 0.4f);
-                var maximumPanelHeight = Mathf.Max(
-                    1f,
-                    rootRect.height -
-                    ((Mathf.Max(0f, _contentTopInset) + Mathf.Max(0f, _contentBottomInset)) * layoutScale));
-                var panelHeight = Mathf.Min(
-                    Mathf.Max(1f, _deckPanelReferenceSize.y * layoutScale),
-                    maximumPanelHeight);
+                var panelWidth = ResolveDeckPanelWidth(layoutScale, rootRect);
+                // Taller panel (user 2026-12-02): fill the content band between the top and bottom insets
+                // instead of a centered 700 px box, so it stays clear of the title, back button and wallet.
+                var topInset = Mathf.Max(0f, _contentTopInset) * layoutScale;
+                var bottomInset = Mathf.Max(0f, _contentBottomInset) * layoutScale;
+                var panelHeight = Mathf.Max(1f, rootRect.height - topInset - bottomInset);
 
                 _deckPanelRectTransform.anchorMin = new Vector2(1f, 0.5f);
                 _deckPanelRectTransform.anchorMax = new Vector2(1f, 0.5f);
                 _deckPanelRectTransform.pivot = new Vector2(1f, 0.5f);
-                _deckPanelRectTransform.anchoredPosition = new Vector2(-rightPadding, 0f);
+                _deckPanelRectTransform.anchoredPosition = new Vector2(-rightPadding, (bottomInset - topInset) * 0.5f);
                 _deckPanelRectTransform.sizeDelta = new Vector2(panelWidth, panelHeight);
 
                 if (_deckPanelRectTransform.TryGetComponent<LayoutElement>(out var panelLayoutElement))
@@ -946,6 +1078,13 @@ namespace Project333.Runtime.Presentation.Draft
 
             ApplyResponsiveBackButtonLayout(layoutScale);
         }
+
+        // Wider panel (user 2026-12-02): at least 460 reference px (scene value was 384), still capped at 40% of the screen.
+        public const float DeckPanelMinimumReferenceWidth = 460f;
+
+        private float ResolveDeckPanelWidth(float layoutScale, Rect rootRect) => Mathf.Min(
+            Mathf.Max(1f, Mathf.Max(_deckPanelReferenceSize.x, DeckPanelMinimumReferenceWidth) * layoutScale),
+            rootRect.width * 0.4f);
 
         private void ApplyResponsiveBackButtonLayout(float layoutScale)
         {
@@ -1237,6 +1376,10 @@ namespace Project333.Runtime.Presentation.Draft
             }
 
             var cardCount = draftedCardIds?.Count ?? 0;
+            // Bug 2026-11-30: every re-present (same deck, or one more pick) jumped the list back to the top
+            // while the player was scrolling. Keep the reading position unless this is a new/shrunk deck.
+            var previousCount = _shownDraftCardIds?.Length ?? 0;
+            var resetToTop = previousCount == 0 || cardCount < previousCount;
             _shownDraftCardIds = new string[cardCount];
             for (var i = 0; i < cardCount; i++) _shownDraftCardIds[i] = draftedCardIds[i];
             if (_deckPanelTitleText != null)
@@ -1248,7 +1391,7 @@ namespace Project333.Runtime.Presentation.Draft
                 _deckListText, draftedCardIds, ResolveCardAsset, "No cards selected yet.", namesAndCostsOnly: true,
                 upgradeLevelOverride: _localUpgradeLevelOverride,
                 previewReleased: _tutorialMode ? NotifyTutorialDeckPreviewReleased : null);
-            RefreshDeckListScrollLayout(resetToTop: true);
+            RefreshDeckListScrollLayout(resetToTop);
         }
 
         private void NotifyTutorialDeckPreviewReleased(string cardId)
@@ -1341,7 +1484,8 @@ namespace Project333.Runtime.Presentation.Draft
                 return;
             }
 
-            var previousPosition = _deckListScrollRect.verticalNormalizedPosition;
+            // Keep the pixel offset from the top, so the lines being read stay put when a pick adds a row.
+            var previousTopOffset = _deckListScrollRect.content.anchoredPosition.y;
             var viewportHeight = Mathf.Max(1f, viewport.rect.height);
             var contentRect = _deckListScrollRect.content;
             ConfigureTopAnchoredRect(contentRect, viewportHeight);
@@ -1357,9 +1501,16 @@ namespace Project333.Runtime.Presentation.Draft
             LayoutRebuilder.ForceRebuildLayoutImmediate(contentRect);
             Canvas.ForceUpdateCanvases();
 
-            _deckListScrollRect.verticalNormalizedPosition = resetToTop
-                ? 1f
-                : Mathf.Clamp01(previousPosition);
+            if (resetToTop)
+            {
+                _deckListScrollRect.verticalNormalizedPosition = 1f;
+                return;
+            }
+
+            var maxOffset = Mathf.Max(0f, contentHeight - viewportHeight);
+            var position = contentRect.anchoredPosition;
+            position.y = Mathf.Clamp(previousTopOffset, 0f, maxOffset);
+            contentRect.anchoredPosition = position;
         }
 
         private static void ConfigureVerticalScrollRect(

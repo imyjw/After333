@@ -58,8 +58,8 @@ namespace Project333.Tests.EditMode
             Assert.That(unit.InvincibleDuration, Is.EqualTo(InvincibleDurationType.None));
             Assert.That(unit.TurnStartResourceGain.Mana + unit.TurnStartResourceGain.Qi + unit.TurnStartResourceGain.Power + unit.TurnStartResourceGain.Gold, Is.Zero);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(unit), Is.True);
-            Assert.That(CardLevelStatRules.ApplyAttackBonus(CardId, unit.Attack, 13), Is.EqualTo(34));
-            Assert.That(CardLevelStatRules.ApplyHpBonus(CardId, unit.Health, 13), Is.EqualTo(34));
+            Assert.That(CardLevelStatRules.ApplyAttackBonus(CardId, unit.Attack, 3), Is.EqualTo(33));
+            Assert.That(CardLevelStatRules.ApplyHpBonus(CardId, unit.Health, 3), Is.EqualTo(31));
         }
 
         [Test]

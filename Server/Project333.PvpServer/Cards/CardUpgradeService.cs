@@ -32,7 +32,7 @@ public sealed class CardUpgradeService
 
         var requestId = AccountOperationReceipt.ParseRequestId(request?.RequestId);
         if (request?.ExpectedUpgradeLevel is not int expectedLevel || expectedLevel < 0 || expectedLevel > CardUpgradeRules.MaxLevel)
-            throw new CardUpgradeServiceException("invalid_expected_upgrade_level", "ExpectedUpgradeLevel is required and must be between 0 and 13.");
+            throw new CardUpgradeServiceException("invalid_expected_upgrade_level", $"ExpectedUpgradeLevel is required and must be between 0 and {CardUpgradeRules.MaxLevel}.");
         var cardDefinition = ResolveCanonicalCardDefinition(request?.CardId);
         var cardId = cardDefinition.CardId;
         if (!CardUpgradeRules.IsCardUpgradeable(cardDefinition))

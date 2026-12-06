@@ -37,15 +37,15 @@ internal static class OrcChieftainChecks
         Require(rewards.Count == 1 && rewards[CardId] == 3, "Actual random reward did not grant the chief.");
         var provider = database.CreateProvider();
         foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
-            for (var level = 0; level <= 13; level++) CheckSession(provider, owner, level);
-        Console.WriteLine("PASS OrcChieftain: actual draft/rewards; both seats Lv0-13 exact hand/mana/self and stacked aura; later Orc summons; full JSON source, HP, erased-source and account-upgrade restoration; individual source destruction and HP-loss death chain.");
+            for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++) CheckSession(provider, owner, level);
+        Console.WriteLine("PASS OrcChieftain: actual draft/rewards; both seats Lv0-3 exact hand/mana/self and stacked aura; later Orc summons; full JSON source, HP, erased-source and account-upgrade restoration; individual source destruction and HP-loss death chain.");
     }
 
     private static void CheckSession(ICardDefinitionProvider provider, PlayerId owner, int level)
     {
-        var milestones = new[] { 3, 6, 9, 13 }.Count(value => level >= value);
-        var attack = 50 + milestones;
-        var hp = 70 + level - milestones;
+        // User 2026-12-01 standard: Lv.1/2 HP +3, Lv.3 ATK +3.
+        var attack = 50 + (level >= 3 ? 3 : 0);
+        var hp = 70 + 3 * (level >= 2 ? 2 : level);
         var deck = Enumerable.Repeat("Goblin", 33).ToArray();
         var state = new BattleSetupService().CreateInitialState(new BattleSetupRequest(deck, deck, owner));
         state.SetPhase(PhaseType.Main);

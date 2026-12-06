@@ -153,7 +153,7 @@ namespace Project333.Tests.EditMode
                     IsState(fixture.Left, "Attack") && IsState(fixture.Right, "Attack"))
                 {
                     var visiblePacketCount = fixture.Root.GetComponentsInChildren<TMP_Text>(true)
-                        .Count(t => t.name == "ValuePopupText" && t.text == "6");
+                        .Count(t => t.name == "ValuePopupText" && t.text == "-6");
                     if (fixture.Sparks(false).gameObject.activeSelf && fixture.Sparks(true).gameObject.activeSelf &&
                         visiblePacketCount == 8)
                     {
@@ -166,18 +166,21 @@ namespace Project333.Tests.EditMode
                     "Both saw directions must visibly contact during Attack with four outgoing and four independent counter packets shown.");
                 AssertState(fixture.Left, "Attack"); AssertState(fixture.Right, "Attack");
                 Assert.That(fixture.Root.GetComponentsInChildren<TMP_Text>(true)
-                    .Count(t => t.name == "ValuePopupText" && t.text == "6"), Is.EqualTo(8),
+                    .Count(t => t.name == "ValuePopupText" && t.text == "-6"), Is.EqualTo(8),
                     "Four recorded outgoing packets and four independent counter packets are shown during grinding.");
                 // Capture only after the packet count is proven, so GPU work cannot age out early popups.
                 fixture.Capture("a212-saw-contact.png");
 
+                // User decision 2026-11-24: counter damage plays the initiating attacker's BeAttacked.
+                var attackerSawBeAttacked = false;
                 while (!completion.Done && Time.realtimeSinceStartup < completion.Deadline)
                 {
                     var animator = (Animator)typeof(TileTextView).GetField("_occupantVisualAnimator", Hidden).GetValue(fixture.Left);
-                    Assert.That(animator.GetCurrentAnimatorStateInfo(0).IsName("BeAttacked"), Is.False, "Counter damage cannot replace the initiating attack pose.");
+                    attackerSawBeAttacked |= animator.GetCurrentAnimatorStateInfo(0).IsName("BeAttacked");
                     yield return null;
                 }
                 Assert.That(completion.Done, Is.True);
+                Assert.That(attackerSawBeAttacked, Is.True, "Counter damage plays the attacker's BeAttacked before it returns.");
                 AssertState(fixture.Left, "Idle"); AssertState(fixture.Right, "Idle");
                 Assert.That(Vector3.Distance(fixture.Left.GetVisualWorldPosition(), origin), Is.LessThan(.01f));
                 Assert.That(fixture.Left.GetComponent<TileView>().CurrentOccupant.CurrentHp, Is.EqualTo(100));
@@ -213,10 +216,20 @@ namespace Project333.Tests.EditMode
                 var impactType = typeof(BattleBootstrapper).GetNestedType("AttackAnimationImpact", BindingFlags.NonPublic);
                 var impacts = (IList)request.GetType().GetProperty("DefenderImpacts").GetValue(request);
                 impacts.Add(Activator.CreateInstance(impactType, new object[] { PlayerId.AI, new TileCoord(0, 0), false, true }));
+                var start = fixture.Left.GetVisualWorldPosition();
                 var completion = fixture.Play(request);
                 var deadline = Time.realtimeSinceStartup + 3f;
-                while (!IsState(fixture.Left, "Death") && Time.realtimeSinceStartup < deadline) yield return null;
+                var sawBeAttackedBeforeDeath = false;
+                while (!IsState(fixture.Left, "Death") && Time.realtimeSinceStartup < deadline)
+                {
+                    sawBeAttackedBeforeDeath |= IsState(fixture.Left, "BeAttacked");
+                    yield return null;
+                }
                 AssertState(fixture.Left, "Death"); AssertState(fixture.Right, "Death");
+                // User decision 2026-11-24: a lethal counter plays BeAttacked, then Death at the contact spot.
+                Assert.That(sawBeAttackedBeforeDeath, Is.True, "BeAttacked precedes the attacker's Death.");
+                Assert.That(Vector3.Distance(fixture.Left.GetVisualWorldPosition(), start), Is.GreaterThan(.01f),
+                    "The attacker dies where it made contact, without returning first.");
                 var deathStarted = Time.realtimeSinceStartup;
                 fixture.Capture("a212-death-collapse.png");
                 Assert.That(fixture.Effect.GetComponents<AudioSource>().Any(a => a.isPlaying), Is.False);
@@ -226,6 +239,77 @@ namespace Project333.Tests.EditMode
                 Assert.That(completion.Done, Is.True);
                 Assert.That(Time.realtimeSinceStartup - deathStarted, Is.GreaterThanOrEqualTo(.95f));
                 Assert.That(fixture.Left.GetComponent<TileView>().CurrentOccupant.CurrentHp, Is.EqualTo(100));
+            }
+            finally { fixture.Dispose(); }
+            yield return new ExitPlayMode();
+        }
+
+        // User decision 2026-11-24: damage from the A-212 saw sounds its shared hit right after the
+        // saw sound ends, not on every grinding packet.
+        [UnityTest]
+        public IEnumerator SawDamageHitSoundStartsRightAfterTheSawSoundEnds()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            yield return new EnterPlayMode();
+            var fixture = new Fixture();
+            try
+            {
+                fixture.WarmResources();
+                yield return null;
+                var saw = (AudioClip)AssetsType.GetProperty("AttackSound", Static).GetValue(null);
+                var hitAt = .25f + saw.length; // contact windup + saw one-shot
+                var completion = fixture.Play(fixture.Request(false, true));
+                var audioField = typeof(TileTextView).GetField("_characterAudio", Hidden);
+                var attackStarted = -1f;
+                var firstHit = -1f;
+                while (!completion.Done && Time.realtimeSinceStartup < completion.Deadline)
+                {
+                    // Measure from the Attack start (after the Run approach), when the exchange begins.
+                    if (attackStarted < 0f && IsState(fixture.Left, "Attack")) attackStarted = Time.realtimeSinceStartup;
+                    var audio = (AudioSource)audioField.GetValue(fixture.Right);
+                    if (attackStarted >= 0f && firstHit < 0f && audio != null && audio.isPlaying)
+                        firstHit = Time.realtimeSinceStartup - attackStarted;
+                    yield return null;
+                }
+                Assert.That(attackStarted, Is.GreaterThan(0f));
+                Assert.That(completion.Done, Is.True);
+                Assert.That(firstHit, Is.GreaterThan(0f), "the damaged target still gets its hit sound");
+                Assert.That(firstHit, Is.GreaterThanOrEqualTo(hitAt - .03f), "no hit sound while the saw is still sounding");
+                Assert.That(firstHit, Is.LessThan(hitAt + .15f), "the hit follows the saw sound immediately");
+            }
+            finally { fixture.Dispose(); }
+            yield return new ExitPlayMode();
+        }
+
+        // Bug 2026-11-24: a Skeleton killed by a counterattack died at the contact spot and, after
+        // 소생, stayed in front of the enemy master. A revived attacker must stand up on its own tile.
+        [UnityTest]
+        public IEnumerator AttackerRevivedAfterLethalCounterStandsUpOnItsOwnTile()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            yield return new EnterPlayMode();
+            var fixture = new Fixture();
+            try
+            {
+                fixture.WarmResources();
+                yield return null;
+                var origin = fixture.Left.GetVisualWorldPosition();
+                var request = fixture.Request(true, false);
+                request.GetType().GetProperty("AttackerDied").SetValue(request, true);
+                var completion = fixture.Play(request);
+                var deadline = Time.realtimeSinceStartup + 3f;
+                while (!IsState(fixture.Left, "Death") && Time.realtimeSinceStartup < deadline) yield return null;
+                AssertState(fixture.Left, "Death");
+                Assert.That(Vector3.Distance(fixture.Left.GetVisualWorldPosition(), origin), Is.GreaterThan(.01f), "dies at the contact spot");
+
+                // The confirmed state says the attacker came back on its tile (소생 used, alive).
+                fixture.Left.GetComponent<TileView>().CurrentOccupant.RestoreReviveUsage(true);
+                deadline = Time.realtimeSinceStartup + 4f;
+                while (IsState(fixture.Left, "Death") && Time.realtimeSinceStartup < deadline) yield return null;
+                AssertState(fixture.Left, "Idle");
+                Assert.That(Vector3.Distance(fixture.Left.GetVisualWorldPosition(), origin), Is.LessThan(.01f),
+                    "the revived attacker returns to its own tile");
+                while (!completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return null;
             }
             finally { fixture.Dispose(); }
             yield return new ExitPlayMode();

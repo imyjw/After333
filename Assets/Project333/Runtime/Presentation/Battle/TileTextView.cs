@@ -37,10 +37,14 @@ namespace Project333.Runtime.Presentation.Battle
         private const string AutoInteractionSurfaceName = "TileInteractionSurface";
         private const string CheonraJimangEffectId = "cheonra_jimang";
         private const string CheonraJimangMarkResourcePath = "Project333/SpellEffects/CheonraJimangMark";
+        // Pixel-art net loop authored on the unit grid (512px cells, ground y=488); replaces the old single image.
+        private const string CheonraJimangNetResourcePath = "Project333/SpellEffects/CheonraJimangNet";
+        private const float CheonraJimangNetFramesPerSecond = 6f;
         private static readonly Vector2 DefaultOccupantVisualLiftOffset = new Vector2(0f, 60f);
         private static readonly Vector2 DefaultOccupantVisualReferenceTileSize = new Vector2(80f, 80f);
         private static readonly Color PhysicalMeleeAttackIconColor = new Color(0.96f, 0.22f, 0.18f, 1f);
         private static readonly Color MagicAttackIconColor = new Color(0.22f, 0.62f, 1f, 1f);
+        public static readonly Color SpellPowerStatTextColor = MagicAttackIconColor;
         private static readonly Color PhysicalRangedAttackIconColor = new Color(0.96f, 0.83f, 0.46f, 1f);
         private static readonly Color NeutralAttackIconColor = new Color(0.9f, 0.9f, 0.96f, 1f);
 
@@ -51,6 +55,18 @@ namespace Project333.Runtime.Presentation.Battle
         private static TMP_Text s_previewHpText;
         private static TileTextView s_previewOwner;
         private static RectTransform s_previewTooltipRoot;
+        // Current (effective) physical/magic defense strip directly under the long-press card.
+        private static RectTransform s_previewDefenseStrip;
+        private static TMP_Text s_previewPhysicalDefenseText;
+        private static TMP_Text s_previewMagicDefenseText;
+        public const string PreviewDefenseStripName = "DefenseStatsStrip";
+        public const string PhysicalDefenseIconResourcePath = "Project333/BattleUI/StatIcons/PhysicalDefense";
+        public const string MagicDefenseIconResourcePath = "Project333/BattleUI/StatIcons/MagicDefense";
+        // In card-preview reference units (card 660x930); shrinks together with the card.
+        public const float PreviewDefenseStripHeight = 84f;
+        public const float PreviewDefenseStripGap = 10f;
+        public static readonly Color DefenseRaisedTextColor = new Color(0.58f, 1f, 0.66f, 1f);
+        public static readonly Color DefenseLoweredTextColor = new Color(1f, 0.62f, 0.59f, 1f);
         private static readonly List<PreviewTooltipPanel> PreviewTooltipPanels =
             new List<PreviewTooltipPanel>();
         private static readonly List<PreviewTooltipPanel> PreviewAttachedPanels =
@@ -60,6 +76,8 @@ namespace Project333.Runtime.Presentation.Battle
         private static RectTransform s_spellEffectOverlayRoot;
         private static RectTransform s_valuePopupOverlayRoot;
         private static Sprite s_cheonraJimangMarkSprite;
+        private static Sprite[] s_cheonraJimangNetFrames;
+        private bool _persistentMarkUsesUnitCell;
         private static Sprite s_heartIconSprite;
         private static Sprite s_attackReadyIndicatorSprite;
         private static Sprite s_swordIconSprite;
@@ -142,13 +160,37 @@ namespace Project333.Runtime.Presentation.Battle
         [SerializeField] private int _valuePopupSortingOrder = 4975;
         [SerializeField] private Color _damagePopupColor = new Color(1f, 0.32f, 0.32f, 1f);
         [SerializeField] private Color _healingPopupColor = new Color(0.45f, 1f, 0.45f, 1f);
+
+        [Header("Damage Number Style")]
+        // User decision 2026-11-24: ThaleahFat pixel digits with a black outline and drop shadow,
+        // +/- sign, a colour per damage type and a pop-in punch with a hop (damage) or rise (heal).
+        [SerializeField] private TMP_FontAsset _valuePopupFont;
+        [SerializeField, Min(0.1f)] private float _valuePopupNumberScale = 1.5f;
+        [SerializeField] private Color _physicalPopupColor = new Color(1f, 0.45f, 0.2f, 1f);
+        [SerializeField] private Color _magicPopupColor = new Color(0.74f, 0.47f, 1f, 1f);
+        [SerializeField] private Color _fixedPopupColor = new Color(0.84f, 0.84f, 0.88f, 1f);
+        // 강약 표현 (2026-11-25): bigger numbers for bigger hits, yellow shaking "-n!" for 치명타, grey "0" when blocked.
+        [SerializeField] private Color _criticalPopupColor = new Color(1f, 0.87f, 0.18f, 1f);
+        [SerializeField] private Color _blockedPopupColor = new Color(0.6f, 0.6f, 0.64f, 1f);
+        // Tuned 2026-11-27 to the real damage range (most hits 10-50): 1x at 5 or less, 2x at 60+.
+        internal const int ValuePopupSizeMinAmount = 5;
+        internal const int ValuePopupSizeMaxAmount = 60;
+        internal const float ValuePopupMaxSizeBonus = 1f;
+        internal const float ValuePopupCriticalSizeMultiplier = 1.3f;
+        internal const float ValuePopupShakeSeconds = 0.4f;
+        internal const string ValuePopupFontResourcePath = "Project333/Fonts/ThaleahFat_TTF SDF";
+        internal const float ValuePopupPunchSeconds = 0.14f;
+        internal const float ValuePopupHoldFraction = 0.65f;
+        private static TMP_FontAsset s_defaultValuePopupFont;
+        private static Material s_valuePopupNumberMaterial;
+        private static TMP_FontAsset s_valuePopupNumberMaterialFont;
         [Header("Persistent Marks")]
         [SerializeField] private Vector2 _persistentMarkSize = new Vector2(150f, 180f);
         [SerializeField] private Vector2 _persistentMarkOffset = new Vector2(0f, 0f);
         [SerializeField] private int _persistentMarkSortingOrder = 360;
         [Header("Card Preview")]
         [SerializeField] private float _longPressPreviewHoldSeconds = 0.4f;
-        [SerializeField] private Vector2 _cardPreviewSize = new Vector2(440f, 620f);
+        [SerializeField] private Vector2 _cardPreviewSize = new Vector2(660f, 930f);
         [SerializeField] private Color _cardPreviewBackdropColor = new Color(0f, 0f, 0f, 0.74f);
         [SerializeField] private int _cardPreviewSortingOrder = 5000;
         [Header("Card Preview Stats")]
@@ -160,12 +202,12 @@ namespace Project333.Runtime.Presentation.Battle
         [SerializeField] private Color _cardPreviewStatTextColor = Color.white;
         [Header("Card Preview Special Effect Tooltips")]
         [SerializeField] private TMP_FontAsset _cardPreviewTooltipFont;
-        [SerializeField] private Vector2 _cardPreviewTooltipSize = new Vector2(340f, 116f);
+        [SerializeField] private Vector2 _cardPreviewTooltipSize = new Vector2(442f, 151f);
         [SerializeField] private float _cardPreviewTooltipSideGap = 28f;
         [SerializeField] private float _cardPreviewTooltipVerticalGap = 12f;
         [SerializeField] private float _cardPreviewTooltipEdgePadding = 24f;
-        [SerializeField] private int _cardPreviewTooltipTitleFontSize = 24;
-        [SerializeField] private int _cardPreviewTooltipDescriptionFontSize = 17;
+        [SerializeField] private int _cardPreviewTooltipTitleFontSize = 28;
+        [SerializeField] private int _cardPreviewTooltipDescriptionFontSize = 21;
         [SerializeField] private Color _cardPreviewTooltipPanelColor = new Color(0.055f, 0.07f, 0.085f, 0.96f);
         [SerializeField] private Color _cardPreviewTooltipBorderColor = new Color(0.88f, 0.7f, 0.32f, 0.95f);
         [SerializeField] private Color _cardPreviewTooltipTitleColor = new Color(1f, 0.88f, 0.5f, 1f);
@@ -196,6 +238,8 @@ namespace Project333.Runtime.Presentation.Battle
         private bool _isVisualActive;
         private bool _isDeathPresentation;
         private DrainedStatusVfx _drainedStatusVfx;
+        private HidingStatusVfx _hidingStatusVfx;
+        private ClosedDoorTrainingVfx _closedDoorTrainingVfx;
         private ActionDebuffStatusVfx _actionDebuffStatusVfx;
         private Animator _frozenBodyAnimator;
         private RuntimeAnimatorController _frozenBodyController;
@@ -298,7 +342,58 @@ namespace Project333.Runtime.Presentation.Battle
         private void OnEnable() => RefreshFrozenBodyPause();
 
         // Pause before Unity evaluates native Animator motion; SetTile/Refresh also pause immediately.
-        private void Update() => RefreshFrozenBodyPause();
+        private Image _combatLogLocatePulseOverlay;
+        private float _combatLogLocatePulseRemaining;
+        private const float CombatLogLocatePulseDuration = 0.65f;
+        public bool IsCombatLogLocatePulseActive => _combatLogLocatePulseRemaining > 0f;
+
+        public void PlayCombatLogLocatePulse()
+        {
+            var host = GetTileImageRectTransform();
+            if (host == null) host = transform as RectTransform;
+            if (host == null) return;
+
+            if (_combatLogLocatePulseOverlay == null)
+            {
+                var go = new GameObject("CombatLogLocatePulseOverlay", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                go.layer = host.gameObject.layer;
+                var rect = (RectTransform)go.transform;
+                rect.SetParent(host, false);
+                rect.anchorMin = Vector2.zero;
+                rect.anchorMax = Vector2.one;
+                rect.offsetMin = Vector2.zero;
+                rect.offsetMax = Vector2.zero;
+                _combatLogLocatePulseOverlay = go.GetComponent<Image>();
+                Project333.Runtime.Presentation.OwnedCards.OwnedCardRoundedSprites.ApplySliced(
+                    _combatLogLocatePulseOverlay,
+                    Project333.Runtime.Presentation.OwnedCards.OwnedCardRoundedSprites.Ring(8, 5));
+                _combatLogLocatePulseOverlay.raycastTarget = false;
+            }
+
+            _combatLogLocatePulseRemaining = CombatLogLocatePulseDuration;
+            _combatLogLocatePulseOverlay.gameObject.SetActive(true);
+            _combatLogLocatePulseOverlay.color = new Color(1f, 0.86f, 0.34f, 0.95f);
+            _combatLogLocatePulseOverlay.transform.SetAsLastSibling();
+        }
+
+        private void Update()
+        {
+            RefreshFrozenBodyPause();
+            if (_combatLogLocatePulseRemaining > 0f && _combatLogLocatePulseOverlay != null)
+            {
+                _combatLogLocatePulseRemaining = Mathf.Max(0f, _combatLogLocatePulseRemaining - Time.unscaledDeltaTime);
+                if (_combatLogLocatePulseRemaining <= 0f)
+                {
+                    _combatLogLocatePulseOverlay.gameObject.SetActive(false);
+                }
+                else
+                {
+                    var t = _combatLogLocatePulseRemaining / CombatLogLocatePulseDuration;
+                    var pulse = 0.55f + 0.45f * Mathf.Sin(t * Mathf.PI * 3f);
+                    _combatLogLocatePulseOverlay.color = new Color(1f, 0.86f, 0.34f, t * pulse);
+                }
+            }
+        }
 
         private void LateUpdate()
         {
@@ -309,6 +404,8 @@ namespace Project333.Runtime.Presentation.Battle
             ApplyPulse();
             RefreshCurrentCardPreview();
             RefreshDrainedStatusVfx();
+            RefreshHidingStatusVfx();
+            RefreshClosedDoorTrainingVfx();
             RefreshActionDebuffStatusVfx();
         }
 
@@ -328,6 +425,27 @@ namespace Project333.Runtime.Presentation.Battle
                 if (UnityEngine.Application.isPlaying) Destroy(_drainedStatusVfx);
                 else DestroyImmediate(_drainedStatusVfx);
                 _drainedStatusVfx = null;
+            }
+            if (_hidingStatusVfx != null)
+            {
+                _hidingStatusVfx.Cancel();
+                if (UnityEngine.Application.isPlaying) Destroy(_hidingStatusVfx);
+                else DestroyImmediate(_hidingStatusVfx);
+                _hidingStatusVfx = null;
+            }
+            if (_closedDoorTrainingVfx != null)
+            {
+                _closedDoorTrainingVfx.Cancel();
+                if (UnityEngine.Application.isPlaying) Destroy(_closedDoorTrainingVfx);
+                else DestroyImmediate(_closedDoorTrainingVfx);
+                _closedDoorTrainingVfx = null;
+            }
+            if (_defenseGuardVfx != null)
+            {
+                _defenseGuardVfx.Cancel();
+                if (UnityEngine.Application.isPlaying) Destroy(_defenseGuardVfx);
+                else DestroyImmediate(_defenseGuardVfx);
+                _defenseGuardVfx = null;
             }
 
             if (_spellEffectCoroutine != null)
@@ -420,6 +538,22 @@ namespace Project333.Runtime.Presentation.Battle
                     _occupantVisualReferenceTileSize);
         }
 
+        public RectTransform GetTileImageRectTransform()
+        {
+            var tileBackgroundRect = FindTileBackgroundRect();
+            if (tileBackgroundRect != null)
+            {
+                return tileBackgroundRect;
+            }
+
+            if (_interactionSurfaceRoot != null)
+            {
+                return _interactionSurfaceRoot;
+            }
+
+            return _text != null ? _text.rectTransform : null;
+        }
+
         public Vector3 GetTileAnchorWorldPosition()
         {
             return GetTileAnchorWorldPosition(Vector2.zero);
@@ -500,13 +634,34 @@ namespace Project333.Runtime.Presentation.Battle
 
         public void RestoreVisualLayout()
         {
+            _visualFacingScaleXOverride = null;
             AutoAssignVisualReferences();
             ApplyVisualLayout();
             ApplyStatBarLayout();
         }
 
+        private float? _visualFacingScaleXOverride;
+
+        public void SetVisualFacingRightOverride(bool? forceRight)
+        {
+            _visualFacingScaleXOverride = forceRight.HasValue
+                ? (forceRight.Value ? 1f : -1f)
+                : (float?)null;
+            var facingScaleX = GetOccupantFacingScaleX();
+            if (_occupantVisualRoot != null)
+            {
+                _occupantVisualRoot.localScale = new Vector3(facingScaleX, 1f, 1f);
+            }
+
+            if (_occupantStatRoot != null)
+            {
+                _occupantStatRoot.localScale = new Vector3(facingScaleX, 1f, 1f);
+            }
+        }
+
         public string VisualRuntimeId => _lastVisualRuntimeId;
         internal Image OccupantVisualImage => _occupantVisualImage;
+        internal RectTransform OccupantVisualRoot => _occupantVisualRoot;
         internal string VisualControllerName => _lastVisualControllerName;
         internal bool IsDeathPresentation => _isDeathPresentation;
 
@@ -529,6 +684,7 @@ namespace Project333.Runtime.Presentation.Battle
             RestoreVisualLayout();
             ApplyPassiveAnimationState(_tileView == null ? null : _tileView.CurrentOccupant);
             StopCharacterSound();
+            _defenseGuardVfx?.Cancel();
         }
 
         public Vector3 GetVisualNormalizedWorldPosition(Vector2 point)
@@ -571,7 +727,10 @@ namespace Project333.Runtime.Presentation.Battle
             ClearPresentedHp();
             StopCharacterSound();
             _drainedStatusVfx?.Cancel();
+            _hidingStatusVfx?.Cancel();
+            _closedDoorTrainingVfx?.Cancel();
             _actionDebuffStatusVfx?.Cancel();
+            _defenseGuardVfx?.Cancel();
             ReleaseFrozenBodyPause();
             if (_cardTargetPulse != null) _cardTargetPulse.GetComponent<Image>().enabled = false;
         }
@@ -620,19 +779,165 @@ namespace Project333.Runtime.Presentation.Battle
 
         public void PlayAttackAnimation()
         {
+            // A combat attack owns its own Idle restore; drop any pending one-shot return first.
+            CancelScanReturnCoroutine();
             PlayAnimationState(_attackStateName);
         }
+
+        /// <summary>
+        /// Plays the non-looping Attack clip for a self-contained effect (e.g. BlueDragon's end-of-turn
+        /// Ice Breath) that has no combat sequence to restore Idle, then returns to the passive pose.
+        /// Any other action (Run/Attack/BeAttacked/Death/Idle) cancels the pending return.
+        /// </summary>
+        public float PlayAttackAnimationThenIdle()
+        {
+            if (!isActiveAndEnabled || _isDeathPresentation || string.IsNullOrEmpty(_lastVisualRuntimeId))
+            {
+                return 0f;
+            }
+
+            PlayOneShotThenIdle(_attackStateName, AttackOneShotFallbackDurationSeconds);
+            var duration = GetAnimationDurationSeconds(_attackStateName);
+            return duration > 0f ? duration : AttackOneShotFallbackDurationSeconds;
+        }
+
+        private const float AttackOneShotFallbackDurationSeconds = 0.5f;
+
+        public float PlayRandomMachineWinAnimation(RandomMachineOutcome outcome)
+        {
+            var stateName = RandomMachineRules.GetWinAnimationStateName(outcome);
+            if (string.IsNullOrWhiteSpace(stateName))
+            {
+                return 0f;
+            }
+
+            PlayAnimationState(stateName);
+            var duration = GetAnimationDurationSeconds(stateName);
+            return duration > 0f ? duration : RandomMachineRules.WinAnimationDurationSeconds;
+        }
+
+        public float GetRandomMachineWinAnimationDurationSeconds(RandomMachineOutcome outcome)
+        {
+            var stateName = RandomMachineRules.GetWinAnimationStateName(outcome);
+            if (string.IsNullOrWhiteSpace(stateName))
+            {
+                return 0f;
+            }
+
+            var duration = GetAnimationDurationSeconds(stateName);
+            return duration > 0f ? duration : RandomMachineRules.WinAnimationDurationSeconds;
+        }
+
+        public float PlayRepairAnimation()
+        {
+            PlayAnimationState(R320Rules.RepairAnimationStateName);
+            var duration = GetAnimationDurationSeconds(R320Rules.RepairAnimationStateName);
+            return duration > 0f ? duration : R320Rules.RepairAnimationDurationSeconds;
+        }
+
+        public float GetRepairAnimationDurationSeconds()
+        {
+            var duration = GetAnimationDurationSeconds(R320Rules.RepairAnimationStateName);
+            return duration > 0f ? duration : R320Rules.RepairAnimationDurationSeconds;
+        }
+
+        private Coroutine _scanReturnCoroutine;
+        private string _scanRuntimeId;
+        private string _oneShotStateName;
+
+        /// <summary>
+        /// Plays ScoutDrone's turn-start Scan clip non-blockingly and returns to Idle when finished.
+        /// Any player or combat action (Run/Attack/BeAttacked/Death/Idle) cancels it immediately.
+        /// </summary>
+        public void PlayScanAnimation()
+        {
+            if (!isActiveAndEnabled || _isDeathPresentation || ShouldPauseFrozenBody() ||
+                string.IsNullOrEmpty(_lastVisualRuntimeId))
+            {
+                return;
+            }
+
+            PlayOneShotThenIdle(ScoutDroneRules.ScanAnimationStateName, ScoutDroneRules.ScanAnimationDurationSeconds);
+        }
+
+        /// <summary>
+        /// Plays PowerPlant's Active clip once on activation (non-blocking), then returns to Idle.
+        /// Shares Scan's one-shot handling: any other action cancels it immediately.
+        /// </summary>
+        public void PlayActiveAnimation()
+        {
+            if (!isActiveAndEnabled || _isDeathPresentation || ShouldPauseFrozenBody() ||
+                string.IsNullOrEmpty(_lastVisualRuntimeId))
+            {
+                return;
+            }
+
+            PlayOneShotThenIdle(PowerPlantRules.ActiveAnimationStateName, PowerPlantRules.ActiveAnimationDurationSeconds);
+        }
+
+        private void PlayOneShotThenIdle(string stateName, float fallbackDurationSeconds)
+        {
+            CancelScanReturnCoroutine();
+            _scanRuntimeId = _lastVisualRuntimeId;
+            _oneShotStateName = stateName;
+            PlayAnimationState(stateName);
+            var duration = GetAnimationDurationSeconds(stateName);
+            if (duration <= 0f) duration = fallbackDurationSeconds;
+            _scanReturnCoroutine = StartCoroutine(ReturnToIdleAfterScan(_scanRuntimeId, duration));
+        }
+
+        private void CancelScanReturnCoroutine()
+        {
+            if (_scanReturnCoroutine != null)
+            {
+                StopCoroutine(_scanReturnCoroutine);
+                _scanReturnCoroutine = null;
+            }
+
+            _scanRuntimeId = null;
+            _oneShotStateName = null;
+        }
+
+        private IEnumerator ReturnToIdleAfterScan(string runtimeId, float duration)
+        {
+            yield return new WaitForSecondsRealtime(duration);
+            _scanReturnCoroutine = null;
+            if (string.IsNullOrEmpty(runtimeId) || _scanRuntimeId != runtimeId) yield break;
+            _scanRuntimeId = null;
+            _oneShotStateName = null;
+            if (!isActiveAndEnabled || _isDeathPresentation || _lastVisualRuntimeId != runtimeId) yield break;
+            ApplyPassiveAnimationState(_tileView == null ? null : _tileView.CurrentOccupant);
+        }
+
+        private DefenseGuardVfx _defenseGuardVfx;
 
         public void PlayBeAttackedAnimation()
         {
             PlayAnimationState(_beAttackedStateName);
             PlayDamageSound();
+            TryPlayDefenseGuardVfx();
         }
 
         internal void PlayDamageReactionAnimation()
         {
             // Timed multi-hit presentation has already played the shared hit cue.
             PlayAnimationState(_beAttackedStateName);
+            TryPlayDefenseGuardVfx();
+        }
+
+        private void TryPlayDefenseGuardVfx()
+        {
+            if (!isActiveAndEnabled || !DefenseGuardVfx.UsesDefenseGuardVfx(_lastVisualCardId))
+            {
+                return;
+            }
+
+            if (_defenseGuardVfx == null)
+            {
+                _defenseGuardVfx = gameObject.AddComponent<DefenseGuardVfx>();
+            }
+
+            _defenseGuardVfx.Play(this);
         }
 
         public void PlayDamageSound()
@@ -662,8 +967,49 @@ namespace Project333.Runtime.Presentation.Battle
 
         public void PlayDeathAnimation()
         {
+            _defenseGuardVfx?.Cancel();
             PlayAnimationState(_deathStateName);
             PlayGwangmaSound("GwangmaDeath", 0.48f);
+            _deathPresentationStartedAt = Time.realtimeSinceStartup;
+            if (_reviveAfterDeathCoroutine != null) StopCoroutine(_reviveAfterDeathCoroutine);
+            if (isActiveAndEnabled)
+                _reviveAfterDeathCoroutine = StartCoroutine(ReviveAfterDeathSequence(_lastVisualRuntimeId));
+        }
+
+        // 소생/Phoenix: after the full Death clip (plus a short hold) a unit that is still on this tile,
+        // alive and revived stands back up in its passive pose. Real deaths are cleared by
+        // the next render first (or are not alive), so they keep the Death pose until removal.
+        private const float ReviveAfterDeathHoldSeconds = 0.45f;
+        private float _deathPresentationStartedAt = float.NegativeInfinity;
+        private Coroutine _reviveAfterDeathCoroutine;
+
+        private IEnumerator ReviveAfterDeathSequence(string runtimeId)
+        {
+            yield return new WaitForSecondsRealtime(GetDeathAnimationDurationSeconds() + ReviveAfterDeathHoldSeconds);
+            _reviveAfterDeathCoroutine = null;
+            TryReviveFromDeathPresentation(runtimeId);
+        }
+
+        // 소생 consumed or Phoenix revived at least once; a removed (truly dead) occupant never reaches here.
+        private static bool HasRevivedInPlace(OccupantState occupant) =>
+            occupant.ReviveUsed || occupant.LastPhoenixRevivalTurnNumber >= 0;
+
+        private bool IsDeathPresentationFinished() =>
+            Time.realtimeSinceStartup - _deathPresentationStartedAt >=
+            GetDeathAnimationDurationSeconds() + ReviveAfterDeathHoldSeconds;
+
+        internal bool TryReviveFromDeathPresentation(string runtimeId)
+        {
+            var occupant = _tileView == null ? null : _tileView.CurrentOccupant;
+            if (!_isDeathPresentation || occupant == null || !occupant.IsAlive || !HasRevivedInPlace(occupant) ||
+                !string.Equals(occupant.RuntimeId, runtimeId, StringComparison.Ordinal) ||
+                !string.Equals(_lastVisualRuntimeId, runtimeId, StringComparison.Ordinal))
+                return false;
+            // A lethal counterattack plays Death at the attack contact spot (no return); a unit that
+            // revives there must stand back up on its own tile, not in front of the enemy (2026-11-24 fix).
+            RestoreVisualLayout();
+            ApplyPassiveAnimationState(occupant);
+            return true;
         }
 
         public float GetIdleAnimationDurationSeconds()
@@ -720,14 +1066,95 @@ namespace Project333.Runtime.Presentation.Battle
             return frames.Count / Mathf.Max(1f, framesPerSecond);
         }
 
-        public void QueueFloatingValuePopup(int amount, bool isHealing, float delaySeconds = 0f, int stackIndex = 0)
+        public void QueueFloatingValuePopup(int amount, bool isHealing, float delaySeconds = 0f, int stackIndex = 0,
+            DamageType damageType = DamageType.None, bool isCritical = false)
         {
             if (!UnityEngine.Application.isPlaying || amount <= 0)
             {
                 return;
             }
 
-            StartCoroutine(PlayFloatingValuePopupSequence(amount, isHealing, delaySeconds, stackIndex));
+            StartCoroutine(PlayFloatingValuePopupSequence(amount, isHealing, delaySeconds, stackIndex, damageType,
+                isCritical && !isHealing));
+        }
+
+        // 불굴 triggered (the unit stayed at HP 1): orange "불굴" text, shown with the hit (2026-11-27).
+        public void QueueEndurePopup(float delaySeconds = 0f, int stackIndex = 0)
+        {
+            if (!UnityEngine.Application.isPlaying) return;
+            StartCoroutine(PlayFloatingPopupSequence("불굴", new Color(1f, 0.58f, 0.18f, 1f), false, delaySeconds,
+                stackIndex + 1));
+        }
+
+        // A hit that landed but dealt no damage (defence, Sealbound...): grey "0", no hit sound.
+        public void QueueBlockedPopup(float delaySeconds = 0f, int stackIndex = 0)
+        {
+            if (!UnityEngine.Application.isPlaying) return;
+            StartCoroutine(PlayFloatingPopupSequence("0", _blockedPopupColor, false, delaySeconds, stackIndex,
+                numeric: true, sizeMultiplier: 1f, isCritical: false));
+        }
+
+        internal static string FormatValuePopup(int amount, bool isHealing, bool isCritical = false) =>
+            (isHealing ? "+" : "-") + amount.ToString() + (isCritical && !isHealing ? "!" : string.Empty);
+
+        // 1x up to 5, growing linearly to 2x at 60+; 치명타 multiplies the result.
+        internal static float ResolveValuePopupSizeMultiplier(int amount, bool isCritical)
+        {
+            var growth = Mathf.Clamp01((amount - ValuePopupSizeMinAmount) /
+                (float)(ValuePopupSizeMaxAmount - ValuePopupSizeMinAmount));
+            var size = 1f + ValuePopupMaxSizeBonus * growth;
+            return isCritical ? size * ValuePopupCriticalSizeMultiplier : size;
+        }
+
+        internal Color ResolveValuePopupColor(bool isHealing, DamageType damageType, bool isCritical = false)
+        {
+            if (isHealing) return _healingPopupColor;
+            if (isCritical) return _criticalPopupColor;
+            switch (damageType)
+            {
+                case DamageType.Physical: return _physicalPopupColor;
+                case DamageType.Magic: return _magicPopupColor;
+                case DamageType.Fixed: return _fixedPopupColor;
+                default: return _damagePopupColor;
+            }
+        }
+
+        // Normalized time t (0..1) of a popup; returns scale, offset and alpha for that moment.
+        internal static void EvaluateValuePopupMotion(float elapsed, float duration, float riseDistance, bool isHealing,
+            int stackIndex, out float scale, out Vector2 offset, out float alpha, bool isCritical = false)
+        {
+            duration = Mathf.Max(0.05f, duration);
+            var t = Mathf.Clamp01(elapsed / duration);
+            // Pop-in punch: 0.3x -> 1.35x -> 1x during the first ValuePopupPunchSeconds.
+            var punch = Mathf.Clamp01(elapsed / ValuePopupPunchSeconds);
+            scale = punch < 0.45f
+                ? Mathf.Lerp(0.3f, 1.35f, punch / 0.45f)
+                : Mathf.Lerp(1.35f, 1f, (punch - 0.45f) / 0.55f);
+            if (isHealing)
+            {
+                // Heal rises softly and keeps drifting up.
+                offset = new Vector2(0f, riseDistance * 1.3f * (1f - Mathf.Pow(1f - t, 2f)));
+            }
+            else
+            {
+                // Damage hops up, then falls back a little; stacked hits drift left/right alternately.
+                const float peakAt = 0.35f;
+                var hop = t < peakAt
+                    ? riseDistance * 1.25f * (1f - Mathf.Pow(1f - t / peakAt, 2f))
+                    : riseDistance * 1.25f - riseDistance * 0.55f * Mathf.Pow((t - peakAt) / (1f - peakAt), 2f);
+                var side = (stackIndex % 2 == 0 ? 1f : -1f) * riseDistance * 0.35f * t;
+                offset = new Vector2(side, hop);
+            }
+
+            if (isCritical && elapsed < ValuePopupShakeSeconds)
+            {
+                // 치명타 shake: fast horizontal jitter that dies out over ValuePopupShakeSeconds.
+                var decay = 1f - elapsed / ValuePopupShakeSeconds;
+                offset += new Vector2(Mathf.Sin(elapsed * 70f) * riseDistance * 0.3f * decay,
+                    Mathf.Cos(elapsed * 55f) * riseDistance * 0.12f * decay);
+            }
+
+            alpha = t <= ValuePopupHoldFraction ? 1f : 1f - (t - ValuePopupHoldFraction) / (1f - ValuePopupHoldFraction);
         }
 
         public void QueueInvinciblePopup(float delaySeconds = 0f, int stackIndex = 0)
@@ -829,6 +1256,8 @@ namespace Project333.Runtime.Presentation.Battle
             RefreshText();
             RefreshTileBackgroundHighlight();
             RefreshDrainedStatusVfx();
+            RefreshHidingStatusVfx();
+            RefreshClosedDoorTrainingVfx();
             RefreshActionDebuffStatusVfx();
         }
 
@@ -849,6 +1278,47 @@ namespace Project333.Runtime.Presentation.Battle
                 if (_drainedStatusVfx == null) _drainedStatusVfx = gameObject.AddComponent<DrainedStatusVfx>();
             }
             _drainedStatusVfx.Refresh(occupant, _occupantVisualRoot, _occupantVisualImage,
+                _isVisualActive, _isDeathPresentation);
+        }
+
+        // 폐관수련: meditation pose, darker body and green qi on the training Master.
+        private void RefreshClosedDoorTrainingVfx()
+        {
+            var occupant = _tileView == null ? null : _tileView.CurrentOccupant;
+            if (!isActiveAndEnabled)
+            {
+                _closedDoorTrainingVfx?.Cancel();
+                return;
+            }
+            if (_closedDoorTrainingVfx == null)
+            {
+                if (!UnityEngine.Application.isPlaying || !_isVisualActive || _isDeathPresentation ||
+                    occupant == null || !occupant.IsInClosedDoorTraining || !occupant.IsAlive) return;
+                _closedDoorTrainingVfx = GetComponent<ClosedDoorTrainingVfx>();
+                if (_closedDoorTrainingVfx == null) _closedDoorTrainingVfx = gameObject.AddComponent<ClosedDoorTrainingVfx>();
+            }
+            _closedDoorTrainingVfx.Refresh(occupant, _occupantVisualRoot, _occupantVisualImage,
+                _isVisualActive, _isDeathPresentation);
+        }
+
+        // Hiding smoke is shown on both players' hidden units (user decision 2026-11-22).
+        private void RefreshHidingStatusVfx()
+        {
+            var occupant = _tileView == null ? null : _tileView.CurrentOccupant;
+            if (!isActiveAndEnabled)
+            {
+                _hidingStatusVfx?.Cancel();
+            _closedDoorTrainingVfx?.Cancel();
+                return;
+            }
+            if (_hidingStatusVfx == null)
+            {
+                if (!UnityEngine.Application.isPlaying || !_isVisualActive || _isDeathPresentation ||
+                    occupant == null || !occupant.IsHiding || !occupant.IsAlive) return;
+                _hidingStatusVfx = GetComponent<HidingStatusVfx>();
+                if (_hidingStatusVfx == null) _hidingStatusVfx = gameObject.AddComponent<HidingStatusVfx>();
+            }
+            _hidingStatusVfx.Refresh(occupant, _occupantVisualRoot, _occupantVisualImage,
                 _isVisualActive, _isDeathPresentation);
         }
 
@@ -1026,10 +1496,17 @@ namespace Project333.Runtime.Presentation.Battle
                 BindVisual(boardSprite, boardAnimatorController, occupant);
                 _isVisualActive = true;
             }
+            else if (_isDeathPresentation && occupant.IsAlive && HasRevivedInPlace(occupant) && IsDeathPresentationFinished())
+            {
+                // A render that arrives after the Death clip finishes restores a revived (소생) unit.
+                TryReviveFromDeathPresentation(occupantRuntimeId);
+            }
             else if (_lastVisualWasDrained != occupant.IsDrained && !ShouldPauseFrozenBody())
             {
                 ApplyPassiveAnimationState(occupant);
             }
+
+            ApplyDrainedVisualBrightness(occupant.IsDrained);
 
             UpdateTextVisibility(true);
         }
@@ -1092,7 +1569,11 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
 
-            var markSprite = GetCheonraJimangMarkSprite();
+            var netFrames = GetCheonraJimangNetFrames();
+            _persistentMarkUsesUnitCell = netFrames.Length > 0;
+            var markSprite = _persistentMarkUsesUnitCell
+                ? netFrames[Mathf.FloorToInt(Time.unscaledTime * CheonraJimangNetFramesPerSecond) % netFrames.Length]
+                : GetCheonraJimangMarkSprite();
             if (markSprite == null)
             {
                 SetPersistentMarkActive(false);
@@ -1158,6 +1639,11 @@ namespace Project333.Runtime.Presentation.Battle
         {
             // Preserve the marker of the state actually playing while frozen.
             if (ShouldPauseFrozenBody()) return;
+            if (_scanReturnCoroutine != null && occupant != null && occupant.IsAlive &&
+                !occupant.IsDrained && occupant.RuntimeId == _scanRuntimeId)
+            {
+                return;
+            }
             _lastVisualWasDrained = occupant != null && occupant.IsDrained;
 
             if (_lastVisualWasDrained)
@@ -1199,8 +1685,17 @@ namespace Project333.Runtime.Presentation.Battle
                 string.Equals(_presentedHpRuntimeId, VisualRuntimeId, StringComparison.Ordinal) &&
                 string.Equals(_presentedHpRuntimeId, _tileView?.CurrentOccupantRuntimeId, StringComparison.Ordinal)
                 ? _presentedHp : occupant.CurrentHp;
+            var battleState = _attackIndicatorBattleState;
+            if (battleState == null)
+            {
+                AutoAssignBootstrapper();
+                battleState = _battleBootstrapper == null ? null : _battleBootstrapper.CurrentBattleState;
+            }
             _occupantStatHpText.text = Mathf.Max(0, hp).ToString();
-            _occupantStatAttackText.text = Mathf.Max(0, occupant.Attack).ToString();
+            _occupantStatAttackText.text = FormatOccupantAttackStatText(
+                occupant,
+                battleState,
+                out var isSpellPowerAmplified);
             ApplyStatBarLayout(); // Measure the new values before restoring state-specific colors.
             if (_occupantStatBackgroundImage != null)
             {
@@ -1210,11 +1705,43 @@ namespace Project333.Runtime.Presentation.Battle
             _occupantStatHeartImage.color = iconColor;
             _occupantStatAttackTypeImage.color = attackIconColor;
             _occupantStatHpText.color = textColor;
-            _occupantStatAttackText.color = textColor;
+            _occupantStatAttackText.color = isSpellPowerAmplified ? SpellPowerStatTextColor : textColor;
             SetAttackReadyIndicatorActive(_showAttackReadyIndicator &&
                 OccupantAttackReadiness.ShouldShow(_attackIndicatorBattleState, occupant));
             SetHuanShuStatusIconActive(
                 _showHuanShuStatusIcon && occupant.IsUnderHuanShu);
+        }
+
+        public static string FormatOccupantAttackStatText(
+            OccupantState occupant,
+            BattleState battleState,
+            out bool isSpellPowerAmplified)
+        {
+            isSpellPowerAmplified = false;
+            if (occupant == null)
+            {
+                return "0";
+            }
+
+            var baseAttack = Mathf.Max(0, occupant.Attack);
+            if (battleState != null &&
+                occupant.Kind == OccupantKind.Unit &&
+                occupant.MaxAttacksPerTurn > 0 &&
+                baseAttack > 0 &&
+                occupant.DamageType == DamageType.Magic &&
+                (occupant.AttackType == AttackType.Melee || occupant.AttackType == AttackType.Ranged) &&
+                !occupant.IsDrained &&
+                !occupant.IsSealbound)
+            {
+                var spellPower = Project333.Runtime.Application.Services.SpellPowerRules.GetTotal(battleState, occupant.OwnerId);
+                if (spellPower > 0)
+                {
+                    isSpellPowerAmplified = true;
+                    return (baseAttack + spellPower).ToString();
+                }
+            }
+
+            return baseAttack.ToString();
         }
 
         private void SetAttackReadyIndicatorActive(bool isActive)
@@ -1238,7 +1765,10 @@ namespace Project333.Runtime.Presentation.Battle
             _isBindingVisual = false;
             _isDeathPresentation = false;
             _drainedStatusVfx?.Cancel();
+            _hidingStatusVfx?.Cancel();
+            _closedDoorTrainingVfx?.Cancel();
             _actionDebuffStatusVfx?.Cancel();
+            _defenseGuardVfx?.Cancel();
             ClearPresentedHp();
             StopCharacterSound();
             _lastVisualCardId = string.Empty;
@@ -1349,6 +1879,11 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
 
+            if (!string.Equals(stateName, _oneShotStateName, StringComparison.OrdinalIgnoreCase))
+            {
+                CancelScanReturnCoroutine();
+            }
+
             var requestsDeath = string.Equals(stateName, _deathStateName, StringComparison.OrdinalIgnoreCase);
             if (requestsDeath)
             {
@@ -1362,7 +1897,7 @@ namespace Project333.Runtime.Presentation.Battle
                 if (ShouldPauseFrozenBody()) return;
             }
             _isDeathPresentation = requestsDeath;
-            if (_isDeathPresentation) _drainedStatusVfx?.Cancel();
+            if (_isDeathPresentation) { _drainedStatusVfx?.Cancel(); _hidingStatusVfx?.Cancel(); _closedDoorTrainingVfx?.Cancel(); }
 
             // All motion frames and playback timing come from the card's controller.
             // Keep the existing BlueDragon artwork-size correction independent of playback.
@@ -1807,6 +2342,9 @@ namespace Project333.Runtime.Presentation.Battle
                 s_previewAttackText = null;
                 s_previewHpText = null;
                 s_previewTooltipRoot = null;
+                s_previewDefenseStrip = null;
+                s_previewPhysicalDefenseText = null;
+                s_previewMagicDefenseText = null;
                 PreviewTooltipPanels.Clear();
                 PreviewAttachedPanels.Clear();
                 PreviewInfluencePanels.Clear();
@@ -1946,6 +2484,184 @@ namespace Project333.Runtime.Presentation.Battle
 
             s_previewAttackText = FindOrCreatePreviewStatText("AttackValueText");
             s_previewHpText = FindOrCreatePreviewStatText("HpValueText");
+            EnsurePreviewDefenseStrip();
+        }
+
+        private void EnsurePreviewDefenseStrip()
+        {
+            if (s_previewOverlayRoot == null)
+            {
+                return;
+            }
+
+            if (s_previewDefenseStrip == null)
+            {
+                s_previewDefenseStrip = s_previewOverlayRoot.Find(PreviewDefenseStripName) as RectTransform;
+            }
+
+            if (s_previewDefenseStrip == null)
+            {
+                var stripObject = new GameObject(PreviewDefenseStripName, typeof(RectTransform),
+                    typeof(Image), typeof(UnityEngine.UI.Outline));
+                stripObject.transform.SetParent(s_previewOverlayRoot, false);
+                s_previewDefenseStrip = stripObject.GetComponent<RectTransform>();
+                stripObject.SetActive(false);
+            }
+
+            var background = s_previewDefenseStrip.GetComponent<Image>();
+            if (background != null)
+            {
+                background.color = _cardPreviewTooltipPanelColor;
+                background.raycastTarget = false;
+            }
+
+            var outline = s_previewDefenseStrip.GetComponent<UnityEngine.UI.Outline>();
+            if (outline != null)
+            {
+                outline.effectColor = _cardPreviewTooltipBorderColor;
+                outline.effectDistance = new Vector2(2f, -2f);
+            }
+
+            // Keep it above the backdrop and card, below the tooltip root.
+            if (s_previewTooltipRoot != null)
+            {
+                s_previewDefenseStrip.SetAsLastSibling();
+                s_previewTooltipRoot.SetAsLastSibling();
+            }
+
+            s_previewPhysicalDefenseText = FindOrCreatePreviewDefenseHalf(
+                "PhysicalDefense", PhysicalDefenseIconResourcePath, 0f);
+            s_previewMagicDefenseText = FindOrCreatePreviewDefenseHalf(
+                "MagicDefense", MagicDefenseIconResourcePath, 0.5f);
+        }
+
+        private TMP_Text FindOrCreatePreviewDefenseHalf(string objectName, string iconResourcePath, float anchorLeft)
+        {
+            var half = s_previewDefenseStrip.Find(objectName) as RectTransform;
+            if (half == null)
+            {
+                half = new GameObject(objectName, typeof(RectTransform)).GetComponent<RectTransform>();
+                half.SetParent(s_previewDefenseStrip, false);
+            }
+
+            half.anchorMin = new Vector2(anchorLeft, 0f);
+            half.anchorMax = new Vector2(anchorLeft + 0.5f, 1f);
+            half.pivot = new Vector2(0.5f, 0.5f);
+            half.offsetMin = Vector2.zero;
+            half.offsetMax = Vector2.zero;
+            half.localScale = Vector3.one;
+
+            var icon = half.Find("Icon")?.GetComponent<Image>();
+            if (icon == null)
+            {
+                var iconObject = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+                iconObject.transform.SetParent(half, false);
+                icon = iconObject.GetComponent<Image>();
+            }
+
+            if (icon.sprite == null)
+            {
+                icon.sprite = Resources.Load<Sprite>(iconResourcePath);
+            }
+
+            icon.preserveAspect = true;
+            icon.raycastTarget = false;
+            icon.color = Color.white;
+            icon.enabled = icon.sprite != null;
+
+            var value = half.Find("Value")?.GetComponent<TMP_Text>();
+            if (value == null)
+            {
+                var valueObject = new GameObject("Value", typeof(RectTransform), typeof(TextMeshProUGUI));
+                valueObject.transform.SetParent(half, false);
+                value = valueObject.GetComponent<TMP_Text>();
+            }
+
+            value.alignment = TextAlignmentOptions.MidlineLeft;
+            value.fontStyle = FontStyles.Bold;
+            value.enableAutoSizing = false;
+            value.textWrappingMode = TextWrappingModes.NoWrap;
+            value.overflowMode = TextOverflowModes.Overflow;
+            value.raycastTarget = false;
+            return value;
+        }
+
+        private void ApplyPreviewDefenseStripLayout(CardPreviewTooltipRect box)
+        {
+            if (s_previewDefenseStrip == null)
+            {
+                return;
+            }
+
+            SetPreviewRect(s_previewDefenseStrip, box);
+            var height = Mathf.Max(1f, box.Height);
+            var iconSize = height * 0.78f;
+            foreach (var text in new[] { s_previewPhysicalDefenseText, s_previewMagicDefenseText })
+            {
+                if (text == null)
+                {
+                    continue;
+                }
+
+                var half = text.transform.parent as RectTransform;
+                var icon = half == null ? null : half.Find("Icon") as RectTransform;
+                if (icon != null)
+                {
+                    icon.anchorMin = icon.anchorMax = new Vector2(0.5f, 0.5f);
+                    icon.pivot = new Vector2(1f, 0.5f);
+                    icon.anchoredPosition = new Vector2(-height * 0.06f, 0f);
+                    icon.sizeDelta = new Vector2(iconSize, iconSize);
+                    icon.localScale = Vector3.one;
+                }
+
+                var rect = text.rectTransform;
+                rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+                rect.pivot = new Vector2(0f, 0.5f);
+                rect.anchoredPosition = new Vector2(height * 0.08f, 0f);
+                rect.sizeDelta = new Vector2(Mathf.Max(1f, box.Width * 0.5f * 0.5f), height);
+                rect.localScale = Vector3.one;
+                text.fontSize = height * 0.56f;
+                var font = _cardPreviewStatFont != null ? _cardPreviewStatFont : _occupantStatFontOverride;
+                if (font == null && _text != null)
+                {
+                    font = _text.font;
+                }
+
+                if (font != null && text.font != font)
+                {
+                    text.font = font;
+                }
+            }
+        }
+
+        // Effective value (drain zeroes defense); green above the card's original value, red below.
+        public static Color ResolveDefenseTextColor(int effective, int original)
+        {
+            return effective > original ? DefenseRaisedTextColor
+                : effective < original ? DefenseLoweredTextColor
+                : Color.white;
+        }
+
+        private static void RefreshPreviewDefenseStrip(OccupantState occupant)
+        {
+            if (s_previewDefenseStrip == null)
+            {
+                return;
+            }
+
+            var show = occupant != null && s_previewPhysicalDefenseText != null && s_previewMagicDefenseText != null;
+            s_previewDefenseStrip.gameObject.SetActive(show);
+            if (!show)
+            {
+                return;
+            }
+
+            s_previewPhysicalDefenseText.text = occupant.EffectivePhysicalDefense.ToString();
+            s_previewPhysicalDefenseText.color = ResolveDefenseTextColor(
+                occupant.EffectivePhysicalDefense, occupant.OriginalPhysicalDefense);
+            s_previewMagicDefenseText.text = occupant.EffectiveMagicDefense.ToString();
+            s_previewMagicDefenseText.color = ResolveDefenseTextColor(
+                occupant.EffectiveMagicDefense, occupant.OriginalMagicDefense);
         }
 
         private TMP_Text FindOrCreatePreviewStatText(string objectName)
@@ -2008,16 +2724,31 @@ namespace Project333.Runtime.Presentation.Battle
             var occupant = _tileView == null ? null : _tileView.CurrentOccupant;
             s_previewAttackText.gameObject.SetActive(occupant != null);
             s_previewHpText.gameObject.SetActive(occupant != null);
+            RefreshPreviewDefenseStrip(occupant);
             if (occupant == null)
             {
                 return;
             }
 
-            s_previewAttackText.text = Mathf.Max(0, occupant.Attack).ToString();
+            var battleState = _attackIndicatorBattleState;
+            if (battleState == null)
+            {
+                AutoAssignBootstrapper();
+                battleState = _battleBootstrapper == null ? null : _battleBootstrapper.CurrentBattleState;
+            }
+
+            s_previewAttackText.text = FormatOccupantAttackStatText(
+                occupant,
+                battleState,
+                out var isSpellPowerAmplified);
             s_previewHpText.text = Mathf.Max(0, occupant.CurrentHp).ToString();
             var renderedRect = HandCardStatOverlayLayout.CalculateRenderedSpriteRect(s_previewCardImage);
             ApplyPreviewStatLayout(s_previewAttackText, renderedRect, _cardPreviewAttackNormalizedPosition);
             ApplyPreviewStatLayout(s_previewHpText, renderedRect, _cardPreviewHpNormalizedPosition);
+            if (isSpellPowerAmplified)
+            {
+                s_previewAttackText.color = SpellPowerStatTextColor;
+            }
         }
 
         private void ApplyPreviewStatLayout(TMP_Text text, Rect renderedRect, Vector2 normalizedPosition)
@@ -2058,7 +2789,8 @@ namespace Project333.Runtime.Presentation.Battle
             _battleBootstrapper?.TryGetCardDefinition(occupant.CardId, out definition);
             var battle = _battleBootstrapper == null ? null : _battleBootstrapper.CurrentBattleState;
             var abilities = OccupantSpecialEffectTooltipCatalog.Build(definition, occupant);
-            var attached = OccupantStatusTooltipCatalog.BuildAttached(definition, occupant, battle);
+            var attached = OccupantStatusTooltipCatalog.BuildAttached(
+                definition, occupant, battle, ResolveTooltipCardDefinition);
             var influences = OccupantStatusTooltipCatalog.BuildInfluences(definition, occupant, battle);
             _previewBoundOccupant = occupant;
             _previewBoundBattle = battle;
@@ -2078,6 +2810,14 @@ namespace Project333.Runtime.Presentation.Battle
             BindPreviewTooltipPanels(PreviewInfluencePanels, "InfluenceTooltip", influences);
             s_previewTooltipRoot.gameObject.SetActive(abilities.Count + attached.Count + influences.Count > 0);
             ApplyPreviewOverlayLayout();
+        }
+
+        private CardDefinition ResolveTooltipCardDefinition(string cardId)
+        {
+            return !string.IsNullOrWhiteSpace(cardId) && _battleBootstrapper != null &&
+                   _battleBootstrapper.TryGetCardDefinition(cardId, out var resolved)
+                ? resolved
+                : null;
         }
 
         private static bool SameTooltipEntries(
@@ -2218,8 +2958,11 @@ namespace Project333.Runtime.Presentation.Battle
                 _cardPreviewSize.x, _cardPreviewSize.y, _previewAbilityEntries.Count,
                 _previewAttachedEntries.Count, _previewInfluenceEntries.Count,
                 MeasurePreviewTooltip, _cardPreviewTooltipSize.x, _cardPreviewTooltipSize.y,
-                _cardPreviewTooltipEdgePadding, _cardPreviewTooltipSideGap, _cardPreviewTooltipVerticalGap);
+                _cardPreviewTooltipEdgePadding, _cardPreviewTooltipSideGap, _cardPreviewTooltipVerticalGap,
+                PreviewDefenseStripHeight * (_cardPreviewSize.y / 930f),
+                PreviewDefenseStripGap * (_cardPreviewSize.y / 930f));
             SetPreviewRect(s_previewCardImage.rectTransform, layout.Card);
+            ApplyPreviewDefenseStripLayout(layout.CardFooter);
             ApplyPreviewTooltipGroupLayout(PreviewTooltipPanels, layout.Abilities, layout.TextScale);
             ApplyPreviewTooltipGroupLayout(PreviewAttachedPanels, layout.Attached, layout.TextScale);
             ApplyPreviewTooltipGroupLayout(PreviewInfluencePanels, layout.Influences, layout.TextScale);
@@ -2391,6 +3134,14 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             return false;
+        }
+
+        private static Sprite[] GetCheonraJimangNetFrames()
+        {
+            if (s_cheonraJimangNetFrames != null) return s_cheonraJimangNetFrames;
+            s_cheonraJimangNetFrames = Resources.LoadAll<Sprite>(CheonraJimangNetResourcePath);
+            Array.Sort(s_cheonraJimangNetFrames, (left, right) => string.CompareOrdinal(left.name, right.name));
+            return s_cheonraJimangNetFrames;
         }
 
         private static Sprite GetCheonraJimangMarkSprite()
@@ -2761,15 +3512,18 @@ namespace Project333.Runtime.Presentation.Battle
             _spellEffectCoroutine = null;
         }
 
-        private IEnumerator PlayFloatingValuePopupSequence(int amount, bool isHealing, float delaySeconds, int stackIndex)
+        private IEnumerator PlayFloatingValuePopupSequence(int amount, bool isHealing, float delaySeconds, int stackIndex,
+            DamageType damageType, bool isCritical)
         {
-            var popupColor = isHealing ? _healingPopupColor : _damagePopupColor;
             yield return PlayFloatingPopupSequence(
-                amount.ToString(),
-                popupColor,
+                FormatValuePopup(amount, isHealing, isCritical),
+                ResolveValuePopupColor(isHealing, damageType, isCritical),
                 isHealing,
                 delaySeconds,
-                stackIndex);
+                stackIndex,
+                numeric: true,
+                sizeMultiplier: ResolveValuePopupSizeMultiplier(amount, isCritical),
+                isCritical: isCritical);
         }
 
         private IEnumerator PlayFloatingPopupSequence(
@@ -2777,7 +3531,10 @@ namespace Project333.Runtime.Presentation.Battle
             Color popupColor,
             bool isHealing,
             float delaySeconds,
-            int stackIndex)
+            int stackIndex,
+            bool numeric = false,
+            float sizeMultiplier = 1f,
+            bool isCritical = false)
         {
             if (delaySeconds > 0f)
             {
@@ -2796,24 +3553,28 @@ namespace Project333.Runtime.Presentation.Battle
                 yield break;
             }
 
+            if (numeric) ApplyValuePopupNumberStyle(popupText);
             var popupRect = popupText.rectTransform;
             var baseAnchoredPosition = ResolveValuePopupAnchoredPosition(stackIndex);
             popupText.text = popupValue;
             popupText.color = popupColor;
             popupRect.anchoredPosition = baseAnchoredPosition;
-            popupRect.localScale = Vector3.one;
 
             var duration = Mathf.Max(0.05f, _valuePopupDuration);
             var elapsed = 0f;
+            EvaluateValuePopupMotion(0f, duration, _valuePopupRiseDistance, isHealing, stackIndex,
+                out var startScale, out _, out _, isCritical);
+            popupRect.localScale = Vector3.one * (startScale * sizeMultiplier);
             while (elapsed < duration)
             {
                 elapsed += Time.unscaledDeltaTime;
-                var progress = Mathf.Clamp01(elapsed / duration);
-                var easedProgress = 1f - Mathf.Pow(1f - progress, 2f);
+                EvaluateValuePopupMotion(elapsed, duration, _valuePopupRiseDistance, isHealing, stackIndex,
+                    out var scale, out var offset, out var alpha, isCritical);
                 var currentColor = popupColor;
-                currentColor.a = 1f - progress;
+                currentColor.a = alpha;
                 popupText.color = currentColor;
-                popupRect.anchoredPosition = baseAnchoredPosition + new Vector2(0f, _valuePopupRiseDistance * easedProgress);
+                popupRect.localScale = Vector3.one * (scale * sizeMultiplier);
+                popupRect.anchoredPosition = baseAnchoredPosition + offset;
                 yield return null;
             }
 
@@ -2942,6 +3703,46 @@ namespace Project333.Runtime.Presentation.Battle
             return popupText;
         }
 
+        // ThaleahFat digits with one shared outline + drop-shadow material (no per-popup material instances).
+        private void ApplyValuePopupNumberStyle(TMP_Text popupText)
+        {
+            var font = ResolveValuePopupFont();
+            if (font == null) return;
+            popupText.font = font;
+            popupText.fontSize = _valuePopupFontSize * Mathf.Max(0.1f, _valuePopupNumberScale);
+            popupText.rectTransform.sizeDelta = new Vector2(160f, 64f);
+            var material = ResolveValuePopupNumberMaterial(font);
+            if (material != null) popupText.fontSharedMaterial = material;
+        }
+
+        internal TMP_FontAsset ResolveValuePopupFont()
+        {
+            if (_valuePopupFont != null) return _valuePopupFont;
+            if (s_defaultValuePopupFont == null)
+                s_defaultValuePopupFont = Resources.Load<TMP_FontAsset>(ValuePopupFontResourcePath);
+            return s_defaultValuePopupFont;
+        }
+
+        private static Material ResolveValuePopupNumberMaterial(TMP_FontAsset font)
+        {
+            if (font == null || font.material == null) return null;
+            if (s_valuePopupNumberMaterial != null && s_valuePopupNumberMaterialFont == font)
+                return s_valuePopupNumberMaterial;
+            var material = new Material(font.material) { name = "ValuePopupNumberOutline" };
+            material.EnableKeyword(ShaderUtilities.Keyword_Outline);
+            material.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.32f);
+            material.SetColor(ShaderUtilities.ID_OutlineColor, new Color(0.04f, 0.04f, 0.06f, 1f));
+            material.SetFloat(ShaderUtilities.ID_FaceDilate, 0.12f);
+            material.EnableKeyword(ShaderUtilities.Keyword_Underlay);
+            material.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0f, 0f, 0f, 0.75f));
+            material.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0.55f);
+            material.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.55f);
+            material.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.1f);
+            s_valuePopupNumberMaterial = material;
+            s_valuePopupNumberMaterialFont = font;
+            return material;
+        }
+
         private Vector2 ResolveValuePopupAnchoredPosition(int stackIndex)
         {
             var overlayRoot = s_valuePopupOverlayRoot;
@@ -3004,7 +3805,11 @@ namespace Project333.Runtime.Presentation.Battle
                 }
             }
 
-            _persistentMarkRoot.sizeDelta = _persistentMarkSize * responsiveTileScale;
+            // The net sheet shares the unit's 512px cell, so it covers the unit visual exactly
+            // (and follows per-card visual scaling); the legacy image keeps the scene-authored size.
+            _persistentMarkRoot.sizeDelta = _persistentMarkUsesUnitCell && _occupantVisualRoot != null
+                ? _occupantVisualRoot.sizeDelta
+                : _persistentMarkSize * responsiveTileScale;
             _persistentMarkRoot.localScale = Vector3.one;
             _persistentMarkRoot.SetAsLastSibling();
 
@@ -3107,7 +3912,8 @@ namespace Project333.Runtime.Presentation.Battle
             var atlasScale = _lastVisualCardId == GwangmaPresentationAssets.CardId
                 ? GwangmaPresentationAssets.BoardScale
                 : _lastVisualCardId == BlueDragonPresentationAssets.CardId && _blueDragonUsesScaledMotion
-                    ? BlueDragonPresentationAssets.BoardScale : 1f;
+                    ? BlueDragonPresentationAssets.BoardScale
+                    : 1f;
             if (atlasScale != 1f)
             {
                 // New art fills its cells; keep its ground line at the existing tile lift.
@@ -3120,10 +3926,22 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (_occupantVisualImage != null)
             {
-                _occupantVisualImage.color = Color.white;
+                ApplyDrainedVisualBrightness(_lastVisualWasDrained);
                 _occupantVisualImage.preserveAspect = true;
                 _occupantVisualImage.raycastTarget = false;
             }
+        }
+
+        private void ApplyDrainedVisualBrightness(bool isDrained)
+        {
+            if (_occupantVisualImage == null)
+            {
+                return;
+            }
+
+            _occupantVisualImage.color = isDrained
+                ? new Color(0.55f, 0.55f, 0.55f, 1f)
+                : Color.white;
         }
 
         private void EnsureOccupantVisualCanvas()
@@ -3385,6 +4203,11 @@ namespace Project333.Runtime.Presentation.Battle
 
         private float GetOccupantFacingScaleX()
         {
+            if (_visualFacingScaleXOverride.HasValue)
+            {
+                return _visualFacingScaleXOverride.Value;
+            }
+
             if (_tileView?.CurrentOccupant?.OwnerId == PlayerId.AI)
             {
                 return -1f;

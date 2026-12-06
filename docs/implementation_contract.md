@@ -415,7 +415,7 @@ When affected by Erasure (`망각`), the occupant:
 - Add SpellPower to the original damage after applicable upgrades/buffs and before defense, Drained multiplication, Shielder, Endure, removal, and victory resolution. Add it once; redirection and overflow do not add it again.
 - Area Magic damage receives the full bonus per target, and multi-hit Magic damage receives it per hit. Preserve simultaneous area damage and final melee hit/counterattack timing as defined in docs/battle_rules.md.
 - Persistent/delayed Magic damage recalculates SpellPower at every trigger. Sources gained, lost, suppressed, or reactivated after casting affect later damage. `CapturedSpellPower` is a legacy wire/snapshot field only and must not affect damage.
-- Tooltip: `마법 데미지를 입힐 때, 주문력만큼의 추가 마법 데미지를 준다.`
+- Tooltip: `마법 데미지를 입힐 때, 주문력만큼 증폭된 마법 데미지를 입힙니다.`
 - Robot Fusion does not transfer SpellPower, and card upgrades do not increase it unless a card-specific rule says otherwise.
 
 ### Invincible

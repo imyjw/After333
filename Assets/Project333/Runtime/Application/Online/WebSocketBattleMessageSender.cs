@@ -13,6 +13,7 @@ namespace Project333.Runtime.Application.Online
         private const int ReceiveBufferSize = 8192;
         private const string ClientVersionHeaderName = "X-Project333-Client-Version";
         private static readonly TimeSpan KeepAliveInterval = TimeSpan.FromSeconds(5);
+        private static readonly TimeSpan DisconnectCloseTimeout = TimeSpan.FromMilliseconds(1500);
 
         private readonly Uri _serverUri;
         private readonly string _clientVersion;
@@ -22,6 +23,7 @@ namespace Project333.Runtime.Application.Online
         private Task _receiveTask;
         private int _connectionClosedSignaled;
         private int _intentionalDisconnect;
+        private int _disconnectStarted;
 
         public WebSocketBattleMessageSender(string serverUrl, string clientVersion = null)
         {
@@ -53,6 +55,7 @@ namespace Project333.Runtime.Application.Online
 
             Interlocked.Exchange(ref _connectionClosedSignaled, 0);
             Interlocked.Exchange(ref _intentionalDisconnect, 0);
+            Interlocked.Exchange(ref _disconnectStarted, 0);
             _connectionCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             _socket = new ClientWebSocket();
             _socket.Options.KeepAliveInterval = KeepAliveInterval;
@@ -174,24 +177,63 @@ namespace Project333.Runtime.Application.Online
 
         public async Task DisconnectAsync()
         {
-            if (_socket == null)
+            var socket = _socket;
+            if (socket == null)
+            {
+                DisposeSocket();
+                return;
+            }
+
+            if (Interlocked.Exchange(ref _disconnectStarted, 1) != 0)
             {
                 return;
             }
 
+            Interlocked.Exchange(ref _intentionalDisconnect, 1);
+            var receiveTask = _receiveTask;
+
             try
             {
-                Interlocked.Exchange(ref _intentionalDisconnect, 1);
-                _connectionCancellation?.Cancel();
-
-                if (_socket.State == WebSocketState.Open || _socket.State == WebSocketState.CloseReceived)
+                if (socket.State == WebSocketState.Open || socket.State == WebSocketState.CloseReceived)
                 {
-                    await _socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Client disconnect", CancellationToken.None);
+                    using (var closeTimeout = new CancellationTokenSource(DisconnectCloseTimeout))
+                    {
+                        var sendLockAcquired = false;
+                        try
+                        {
+                            await _sendLock.WaitAsync(closeTimeout.Token);
+                            sendLockAcquired = true;
+                            if (socket.State == WebSocketState.Open || socket.State == WebSocketState.CloseReceived)
+                            {
+                                await socket.CloseOutputAsync(
+                                    WebSocketCloseStatus.NormalClosure,
+                                    "Client disconnect",
+                                    closeTimeout.Token);
+                            }
+                        }
+                        finally
+                        {
+                            if (sendLockAcquired)
+                            {
+                                _sendLock.Release();
+                            }
+                        }
+
+                        if (receiveTask != null && !receiveTask.IsCompleted && !closeTimeout.IsCancellationRequested)
+                        {
+                            await Task.WhenAny(
+                                receiveTask,
+                                Task.Delay(DisconnectCloseTimeout, closeTimeout.Token));
+                        }
+                    }
                 }
             }
             catch (Exception ex)
             {
-                ErrorReceived?.Invoke(ex.Message);
+                if (Volatile.Read(ref _intentionalDisconnect) == 0)
+                {
+                    ErrorReceived?.Invoke(ex.Message);
+                }
             }
             finally
             {
@@ -223,7 +265,10 @@ namespace Project333.Runtime.Application.Online
             }
             catch (Exception ex)
             {
-                ErrorReceived?.Invoke(ex.Message);
+                if (Volatile.Read(ref _intentionalDisconnect) == 0)
+                {
+                    ErrorReceived?.Invoke(ex.Message);
+                }
                 SignalConnectionClosed(ex.Message);
             }
             finally
@@ -278,7 +323,10 @@ namespace Project333.Runtime.Application.Online
                 }
                 catch (Exception ex)
                 {
-                    ErrorReceived?.Invoke(ex.Message);
+                    if (Volatile.Read(ref _intentionalDisconnect) == 0)
+                    {
+                        ErrorReceived?.Invoke(ex.Message);
+                    }
                     SignalConnectionClosed(ex.Message);
                     return;
                 }
@@ -304,12 +352,23 @@ namespace Project333.Runtime.Application.Online
 
         private void DisposeSocket()
         {
-            _connectionCancellation?.Cancel();
-            _connectionCancellation?.Dispose();
-            _connectionCancellation = null;
+            Interlocked.Exchange(ref _intentionalDisconnect, 1);
 
-            _socket?.Dispose();
-            _socket = null;
+            var cts = Interlocked.Exchange(ref _connectionCancellation, null);
+            if (cts != null)
+            {
+                try
+                {
+                    cts.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+                cts.Dispose();
+            }
+
+            var socket = Interlocked.Exchange(ref _socket, null);
+            socket?.Dispose();
             _receiveTask = null;
         }
     }

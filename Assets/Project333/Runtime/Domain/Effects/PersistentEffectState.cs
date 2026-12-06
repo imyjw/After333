@@ -22,8 +22,15 @@ namespace Project333.Runtime.Domain.Effects
             DamageType effectDamageType = DamageType.None,
             bool targetsOwnerBoard = false,
             int capturedSpellPower = 0,
-            int targetStartColumn = -1)
+            int targetStartColumn = -1,
+            int spellPowerBonus = 0,
+            int totalTriggers = 0)
         {
+            if (spellPowerBonus < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(spellPowerBonus));
+            }
+
             if (capturedSpellPower < 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(capturedSpellPower));
@@ -44,6 +51,8 @@ namespace Project333.Runtime.Domain.Effects
             TargetsOwnerBoard = targetsOwnerBoard;
             CapturedSpellPower = capturedSpellPower;
             TargetStartColumn = targetStartColumn;
+            SpellPowerBonus = spellPowerBonus;
+            TotalTriggers = totalTriggers < 0 ? 0 : totalTriggers;
         }
 
         public string SourceCardId { get; }
@@ -76,6 +85,12 @@ namespace Project333.Runtime.Domain.Effects
         public int CapturedSpellPower { get; }
 
         public int TargetStartColumn { get; }
+
+        // Owner-wide SpellPower granted while active (ManaPotion stores its upgraded amount).
+        public int SpellPowerBonus { get; }
+
+        // Fixed total trigger count shown in the combat log as "(n/total)". 0 = unknown, not shown.
+        public int TotalTriggers { get; }
 
         public bool IsExpired { get; private set; }
 

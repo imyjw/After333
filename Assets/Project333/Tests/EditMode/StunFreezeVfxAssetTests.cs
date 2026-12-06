@@ -209,6 +209,24 @@ namespace Project333.Tests.EditMode
             }
             return value;
         }
+
+        [Test]
+        public void MasterOpaqueBounds_ResolvesBakedManifestBoundsInsteadOfFullFrame()
+        {
+            var sprite = AssetDatabase.LoadAllAssetsAtPath("Assets/Unit/Master/Idle.png")
+                .OfType<Sprite>()
+                .FirstOrDefault();
+            Assert.That(sprite, Is.Not.Null);
+            var effectType = typeof(TileTextView).Assembly.GetType(
+                "Project333.Runtime.Presentation.Battle.ActionDebuffStatusVfx", true);
+            var method = effectType.GetMethod(
+                "OpaqueBounds",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            Assert.That(method, Is.Not.Null);
+            var bounds = (Rect)method.Invoke(null, new object[] { sprite, "Master", false });
+            Assert.That(bounds.width, Is.LessThan(0.5f));
+            Assert.That(bounds.height, Is.LessThan(0.5f));
+        }
     }
 }
 

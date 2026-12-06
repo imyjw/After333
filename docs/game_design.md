@@ -1,6 +1,6 @@
 # After333 Game Design
 
-Current overview reviewed 2026-10-20. All six deterministic local tutorial chapters are implemented; mandatory practice uses actual game UI over isolated client state. Online service now runs on Seoul Lightsail through Caddy, with PostgreSQL18 and migrations0001–0024. [Current status](current_project_status.md) separates source, rollout and observed runtime checks.
+Current overview reviewed 2026-12-02. All six deterministic local tutorial chapters are implemented; mandatory practice uses actual game UI over isolated client state. Online service runs on Seoul Lightsail through Caddy, with PostgreSQL18; source migrations reach `0001`–`0027` (`0027_card_upgrade_max_level_three.sql`). [Current status](current_project_status.md) separates source, rollout and observed runtime checks.
 
 Actual release status (2026-10-02): the separately approved card-pack server/DB0020–0022 rollout and Android APK(versionCode5) build passed. See [actual release evidence](shop_card_packs.md). Earlier source-only snapshots retain their scope; physical-device installation/runtime remains untested.
 
@@ -172,12 +172,12 @@ See [meta_rules.md](./meta_rules.md).
 
 ## Current Content and Presentation
 
-- Shared definitions: 60 cards (27 units, 7 buildings, 26 spells); native catalog and draft pool: 54. Actual random reward pool: 41; upgradeable definitions: 44. See the catalog for flags and unreleased cards rather than treating all definitions as playable.
-- Five hidden traps share free installation, captured activation costs, ordered one-shot triggers and duplicate-card exclusion. Reactive Armour protects the owner Master from ordinary melee Units; Iron Dome protects that Master from ordinary ranged Units. Both cost 4 Power on activation with Gold substitution, cancel the attack and destroy its attacker. See [battle rules](battle_rules.md#irondome).
+- Shared definitions (2026-12-02): `116` cards (`59` units, `10` buildings, `47` spells including `7` traps); native catalog and draft pool: `113`. Upgradeable definitions: `88` (max `Lv.3`, target Lv.1/2/3 costs `3/33/333` copies and Resource Gold); actual random reward pool: `86` (all non-upgradeable cards excluded since 2026-11-23). See [card_catalog.md](./card_catalog.md) for flags and unreleased cards rather than treating all definitions as playable.
+- Seven hidden traps share free installation, captured activation costs, ordered one-shot triggers and duplicate-card exclusion. Reactive Armour protects the owner Master from ordinary melee Units; Iron Dome protects that Master from ordinary ranged Units. Both cost 4 Power on activation with Gold substitution, cancel the attack and destroy its attacker. See [battle rules](battle_rules.md#irondome).
 - Hand cards fold at bottom center, expand on click and move/scale smoothly. Both fields, the settings gear and End Turn preserve the expanded hand. End Turn locks actions immediately while keeping hand inspection available.
 - Affordable selected cards pulse their legal tile targets with reduced white brightness. Untargeted spells only show tile hints where their input rules explicitly support them.
 - Long-press previews share trait/effect information across supported card surfaces; live board previews additionally show statuses and applied effects from the actual occupant.
-- Owned-card details resolve bundled current definitions, show unit races, and flip between artwork and a black/white Lv.1–13 increment table.
+- Owned-card details (redesigned 2026-12-02) use a landscape rounded modal with rarity-colored borders, live unit/building Idle animation (or dedicated spell art), base+upgrade stat display, copy progress bar, prev/next arrows, and a Level Up button showing the next Lv.1–3 gain and Resource Gold cost. See [owned_cards_ui.md](./owned_cards_ui.md).
 - Card-pack presentation dims the shop, tears a central foil pack, rapidly ejects white glowing cards and reveals ten actual copies in a responsive 5×2 grid. Rare/Unique/Legendary borders glow blue/red/yellow; a guarded click anywhere returns to the shop.
 - Notices share a dark navy rounded panel, thin border and NeoDunggeunmo Pro. The original gold pixel Your Turn banner is an explicit exception. Ordinary connection-progress startup messages stay hidden.
 - Character attacks, whole-field spells, status loops and one-shot shields have dedicated animation/VFX/audio paths. Timed spell presentation completes its relevant impact before the following state is projected.
@@ -200,6 +200,6 @@ See [meta_rules.md](./meta_rules.md).
 
 > TBD: Full civilization roster and any civilization rules beyond the confirmed science power-upkeep rule
 
-Current battles start with mana/qi/power 0 and gold 3. The deck and account upgrade levels carry across the run; battle resources and temporary occupant states do not. Any different future carryover rule needs a separate user decision.
+Current battles start with mana/qi/power 0 and gold 3 for the first player / 4 for the second player (assigned before mulligan). The deck and account upgrade levels carry across the run; battle resources and temporary occupant states do not. Any different future carryover rule needs a separate user decision.
 
 

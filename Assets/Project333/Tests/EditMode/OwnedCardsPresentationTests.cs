@@ -48,12 +48,13 @@ namespace Project333.Tests.EditMode
             Assert.That(_controller.IsCardDetailOpen, Is.False);
             Assert.That(Field<RectTransform>("_detailPanelRoot").gameObject.activeInHierarchy, Is.False);
             var grid = Field<RectTransform>("_cardGridRoot");
-            Assert.That(grid.childCount, Is.EqualTo(12));
-            Assert.That(grid.GetComponent<GridLayoutGroup>().constraintCount, Is.EqualTo(6));
+            // 5x2 pages (user 2026-12-02); the scene's former slots 10-11 stay hidden.
+            Assert.That(grid.Cast<Transform>().Count(slot => slot.gameObject.activeSelf), Is.EqualTo(10));
+            Assert.That(grid.GetComponent<GridLayoutGroup>().constraintCount, Is.EqualTo(5));
             var panel = (RectTransform)grid.parent;
             Assert.That(panel.GetComponent<CanvasGroup>(), Is.Not.Null, "Modal must have a gallery interaction group.");
-            Assert.That(panel.anchorMax.x - panel.anchorMin.x, Is.GreaterThan(0.90f), "Collection must reclaim the former permanent detail column.");
-            Assert.That(grid.GetComponentsInChildren<Button>().Count(button => button.interactable), Is.EqualTo(12));
+            Assert.That(panel.anchorMax.x, Is.LessThan(.76f), "The right side holds the current run deck panel.");
+            Assert.That(grid.GetComponentsInChildren<Button>().Count(button => button.interactable), Is.EqualTo(10));
         }
 
         [Test]
@@ -65,7 +66,10 @@ namespace Project333.Tests.EditMode
             Assert.That(_controller.IsCardDetailOpen, Is.True);
             var selected = Field<string>("_selectedCardId");
             Assert.That(Field<Text>("_detailTitleText").text, Is.Not.Empty);
-            Assert.That(Field<Image>("_detailArtworkImage").sprite, Is.Not.Null);
+            // Units/buildings show their Idle visual; spells show the artwork (landscape window, 2026-12-02).
+            var idle = Field<Image>("_detailIdleImage");
+            var artwork = Field<Image>("_detailArtworkImage");
+            Assert.That(idle.gameObject.activeSelf ? idle.sprite : artwork.sprite, Is.Not.Null);
             _controller.CloseCardDetailFromUi();
             Assert.That(_controller.IsCardDetailOpen, Is.False);
             Assert.That(Field<int>("_currentPageIndex"), Is.EqualTo(page));
@@ -91,7 +95,7 @@ namespace Project333.Tests.EditMode
             });
             Assert.That(_controller.IsCardDetailOpen, Is.False, "Server completion must not unexpectedly reopen a dismissed modal.");
             _controller.SelectCardFromGrid("Cerberus");
-            Assert.That(Field<Text>("_detailOwnershipText").text, Does.Contain("Lv.2"));
+            Assert.That(Field<Text>("_detailLevelText").text, Is.EqualTo("Lv.2"));
             Assert.That(Field<Text>("_detailOwnershipText").text, Does.Contain("95"));
         }
 
@@ -99,13 +103,13 @@ namespace Project333.Tests.EditMode
         public void PageBounds_KeepTwelveSlotsAndDisableOnlyUnusedLastPageCards()
         {
             var count = ((ICollection)typeof(OwnedCardsSceneController).GetField("_cardGridEntries", Hidden).GetValue(_controller)).Count;
-            var pages = Math.Max(1, (count + 11) / 12);
+            var pages = Math.Max(1, (count + 9) / 10);
             for (var i = 0; i < pages + 3; i++) _controller.ShowNextPageFromUi();
             Assert.That(Field<int>("_currentPageIndex"), Is.EqualTo(pages - 1));
             Assert.That(Field<Button>("_nextPageButton").interactable, Is.False);
-            var expected = count - (pages - 1) * 12;
+            var expected = count - (pages - 1) * 10;
             var grid = Field<RectTransform>("_cardGridRoot");
-            Assert.That(grid.childCount, Is.EqualTo(12));
+            Assert.That(grid.Cast<Transform>().Count(slot => slot.gameObject.activeSelf), Is.EqualTo(10));
             Assert.That(grid.GetComponentsInChildren<Button>().Count(button => button.interactable), Is.EqualTo(expected));
             Assert.That(_controller.IsCardDetailOpen, Is.False);
             for (var i = 0; i < pages + 3; i++) _controller.ShowPreviousPageFromUi();
@@ -150,7 +154,7 @@ namespace Project333.Tests.EditMode
             Assert.That(_scene.IsValid() && _scene.isLoaded, Is.True);
         }
         [TestCase("Cerberus", 0, 0)]
-        [TestCase("Cerberus", 100, 13)]
+        [TestCase("Cerberus", 1000, 3)]
         [TestCase("Microreactor", 100, 0)]
         public void DetailUpgradeButton_RetainsUnavailableStates(string cardId, int copies, int level)
         {
@@ -161,24 +165,39 @@ namespace Project333.Tests.EditMode
             Assert.That(Field<Text>("_upgradeButtonLabel").text, Is.Not.Empty);
         }
 
-        [TestCase("Golem", "물리/마법 방어력: 3 / 0")]
-        [TestCase("BlueDragon", "마나 9")]
-        [TestCase("RedDragon", "마나 10")]
-        [TestCase("Gwangma", "ATK/HP: 30 / 60")]
-        [TestCase("Werewolf", "ATK/HP: 10 / 30")]
-        [TestCase("ElfLongbowScout", "종족: 엘프")]
-        public void CurrentDetail_UsesBattleDatabase(string cardId, string expected)
+        [TestCase("Golem", "물리 방어력", "3")]
+        [TestCase("Golem", "마법 방어력", "0")]
+        [TestCase("BlueDragon", "비용", "마나 9")]
+        [TestCase("RedDragon", "비용", "마나 10")]
+        [TestCase("Gwangma", "공격력", "30")]
+        [TestCase("Gwangma", "체력", "60")]
+        [TestCase("Werewolf", "공격력", "10")]
+        [TestCase("Werewolf", "체력", "30")]
+        public void CurrentDetail_UsesBattleDatabase(string cardId, string label, string expected)
         {
-            var asset = (CardDefinitionAsset)typeof(OwnedCardsSceneController).GetMethod("ResolveCardAsset", Hidden).Invoke(_controller, new object[] { cardId });
-            Assert.That(asset, Is.Not.Null);
-            var text = (string)typeof(OwnedCardsSceneController).GetMethod("BuildDetailMetaText", Hidden).Invoke(_controller, new object[] { asset, 0 });
-            Assert.That(text, Does.Contain(expected));
+            Assert.That(CellValue(Model(cardId, 0), label), Is.EqualTo(expected));
+        }
+
+        [TestCase("ElfLongbowScout", "엘프")]
+        [TestCase("A-111", "기계")]
+        [TestCase("A-212", "기계")]
+        [TestCase("A-301", "기계")]
+        [TestCase("SkyBattleship", "기계")]
+        [TestCase("StealthBomber", "기계")]
+        [TestCase("A-413", "기계")]
+        [TestCase("Tank", "기계")]
+        [TestCase("ArmoredVehicle", "기계")]
+        [TestCase("AntiAircraftGun", "기계")]
+        [TestCase("A-112", "기계")]
+        public void CurrentDetail_ShowsUnitRaceAfterAffiliation(string cardId, string race)
+        {
+            Assert.That(Model(cardId, 0).AffiliationLine, Does.EndWith(" · " + race));
         }
 
         [Test]
         public void CurrentDetail_IgnoresStaleAssetStatsAndCost()
         {
-            var original = (CardDefinitionAsset)typeof(OwnedCardsSceneController).GetMethod("ResolveCardAsset", Hidden).Invoke(_controller, new object[] { "Golem" });
+            var original = Asset("Golem");
             var stale = UnityEngine.Object.Instantiate(original);
             try
             {
@@ -187,26 +206,27 @@ namespace Project333.Tests.EditMode
                 serialized.FindProperty("_attack").intValue = 999;
                 serialized.FindProperty("_cost").FindPropertyRelative("_mana").intValue = 99;
                 serialized.ApplyModifiedPropertiesWithoutUndo();
-                var text = (string)typeof(OwnedCardsSceneController).GetMethod("BuildDetailMetaText", Hidden).Invoke(_controller, new object[] { stale, 0 });
-                Assert.That(text, Does.Contain("물리/마법 방어력: 3 / 0"));
-                Assert.That(text, Does.Contain("마나 2"));
-                Assert.That(text, Does.Not.Contain("999"));
+                var model = Model(stale, 0);
+                Assert.That(CellValue(model, "물리 방어력"), Is.EqualTo("3"));
+                Assert.That(CellValue(model, "비용"), Is.EqualTo("마나 2"));
+                Assert.That(model.StatCells.Any(cell => cell.Value.Contains("999")), Is.False);
             }
             finally { UnityEngine.Object.DestroyImmediate(stale); }
         }
 
         [TestCase("firebolt")]
+        [TestCase("RPG")]
+        [TestCase("WhitePhosphorusGrenade")]
         [TestCase("TimedBomb")]
         [TestCase("BiochemicalBomb")]
         public void CurrentDetail_ShowsUpgradedSpellDamage(string cardId)
         {
-            var asset = (CardDefinitionAsset)typeof(OwnedCardsSceneController).GetMethod("ResolveCardAsset", Hidden).Invoke(_controller, new object[] { cardId });
-            Assert.That(asset, Is.Not.Null);
             var record = JsonCardDefinitionDatabase.FromJson(Resources.Load<TextAsset>("Project333/Data/cards").text).Cards.Single(c => c.Id == cardId);
-            var text = (string)typeof(OwnedCardsSceneController).GetMethod("BuildDetailMetaText", Hidden).Invoke(_controller, new object[] { asset, 13 });
-            Assert.That(text, Does.Contain("피해량: " + (record.Damage + 13)));
-            Assert.That(text, Does.Contain("효과 (기본 수치)"));
-            Assert.That(text, Does.Not.Contain("종족:"));
+            var model = Model(cardId, 3);
+            var damage = model.StatCells.Single(cell => cell.Label.StartsWith("피해량", StringComparison.Ordinal));
+            Assert.That(damage.Value, Is.EqualTo((record.Damage + 9).ToString()), "User 2026-12-01: +3 damage per level, max Lv.3.");
+            Assert.That(model.EffectText, Does.Contain("효과 (기본 수치)"));
+            Assert.That(model.AffiliationLine, Does.Not.Contain("·"));
         }
 
         [Test]
@@ -217,15 +237,14 @@ namespace Project333.Tests.EditMode
             {
                 asset.ConfigureBaseForTests("Nuclear", "뉴클리어", new ResourceSetData(0, 0, 1, 0));
                 asset.ConfigureForTests("nuclear", damage: 999, damageType: Project333.Runtime.Domain.Cards.DamageType.Magic);
-                foreach (var level in new[] { 0, 1, 13 })
+                foreach (var level in new[] { 0, 1, 3 })
                 {
-                    var text = (string)typeof(OwnedCardsSceneController).GetMethod("BuildDetailMetaText", Hidden)
-                        .Invoke(_controller, new object[] { asset, level });
-                    Assert.That(text, Does.Contain("피해량: " + (100 + level)));
-                    Assert.That(text, Does.Contain("고정 데미지 " + (100 + level) + "을 입힌다."));
-                    Assert.That(text, Does.Contain("사용 당시 상대 전장에 있는 유닛(마스터 포함)에 영구 낙진 +1중첩.").And.Contain("중첩당 고정 피해 10."));
-                    Assert.That(text, Does.Contain("전력 13"));
-                    Assert.That(text, Does.Not.Contain("999").And.Not.Contain("효과 (기본 수치)"));
+                    var model = Model(asset, level);
+                    Assert.That(CellValue(model, "피해량 (고정)"), Is.EqualTo((100 + 3 * level).ToString()));
+                    Assert.That(model.EffectText, Does.Contain("고정 데미지 " + (100 + 3 * level) + "을 입힌다."));
+                    Assert.That(model.EffectText, Does.Contain("사용 당시 상대 전장에 있는 유닛(마스터 포함)에 영구 낙진 +1중첩.").And.Contain("중첩당 고정 피해 10."));
+                    Assert.That(CellValue(model, "비용"), Is.EqualTo("전력 13"));
+                    Assert.That(model.EffectText, Does.Not.Contain("999").And.Not.Contain("효과 (기본 수치)"));
                 }
             }
             finally { UnityEngine.Object.DestroyImmediate(asset); }
@@ -239,14 +258,15 @@ namespace Project333.Tests.EditMode
             {
                 asset.ConfigureBaseForTests("Earthquake", "지진", new ResourceSetData(0, 0, 10, 0));
                 asset.ConfigureForTests("earthquake", damage: 999, damageType: Project333.Runtime.Domain.Cards.DamageType.Magic);
-                foreach (var level in new[] { 0, 1, 13 })
+                foreach (var level in new[] { 0, 1, 3 })
                 {
-                    var text = (string)typeof(OwnedCardsSceneController).GetMethod("BuildDetailMetaText", Hidden)
-                        .Invoke(_controller, new object[] { asset, level });
-                    Assert.That(text, Does.Contain("피해량: " + (10 + level)));
-                    Assert.That(text, Does.Contain("물리 데미지 " + (10 + level) + "을 입힌다.").And.Contain("건물에는 3배"));
-                    Assert.That(text, Does.Contain("골드 3").And.Contain("언커먼").And.Contain("중립"));
-                    Assert.That(text, Does.Not.Contain("999").And.Not.Contain("효과 (기본 수치)").And.Not.Contain("종족:"));
+                    var model = Model(asset, level);
+                    Assert.That(CellValue(model, "피해량 (물리)"), Is.EqualTo((10 + 3 * level).ToString()));
+                    Assert.That(model.EffectText, Does.Contain("물리 데미지 " + (10 + 3 * level) + "을 입힌다.").And.Contain("건물에는 3배"));
+                    Assert.That(CellValue(model, "비용"), Is.EqualTo("골드 3"));
+                    Assert.That(model.RarityLabel, Is.EqualTo("Uncommon"));
+                    Assert.That(model.AffiliationLine, Is.EqualTo("중립"));
+                    Assert.That(model.EffectText, Does.Not.Contain("999").And.Not.Contain("효과 (기본 수치)"));
                 }
             }
             finally { UnityEngine.Object.DestroyImmediate(asset); }
@@ -260,14 +280,15 @@ namespace Project333.Tests.EditMode
             {
                 asset.ConfigureBaseForTests("Meteor", "메테오", new ResourceSetData(0, 0, 10, 0));
                 asset.ConfigureForTests("meteor", damage: 999, damageType: Project333.Runtime.Domain.Cards.DamageType.Physical);
-                for (var level = 0; level <= 13; level++)
+                for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++)
                 {
-                    var text = (string)typeof(OwnedCardsSceneController).GetMethod("BuildDetailMetaText", Hidden)
-                        .Invoke(_controller, new object[] { asset, level });
-                    Assert.That(text, Does.Contain("피해량: " + (40 + level)));
-                    Assert.That(text, Does.Contain("마법 데미지 " + (40 + level) + "을 입힌다."));
-                    Assert.That(text, Does.Contain("마나 7").And.Contain("유니크").And.Contain("판타지"));
-                    Assert.That(text, Does.Not.Contain("999").And.Not.Contain("효과 (기본 수치)").And.Not.Contain("종족:"));
+                    var model = Model(asset, level);
+                    Assert.That(CellValue(model, "피해량 (마법)"), Is.EqualTo((40 + 3 * level).ToString()));
+                    Assert.That(model.EffectText, Does.Contain("마법 데미지 " + (40 + 3 * level) + "을 입힌다."));
+                    Assert.That(CellValue(model, "비용"), Is.EqualTo("마나 7"));
+                    Assert.That(model.RarityLabel, Is.EqualTo("Unique"));
+                    Assert.That(model.AffiliationLine, Is.EqualTo("판타지"));
+                    Assert.That(model.EffectText, Does.Not.Contain("999").And.Not.Contain("효과 (기본 수치)"));
                 }
             }
             finally { UnityEngine.Object.DestroyImmediate(asset); }
@@ -277,8 +298,6 @@ namespace Project333.Tests.EditMode
         public void CurrentDetail_AllCatalogCardsMatchBattleStatsAtEveryLevel()
         {
             var records = JsonCardDefinitionDatabase.FromJson(Resources.Load<TextAsset>("Project333/Data/cards").text).Cards;
-            var method = typeof(OwnedCardsSceneController).GetMethod("BuildDetailMetaText", Hidden);
-            var badge = typeof(OwnedCardsSceneController).GetMethod("TryBuildDetailStatDisplay", BindingFlags.Static | BindingFlags.NonPublic);
             var catalog = Field<CardDefinitionCatalogAsset>("_cardCatalogAsset");
             var checkedCards = 0;
             foreach (var asset in catalog.Cards.Where(c => c != null))
@@ -286,23 +305,22 @@ namespace Project333.Tests.EditMode
                 var record = records.SingleOrDefault(c => c.Id == asset.CardId);
                 if (record == null) continue;
                 checkedCards++;
-                for (var level = 0; level <= 13; level++)
+                for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++)
                 {
-                    var text = (string)method.Invoke(_controller, new object[] { asset, level });
-                    Assert.That(text, Does.Not.Contain("변환 실패"), asset.CardId);
-                    if (Project333.Runtime.Application.Services.CardStatDisplay.TryCreate(record.ToDefinition(), level, out var expected))
+                    var model = Model(asset, level);
+                    Assert.That(model.EffectText, Does.Not.Contain("변환 실패"), asset.CardId);
+                    Assert.That(model.StatCells, Is.Not.Empty, asset.CardId);
+                    var isOccupant = record.DefinitionType == JsonCardDefinitionKind.Unit || record.DefinitionType == JsonCardDefinitionKind.Building;
+                    if (isOccupant && Project333.Runtime.Application.Services.CardStatDisplay.TryCreate(record.ToDefinition(), level, out var expected))
                     {
-                        var arguments = new object[] { asset, level, null };
-                        Assert.That((bool)badge.Invoke(null, arguments), Is.True, asset.CardId);
-                        var actual = (Project333.Runtime.Application.Services.CardStatDisplay)arguments[2];
-                        Assert.That(actual.Attack, Is.EqualTo(expected.Attack), asset.CardId + " attack/damage");
-                        Assert.That(actual.Hp, Is.EqualTo(expected.Hp), asset.CardId + " HP");
+                        if (record.DefinitionType == JsonCardDefinitionKind.Unit)
+                            Assert.That(CellValue(model, "공격력"), Is.EqualTo(expected.Attack.ToString()), asset.CardId + " attack");
+                        Assert.That(CellValue(model, "체력"), Is.EqualTo(expected.Hp.ToString()), asset.CardId + " HP");
+                        Assert.That(CellValue(model, "물리 방어력"), Is.EqualTo(record.PhysicalDefense.ToString()), asset.CardId);
+                        Assert.That(CellValue(model, "마법 방어력"), Is.EqualTo(record.MagicDefense.ToString()), asset.CardId);
                     }
-                    if (record.DefinitionType == JsonCardDefinitionKind.Unit || record.DefinitionType == JsonCardDefinitionKind.Building)
-                        Assert.That(text, Does.Contain($"물리/마법 방어력: {record.PhysicalDefense} / {record.MagicDefense}"), asset.CardId);
-                    if (record.DefinitionType == JsonCardDefinitionKind.Unit)
-                        Assert.That(text.IndexOf("종족:", StringComparison.Ordinal), Is.LessThan(text.IndexOf("소속:", StringComparison.Ordinal)), asset.CardId);
-                    else Assert.That(text, Does.Not.Contain("종족:"), asset.CardId);
+                    if (record.DefinitionType != JsonCardDefinitionKind.Unit)
+                        Assert.That(model.AffiliationLine, Does.Not.Contain("·"), asset.CardId + ": only units show a race.");
                 }
             }
             Assert.That(checkedCards, Is.GreaterThanOrEqualTo(36));
@@ -311,16 +329,17 @@ namespace Project333.Tests.EditMode
         [Test]
         public void UpgradeCostsAndButtonAvailabilityUseNewScheduleAtEveryTargetLevel()
         {
-            var amounts = new[] { 3, 6, 10, 20, 30, 33, 33, 33, 33, 33, 33, 33, 33 };
+            var amounts = new[] { 3, 33, 333 }; // User 2026-12-01: target Lv.1/2/3.
             for (var level = 0; level < amounts.Length; level++)
             {
                 var amount = amounts[level];
                 SetGold(amount);
                 Present(new OwnedCardDto { CardId = "Cerberus", CopyCount = amount, UpgradeLevel = level });
                 _controller.SelectCardFromGrid("Cerberus");
-                var text = Field<Text>("_detailOwnershipText").text;
-                Assert.That(text, Does.Contain("다음 강화: Lv." + (level + 1)));
-                Assert.That(text, Does.Contain($"필요 카드: {amount}/{amount}").And.Contain($"필요 골드: {amount}/{amount}"));
+                Assert.That(Field<Text>("_detailLevelText").text, Is.EqualTo("Lv." + level));
+                Assert.That(Field<Text>("_detailOwnershipText").text, Is.EqualTo($"보유 카드 {amount} / {amount}"));
+                Assert.That(Field<Text>("_upgradeButtonLabel").text, Is.EqualTo("Level Up"));
+                Assert.That(Field<Text>("_upgradeGoldText").text, Is.EqualTo(amount.ToString()));
                 Assert.That(Field<Button>("_upgradeButton").interactable, Is.True, "Exact materials at Lv." + (level + 1));
                 SetGold(amount - 1);
                 Present(new OwnedCardDto { CardId = "Cerberus", CopyCount = amount, UpgradeLevel = level });
@@ -330,10 +349,22 @@ namespace Project333.Tests.EditMode
                 Assert.That(Field<Button>("_upgradeButton").interactable, Is.False, "One card short at Lv." + (level + 1));
             }
             SetGold(1000);
-            Present(new OwnedCardDto { CardId = "Cerberus", CopyCount = 1000, UpgradeLevel = 13 });
-            Assert.That(Field<Text>("_detailOwnershipText").text, Does.Contain("최대 레벨"));
+            Present(new OwnedCardDto { CardId = "Cerberus", CopyCount = 1000, UpgradeLevel = 3 });
+            Assert.That(Field<Text>("_detailOwnershipText").text, Does.Contain("MAX"));
+            Assert.That(Field<Text>("_upgradeButtonLabel").text, Is.EqualTo("MAX"));
             Assert.That(Field<Button>("_upgradeButton").interactable, Is.False);
         }
+        private CardDefinitionAsset Asset(string cardId)
+        {
+            var asset = (CardDefinitionAsset)typeof(OwnedCardsSceneController).GetMethod("ResolveCardAsset", Hidden).Invoke(_controller, new object[] { cardId });
+            Assert.That(asset, Is.Not.Null, cardId);
+            return asset;
+        }
+        private OwnedCardDetailModel Model(string cardId, int level) => Model(Asset(cardId), level);
+        private OwnedCardDetailModel Model(CardDefinitionAsset asset, int level) =>
+            (OwnedCardDetailModel)typeof(OwnedCardsSceneController).GetMethod("BuildDetailModel", Hidden)
+                .Invoke(_controller, new object[] { asset, asset.DisplayName, 0, level });
+        private static string CellValue(OwnedCardDetailModel model, string label) => model.StatCells.Single(cell => cell.Label == label).Value;
         private void Present(params OwnedCardDto[] cards) => Invoke("PresentOwnedCards", new MeResponse
         { CollectionSummary = new CollectionSummaryDto { OwnedCards = cards } });
         private T Field<T>(string name) => (T)typeof(OwnedCardsSceneController).GetField(name, Hidden).GetValue(_controller);

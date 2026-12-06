@@ -228,7 +228,7 @@ namespace Project333.Tests.EditMode
                 {EventType=BattleEventType.DamageApplied,SourceCardId="RedDragon",SourceRuntimeId=source,SourceOwnerId=PlayerId.Player,
                     TargetOwnerId=PlayerId.AI,TargetCoord=TileCoordDto.FromDomain(new TileCoord(index,0)),RuntimeId="victim-"+index,TargetRuntimeId="victim-"+index,
                     Amount=33,HpBefore=100,HpAfter=67,DamageType=DamageType.Magic,ValueCause=BattleValueChangeCause.RedDragon}).ToArray();
-                var groups=(List<IReadOnlyList<BattleEventDto>>)typeof(BattleBootstrapper).GetMethod("BuildOnlineAnimationGroups",Static).Invoke(null,new object[]{packets});
+                var groups=(List<IReadOnlyList<BattleEventDto>>)typeof(BattleBootstrapper).GetMethod("BuildOnlineAnimationGroups",Static).Invoke(null,new object[]{packets,null});
                 Assert.That(groups.Count,Is.EqualTo(2));
                 foreach(var group in groups)
                 {
@@ -238,7 +238,7 @@ namespace Project333.Tests.EditMode
                 var explicitCue=new BattleEventDto{EventType=BattleEventType.AreaSpellEffectTriggered,EffectId=EffectId,SourceCardId="RedDragon",
                     SourceOwnerId=PlayerId.Player,TargetOwnerId=PlayerId.AI,TargetCoords=Coords().Select(TileCoordDto.FromDomain).ToList()};
                 groups=(List<IReadOnlyList<BattleEventDto>>)typeof(BattleBootstrapper).GetMethod("BuildOnlineAnimationGroups",Static).Invoke(null,
-                    new object[]{new[]{explicitCue}.Concat(packets.Take(2)).ToArray()});
+                    new object[]{new[]{explicitCue}.Concat(packets.Take(2)).ToArray(),null});
                 Assert.That(groups.Count,Is.EqualTo(1));Assert.That(groups[0].Count(e=>e.EventType==BattleEventType.AreaSpellEffectTriggered),Is.EqualTo(1));
             }
         }
@@ -335,7 +335,7 @@ namespace Project333.Tests.EditMode
                 _canvas.sizeDelta=size;var layout=BoardResponsiveLayoutCalculator.Calculate((int)size.x,(int)size.y,new Rect(0,0,size.x,size.y),.9f,24,48,new Vector2(8,8),1,170);
                 foreach(var tile in Board.PlayerTileViews.Concat(Board.AITileViews)){var rect=(RectTransform)tile.transform;rect.sizeDelta=layout.TileSize;rect.anchoredPosition=layout.GetTileCenter(tile.OwnerId,tile.Coord);}Canvas.ForceUpdateCanvases();
             }
-            internal float Play(PlayerId owner)=>(float)EffectType.GetMethod("Play",Hidden).Invoke(Effect,new object[]{Board,owner});
+            internal float Play(PlayerId owner)=>(float)EffectType.GetMethod("Play",Hidden).Invoke(Effect,new object[]{Board,owner,null});
             internal void Cancel()=>EffectType.GetMethod("Cancel",Hidden).Invoke(Effect,null);
             internal void Sample(float age){Set(Effect,"_startedAt",Time.unscaledTime-age);EffectType.GetMethod("LateUpdate",Hidden).Invoke(Effect,null);Canvas.ForceUpdateCanvases();}
             internal object Online(BattleEventDto source,IReadOnlyList<BattleEventDto> events)=>typeof(BattleBootstrapper).GetMethod("BuildOnlineImpactAnimationRequest",Hidden).Invoke(Bootstrapper,new object[]{source?.CardId??source?.SourceCardId,source,events});

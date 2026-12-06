@@ -28,10 +28,15 @@ internal static class MagicAmplificationChecks
             for(var i=0;i<2;i++)
             {
                 state.GetPlayer(owner).Hand.Add(cardId);
-                state.GetPlayer(owner).Resources.Add(new ResourceSet(1,0,0,0));
-                session.ApplyCommand(new ClientBattleCommandMessage {ActorId=actor,CommandType=OnlineBattleCommandType.CastScriptedSpell,CardId=cardId});
+                state.GetPlayer(owner).Resources.Add(new ResourceSet(MagicAmplificationCircleRules.ManaCost,0,0,0));
+                session.ApplyCommand(new ClientBattleCommandMessage {ActorId=actor,CommandType=OnlineBattleCommandType.PlayBuildingCard,
+                    ExpectedTurnNumber=state.TurnNumber,CardId=cardId,HasTarget=true,TargetOwnerId=actor,
+                    TargetCoord=new TileCoordDto{Column=i,Row=0}});
             }
-            if(SpellPowerRules.GetTotal(state,owner)!=20)throw new Exception("Server cast did not stack SpellPower.");
+            var circles=state.GetBoard(owner).EnumerateOccupants().Where(o=>o.CardId==cardId).ToList();
+            if(circles.Count!=2||circles.Any(c=>c.Kind!=OccupantKind.Building||c.MaxHp!=MagicAmplificationCircleRules.BaseHealth))
+                throw new Exception("Server did not summon two HP 10 Magic Amplification Circle buildings.");
+            if(SpellPowerRules.GetTotal(state,owner)!=20)throw new Exception("Two circles did not stack SpellPower.");
             var capture=typeof(BattleSession).GetMethod("CreateDomainSnapshot",BindingFlags.NonPublic|BindingFlags.Instance)!;
             var restore=typeof(BattleSession).GetMethod("RestoreBattleState",BindingFlags.NonPublic|BindingFlags.Static)!;
             BattleState RoundTrip()
@@ -53,9 +58,9 @@ internal static class MagicAmplificationChecks
             });
             if(target.CurrentHp!=70)throw new Exception("Restored SpellPower did not amplify server damage.");
             session.ApplyCommand(new ClientBattleCommandMessage{ActorId=actor,CommandType=OnlineBattleCommandType.EndTurn});
-            if(SpellPowerRules.GetTotal(state,owner)!=0||SpellPowerRules.GetTotal(RoundTrip(),owner)!=0)
-                throw new Exception("Expired SpellPower resurrected on reconnect.");
+            if(SpellPowerRules.GetTotal(state,owner)!=20||SpellPowerRules.GetTotal(RoundTrip(),owner)!=20)
+                throw new Exception("Building SpellPower must persist across turn end and reconnect.");
         }
-        Console.WriteLine("PASS MagicAmplification: both seats, cast/stack, mid-turn JSON restore, amplified server spell and expiry after end-turn/reconnect.");
+        Console.WriteLine("PASS MagicAmplification: both seats, server building summon/stack, JSON restore, amplified server spell and persistence after end-turn/reconnect.");
     }
 }

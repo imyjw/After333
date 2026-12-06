@@ -152,10 +152,6 @@ namespace Project333.Editor
                 var page = Ref<Text>(serialized, "_pageText");
                 Region(page.rectTransform, 0.35f, 0.015f, 0.65f, 0.07f, 0f);
                 StyleText(page, font, 23, Cream, TextAnchor.MiddleCenter);
-                var legend = Label(collection, "UpgradeLegend", font, 16,
-                    new Color(0.43f, 0.85f, 0.53f), "초록 테두리 · 강화 가능");
-                Region(legend.rectTransform, 0.65f, 0.015f, 0.98f, 0.07f, 0f);
-                legend.alignment = TextAnchor.MiddleRight;
 
                 var detail = Ref<RectTransform>(serialized, "_detailPanelRoot");
                 Region(detail, 0.648f, 0.09f, 0.975f, 0.85f, 0f);

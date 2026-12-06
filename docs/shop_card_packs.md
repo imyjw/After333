@@ -81,6 +81,8 @@
 
 연출 구현은 `Assets/Project333/Runtime/Presentation/Shop/ShopCardPackRevealView.cs`, 원본 그림은 `Assets/Project333/Resources/Project333/UI/Shop/CardPackStates.png`이다. Resources 경로는 `Project333/UI/Shop/CardPackStates`, 네이티브 스프라이트 이름은 `CardPackClosed`, `CardPackOpen`, `CardPackTornTop`이며 3개 프레임은 같은 크기의 투명 셀을 사용한다. 그림 제작 프롬프트·네이티브 임포트 기록과 검증 자료는 작업 증거에 남긴다.
 
+결과 10장 카드의 희귀도 연출(2026-11-26 최신): 레어(파랑 `#2E91FF`)·유니크(진한 빨강 `#FF141A` + 안쪽 코어 림 `#FF3D33` 2중 글로우)·레전더리(황금 `#FFC70F`) 카드에 4면 테두리 오러를 표시한다. 테두리 궤도 스파크는 사용하지 않으며, 유니크·레전더리 카드에는 `RectMask2D`로 클리핑된 대각선 광택 스윕(`FoilMask` + `FoilSweepBar`)을 유지한다.
+
 ## 적용과 검증 범위
 
 서버는 기존 migration을 순서대로 적용한 후 `0022_card_pack_purchase_receipts.sql`이 필요하다. 이 migration은 `account_operation_receipts`의 작업 종류 제약에 `card_pack_purchase`를 추가한다. 클라이언트 소스만 바꿔도 운영 서버가 새 API나 영수증 종류를 지원하게 되지는 않는다.

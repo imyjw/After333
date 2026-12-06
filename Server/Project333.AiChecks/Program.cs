@@ -13,6 +13,7 @@ using ServerEventType = Project333.PvpServer.Messages.BattleEventType;
 using ServerPlayerId = Project333.PvpServer.Messages.PlayerIdDto;
 
 // Offline checks only: no HTTP listener, database, accounts, rewards or production matches.
+if (args.Contains("--pve-ai-decks-only")) { PveAiDeckChecks.Run(); return; }
 if (args.Contains("--turn-timeout-delivery-only")) { await TurnTimeoutDeliveryChecks.RunAsync(); return; }
 if (args.Contains("--combat-log-previews-only")) { CombatLogPreviewChecks.Run(); return; }
 if (args.Contains("--opening-gold-only")) { OpeningGoldChecks.Run(); return; }
@@ -27,6 +28,8 @@ if (args.Contains("--orc-berserker-only")) { OrcBerserkerChecks.Run(); return; }
 if (args.Contains("--meteor-only")) { MeteorChecks.Run(); return; }
 if (args.Contains("--earthquake-only")) { EarthquakeChecks.Run(); return; }
 if (args.Contains("--timed-bomb-only")) { TimedBombChecks.Run(); return; }
+if (args.Contains("--active-effects-only")) { ActiveEffectChecks.Run(); return; }
+if (args.Contains("--unit-races-only")) { UnitRaceChecks.Run(); return; }
 if (args.Contains("--status-tooltips-only")) { CombatStatBuffChecks.Run(); return; }
 CombatStatBuffChecks.Run();
 if (args.Contains("--magic-amplification-only")) { MagicAmplificationChecks.Run(); return; }

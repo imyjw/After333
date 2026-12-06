@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Collections.Generic;
 using System.Reflection;
@@ -7,9 +8,13 @@ using Project333.Runtime.Application.Gateways;
 using Project333.Runtime.Application.Services;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Domain.Board;
+using Project333.Runtime.Domain.Cards;
+using Project333.Runtime.Domain.Resources;
+using Project333.Runtime.Infrastructure.Data;
 using Project333.Runtime.Presentation.Battle;
 using Project333.Runtime.Presentation.Hand;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Project333.Tests.EditMode
@@ -133,6 +138,12 @@ namespace Project333.Tests.EditMode
             Assert.That(button,Is.Not.Null);
             Assert.That(button.gameObject.activeSelf,Is.True);
             Assert.That(button.GetComponentInChildren<Text>().text,Is.EqualTo("액티브"));
+            var frame=Resources.Load<Sprite>(BattlePlayerInputController.ActiveEffectButtonFrameResourcePath);
+            Assert.That(frame,Is.Not.Null,"Caption-free end turn button frame.");
+            var buttonImage=(Image)button.targetGraphic;
+            Assert.That(buttonImage.sprite,Is.SameAs(frame));
+            Assert.That(buttonImage.preserveAspect,Is.True);
+            Assert.That(buttonImage.color,Is.EqualTo(Color.white));
             var before=state.Player.Resources.Gold;
             button.onClick.Invoke();
             Assert.That(state.Player.Resources.Gold,Is.EqualTo(before-1));
@@ -209,8 +220,24 @@ namespace Project333.Tests.EditMode
                 Assert.That(button.GetComponent<GraphicRaycaster>(),Is.Not.Null);
                 Canvas.ForceUpdateCanvases();
                 var rect=(RectTransform)button.transform;
+                var endTurnRect=scene.GetRootGameObjects().SelectMany(r=>r.GetComponentsInChildren<BattleScreenPresenter>(true)).First().TutorialEndTurnRect;
+                Assert.That(endTurnRect,Is.Not.Null);
                 Assert.That(rect.rect.width,Is.GreaterThan(0));
                 Assert.That(rect.rect.height,Is.GreaterThan(0));
+                // 2026-11-30: the Active button is the END button's on-screen size times the scene's multiplier.
+                var multiplier=(float)typeof(BattlePlayerInputController).GetField("_activeEffectButtonSizeMultiplier",
+                    System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(controller);
+                Assert.That(multiplier,Is.GreaterThan(1f),"The Active button must be larger than the END button.");
+                if (Mathf.Abs(endTurnRect.lossyScale.x) > 0.0001f && Mathf.Abs(rect.lossyScale.x) > 0.0001f)
+                {
+                    Assert.That(rect.rect.width*Mathf.Abs(rect.lossyScale.x),Is.EqualTo(endTurnRect.rect.width*Mathf.Abs(endTurnRect.lossyScale.x)*multiplier).Within(0.1f));
+                    Assert.That(rect.rect.height*Mathf.Abs(rect.lossyScale.y),Is.EqualTo(endTurnRect.rect.height*Mathf.Abs(endTurnRect.lossyScale.y)*multiplier).Within(0.1f));
+                }
+                else
+                {
+                    Assert.That(rect.rect.width,Is.EqualTo(endTurnRect.rect.width*multiplier).Within(0.1f));
+                    Assert.That(rect.rect.height,Is.EqualTo(endTurnRect.rect.height*multiplier).Within(0.1f));
+                }
                 button.onClick.Invoke();
                 Assert.That(flow.CurrentBattleState.Player.Resources.Power,Is.EqualTo(2));
             }
@@ -500,6 +527,604 @@ namespace Project333.Tests.EditMode
             Assert.That(hand.IsExpanded, Is.True);
             card.NotifyDragCancelled();
         }
+
+        [Test]
+        public void TapThenTapAttack_StillExecutesAttackAndClearsSelection()
+        {
+            var controller = CreateControllerWithFullBoard(out var bootstrapper, out var playerTiles, out var aiTiles);
+            var state = bootstrapper.CurrentBattleState;
+            var attacker = new UnitState(
+                "tap-attacker",
+                "Goblin",
+                PlayerId.Player,
+                new TileCoord(1, 0),
+                AttackType.Melee,
+                attack: 6,
+                maxHp: 12,
+                canMove: true,
+                isScience: false,
+                sciencePowerUpkeep: 0)
+            {
+                HasSummoningSickness = false,
+            };
+            var defender = new UnitState(
+                "tap-defender",
+                "EnemyGoblin",
+                PlayerId.AI,
+                new TileCoord(1, 0),
+                AttackType.Melee,
+                attack: 2,
+                maxHp: 20,
+                canMove: true,
+                isScience: false,
+                sciencePowerUpkeep: 0);
+            state.PlayerBoard.Place(attacker.Position, attacker);
+            state.AIBoard.Place(defender.Position, defender);
+
+            var sourceTile = FindBoardTile(playerTiles, attacker.Position);
+            var targetTile = FindBoardTile(aiTiles, defender.Position);
+            sourceTile.NotifyClicked();
+            Assert.That(controller.HasSelectedUnit, Is.True);
+            Assert.That(controller.SelectedUnitCoord, Is.EqualTo(attacker.Position));
+
+            targetTile.NotifyClicked();
+
+            Assert.That(defender.CurrentHp, Is.EqualTo(14));
+            Assert.That(attacker.RemainingAttacksThisTurn, Is.EqualTo(0));
+            Assert.That(controller.HasSelectedUnit, Is.False);
+        }
+
+        [Test]
+        public void DragToAttack_HighlightsTargetsAndExecutesAttackOnEnemyOccupantRelease()
+        {
+            var controller = CreateControllerWithFullBoard(out var bootstrapper, out var playerTiles, out var aiTiles);
+            var state = bootstrapper.CurrentBattleState;
+            var attacker = new UnitState(
+                "drag-attacker",
+                "Goblin",
+                PlayerId.Player,
+                new TileCoord(1, 0),
+                AttackType.Melee,
+                attack: 7,
+                maxHp: 12,
+                canMove: true,
+                isScience: false,
+                sciencePowerUpkeep: 0)
+            {
+                HasSummoningSickness = false,
+            };
+            var enemyFront = new UnitState(
+                "drag-defender",
+                "EnemyFront",
+                PlayerId.AI,
+                new TileCoord(2, 0),
+                AttackType.Melee,
+                attack: 2,
+                maxHp: 20,
+                canMove: true,
+                isScience: false,
+                sciencePowerUpkeep: 0);
+            state.PlayerBoard.Place(attacker.Position, attacker);
+            state.AIBoard.Place(enemyFront.Position, enemyFront);
+
+            var sourceTile = FindBoardTile(playerTiles, attacker.Position);
+            var allyEmptyTile = FindBoardTile(playerTiles, new TileCoord(0, 0));
+            var enemyFrontTile = FindBoardTile(aiTiles, enemyFront.Position);
+            var enemyMasterTile = FindBoardTile(aiTiles, new TileCoord(2, 1));
+
+            sourceTile.NotifyDragStarted(TileScreenPoint(sourceTile));
+
+            Assert.That(sourceTile.HighlightState, Is.EqualTo(BattleHighlightState.Selected));
+            Assert.That(enemyFrontTile.HighlightState, Is.EqualTo(BattleHighlightState.AttackTarget));
+            Assert.That(enemyMasterTile.HighlightState, Is.EqualTo(BattleHighlightState.None));
+            Assert.That(allyEmptyTile.HighlightState, Is.EqualTo(BattleHighlightState.MoveTarget), "Own empty tiles are drag move targets.");
+
+            sourceTile.NotifyDragged(TileScreenPoint(enemyFrontTile));
+            Assert.That(enemyFrontTile.HighlightState, Is.EqualTo(BattleHighlightState.DragHoverTarget));
+
+            // Back-row master is guarded by enemy frontline, so hovering it does not gain DragHoverTarget.
+            sourceTile.NotifyDragged(TileScreenPoint(enemyMasterTile));
+            Assert.That(enemyMasterTile.HighlightState, Is.EqualTo(BattleHighlightState.None));
+            Assert.That(enemyFrontTile.HighlightState, Is.EqualTo(BattleHighlightState.AttackTarget));
+
+            sourceTile.NotifyDragged(TileScreenPoint(enemyFrontTile));
+            sourceTile.NotifyDragEnded(TileScreenPoint(enemyFrontTile));
+
+            Assert.That(enemyFront.CurrentHp, Is.EqualTo(13));
+            Assert.That(attacker.RemainingAttacksThisTurn, Is.EqualTo(0));
+            Assert.That(controller.HasSelectedUnit, Is.False);
+            Assert.That(sourceTile.HighlightState, Is.EqualTo(BattleHighlightState.None));
+            Assert.That(enemyFrontTile.HighlightState, Is.EqualTo(BattleHighlightState.None));
+        }
+
+        [TestCase("empty_enemy")]
+        [TestCase("off_board")]
+        public void DragToAttack_ReleasedWithoutEnemyOccupant_CancelsCleanlyWithoutBlockingTapAttack(string releaseCase)
+        {
+            var controller = CreateControllerWithFullBoard(out var bootstrapper, out var playerTiles, out var aiTiles);
+            var state = bootstrapper.CurrentBattleState;
+            var attacker = new UnitState(
+                "cancel-drag-attacker",
+                "Goblin",
+                PlayerId.Player,
+                new TileCoord(1, 0),
+                AttackType.Melee,
+                attack: 5,
+                maxHp: 12,
+                canMove: true,
+                isScience: false,
+                sciencePowerUpkeep: 0)
+            {
+                HasSummoningSickness = false,
+            };
+            var defender = new UnitState(
+                "cancel-drag-defender",
+                "EnemyGoblin",
+                PlayerId.AI,
+                new TileCoord(1, 0),
+                AttackType.Melee,
+                attack: 2,
+                maxHp: 20,
+                canMove: true,
+                isScience: false,
+                sciencePowerUpkeep: 0);
+            state.PlayerBoard.Place(attacker.Position, attacker);
+            state.AIBoard.Place(defender.Position, defender);
+
+            var sourceTile = FindBoardTile(playerTiles, attacker.Position);
+            var releasePoint = releaseCase switch
+            {
+                "empty_enemy" => TileScreenPoint(FindBoardTile(aiTiles, new TileCoord(4, 1))),
+                _ => new Vector2(-500f, -500f),
+            };
+
+            sourceTile.NotifyDragStarted(TileScreenPoint(sourceTile));
+            sourceTile.NotifyDragged(releasePoint);
+            sourceTile.NotifyDragEnded(releasePoint);
+
+            Assert.That(defender.CurrentHp, Is.EqualTo(20));
+            Assert.That(attacker.RemainingAttacksThisTurn, Is.EqualTo(1));
+            Assert.That(controller.HasSelectedUnit, Is.False);
+            Assert.That(sourceTile.HighlightState, Is.EqualTo(BattleHighlightState.None));
+
+            // Subsequent tap-then-tap attack still works normally.
+            sourceTile.NotifyClicked();
+            FindBoardTile(aiTiles, defender.Position).NotifyClicked();
+            Assert.That(defender.CurrentHp, Is.EqualTo(15));
+        }
+
+        [Test]
+        public void DragToOwnTile_MovesToEmptyTileAndSwapsOnlyWithMovableOccupant()
+        {
+            var controller = CreateControllerWithFullBoard(out var bootstrapper, out var playerTiles, out _);
+            var state = bootstrapper.CurrentBattleState;
+            // Summoning sickness blocks attacking but not moving, so the drag must still start.
+            var mover = new UnitState("drag-mover", "Goblin", PlayerId.Player, new TileCoord(1, 0), AttackType.Melee,
+                attack: 5, maxHp: 12, canMove: true, isScience: false, sciencePowerUpkeep: 0);
+            var partner = new UnitState("drag-partner", "Goblin", PlayerId.Player, new TileCoord(3, 0), AttackType.Melee,
+                attack: 5, maxHp: 12, canMove: true, isScience: false, sciencePowerUpkeep: 0);
+            var building = new BuildingState("drag-building-block", "ManaPond", PlayerId.Player, new TileCoord(4, 0),
+                canAttack: false, attack: 0, maxHp: 10);
+            state.PlayerBoard.Place(mover.Position, mover);
+            state.PlayerBoard.Place(partner.Position, partner);
+            state.PlayerBoard.Place(building.Position, building);
+
+            void Drag(TileCoord from, TileCoord to)
+            {
+                var source = FindBoardTile(playerTiles, from);
+                var target = TileScreenPoint(FindBoardTile(playerTiles, to));
+                source.NotifyDragStarted(TileScreenPoint(source));
+                source.NotifyDragged(target);
+                if (from == new TileCoord(1, 0) && to == new TileCoord(0, 0))
+                {
+                    Assert.That(FindBoardTile(playerTiles, to).HighlightState, Is.EqualTo(BattleHighlightState.DragHoverTarget));
+                    Assert.That(FindBoardTile(playerTiles, partner.Position).HighlightState, Is.EqualTo(BattleHighlightState.SwapTarget));
+                    Assert.That(FindBoardTile(playerTiles, building.Position).HighlightState, Is.EqualTo(BattleHighlightState.None));
+                }
+                source.NotifyDragEnded(target);
+            }
+
+            Drag(new TileCoord(1, 0), new TileCoord(0, 0));
+            Assert.That(state.PlayerBoard.GetOccupant(new TileCoord(0, 0)), Is.SameAs(mover), "Empty own tile: move.");
+            Assert.That(state.PlayerBoard.GetOccupant(new TileCoord(1, 0)), Is.Null);
+            Assert.That(controller.HasSelectedUnit, Is.False);
+
+            Drag(new TileCoord(0, 0), partner.Position);
+            Assert.That(state.PlayerBoard.GetOccupant(new TileCoord(3, 0)), Is.SameAs(mover), "Movable occupant: swap.");
+            Assert.That(state.PlayerBoard.GetOccupant(new TileCoord(0, 0)), Is.SameAs(partner));
+
+            Drag(new TileCoord(3, 0), building.Position);
+            Assert.That(state.PlayerBoard.GetOccupant(new TileCoord(3, 0)), Is.SameAs(mover), "Immovable building: no swap.");
+            Assert.That(state.PlayerBoard.GetOccupant(building.Position), Is.SameAs(building));
+        }
+
+        [TestCase("summoning_sickness")]
+        [TestCase("building")]
+        [TestCase("ai_turn")]
+        [TestCase("busy")]
+        public void DragToAttack_WhenAttackerCannotAttack_DoesNotStartDragOrAttack(string blockedReason)
+        {
+            var controller = CreateControllerWithFullBoard(out var bootstrapper, out var playerTiles, out var aiTiles);
+            var state = bootstrapper.CurrentBattleState;
+            OccupantState sourceOccupant;
+            if (blockedReason == "building")
+            {
+                sourceOccupant = new BuildingState(
+                    "drag-building",
+                    "ManaPond",
+                    PlayerId.Player,
+                    new TileCoord(0, 0),
+                    canAttack: false,
+                    attack: 0,
+                    maxHp: 10);
+            }
+            else
+            {
+                var unit = new UnitState(
+                    "drag-blocked-unit",
+                    "Goblin",
+                    PlayerId.Player,
+                    new TileCoord(0, 0),
+                    AttackType.Melee,
+                    attack: 5,
+                    maxHp: 12,
+                    canMove: true,
+                    isScience: false,
+                    sciencePowerUpkeep: 0);
+                if (blockedReason != "summoning_sickness")
+                {
+                    unit.HasSummoningSickness = false;
+                }
+
+                sourceOccupant = unit;
+            }
+
+            var defender = new UnitState(
+                "blocked-drag-defender",
+                "EnemyGoblin",
+                PlayerId.AI,
+                new TileCoord(0, 0),
+                AttackType.Melee,
+                attack: 2,
+                maxHp: 20,
+                canMove: true,
+                isScience: false,
+                sciencePowerUpkeep: 0);
+            state.PlayerBoard.Place(sourceOccupant.Position, sourceOccupant);
+            state.AIBoard.Place(defender.Position, defender);
+
+            if (blockedReason == "ai_turn")
+            {
+                state.RestoreRuntimeState(state.TurnNumber + 1, PlayerId.AI, PhaseType.Main);
+            }
+            else if (blockedReason == "busy")
+            {
+                SetPrivateField(bootstrapper, "_isBusy", true);
+            }
+
+            var sourceTile = FindBoardTile(playerTiles, sourceOccupant.Position);
+            var targetTile = FindBoardTile(aiTiles, defender.Position);
+            sourceTile.NotifyDragStarted(TileScreenPoint(sourceTile));
+            sourceTile.NotifyDragged(TileScreenPoint(targetTile));
+            sourceTile.NotifyDragEnded(TileScreenPoint(targetTile));
+
+            Assert.That(defender.CurrentHp, Is.EqualTo(20));
+            Assert.That(controller.HasSelectedUnit, Is.False);
+            Assert.That(targetTile.HighlightState, Is.EqualTo(BattleHighlightState.None));
+        }
+
+        [Test]
+        public void TileLongPressRelay_ForwardsLeftDragToAttack_SuppressesPostDragClick_AndPreservesLaterTap()
+        {
+            var controller = CreateControllerWithFullBoard(out var bootstrapper, out var playerTiles, out var aiTiles);
+            var state = bootstrapper.CurrentBattleState;
+            var attacker = new UnitState(
+                "relay-attacker",
+                "Goblin",
+                PlayerId.Player,
+                new TileCoord(1, 0),
+                AttackType.Melee,
+                attack: 6,
+                maxHp: 12,
+                canMove: true,
+                isScience: false,
+                sciencePowerUpkeep: 0)
+            {
+                HasSummoningSickness = false,
+            };
+            var defender = new UnitState(
+                "relay-defender",
+                "EnemyGoblin",
+                PlayerId.AI,
+                new TileCoord(1, 0),
+                AttackType.Melee,
+                attack: 2,
+                maxHp: 20,
+                canMove: true,
+                isScience: false,
+                sciencePowerUpkeep: 0);
+            state.PlayerBoard.Place(attacker.Position, attacker);
+            state.AIBoard.Place(defender.Position, defender);
+
+            var sourceTile = FindBoardTile(playerTiles, attacker.Position);
+            var targetTile = FindBoardTile(aiTiles, defender.Position);
+            var relay = sourceTile.gameObject.AddComponent<TileLongPressRelay>();
+            relay.Initialize(sourceTile.GetComponent<TileTextView>(), sourceTile);
+            var previewReleasedCount = 0;
+            relay.PreviewReleased += _ => previewReleasedCount += 1;
+
+            var eventSystemObject = Track(new GameObject("EventSystem", typeof(EventSystem)));
+            var eventSystem = eventSystemObject.GetComponent<EventSystem>();
+
+            // Right-button drag does not trigger attack drag.
+            var rightDragData = new PointerEventData(eventSystem)
+            {
+                button = PointerEventData.InputButton.Right,
+                position = TileScreenPoint(sourceTile),
+            };
+            relay.OnBeginDrag(rightDragData);
+            relay.OnEndDrag(new PointerEventData(eventSystem)
+            {
+                button = PointerEventData.InputButton.Right,
+                position = TileScreenPoint(targetTile),
+            });
+            Assert.That(defender.CurrentHp, Is.EqualTo(20));
+
+            // Left-button press-hold-then-drag completes attack, cancels preview release, and suppresses trailing click.
+            var leftDownData = new PointerEventData(eventSystem)
+            {
+                button = PointerEventData.InputButton.Left,
+                position = TileScreenPoint(sourceTile),
+            };
+            relay.OnPointerDown(leftDownData);
+            SetPrivateField(relay, "_pointerDown", true);
+            SetPrivateField(relay, "_previewShown", true);
+            relay.OnBeginDrag(leftDownData);
+            relay.OnDrag(new PointerEventData(eventSystem)
+            {
+                button = PointerEventData.InputButton.Left,
+                position = TileScreenPoint(targetTile),
+            });
+            relay.OnPointerUp(new PointerEventData(eventSystem)
+            {
+                button = PointerEventData.InputButton.Left,
+                position = TileScreenPoint(targetTile),
+            });
+            relay.OnEndDrag(new PointerEventData(eventSystem)
+            {
+                button = PointerEventData.InputButton.Left,
+                position = TileScreenPoint(targetTile),
+            });
+            relay.OnPointerClick(new PointerEventData(eventSystem)
+            {
+                button = PointerEventData.InputButton.Left,
+                position = TileScreenPoint(sourceTile),
+            });
+
+            Assert.That(previewReleasedCount, Is.Zero);
+            Assert.That(defender.CurrentHp, Is.EqualTo(14));
+            Assert.That(controller.HasSelectedUnit, Is.False);
+
+            // A fresh tap (PointerDown -> PointerUp -> PointerClick without drag) selects the tile normally.
+            var tapData = new PointerEventData(eventSystem)
+            {
+                button = PointerEventData.InputButton.Left,
+                position = TileScreenPoint(sourceTile),
+            };
+            relay.OnPointerDown(tapData);
+            relay.OnPointerUp(tapData);
+            relay.OnPointerClick(tapData);
+
+            Assert.That(controller.HasSelectedUnit, Is.True);
+            Assert.That(controller.SelectedUnitCoord, Is.EqualTo(attacker.Position));
+        }
+
+        [Test]
+        public void DragToAttack_ShowsAnimatedRedParabolicArrowFromSourceToPointer_AndHidesOnEndOrCancel()
+        {
+            var controller = CreateControllerWithFullBoard(out var bootstrapper, out var playerTiles, out var aiTiles);
+            var state = bootstrapper.CurrentBattleState;
+            var attacker = new UnitState(
+                "arrow-attacker",
+                "Goblin",
+                PlayerId.Player,
+                new TileCoord(1, 0),
+                AttackType.Melee,
+                attack: 6,
+                maxHp: 12,
+                canMove: true,
+                isScience: false,
+                sciencePowerUpkeep: 0)
+            {
+                HasSummoningSickness = false,
+            };
+            var defender = new UnitState(
+                "arrow-defender",
+                "EnemyGoblin",
+                PlayerId.AI,
+                new TileCoord(2, 0),
+                AttackType.Melee,
+                attack: 2,
+                maxHp: 20,
+                canMove: true,
+                isScience: false,
+                sciencePowerUpkeep: 0);
+            state.PlayerBoard.Place(attacker.Position, attacker);
+            state.AIBoard.Place(defender.Position, defender);
+
+            var sourceTile = FindBoardTile(playerTiles, attacker.Position);
+            var targetTile = FindBoardTile(aiTiles, defender.Position);
+            var targetPoint = TileScreenPoint(targetTile);
+
+            sourceTile.NotifyDragStarted(TileScreenPoint(sourceTile));
+            var arrowView = controller.GetComponentInChildren<DragAttackArrowView>(true);
+            Assert.That(arrowView, Is.Not.Null);
+            Assert.That(arrowView.IsVisible, Is.True);
+
+            sourceTile.NotifyDragged(targetPoint);
+            var linearMidY = (arrowView.StartLocalPoint.y + arrowView.EndLocalPoint.y) * 0.5f;
+            Assert.That(arrowView.SegmentPoolCount, Is.GreaterThanOrEqualTo(8));
+            Assert.That(arrowView.EndLocalPoint.x, Is.GreaterThan(arrowView.StartLocalPoint.x));
+            Assert.That(arrowView.ApexLocalPoint.y, Is.GreaterThan(linearMidY + 20f));
+            Assert.That(arrowView.CurrentArrowHeadColor.r, Is.GreaterThan(0.8f));
+            Assert.That(arrowView.CurrentArrowHeadColor.g, Is.LessThan(0.5f));
+            Assert.That(arrowView.CurrentArrowHeadColor.b, Is.LessThan(0.5f));
+
+            arrowView.RefreshAnimation(1.0f);
+            var phaseAtOneSecond = arrowView.AnimationPhase;
+            arrowView.RefreshAnimation(1.35f);
+            Assert.That(arrowView.AnimationPhase, Is.Not.EqualTo(phaseAtOneSecond).Within(0.01f));
+
+            var canvasGroup = arrowView.GetComponentInChildren<CanvasGroup>(true);
+            Assert.That(canvasGroup, Is.Not.Null);
+            Assert.That(canvasGroup.blocksRaycasts, Is.False);
+            Assert.That(arrowView.GetComponentsInChildren<Image>(true).All(img => !img.raycastTarget), Is.True);
+
+            sourceTile.NotifyDragCancelled();
+            Assert.That(arrowView.IsVisible, Is.False);
+            Assert.That(defender.CurrentHp, Is.EqualTo(20));
+
+            sourceTile.NotifyDragStarted(TileScreenPoint(sourceTile));
+            Assert.That(arrowView.IsVisible, Is.True);
+            sourceTile.NotifyDragged(targetPoint);
+            sourceTile.NotifyDragEnded(targetPoint);
+
+            Assert.That(arrowView.IsVisible, Is.False);
+            Assert.That(defender.CurrentHp, Is.EqualTo(14));
+        }
+
+        [Test]
+        public void AcupointSeal_HighlightsLegalTargetsAndCastsOnAllyAndEnemyUnits()
+        {
+            var controller = CreateControllerWithFullBoard(out var bootstrapper, out var playerTiles, out var aiTiles);
+            var provider = JsonCardDefinitionDatabase.FromJson(
+                File.ReadAllText("Assets/Project333/Resources/Project333/Data/cards.json")).CreateProvider();
+            var processor = new BattleCommandProcessor(
+                new PlayCardService(provider),
+                new SpellService(provider),
+                new MoveService(),
+                new AttackService(),
+                new EndTurnService());
+            var flow = new BattleFlowController(
+                new BattleSetupService(),
+                new MulliganService(),
+                new TurnStartService(provider),
+                processor);
+            flow.StartBattle(new BattleSetupRequest(CreateDeck("P"), CreateDeck("A"), PlayerId.Player));
+            flow.PassMulligan(PlayerId.Player);
+            flow.ResolveTurnStart();
+            SetPrivateField(bootstrapper, "_cardDefinitionProvider", provider);
+            SetPrivateField(bootstrapper, "_battleFlowController", flow);
+            SetPrivateField(bootstrapper, "_battleGateway", new LocalBattleGateway(flow));
+
+            var handPresenter = Track(new GameObject("HandPresenter")).AddComponent<HandPresenter>();
+            var handCardView = Track(new GameObject("HandCard")).AddComponent<HandCardView>();
+            handCardView.Configure(0);
+            SetPrivateField(handPresenter, "_handCardViews", new[] { handCardView });
+            SetPrivateField(controller, "_handPresenter", handPresenter);
+            handPresenter.SetExpanded(true);
+            controller.RebindViews();
+
+            var state = bootstrapper.CurrentBattleState;
+            state.Player.Resources.Add(new ResourceSet(0, 5, 0, 0));
+            var firstCard = state.Player.Hand.Add(AcupointSealRules.CardId);
+            var secondCard = state.Player.Hand.Add(AcupointSealRules.CardId);
+
+            var allyUnit = new UnitState("ally-unit", "Goblin", PlayerId.Player, new TileCoord(0, 0),
+                AttackType.Melee, 10, 20, true, false, 0);
+            var enemyUnit = new UnitState("enemy-unit", "Goblin", PlayerId.AI, new TileCoord(0, 0),
+                AttackType.Melee, 10, 20, true, false, 0);
+            var enemyBuilding = new BuildingState("enemy-bldg", "ManaPond", PlayerId.AI, new TileCoord(1, 0),
+                canAttack: false, attack: 0, maxHp: 20);
+            var hidingEnemy = new UnitState("enemy-hiding", "Goblin", PlayerId.AI, new TileCoord(2, 0),
+                AttackType.Melee, 10, 20, true, false, 0, hasHiding: true);
+            state.PlayerBoard.Place(allyUnit.Position, allyUnit);
+            state.AIBoard.Place(enemyUnit.Position, enemyUnit);
+            state.AIBoard.Place(enemyBuilding.Position, enemyBuilding);
+            state.AIBoard.Place(hidingEnemy.Position, hidingEnemy);
+
+            handCardView.Present(AcupointSealRules.CardId, firstCard.RuntimeId, false);
+            handCardView.NotifyClicked();
+            controller.RefreshHighlights();
+
+            Assert.That(FindBoardTile(aiTiles, enemyUnit.Position).HighlightState, Is.EqualTo(BattleHighlightState.SpellTarget));
+            Assert.That(FindBoardTile(playerTiles, allyUnit.Position).HighlightState, Is.EqualTo(BattleHighlightState.SpellTarget));
+            Assert.That(FindBoardTile(aiTiles, new TileCoord(2, 1)).HighlightState, Is.EqualTo(BattleHighlightState.SpellTarget));
+            Assert.That(FindBoardTile(aiTiles, enemyBuilding.Position).HighlightState, Is.EqualTo(BattleHighlightState.None));
+            Assert.That(FindBoardTile(aiTiles, hidingEnemy.Position).HighlightState, Is.EqualTo(BattleHighlightState.None));
+            Assert.That(FindBoardTile(aiTiles, new TileCoord(4, 0)).HighlightState, Is.EqualTo(BattleHighlightState.None));
+
+            FindBoardTile(aiTiles, enemyUnit.Position).NotifyClicked();
+            Assert.That(enemyUnit.IsStunned, Is.True);
+            Assert.That(enemyUnit.StunTurnEndsRemaining, Is.EqualTo(AcupointSealRules.StunTurnEnds));
+
+            handCardView.Present(AcupointSealRules.CardId, secondCard.RuntimeId, false);
+            var allyPoint = TileScreenPoint(FindBoardTile(playerTiles, allyUnit.Position));
+            handCardView.NotifyDragStarted(new Vector2(500f, 100f));
+            handCardView.NotifyDragged(allyPoint);
+            handCardView.NotifyDragEnded(allyPoint);
+            Assert.That(allyUnit.IsStunned, Is.True);
+            Assert.That(allyUnit.StunTurnEndsRemaining, Is.EqualTo(AcupointSealRules.StunTurnEnds));
+        }
+
+        private BattlePlayerInputController CreateControllerWithFullBoard(
+            out BattleBootstrapper bootstrapper,
+            out TileView[] playerTiles,
+            out TileView[] aiTiles)
+        {
+            var root = Track(new GameObject("FullBoardInputTest"));
+            var controller = root.AddComponent<BattlePlayerInputController>();
+            bootstrapper = root.AddComponent<BattleBootstrapper>();
+            var boardPresenter = root.AddComponent<BoardPresenter>();
+
+            playerTiles = CreateBoardTiles(root.transform, PlayerId.Player);
+            aiTiles = CreateBoardTiles(root.transform, PlayerId.AI);
+            SetPrivateField(boardPresenter, "_playerTileViews", playerTiles);
+            SetPrivateField(boardPresenter, "_aiTileViews", aiTiles);
+
+            var flow = CreateFlowControllerInMainPhase();
+            SetPrivateField(bootstrapper, "_battleFlowController", flow);
+            SetPrivateField(bootstrapper, "_battleGateway", new LocalBattleGateway(flow));
+            SetPrivateField(bootstrapper, "_autoRunAiTurns", false);
+            SetPrivateField(bootstrapper, "_animateAttackSequences", false);
+
+            SetPrivateField(controller, "_battleBootstrapper", bootstrapper);
+            SetPrivateField(controller, "_boardPresenter", boardPresenter);
+            controller.RebindViews();
+            return controller;
+        }
+
+        private static TileView[] CreateBoardTiles(Transform parent, PlayerId owner)
+        {
+            var tiles = new TileView[10];
+            for (var index = 0; index < tiles.Length; index++)
+            {
+                var column = index % 5;
+                var row = index / 5;
+                var tileObject = new GameObject($"Tile_{owner}_{column}_{row}", typeof(RectTransform));
+                tileObject.transform.SetParent(parent, false);
+                var rect = (RectTransform)tileObject.transform;
+                rect.sizeDelta = new Vector2(80f, 80f);
+                rect.position = new Vector3(
+                    100f + column * 100f,
+                    100f + row * 100f + (owner == PlayerId.Player ? 0f : 400f),
+                    0f);
+
+                var tileView = tileObject.AddComponent<TileView>();
+                tileView.Configure(owner, column, row);
+                var textView = tileObject.AddComponent<TileTextView>();
+                SetPrivateField(textView, "_interactionSurfaceRoot", rect);
+                tiles[index] = tileView;
+            }
+
+            return tiles;
+        }
+
+        private static TileView FindBoardTile(TileView[] tiles, TileCoord coord) =>
+            tiles.Single(tile => tile.Coord == coord);
+
+        private static Vector2 TileScreenPoint(TileView tile) =>
+            RectTransformUtility.WorldToScreenPoint(null, tile.transform.position);
 
         private static BattleFlowController CreateFlowControllerInMainPhase()
         {

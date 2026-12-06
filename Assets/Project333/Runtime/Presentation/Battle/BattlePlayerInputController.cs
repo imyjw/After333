@@ -22,8 +22,16 @@ namespace Project333.Runtime.Presentation.Battle
         private Button _activeEffectButton;
         private TileView _activeEffectTile;
         private string _activeEffectRuntimeId = string.Empty;
+        private bool _isActiveEffectTargetSelectionMode;
+        private TileCoord _pendingActiveEffectSourceCoord;
+        private string _pendingActiveEffectRuntimeId = string.Empty;
+
+        public bool IsActiveEffectTargetSelectionMode => _isActiveEffectTargetSelectionMode;
 
         private const string RobotFusionSelectionCanvasName = "RobotFusionSelectionCanvas";
+        public const string ActiveEffectButtonFrameResourcePath = "Project333/UI/PixelEndTurnButton";
+        public static readonly Vector2 DefaultActiveEffectButtonSize = new Vector2(125f, 100f);
+        public const float DefaultActiveEffectButtonSizeMultiplier = 1.5f;
         private static readonly string[] KoreanFontCandidates =
         {
             "Noto Sans CJK KR",
@@ -43,6 +51,8 @@ namespace Project333.Runtime.Presentation.Battle
         [SerializeField] private int _selectedUnitColumn;
         [SerializeField] private int _selectedUnitRow;
         [SerializeField] private float _selfCastDragReleaseThreshold = 140f;
+        // 2026-11-30: the Active button looked small at the END button's size; scale it up (tunable in the Inspector).
+        [SerializeField, Min(0.1f)] private float _activeEffectButtonSizeMultiplier = DefaultActiveEffectButtonSizeMultiplier;
         [SerializeField, Min(0f)] private float _backgroundDeselectMaxPointerTravel = 18f;
         [TextArea(2, 6)]
         [SerializeField] private string _interactionStatus = "Select a hand card.";
@@ -106,6 +116,7 @@ namespace Project333.Runtime.Presentation.Battle
         {
             ApplyQueuedHandCollapse();
             RefreshHighlights();
+            RefreshActiveDragAttackArrow();
         }
 
         private void OnDestroy()
@@ -115,6 +126,12 @@ namespace Project333.Runtime.Presentation.Battle
                 _activeEffectButton.onClick.RemoveListener(ActivateSelectedEffect);
                 if (UnityEngine.Application.isPlaying) Destroy(_activeEffectButton.gameObject);
                 else DestroyImmediate(_activeEffectButton.gameObject);
+            }
+            if (_dragAttackArrowView != null)
+            {
+                if (UnityEngine.Application.isPlaying) Destroy(_dragAttackArrowView.gameObject);
+                else DestroyImmediate(_dragAttackArrowView.gameObject);
+                _dragAttackArrowView = null;
             }
             if (_robotFusionConfirmButton != null)
             {
@@ -156,6 +173,10 @@ namespace Project333.Runtime.Presentation.Battle
                     }
 
                     tileView.Clicked += HandleTileClicked;
+                    tileView.DragStarted += HandleTileDragStarted;
+                    tileView.Dragged += HandleTileDragged;
+                    tileView.DragEnded += HandleTileDragEnded;
+                    tileView.DragCancelled += HandleTileDragCancelled;
                 }
 
                 foreach (var tileView in _boardPresenter.AITileViews)
@@ -194,6 +215,7 @@ namespace Project333.Runtime.Presentation.Battle
             var isMulliganPhase = battleState.Phase == PhaseType.Mulligan;
             if (isMulliganPhase)
             {
+                ClearActiveEffectTargetSelection();
                 ExitRobotFusionSelectionMode();
                 ClearCardSelection();
                 ClearUnitSelection();
@@ -205,8 +227,25 @@ namespace Project333.Runtime.Presentation.Battle
             if (_battleBootstrapper.IsBusy || battleState.Phase != PhaseType.Main ||
                 battleState.ActivePlayerId != PlayerId.Player)
             {
+                ClearActiveEffectTargetSelection();
                 HighlightSelectedHandCard();
                 return;
+            }
+
+            if (_isActiveEffectTargetSelectionMode)
+            {
+                var sourceOccupant = battleState.PlayerBoard?.GetOccupant(_pendingActiveEffectSourceCoord);
+                if (sourceOccupant == null ||
+                    sourceOccupant.RuntimeId != _pendingActiveEffectRuntimeId ||
+                    !ActiveEffectService.CanActivate(battleState, PlayerId.Player, _pendingActiveEffectSourceCoord))
+                {
+                    ClearActiveEffectTargetSelection();
+                }
+                else
+                {
+                    HighlightActiveEffectTargets(battleState);
+                    return;
+                }
             }
 
             if (_isRobotFusionSelectionMode)
@@ -222,6 +261,12 @@ namespace Project333.Runtime.Presentation.Battle
             if (_isDraggingCard)
             {
                 HighlightDragHoverTarget();
+                return;
+            }
+
+            if (_isDraggingUnitAttack)
+            {
+                HighlightDragAttackTargets(battleState);
                 return;
             }
 
@@ -297,6 +342,10 @@ namespace Project333.Runtime.Presentation.Battle
                     }
 
                     tileView.Clicked -= HandleTileClicked;
+                    tileView.DragStarted -= HandleTileDragStarted;
+                    tileView.Dragged -= HandleTileDragged;
+                    tileView.DragEnded -= HandleTileDragEnded;
+                    tileView.DragCancelled -= HandleTileDragCancelled;
                 }
 
                 foreach (var tileView in _boardPresenter.AITileViews)
@@ -746,7 +795,19 @@ namespace Project333.Runtime.Presentation.Battle
                 var go = new GameObject("ActiveEffectButton", typeof(RectTransform), typeof(Image), typeof(Button), typeof(Canvas), typeof(GraphicRaycaster));
                 _activeEffectButton = go.GetComponent<Button>();
                 var background = go.GetComponent<Image>();
-                background.color = new Color(0.12f, 0.35f, 0.55f, 0.98f);
+                // Same gold/teal pixel frame as the end turn button, without its baked "END" caption.
+                var frame = Resources.Load<Sprite>(ActiveEffectButtonFrameResourcePath);
+                if (frame != null)
+                {
+                    background.sprite = frame;
+                    background.type = Image.Type.Simple;
+                    background.preserveAspect = true;
+                    background.color = Color.white;
+                }
+                else
+                {
+                    background.color = new Color(0.12f, 0.35f, 0.55f, 0.98f);
+                }
                 _activeEffectButton.targetGraphic = background;
                 _activeEffectButton.onClick.AddListener(ActivateSelectedEffect);
                 var labelObject = new GameObject("Label", typeof(RectTransform), typeof(Text));
@@ -754,35 +815,71 @@ namespace Project333.Runtime.Presentation.Battle
                 var labelRect = labelObject.GetComponent<RectTransform>();
                 labelRect.anchorMin = Vector2.zero;
                 labelRect.anchorMax = Vector2.one;
-                labelRect.offsetMin = Vector2.zero;
-                labelRect.offsetMax = Vector2.zero;
+                labelRect.offsetMin = new Vector2(10f, 8f);
+                labelRect.offsetMax = new Vector2(-10f, -8f);
                 var label = labelObject.GetComponent<Text>();
                 label.text = "액티브";
                 label.font = _robotFusionConfirmButtonText != null && _robotFusionConfirmButtonText.font != null
                     ? _robotFusionConfirmButtonText.font : ResolveRobotFusionKoreanFont();
                 label.fontStyle = FontStyle.Bold;
-                label.fontSize = 24;
+                label.fontSize = 26;
                 label.resizeTextForBestFit = true;
-                label.resizeTextMinSize = 10;
-                label.resizeTextMaxSize = 24;
+                label.resizeTextMinSize = 12;
+                label.resizeTextMaxSize = 28;
                 label.alignment = TextAnchor.MiddleCenter;
                 label.color = Color.white;
                 label.raycastTarget = false;
             }
             var rect = (RectTransform)_activeEffectButton.transform;
             var anchor = tile.GetComponent<TileTextView>()?.ActiveEffectButtonAnchor;
-            rect.SetParent(anchor != null ? anchor : tile.transform, false);
+            var targetParent = anchor != null ? anchor : tile.transform as RectTransform;
+            rect.SetParent(targetParent != null ? (Transform)targetParent : tile.transform, false);
             rect.SetAsLastSibling();
             var buttonCanvas = _activeEffectButton.GetComponent<Canvas>();
             buttonCanvas.overrideSorting = true;
             buttonCanvas.sortingOrder = 400; // Above occupants, below effects and previews.
-            rect.anchorMin = new Vector2(0.2f, 0.12f);
-            rect.anchorMax = new Vector2(0.8f, 0.4f);
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
-            if (anchor == null) rect.sizeDelta = new Vector2(100f, 38f);
+            rect.anchorMin = new Vector2(0.5f, 0.25f);
+            rect.anchorMax = new Vector2(0.5f, 0.25f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = ResolveActiveEffectButtonSize(targetParent) * Mathf.Max(0.1f, _activeEffectButtonSizeMultiplier);
             _activeEffectButton.gameObject.SetActive(true);
             RefreshActiveEffectButton();
+        }
+
+        private Vector2 ResolveActiveEffectButtonSize(RectTransform targetParent)
+        {
+            var endTurnRect = _battleBootstrapper?.EndTurnButtonRect;
+            if (endTurnRect == null)
+            {
+                return DefaultActiveEffectButtonSize;
+            }
+
+            var endTurnSize = endTurnRect.rect.size;
+            if (endTurnSize.x <= 0f || endTurnSize.y <= 0f)
+            {
+                endTurnSize = endTurnRect.sizeDelta;
+            }
+
+            if (endTurnSize.x <= 0f || endTurnSize.y <= 0f)
+            {
+                return DefaultActiveEffectButtonSize;
+            }
+
+            if (targetParent != null)
+            {
+                var endTurnScale = endTurnRect.lossyScale;
+                var parentScale = targetParent.lossyScale;
+                if (Mathf.Abs(parentScale.x) > 0.0001f && Mathf.Abs(parentScale.y) > 0.0001f &&
+                    Mathf.Abs(endTurnScale.x) > 0.0001f && Mathf.Abs(endTurnScale.y) > 0.0001f)
+                {
+                    return new Vector2(
+                        endTurnSize.x * (Mathf.Abs(endTurnScale.x) / Mathf.Abs(parentScale.x)),
+                        endTurnSize.y * (Mathf.Abs(endTurnScale.y) / Mathf.Abs(parentScale.y)));
+                }
+            }
+
+            return endTurnSize;
         }
 
         private void RefreshActiveEffectButton()
@@ -798,13 +895,80 @@ namespace Project333.Runtime.Presentation.Battle
             _activeEffectButton.transform.SetAsLastSibling();
         }
 
+        private void ClearActiveEffectTargetSelection()
+        {
+            _isActiveEffectTargetSelectionMode = false;
+            _pendingActiveEffectSourceCoord = default;
+            _pendingActiveEffectRuntimeId = string.Empty;
+        }
+
+        private void HighlightActiveEffectTargets(BattleState battleState)
+        {
+            if (_boardPresenter?.PlayerTileViews == null || battleState?.PlayerBoard == null)
+            {
+                return;
+            }
+
+            foreach (var tileView in _boardPresenter.PlayerTileViews)
+            {
+                if (tileView == null) continue;
+                if (tileView.Coord == _pendingActiveEffectSourceCoord)
+                {
+                    tileView.SetHighlight(BattleHighlightState.Selected);
+                    continue;
+                }
+
+                var occupant = battleState.PlayerBoard.GetOccupant(tileView.Coord);
+                if (GigaFactoryRules.IsEligibleCopyTarget(occupant))
+                {
+                    tileView.SetHighlight(BattleHighlightState.SpellTarget);
+                }
+            }
+        }
+
         private void ActivateSelectedEffect()
         {
             if (_activeEffectTile == null || _battleBootstrapper == null) return;
             var tile = _activeEffectTile;
             var runtimeId = _activeEffectRuntimeId;
+            var state = _battleBootstrapper.CurrentBattleState;
+            var occupant = state?.PlayerBoard?.GetOccupant(tile.Coord);
+            if (ActiveEffectService.RequiresTargetSelection(occupant))
+            {
+                if (!ActiveEffectService.CanOfferActivation(state, PlayerId.Player, tile.Coord))
+                {
+                    HideActiveEffectButton();
+                    return;
+                }
+
+                var costFailure = ActiveEffectService.GetCostFailureMessage(state, PlayerId.Player, tile.Coord);
+                if (!string.IsNullOrEmpty(costFailure))
+                {
+                    _interactionStatus = costFailure;
+                    _battleBootstrapper.ShowCommandErrorToast(costFailure);
+                    RefreshActiveEffectButton();
+                    return;
+                }
+
+                HideActiveEffectButton();
+                ClearCardSelection();
+                ClearUnitSelection();
+                _isActiveEffectTargetSelectionMode = true;
+                _pendingActiveEffectSourceCoord = tile.Coord;
+                _pendingActiveEffectRuntimeId = runtimeId;
+                _interactionStatus = "복사할 아군 기계 종족 유닛을 선택하세요.";
+                RefreshHighlights();
+                return;
+            }
+
             if (_battleBootstrapper.TryActivatePlayerEffect(tile.Coord, runtimeId, out _interactionStatus))
+            {
                 HideActiveEffectButton(); // Hide after accepted/sent requests, but retain it after a cost failure.
+                if (_hasSelectedUnit)
+                {
+                    ClearUnitSelection();
+                }
+            }
             else
                 RefreshActiveEffectButton();
         }
@@ -812,10 +976,16 @@ namespace Project333.Runtime.Presentation.Battle
         private void OnDisable()
         {
             HideActiveEffectButton();
+            ClearActiveEffectTargetSelection();
             if (_isDraggingCard)
             {
                 ClearCardSelection();
                 ClearHandCardDragState();
+            }
+
+            if (_isDraggingUnitAttack)
+            {
+                ClearUnitSelection();
             }
         }
 
@@ -850,10 +1020,39 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             HideActiveEffectButton();
-            if (!_isRobotFusionSelectionMode && string.IsNullOrWhiteSpace(_selectedCardId) &&
+            if (_isActiveEffectTargetSelectionMode)
+            {
+                var activeBattleState = _battleBootstrapper.CurrentBattleState;
+                var candidate = tileView.OwnerId == PlayerId.Player
+                    ? activeBattleState?.PlayerBoard?.GetOccupant(tileView.Coord)
+                    : null;
+                if (GigaFactoryRules.IsEligibleCopyTarget(candidate))
+                {
+                    var sourceCoord = _pendingActiveEffectSourceCoord;
+                    var sourceRuntimeId = _pendingActiveEffectRuntimeId;
+                    ClearActiveEffectTargetSelection();
+                    _battleBootstrapper.TryActivatePlayerEffect(sourceCoord, sourceRuntimeId, tileView.Coord, out _interactionStatus);
+                    RefreshHighlights();
+                    return;
+                }
+
+                ClearActiveEffectTargetSelection();
+                _interactionStatus = "기가 팩토리 대상 선택을 취소했습니다.";
+                RefreshHighlights();
+                return;
+            }
+
+            if (!_isRobotFusionSelectionMode && !_hasSelectedUnit && string.IsNullOrWhiteSpace(_selectedCardId) &&
                 tileView.OwnerId == PlayerId.Player &&
                 ActiveEffectService.CanOfferActivation(_battleBootstrapper.CurrentBattleState, PlayerId.Player, tileView.Coord))
             {
+                var activeOccupant = _battleBootstrapper.CurrentBattleState?.PlayerBoard?.GetOccupant(tileView.Coord);
+                if (activeOccupant != null && CanOccupantAct(activeOccupant))
+                {
+                    SetUnitSelection(tileView.Coord);
+                    _interactionStatus = BuildOccupantSelectionMessage(tileView.Coord, activeOccupant);
+                }
+
                 ShowActiveEffectButton(tileView);
                 return;
             }
@@ -968,6 +1167,13 @@ namespace Project333.Runtime.Presentation.Battle
 
                 if (!CanOccupantAct(occupant))
                 {
+                    if (ActiveEffectService.CanOfferActivation(battleState, PlayerId.Player, tileView.Coord))
+                    {
+                        ClearUnitSelection();
+                        ShowActiveEffectButton(tileView);
+                        return;
+                    }
+
                     _interactionStatus = "This occupant cannot currently move or attack.";
                     return;
                 }
@@ -1003,12 +1209,23 @@ namespace Project333.Runtime.Presentation.Battle
 
                 if (!CanOccupantAct(occupant))
                 {
+                    if (ActiveEffectService.CanOfferActivation(battleState, PlayerId.Player, tileView.Coord))
+                    {
+                        ClearUnitSelection();
+                        ShowActiveEffectButton(tileView);
+                        return;
+                    }
+
                     _interactionStatus = "This occupant cannot currently move or attack.";
                     return;
                 }
 
                 SetUnitSelection(tileView.Coord);
                 _interactionStatus = BuildOccupantSelectionMessage(tileView.Coord, occupant);
+                if (ActiveEffectService.CanOfferActivation(battleState, PlayerId.Player, tileView.Coord))
+                {
+                    ShowActiveEffectButton(tileView);
+                }
                 return;
             }
 
@@ -1075,12 +1292,8 @@ namespace Project333.Runtime.Presentation.Battle
                 return true;
             }
 
-            if (string.Equals(scriptedSpellDefinition.EffectId, PlasmaShieldRules.EffectId, StringComparison.Ordinal))
-                return PlasmaShieldRules.IsLegalTarget(battleState, PlayerId.Player, occupant.OwnerId, occupant.Position);
-            if (string.Equals(scriptedSpellDefinition.EffectId, ManaShieldRules.EffectId, StringComparison.Ordinal))
-                return ManaShieldRules.IsLegalTarget(battleState, PlayerId.Player, occupant.OwnerId, occupant.Position);
-            if (string.Equals(scriptedSpellDefinition.EffectId, FireSpearRules.EffectId, StringComparison.Ordinal))
-                return FireSpearRules.IsLegalTarget(battleState, PlayerId.Player, occupant.OwnerId, occupant.Position);
+            if (TryEvaluateDirectTargetSpell(scriptedSpellDefinition, battleState, occupant.OwnerId, occupant.Position, out var directTargetLegal))
+                return directTargetLegal;
 
             if (string.Equals(scriptedSpellDefinition.EffectId, GuRules.EffectId, StringComparison.Ordinal))
             {
@@ -1235,6 +1448,27 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             if (_battleBootstrapper != null &&
+                _battleBootstrapper.TryGetCardDefinition(_draggedCardId, out var cryoDefinition) &&
+                (IsCryoGrenadeDefinition(cryoDefinition) || IsWhitePhosphorusGrenadeDefinition(cryoDefinition)))
+            {
+                var startColumn = CryoGrenadeRules.ResolveStartColumnFromHoveredColumn(
+                    _dragHoveredTileView.Coord.Column);
+                var tiles = _dragHoveredTileView.OwnerId == PlayerId.Player
+                    ? _boardPresenter.PlayerTileViews
+                    : _boardPresenter.AITileViews;
+                foreach (var tileView in tiles)
+                {
+                    if (tileView != null &&
+                        CryoGrenadeRules.ContainsColumn(startColumn, tileView.Coord.Column))
+                    {
+                        tileView.SetHighlight(BattleHighlightState.DragHoverTarget);
+                    }
+                }
+
+                return;
+            }
+
+            if (_battleBootstrapper != null &&
                 _battleBootstrapper.TryGetCardDefinition(_draggedCardId, out var spearDefinition) &&
                 IsFireSpearDefinition(spearDefinition))
             {
@@ -1322,11 +1556,305 @@ namespace Project333.Runtime.Presentation.Battle
             _selectedUnitRow = coord.Row;
         }
 
+        private bool _isDraggingUnitAttack;
+        private TileCoord _dragAttackSourceCoord;
+        private TileView _dragAttackSourceTileView;
+        private Vector2 _dragAttackCurrentScreenPosition;
+        private TileView _dragHoveredAttackTileView;
+        private DragAttackArrowView _dragAttackArrowView;
+
         private void ClearUnitSelection()
         {
             _hasSelectedUnit = false;
             _selectedUnitColumn = 0;
             _selectedUnitRow = 0;
+            ClearUnitAttackDragState();
+        }
+
+        private void ClearUnitAttackDragState()
+        {
+            _isDraggingUnitAttack = false;
+            _dragAttackSourceCoord = default;
+            _dragAttackSourceTileView = null;
+            _dragAttackCurrentScreenPosition = Vector2.zero;
+            _dragHoveredAttackTileView = null;
+            _dragAttackArrowView?.Hide();
+        }
+
+        private void HandleTileDragStarted(TileView sourceTile, Vector2 screenPosition)
+        {
+            if (sourceTile == null ||
+                sourceTile.OwnerId != PlayerId.Player ||
+                _isDraggingCard ||
+                _isRobotFusionSelectionMode ||
+                _battleBootstrapper == null ||
+                _battleBootstrapper.IsBusy)
+            {
+                return;
+            }
+
+            var battleState = _battleBootstrapper.CurrentBattleState;
+            if (!TryGetUnitDragSource(battleState, sourceTile.Coord, out _))
+            {
+                return;
+            }
+
+            HideActiveEffectButton();
+            SetUnitSelection(sourceTile.Coord);
+            _isDraggingUnitAttack = true;
+            _dragAttackSourceCoord = sourceTile.Coord;
+            _dragAttackSourceTileView = sourceTile;
+            _dragAttackCurrentScreenPosition = screenPosition;
+            _dragHoveredAttackTileView = ResolveLegalAttackDragTarget(screenPosition);
+            _interactionStatus = $"Dragging unit from {sourceTile.Coord}. Release over an enemy occupant to attack, or over your own tile to move/swap.";
+            RefreshHighlights();
+            UpdateDragAttackArrowVisual();
+        }
+
+        private void HandleTileDragged(TileView sourceTile, Vector2 screenPosition)
+        {
+            if (!_isDraggingUnitAttack || sourceTile == null || sourceTile.Coord != _dragAttackSourceCoord)
+            {
+                return;
+            }
+
+            var battleState = _battleBootstrapper?.CurrentBattleState;
+            if (_isDraggingCard ||
+                _isRobotFusionSelectionMode ||
+                _battleBootstrapper == null ||
+                _battleBootstrapper.IsBusy ||
+                !TryGetUnitDragSource(battleState, _dragAttackSourceCoord, out _))
+            {
+                ClearUnitSelection();
+                RefreshHighlights();
+                return;
+            }
+
+            _dragAttackSourceTileView = sourceTile;
+            _dragAttackCurrentScreenPosition = screenPosition;
+            _dragHoveredAttackTileView = ResolveLegalAttackDragTarget(screenPosition);
+            RefreshHighlights();
+            UpdateDragAttackArrowVisual();
+        }
+
+        private void RefreshActiveDragAttackArrow()
+        {
+            if (!_isDraggingUnitAttack)
+            {
+                return;
+            }
+
+            var battleState = _battleBootstrapper?.CurrentBattleState;
+            if (_isDraggingCard ||
+                _isRobotFusionSelectionMode ||
+                _battleBootstrapper == null ||
+                _battleBootstrapper.IsBusy ||
+                _dragAttackSourceTileView == null ||
+                !TryGetUnitDragSource(battleState, _dragAttackSourceCoord, out _))
+            {
+                ClearUnitSelection();
+                return;
+            }
+
+            _dragAttackArrowView?.ShowOrUpdate(
+                _dragAttackSourceTileView,
+                _dragAttackCurrentScreenPosition,
+                _dragHoveredAttackTileView != null);
+        }
+
+        private void UpdateDragAttackArrowVisual()
+        {
+            if (!_isDraggingUnitAttack || _dragAttackSourceTileView == null)
+            {
+                _dragAttackArrowView?.Hide();
+                return;
+            }
+
+            EnsureDragAttackArrowView()?.ShowOrUpdate(
+                _dragAttackSourceTileView,
+                _dragAttackCurrentScreenPosition,
+                _dragHoveredAttackTileView != null);
+        }
+
+        private DragAttackArrowView EnsureDragAttackArrowView()
+        {
+            if (_dragAttackArrowView != null)
+            {
+                return _dragAttackArrowView;
+            }
+
+            _dragAttackArrowView = GetComponentInChildren<DragAttackArrowView>(true);
+            if (_dragAttackArrowView != null)
+            {
+                return _dragAttackArrowView;
+            }
+
+            var go = new GameObject("DragAttackArrowView", typeof(DragAttackArrowView));
+            go.transform.SetParent(transform, false);
+            _dragAttackArrowView = go.GetComponent<DragAttackArrowView>();
+            return _dragAttackArrowView;
+        }
+
+        private void HandleTileDragEnded(TileView sourceTile, Vector2 screenPosition)
+        {
+            if (!_isDraggingUnitAttack || sourceTile == null || sourceTile.Coord != _dragAttackSourceCoord)
+            {
+                return;
+            }
+
+            var sourceCoord = _dragAttackSourceCoord;
+            var battleState = _battleBootstrapper?.CurrentBattleState;
+            var canSubmitAttack = !_isDraggingCard &&
+                !_isRobotFusionSelectionMode &&
+                _battleBootstrapper != null &&
+                !_battleBootstrapper.IsBusy &&
+                TryGetUnitAttackAttacker(battleState, sourceCoord, out _);
+
+            var attackSubmitted = false;
+            if (canSubmitAttack)
+            {
+                var targetTileView = ResolveHoveredTileView(
+                    screenPosition,
+                    tile => tile.OwnerId == PlayerId.AI &&
+                            battleState.AIBoard?.GetOccupant(tile.Coord) != null);
+                if (targetTileView != null)
+                {
+                    _battleBootstrapper.TryAttackWithPlayerOccupant(sourceCoord, targetTileView.Coord, out var attackMessage);
+                    _interactionStatus = attackMessage;
+                    attackSubmitted = true;
+                }
+            }
+
+            // Dropping on one of your own tiles moves there (empty) or swaps with a movable occupant,
+            // through the same MoveOccupantCommand path as click-to-move.
+            if (!attackSubmitted &&
+                !_isDraggingCard &&
+                !_isRobotFusionSelectionMode &&
+                _battleBootstrapper != null &&
+                !_battleBootstrapper.IsBusy &&
+                TryGetUnitDragSource(battleState, sourceCoord, out var mover) &&
+                CanOccupantMove(mover))
+            {
+                var moveTileView = ResolveHoveredTileView(
+                    screenPosition,
+                    tile => IsLegalDragMoveTarget(battleState, sourceCoord, tile));
+                if (moveTileView != null)
+                {
+                    _battleBootstrapper.TryMovePlayerOccupant(sourceCoord, moveTileView.Coord, out var moveMessage);
+                    _interactionStatus = moveMessage;
+                }
+            }
+
+            ClearUnitSelection();
+            RefreshHighlights();
+        }
+
+        private void HandleTileDragCancelled(TileView sourceTile)
+        {
+            if (!_isDraggingUnitAttack)
+            {
+                return;
+            }
+
+            if (sourceTile != null && sourceTile.Coord != _dragAttackSourceCoord)
+            {
+                return;
+            }
+
+            ClearUnitSelection();
+            RefreshHighlights();
+        }
+
+        private bool TryGetUnitDragSource(BattleState battleState, TileCoord sourceCoord, out OccupantState source)
+        {
+            source = null;
+            if (battleState == null ||
+                battleState.Phase != PhaseType.Main ||
+                battleState.ActivePlayerId != PlayerId.Player)
+            {
+                return false;
+            }
+
+            source = battleState.PlayerBoard?.GetOccupant(sourceCoord);
+            return CanOccupantAttack(source) || CanOccupantMove(source);
+        }
+
+        private static bool IsLegalDragMoveTarget(BattleState battleState, TileCoord sourceCoord, TileView tile)
+        {
+            if (battleState == null || tile == null || tile.OwnerId != PlayerId.Player || tile.Coord == sourceCoord)
+            {
+                return false;
+            }
+
+            var occupant = battleState.PlayerBoard?.GetOccupant(tile.Coord);
+            return occupant == null || CanOccupantMove(occupant);
+        }
+
+        private bool TryGetUnitAttackAttacker(BattleState battleState, TileCoord attackerCoord, out OccupantState attacker)
+        {
+            attacker = null;
+            if (battleState == null ||
+                battleState.Phase != PhaseType.Main ||
+                battleState.ActivePlayerId != PlayerId.Player)
+            {
+                return false;
+            }
+
+            attacker = battleState.PlayerBoard?.GetOccupant(attackerCoord);
+            return CanOccupantAttack(attacker);
+        }
+
+        private TileView ResolveLegalAttackDragTarget(Vector2 screenPosition)
+        {
+            var battleState = _battleBootstrapper?.CurrentBattleState;
+            if (!TryGetUnitDragSource(battleState, _dragAttackSourceCoord, out var source))
+            {
+                return null;
+            }
+
+            var canAttack = CanOccupantAttack(source);
+            var canMove = CanOccupantMove(source);
+            return ResolveHoveredTileView(
+                screenPosition,
+                tile => (canAttack && tile.OwnerId == PlayerId.AI &&
+                         _targetingService.CanTarget(battleState, PlayerId.Player, _dragAttackSourceCoord, tile.Coord)) ||
+                        (canMove && IsLegalDragMoveTarget(battleState, _dragAttackSourceCoord, tile)));
+        }
+
+        private void HighlightDragAttackTargets(BattleState battleState)
+        {
+            if (_boardPresenter == null ||
+                _battleBootstrapper == null ||
+                _battleBootstrapper.IsBusy ||
+                !TryGetUnitDragSource(battleState, _dragAttackSourceCoord, out var source))
+            {
+                return;
+            }
+
+            var sourceTileView = FindTileView(_boardPresenter.PlayerTileViews, _dragAttackSourceCoord);
+            sourceTileView?.SetHighlight(BattleHighlightState.Selected);
+
+            if (CanOccupantMove(source))
+            {
+                foreach (var tileView in _boardPresenter.PlayerTileViews)
+                {
+                    if (!IsLegalDragMoveTarget(battleState, _dragAttackSourceCoord, tileView)) continue;
+                    tileView.SetHighlight(battleState.PlayerBoard.GetOccupant(tileView.Coord) == null
+                        ? BattleHighlightState.MoveTarget
+                        : BattleHighlightState.SwapTarget);
+                }
+            }
+
+            if (CanOccupantAttack(source))
+            {
+                foreach (var targetCoord in _targetingService.GetLegalTargets(battleState, PlayerId.Player, _dragAttackSourceCoord))
+                {
+                    var targetTileView = FindTileView(_boardPresenter.AITileViews, targetCoord);
+                    targetTileView?.SetHighlight(BattleHighlightState.AttackTarget);
+                }
+            }
+
+            _dragHoveredAttackTileView?.SetHighlight(BattleHighlightState.DragHoverTarget);
         }
 
         private void SyncRobotFusionSelectionState()
@@ -1369,7 +1897,7 @@ namespace Project333.Runtime.Presentation.Battle
             _selectedRobotFusionCoords.Clear();
             _pendingRobotFusionCardId = cardId ?? RobotFusionRules.CardId;
             _isRobotFusionSelectionMode = true;
-            _interactionStatus = "합체할 살아 있는 아군 로봇 유닛을 순서대로 선택하세요.";
+            _interactionStatus = "합체할 살아 있는 아군 기계 유닛을 순서대로 선택하세요.";
             UpdateRobotFusionSelectionUi();
         }
 
@@ -1387,7 +1915,7 @@ namespace Project333.Runtime.Presentation.Battle
             if (tileView == null || tileView.OwnerId != PlayerId.Player ||
                 !IsLivingFriendlyRobot(battleState, tileView.Coord))
             {
-                _interactionStatus = "내 필드의 살아 있는 로봇 유닛만 선택할 수 있습니다.";
+                _interactionStatus = "내 필드의 살아 있는 기계 유닛만 선택할 수 있습니다.";
                 return;
             }
 
@@ -1401,7 +1929,7 @@ namespace Project333.Runtime.Presentation.Battle
                 _selectedRobotFusionCoords.Add(tileView.Coord);
             }
 
-            _interactionStatus = $"로봇 {_selectedRobotFusionCoords.Count}기 선택됨.";
+            _interactionStatus = $"기계 {_selectedRobotFusionCoords.Count}기 선택됨.";
             UpdateRobotFusionSelectionUi();
         }
 
@@ -1481,6 +2009,13 @@ namespace Project333.Runtime.Presentation.Battle
                 return null;
             }
 
+            return ResolveHoveredTileView(
+                screenPosition,
+                tileView => CanCardUseOnTile(battleState, _draggedCardId, tileView));
+        }
+
+        private TileView ResolveHoveredTileView(Vector2 screenPosition, Func<TileView, bool> predicate)
+        {
             foreach (var tileView in EnumerateAllTileViews())
             {
                 if (tileView == null || !TileContainsScreenPoint(tileView, screenPosition))
@@ -1488,7 +2023,7 @@ namespace Project333.Runtime.Presentation.Battle
                     continue;
                 }
 
-                if (CanCardUseOnTile(battleState, _draggedCardId, tileView))
+                if (predicate == null || predicate(tileView))
                 {
                     return tileView;
                 }
@@ -1541,22 +2076,28 @@ namespace Project333.Runtime.Presentation.Battle
 
                     if (definition is ScriptedSpellCardDefinition earthquakeDefinition &&
                         (string.Equals(earthquakeDefinition.EffectId, EarthquakeRules.EffectId, StringComparison.Ordinal) ||
-                         string.Equals(earthquakeDefinition.EffectId, MeteorRules.EffectId, StringComparison.Ordinal)))
+                         string.Equals(earthquakeDefinition.EffectId, MeteorRules.EffectId, StringComparison.Ordinal) ||
+                         string.Equals(earthquakeDefinition.EffectId, FlashbangRules.EffectId, StringComparison.Ordinal) ||
+                         string.Equals(earthquakeDefinition.EffectId, EmpRules.EffectId, StringComparison.Ordinal)))
                     {
                         // Whole enemy field includes empty tiles; the command itself is untargeted.
                         return tileView.OwnerId == PlayerId.AI;
                     }
 
-                    if (definition is ScriptedSpellCardDefinition plasmaShield && plasmaShield.EffectId == PlasmaShieldRules.EffectId)
-                        return PlasmaShieldRules.IsLegalTarget(battleState, PlayerId.Player, tileView.OwnerId, tileView.Coord);
-                    if (definition is ScriptedSpellCardDefinition manaShield && manaShield.EffectId == ManaShieldRules.EffectId)
-                        return ManaShieldRules.IsLegalTarget(battleState, PlayerId.Player, tileView.OwnerId, tileView.Coord);
-                    if (IsFireSpearDefinition(definition))
-                        return FireSpearRules.IsLegalTarget(battleState, PlayerId.Player, tileView.OwnerId, tileView.Coord);
+                    if (definition is ScriptedSpellCardDefinition directSpell &&
+                        TryEvaluateDirectTargetSpell(directSpell, battleState, tileView.OwnerId, tileView.Coord, out var directTargetLegal))
+                    {
+                        return directTargetLegal;
+                    }
 
                     if (IsBiochemicalBombDefinition(definition))
                     {
                         return tileView.OwnerId == PlayerId.AI;
+                    }
+
+                    if (IsCryoGrenadeDefinition(definition) || IsWhitePhosphorusGrenadeDefinition(definition))
+                    {
+                        return tileView.OwnerId == PlayerId.Player || tileView.OwnerId == PlayerId.AI;
                     }
 
                     if (IsGuDefinition(definition))
@@ -1642,7 +2183,7 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 if (IsRobotFusionDefinition(definition))
                 {
-                    return "살아 있는 아군 로봇 유닛이 2기 이상 필요합니다.";
+                    return "살아 있는 아군 기계 유닛이 2기 이상 필요합니다.";
                 }
 
                 if (IsGuDefinition(definition))
@@ -1767,6 +2308,65 @@ namespace Project333.Runtime.Presentation.Battle
                    string.Equals(scriptedSpell.EffectId, HuanShuRules.EffectId, StringComparison.Ordinal);
         }
 
+        private static bool TryEvaluateDirectTargetSpell(
+            ScriptedSpellCardDefinition definition,
+            BattleState battleState,
+            PlayerId targetOwnerId,
+            TileCoord targetCoord,
+            out bool isLegal)
+        {
+            if (definition != null)
+            {
+                switch (definition.EffectId)
+                {
+                    case PlasmaShieldRules.EffectId:
+                        isLegal = PlasmaShieldRules.IsLegalTarget(battleState, PlayerId.Player, targetOwnerId, targetCoord);
+                        return true;
+                    case ManaShieldRules.EffectId:
+                        isLegal = ManaShieldRules.IsLegalTarget(battleState, PlayerId.Player, targetOwnerId, targetCoord);
+                        return true;
+                    case FireSpearRules.EffectId:
+                        isLegal = FireSpearRules.IsLegalTarget(battleState, PlayerId.Player, targetOwnerId, targetCoord);
+                        return true;
+                    case AcupointSealRules.EffectId:
+                        isLegal = AcupointSealRules.IsLegalTarget(battleState, PlayerId.Player, targetOwnerId, targetCoord);
+                        return true;
+                    case KillingStarRules.EffectId:
+                        isLegal = KillingStarRules.IsLegalTarget(battleState, PlayerId.Player, targetOwnerId, targetCoord);
+                        return true;
+                    case StalactiteMilkRules.EffectId:
+                        isLegal = StalactiteMilkRules.IsLegalTarget(battleState, PlayerId.Player, targetOwnerId, targetCoord);
+                        return true;
+                    case BioEnhancerRules.EffectId:
+                        isLegal = BioEnhancerRules.IsLegalTarget(battleState, PlayerId.Player, targetOwnerId, targetCoord);
+                        return true;
+                    case LifeInjectorRules.EffectId:
+                        isLegal = LifeInjectorRules.IsLegalTarget(battleState, PlayerId.Player, targetOwnerId, targetCoord);
+                        return true;
+                    case NanoMachineRules.EffectId:
+                        isLegal = NanoMachineRules.IsLegalTarget(battleState, PlayerId.Player, targetOwnerId, targetCoord);
+                        return true;
+                    case HPPotionRules.EffectId:
+                    case FastingPillRules.EffectId:
+                        isLegal = HPPotionRules.IsLegalTarget(battleState, PlayerId.Player, targetOwnerId, targetCoord);
+                        return true;
+                    case JetpackRules.EffectId:
+                        isLegal = JetpackRules.IsLegalTarget(battleState, PlayerId.Player, targetOwnerId, targetCoord);
+                        return true;
+                    case StarAbsorbingTomeRules.EffectId:
+                        // Includes affordability: a Master target needs Qi 8 instead of the card's Qi 4.
+                        isLegal = StarAbsorbingTomeRules.IsLegalTarget(battleState, PlayerId.Player, targetOwnerId, targetCoord);
+                        return true;
+                    case FormlessPoisionRules.EffectId:
+                        isLegal = FormlessPoisionRules.IsLegalTarget(battleState, PlayerId.Player, targetOwnerId, targetCoord);
+                        return true;
+                }
+            }
+
+            isLegal = false;
+            return false;
+        }
+
         private static bool IsFireSpearDefinition(CardDefinition definition) =>
             definition is ScriptedSpellCardDefinition spell && spell.EffectId == FireSpearRules.EffectId;
 
@@ -1779,19 +2379,48 @@ namespace Project333.Runtime.Presentation.Battle
                        StringComparison.Ordinal);
         }
 
+        private static bool IsCryoGrenadeDefinition(CardDefinition definition)
+        {
+            return definition is ScriptedSpellCardDefinition scriptedSpell &&
+                   string.Equals(
+                       scriptedSpell.EffectId,
+                       CryoGrenadeRules.EffectId,
+                       StringComparison.Ordinal);
+        }
+
+        private static bool IsWhitePhosphorusGrenadeDefinition(CardDefinition definition)
+        {
+            return definition is ScriptedSpellCardDefinition scriptedSpell &&
+                   string.Equals(
+                       scriptedSpell.EffectId,
+                       WhitePhosphorusGrenadeRules.EffectId,
+                       StringComparison.Ordinal);
+        }
+
         private TileCoord ResolveCardTargetCoord(string cardId, TileView tileView)
         {
             if (tileView == null ||
                 _battleBootstrapper == null ||
-                !_battleBootstrapper.TryGetCardDefinition(cardId, out var definition) ||
-                !IsBiochemicalBombDefinition(definition))
+                !_battleBootstrapper.TryGetCardDefinition(cardId, out var definition))
             {
                 return tileView?.Coord ?? default;
             }
 
-            var startColumn = BiochemicalBombRules.ResolveStartColumnFromHoveredColumn(
-                tileView.Coord.Column);
-            return new TileCoord(startColumn, 0);
+            if (IsBiochemicalBombDefinition(definition))
+            {
+                var startColumn = BiochemicalBombRules.ResolveStartColumnFromHoveredColumn(
+                    tileView.Coord.Column);
+                return new TileCoord(startColumn, 0);
+            }
+
+            if (IsCryoGrenadeDefinition(definition) || IsWhitePhosphorusGrenadeDefinition(definition))
+            {
+                var startColumn = CryoGrenadeRules.ResolveStartColumnFromHoveredColumn(
+                    tileView.Coord.Column);
+                return new TileCoord(startColumn, 0);
+            }
+
+            return tileView.Coord;
         }
 
         private void UpdateRobotFusionSelectionUi()

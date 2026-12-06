@@ -148,7 +148,18 @@ namespace Project333.Runtime.Application.Online
 
         public int HitsPerAttack { get; set; }
 
+        // Effective trait (innate or granted). A positive baseline means it was granted by KillingStar.
         public bool HasBerserker { get; set; }
+
+        public int GrantedBerserkerBaselineHp { get; set; }
+
+        // HasFlying is effective; this marks Flying granted by Jetpack (removed by Erasure/revival).
+        public bool HasGrantedFlying { get; set; }
+
+        // 비급:흡성대법 grant; missing in older payloads means none.
+        public bool HasGrantedLifeSteal { get; set; }
+
+        public int NanoMachineHealAmount { get; set; }
 
         public int SciencePowerUpkeep { get; set; }
 
@@ -254,6 +265,10 @@ namespace Project333.Runtime.Application.Online
 
         public int LastActiveEffectTurnNumber { get; set; } = -1;
 
+        public int LastPhoenixRevivalTurnNumber { get; set; } = -1;
+
+        public bool ReviveUsed { get; set; }
+
         public bool EndureUsed { get; set; }
 
         public bool WasSummonedThisTurn { get; set; }
@@ -266,6 +281,9 @@ namespace Project333.Runtime.Application.Online
         public int StunTurnEndsRemaining { get; set; }
 
         public int FreezeTurnEndsRemaining { get; set; }
+
+        // 폐관수련 (Master only); missing in older payloads means inactive.
+        public int ClosedDoorTurnEndsRemaining { get; set; }
     }
 
     public sealed class CombatStatBuffViewDto
@@ -322,6 +340,8 @@ namespace Project333.Runtime.Application.Online
         public int CapturedSpellPower { get; set; }
 
         public int TargetStartColumn { get; set; } = -1;
+
+        public int SpellPowerBonus { get; set; }
 
         public bool IsExpired { get; set; }
     }

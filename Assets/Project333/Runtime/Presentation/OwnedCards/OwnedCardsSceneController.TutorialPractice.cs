@@ -17,15 +17,12 @@ namespace Project333.Runtime.Presentation.OwnedCards
         private long DisplayedCollectionGold => IsTutorialCollectionMode ? _tutorialUpgrade?.Gold ?? 3 : AccountSessionState.ResourceGold;
         public RectTransform TutorialGoblinCardRect => _gridSlots.Count > 0 ? _gridSlots[0].Root : null;
         public RectTransform TutorialCollectionGridRect => _cardGridRoot;
-        public RectTransform TutorialArtworkRect => _detailArtworkImage?.rectTransform;
+        public RectTransform TutorialArtworkRect => _detailTriangleRoot != null ? _detailTriangleRoot : _detailArtworkImage?.rectTransform;
         public Image TutorialArtwork => _detailArtworkImage;
-        public RectTransform TutorialUpgradeTableRect => _detailUpgradeTableRoot;
         public RectTransform TutorialOwnershipRect => _detailOwnershipText?.rectTransform;
         public RectTransform TutorialMetaRect => _detailMetaText?.GetComponentInParent<ScrollRect>()?.GetComponent<RectTransform>();
         public RectTransform TutorialUpgradeButtonRect => _upgradeButton?.GetComponent<RectTransform>();
-        public RectTransform TutorialHpRect => _detailHpValueText?.rectTransform;
-        public bool IsTutorialFlipAnimating => _detailArtworkFlipRoutine != null;
-        public bool TutorialTableIsVisible => _detailArtworkBackVisible && !IsTutorialFlipAnimating;
+        public RectTransform TutorialHpRect => FindDetailStatCellRect("체력");
 
         private bool TryInitializeTutorialCollection()
         {
@@ -81,14 +78,13 @@ namespace Project333.Runtime.Presentation.OwnedCards
         {
             if (_tutorialUpgrade == null || _selectedCardId != TutorialUpgradePractice.CardId || !TutorialCollectionActionAllowed(TutorialAction.UpgradePracticeCard)) return;
             var asset = ResolveCardAsset(_selectedCardId);
+            var modelBeforeUpgrade = _detailModel;
             if (asset == null || !_tutorialUpgrade.TryUpgrade(ResolveCurrentDefinition(asset))) return;
+            PlayLevelUpButtonPress();
             PresentTutorialInventory();
-            SetStatus("연습 강화 완료 · 고블린 Lv.1 · 카드 -3 · 골드 -3 · HP +1");
+            PlayUpgradeCelebration(modelBeforeUpgrade, _detailModel);
+            SetStatus("연습 강화 완료 · 고블린 Lv.1 · 카드 -3 · 골드 -3 · 체력 +3");
             _tutorialCollectionCompleted?.Invoke(TutorialAction.UpgradePracticeCard);
-        }
-        private void NotifyTutorialFlipCompleted(bool back)
-        {
-            if (IsTutorialCollectionMode) _tutorialCollectionCompleted?.Invoke(back ? TutorialAction.ShowUpgradeTable : TutorialAction.RestoreCardArtwork);
         }
     }
 }

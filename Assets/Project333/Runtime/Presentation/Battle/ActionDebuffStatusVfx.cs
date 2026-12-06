@@ -17,6 +17,10 @@ namespace Project333.Runtime.Presentation.Battle
         internal const string FreezeImageName = "FreezeIceCrystal";
         internal const float FramesPerSecond = 8f;
         internal const float StunMaximumAlpha = .86f;
+        // User decision 2026-11-22: the stun stars keep one size for every summon. The width is a
+        // fixed share of the occupant visual frame (same for all cards), not of the drawn body.
+        internal const float StunWidthOfVisualFrame = .34f;
+        internal const float StunHeightToWidth = .32f;
         internal const float FreezeMinimumAlpha = .68f;
         internal const float FreezeMaximumAlpha = .72f;
 
@@ -91,8 +95,7 @@ namespace Project333.Runtime.Presentation.Battle
                 if (!_stunWasActive) _stunStartedAt = Time.unscaledTime;
                 _stunWasActive = true;
                 EnsureImage(ref _stunImage, StunImageName, visualRoot);
-                var width = Mathf.Max(body.width * .72f, body.height * .34f);
-                var size = new Vector2(width, width * .32f);
+                var size = ResolveStunSize(visualRoot);
                 var center = new Vector2(body.center.x, body.yMax + body.height * .035f + size.y * .5f);
                 ApplyLayout(_stunImage, visualRoot, center, size, s_stunBounds);
                 ShowFrame(_stunImage, stunFrames, Time.unscaledTime - _stunStartedAt, StunMaximumAlpha);
@@ -122,6 +125,12 @@ namespace Project333.Runtime.Presentation.Battle
                 _freezeWasActive = false;
                 if (_freezeImage != null) _freezeImage.enabled = false;
             }
+        }
+
+        internal static Vector2 ResolveStunSize(RectTransform visualRoot)
+        {
+            var width = visualRoot == null ? 0f : Mathf.Abs(visualRoot.rect.width) * StunWidthOfVisualFrame;
+            return new Vector2(width, width * StunHeightToWidth);
         }
 
         internal void Cancel()
@@ -216,7 +225,12 @@ namespace Project333.Runtime.Presentation.Battle
             if (cachedByVisual.TryGetValue(visualKey, out var cached)) return cached;
             EnsureManifest();
             var key = StatusSpriteBoundsAsset.CreateKey(visualKey, sprite.texture.name, sprite.name, sprite.rect);
-            if (s_manifestBounds.TryGetValue(key, out var authored))
+            if (s_manifestBounds.TryGetValue(key, out var authored) ||
+                (!string.IsNullOrEmpty(visualKey) &&
+                 !visualKey.StartsWith("unit:", StringComparison.Ordinal) &&
+                 s_manifestBounds.TryGetValue(
+                     StatusSpriteBoundsAsset.CreateKey("unit:Assets/Unit/" + visualKey, sprite.texture.name, sprite.name, sprite.rect),
+                     out authored)))
             {
                 cachedByVisual.Add(visualKey, authored);
                 return authored;

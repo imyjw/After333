@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Project333.Runtime::Project333.Runtime.Infrastructure.Data.UnitCardDefinitionAsset
   _cardId: Werewolf
   _displayName: "\uC6E8\uC5B4\uC6B8\uD504"
-  _rarity: 2
+  _rarity: 1
   _cost:
     _mana: 3
     _qi: 0

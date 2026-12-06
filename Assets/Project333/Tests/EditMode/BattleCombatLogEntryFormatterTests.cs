@@ -517,6 +517,26 @@ namespace Project333.Tests.EditMode
             Assert.That(BattleCombatLogEntryFormatter.Format(entry, ResolveCardName), Is.Empty);
         }
 
+        [Test]
+        public void Format_GreenDragonHealing_UsesDedicatedKoreanText()
+        {
+            var entry = new BattleCombatLogEntryDto
+            {
+                EntryType = BattleCombatLogEntryType.Healing,
+                ValueCause = BattleValueChangeCause.GreenDragon,
+                SourceOwnerId = PlayerId.Player,
+                SourceCardId = "GreenDragon",
+                TargetOwnerId = PlayerId.Player,
+                TargetCardId = "Goblin",
+                Amount = 15,
+                TargetHpHistory = new System.Collections.Generic.List<int> { 5, 20 }
+            };
+
+            Assert.That(
+                BattleCombatLogEntryFormatter.Format(entry, ResolveCardName),
+                Is.EqualTo("청룡 효과로 플레이어의 고블린의 HP 회복 (5→20)"));
+        }
+
         private static string ResolveCardName(string cardId)
         {
             return cardId switch

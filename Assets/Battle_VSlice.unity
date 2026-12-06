@@ -620,11 +620,18 @@ MonoBehaviour:
   _valuePopupSortingOrder: 4975
   _damagePopupColor: {r: 0.92156863, g: 0, b: 0, a: 1}
   _healingPopupColor: {r: 0.45, g: 1, b: 0.45, a: 1}
+  _valuePopupFont: {fileID: 0}
+  _valuePopupNumberScale: 1.5
+  _physicalPopupColor: {r: 1, g: 0.45, b: 0.2, a: 1}
+  _magicPopupColor: {r: 0.74, g: 0.47, b: 1, a: 1}
+  _fixedPopupColor: {r: 0.84, g: 0.84, b: 0.88, a: 1}
+  _criticalPopupColor: {r: 1, g: 0.87, b: 0.18, a: 1}
+  _blockedPopupColor: {r: 0.6, g: 0.6, b: 0.64, a: 1}
   _persistentMarkSize: {x: 150, y: 180}
   _persistentMarkOffset: {x: 0, y: 0}
   _persistentMarkSortingOrder: 360
   _longPressPreviewHoldSeconds: 0.4
-  _cardPreviewSize: {x: 440, y: 620}
+  _cardPreviewSize: {x: 660, y: 930}
   _cardPreviewBackdropColor: {r: 0, g: 0, b: 0, a: 0.74}
   _cardPreviewSortingOrder: 5000
   _cardPreviewStatFont: {fileID: 11400000, guid: 02e98047168311f428aa08d2eb7fb5a9, type: 2}
@@ -634,12 +641,12 @@ MonoBehaviour:
   _cardPreviewStatFontSize: 55
   _cardPreviewStatTextColor: {r: 1, g: 1, b: 1, a: 1}
   _cardPreviewTooltipFont: {fileID: 11400000, guid: 75d5cc677aaa90a4a9b8ceaa7dcd1d40, type: 2}
-  _cardPreviewTooltipSize: {x: 340, y: 116}
+  _cardPreviewTooltipSize: {x: 442, y: 151}
   _cardPreviewTooltipSideGap: 28
   _cardPreviewTooltipVerticalGap: 12
   _cardPreviewTooltipEdgePadding: 24
-  _cardPreviewTooltipTitleFontSize: 24
-  _cardPreviewTooltipDescriptionFontSize: 17
+  _cardPreviewTooltipTitleFontSize: 28
+  _cardPreviewTooltipDescriptionFontSize: 21
   _cardPreviewTooltipPanelColor: {r: 0.055, g: 0.07, b: 0.085, a: 0.96}
   _cardPreviewTooltipBorderColor: {r: 0.88, g: 0.7, b: 0.32, a: 0.95}
   _cardPreviewTooltipTitleColor: {r: 1, g: 0.88, b: 0.5, a: 1}
@@ -1217,6 +1224,120 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 23058706}
   m_CullTransparentMesh: 1
+--- !u!1 &25047632
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 25047635}
+  - component: {fileID: 25047634}
+  - component: {fileID: 25047633}
+  m_Layer: 0
+  m_Name: Death_0
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!95 &25047633
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 25047632}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: efe506d025f76294c8eeee46f3328f65, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
+--- !u!212 &25047634
+SpriteRenderer:
+  serializedVersion: 2
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 25047632}
+  m_Enabled: 1
+  m_CastShadows: 0
+  m_ReceiveShadows: 0
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 0
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 0
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_Sprite: {fileID: 190004000, guid: 597d7f83ddad397209aed929297c1004, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_FlipX: 0
+  m_FlipY: 0
+  m_DrawMode: 0
+  m_Size: {x: 5.12, y: 5.1274996}
+  m_AdaptiveModeThreshold: 0.5
+  m_SpriteTileMode: 0
+  m_WasSpriteAssigned: 1
+  m_SpriteSortPoint: 0
+--- !u!4 &25047635
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 25047632}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 1680.2399, y: 745.82904, z: -1310.5419}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &26714850
 GameObject:
   m_ObjectHideFlags: 0
@@ -3768,6 +3889,52 @@ RectTransform:
   m_AnchoredPosition: {x: 8, y: 25}
   m_SizeDelta: {x: 90, y: 48}
   m_Pivot: {x: 0, y: 0.5}
+--- !u!28 &124697211
+Texture2D:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: NoticeRounded
+  m_ImageContentsHash:
+    serializedVersion: 2
+    Hash: 00000000000000000000000000000000
+  m_IsAlphaChannelOptional: 0
+  serializedVersion: 4
+  m_Width: 32
+  m_Height: 32
+  m_CompleteImageSize: 4096
+  m_MipsStripped: 0
+  m_TextureFormat: 4
+  m_MipCount: 1
+  m_IsReadable: 0
+  m_IsPreProcessed: 0
+  m_IgnoreMipmapLimit: 1
+  m_MipmapLimitGroupName: 
+  m_StreamingMipmaps: 0
+  m_StreamingMipmapsPriority: 0
+  m_VTOnly: 0
+  m_AlphaIsTransparency: 0
+  m_ImageCount: 1
+  m_TextureDimension: 2
+  m_TextureSettings:
+    serializedVersion: 2
+    m_FilterMode: 1
+    m_Aniso: 1
+    m_MipBias: 0
+    m_WrapU: 1
+    m_WrapV: 1
+    m_WrapW: 1
+  m_LightmapFormat: 0
+  m_ColorSpace: 1
+  m_PlatformBlob: 
+  image data: 4096
+  _typelessdata: ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff41ffffff70ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff70ffffff41ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff70ffffffe1ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe1ffffff70ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff04ffffffb0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffb0ffffff04ffffff00ffffff00ffffff00ffffff00ffffffb0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffb0ffffff00ffffff00ffffff00ffffff70ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff70ffffff00ffffff00ffffffe1ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe1ffffff00ffffff41ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff41ffffff70ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff70ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff70ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff70ffffff41ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff41ffffff00ffffffe1ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe1ffffff00ffffff00ffffff70ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff70ffffff00ffffff00ffffff00ffffffb0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffb0ffffff00ffffff00ffffff00ffffff00ffffff04ffffffb0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffb0ffffff04ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff70ffffffe1ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe1ffffff70ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff41ffffff70ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff70ffffff41ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00
+  m_StreamData:
+    serializedVersion: 2
+    offset: 0
+    size: 0
+    path: 
 --- !u!1 &125505000
 GameObject:
   m_ObjectHideFlags: 0
@@ -4640,11 +4807,18 @@ MonoBehaviour:
   _valuePopupSortingOrder: 4975
   _damagePopupColor: {r: 0.92156863, g: 0, b: 0, a: 1}
   _healingPopupColor: {r: 0, g: 1, b: 0, a: 1}
+  _valuePopupFont: {fileID: 0}
+  _valuePopupNumberScale: 1.5
+  _physicalPopupColor: {r: 1, g: 0.45, b: 0.2, a: 1}
+  _magicPopupColor: {r: 0.74, g: 0.47, b: 1, a: 1}
+  _fixedPopupColor: {r: 0.84, g: 0.84, b: 0.88, a: 1}
+  _criticalPopupColor: {r: 1, g: 0.87, b: 0.18, a: 1}
+  _blockedPopupColor: {r: 0.6, g: 0.6, b: 0.64, a: 1}
   _persistentMarkSize: {x: 150, y: 180}
   _persistentMarkOffset: {x: 0, y: 0}
   _persistentMarkSortingOrder: 360
   _longPressPreviewHoldSeconds: 0.4
-  _cardPreviewSize: {x: 440, y: 620}
+  _cardPreviewSize: {x: 660, y: 930}
   _cardPreviewBackdropColor: {r: 0, g: 0, b: 0, a: 0.74}
   _cardPreviewSortingOrder: 5000
   _cardPreviewStatFont: {fileID: 11400000, guid: 02e98047168311f428aa08d2eb7fb5a9, type: 2}
@@ -4654,12 +4828,12 @@ MonoBehaviour:
   _cardPreviewStatFontSize: 55
   _cardPreviewStatTextColor: {r: 1, g: 1, b: 1, a: 1}
   _cardPreviewTooltipFont: {fileID: 11400000, guid: 75d5cc677aaa90a4a9b8ceaa7dcd1d40, type: 2}
-  _cardPreviewTooltipSize: {x: 340, y: 116}
+  _cardPreviewTooltipSize: {x: 442, y: 151}
   _cardPreviewTooltipSideGap: 28
   _cardPreviewTooltipVerticalGap: 12
   _cardPreviewTooltipEdgePadding: 24
-  _cardPreviewTooltipTitleFontSize: 24
-  _cardPreviewTooltipDescriptionFontSize: 17
+  _cardPreviewTooltipTitleFontSize: 28
+  _cardPreviewTooltipDescriptionFontSize: 21
   _cardPreviewTooltipPanelColor: {r: 0.055, g: 0.07, b: 0.085, a: 0.96}
   _cardPreviewTooltipBorderColor: {r: 0.88, g: 0.7, b: 0.32, a: 0.95}
   _cardPreviewTooltipTitleColor: {r: 1, g: 0.88, b: 0.5, a: 1}
@@ -7121,11 +7295,18 @@ MonoBehaviour:
   _valuePopupSortingOrder: 4975
   _damagePopupColor: {r: 0.92156863, g: 0, b: 0, a: 1}
   _healingPopupColor: {r: 0.45, g: 1, b: 0.45, a: 1}
+  _valuePopupFont: {fileID: 0}
+  _valuePopupNumberScale: 1.5
+  _physicalPopupColor: {r: 1, g: 0.45, b: 0.2, a: 1}
+  _magicPopupColor: {r: 0.74, g: 0.47, b: 1, a: 1}
+  _fixedPopupColor: {r: 0.84, g: 0.84, b: 0.88, a: 1}
+  _criticalPopupColor: {r: 1, g: 0.87, b: 0.18, a: 1}
+  _blockedPopupColor: {r: 0.6, g: 0.6, b: 0.64, a: 1}
   _persistentMarkSize: {x: 150, y: 180}
   _persistentMarkOffset: {x: 0, y: 0}
   _persistentMarkSortingOrder: 360
   _longPressPreviewHoldSeconds: 0.4
-  _cardPreviewSize: {x: 440, y: 620}
+  _cardPreviewSize: {x: 660, y: 930}
   _cardPreviewBackdropColor: {r: 0, g: 0, b: 0, a: 0.74}
   _cardPreviewSortingOrder: 5000
   _cardPreviewStatFont: {fileID: 11400000, guid: 02e98047168311f428aa08d2eb7fb5a9, type: 2}
@@ -7135,12 +7316,12 @@ MonoBehaviour:
   _cardPreviewStatFontSize: 55
   _cardPreviewStatTextColor: {r: 1, g: 1, b: 1, a: 1}
   _cardPreviewTooltipFont: {fileID: 11400000, guid: 75d5cc677aaa90a4a9b8ceaa7dcd1d40, type: 2}
-  _cardPreviewTooltipSize: {x: 340, y: 116}
+  _cardPreviewTooltipSize: {x: 442, y: 151}
   _cardPreviewTooltipSideGap: 28
   _cardPreviewTooltipVerticalGap: 12
   _cardPreviewTooltipEdgePadding: 24
-  _cardPreviewTooltipTitleFontSize: 24
-  _cardPreviewTooltipDescriptionFontSize: 17
+  _cardPreviewTooltipTitleFontSize: 28
+  _cardPreviewTooltipDescriptionFontSize: 21
   _cardPreviewTooltipPanelColor: {r: 0.055, g: 0.07, b: 0.085, a: 0.96}
   _cardPreviewTooltipBorderColor: {r: 0.88, g: 0.7, b: 0.32, a: 0.95}
   _cardPreviewTooltipTitleColor: {r: 1, g: 0.88, b: 0.5, a: 1}
@@ -7893,8 +8074,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: "<size=112%><b>Turn \u2014 / \u2014</b></size>"
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 02e98047168311f428aa08d2eb7fb5a9, type: 2}
-  m_sharedMaterial: {fileID: 3518994990655921660, guid: 02e98047168311f428aa08d2eb7fb5a9, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 3cdf2fd971853e942aeaec3d5b246746, type: 2}
+  m_sharedMaterial: {fileID: 3518994990655921660, guid: 3cdf2fd971853e942aeaec3d5b246746, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -8192,52 +8373,120 @@ MonoBehaviour:
           m_StringArgument: 
           m_BoolArgument: 0
         m_CallState: 2
---- !u!28 &293963648
-Texture2D:
+--- !u!1 &290544364
+GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: NoticeRounded
-  m_ImageContentsHash:
-    serializedVersion: 2
-    Hash: 00000000000000000000000000000000
-  m_IsAlphaChannelOptional: 0
-  serializedVersion: 4
-  m_Width: 32
-  m_Height: 32
-  m_CompleteImageSize: 4096
-  m_MipsStripped: 0
-  m_TextureFormat: 4
-  m_MipCount: 1
-  m_IsReadable: 0
-  m_IsPreProcessed: 0
-  m_IgnoreMipmapLimit: 1
-  m_MipmapLimitGroupName: 
-  m_StreamingMipmaps: 0
-  m_StreamingMipmapsPriority: 0
-  m_VTOnly: 0
-  m_AlphaIsTransparency: 0
-  m_ImageCount: 1
-  m_TextureDimension: 2
-  m_TextureSettings:
-    serializedVersion: 2
-    m_FilterMode: 1
-    m_Aniso: 1
-    m_MipBias: 0
-    m_WrapU: 1
-    m_WrapV: 1
-    m_WrapW: 1
-  m_LightmapFormat: 0
-  m_ColorSpace: 1
-  m_PlatformBlob: 
-  image data: 4096
-  _typelessdata: ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff41ffffff70ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff70ffffff41ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff70ffffffe1ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe1ffffff70ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff04ffffffb0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffb0ffffff04ffffff00ffffff00ffffff00ffffff00ffffffb0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffb0ffffff00ffffff00ffffff00ffffff70ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff70ffffff00ffffff00ffffffe1ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe1ffffff00ffffff41ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff41ffffff70ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff70ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff80ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80ffffff70ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff70ffffff41ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff41ffffff00ffffffe1ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe1ffffff00ffffff00ffffff70ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff70ffffff00ffffff00ffffff00ffffffb0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffb0ffffff00ffffff00ffffff00ffffff00ffffff04ffffffb0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffb0ffffff04ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff70ffffffe1ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe1ffffff70ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00ffffff41ffffff70ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff80ffffff70ffffff41ffffff00ffffff00ffffff00ffffff00ffffff00ffffff00
-  m_StreamData:
-    serializedVersion: 2
-    offset: 0
-    size: 0
-    path: 
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 290544367}
+  - component: {fileID: 290544366}
+  - component: {fileID: 290544365}
+  m_Layer: 0
+  m_Name: Attack_0
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!95 &290544365
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 290544364}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: 8328f615e53b2904099a1049db23903d, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
+--- !u!212 &290544366
+SpriteRenderer:
+  serializedVersion: 2
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 290544364}
+  m_Enabled: 1
+  m_CastShadows: 0
+  m_ReceiveShadows: 0
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 0
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 0
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_Sprite: {fileID: -1294639087, guid: 438b7234ff286a64a883616b7a67d5df, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_FlipX: 0
+  m_FlipY: 0
+  m_DrawMode: 0
+  m_Size: {x: 5.1250052, y: 5.12}
+  m_AdaptiveModeThreshold: 0.5
+  m_SpriteTileMode: 0
+  m_WasSpriteAssigned: 1
+  m_SpriteSortPoint: 0
+--- !u!4 &290544367
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 290544364}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 876.61115, y: 902.4248, z: -1052.1426}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &302288578
 GameObject:
   m_ObjectHideFlags: 0
@@ -8656,7 +8905,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 499190810}
+  m_Sprite: {fileID: 946997830}
   m_Type: 1
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -12065,7 +12314,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 499190810}
+  m_Sprite: {fileID: 946997830}
   m_Type: 1
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -12878,216 +13127,6 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 498352670}
   m_CullTransparentMesh: 1
---- !u!213 &499190810
-Sprite:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_Name: 
-  m_Rect:
-    serializedVersion: 2
-    x: 0
-    y: 0
-    width: 32
-    height: 32
-  m_Offset: {x: 0, y: 0}
-  m_Border: {x: 10, y: 10, z: 10, w: 10}
-  m_PixelsToUnits: 100
-  m_Pivot: {x: 0.5, y: 0.5}
-  m_Extrude: 0
-  m_IsPolygon: 0
-  m_PackingTag: 
-  m_RenderDataKey:
-    00000000000000000000000000000000: 0
-  m_AtlasTags: []
-  m_SpriteAtlas: {fileID: 0}
-  m_RD:
-    serializedVersion: 3
-    texture: {fileID: 293963648}
-    alphaTexture: {fileID: 0}
-    secondaryTextures: []
-    m_SubMeshes:
-    - serializedVersion: 2
-      firstByte: 0
-      indexCount: 6
-      topology: 0
-      baseVertex: 0
-      firstVertex: 0
-      vertexCount: 4
-      localAABB:
-        m_Center: {x: 0, y: 0, z: 0}
-        m_Extent: {x: 0, y: 0, z: 0}
-    m_IndexBuffer: 000001000200020001000300
-    m_VertexData:
-      serializedVersion: 3
-      m_VertexCount: 4
-      m_Channels:
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 3
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 1
-        offset: 0
-        format: 0
-        dimension: 2
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      m_DataSize: 80
-      _typelessdata: 0ad723be0ad7233e000000000ad7233e0ad7233e000000000ad723be0ad723be000000000ad7233e0ad723be000000000000000000000000000000000000000000000000000000000000000000000000
-    m_Bindpose: []
-    textureRect:
-      serializedVersion: 2
-      x: 0
-      y: 0
-      width: 32
-      height: 32
-    textureRectOffset: {x: 0, y: 0}
-    atlasRectOffset: {x: -1, y: -1}
-    settingsRaw: 0
-    uvTransform: {x: 100, y: 16, z: 100, w: 16}
-    downscaleMultiplier: 1
-  m_AtlasRD:
-    serializedVersion: 3
-    texture: {fileID: 293963648}
-    alphaTexture: {fileID: 0}
-    secondaryTextures: []
-    m_SubMeshes:
-    - serializedVersion: 2
-      firstByte: 0
-      indexCount: 6
-      topology: 0
-      baseVertex: 0
-      firstVertex: 0
-      vertexCount: 4
-      localAABB:
-        m_Center: {x: 0, y: 0, z: 0}
-        m_Extent: {x: 0, y: 0, z: 0}
-    m_IndexBuffer: 000001000200020001000300
-    m_VertexData:
-      serializedVersion: 3
-      m_VertexCount: 4
-      m_Channels:
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 3
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 1
-        offset: 0
-        format: 0
-        dimension: 2
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      - stream: 0
-        offset: 0
-        format: 0
-        dimension: 0
-      m_DataSize: 80
-      _typelessdata: 0ad723be0ad7233e000000000ad7233e0ad7233e000000000ad723be0ad723be000000000ad7233e0ad723be000000000000000000000000000000000000000000000000000000000000000000000000
-    m_Bindpose: []
-    textureRect:
-      serializedVersion: 2
-      x: 0
-      y: 0
-      width: 32
-      height: 32
-    textureRectOffset: {x: 0, y: 0}
-    atlasRectOffset: {x: -1, y: -1}
-    settingsRaw: 0
-    uvTransform: {x: 100, y: 16, z: 100, w: 16}
-    downscaleMultiplier: 1
-  m_PhysicsShape: []
-  m_Bones: []
-  m_ScriptableObjects: []
-  m_SpriteID: 
 --- !u!21 &501030616
 Material:
   serializedVersion: 8
@@ -15615,6 +15654,120 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 643721446}
   m_CullTransparentMesh: 1
+--- !u!1 &644673449
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 644673452}
+  - component: {fileID: 644673451}
+  - component: {fileID: 644673450}
+  m_Layer: 0
+  m_Name: BeAttacked_0 (2)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!95 &644673450
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 644673449}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: 7411c6f542de46c47bd3a3e9602792ae, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
+--- !u!212 &644673451
+SpriteRenderer:
+  serializedVersion: 2
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 644673449}
+  m_Enabled: 1
+  m_CastShadows: 0
+  m_ReceiveShadows: 0
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 0
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 0
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_Sprite: {fileID: -357872355, guid: a0e77e3db2467f943844906f1763ea19, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_FlipX: 0
+  m_FlipY: 0
+  m_DrawMode: 0
+  m_Size: {x: 5.12, y: 5.12}
+  m_AdaptiveModeThreshold: 0.5
+  m_SpriteTileMode: 0
+  m_WasSpriteAssigned: 1
+  m_SpriteSortPoint: 0
+--- !u!4 &644673452
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 644673449}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 1293.3002, y: 847.6346, z: -1294.5579}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &650457303
 GameObject:
   m_ObjectHideFlags: 0
@@ -16167,7 +16320,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 499190810}
+  m_Sprite: {fileID: 946997830}
   m_Type: 1
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -16224,6 +16377,7 @@ MonoBehaviour:
   _selectedUnitColumn: 0
   _selectedUnitRow: 0
   _selfCastDragReleaseThreshold: 140
+  _activeEffectButtonSizeMultiplier: 1.5
   _backgroundDeselectMaxPointerTravel: 18
   _interactionStatus: Select a hand card.
   _robotFusionSelectionCanvasGroup: {fileID: 952000701}
@@ -20151,11 +20305,18 @@ MonoBehaviour:
   _valuePopupSortingOrder: 4975
   _damagePopupColor: {r: 0.92156863, g: 0, b: 0, a: 1}
   _healingPopupColor: {r: 0.45, g: 1, b: 0.45, a: 1}
+  _valuePopupFont: {fileID: 0}
+  _valuePopupNumberScale: 1.5
+  _physicalPopupColor: {r: 1, g: 0.45, b: 0.2, a: 1}
+  _magicPopupColor: {r: 0.74, g: 0.47, b: 1, a: 1}
+  _fixedPopupColor: {r: 0.84, g: 0.84, b: 0.88, a: 1}
+  _criticalPopupColor: {r: 1, g: 0.87, b: 0.18, a: 1}
+  _blockedPopupColor: {r: 0.6, g: 0.6, b: 0.64, a: 1}
   _persistentMarkSize: {x: 150, y: 180}
   _persistentMarkOffset: {x: 0, y: 0}
   _persistentMarkSortingOrder: 360
   _longPressPreviewHoldSeconds: 0.4
-  _cardPreviewSize: {x: 440, y: 620}
+  _cardPreviewSize: {x: 660, y: 930}
   _cardPreviewBackdropColor: {r: 0, g: 0, b: 0, a: 0.74}
   _cardPreviewSortingOrder: 5000
   _cardPreviewStatFont: {fileID: 11400000, guid: 02e98047168311f428aa08d2eb7fb5a9, type: 2}
@@ -20165,12 +20326,12 @@ MonoBehaviour:
   _cardPreviewStatFontSize: 55
   _cardPreviewStatTextColor: {r: 1, g: 1, b: 1, a: 1}
   _cardPreviewTooltipFont: {fileID: 11400000, guid: 75d5cc677aaa90a4a9b8ceaa7dcd1d40, type: 2}
-  _cardPreviewTooltipSize: {x: 340, y: 116}
+  _cardPreviewTooltipSize: {x: 442, y: 151}
   _cardPreviewTooltipSideGap: 28
   _cardPreviewTooltipVerticalGap: 12
   _cardPreviewTooltipEdgePadding: 24
-  _cardPreviewTooltipTitleFontSize: 24
-  _cardPreviewTooltipDescriptionFontSize: 17
+  _cardPreviewTooltipTitleFontSize: 28
+  _cardPreviewTooltipDescriptionFontSize: 21
   _cardPreviewTooltipPanelColor: {r: 0.055, g: 0.07, b: 0.085, a: 0.96}
   _cardPreviewTooltipBorderColor: {r: 0.88, g: 0.7, b: 0.32, a: 0.95}
   _cardPreviewTooltipTitleColor: {r: 1, g: 0.88, b: 0.5, a: 1}
@@ -20620,6 +20781,10 @@ MonoBehaviour:
   _text: {fileID: 1357616569}
   _koreanFontAsset: {fileID: 0}
   _scrollRect: {fileID: 0}
+  _opponentHandPresenter: {fileID: 2093471006}
+  _boardPresenter: {fileID: 1360411143}
+  _spacingBelowOpponentHand: 15.5
+  _spacingRightOfPlayerTiles: 20
   _contentBottomPadding: 12
   _fallbackText: "\uC804\uD22C \uAE30\uB85D\uC774 \uC5C6\uC2B5\uB2C8\uB2E4."
   _battleBootstrapper: {fileID: 0}
@@ -20776,6 +20941,8 @@ MonoBehaviour:
   _mainPanel: {fileID: 1948352513}
   _mainTitleText: {fileID: 1182309286}
   _closeButton: {fileID: 1116333348}
+  _abandonRunButton: {fileID: 0}
+  _abandonRunButtonLabel: {fileID: 0}
   _surrenderButton: {fileID: 1958216267}
   _surrenderButtonLabel: {fileID: 183302516}
   _settingsButton: {fileID: 15590741}
@@ -21718,11 +21885,18 @@ MonoBehaviour:
   _valuePopupSortingOrder: 4975
   _damagePopupColor: {r: 0.92156863, g: 0, b: 0, a: 1}
   _healingPopupColor: {r: 0.45, g: 1, b: 0.45, a: 1}
+  _valuePopupFont: {fileID: 0}
+  _valuePopupNumberScale: 1.5
+  _physicalPopupColor: {r: 1, g: 0.45, b: 0.2, a: 1}
+  _magicPopupColor: {r: 0.74, g: 0.47, b: 1, a: 1}
+  _fixedPopupColor: {r: 0.84, g: 0.84, b: 0.88, a: 1}
+  _criticalPopupColor: {r: 1, g: 0.87, b: 0.18, a: 1}
+  _blockedPopupColor: {r: 0.6, g: 0.6, b: 0.64, a: 1}
   _persistentMarkSize: {x: 150, y: 180}
   _persistentMarkOffset: {x: 0, y: 0}
   _persistentMarkSortingOrder: 360
   _longPressPreviewHoldSeconds: 0.4
-  _cardPreviewSize: {x: 440, y: 620}
+  _cardPreviewSize: {x: 660, y: 930}
   _cardPreviewBackdropColor: {r: 0, g: 0, b: 0, a: 0.74}
   _cardPreviewSortingOrder: 5000
   _cardPreviewStatFont: {fileID: 11400000, guid: 02e98047168311f428aa08d2eb7fb5a9, type: 2}
@@ -21732,12 +21906,12 @@ MonoBehaviour:
   _cardPreviewStatFontSize: 55
   _cardPreviewStatTextColor: {r: 1, g: 1, b: 1, a: 1}
   _cardPreviewTooltipFont: {fileID: 11400000, guid: 75d5cc677aaa90a4a9b8ceaa7dcd1d40, type: 2}
-  _cardPreviewTooltipSize: {x: 340, y: 116}
+  _cardPreviewTooltipSize: {x: 442, y: 151}
   _cardPreviewTooltipSideGap: 28
   _cardPreviewTooltipVerticalGap: 12
   _cardPreviewTooltipEdgePadding: 24
-  _cardPreviewTooltipTitleFontSize: 24
-  _cardPreviewTooltipDescriptionFontSize: 17
+  _cardPreviewTooltipTitleFontSize: 28
+  _cardPreviewTooltipDescriptionFontSize: 21
   _cardPreviewTooltipPanelColor: {r: 0.055, g: 0.07, b: 0.085, a: 0.96}
   _cardPreviewTooltipBorderColor: {r: 0.88, g: 0.7, b: 0.32, a: 0.95}
   _cardPreviewTooltipTitleColor: {r: 1, g: 0.88, b: 0.5, a: 1}
@@ -23631,6 +23805,216 @@ MonoBehaviour:
   _tooltipBorderColor: {r: 0.86, g: 0.68, b: 0.3, a: 0.95}
   _tooltipTextColor: {r: 1, g: 1, b: 1, a: 1}
   _previewDeckCount: 33
+--- !u!213 &946997830
+Sprite:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  m_Rect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 32
+    height: 32
+  m_Offset: {x: 0, y: 0}
+  m_Border: {x: 10, y: 10, z: 10, w: 10}
+  m_PixelsToUnits: 100
+  m_Pivot: {x: 0.5, y: 0.5}
+  m_Extrude: 0
+  m_IsPolygon: 0
+  m_PackingTag: 
+  m_RenderDataKey:
+    00000000000000000000000000000000: 0
+  m_AtlasTags: []
+  m_SpriteAtlas: {fileID: 0}
+  m_RD:
+    serializedVersion: 3
+    texture: {fileID: 124697211}
+    alphaTexture: {fileID: 0}
+    secondaryTextures: []
+    m_SubMeshes:
+    - serializedVersion: 2
+      firstByte: 0
+      indexCount: 6
+      topology: 0
+      baseVertex: 0
+      firstVertex: 0
+      vertexCount: 4
+      localAABB:
+        m_Center: {x: 0, y: 0, z: 0}
+        m_Extent: {x: 0, y: 0, z: 0}
+    m_IndexBuffer: 000001000200020001000300
+    m_VertexData:
+      serializedVersion: 3
+      m_VertexCount: 4
+      m_Channels:
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 3
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 1
+        offset: 0
+        format: 0
+        dimension: 2
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      m_DataSize: 80
+      _typelessdata: 0ad723be0ad7233e000000000ad7233e0ad7233e000000000ad723be0ad723be000000000ad7233e0ad723be000000000000000000000000000000000000000000000000000000000000000000000000
+    m_Bindpose: []
+    textureRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 32
+      height: 32
+    textureRectOffset: {x: 0, y: 0}
+    atlasRectOffset: {x: -1, y: -1}
+    settingsRaw: 0
+    uvTransform: {x: 100, y: 16, z: 100, w: 16}
+    downscaleMultiplier: 1
+  m_AtlasRD:
+    serializedVersion: 3
+    texture: {fileID: 124697211}
+    alphaTexture: {fileID: 0}
+    secondaryTextures: []
+    m_SubMeshes:
+    - serializedVersion: 2
+      firstByte: 0
+      indexCount: 6
+      topology: 0
+      baseVertex: 0
+      firstVertex: 0
+      vertexCount: 4
+      localAABB:
+        m_Center: {x: 0, y: 0, z: 0}
+        m_Extent: {x: 0, y: 0, z: 0}
+    m_IndexBuffer: 000001000200020001000300
+    m_VertexData:
+      serializedVersion: 3
+      m_VertexCount: 4
+      m_Channels:
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 3
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 1
+        offset: 0
+        format: 0
+        dimension: 2
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      - stream: 0
+        offset: 0
+        format: 0
+        dimension: 0
+      m_DataSize: 80
+      _typelessdata: 0ad723be0ad7233e000000000ad7233e0ad7233e000000000ad723be0ad723be000000000ad7233e0ad723be000000000000000000000000000000000000000000000000000000000000000000000000
+    m_Bindpose: []
+    textureRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 32
+      height: 32
+    textureRectOffset: {x: 0, y: 0}
+    atlasRectOffset: {x: -1, y: -1}
+    settingsRaw: 0
+    uvTransform: {x: 100, y: 16, z: 100, w: 16}
+    downscaleMultiplier: 1
+  m_PhysicsShape: []
+  m_Bones: []
+  m_ScriptableObjects: []
+  m_SpriteID: 
 --- !u!1 &951612232
 GameObject:
   m_ObjectHideFlags: 0
@@ -25727,11 +26111,18 @@ MonoBehaviour:
   _valuePopupSortingOrder: 4975
   _damagePopupColor: {r: 0.92156863, g: 0, b: 0, a: 1}
   _healingPopupColor: {r: 0, g: 1, b: 0, a: 1}
+  _valuePopupFont: {fileID: 0}
+  _valuePopupNumberScale: 1.5
+  _physicalPopupColor: {r: 1, g: 0.45, b: 0.2, a: 1}
+  _magicPopupColor: {r: 0.74, g: 0.47, b: 1, a: 1}
+  _fixedPopupColor: {r: 0.84, g: 0.84, b: 0.88, a: 1}
+  _criticalPopupColor: {r: 1, g: 0.87, b: 0.18, a: 1}
+  _blockedPopupColor: {r: 0.6, g: 0.6, b: 0.64, a: 1}
   _persistentMarkSize: {x: 150, y: 180}
   _persistentMarkOffset: {x: 0, y: 0}
   _persistentMarkSortingOrder: 360
   _longPressPreviewHoldSeconds: 0.4
-  _cardPreviewSize: {x: 440, y: 620}
+  _cardPreviewSize: {x: 660, y: 930}
   _cardPreviewBackdropColor: {r: 0, g: 0, b: 0, a: 0.74}
   _cardPreviewSortingOrder: 5000
   _cardPreviewStatFont: {fileID: 11400000, guid: 02e98047168311f428aa08d2eb7fb5a9, type: 2}
@@ -25741,12 +26132,12 @@ MonoBehaviour:
   _cardPreviewStatFontSize: 55
   _cardPreviewStatTextColor: {r: 1, g: 1, b: 1, a: 1}
   _cardPreviewTooltipFont: {fileID: 11400000, guid: 75d5cc677aaa90a4a9b8ceaa7dcd1d40, type: 2}
-  _cardPreviewTooltipSize: {x: 340, y: 116}
+  _cardPreviewTooltipSize: {x: 442, y: 151}
   _cardPreviewTooltipSideGap: 28
   _cardPreviewTooltipVerticalGap: 12
   _cardPreviewTooltipEdgePadding: 24
-  _cardPreviewTooltipTitleFontSize: 24
-  _cardPreviewTooltipDescriptionFontSize: 17
+  _cardPreviewTooltipTitleFontSize: 28
+  _cardPreviewTooltipDescriptionFontSize: 21
   _cardPreviewTooltipPanelColor: {r: 0.055, g: 0.07, b: 0.085, a: 0.96}
   _cardPreviewTooltipBorderColor: {r: 0.88, g: 0.7, b: 0.32, a: 0.95}
   _cardPreviewTooltipTitleColor: {r: 1, g: 0.88, b: 0.5, a: 1}
@@ -26425,6 +26816,120 @@ RectTransform:
   m_AnchoredPosition: {x: -24, y: -126}
   m_SizeDelta: {x: 110, y: 143}
   m_Pivot: {x: 1, y: 1}
+--- !u!1 &1029687015
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1029687018}
+  - component: {fileID: 1029687017}
+  - component: {fileID: 1029687016}
+  m_Layer: 0
+  m_Name: Idle_0 (1)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!95 &1029687016
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1029687015}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: 5e343ba0181d08247a039b45c6cca715, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
+--- !u!212 &1029687017
+SpriteRenderer:
+  serializedVersion: 2
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1029687015}
+  m_Enabled: 1
+  m_CastShadows: 0
+  m_ReceiveShadows: 0
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 0
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 0
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_Sprite: {fileID: 190000000, guid: 3a3c15b9ee66e1713ede16bf359972cc, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_FlipX: 0
+  m_FlipY: 0
+  m_DrawMode: 0
+  m_Size: {x: 5.12, y: 5.12}
+  m_AdaptiveModeThreshold: 0.5
+  m_SpriteTileMode: 0
+  m_WasSpriteAssigned: 1
+  m_SpriteSortPoint: 0
+--- !u!4 &1029687018
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1029687015}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 1426.8818, y: 861.2085, z: -1293.4277}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1031130489
 GameObject:
   m_ObjectHideFlags: 0
@@ -26822,11 +27327,18 @@ MonoBehaviour:
   _valuePopupSortingOrder: 4975
   _damagePopupColor: {r: 0.92156863, g: 0, b: 0, a: 1}
   _healingPopupColor: {r: 0.45, g: 1, b: 0.45, a: 1}
+  _valuePopupFont: {fileID: 0}
+  _valuePopupNumberScale: 1.5
+  _physicalPopupColor: {r: 1, g: 0.45, b: 0.2, a: 1}
+  _magicPopupColor: {r: 0.74, g: 0.47, b: 1, a: 1}
+  _fixedPopupColor: {r: 0.84, g: 0.84, b: 0.88, a: 1}
+  _criticalPopupColor: {r: 1, g: 0.87, b: 0.18, a: 1}
+  _blockedPopupColor: {r: 0.6, g: 0.6, b: 0.64, a: 1}
   _persistentMarkSize: {x: 150, y: 180}
   _persistentMarkOffset: {x: 0, y: 0}
   _persistentMarkSortingOrder: 360
   _longPressPreviewHoldSeconds: 0.4
-  _cardPreviewSize: {x: 440, y: 620}
+  _cardPreviewSize: {x: 660, y: 930}
   _cardPreviewBackdropColor: {r: 0, g: 0, b: 0, a: 0.74}
   _cardPreviewSortingOrder: 5000
   _cardPreviewStatFont: {fileID: 11400000, guid: 02e98047168311f428aa08d2eb7fb5a9, type: 2}
@@ -26836,12 +27348,12 @@ MonoBehaviour:
   _cardPreviewStatFontSize: 55
   _cardPreviewStatTextColor: {r: 1, g: 1, b: 1, a: 1}
   _cardPreviewTooltipFont: {fileID: 11400000, guid: 75d5cc677aaa90a4a9b8ceaa7dcd1d40, type: 2}
-  _cardPreviewTooltipSize: {x: 340, y: 116}
+  _cardPreviewTooltipSize: {x: 442, y: 151}
   _cardPreviewTooltipSideGap: 28
   _cardPreviewTooltipVerticalGap: 12
   _cardPreviewTooltipEdgePadding: 24
-  _cardPreviewTooltipTitleFontSize: 24
-  _cardPreviewTooltipDescriptionFontSize: 17
+  _cardPreviewTooltipTitleFontSize: 28
+  _cardPreviewTooltipDescriptionFontSize: 21
   _cardPreviewTooltipPanelColor: {r: 0.055, g: 0.07, b: 0.085, a: 0.96}
   _cardPreviewTooltipBorderColor: {r: 0.88, g: 0.7, b: 0.32, a: 0.95}
   _cardPreviewTooltipTitleColor: {r: 1, g: 0.88, b: 0.5, a: 1}
@@ -27880,11 +28392,18 @@ MonoBehaviour:
   _valuePopupSortingOrder: 4975
   _damagePopupColor: {r: 0.92156863, g: 0, b: 0, a: 1}
   _healingPopupColor: {r: 0.45, g: 1, b: 0.45, a: 1}
+  _valuePopupFont: {fileID: 0}
+  _valuePopupNumberScale: 1.5
+  _physicalPopupColor: {r: 1, g: 0.45, b: 0.2, a: 1}
+  _magicPopupColor: {r: 0.74, g: 0.47, b: 1, a: 1}
+  _fixedPopupColor: {r: 0.84, g: 0.84, b: 0.88, a: 1}
+  _criticalPopupColor: {r: 1, g: 0.87, b: 0.18, a: 1}
+  _blockedPopupColor: {r: 0.6, g: 0.6, b: 0.64, a: 1}
   _persistentMarkSize: {x: 150, y: 180}
   _persistentMarkOffset: {x: 0, y: 0}
   _persistentMarkSortingOrder: 360
   _longPressPreviewHoldSeconds: 0.4
-  _cardPreviewSize: {x: 440, y: 620}
+  _cardPreviewSize: {x: 660, y: 930}
   _cardPreviewBackdropColor: {r: 0, g: 0, b: 0, a: 0.74}
   _cardPreviewSortingOrder: 5000
   _cardPreviewStatFont: {fileID: 11400000, guid: 02e98047168311f428aa08d2eb7fb5a9, type: 2}
@@ -27894,12 +28413,12 @@ MonoBehaviour:
   _cardPreviewStatFontSize: 55
   _cardPreviewStatTextColor: {r: 1, g: 1, b: 1, a: 1}
   _cardPreviewTooltipFont: {fileID: 11400000, guid: 75d5cc677aaa90a4a9b8ceaa7dcd1d40, type: 2}
-  _cardPreviewTooltipSize: {x: 340, y: 116}
+  _cardPreviewTooltipSize: {x: 442, y: 151}
   _cardPreviewTooltipSideGap: 28
   _cardPreviewTooltipVerticalGap: 12
   _cardPreviewTooltipEdgePadding: 24
-  _cardPreviewTooltipTitleFontSize: 24
-  _cardPreviewTooltipDescriptionFontSize: 17
+  _cardPreviewTooltipTitleFontSize: 28
+  _cardPreviewTooltipDescriptionFontSize: 21
   _cardPreviewTooltipPanelColor: {r: 0.055, g: 0.07, b: 0.085, a: 0.96}
   _cardPreviewTooltipBorderColor: {r: 0.88, g: 0.7, b: 0.32, a: 0.95}
   _cardPreviewTooltipTitleColor: {r: 1, g: 0.88, b: 0.5, a: 1}
@@ -28688,7 +29207,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Texture: {fileID: 2800000, guid: 394e412876144a1787a7e04ce5d456b3, type: 3}
+  m_Texture: {fileID: 2800000, guid: 3654f4856704765429cf00c24090a00e, type: 3}
   m_UVRect:
     serializedVersion: 2
     x: 0
@@ -31488,11 +32007,18 @@ MonoBehaviour:
   _valuePopupSortingOrder: 4975
   _damagePopupColor: {r: 0.92156863, g: 0, b: 0, a: 1}
   _healingPopupColor: {r: 0.45, g: 1, b: 0.45, a: 1}
+  _valuePopupFont: {fileID: 0}
+  _valuePopupNumberScale: 1.5
+  _physicalPopupColor: {r: 1, g: 0.45, b: 0.2, a: 1}
+  _magicPopupColor: {r: 0.74, g: 0.47, b: 1, a: 1}
+  _fixedPopupColor: {r: 0.84, g: 0.84, b: 0.88, a: 1}
+  _criticalPopupColor: {r: 1, g: 0.87, b: 0.18, a: 1}
+  _blockedPopupColor: {r: 0.6, g: 0.6, b: 0.64, a: 1}
   _persistentMarkSize: {x: 150, y: 180}
   _persistentMarkOffset: {x: 0, y: 0}
   _persistentMarkSortingOrder: 360
   _longPressPreviewHoldSeconds: 0.4
-  _cardPreviewSize: {x: 440, y: 620}
+  _cardPreviewSize: {x: 660, y: 930}
   _cardPreviewBackdropColor: {r: 0, g: 0, b: 0, a: 0.74}
   _cardPreviewSortingOrder: 5000
   _cardPreviewStatFont: {fileID: 11400000, guid: 02e98047168311f428aa08d2eb7fb5a9, type: 2}
@@ -31502,12 +32028,12 @@ MonoBehaviour:
   _cardPreviewStatFontSize: 55
   _cardPreviewStatTextColor: {r: 1, g: 1, b: 1, a: 1}
   _cardPreviewTooltipFont: {fileID: 11400000, guid: 75d5cc677aaa90a4a9b8ceaa7dcd1d40, type: 2}
-  _cardPreviewTooltipSize: {x: 340, y: 116}
+  _cardPreviewTooltipSize: {x: 442, y: 151}
   _cardPreviewTooltipSideGap: 28
   _cardPreviewTooltipVerticalGap: 12
   _cardPreviewTooltipEdgePadding: 24
-  _cardPreviewTooltipTitleFontSize: 24
-  _cardPreviewTooltipDescriptionFontSize: 17
+  _cardPreviewTooltipTitleFontSize: 28
+  _cardPreviewTooltipDescriptionFontSize: 21
   _cardPreviewTooltipPanelColor: {r: 0.055, g: 0.07, b: 0.085, a: 0.96}
   _cardPreviewTooltipBorderColor: {r: 0.88, g: 0.7, b: 0.32, a: 0.95}
   _cardPreviewTooltipTitleColor: {r: 1, g: 0.88, b: 0.5, a: 1}
@@ -32594,11 +33120,18 @@ MonoBehaviour:
   _valuePopupSortingOrder: 4975
   _damagePopupColor: {r: 0.92156863, g: 0, b: 0, a: 1}
   _healingPopupColor: {r: 0, g: 1, b: 0, a: 1}
+  _valuePopupFont: {fileID: 0}
+  _valuePopupNumberScale: 1.5
+  _physicalPopupColor: {r: 1, g: 0.45, b: 0.2, a: 1}
+  _magicPopupColor: {r: 0.74, g: 0.47, b: 1, a: 1}
+  _fixedPopupColor: {r: 0.84, g: 0.84, b: 0.88, a: 1}
+  _criticalPopupColor: {r: 1, g: 0.87, b: 0.18, a: 1}
+  _blockedPopupColor: {r: 0.6, g: 0.6, b: 0.64, a: 1}
   _persistentMarkSize: {x: 150, y: 180}
   _persistentMarkOffset: {x: 0, y: 0}
   _persistentMarkSortingOrder: 360
   _longPressPreviewHoldSeconds: 0.4
-  _cardPreviewSize: {x: 440, y: 620}
+  _cardPreviewSize: {x: 660, y: 930}
   _cardPreviewBackdropColor: {r: 0, g: 0, b: 0, a: 0.74}
   _cardPreviewSortingOrder: 5000
   _cardPreviewStatFont: {fileID: 11400000, guid: 02e98047168311f428aa08d2eb7fb5a9, type: 2}
@@ -32608,12 +33141,12 @@ MonoBehaviour:
   _cardPreviewStatFontSize: 55
   _cardPreviewStatTextColor: {r: 1, g: 1, b: 1, a: 1}
   _cardPreviewTooltipFont: {fileID: 11400000, guid: 75d5cc677aaa90a4a9b8ceaa7dcd1d40, type: 2}
-  _cardPreviewTooltipSize: {x: 340, y: 116}
+  _cardPreviewTooltipSize: {x: 442, y: 151}
   _cardPreviewTooltipSideGap: 28
   _cardPreviewTooltipVerticalGap: 12
   _cardPreviewTooltipEdgePadding: 24
-  _cardPreviewTooltipTitleFontSize: 24
-  _cardPreviewTooltipDescriptionFontSize: 17
+  _cardPreviewTooltipTitleFontSize: 28
+  _cardPreviewTooltipDescriptionFontSize: 21
   _cardPreviewTooltipPanelColor: {r: 0.055, g: 0.07, b: 0.085, a: 0.96}
   _cardPreviewTooltipBorderColor: {r: 0.88, g: 0.7, b: 0.32, a: 0.95}
   _cardPreviewTooltipTitleColor: {r: 1, g: 0.88, b: 0.5, a: 1}
@@ -33559,6 +34092,120 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1281402634}
   m_CullTransparentMesh: 1
+--- !u!1 &1285308693
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1285308696}
+  - component: {fileID: 1285308695}
+  - component: {fileID: 1285308694}
+  m_Layer: 0
+  m_Name: BeAttacked_0
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!95 &1285308694
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1285308693}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: 8daa825b4537c5848ae0b2aed4ce70e8, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
+--- !u!212 &1285308695
+SpriteRenderer:
+  serializedVersion: 2
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1285308693}
+  m_Enabled: 1
+  m_CastShadows: 0
+  m_ReceiveShadows: 0
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 0
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 0
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_Sprite: {fileID: -810031947, guid: ceaf8ddbd3fc33340815b1fc6e01e8b0, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_FlipX: 0
+  m_FlipY: 0
+  m_DrawMode: 0
+  m_Size: {x: 5.12, y: 5.12}
+  m_AdaptiveModeThreshold: 0.5
+  m_SpriteTileMode: 0
+  m_WasSpriteAssigned: 1
+  m_SpriteSortPoint: 0
+--- !u!4 &1285308696
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1285308693}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 806.80493, y: 1063.1632, z: -1029.8309}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!128 &1287712481
 Font:
   m_ObjectHideFlags: 0
@@ -33592,6 +34239,120 @@ Font:
   m_FontRenderingMode: 0
   m_UseLegacyBoundsCalculation: 0
   m_ShouldRoundAdvanceValue: 1
+--- !u!1 &1291336499
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1291336502}
+  - component: {fileID: 1291336501}
+  - component: {fileID: 1291336500}
+  m_Layer: 0
+  m_Name: Idle_0
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!95 &1291336500
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1291336499}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: 64690b6a1ad6ac34b8aea11916773cc3, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
+--- !u!212 &1291336501
+SpriteRenderer:
+  serializedVersion: 2
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1291336499}
+  m_Enabled: 1
+  m_CastShadows: 0
+  m_ReceiveShadows: 0
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 0
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 0
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_Sprite: {fileID: 1978632845, guid: d26136b326fc03f47b83dfe1fe3e36c2, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_FlipX: 0
+  m_FlipY: 0
+  m_DrawMode: 0
+  m_Size: {x: 5.12, y: 5.12}
+  m_AdaptiveModeThreshold: 0.5
+  m_SpriteTileMode: 0
+  m_WasSpriteAssigned: 1
+  m_SpriteSortPoint: 0
+--- !u!4 &1291336502
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1291336499}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 583.05365, y: 1074.2487, z: -1027.1086}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!128 &1294989442
 Font:
   m_ObjectHideFlags: 0
@@ -35015,6 +35776,12 @@ MonoBehaviour:
   _cardDrawRepeatInterval: 0.1
   _unitMoveAudioClip: {fileID: 0}
   _unitMoveVolume: 0.5
+  _summonFromHandAudioClip: {fileID: 0}
+  _summonFromHandVolume: 0.5
+  _attackIncreaseAudioClip: {fileID: 0}
+  _attackIncreaseVolume: 0.15
+  _resourceGainAudioClip: {fileID: 0}
+  _resourceGainVolume: 0.15
   _draftHiddenUiObjects:
   - {fileID: 1777146516}
   - {fileID: 139348957}
@@ -35223,11 +35990,11 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 1589035506}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 0.5}
-  m_AnchorMax: {x: 0, y: 0.5}
-  m_AnchoredPosition: {x: 700, y: 300}
+  m_AnchorMin: {x: 0.5, y: 1}
+  m_AnchorMax: {x: 0.5, y: 1}
+  m_AnchoredPosition: {x: -260, y: -151.5}
   m_SizeDelta: {x: 1000, y: 177}
-  m_Pivot: {x: 0, y: 0.5}
+  m_Pivot: {x: 0, y: 1}
 --- !u!1 &1360411142
 GameObject:
   m_ObjectHideFlags: 0
@@ -35999,6 +36766,120 @@ CanvasGroup:
   m_Interactable: 1
   m_BlocksRaycasts: 0
   m_IgnoreParentGroups: 0
+--- !u!1 &1393620797
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1393620800}
+  - component: {fileID: 1393620799}
+  - component: {fileID: 1393620798}
+  m_Layer: 0
+  m_Name: BeAttacked_0 (1)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!95 &1393620798
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1393620797}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: b2c2aaca712a07f47a3bfb1fcb5e17fe, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
+--- !u!212 &1393620799
+SpriteRenderer:
+  serializedVersion: 2
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1393620797}
+  m_Enabled: 1
+  m_CastShadows: 0
+  m_ReceiveShadows: 0
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 0
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 0
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_Sprite: {fileID: 190003000, guid: cec60b62f10d7e425c394e6bfc6bfaa6, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_FlipX: 0
+  m_FlipY: 0
+  m_DrawMode: 0
+  m_Size: {x: 5.12, y: 5.12}
+  m_AdaptiveModeThreshold: 0.5
+  m_SpriteTileMode: 0
+  m_WasSpriteAssigned: 1
+  m_SpriteSortPoint: 0
+--- !u!4 &1393620800
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1393620797}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 1758.9628, y: 677.9588, z: -1320.229}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1397220564
 GameObject:
   m_ObjectHideFlags: 0
@@ -38867,11 +39748,18 @@ MonoBehaviour:
   _valuePopupSortingOrder: 4975
   _damagePopupColor: {r: 0.92156863, g: 0, b: 0, a: 1}
   _healingPopupColor: {r: 0, g: 1, b: 0, a: 1}
+  _valuePopupFont: {fileID: 0}
+  _valuePopupNumberScale: 1.5
+  _physicalPopupColor: {r: 1, g: 0.45, b: 0.2, a: 1}
+  _magicPopupColor: {r: 0.74, g: 0.47, b: 1, a: 1}
+  _fixedPopupColor: {r: 0.84, g: 0.84, b: 0.88, a: 1}
+  _criticalPopupColor: {r: 1, g: 0.87, b: 0.18, a: 1}
+  _blockedPopupColor: {r: 0.6, g: 0.6, b: 0.64, a: 1}
   _persistentMarkSize: {x: 150, y: 180}
   _persistentMarkOffset: {x: 0, y: 0}
   _persistentMarkSortingOrder: 360
   _longPressPreviewHoldSeconds: 0.4
-  _cardPreviewSize: {x: 440, y: 620}
+  _cardPreviewSize: {x: 660, y: 930}
   _cardPreviewBackdropColor: {r: 0, g: 0, b: 0, a: 0.74}
   _cardPreviewSortingOrder: 5000
   _cardPreviewStatFont: {fileID: 11400000, guid: 02e98047168311f428aa08d2eb7fb5a9, type: 2}
@@ -38881,12 +39769,12 @@ MonoBehaviour:
   _cardPreviewStatFontSize: 55
   _cardPreviewStatTextColor: {r: 1, g: 1, b: 1, a: 1}
   _cardPreviewTooltipFont: {fileID: 11400000, guid: 75d5cc677aaa90a4a9b8ceaa7dcd1d40, type: 2}
-  _cardPreviewTooltipSize: {x: 340, y: 116}
+  _cardPreviewTooltipSize: {x: 442, y: 151}
   _cardPreviewTooltipSideGap: 28
   _cardPreviewTooltipVerticalGap: 12
   _cardPreviewTooltipEdgePadding: 24
-  _cardPreviewTooltipTitleFontSize: 24
-  _cardPreviewTooltipDescriptionFontSize: 17
+  _cardPreviewTooltipTitleFontSize: 28
+  _cardPreviewTooltipDescriptionFontSize: 21
   _cardPreviewTooltipPanelColor: {r: 0.055, g: 0.07, b: 0.085, a: 0.96}
   _cardPreviewTooltipBorderColor: {r: 0.88, g: 0.7, b: 0.32, a: 0.95}
   _cardPreviewTooltipTitleColor: {r: 1, g: 0.88, b: 0.5, a: 1}
@@ -40377,11 +41265,18 @@ MonoBehaviour:
   _valuePopupSortingOrder: 4975
   _damagePopupColor: {r: 0.92156863, g: 0, b: 0, a: 1}
   _healingPopupColor: {r: 0, g: 1, b: 0, a: 1}
+  _valuePopupFont: {fileID: 0}
+  _valuePopupNumberScale: 1.5
+  _physicalPopupColor: {r: 1, g: 0.45, b: 0.2, a: 1}
+  _magicPopupColor: {r: 0.74, g: 0.47, b: 1, a: 1}
+  _fixedPopupColor: {r: 0.84, g: 0.84, b: 0.88, a: 1}
+  _criticalPopupColor: {r: 1, g: 0.87, b: 0.18, a: 1}
+  _blockedPopupColor: {r: 0.6, g: 0.6, b: 0.64, a: 1}
   _persistentMarkSize: {x: 150, y: 180}
   _persistentMarkOffset: {x: 0, y: 0}
   _persistentMarkSortingOrder: 360
   _longPressPreviewHoldSeconds: 0.4
-  _cardPreviewSize: {x: 440, y: 620}
+  _cardPreviewSize: {x: 660, y: 930}
   _cardPreviewBackdropColor: {r: 0, g: 0, b: 0, a: 0.74}
   _cardPreviewSortingOrder: 5000
   _cardPreviewStatFont: {fileID: 11400000, guid: 02e98047168311f428aa08d2eb7fb5a9, type: 2}
@@ -40391,12 +41286,12 @@ MonoBehaviour:
   _cardPreviewStatFontSize: 55
   _cardPreviewStatTextColor: {r: 1, g: 1, b: 1, a: 1}
   _cardPreviewTooltipFont: {fileID: 11400000, guid: 75d5cc677aaa90a4a9b8ceaa7dcd1d40, type: 2}
-  _cardPreviewTooltipSize: {x: 340, y: 116}
+  _cardPreviewTooltipSize: {x: 442, y: 151}
   _cardPreviewTooltipSideGap: 28
   _cardPreviewTooltipVerticalGap: 12
   _cardPreviewTooltipEdgePadding: 24
-  _cardPreviewTooltipTitleFontSize: 24
-  _cardPreviewTooltipDescriptionFontSize: 17
+  _cardPreviewTooltipTitleFontSize: 28
+  _cardPreviewTooltipDescriptionFontSize: 21
   _cardPreviewTooltipPanelColor: {r: 0.055, g: 0.07, b: 0.085, a: 0.96}
   _cardPreviewTooltipBorderColor: {r: 0.88, g: 0.7, b: 0.32, a: 0.95}
   _cardPreviewTooltipTitleColor: {r: 1, g: 0.88, b: 0.5, a: 1}
@@ -41502,11 +42397,18 @@ MonoBehaviour:
   _valuePopupSortingOrder: 4975
   _damagePopupColor: {r: 0.92156863, g: 0, b: 0, a: 1}
   _healingPopupColor: {r: 0, g: 1, b: 0, a: 1}
+  _valuePopupFont: {fileID: 0}
+  _valuePopupNumberScale: 1.5
+  _physicalPopupColor: {r: 1, g: 0.45, b: 0.2, a: 1}
+  _magicPopupColor: {r: 0.74, g: 0.47, b: 1, a: 1}
+  _fixedPopupColor: {r: 0.84, g: 0.84, b: 0.88, a: 1}
+  _criticalPopupColor: {r: 1, g: 0.87, b: 0.18, a: 1}
+  _blockedPopupColor: {r: 0.6, g: 0.6, b: 0.64, a: 1}
   _persistentMarkSize: {x: 150, y: 180}
   _persistentMarkOffset: {x: 0, y: 0}
   _persistentMarkSortingOrder: 360
   _longPressPreviewHoldSeconds: 0.4
-  _cardPreviewSize: {x: 440, y: 620}
+  _cardPreviewSize: {x: 660, y: 930}
   _cardPreviewBackdropColor: {r: 0, g: 0, b: 0, a: 0.74}
   _cardPreviewSortingOrder: 5000
   _cardPreviewStatFont: {fileID: 11400000, guid: 02e98047168311f428aa08d2eb7fb5a9, type: 2}
@@ -41516,12 +42418,12 @@ MonoBehaviour:
   _cardPreviewStatFontSize: 55
   _cardPreviewStatTextColor: {r: 1, g: 1, b: 1, a: 1}
   _cardPreviewTooltipFont: {fileID: 11400000, guid: 75d5cc677aaa90a4a9b8ceaa7dcd1d40, type: 2}
-  _cardPreviewTooltipSize: {x: 340, y: 116}
+  _cardPreviewTooltipSize: {x: 442, y: 151}
   _cardPreviewTooltipSideGap: 28
   _cardPreviewTooltipVerticalGap: 12
   _cardPreviewTooltipEdgePadding: 24
-  _cardPreviewTooltipTitleFontSize: 24
-  _cardPreviewTooltipDescriptionFontSize: 17
+  _cardPreviewTooltipTitleFontSize: 28
+  _cardPreviewTooltipDescriptionFontSize: 21
   _cardPreviewTooltipPanelColor: {r: 0.055, g: 0.07, b: 0.085, a: 0.96}
   _cardPreviewTooltipBorderColor: {r: 0.88, g: 0.7, b: 0.32, a: 0.95}
   _cardPreviewTooltipTitleColor: {r: 1, g: 0.88, b: 0.5, a: 1}
@@ -41672,11 +42574,18 @@ MonoBehaviour:
   _valuePopupSortingOrder: 4975
   _damagePopupColor: {r: 0.92156863, g: 0, b: 0, a: 1}
   _healingPopupColor: {r: 0, g: 1, b: 0, a: 1}
+  _valuePopupFont: {fileID: 0}
+  _valuePopupNumberScale: 1.5
+  _physicalPopupColor: {r: 1, g: 0.45, b: 0.2, a: 1}
+  _magicPopupColor: {r: 0.74, g: 0.47, b: 1, a: 1}
+  _fixedPopupColor: {r: 0.84, g: 0.84, b: 0.88, a: 1}
+  _criticalPopupColor: {r: 1, g: 0.87, b: 0.18, a: 1}
+  _blockedPopupColor: {r: 0.6, g: 0.6, b: 0.64, a: 1}
   _persistentMarkSize: {x: 150, y: 180}
   _persistentMarkOffset: {x: 0, y: 0}
   _persistentMarkSortingOrder: 360
   _longPressPreviewHoldSeconds: 0.4
-  _cardPreviewSize: {x: 440, y: 620}
+  _cardPreviewSize: {x: 660, y: 930}
   _cardPreviewBackdropColor: {r: 0, g: 0, b: 0, a: 0.74}
   _cardPreviewSortingOrder: 5000
   _cardPreviewStatFont: {fileID: 11400000, guid: 02e98047168311f428aa08d2eb7fb5a9, type: 2}
@@ -41686,12 +42595,12 @@ MonoBehaviour:
   _cardPreviewStatFontSize: 55
   _cardPreviewStatTextColor: {r: 1, g: 1, b: 1, a: 1}
   _cardPreviewTooltipFont: {fileID: 11400000, guid: 75d5cc677aaa90a4a9b8ceaa7dcd1d40, type: 2}
-  _cardPreviewTooltipSize: {x: 340, y: 116}
+  _cardPreviewTooltipSize: {x: 442, y: 151}
   _cardPreviewTooltipSideGap: 28
   _cardPreviewTooltipVerticalGap: 12
   _cardPreviewTooltipEdgePadding: 24
-  _cardPreviewTooltipTitleFontSize: 24
-  _cardPreviewTooltipDescriptionFontSize: 17
+  _cardPreviewTooltipTitleFontSize: 28
+  _cardPreviewTooltipDescriptionFontSize: 21
   _cardPreviewTooltipPanelColor: {r: 0.055, g: 0.07, b: 0.085, a: 0.96}
   _cardPreviewTooltipBorderColor: {r: 0.88, g: 0.7, b: 0.32, a: 0.95}
   _cardPreviewTooltipTitleColor: {r: 1, g: 0.88, b: 0.5, a: 1}
@@ -43733,7 +44642,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 499190810}
+  m_Sprite: {fileID: 946997830}
   m_Type: 1
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -44843,7 +45752,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Texture: {fileID: 2800000, guid: 394e412876144a1787a7e04ce5d456b3, type: 3}
+  m_Texture: {fileID: 2800000, guid: 3654f4856704765429cf00c24090a00e, type: 3}
   m_UVRect:
     serializedVersion: 2
     x: 0
@@ -44965,11 +45874,18 @@ MonoBehaviour:
   _valuePopupSortingOrder: 4975
   _damagePopupColor: {r: 0.92156863, g: 0, b: 0, a: 1}
   _healingPopupColor: {r: 0.45, g: 1, b: 0.45, a: 1}
+  _valuePopupFont: {fileID: 0}
+  _valuePopupNumberScale: 1.5
+  _physicalPopupColor: {r: 1, g: 0.45, b: 0.2, a: 1}
+  _magicPopupColor: {r: 0.74, g: 0.47, b: 1, a: 1}
+  _fixedPopupColor: {r: 0.84, g: 0.84, b: 0.88, a: 1}
+  _criticalPopupColor: {r: 1, g: 0.87, b: 0.18, a: 1}
+  _blockedPopupColor: {r: 0.6, g: 0.6, b: 0.64, a: 1}
   _persistentMarkSize: {x: 150, y: 180}
   _persistentMarkOffset: {x: 0, y: 0}
   _persistentMarkSortingOrder: 360
   _longPressPreviewHoldSeconds: 0.4
-  _cardPreviewSize: {x: 440, y: 620}
+  _cardPreviewSize: {x: 660, y: 930}
   _cardPreviewBackdropColor: {r: 0, g: 0, b: 0, a: 0.74}
   _cardPreviewSortingOrder: 5000
   _cardPreviewStatFont: {fileID: 11400000, guid: 02e98047168311f428aa08d2eb7fb5a9, type: 2}
@@ -44979,12 +45895,12 @@ MonoBehaviour:
   _cardPreviewStatFontSize: 55
   _cardPreviewStatTextColor: {r: 1, g: 1, b: 1, a: 1}
   _cardPreviewTooltipFont: {fileID: 11400000, guid: 75d5cc677aaa90a4a9b8ceaa7dcd1d40, type: 2}
-  _cardPreviewTooltipSize: {x: 340, y: 116}
+  _cardPreviewTooltipSize: {x: 442, y: 151}
   _cardPreviewTooltipSideGap: 28
   _cardPreviewTooltipVerticalGap: 12
   _cardPreviewTooltipEdgePadding: 24
-  _cardPreviewTooltipTitleFontSize: 24
-  _cardPreviewTooltipDescriptionFontSize: 17
+  _cardPreviewTooltipTitleFontSize: 28
+  _cardPreviewTooltipDescriptionFontSize: 21
   _cardPreviewTooltipPanelColor: {r: 0.055, g: 0.07, b: 0.085, a: 0.96}
   _cardPreviewTooltipBorderColor: {r: 0.88, g: 0.7, b: 0.32, a: 0.95}
   _cardPreviewTooltipTitleColor: {r: 1, g: 0.88, b: 0.5, a: 1}
@@ -50580,11 +51496,18 @@ MonoBehaviour:
   _valuePopupSortingOrder: 4975
   _damagePopupColor: {r: 0.92156863, g: 0, b: 0, a: 1}
   _healingPopupColor: {r: 0, g: 1, b: 0, a: 1}
+  _valuePopupFont: {fileID: 0}
+  _valuePopupNumberScale: 1.5
+  _physicalPopupColor: {r: 1, g: 0.45, b: 0.2, a: 1}
+  _magicPopupColor: {r: 0.74, g: 0.47, b: 1, a: 1}
+  _fixedPopupColor: {r: 0.84, g: 0.84, b: 0.88, a: 1}
+  _criticalPopupColor: {r: 1, g: 0.87, b: 0.18, a: 1}
+  _blockedPopupColor: {r: 0.6, g: 0.6, b: 0.64, a: 1}
   _persistentMarkSize: {x: 150, y: 180}
   _persistentMarkOffset: {x: 0, y: 0}
   _persistentMarkSortingOrder: 360
   _longPressPreviewHoldSeconds: 0.4
-  _cardPreviewSize: {x: 440, y: 620}
+  _cardPreviewSize: {x: 660, y: 930}
   _cardPreviewBackdropColor: {r: 0, g: 0, b: 0, a: 0.74}
   _cardPreviewSortingOrder: 5000
   _cardPreviewStatFont: {fileID: 11400000, guid: 02e98047168311f428aa08d2eb7fb5a9, type: 2}
@@ -50594,12 +51517,12 @@ MonoBehaviour:
   _cardPreviewStatFontSize: 55
   _cardPreviewStatTextColor: {r: 1, g: 1, b: 1, a: 1}
   _cardPreviewTooltipFont: {fileID: 11400000, guid: 75d5cc677aaa90a4a9b8ceaa7dcd1d40, type: 2}
-  _cardPreviewTooltipSize: {x: 340, y: 116}
+  _cardPreviewTooltipSize: {x: 442, y: 151}
   _cardPreviewTooltipSideGap: 28
   _cardPreviewTooltipVerticalGap: 12
   _cardPreviewTooltipEdgePadding: 24
-  _cardPreviewTooltipTitleFontSize: 24
-  _cardPreviewTooltipDescriptionFontSize: 17
+  _cardPreviewTooltipTitleFontSize: 28
+  _cardPreviewTooltipDescriptionFontSize: 21
   _cardPreviewTooltipPanelColor: {r: 0.055, g: 0.07, b: 0.085, a: 0.96}
   _cardPreviewTooltipBorderColor: {r: 0.88, g: 0.7, b: 0.32, a: 0.95}
   _cardPreviewTooltipTitleColor: {r: 1, g: 0.88, b: 0.5, a: 1}
@@ -50833,11 +51756,18 @@ MonoBehaviour:
   _valuePopupSortingOrder: 4975
   _damagePopupColor: {r: 0.92156863, g: 0, b: 0, a: 1}
   _healingPopupColor: {r: 0, g: 1, b: 0, a: 1}
+  _valuePopupFont: {fileID: 0}
+  _valuePopupNumberScale: 1.5
+  _physicalPopupColor: {r: 1, g: 0.45, b: 0.2, a: 1}
+  _magicPopupColor: {r: 0.74, g: 0.47, b: 1, a: 1}
+  _fixedPopupColor: {r: 0.84, g: 0.84, b: 0.88, a: 1}
+  _criticalPopupColor: {r: 1, g: 0.87, b: 0.18, a: 1}
+  _blockedPopupColor: {r: 0.6, g: 0.6, b: 0.64, a: 1}
   _persistentMarkSize: {x: 150, y: 180}
   _persistentMarkOffset: {x: 0, y: 0}
   _persistentMarkSortingOrder: 360
   _longPressPreviewHoldSeconds: 0.4
-  _cardPreviewSize: {x: 440, y: 620}
+  _cardPreviewSize: {x: 660, y: 930}
   _cardPreviewBackdropColor: {r: 0, g: 0, b: 0, a: 0.74}
   _cardPreviewSortingOrder: 5000
   _cardPreviewStatFont: {fileID: 11400000, guid: 02e98047168311f428aa08d2eb7fb5a9, type: 2}
@@ -50847,12 +51777,12 @@ MonoBehaviour:
   _cardPreviewStatFontSize: 55
   _cardPreviewStatTextColor: {r: 1, g: 1, b: 1, a: 1}
   _cardPreviewTooltipFont: {fileID: 11400000, guid: 75d5cc677aaa90a4a9b8ceaa7dcd1d40, type: 2}
-  _cardPreviewTooltipSize: {x: 340, y: 116}
+  _cardPreviewTooltipSize: {x: 442, y: 151}
   _cardPreviewTooltipSideGap: 28
   _cardPreviewTooltipVerticalGap: 12
   _cardPreviewTooltipEdgePadding: 24
-  _cardPreviewTooltipTitleFontSize: 24
-  _cardPreviewTooltipDescriptionFontSize: 17
+  _cardPreviewTooltipTitleFontSize: 28
+  _cardPreviewTooltipDescriptionFontSize: 21
   _cardPreviewTooltipPanelColor: {r: 0.055, g: 0.07, b: 0.085, a: 0.96}
   _cardPreviewTooltipBorderColor: {r: 0.88, g: 0.7, b: 0.32, a: 0.95}
   _cardPreviewTooltipTitleColor: {r: 1, g: 0.88, b: 0.5, a: 1}
@@ -51614,6 +52544,120 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 72, y: 54}
   m_Pivot: {x: 0.5, y: 0.5}
+--- !u!1 &1997212566
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1997212569}
+  - component: {fileID: 1997212568}
+  - component: {fileID: 1997212567}
+  m_Layer: 0
+  m_Name: Run_0
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!95 &1997212567
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1997212566}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: 45b7c0959c822024bb8cf77e03fa9a6e, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
+--- !u!212 &1997212568
+SpriteRenderer:
+  serializedVersion: 2
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1997212566}
+  m_Enabled: 1
+  m_CastShadows: 0
+  m_ReceiveShadows: 0
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 0
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 0
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_Sprite: {fileID: 190001000, guid: 2cb24148425b7acb7850ef66b35d28d2, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_FlipX: 0
+  m_FlipY: 0
+  m_DrawMode: 0
+  m_Size: {x: 5.1250052, y: 5.12}
+  m_AdaptiveModeThreshold: 0.5
+  m_SpriteTileMode: 0
+  m_WasSpriteAssigned: 1
+  m_SpriteSortPoint: 0
+--- !u!4 &1997212569
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1997212566}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 1707.5465, y: 620.2692, z: -1327.8232}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1998710653
 GameObject:
   m_ObjectHideFlags: 0
@@ -52379,11 +53423,18 @@ MonoBehaviour:
   _valuePopupSortingOrder: 4975
   _damagePopupColor: {r: 0.92156863, g: 0, b: 0, a: 1}
   _healingPopupColor: {r: 0.45, g: 1, b: 0.45, a: 1}
+  _valuePopupFont: {fileID: 0}
+  _valuePopupNumberScale: 1.5
+  _physicalPopupColor: {r: 1, g: 0.45, b: 0.2, a: 1}
+  _magicPopupColor: {r: 0.74, g: 0.47, b: 1, a: 1}
+  _fixedPopupColor: {r: 0.84, g: 0.84, b: 0.88, a: 1}
+  _criticalPopupColor: {r: 1, g: 0.87, b: 0.18, a: 1}
+  _blockedPopupColor: {r: 0.6, g: 0.6, b: 0.64, a: 1}
   _persistentMarkSize: {x: 150, y: 180}
   _persistentMarkOffset: {x: 0, y: 0}
   _persistentMarkSortingOrder: 360
   _longPressPreviewHoldSeconds: 0.4
-  _cardPreviewSize: {x: 440, y: 620}
+  _cardPreviewSize: {x: 660, y: 930}
   _cardPreviewBackdropColor: {r: 0, g: 0, b: 0, a: 0.74}
   _cardPreviewSortingOrder: 5000
   _cardPreviewStatFont: {fileID: 11400000, guid: 02e98047168311f428aa08d2eb7fb5a9, type: 2}
@@ -52393,12 +53444,12 @@ MonoBehaviour:
   _cardPreviewStatFontSize: 55
   _cardPreviewStatTextColor: {r: 1, g: 1, b: 1, a: 1}
   _cardPreviewTooltipFont: {fileID: 11400000, guid: 75d5cc677aaa90a4a9b8ceaa7dcd1d40, type: 2}
-  _cardPreviewTooltipSize: {x: 340, y: 116}
+  _cardPreviewTooltipSize: {x: 442, y: 151}
   _cardPreviewTooltipSideGap: 28
   _cardPreviewTooltipVerticalGap: 12
   _cardPreviewTooltipEdgePadding: 24
-  _cardPreviewTooltipTitleFontSize: 24
-  _cardPreviewTooltipDescriptionFontSize: 17
+  _cardPreviewTooltipTitleFontSize: 28
+  _cardPreviewTooltipDescriptionFontSize: 21
   _cardPreviewTooltipPanelColor: {r: 0.055, g: 0.07, b: 0.085, a: 0.96}
   _cardPreviewTooltipBorderColor: {r: 0.88, g: 0.7, b: 0.32, a: 0.95}
   _cardPreviewTooltipTitleColor: {r: 1, g: 0.88, b: 0.5, a: 1}
@@ -53473,11 +54524,18 @@ MonoBehaviour:
   _valuePopupSortingOrder: 4975
   _damagePopupColor: {r: 0.92156863, g: 0, b: 0, a: 1}
   _healingPopupColor: {r: 0, g: 1, b: 0, a: 1}
+  _valuePopupFont: {fileID: 0}
+  _valuePopupNumberScale: 1.5
+  _physicalPopupColor: {r: 1, g: 0.45, b: 0.2, a: 1}
+  _magicPopupColor: {r: 0.74, g: 0.47, b: 1, a: 1}
+  _fixedPopupColor: {r: 0.84, g: 0.84, b: 0.88, a: 1}
+  _criticalPopupColor: {r: 1, g: 0.87, b: 0.18, a: 1}
+  _blockedPopupColor: {r: 0.6, g: 0.6, b: 0.64, a: 1}
   _persistentMarkSize: {x: 150, y: 180}
   _persistentMarkOffset: {x: 0, y: 0}
   _persistentMarkSortingOrder: 360
   _longPressPreviewHoldSeconds: 0.4
-  _cardPreviewSize: {x: 440, y: 620}
+  _cardPreviewSize: {x: 660, y: 930}
   _cardPreviewBackdropColor: {r: 0, g: 0, b: 0, a: 0.74}
   _cardPreviewSortingOrder: 5000
   _cardPreviewStatFont: {fileID: 11400000, guid: 02e98047168311f428aa08d2eb7fb5a9, type: 2}
@@ -53487,12 +54545,12 @@ MonoBehaviour:
   _cardPreviewStatFontSize: 55
   _cardPreviewStatTextColor: {r: 1, g: 1, b: 1, a: 1}
   _cardPreviewTooltipFont: {fileID: 11400000, guid: 75d5cc677aaa90a4a9b8ceaa7dcd1d40, type: 2}
-  _cardPreviewTooltipSize: {x: 340, y: 116}
+  _cardPreviewTooltipSize: {x: 442, y: 151}
   _cardPreviewTooltipSideGap: 28
   _cardPreviewTooltipVerticalGap: 12
   _cardPreviewTooltipEdgePadding: 24
-  _cardPreviewTooltipTitleFontSize: 24
-  _cardPreviewTooltipDescriptionFontSize: 17
+  _cardPreviewTooltipTitleFontSize: 28
+  _cardPreviewTooltipDescriptionFontSize: 21
   _cardPreviewTooltipPanelColor: {r: 0.055, g: 0.07, b: 0.085, a: 0.96}
   _cardPreviewTooltipBorderColor: {r: 0.88, g: 0.7, b: 0.32, a: 0.95}
   _cardPreviewTooltipTitleColor: {r: 1, g: 0.88, b: 0.5, a: 1}
@@ -54953,6 +56011,120 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2086762698}
   m_CullTransparentMesh: 1
+--- !u!1 &2087194994
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2087194997}
+  - component: {fileID: 2087194996}
+  - component: {fileID: 2087194995}
+  m_Layer: 0
+  m_Name: Attack_0 (1)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!95 &2087194995
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2087194994}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: 510c9b2c3ec1e754fb4bde1d11644106, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
+--- !u!212 &2087194996
+SpriteRenderer:
+  serializedVersion: 2
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2087194994}
+  m_Enabled: 1
+  m_CastShadows: 0
+  m_ReceiveShadows: 0
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 0
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 10754, guid: 0000000000000000f000000000000000, type: 0}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 0
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_Sprite: {fileID: 190002000, guid: bfb6cd1523327827de32100b4bb65463, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_FlipX: 0
+  m_FlipY: 0
+  m_DrawMode: 0
+  m_Size: {x: 5.12, y: 5.125}
+  m_AdaptiveModeThreshold: 0.5
+  m_SpriteTileMode: 0
+  m_WasSpriteAssigned: 1
+  m_SpriteSortPoint: 0
+--- !u!4 &2087194997
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2087194994}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 1259.0436, y: 837.45404, z: -1295.7618}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2090909001
 GameObject:
   m_ObjectHideFlags: 0
@@ -57141,11 +58313,18 @@ MonoBehaviour:
   _valuePopupSortingOrder: 4975
   _damagePopupColor: {r: 0.92156863, g: 0, b: 0, a: 1}
   _healingPopupColor: {r: 0, g: 1, b: 0, a: 1}
+  _valuePopupFont: {fileID: 0}
+  _valuePopupNumberScale: 1.5
+  _physicalPopupColor: {r: 1, g: 0.45, b: 0.2, a: 1}
+  _magicPopupColor: {r: 0.74, g: 0.47, b: 1, a: 1}
+  _fixedPopupColor: {r: 0.84, g: 0.84, b: 0.88, a: 1}
+  _criticalPopupColor: {r: 1, g: 0.87, b: 0.18, a: 1}
+  _blockedPopupColor: {r: 0.6, g: 0.6, b: 0.64, a: 1}
   _persistentMarkSize: {x: 150, y: 180}
   _persistentMarkOffset: {x: 0, y: 0}
   _persistentMarkSortingOrder: 360
   _longPressPreviewHoldSeconds: 0.4
-  _cardPreviewSize: {x: 440, y: 620}
+  _cardPreviewSize: {x: 660, y: 930}
   _cardPreviewBackdropColor: {r: 0, g: 0, b: 0, a: 0.74}
   _cardPreviewSortingOrder: 5000
   _cardPreviewStatFont: {fileID: 11400000, guid: 02e98047168311f428aa08d2eb7fb5a9, type: 2}
@@ -57155,12 +58334,12 @@ MonoBehaviour:
   _cardPreviewStatFontSize: 55
   _cardPreviewStatTextColor: {r: 1, g: 1, b: 1, a: 1}
   _cardPreviewTooltipFont: {fileID: 11400000, guid: 75d5cc677aaa90a4a9b8ceaa7dcd1d40, type: 2}
-  _cardPreviewTooltipSize: {x: 340, y: 116}
+  _cardPreviewTooltipSize: {x: 442, y: 151}
   _cardPreviewTooltipSideGap: 28
   _cardPreviewTooltipVerticalGap: 12
   _cardPreviewTooltipEdgePadding: 24
-  _cardPreviewTooltipTitleFontSize: 24
-  _cardPreviewTooltipDescriptionFontSize: 17
+  _cardPreviewTooltipTitleFontSize: 28
+  _cardPreviewTooltipDescriptionFontSize: 21
   _cardPreviewTooltipPanelColor: {r: 0.055, g: 0.07, b: 0.085, a: 0.96}
   _cardPreviewTooltipBorderColor: {r: 0.88, g: 0.7, b: 0.32, a: 0.95}
   _cardPreviewTooltipTitleColor: {r: 1, g: 0.88, b: 0.5, a: 1}
@@ -57785,3 +58964,12 @@ SceneRoots:
   - {fileID: 952000705}
   - {fileID: 1715210387}
   - {fileID: 1777508755}
+  - {fileID: 290544367}
+  - {fileID: 1285308696}
+  - {fileID: 1291336502}
+  - {fileID: 2087194997}
+  - {fileID: 1393620800}
+  - {fileID: 25047635}
+  - {fileID: 1029687018}
+  - {fileID: 1997212569}
+  - {fileID: 644673452}

@@ -13,7 +13,8 @@ namespace Project333.Tests.EditMode
 {
     public sealed class DaehwandanTests
     {
-        private static int[] Levels => Enumerable.Range(0, 14).ToArray();
+        // User 2026-12-01: max level 3, +3 effect value per level.
+        private static int[] Levels => Enumerable.Range(0, CardUpgradeRules.MaxLevel + 1).ToArray();
         private static ICardDefinitionProvider Provider() => JsonCardDefinitionDatabase.FromJson(
             File.ReadAllText("Assets/Project333/Resources/Project333/Data/cards.json")).CreateProvider();
 
@@ -34,20 +35,20 @@ namespace Project333.Tests.EditMode
                 var levels = new InMemoryCardUpgradeLevelProvider();
                 levels.SetUpgradeLevel(owner, "Daehwandan", level);
                 new SpellService(provider, levels).CastScriptedSpell(state, owner, "Daehwandan");
-                Assert.That(caster.Master.BaseAttack, Is.EqualTo(3 + 30 + level));
+                Assert.That(caster.Master.BaseAttack, Is.EqualTo(3 + 30 + 3 * level));
                 Assert.That(state.GetPlayer(owner == PlayerId.Player ? PlayerId.AI : PlayerId.Player).Master.BaseAttack, Is.EqualTo(3));
                 Assert.That(caster.Master.MaxHp, Is.EqualTo(333));
                 Assert.That(caster.Resources.Qi, Is.Zero);
                 Assert.That(state.PersistentEffects, Is.Empty);
-                Assert.That(caster.Master.CombatStatBuffs.Single().AttackBonus, Is.EqualTo(30 + level));
+                Assert.That(caster.Master.CombatStatBuffs.Single().AttackBonus, Is.EqualTo(30 + 3 * level));
                 Assert.That(CardStatDisplay.GetEffectText(definition, DaehwandanCardRules.EffectDescription, level),
-                    Is.EqualTo($"사용 시 내 마스터의 공격력을 {30 + level} 증가시킨다."));
+                    Is.EqualTo($"사용 시 내 마스터의 공격력을 {30 + 3 * level} 증가시킨다."));
                 for (var turn = 0; turn < 3; turn++)
                 {
                     state.RestoreRuntimeState(state.TurnNumber + 2, owner, PhaseType.TurnStart);
                     new TurnStartService(provider).ResolveTurnStart(state);
                     Assert.That(caster.Resources.Qi, Is.Zero);
-                    Assert.That(caster.Master.BaseAttack, Is.EqualTo(33 + level));
+                    Assert.That(caster.Master.BaseAttack, Is.EqualTo(33 + 3 * level));
                 }
             }
         }
@@ -60,14 +61,14 @@ namespace Project333.Tests.EditMode
             var deck = Enumerable.Repeat("Goblin", 33).ToArray();
             var state = new BattleSetupService().CreateInitialState(new BattleSetupRequest(deck, deck, PlayerId.Player));
             state.SetPhase(PhaseType.Main);
-            var levels = new InMemoryCardUpgradeLevelProvider(); levels.SetUpgradeLevel(PlayerId.Player, "Daehwandan", 13);
+            var levels = new InMemoryCardUpgradeLevelProvider(); levels.SetUpgradeLevel(PlayerId.Player, "Daehwandan", 3);
             for (var i = 0; i < 2; i++)
             {
                 state.Player.Hand.Add("Daehwandan");
                 new SpellService(provider, levels).CastScriptedSpell(state, PlayerId.Player, "Daehwandan");
             }
-            Assert.That(state.Player.Master.BaseAttack, Is.EqualTo(123));
-            Assert.That(state.Player.Master.CombatStatBuffs.Single().AttackBonus, Is.EqualTo(120));
+            Assert.That(state.Player.Master.BaseAttack, Is.EqualTo(115));
+            Assert.That(state.Player.Master.CombatStatBuffs.Single().AttackBonus, Is.EqualTo(112));
             state.Player.Master.ApplyErasure();
             Assert.That(state.Player.Master.BaseAttack, Is.EqualTo(3));
             Assert.That(state.PersistentEffects, Is.Empty);
@@ -86,14 +87,14 @@ namespace Project333.Tests.EditMode
             Assert.That(CardUpgradeRules.IsCardUpgradeable(asset.ToDefinition()), Is.True);
             var table = OwnedCardsUpgradeTableData.Build(definition);
             Assert.That(table.EffectLabel, Is.EqualTo("마스터 공격력 증가량"));
-            Assert.That(table.Rows.Count, Is.EqualTo(13));
+            Assert.That(table.Rows.Count, Is.EqualTo(3));
             foreach (var row in table.Rows)
             {
-                Assert.That(row.EffectIncrease, Is.EqualTo(1));
+                Assert.That(row.EffectIncrease, Is.EqualTo(3));
                 Assert.That(row.AttackIncrease, Is.Zero);
                 Assert.That(row.HpIncrease, Is.Zero);
             }
-            Assert.That(CardStatDisplay.TryGetSpellDamage(definition, 13, 100, out _), Is.False);
+            Assert.That(CardStatDisplay.TryGetSpellDamage(definition, 3, 100, out _), Is.False);
         }
     }
 }

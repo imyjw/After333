@@ -91,6 +91,8 @@ namespace Project333.Runtime.Domain.Board
             if (synchronizeAuras)
             {
                 occupant?.ReconcileOrcChieftainAuras(Array.Empty<OccupantState>());
+                occupant?.ReconcileSangunAuras(Array.Empty<OccupantState>());
+                occupant?.ReconcileMurimGrandStrategistAuras(Array.Empty<OccupantState>());
                 RefreshOrcChieftainAuras();
             }
             return occupant;
@@ -104,9 +106,21 @@ namespace Project333.Runtime.Domain.Board
             var relevant = false;
             foreach (var occupant in EnumerateOccupants())
             {
-                if (OrcChieftainRules.IsActiveSource(occupant)) { relevant = true; break; }
+                if (OrcChieftainRules.IsActiveSource(occupant) ||
+                    OrcWarchiefRules.IsActiveSource(occupant) ||
+                    OrcShamanRules.IsActiveSource(occupant) ||
+                    SangunRules.IsActiveSource(occupant) ||
+                    MurimGrandStrategistRules.IsActiveSource(occupant))
+                {
+                    relevant = true;
+                    break;
+                }
                 foreach (var buff in occupant.CombatStatBuffs)
-                    if (OrcChieftainRules.IsAura(buff)) { relevant = true; break; }
+                    if (OrcChieftainRules.IsAura(buff) ||
+                        OrcWarchiefRules.IsAura(buff) ||
+                        OrcShamanRules.IsAura(buff) ||
+                        SangunRules.IsAura(buff) ||
+                        MurimGrandStrategistRules.IsAura(buff)) { relevant = true; break; }
                 if (relevant) break;
             }
             if (!relevant) return;
@@ -117,12 +131,28 @@ namespace Project333.Runtime.Domain.Board
                 while (changed)
                 {
                     var occupants = new List<OccupantState>(EnumerateOccupants());
-                    var sources = new List<OccupantState>();
+                    var orcChieftainSources = new List<OccupantState>();
+                    var orcWarchiefSources = new List<OccupantState>();
+                    var orcShamanSources = new List<OccupantState>();
+                    var sangunSources = new List<OccupantState>();
+                    var murimGrandStrategistSources = new List<OccupantState>();
                     foreach (var occupant in occupants)
-                        if (OrcChieftainRules.IsActiveSource(occupant)) sources.Add(occupant);
+                    {
+                        if (OrcChieftainRules.IsActiveSource(occupant)) orcChieftainSources.Add(occupant);
+                        if (OrcWarchiefRules.IsActiveSource(occupant)) orcWarchiefSources.Add(occupant);
+                        if (OrcShamanRules.IsActiveSource(occupant)) orcShamanSources.Add(occupant);
+                        if (SangunRules.IsActiveSource(occupant)) sangunSources.Add(occupant);
+                        if (MurimGrandStrategistRules.IsActiveSource(occupant)) murimGrandStrategistSources.Add(occupant);
+                    }
                     changed = false;
                     foreach (var occupant in occupants)
-                        changed |= occupant.ReconcileOrcChieftainAuras(sources);
+                    {
+                        changed |= occupant.ReconcileOrcChieftainAuras(orcChieftainSources);
+                        changed |= occupant.ReconcileOrcWarchiefAuras(orcWarchiefSources);
+                        changed |= occupant.ReconcileOrcShamanAuras(orcShamanSources);
+                        changed |= occupant.ReconcileSangunAuras(sangunSources);
+                        changed |= occupant.ReconcileMurimGrandStrategistAuras(murimGrandStrategistSources);
+                    }
                 }
             }
             finally { _refreshingOrcChieftainAuras = false; }

@@ -49,7 +49,32 @@ namespace Project333.Runtime.Application.Services
             foreach (var source in Coordinates)
             {
                 if (ActiveEffectService.CanActivate(state, PlayerId.AI, source))
-                    actions.Add(new AiAction(80, new ActivateEffectCommand(source, state.AIBoard.GetOccupant(source).RuntimeId)));
+                {
+                    var activeOccupant = state.AIBoard.GetOccupant(source);
+                    if (GigaFactoryRules.IsGigaFactory(activeOccupant))
+                    {
+                        if (state.AI.Hand.Count < state.AI.MaxHandSize)
+                        {
+                            foreach (var copyCoord in Coordinates)
+                            {
+                                var copyTarget = state.AIBoard.GetOccupant(copyCoord);
+                                if (GigaFactoryRules.IsEligibleCopyTarget(copyTarget))
+                                    actions.Add(new AiAction(78, new ActivateEffectCommand(source, activeOccupant.RuntimeId, copyCoord)));
+                            }
+                        }
+                    }
+                    else
+                    {
+                        var shouldOfferAiActive = true;
+                        if (R320Rules.IsR320(activeOccupant))
+                        {
+                            var repairTarget = R320Rules.FindSameColumnRobotTarget(state, PlayerId.AI, source);
+                            shouldOfferAiActive = repairTarget != null && repairTarget.CurrentHp < repairTarget.MaxHp;
+                        }
+                        if (shouldOfferAiActive)
+                            actions.Add(new AiAction(80, new ActivateEffectCommand(source, activeOccupant.RuntimeId)));
+                    }
+                }
                 var unit = state.AIBoard.GetOccupant(source);
                 if (unit == null || !unit.IsAlive || unit.CannotAttack || unit.HasSummoningSickness ||
                     unit.RemainingAttacksThisTurn <= 0 || unit.Attack <= 0 ||
@@ -229,11 +254,123 @@ namespace Project333.Runtime.Application.Services
                 foreach (var column in new[] { 0, 1 })
                     actions.Add(new AiAction(85, new CastScriptedSpellCommand(card.CardId, PlayerId.Player, new TileCoord(column, 0), runtimeId)));
             }
+            else if (card.EffectId == CryoGrenadeRules.EffectId)
+            {
+                var enemyBoard = state.GetBoard(PlayerId.Player);
+                for (var startColumn = 0; startColumn <= CryoGrenadeRules.MaxStartColumn; startColumn++)
+                {
+                    var hasTarget = false;
+                    foreach (var occupant in enemyBoard.EnumerateOccupants())
+                    {
+                        if (occupant != null && occupant.IsAlive && !occupant.IsSealbound &&
+                            CryoGrenadeRules.ContainsColumn(startColumn, occupant.Position.Column))
+                        {
+                            hasTarget = true;
+                            break;
+                        }
+                    }
+
+                    if (hasTarget)
+                        actions.Add(new AiAction(85, new CastScriptedSpellCommand(card.CardId, PlayerId.Player, new TileCoord(startColumn, 0), runtimeId)));
+                }
+            }
+            else if (card.EffectId == WhitePhosphorusGrenadeRules.EffectId)
+            {
+                for (var startColumn = 0; startColumn <= WhitePhosphorusGrenadeRules.MaxStartColumn; startColumn++)
+                    actions.Add(new AiAction(85, new CastScriptedSpellCommand(card.CardId, PlayerId.Player, new TileCoord(startColumn, 0), runtimeId)));
+            }
             else if (card.EffectId == GuRules.EffectId || card.EffectId == HuanShuRules.EffectId || card.EffectId == "cheonra_jimang")
             {
                 foreach (var coord in Coordinates)
                     if (state.PlayerBoard.GetOccupant(coord) != null)
                         actions.Add(new AiAction(90, new CastScriptedSpellCommand(card.CardId, PlayerId.Player, coord, runtimeId)));
+            }
+            else if (card.EffectId == AcupointSealRules.EffectId)
+            {
+                foreach (var coord in Coordinates)
+                    if (AcupointSealRules.IsLegalTarget(state, PlayerId.AI, PlayerId.Player, coord))
+                        actions.Add(new AiAction(90, new CastScriptedSpellCommand(card.CardId, PlayerId.Player, coord, runtimeId)));
+            }
+            else if (card.EffectId == FormlessPoisionRules.EffectId)
+            {
+                foreach (var coord in Coordinates)
+                    if (FormlessPoisionRules.IsLegalTarget(state, PlayerId.AI, PlayerId.Player, coord))
+                        actions.Add(new AiAction(92, new CastScriptedSpellCommand(card.CardId, PlayerId.Player, coord, runtimeId)));
+            }
+            else if (card.EffectId == KillingStarRules.EffectId)
+            {
+                // Granting is ATK-neutral at cast time; only own Units benefit from later HP loss.
+                foreach (var coord in Coordinates)
+                    if (KillingStarRules.IsLegalTarget(state, PlayerId.AI, PlayerId.AI, coord) &&
+                        state.AIBoard.GetOccupant(coord).Kind == OccupantKind.Unit)
+                        actions.Add(new AiAction(70, new CastScriptedSpellCommand(card.CardId, PlayerId.AI, coord, runtimeId)));
+            }
+            else if (card.EffectId == StalactiteMilkRules.EffectId)
+            {
+                foreach (var coord in Coordinates)
+                {
+                    if (!StalactiteMilkRules.IsLegalTarget(state, PlayerId.AI, PlayerId.AI, coord)) continue;
+                    var ally = state.AIBoard.GetOccupant(coord);
+                    var hasDebuff = ally.IsStunned || ally.IsFrozen || ally.IsUnderHuanShu ||
+                                    ally.IsDrained || ally.IsErasure || ally.FalloutStacks > 0;
+                    if (ally.CurrentHp < ally.MaxHp || hasDebuff)
+                        actions.Add(new AiAction(75, new CastScriptedSpellCommand(card.CardId, PlayerId.AI, coord, runtimeId)));
+                }
+            }
+            else if (card.EffectId == EmpRules.EffectId)
+            {
+                foreach (var coord in Coordinates)
+                {
+                    var enemy = state.PlayerBoard.GetOccupant(coord);
+                    if (EmpRules.IsAffectedTarget(enemy) && !enemy.IsDrained)
+                    {
+                        actions.Add(new AiAction(85, new CastScriptedSpellCommand(card.CardId, runtimeId)));
+                        break;
+                    }
+                }
+            }
+            else if (card.EffectId == BioEnhancerRules.EffectId)
+            {
+                foreach (var coord in Coordinates)
+                    if (BioEnhancerRules.IsLegalTarget(state, PlayerId.AI, PlayerId.AI, coord))
+                        actions.Add(new AiAction(85, new CastScriptedSpellCommand(card.CardId, PlayerId.AI, coord, runtimeId)));
+            }
+            else if (card.EffectId == LifeInjectorRules.EffectId)
+            {
+                foreach (var coord in Coordinates)
+                    if (LifeInjectorRules.IsLegalTarget(state, PlayerId.AI, PlayerId.AI, coord))
+                        actions.Add(new AiAction(85, new CastScriptedSpellCommand(card.CardId, PlayerId.AI, coord, runtimeId)));
+            }
+            else if (card.EffectId == NanoMachineRules.EffectId)
+            {
+                foreach (var coord in Coordinates)
+                    if (NanoMachineRules.IsLegalTarget(state, PlayerId.AI, PlayerId.AI, coord))
+                        actions.Add(new AiAction(80, new CastScriptedSpellCommand(card.CardId, PlayerId.AI, coord, runtimeId)));
+            }
+            else if (card.EffectId == HPPotionRules.EffectId || card.EffectId == FastingPillRules.EffectId)
+            {
+                // Only heal own damaged Units or Master; healing an enemy is never proposed.
+                foreach (var coord in Coordinates)
+                {
+                    if (!HPPotionRules.IsLegalTarget(state, PlayerId.AI, PlayerId.AI, coord)) continue;
+                    var ally = state.AIBoard.GetOccupant(coord);
+                    if (ally.CurrentHp < ally.MaxHp)
+                        actions.Add(new AiAction(75, new CastScriptedSpellCommand(card.CardId, PlayerId.AI, coord, runtimeId)));
+                }
+            }
+            else if (card.EffectId == StarAbsorbingTomeRules.EffectId)
+            {
+                // Life Steal only helps the AI's own Units/Master; the simulator scores the position.
+                foreach (var coord in Coordinates)
+                    if (StarAbsorbingTomeRules.IsLegalTarget(state, PlayerId.AI, PlayerId.AI, coord))
+                        actions.Add(new AiAction(70, new CastScriptedSpellCommand(card.CardId, PlayerId.AI, coord, runtimeId)));
+            }
+            else if (card.EffectId == JetpackRules.EffectId)
+            {
+                // Flying only helps the AI's own Units; the simulator scores the resulting position.
+                foreach (var coord in Coordinates)
+                    if (JetpackRules.IsLegalTarget(state, PlayerId.AI, PlayerId.AI, coord))
+                        actions.Add(new AiAction(70, new CastScriptedSpellCommand(card.CardId, PlayerId.AI, coord, runtimeId)));
             }
             else
                 actions.Add(new AiAction(80, new CastScriptedSpellCommand(card.CardId, runtimeId)));

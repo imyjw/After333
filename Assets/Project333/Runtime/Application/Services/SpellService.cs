@@ -15,24 +15,38 @@ namespace Project333.Runtime.Application.Services
         private const string CheonraJimangEffectId = "cheonra_jimang";
         private const string FirewallEffectId = "firewall";
 
+        private static readonly object SharedRandomSync = new object();
+        private static readonly Random SharedRandom = new Random();
+
         private readonly ICardDefinitionProvider _cardDefinitionProvider;
         private readonly ICardUpgradeLevelProvider _cardUpgradeLevelProvider = ZeroCardUpgradeLevelProvider.Instance;
+        private readonly Func<int, int, int> _randomRange = DefaultRandomRange;
 
         public SpellService()
         {
         }
 
         public SpellService(ICardDefinitionProvider cardDefinitionProvider)
-            : this(cardDefinitionProvider, ZeroCardUpgradeLevelProvider.Instance)
+            : this(cardDefinitionProvider, ZeroCardUpgradeLevelProvider.Instance, null)
         {
         }
 
         public SpellService(
             ICardDefinitionProvider cardDefinitionProvider,
-            ICardUpgradeLevelProvider cardUpgradeLevelProvider)
+            ICardUpgradeLevelProvider cardUpgradeLevelProvider,
+            Func<int, int, int> randomRange = null)
         {
             _cardDefinitionProvider = cardDefinitionProvider ?? throw new ArgumentNullException(nameof(cardDefinitionProvider));
             _cardUpgradeLevelProvider = cardUpgradeLevelProvider ?? ZeroCardUpgradeLevelProvider.Instance;
+            _randomRange = randomRange ?? DefaultRandomRange;
+        }
+
+        private static int DefaultRandomRange(int minInclusive, int maxExclusive)
+        {
+            lock (SharedRandomSync)
+            {
+                return SharedRandom.Next(minInclusive, maxExclusive);
+            }
         }
 
         public void CastDamageSpell(
@@ -166,6 +180,7 @@ namespace Project333.Runtime.Application.Services
 
             var definition = GetRequiredDefinition<ScriptedSpellCardDefinition>(cardId);
             ValidateSpellCastPhase(battleState, casterId);
+            battleState.PersistentTriggerEvents.RemoveAll(trigger => trigger == null || !trigger.IsTurnEnd);
             if (!string.Equals(definition.EffectId, RobotFusionRules.EffectId, StringComparison.Ordinal))
             {
                 throw new InvalidOperationException(
@@ -301,7 +316,8 @@ namespace Project333.Runtime.Application.Services
                 appliedTurn: battleState.TurnNumber,
                 endConditionText: endConditionText,
                 turnStartResourceGain: turnStartResourceGain.Clone(),
-                ownerTurnStartsRemaining: ownerTurnStartsRemaining));
+                ownerTurnStartsRemaining: ownerTurnStartsRemaining,
+                totalTriggers: ownerTurnStartsRemaining));
         }
 
         private void CastResolvedScriptedSpell(
@@ -320,6 +336,7 @@ namespace Project333.Runtime.Application.Services
 
             var definition = GetRequiredDefinition<ScriptedSpellCardDefinition>(cardId);
             ValidateSpellCastPhase(battleState, casterId);
+            battleState.PersistentTriggerEvents.RemoveAll(trigger => trigger == null || !trigger.IsTurnEnd);
 
             switch (definition.EffectId)
             {
@@ -364,22 +381,127 @@ namespace Project333.Runtime.Application.Services
                         handCardRuntimeId);
                     return;
 
-                case MagicAmplificationCircleRules.EffectId:
+                case ClosedDoorTrainingRules.EffectId:
+                {
                     if (hasTarget)
-                        throw new InvalidOperationException("Magic Amplification Circle does not use a board target.");
+                        throw new InvalidOperationException("폐관수련은 대상을 지정하지 않습니다.");
+                    ValidateSpellCastPhase(battleState, casterId);
+                    var trainingMaster = battleState.GetPlayer(casterId).Master;
+                    if (trainingMaster == null || !trainingMaster.IsAlive)
+                        throw new InvalidOperationException("마스터가 살아있지 않습니다.");
+                    if (trainingMaster.IsInClosedDoorTraining)
+                        throw new InvalidOperationException("이미 폐관수련 중입니다.");
+                    ConsumeSpellCard(battleState.GetPlayer(casterId), cardId, definition.Cost, handCardRuntimeId);
+                    trainingMaster.StartClosedDoorTraining(ClosedDoorTrainingRules.TurnEnds);
+                    return;
+                }
+
+                case ManaPotionRules.EffectId:
+                    if (hasTarget)
+                        throw new InvalidOperationException("Mana Potion does not use a board target.");
+                    var manaPotionBonus = ManaPotionRules.GetSpellPowerBonus(definition.EffectAmount,
+                        _cardUpgradeLevelProvider.GetUpgradeLevel(casterId, definition.CardId));
                     ConsumeSpellCard(battleState.GetPlayer(casterId), cardId, definition.Cost, handCardRuntimeId);
                     battleState.PersistentEffects.Add(new PersistentEffectState(
                         sourceCardId: cardId,
                         ownerId: casterId,
-                        effectId: MagicAmplificationCircleRules.EffectId,
+                        effectId: ManaPotionRules.EffectId,
                         appliedTurn: battleState.TurnNumber,
-                        endConditionText: "내 턴 종료 시",
-                        turnStartResourceGain: new ResourceSet()));
+                        endConditionText: "턴 종료 시",
+                        turnStartResourceGain: new ResourceSet(),
+                        spellPowerBonus: manaPotionBonus));
                     return;
 
                 case ManaShieldRules.EffectId:
                     if (!hasTarget) throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
                     CastManaShield(battleState, casterId, cardId, definition, targetOwnerId, targetCoord, handCardRuntimeId);
+                    return;
+
+                case AcupointSealRules.EffectId:
+                    if (!hasTarget) throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+                    CastAcupointSeal(battleState, casterId, cardId, definition, targetOwnerId, targetCoord, handCardRuntimeId);
+                    return;
+
+                case CryoGrenadeRules.EffectId:
+                    if (!hasTarget) throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+                    CastCryoGrenade(battleState, casterId, cardId, definition, targetOwnerId, targetCoord, handCardRuntimeId);
+                    return;
+
+                case WhitePhosphorusGrenadeRules.EffectId:
+                    if (!hasTarget) throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+                    CastWhitePhosphorusGrenade(battleState, casterId, cardId, definition, targetOwnerId, targetCoord, handCardRuntimeId);
+                    return;
+
+                case KillingStarRules.EffectId:
+                    if (!hasTarget) throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+                    CastKillingStar(battleState, casterId, cardId, definition, targetOwnerId, targetCoord, handCardRuntimeId);
+                    return;
+
+                case StalactiteMilkRules.EffectId:
+                    if (!hasTarget) throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+                    CastStalactiteMilk(battleState, casterId, cardId, definition, targetOwnerId, targetCoord, handCardRuntimeId);
+                    return;
+
+                case BioEnhancerRules.EffectId:
+                    if (!hasTarget) throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+                    CastBioEnhancer(battleState, casterId, cardId, definition, targetOwnerId, targetCoord, handCardRuntimeId);
+                    return;
+
+                case LifeInjectorRules.EffectId:
+                    if (!hasTarget) throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+                    CastLifeInjector(battleState, casterId, cardId, definition, targetOwnerId, targetCoord, handCardRuntimeId);
+                    return;
+
+                case JetpackRules.EffectId:
+                    if (!hasTarget) throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+                    CastJetpack(battleState, casterId, cardId, definition, targetOwnerId, targetCoord, handCardRuntimeId);
+                    return;
+
+                case StarAbsorbingTomeRules.EffectId:
+                {
+                    if (!hasTarget) throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+                    ValidateSpellCastPhase(battleState, casterId);
+                    if (!StarAbsorbingTomeRules.IsLegalTarget(battleState, casterId, targetOwnerId, targetCoord))
+                        throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+                    var tomeTarget = battleState.GetBoard(targetOwnerId).GetOccupant(targetCoord);
+                    // Qi 4 on a Unit, Qi 8 on a Master: the target decides the paid cost.
+                    ConsumeSpellCard(battleState.GetPlayer(casterId), cardId,
+                        StarAbsorbingTomeRules.GetCost(tomeTarget), handCardRuntimeId);
+                    tomeTarget.GrantLifeSteal();
+                    return;
+                }
+
+                case FormlessPoisionRules.EffectId:
+                {
+                    if (!hasTarget) throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+                    ValidateSpellCastPhase(battleState, casterId);
+                    if (!FormlessPoisionRules.IsLegalTarget(battleState, casterId, targetOwnerId, targetCoord))
+                        throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+                    var poisonTarget = battleState.GetBoard(targetOwnerId).GetOccupant(targetCoord);
+                    ConsumeSpellCard(battleState.GetPlayer(casterId), cardId, definition.Cost, handCardRuntimeId);
+                    OccupantDestructionService.DestroyOccupant(battleState, targetOwnerId, poisonTarget);
+                    return;
+                }
+
+                case HPPotionRules.EffectId:
+                case FastingPillRules.EffectId:
+                    if (!hasTarget) throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+                    CastHPPotion(battleState, casterId, cardId, definition, targetOwnerId, targetCoord, handCardRuntimeId);
+                    return;
+
+                case NanoMachineRules.EffectId:
+                    if (!hasTarget) throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+                    CastNanoMachine(battleState, casterId, cardId, definition, targetOwnerId, targetCoord, handCardRuntimeId);
+                    return;
+
+                case FlashbangRules.EffectId:
+                    if (hasTarget) throw new InvalidOperationException("Flashbang does not use a board target.");
+                    CastFlashbang(battleState, casterId, cardId, definition, handCardRuntimeId);
+                    return;
+
+                case EmpRules.EffectId:
+                    if (hasTarget) throw new InvalidOperationException("EMP does not use a board target.");
+                    CastEmp(battleState, casterId, cardId, definition, handCardRuntimeId);
                     return;
 
                 case PlasmaShieldRules.EffectId:
@@ -490,6 +612,23 @@ namespace Project333.Runtime.Application.Services
                         handCardRuntimeId);
                     return;
 
+                case RandomBoxRules.EffectId:
+                    if (hasTarget)
+                    {
+                        throw new InvalidOperationException("Random Box does not use a board target.");
+                    }
+
+                    var randomBoxRoll = _randomRange(0, RandomBoxRules.TotalWeight);
+                    var randomBoxOutcome = RandomBoxRules.ResolveOutcome(randomBoxRoll);
+                    CastImmediateResourceSpell(
+                        battleState,
+                        casterId,
+                        cardId,
+                        definition.Cost,
+                        RandomBoxRules.CreateResourceGain(randomBoxOutcome),
+                        handCardRuntimeId);
+                    return;
+
                 case RobotFusionRules.EffectId:
                     if (hasTarget)
                     {
@@ -581,6 +720,221 @@ namespace Project333.Runtime.Application.Services
             ConsumeSpellCard(battleState.GetPlayer(casterId), cardId, definition.Cost, handCardRuntimeId);
             // A permanent attributed stat buff: no damage, Shielder redirection, turn timer or hit event.
             target.ApplyCombatStatBuff(ManaShieldRules.CardId, magicDefenseBonus: bonus);
+        }
+
+        private void CastAcupointSeal(BattleState battleState, PlayerId casterId, string cardId,
+            ScriptedSpellCardDefinition definition, PlayerId targetOwnerId, TileCoord targetCoord,
+            string handCardRuntimeId)
+        {
+            if (!AcupointSealRules.IsLegalTarget(battleState, casterId, targetOwnerId, targetCoord))
+                throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+            var target = battleState.GetBoard(targetOwnerId).GetOccupant(targetCoord);
+            ConsumeSpellCard(battleState.GetPlayer(casterId), cardId, definition.Cost, handCardRuntimeId);
+            target.ApplyStun(AcupointSealRules.StunTurnEnds);
+        }
+
+        private void CastCryoGrenade(BattleState battleState, PlayerId casterId, string cardId,
+            ScriptedSpellCardDefinition definition, PlayerId targetOwnerId, TileCoord targetCoord,
+            string handCardRuntimeId)
+        {
+            if ((targetOwnerId != PlayerId.Player && targetOwnerId != PlayerId.AI) ||
+                !CryoGrenadeRules.IsValidTargetStart(targetCoord))
+                throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+
+            ConsumeSpellCard(battleState.GetPlayer(casterId), cardId, definition.Cost, handCardRuntimeId);
+            var board = battleState.GetBoard(targetOwnerId);
+            foreach (var occupant in board.EnumerateOccupants())
+            {
+                if (occupant != null &&
+                    occupant.IsAlive &&
+                    !occupant.IsSealbound &&
+                    CryoGrenadeRules.ContainsColumn(targetCoord.Column, occupant.Position.Column))
+                {
+                    occupant.ApplyFreeze(CryoGrenadeRules.FreezeTurnEnds);
+                }
+            }
+        }
+
+        private void CastWhitePhosphorusGrenade(BattleState battleState, PlayerId casterId, string cardId,
+            ScriptedSpellCardDefinition definition, PlayerId targetOwnerId, TileCoord targetCoord,
+            string handCardRuntimeId)
+        {
+            if ((targetOwnerId != PlayerId.Player && targetOwnerId != PlayerId.AI) ||
+                !WhitePhosphorusGrenadeRules.IsValidTargetStart(targetCoord))
+                throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+
+            ConsumeSpellCard(battleState.GetPlayer(casterId), cardId, definition.Cost, handCardRuntimeId);
+            var damage = CardLevelSpellRules.ApplyDamageBonus(
+                definition.Damage,
+                _cardUpgradeLevelProvider.GetUpgradeLevel(casterId, definition.CardId));
+            var whitePhosphorusTriggers = definition.TriggerCount > 0
+                ? definition.TriggerCount
+                : WhitePhosphorusGrenadeRules.TriggerCount;
+            battleState.PersistentEffects.Add(new PersistentEffectState(
+                sourceCardId: cardId,
+                ownerId: casterId,
+                effectId: WhitePhosphorusGrenadeRules.EffectId,
+                appliedTurn: battleState.TurnNumber,
+                endConditionText: "Triggers at the next ten global turn ends, then expires.",
+                turnStartResourceGain: new ResourceSet(),
+                remainingTriggers: whitePhosphorusTriggers,
+                effectDamage: damage,
+                effectDamageType: DamageType.Physical,
+                targetsOwnerBoard: targetOwnerId == casterId,
+                targetStartColumn: targetCoord.Column,
+                totalTriggers: whitePhosphorusTriggers));
+        }
+
+        private void CastKillingStar(BattleState battleState, PlayerId casterId, string cardId,
+            ScriptedSpellCardDefinition definition, PlayerId targetOwnerId, TileCoord targetCoord,
+            string handCardRuntimeId)
+        {
+            if (!KillingStarRules.IsLegalTarget(battleState, casterId, targetOwnerId, targetCoord))
+                throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+            var target = battleState.GetBoard(targetOwnerId).GetOccupant(targetCoord);
+            ConsumeSpellCard(battleState.GetPlayer(casterId), cardId, definition.Cost, handCardRuntimeId);
+            // Baseline is the Current HP right now, so the grant itself never changes ATK.
+            target.GrantBerserker();
+        }
+
+        private void CastStalactiteMilk(BattleState battleState, PlayerId casterId, string cardId,
+            ScriptedSpellCardDefinition definition, PlayerId targetOwnerId, TileCoord targetCoord,
+            string handCardRuntimeId)
+        {
+            if (!StalactiteMilkRules.IsLegalTarget(battleState, casterId, targetOwnerId, targetCoord))
+                throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+            var target = battleState.GetBoard(targetOwnerId).GetOccupant(targetCoord);
+            ConsumeSpellCard(battleState.GetPlayer(casterId), cardId, definition.Cost, handCardRuntimeId);
+
+            target.ClearStatusDebuffs();
+            foreach (var effect in battleState.PersistentEffects)
+            {
+                if (effect != null && !effect.IsExpired &&
+                    string.Equals(effect.EffectId, CheonraJimangEffectId, StringComparison.Ordinal) &&
+                    string.Equals(effect.TargetRuntimeId, target.RuntimeId, StringComparison.Ordinal))
+                {
+                    effect.Expire();
+                }
+            }
+
+            var missingHp = Math.Max(0, target.MaxHp - target.CurrentHp);
+            if (missingHp > 0)
+            {
+                BattleValuePopupRecorder.HealAndRecord(
+                    battleState,
+                    target,
+                    missingHp,
+                    BattleValueChangeCause.Spell,
+                    casterId,
+                    null,
+                    StalactiteMilkRules.CardId);
+            }
+        }
+
+        private void CastBioEnhancer(BattleState battleState, PlayerId casterId, string cardId,
+            ScriptedSpellCardDefinition definition, PlayerId targetOwnerId, TileCoord targetCoord,
+            string handCardRuntimeId)
+        {
+            if (!BioEnhancerRules.IsLegalTarget(battleState, casterId, targetOwnerId, targetCoord))
+                throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+            var target = battleState.GetBoard(targetOwnerId).GetOccupant(targetCoord);
+            var bonus = BioEnhancerRules.GetAttackBonus(definition.EffectAmount,
+                _cardUpgradeLevelProvider.GetUpgradeLevel(casterId, definition.CardId));
+            ConsumeSpellCard(battleState.GetPlayer(casterId), cardId, definition.Cost, handCardRuntimeId);
+            target.ApplyCombatStatBuff(BioEnhancerRules.CardId, attackBonus: bonus);
+        }
+
+        private void CastLifeInjector(BattleState battleState, PlayerId casterId, string cardId,
+            ScriptedSpellCardDefinition definition, PlayerId targetOwnerId, TileCoord targetCoord,
+            string handCardRuntimeId)
+        {
+            if (!LifeInjectorRules.IsLegalTarget(battleState, casterId, targetOwnerId, targetCoord))
+                throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+            var target = battleState.GetBoard(targetOwnerId).GetOccupant(targetCoord);
+            var bonus = LifeInjectorRules.GetHealthBonus(definition.EffectAmount,
+                _cardUpgradeLevelProvider.GetUpgradeLevel(casterId, definition.CardId));
+            ConsumeSpellCard(battleState.GetPlayer(casterId), cardId, definition.Cost, handCardRuntimeId);
+            target.ApplyCombatStatBuff(LifeInjectorRules.CardId, maxHpBonus: bonus);
+        }
+
+        private void CastJetpack(BattleState battleState, PlayerId casterId, string cardId,
+            ScriptedSpellCardDefinition definition, PlayerId targetOwnerId, TileCoord targetCoord,
+            string handCardRuntimeId)
+        {
+            if (!JetpackRules.IsLegalTarget(battleState, casterId, targetOwnerId, targetCoord))
+                throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+            var target = battleState.GetBoard(targetOwnerId).GetOccupant(targetCoord);
+            ConsumeSpellCard(battleState.GetPlayer(casterId), cardId, definition.Cost, handCardRuntimeId);
+            target.GrantFlying();
+        }
+
+        private void CastHPPotion(BattleState battleState, PlayerId casterId, string cardId,
+            ScriptedSpellCardDefinition definition, PlayerId targetOwnerId, TileCoord targetCoord,
+            string handCardRuntimeId)
+        {
+            if (!HPPotionRules.IsLegalTarget(battleState, casterId, targetOwnerId, targetCoord))
+                throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+            var target = battleState.GetBoard(targetOwnerId).GetOccupant(targetCoord);
+            var healAmount = HPPotionRules.GetHealAmount(definition.EffectAmount,
+                _cardUpgradeLevelProvider.GetUpgradeLevel(casterId, definition.CardId));
+            ConsumeSpellCard(battleState.GetPlayer(casterId), cardId, definition.Cost, handCardRuntimeId);
+            // Capped at Max HP; a full-HP target is still a legal (wasted) cast, like StalactiteMilk.
+            BattleValuePopupRecorder.HealAndRecord(
+                battleState,
+                target,
+                healAmount,
+                BattleValueChangeCause.Spell,
+                casterId,
+                null,
+                cardId);
+        }
+
+        private void CastNanoMachine(BattleState battleState, PlayerId casterId, string cardId,
+            ScriptedSpellCardDefinition definition, PlayerId targetOwnerId, TileCoord targetCoord,
+            string handCardRuntimeId)
+        {
+            if (!NanoMachineRules.IsLegalTarget(battleState, casterId, targetOwnerId, targetCoord))
+                throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+            var target = battleState.GetBoard(targetOwnerId).GetOccupant(targetCoord);
+            var healAmount = NanoMachineRules.GetHealAmount(definition.EffectAmount,
+                _cardUpgradeLevelProvider.GetUpgradeLevel(casterId, definition.CardId));
+            ConsumeSpellCard(battleState.GetPlayer(casterId), cardId, definition.Cost, handCardRuntimeId);
+            target.AddNanoMachineHeal(healAmount);
+        }
+
+        private void CastFlashbang(
+            BattleState battleState,
+            PlayerId casterId,
+            string cardId,
+            ScriptedSpellCardDefinition definition,
+            string handCardRuntimeId)
+        {
+            ConsumeSpellCard(battleState.GetPlayer(casterId), cardId, definition.Cost, handCardRuntimeId);
+            var targets = new List<OccupantState>(battleState.GetOpponentBoard(casterId).EnumerateOccupants());
+            var affected = new HashSet<OccupantState>();
+            foreach (var target in targets)
+            {
+                if (target == null || !target.IsAlive || target.IsSealbound || !affected.Add(target)) continue;
+                target.RevealHiding();
+                target.ApplyStun(FlashbangRules.StunTurnEnds);
+            }
+        }
+
+        private void CastEmp(
+            BattleState battleState,
+            PlayerId casterId,
+            string cardId,
+            ScriptedSpellCardDefinition definition,
+            string handCardRuntimeId)
+        {
+            ConsumeSpellCard(battleState.GetPlayer(casterId), cardId, definition.Cost, handCardRuntimeId);
+            var targets = new List<OccupantState>(battleState.GetOpponentBoard(casterId).EnumerateOccupants());
+            var affected = new HashSet<OccupantState>();
+            foreach (var target in targets)
+            {
+                if (!EmpRules.IsAffectedTarget(target) || !affected.Add(target)) continue;
+                target.IsDrained = true;
+            }
         }
 
         private void CastPlasmaShield(BattleState battleState, PlayerId casterId, string cardId,
@@ -857,7 +1211,9 @@ namespace Project333.Runtime.Application.Services
                 effectDamage: effectDamage,
                 effectDamageType: definition.DamageType,
                 targetsOwnerBoard: targetOwnerId == casterId,
-                capturedSpellPower: 0);
+                capturedSpellPower: 0,
+                // The immediate hit counts as one trigger on top of the turn-start triggers.
+                totalTriggers: definition.TriggerCount + 1);
             battleState.PersistentEffects.Add(effect);
             FirewallEffectService.Apply(battleState, effect, isTurnStart: false);
         }
@@ -883,7 +1239,8 @@ namespace Project333.Runtime.Application.Services
                 turnStartResourceGain: new ResourceSet(),
                 remainingTriggers: definition.TriggerCount,
                 effectDamage: effectDamage,
-                effectDamageType: definition.DamageType));
+                effectDamageType: definition.DamageType,
+                totalTriggers: definition.TriggerCount));
         }
 
         private void CastBiochemicalBomb(
@@ -921,7 +1278,8 @@ namespace Project333.Runtime.Application.Services
                 effectDamage: effectDamage,
                 effectDamageType: definition.DamageType,
                 targetStartColumn: targetCoord.Column,
-                capturedSpellPower: 0));
+                capturedSpellPower: 0,
+                totalTriggers: definition.TriggerCount));
         }
 
         private static void CastImmediateResourceSpell(

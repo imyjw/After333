@@ -129,7 +129,7 @@ namespace Project333.Tests.EditMode
             }
             internal void AssertDisplayedFrame(string state)
             {
-                var clip=AssetDatabase.LoadAssetAtPath<AnimationClip>("Assets/Unit/OrcChieftian/"+state+".anim");
+                var clip=AssetDatabase.LoadAssetAtPath<AnimationClip>("Assets/Unit/OrcChieftain/"+state+".anim");
                 var frames=AnimationUtility.GetObjectReferenceCurveBindings(clip)
                     .Where(binding=>binding.propertyName=="m_Sprite")
                     .SelectMany(binding=>AnimationUtility.GetObjectReferenceCurve(clip,binding)).Select(key=>key.value).ToArray();

@@ -48,20 +48,11 @@ namespace Project333.Tests.EditMode
             Assert.That(provider.GetAll().Where(card => card.IncludeInDraft).Select(card => card.CardId), Contains.Item(CardId));
         }
 
+        // User 2026-12-01 standard: Lv.1 HP +3, Lv.2 HP +3, Lv.3 ATK +3 (max level 3).
         [TestCase(0, 30, 25)]
-        [TestCase(1, 30, 26)]
-        [TestCase(2, 30, 27)]
-        [TestCase(3, 31, 27)]
-        [TestCase(4, 31, 28)]
-        [TestCase(5, 31, 29)]
-        [TestCase(6, 32, 29)]
-        [TestCase(7, 32, 30)]
-        [TestCase(8, 32, 31)]
-        [TestCase(9, 33, 31)]
-        [TestCase(10, 33, 32)]
-        [TestCase(11, 33, 33)]
-        [TestCase(12, 33, 34)]
-        [TestCase(13, 34, 34)]
+        [TestCase(1, 30, 28)]
+        [TestCase(2, 30, 31)]
+        [TestCase(3, 33, 31)]
         public void SharedProviderAndSummon_ApplyEveryConfirmedLevelAndRushForBothOwners(int level, int attack, int hp)
         {
             foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
@@ -93,23 +84,23 @@ namespace Project333.Tests.EditMode
         [TestCase(PlayerId.AI, 1)]
         public void ImmediateRangedAttack_FromEitherRow_AppliesSeparatePhysicalPacketsWithoutCounter(PlayerId owner, int targetRow)
         {
-            var elder = Summon(13, owner, out var state);
+            var elder = Summon(3, owner, out var state);
             PlaceVictims(state, state.GetOpponent(owner).Id, out var front, out var rear);
             var direct = targetRow == 0 ? front : rear; var pierced = targetRow == 0 ? rear : front;
             new AttackService().Attack(state, owner, elder.Position, direct.Position);
-            Assert.That(front.CurrentHp, Is.EqualTo(68)); Assert.That(rear.CurrentHp, Is.EqualTo(71));
-            Assert.That(elder.CurrentHp, Is.EqualTo(34)); Assert.That(elder.RemainingAttacksThisTurn, Is.Zero);
+            Assert.That(front.CurrentHp, Is.EqualTo(69)); Assert.That(rear.CurrentHp, Is.EqualTo(72));
+            Assert.That(elder.CurrentHp, Is.EqualTo(31)); Assert.That(elder.RemainingAttacksThisTurn, Is.Zero);
             Assert.That(state.ValuePopupEvents.Count, Is.EqualTo(2));
             var hit = state.ValuePopupEvents.Single(value => value.Cause == BattleValueChangeCause.NormalAttack);
             var piercing = state.ValuePopupEvents.Single(value => value.Cause == BattleValueChangeCause.Piercing);
             Assert.That(hit.RuntimeId, Is.EqualTo(direct.RuntimeId)); Assert.That(piercing.RuntimeId, Is.EqualTo(pierced.RuntimeId));
             Assert.That(hit.SourceRuntimeId, Is.EqualTo(elder.RuntimeId)); Assert.That(piercing.SourceRuntimeId, Is.EqualTo(elder.RuntimeId));
-            Assert.That(hit.Amount, Is.EqualTo(34 - direct.PhysicalDefense));
-            Assert.That(piercing.Amount, Is.EqualTo(34 - pierced.PhysicalDefense));
+            Assert.That(hit.Amount, Is.EqualTo(33 - direct.PhysicalDefense));
+            Assert.That(piercing.Amount, Is.EqualTo(33 - pierced.PhysicalDefense));
         }
 
         [TestCase(0, 30, 25)]
-        [TestCase(13, 34, 34)]
+        [TestCase(3, 33, 31)]
         public void Erasure_SuppressesRushAndPiercing_PreservingUpgradeRaceAndDamagedHp(int level, int attack, int hp)
         {
             foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
@@ -138,20 +129,20 @@ namespace Project333.Tests.EditMode
         [TestCase(PlayerId.AI)]
         public void AiCopyAndOppositeViewerProjection_PreserveSpacedIdUpgradeAndTraits(PlayerId owner)
         {
-            var elder = Summon(13, owner, out var state); DamageResolutionRules.ApplyEffectDamage(elder, 2, DamageType.Fixed);
+            var elder = Summon(3, owner, out var state); DamageResolutionRules.ApplyEffectDamage(elder, 2, DamageType.Fixed);
             var clone = AiBattleStateCopy.Create(state); var copied = clone.GetBoard(owner).GetOccupant(elder.Position);
             Assert.That(copied.RuntimeId, Is.EqualTo(elder.RuntimeId)); Assert.That(copied.CardId, Is.EqualTo(CardId));
-            Assert.That(copied.CurrentHp, Is.EqualTo(32)); Assert.That(copied.Attack, Is.EqualTo(34));
+            Assert.That(copied.CurrentHp, Is.EqualTo(29)); Assert.That(copied.Attack, Is.EqualTo(33));
             Assert.That(copied.HasRush && copied.HasActivePiercing, Is.True); Assert.That(copied.HasSummoningSickness, Is.False);
             var view = new BattleStateViewFactory().CreateForPlayer(state, "elf-elder", state.GetOpponent(owner).Id);
             var projected = BattleStateViewProjector.CreateLocalPerspectiveState(view);
             var received = (UnitState)projected.AIBoard.GetOccupant(elder.Position);
             Assert.That(received.RuntimeId, Is.EqualTo(elder.RuntimeId)); Assert.That(received.OwnerId, Is.EqualTo(PlayerId.AI));
             Assert.That(received.CardId, Is.EqualTo(CardId)); Assert.That(received.Races, Is.EqualTo(new[] { UnitRace.Elf }));
-            Assert.That(received.Attack, Is.EqualTo(34)); Assert.That(received.CurrentHp, Is.EqualTo(32));
-            Assert.That(received.OriginalAttack, Is.EqualTo(34)); Assert.That(received.OriginalMaxHp, Is.EqualTo(34));
+            Assert.That(received.Attack, Is.EqualTo(33)); Assert.That(received.CurrentHp, Is.EqualTo(29));
+            Assert.That(received.OriginalAttack, Is.EqualTo(33)); Assert.That(received.OriginalMaxHp, Is.EqualTo(31));
             Assert.That(received.HasRush && received.HasActivePiercing, Is.True); Assert.That(received.HasSummoningSickness, Is.False);
-            copied.CurrentHp = 1; Assert.That(elder.CurrentHp, Is.EqualTo(32));
+            copied.CurrentHp = 1; Assert.That(elder.CurrentHp, Is.EqualTo(29));
         }
 
         [TestCase("id")]

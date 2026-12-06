@@ -55,6 +55,9 @@ namespace Project333.Runtime.Application.Online
         TrapInstalled = 44,
         TrapTriggered = 45,
         ActiveEffectActivated = 46,
+        EndureTriggered = 47,
+        TimedBombCountdown = 48,
+        PersistentEffectTriggered = 49,
     }
 
     public enum BattleCombatLogResourceType
@@ -126,6 +129,16 @@ namespace Project333.Runtime.Application.Online
         public BattleValueChangeCause ValueCause { get; set; }
 
         public BattleCombatLogResourceType ResourceType { get; set; }
+
+        // Fixed-count multi-trigger effects: this line is trigger TriggerIndex of TriggerCount,
+        // shown as "(n/total)". ClosedDoorTraining uses elapsed turn ends out of 7 (1/7..7/7).
+        // 0 = not numbered (also every pre-2026-12-03 record).
+        public int TriggerIndex { get; set; }
+
+        public int TriggerCount { get; set; }
+
+        public bool HasTriggerProgress =>
+            TriggerCount > 0 && TriggerIndex >= 1 && TriggerIndex <= TriggerCount;
 
         public bool HasHoldPreview => EntryType == BattleCombatLogEntryType.Attack
             ? SourcePreview != null && TargetPreview != null
@@ -215,6 +228,9 @@ namespace Project333.Runtime.Application.Online
                 case BattleCombatLogEntryType.HidingRevealed:
                 case BattleCombatLogEntryType.HuanShuApplied:
                 case BattleCombatLogEntryType.HuanShuCleared:
+                case BattleCombatLogEntryType.TrapInstalled:
+                case BattleCombatLogEntryType.TimedBombCountdown:
+                case BattleCombatLogEntryType.PersistentEffectTriggered:
                     return true;
                 default:
                     return false;
@@ -261,6 +277,12 @@ namespace Project333.Runtime.Application.Online
                     preview = TargetPreview;
                     ownerId = TargetOwnerId;
                     return preview != null;
+                case BattleCombatLogEntryType.TrapInstalled:
+                case BattleCombatLogEntryType.TimedBombCountdown:
+                case BattleCombatLogEntryType.PersistentEffectTriggered:
+                    preview = SourcePreview;
+                    ownerId = SourceOwnerId;
+                    return preview != null;
                 default:
                     if (TargetPreview != null)
                     {
@@ -290,6 +312,19 @@ namespace Project333.Runtime.Application.Online
         public int DamageTaken { get; set; }
         public int HealAmount { get; set; }
         public bool Died { get; set; }
+        // Spell cards (HasCombatStats = false): the lower-left wand badge value (damage/effect magnitude with the
+        // caster's upgrade and SpellPower), captured by the server. False on old records: badge stays hidden.
+        public bool HasSpellValue { get; set; }
+        public int SpellValue { get; set; }
+        public bool IsSpellValueAmplified { get; set; }
+
+        public BattleCombatLogCardSnapshotDto WithSpellValue(int value, bool isAmplified)
+        {
+            HasSpellValue = true;
+            SpellValue = System.Math.Max(0, value);
+            IsSpellValueAmplified = isAmplified;
+            return this;
+        }
 
         public static BattleCombatLogCardSnapshotDto Capture(OccupantState occupant) => new BattleCombatLogCardSnapshotDto
         {

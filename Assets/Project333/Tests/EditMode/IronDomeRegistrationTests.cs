@@ -45,9 +45,9 @@ namespace Project333.Tests.EditMode
             var database = Database();
             var validation = CardDatabaseValidator.Validate(database);
             Assert.That(validation.IsValid, Is.True, string.Join(Environment.NewLine, validation.Errors));
-            Assert.That(database.Cards.Count, Is.EqualTo(61));
-            Assert.That(database.Cards.Select(card => card.Id).Distinct().Count(), Is.EqualTo(61));
-            Assert.That(database.Cards.Count(card => card.DefinitionType == JsonCardDefinitionKind.TrapSpell), Is.EqualTo(5));
+            Assert.That(database.Cards.Count, Is.EqualTo(118));
+            Assert.That(database.Cards.Select(card => card.Id).Distinct().Count(), Is.EqualTo(118));
+            Assert.That(database.Cards.Count(card => card.DefinitionType == JsonCardDefinitionKind.TrapSpell), Is.EqualTo(7));
             var record = IronDomeRecord(database);
             Assert.That(record.DisplayName, Is.EqualTo(IronDomeCardRules.DisplayName));
             Assert.That(record.DefinitionType, Is.EqualTo(JsonCardDefinitionKind.TrapSpell));
@@ -145,10 +145,10 @@ namespace Project333.Tests.EditMode
         {
             var catalog = AssetDatabase.LoadAssetAtPath<CardDefinitionCatalogAsset>(CatalogPath);
             Assert.That(catalog, Is.Not.Null);
-            Assert.That(catalog.Cards.Count, Is.EqualTo(53));
+            Assert.That(catalog.Cards.Count, Is.EqualTo(115));
             Assert.That(catalog.Cards.All(card => card != null), Is.True);
-            Assert.That(catalog.Cards.Select(card => card.CardId).Distinct().Count(), Is.EqualTo(53));
-            Assert.That(catalog.Cards.Count(card => card.HasTrap), Is.EqualTo(5));
+            Assert.That(catalog.Cards.Select(card => card.CardId).Distinct().Count(), Is.EqualTo(115));
+            Assert.That(catalog.Cards.Count(card => card.HasTrap), Is.EqualTo(7));
             Assert.That(catalog.Cards[51].CardId, Is.EqualTo(IronDomeCardRules.CardId));
             Assert.That(catalog.Cards[50].CardId, Is.EqualTo(ExplosiveReactiveArmourCardRules.CardId));
             Assert.That(catalog.Cards[49].CardId, Is.EqualTo(TrapMirrorFieldCardRules.CardId));
@@ -176,15 +176,12 @@ namespace Project333.Tests.EditMode
             try
             {
                 Assert.That(source.LoadImage(File.ReadAllBytes(ArtPath), false), Is.True);
-                Assert.That(new Vector2Int(source.width, source.height), Is.EqualTo(new Vector2Int(1254, 1254)));
+                Assert.That(new Vector2Int(source.width, source.height), Is.EqualTo(new Vector2Int(1086, 1448))); // standard card frame art (user replacement)
                 Assert.That(new Vector2Int(sprite.texture.width, sprite.texture.height),
                     Is.EqualTo(new Vector2Int(source.width, source.height)), "The native import must not resize this non-power-of-two image.");
                 Assert.That(sprite.rect, Is.EqualTo(new Rect(0, 0, source.width, source.height)));
                 Assert.That(sprite.pivot, Is.EqualTo(new Vector2(source.width / 2f, source.height / 2f)));
-                foreach (var corner in new[] { new Vector2Int(0, 0), new Vector2Int(source.width - 1, 0),
-                    new Vector2Int(0, source.height - 1), new Vector2Int(source.width - 1, source.height - 1) })
-                    Assert.That(source.GetPixel(corner.x, corner.y).a, Is.LessThanOrEqualTo(2f / 255f),
-                        "Generated artwork retains real transparency; a one-byte alpha fringe is preserved.");
+                Assert.That(source.GetPixels32().Any(pixel => pixel.a < 255), Is.True, "Card frame keeps its transparent top corners.");
             }
             finally { Object.DestroyImmediate(source); }
             var importer = AssetImporter.GetAtPath(ArtPath) as TextureImporter;

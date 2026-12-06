@@ -253,6 +253,38 @@ namespace Project333.Runtime.Application.Accounts
             return response;
         }
 
+        public async Task<AbandonRunResponse> AbandonRunAsync(
+            string sessionToken,
+            string runId,
+            CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(sessionToken))
+            {
+                throw new InvalidOperationException("Server session token is missing.");
+            }
+
+            if (string.IsNullOrWhiteSpace(runId))
+            {
+                throw new InvalidOperationException("Server draft run id is missing.");
+            }
+
+            var request = new AbandonRunRequest
+            {
+                RunId = runId
+            };
+            var response = await PostJsonAsync<AbandonRunRequest, AbandonRunResponse>(
+                "/runs/abandon",
+                request,
+                sessionToken,
+                cancellationToken);
+            if (response == null || response.ResolvedRun == null)
+            {
+                throw new InvalidOperationException("Server did not return an abandoned run.");
+            }
+
+            return response;
+        }
+
         private async Task<TResponse> PostJsonAsync<TRequest, TResponse>(
             string path,
             TRequest request,
@@ -397,6 +429,28 @@ namespace Project333.Runtime.Application.Accounts
     public sealed class ClaimRunRewardsRequest
     {
         public string RunId;
+    }
+
+    [Serializable]
+    public sealed class AbandonRunRequest
+    {
+        public string RunId;
+    }
+
+    [Serializable]
+    public sealed class AbandonRunResponse
+    {
+        public AuthAccountDto Account;
+        public WalletDto Wallet;
+        public RunSummaryDto Run;
+
+        public AuthAccountDto account;
+        public WalletDto wallet;
+        public RunSummaryDto run;
+
+        public AuthAccountDto ResolvedAccount => Account ?? account;
+        public WalletDto ResolvedWallet => Wallet ?? wallet;
+        public RunSummaryDto ResolvedRun => Run ?? run;
     }
 
     [Serializable]

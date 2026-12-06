@@ -125,7 +125,7 @@ namespace Project333.Tests.EditMode
                 PlayerId.AI, target.Position);
 
             var effect = battleState.PersistentEffects[0];
-            Assert.That(effect.EffectDamage, Is.EqualTo(28));
+            Assert.That(effect.EffectDamage, Is.EqualTo(34));
             Assert.That(effect.EffectDamageType, Is.EqualTo(DamageType.Fixed));
             Assert.That(effect.CapturedSpellPower, Is.Zero);
             battleState.PlayerBoard.Remove(source.Position);
@@ -133,7 +133,7 @@ namespace Project333.Tests.EditMode
             for (var trigger = 1; trigger <= 4; trigger++)
             {
                 ResolveTurnStart(battleState, trigger % 2 == 1 ? PlayerId.AI : PlayerId.Player);
-                Assert.That(target.CurrentHp, Is.EqualTo(300 - trigger * 28));
+                Assert.That(target.CurrentHp, Is.EqualTo(300 - trigger * 34));
             }
             Assert.That(effect.IsExpired, Is.True);
         }
@@ -420,7 +420,7 @@ namespace Project333.Tests.EditMode
 
 
         [TestCase(0)]
-        [TestCase(13)]
+        [TestCase(3)]
         public void RealManaPond_PaysSixManaAndImmediatelyGrantsTwentyPower(int level)
         {
             var state = CreateBattleState();
@@ -434,7 +434,7 @@ namespace Project333.Tests.EditMode
             var pond = new PlayCardService(provider, new SummonService(), upgrades)
                 .PlayBuildingCard(state, PlayerId.Player, "ManaPond", new TileCoord(0, 0));
             Assert.That(state.Player.Resources.Mana, Is.EqualTo(manaBefore - 6));
-            Assert.That(pond.CurrentHp, Is.EqualTo(20 + level));
+            Assert.That(pond.CurrentHp, Is.EqualTo(20 + 3 * level));
             Assert.That(pond.Attack, Is.Zero);
             Assert.That(pond.SpellPower, Is.EqualTo(20));
             Assert.That(SpellPowerRules.GetTotal(state, PlayerId.Player), Is.EqualTo(20));

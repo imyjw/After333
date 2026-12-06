@@ -18,7 +18,7 @@ MonoBehaviour:
   _cost:
     _mana: 0
     _qi: 0
-    _power: 13
+    _power: 15
     _gold: 0
   _affiliation: 2
   _chargeTileFootprint: 0

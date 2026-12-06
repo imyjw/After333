@@ -45,14 +45,14 @@ namespace Project333.Tests.EditMode
         public void UpgradeDamageIsStoredButSpellPowerIsReadAgainForEveryHit()
         {
             var state=State();var target=Add(state,PlayerId.AI,0,0,200);
-            var upgrades=new InMemoryCardUpgradeLevelProvider();upgrades.SetUpgradeLevel(PlayerId.Player,"Firewall",13);
+            var upgrades=new InMemoryCardUpgradeLevelProvider();upgrades.SetUpgradeLevel(PlayerId.Player,"Firewall",3);
             new SpellService(Provider(),upgrades).CastScriptedSpell(state,PlayerId.Player,"Firewall",PlayerId.AI,new TileCoord(2,0));
-            Assert.That(target.CurrentHp,Is.EqualTo(172));
+            Assert.That(target.CurrentHp,Is.EqualTo(176));
             var buff=new UnitState("spell-power","ManaWeaver",PlayerId.Player,new TileCoord(0,0),AttackType.Ranged,1,100,true,false,0,spellPower:20);
             state.PlayerBoard.Place(buff.Position,buff);
-            Tick(state,2,PlayerId.AI);Assert.That(target.CurrentHp,Is.EqualTo(124));
+            Tick(state,2,PlayerId.AI);Assert.That(target.CurrentHp,Is.EqualTo(132));
             buff.ApplyErasure();
-            Tick(state,3,PlayerId.Player);Assert.That(target.CurrentHp,Is.EqualTo(96));
+            Tick(state,3,PlayerId.Player);Assert.That(target.CurrentHp,Is.EqualTo(108));
         }
 
         [Test]
@@ -77,15 +77,15 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void ImmediateKillTriggersLegacyOnceAndDeadUnitPaysNoLaterUpkeep()
+        public void ImmediateKillRemovesTargetAndDeadUnitPaysNoLaterUpkeep()
         {
-            var state=State();var target=new UnitState("legacy-victim","Skeleton",PlayerId.AI,new TileCoord(0,0),
+            // Zombie no longer has a draw Legacy (2026-11-22); any killed unit works here.
+            var state=State();var target=new UnitState("immediate-victim","Goblin",PlayerId.AI,new TileCoord(0,0),
                 AttackType.Melee,3,10,true,true,1);
             state.AIBoard.Place(target.Position,target);state.AI.Resources.Add(new ResourceSet(0,0,1,0));
-            var hand=state.AI.Hand.Count;Cast(state,PlayerId.Player,PlayerId.AI,0);
+            Cast(state,PlayerId.Player,PlayerId.AI,0);
             Assert.That(state.AIBoard.GetOccupant(target.Position),Is.Null);
-            Assert.That(state.AI.Hand.Count,Is.EqualTo(hand+1));
-            Assert.That(state.CardDrawEvents.Single().SourceCardId,Is.EqualTo("Skeleton"));
+            Assert.That(state.CardDrawEvents,Is.Empty);
             Tick(state,2,PlayerId.AI);Assert.That(state.AI.Resources.Power,Is.EqualTo(1));
         }
 

@@ -107,7 +107,7 @@ namespace Project333.Tests.EditMode
         {
             var levels = new InMemoryCardUpgradeLevelProvider();
             levels.SetUpgradeLevel(caster, FireSpearRules.CardId, level);
-            levels.SetUpgradeLevel(state.GetOpponent(caster).Id, FireSpearRules.CardId, level == 13 ? 0 : 13);
+            levels.SetUpgradeLevel(state.GetOpponent(caster).Id, FireSpearRules.CardId, level == CardUpgradeRules.MaxLevel ? 0 : CardUpgradeRules.MaxLevel);
             if (runtimeId == null) runtimeId = state.GetPlayer(caster).Hand.Add(FireSpearRules.CardId).RuntimeId;
             if (fund) state.GetPlayer(caster).Resources.Add(new ResourceSet(3, 0, 0, 0));
             new SpellService(Provider(), levels).CastScriptedSpell(state, caster, FireSpearRules.CardId,
@@ -118,7 +118,7 @@ namespace Project333.Tests.EditMode
         {
             foreach (var caster in new[] { PlayerId.Player, PlayerId.AI })
                 foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
-                    for (var level = 0; level <= 13; level++) yield return new TestCaseData(caster, owner, level);
+                    for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++) yield return new TestCaseData(caster, owner, level);
         }
 
         [TestCaseSource(nameof(CastLevels))]
@@ -138,7 +138,7 @@ namespace Project333.Tests.EditMode
             var gold = state.GetPlayer(caster).Resources.Gold;
             var discarded = state.GetPlayer(caster).Discard.Count;
             Cast(state, caster, owner, front.Position, level, selected.RuntimeId, fund: false);
-            var damage = 30 + level + 7;
+            var damage = 30 + 3 * level + 7; // User 2026-12-01: +3 base damage per level.
             Assert.That(front.CurrentHp, Is.EqualTo(500 - (damage - 4)));
             Assert.That(back.CurrentHp, Is.EqualTo(500 - (damage - 4)));
             Assert.That(otherBoard.CurrentHp, Is.EqualTo(500), "A column belongs to only the chosen owner's board.");
@@ -200,7 +200,8 @@ namespace Project333.Tests.EditMode
             if (status == "frozen") back.ApplyFreeze(3);
             Cast(state, PlayerId.Player, PlayerId.AI, anchor.Position);
             Assert.That(back.CurrentHp, Is.EqualTo(expectedHp));
-            if (status == "sealed") Assert.That(state.ValuePopupEvents.Any(e => e.RuntimeId == back.RuntimeId), Is.False);
+            // User decision 2026-11-27: a hit that removes no HP is kept as a blocked grey "0".
+            if (status == "sealed") Assert.That(state.ValuePopupEvents.Single(e => e.RuntimeId == back.RuntimeId).IsBlocked, Is.True);
             if (status == "invincible") Assert.That(state.ValuePopupEvents.Single(e => e.RuntimeId == back.RuntimeId).IsInvinciblePrevented, Is.True);
         }
 
@@ -374,7 +375,7 @@ namespace Project333.Tests.EditMode
 
         private static IEnumerable<TestCaseData> AllLevels()
         {
-            for (var level = 0; level <= 13; level++) yield return new TestCaseData(level);
+            for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++) yield return new TestCaseData(level);
         }
 
         [TestCaseSource(nameof(AllLevels))]
@@ -382,12 +383,12 @@ namespace Project333.Tests.EditMode
         {
             var definition = (ScriptedSpellCardDefinition)Provider().GetRequired(FireSpearRules.CardId);
             Assert.That(CardStatDisplay.TryCreate(definition, level, out var stats, 7), Is.True);
-            Assert.That(stats.Attack, Is.EqualTo(30 + level + 7));
+            Assert.That(stats.Attack, Is.EqualTo(30 + 3 * level + 7));
             Assert.That(stats.HasHp, Is.False);
             Assert.That(CardStatDisplay.GetEffectText(definition, FireSpearRules.EffectDescription, level),
                 Is.EqualTo(FireSpearRules.EffectDescription), "The user's generic effect wording contains no damage number.");
             Assert.That(CardStatDisplay.GetEffectText(definition, "마법 데미지 " + definition.Damage, level),
-                Is.EqualTo("마법 데미지 " + (30 + level)));
+                Is.EqualTo("마법 데미지 " + (30 + 3 * level)));
             Assert.That(definition.Damage, Is.EqualTo(30));
             Assert.That(definition.Cost.Mana, Is.EqualTo(3));
         }

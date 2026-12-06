@@ -375,7 +375,7 @@ namespace Project333.Tests.EditMode
         private static object Capture(BattleState state)=>typeof(BattleBootstrapper).GetMethod("CaptureBattleSnapshot",Static).Invoke(null,new object[]{state});
         private static IReadOnlyList<BattleValuePopupEvent> Clone(BattleState state)=>(IReadOnlyList<BattleValuePopupEvent>)typeof(BattleBootstrapper).GetMethod("CloneValuePopupEvents",Static).Invoke(null,new object[]{state});
         private static object Build(object before,object after,IReadOnlyList<BattleValuePopupEvent> events)=>typeof(BattleBootstrapper).GetMethod("BuildImpactAnimationRequest",Static).Invoke(null,new object[]{before,after,events,null,null});
-        private static List<IReadOnlyList<BattleEventDto>> Groups(IReadOnlyList<BattleEventDto> events)=>(List<IReadOnlyList<BattleEventDto>>)typeof(BattleBootstrapper).GetMethod("BuildOnlineAnimationGroups",Static).Invoke(null,new object[]{events});
+        private static List<IReadOnlyList<BattleEventDto>> Groups(IReadOnlyList<BattleEventDto> events)=>(List<IReadOnlyList<BattleEventDto>>)typeof(BattleBootstrapper).GetMethod("BuildOnlineAnimationGroups",Static).Invoke(null,new object[]{events,null});
         private static object Property(object instance,string name)=>instance.GetType().GetProperty(name).GetValue(instance);
         private static object Get(object instance,string name)=>instance.GetType().GetField(name,Hidden).GetValue(instance);
         private static void Set(object instance,string name,object value)=>instance.GetType().GetField(name,Hidden).SetValue(instance,value);

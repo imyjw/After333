@@ -347,7 +347,8 @@ namespace Project333.Tests.EditMode
 
             new EndTurnService().EndTurn(battleState);
 
-            Assert.That(target.CurrentHp, Is.EqualTo(73));
+            // 2026-10-08 user: base end-turn damage 33 -> 20. Magic DEF 6 applies (physical DEF 60 would block it).
+            Assert.That(target.CurrentHp, Is.EqualTo(86));
         }
 
         [Test]

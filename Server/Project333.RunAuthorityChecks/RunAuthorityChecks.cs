@@ -113,6 +113,8 @@ foreach (var account in parallelAccounts) { var stats = await ReadStats(account)
 Require(parallelStats.All(s => s.Wins + s.Losses == 1) && parallelStats.Sum(s => s.Wins) == 2 && parallelStats.Sum(s => s.Losses) == 2,
     "Two concurrent matches must record exactly one result per original participant.");
 Pass("both concurrently matched battles persist exactly two wins and two losses to their original runs");
+await MatchmakingReservationChecks.CheckRepeatedCancelAndRequeueNetwork(
+    await DraftAccount("requeue-a"), await DraftAccount("requeue-b"), Pass, ct);
 await PveReconnectChecks.CheckNetwork(http, db, configuration, parallelAccounts[2], parallelAccounts[3], Pass, ct);
 var initialA = await Snapshot(a.AccountId);
 var initialB = await Snapshot(b.AccountId);

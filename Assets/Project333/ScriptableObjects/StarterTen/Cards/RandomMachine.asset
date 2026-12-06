@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: af1424162e09842478be1b42c237e249, type: 3}
+  m_Name: RandomMachine
+  m_EditorClassIdentifier: Project333.Runtime::Project333.Runtime.Infrastructure.Data.BuildingCardDefinitionAsset
+  _cardId: RandomMachine
+  _displayName: "\uB79C\uB364 \uBA38\uC2E0"
+  _rarity: 1
+  _cost:
+    _mana: 0
+    _qi: 0
+    _power: 0
+    _gold: 3
+  _affiliation: 3
+  _chargeTileFootprint: 1
+  _effectText: "\uC0DD\uC0B0:\uB9C8\uB0983 \uB610\uB294 \uAE303 \uB610\uB294 \uC804\uB8253"
+  _specialEffectText: 
+  _hasReplicate: 0
+  _boardSprite: {fileID: 100000001, guid: 3811b446bd4e410fac4af10aafad48f4, type: 3}
+  _boardAnimatorController: {fileID: 9100000, guid: c60237dc48ea4639a552c011eb39fbf8, type: 2}
+  _canAttack: 0
+  _damageType: 0
+  _attack: 0
+  _health: 20
+  _physicalDefense: 0
+  _magicDefense: 0
+  _turnStartResourceGain:
+    _mana: 0
+    _qi: 0
+    _power: 0
+    _gold: 0
+  _sciencePowerUpkeep: 0
+  _canAttackOnSummon: 0
+  _sealboundOwnerTurnStarts: 0
+  _hasFlying: 0
+  _hasPiercing: 0
+  _spellPower: 0
+  _invincibleDuration: 0
+  _invincibleOwnerTurns: 0

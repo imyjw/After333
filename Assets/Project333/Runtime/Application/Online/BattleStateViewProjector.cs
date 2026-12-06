@@ -206,7 +206,7 @@ namespace Project333.Runtime.Application.Online
                         sciencePowerUpkeep: Math.Max(0, view.SciencePowerUpkeep),
                         maxAttacksPerTurn: ResolveMaxAttacksPerTurn(view),
                         hitsPerAttack: ResolveHitsPerAttack(view),
-                        hasBerserker: view.HasBerserker,
+                        hasBerserker: view.HasBerserker && view.GrantedBerserkerBaselineHp <= 0,
                         hasEndure: view.HasEndure,
                         hasShielder: view.HasShielder,
                         hasLifeSteal: view.HasLifeSteal,
@@ -248,6 +248,11 @@ namespace Project333.Runtime.Application.Online
                 view.DemonKingRevivalEligibleAfterTurnNumber,
                 view.DemonKingRevivalCount);
             occupant.RestoreActionDebuffs(view.StunTurnEndsRemaining, view.FreezeTurnEndsRemaining);
+            occupant.RestoreClosedDoorTraining(view.ClosedDoorTurnEndsRemaining);
+            occupant.RestoreGrantedBerserker(view.GrantedBerserkerBaselineHp);
+            occupant.RestoreGrantedFlying(view.HasGrantedFlying);
+            occupant.RestoreGrantedLifeSteal(view.HasGrantedLifeSteal);
+            occupant.RestoreNanoMachineHeal(view.NanoMachineHealAmount);
             var invincibleEffects = new List<InvincibleEffectState>();
             if (view.InvincibleEffects != null)
             {
@@ -287,6 +292,8 @@ namespace Project333.Runtime.Application.Online
             occupant.RestoreFallout(viewerIsPlayer ? view.FalloutPlayerStacks : view.FalloutAiStacks,
                 viewerIsPlayer ? view.FalloutAiStacks : view.FalloutPlayerStacks);
             occupant.RestoreActiveEffectUsage(view.LastActiveEffectTurnNumber);
+            occupant.RestorePhoenixRevivalUsage(view.LastPhoenixRevivalTurnNumber);
+            occupant.RestoreReviveUsage(view.ReviveUsed);
             occupant.EndureUsed = view.EndureUsed;
             return occupant;
         }
@@ -364,7 +371,8 @@ namespace Project333.Runtime.Application.Online
                     effectDamageType: effectView.EffectDamageType,
                     targetsOwnerBoard: effectView.TargetsOwnerBoard,
                     capturedSpellPower: effectView.CapturedSpellPower,
-                    targetStartColumn: effectView.TargetStartColumn);
+                    targetStartColumn: effectView.TargetStartColumn,
+                    spellPowerBonus: Math.Max(0, effectView.SpellPowerBonus));
 
                 if (effectView.IsExpired)
                 {

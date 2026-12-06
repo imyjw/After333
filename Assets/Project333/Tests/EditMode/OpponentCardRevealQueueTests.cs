@@ -207,8 +207,8 @@ namespace Project333.Tests.EditMode
                     while (Field<Coroutine>(f.Bootstrapper, "_opponentPlayedCardRevealCoroutine") != null && Time.realtimeSinceStartup < deadline)
                         yield return null;
                     Assert.That(returning.MoveNext(), Is.True);
-                    Assert.That(returning.Current, Is.TypeOf<WaitForSecondsRealtime>());
-                    Assert.That(((WaitForSecondsRealtime)returning.Current).waitTime, Is.GreaterThanOrEqualTo(BattleOutcomeBannerView.MinimumDisplaySeconds));
+                    Assert.That(returning.Current, Is.TypeOf<BattleOutcomeReturnWait>());
+                    Assert.That(((BattleOutcomeReturnWait)returning.Current).WaitTime, Is.GreaterThanOrEqualTo(BattleOutcomeBannerView.AutoReturnDelaySeconds));
                     // Do not advance into the actual run/scene-return path.
                 }
                 finally { (returning as IDisposable)?.Dispose(); }

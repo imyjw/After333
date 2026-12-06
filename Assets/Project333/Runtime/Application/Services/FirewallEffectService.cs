@@ -40,6 +40,7 @@ namespace Project333.Runtime.Application.Services
                 }
             }
 
+            var popupStartIndex = battleState.ValuePopupEvents.Count;
             foreach (var target in targets)
             {
                 if (target.IsSealbound)
@@ -62,6 +63,13 @@ namespace Project333.Runtime.Application.Services
             }
 
             if (isTurnStart) effect.ResolveTrigger();
+            // Cast = trigger 1 (nothing consumed yet), each turn start consumes one: total - remaining.
+            var popupEndIndex = battleState.ValuePopupEvents.Count;
+            BattleValuePopupRecorder.AssignTriggerProgress(battleState, popupStartIndex,
+                popupEndIndex, effect.TotalTriggers, effect.RemainingTriggers);
+            BattleValuePopupRecorder.RecordTriggerFallbackIfNoDamageLogged(battleState, popupStartIndex,
+                popupEndIndex, effect.SourceCardId, effect.OwnerId, effect.TotalTriggers,
+                effect.RemainingTriggers, isTurnEnd: false);
             OccupantDestructionService.ResolveDefeatedOccupants(battleState);
         }
     }

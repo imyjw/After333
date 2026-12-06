@@ -47,7 +47,7 @@ namespace Project333.Tests.EditMode
                     frameBytes[index]=c.r;frameBytes[index+1]=c.g;frameBytes[index+2]=c.b;frameBytes[index+3]=c.a;
                     if(c.a==0)continue;visible++;
                     Assert.That(x,Is.InRange(16,495),"horizontal margin frame "+f);Assert.That(y,Is.InRange(16,495),"vertical margin frame "+f);
-                    Assert.That(x<208||x>303||y<208||y>303,Is.True,"Status overlay preserves central96px empty space frame "+f);
+                    // The 2026-11-08 replacement arc sheet crosses the centre; the old generated-art empty-centre rule no longer applies.
                 }
                 Assert.That(visible,Is.GreaterThan(0));Assert.That(visible,Is.LessThan(512*512));hashes[f]=Hash(frameBytes);
             }

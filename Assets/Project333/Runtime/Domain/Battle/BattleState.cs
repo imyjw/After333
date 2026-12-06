@@ -29,6 +29,7 @@ namespace Project333.Runtime.Domain.Battle
             ResourceChangeEvents = new List<BattleResourceChangeEvent>();
             AreaSpellEffectEvents = new List<BattleAreaSpellEffectEvent>();
             TimedBombCountdownEvents = new List<BattleTimedBombCountdownEvent>();
+            PersistentTriggerEvents = new List<BattlePersistentTriggerEvent>();
             Counters = new BattleCounters();
             Result = new BattleResultState();
             Phase = PhaseType.BattleStart;
@@ -72,6 +73,9 @@ namespace Project333.Runtime.Domain.Battle
 
         // Presentation-only events; persistent effect order remains the stable bomb identity.
         public List<BattleTimedBombCountdownEvent> TimedBombCountdownEvents { get; }
+
+        // Authoritative fixed-count multi-trigger ticks that did not emit a damage log (or turn-end status ticks like ClosedDoorTraining).
+        public List<BattlePersistentTriggerEvent> PersistentTriggerEvents { get; }
 
         public BattleCounters Counters { get; }
 
@@ -291,6 +295,13 @@ namespace Project333.Runtime.Domain.Battle
             if (countdownEvent != null) TimedBombCountdownEvents.Add(countdownEvent);
         }
 
+        public void ClearPersistentTriggerEvents() => PersistentTriggerEvents.Clear();
+
+        public void RecordPersistentTriggerEvent(BattlePersistentTriggerEvent triggerEvent)
+        {
+            if (triggerEvent != null) PersistentTriggerEvents.Add(triggerEvent);
+        }
+
         private void SynchronizeOccupantTurnContext()
         {
             SynchronizeOccupantTurnContext(PlayerBoard);
@@ -347,14 +358,32 @@ namespace Project333.Runtime.Domain.Battle
         public ResourceSet Gained { get; }
 
         public ResourceSet Spent { get; }
+
+        // Fixed-count persistent resource effects (만년설삼, 초소형 발전기): "(n/total)" in the combat log.
+        // 폐관수련 instead carries (remaining turn ends, 7). 0 = not part of such an effect (2026-12-03).
+        public int TriggerIndex { get; private set; }
+
+        public int TriggerCount { get; private set; }
+
+        public BattleResourceChangeEvent WithTriggerProgress(int triggerIndex, int triggerCount)
+        {
+            if (triggerCount > 0 && triggerIndex >= 1 && triggerIndex <= triggerCount)
+            {
+                TriggerIndex = triggerIndex;
+                TriggerCount = triggerCount;
+            }
+
+            return this;
+        }
     }
 
     public sealed class BattleTimedBombCountdownEvent
     {
         public BattleTimedBombCountdownEvent(int effectIndex, string sourceCardId, PlayerId sourceOwnerId,
             PlayerId targetOwnerId, int remainingTriggersBefore, int remainingTriggersAfter, int valuePopupEventIndex,
-            int valuePopupEventEndIndex = -1)
+            int valuePopupEventEndIndex = -1, int totalTriggers = 0)
         {
+            TotalTriggers = totalTriggers < 0 ? 0 : totalTriggers;
             EffectIndex = effectIndex;
             SourceCardId = sourceCardId ?? string.Empty;
             SourceOwnerId = sourceOwnerId;
@@ -371,10 +400,35 @@ namespace Project333.Runtime.Domain.Battle
         public PlayerId TargetOwnerId { get; }
         public int RemainingTriggersBefore { get; }
         public int RemainingTriggersAfter { get; }
+        // Countdown length captured at cast; 0 = unknown (combat log shows no "(n/total)").
+        public int TotalTriggers { get; }
         // Keeps each countdown before its own damage packets when several bombs resolve together.
         public int ValuePopupEventIndex { get; }
         // Exclusive raw-popup boundary; later upkeep, fallout and area effects are outside this bomb.
         public int ValuePopupEventEndIndex { get; }
+    }
+
+    public sealed class BattlePersistentTriggerEvent
+    {
+        public BattlePersistentTriggerEvent(
+            string sourceCardId,
+            PlayerId sourceOwnerId,
+            int triggerIndex,
+            int triggerCount,
+            bool isTurnEnd)
+        {
+            SourceCardId = sourceCardId ?? string.Empty;
+            SourceOwnerId = sourceOwnerId;
+            TriggerIndex = triggerIndex;
+            TriggerCount = triggerCount;
+            IsTurnEnd = isTurnEnd;
+        }
+
+        public string SourceCardId { get; }
+        public PlayerId SourceOwnerId { get; }
+        public int TriggerIndex { get; }
+        public int TriggerCount { get; }
+        public bool IsTurnEnd { get; }
     }
 
     public sealed class BattleAreaSpellEffectEvent
@@ -425,7 +479,8 @@ namespace Project333.Runtime.Domain.Battle
             string resolvedTargetRuntimeId,
             string resolvedTargetCardId,
             bool wasHuanShuRedirected,
-            bool wasCancelledByTrap = false)
+            bool wasCancelledByTrap = false,
+            bool wasRedirectedByTrap = false)
         {
             AttackerOwnerId = attackerOwnerId;
             AttackerCoord = attackerCoord;
@@ -439,6 +494,7 @@ namespace Project333.Runtime.Domain.Battle
             ResolvedTargetCardId = resolvedTargetCardId ?? string.Empty;
             WasHuanShuRedirected = wasHuanShuRedirected;
             WasCancelledByTrap = wasCancelledByTrap;
+            WasRedirectedByTrap = wasRedirectedByTrap;
         }
 
         public PlayerId AttackerOwnerId { get; }
@@ -453,5 +509,6 @@ namespace Project333.Runtime.Domain.Battle
         public string ResolvedTargetCardId { get; }
         public bool WasHuanShuRedirected { get; }
         public bool WasCancelledByTrap { get; }
+        public bool WasRedirectedByTrap { get; }
     }
 }

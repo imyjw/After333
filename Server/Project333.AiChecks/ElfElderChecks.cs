@@ -35,9 +35,9 @@ internal static class ElfElderChecks
             definition.HasPiercing && CardUpgradeRules.IsCardUpgradeable(definition), "ElfElder printed rules differ.");
         CheckActualPools(database, record);
         foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
-            for (var level = 0; level <= 13; level++)
+            for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++)
                 foreach (var targetRow in new[] { 0, 1 }) CheckActualSession(provider, owner, level, targetRow);
-        Console.WriteLine("PASS ElfElder: actual Rare draft/reward pools, both seats Lv.0-13 exact hand/mana/summon/display, immediate Rush attack on either row, Physical Piercing/no counter, Elf/Erasure, full JSON participant upgrades/identity/combat buffs/view restoration.");
+        Console.WriteLine("PASS ElfElder: actual Rare draft/reward pools, both seats Lv.0-3 exact hand/mana/summon/display, immediate Rush attack on either row, Physical Piercing/no counter, Elf/Erasure, full JSON participant upgrades/identity/combat buffs/view restoration.");
     }
 
     private static void CheckActualPools(JsonCardDefinitionDatabase database, JsonCardDefinitionRecord record)
@@ -64,11 +64,11 @@ internal static class ElfElderChecks
 
     private static void CheckActualSession(ICardDefinitionProvider provider, PlayerId owner, int level, int targetRow)
     {
-        var attackGain = new[] { 3, 6, 9, 13 }.Count(milestone => level >= milestone);
+        var attackGain = level >= 3 ? 3 : 0; // User 2026-12-01 standard: Lv.3 ATK +3
         var attack = 30 + attackGain;
-        var hp = 25 + level - attackGain;
+        var hp = 25 + 3 * (level >= 2 ? 2 : level); // Lv.1/2 HP +3
         var enemy = owner == PlayerId.Player ? PlayerId.AI : PlayerId.Player;
-        var enemyLevel = 13 - level;
+        var enemyLevel = CardUpgradeRules.MaxLevel - level;
         var deck = Enumerable.Repeat("Goblin", 33).ToArray();
         var state = new BattleSetupService().CreateInitialState(new BattleSetupRequest(deck, deck, owner));
         state.SetPhase(PhaseType.Main);

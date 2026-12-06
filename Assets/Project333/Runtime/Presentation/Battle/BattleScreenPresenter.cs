@@ -60,6 +60,22 @@ namespace Project333.Runtime.Presentation.Battle
         [SerializeField, Range(0f, 1f)] private float _unitMoveVolume = 0.5f;
         private bool _unitMoveClipLoadAttempted;
 
+        [Header("Summon From Hand Sound")]
+        [SerializeField] private AudioClip _summonFromHandAudioClip;
+        [SerializeField, Range(0f, 1f)] private float _summonFromHandVolume = 0.5f;
+        private bool _summonFromHandClipLoadAttempted;
+
+        [Header("Attack Increase Sound")]
+        [SerializeField] private AudioClip _attackIncreaseAudioClip;
+        [SerializeField, Range(0f, 1f)] private float _attackIncreaseVolume = 0.5f;
+        private bool _attackIncreaseClipLoadAttempted;
+
+        [Header("Resource Gain Sound")]
+        [SerializeField] private AudioClip _resourceGainAudioClip;
+        [SerializeField, Range(0f, 1f)] private float _resourceGainVolume = 0.2f;
+        private bool _resourceGainClipLoadAttempted;
+        private readonly ResourceGainSoundDetector _resourceGainSoundDetector = new ResourceGainSoundDetector();
+
 
         [SerializeField] private GameObject[] _draftHiddenUiObjects = Array.Empty<GameObject>();
         [SerializeField] private SummaryChangedEvent _onSummaryChanged = new SummaryChangedEvent();
@@ -227,7 +243,7 @@ namespace Project333.Runtime.Presentation.Battle
             if (UnityEngine.Application.isPlaying && isActiveAndEnabled)
             {
                 if (_statIncreaseVfx == null) _statIncreaseVfx = gameObject.AddComponent<OccupantStatIncreaseVfx>();
-                _statIncreaseVfx.Observe(battleState, _boardPresenter);
+                if (_statIncreaseVfx.Observe(battleState, _boardPresenter)) PlayAttackIncreaseSound();
             }
             if (_handPresenter != null) _handPresenter.PreviewBattleState = battleState;
             _handPresenter?.ConfigureDeckDrawSource(_playerDeckPresenter, _mulliganOverlayPresenter);
@@ -237,6 +253,7 @@ namespace Project333.Runtime.Presentation.Battle
             _opponentDeckPresenter?.Present(battleState?.AI.Deck);
             _playerDeckPresenter?.Present(battleState?.Player.Deck);
             _resourceBarPresenter?.Present(battleState);
+            if (_resourceGainSoundDetector.Observe(battleState)) PlayResourceGainSound();
             PresentMulliganControls(battleState);
             _mulliganOverlayPresenter?.ConfigureDrawSource(_playerDeckPresenter?.DrawSourceRect, _playerDeckPresenter?.DrawCardBackSprite);
             _mulliganOverlayPresenter?.Present(battleState);
@@ -259,6 +276,47 @@ namespace Project333.Runtime.Presentation.Battle
             if (_unitMoveAudioClip == null) return;
             EnsureSoundEffectAudioSource();
             if (_soundEffectAudioSource != null) After333SoundEffects.PlayOneShot(_soundEffectAudioSource, _unitMoveAudioClip, _unitMoveVolume);
+        }
+
+        // Played when the local player summons a unit or building from hand.
+        public void PlaySummonFromHandSound()
+        {
+            if (!UnityEngine.Application.isPlaying || !isActiveAndEnabled || _summonFromHandVolume <= 0f) return;
+            if (_summonFromHandAudioClip == null && !_summonFromHandClipLoadAttempted)
+            {
+                _summonFromHandClipLoadAttempted = true;
+                _summonFromHandAudioClip = Resources.Load<AudioClip>("Project333/Audio/Common/SummonFromHand");
+            }
+            if (_summonFromHandAudioClip == null) return;
+            EnsureSoundEffectAudioSource();
+            if (_soundEffectAudioSource != null) After333SoundEffects.PlayOneShot(_soundEffectAudioSource, _summonFromHandAudioClip, _summonFromHandVolume);
+        }
+
+        // Played once per confirmed state when any summon's or master's attack went up, on either side (VFX uses the same detection).
+        public void PlayAttackIncreaseSound()
+        {
+            if (!UnityEngine.Application.isPlaying || !isActiveAndEnabled || _attackIncreaseVolume <= 0f) return;
+            if (_attackIncreaseAudioClip == null && !_attackIncreaseClipLoadAttempted)
+            {
+                _attackIncreaseClipLoadAttempted = true;
+                _attackIncreaseAudioClip = Resources.Load<AudioClip>("Project333/Audio/Common/AttackIncrease");
+            }
+            if (_attackIncreaseAudioClip == null) return;
+            EnsureSoundEffectAudioSource();
+            if (_soundEffectAudioSource != null) After333SoundEffects.PlayOneShot(_soundEffectAudioSource, _attackIncreaseAudioClip, _attackIncreaseVolume);
+        }
+
+        public void PlayResourceGainSound()
+        {
+            if (!UnityEngine.Application.isPlaying || !isActiveAndEnabled || _resourceGainVolume <= 0f) return;
+            if (_resourceGainAudioClip == null && !_resourceGainClipLoadAttempted)
+            {
+                _resourceGainClipLoadAttempted = true;
+                _resourceGainAudioClip = Resources.Load<AudioClip>("Project333/Audio/Common/ResourceGain");
+            }
+            if (_resourceGainAudioClip == null) return;
+            EnsureSoundEffectAudioSource();
+            if (_soundEffectAudioSource != null) After333SoundEffects.PlayOneShot(_soundEffectAudioSource, _resourceGainAudioClip, _resourceGainVolume);
         }
 
         public void QueueCardDrawSounds(int drawCount)

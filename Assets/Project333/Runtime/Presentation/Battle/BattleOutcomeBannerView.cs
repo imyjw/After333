@@ -1,13 +1,59 @@
+using Project333.Runtime.Presentation.OwnedCards;
 using Project333.Runtime.Presentation.Settings;
+using Project333.Runtime.Presentation.Tutorial;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Project333.Runtime.Presentation.Battle
 {
+    /// <summary>
+    /// Waits up to <see cref="WaitTime"/> seconds before returning to Draft, pauses while the player
+    /// reviews the combat log, and completes immediately when the player taps to continue.
+    /// </summary>
+    public sealed class BattleOutcomeReturnWait : CustomYieldInstruction
+    {
+        private readonly float _waitTime;
+        private float _elapsed;
+        private float _lastRealtime;
+
+        public BattleOutcomeReturnWait(float waitTime)
+        {
+            _waitTime = Mathf.Max(0f, waitTime);
+            _lastRealtime = Time.realtimeSinceStartup;
+        }
+
+        public float WaitTime => _waitTime;
+
+        public override bool keepWaiting
+        {
+            get
+            {
+                if (BattleOutcomeBannerView.HasAnyRequestedContinue)
+                {
+                    return false;
+                }
+
+                var now = Time.realtimeSinceStartup;
+                var delta = Mathf.Max(0f, now - _lastRealtime);
+                _lastRealtime = now;
+
+                if (BattleOutcomeBannerView.IsAnyReviewingCombatLog)
+                {
+                    return true;
+                }
+
+                _elapsed += delta;
+                return _elapsed < _waitTime;
+            }
+        }
+    }
+
     /// <summary>Presentation only: never records a result or changes battle state.</summary>
     public sealed class BattleOutcomeBannerView : MonoBehaviour
     {
         public const float MinimumDisplaySeconds = 3.2f;
+        public const float AutoReturnDelaySeconds = 60f;
         private const string ResourceRoot = "Project333/UI/BattleOutcomes/";
         private const string SoundResourceRoot = "Project333/Audio/BattleOutcomes/";
         [SerializeField, Range(0f, 1f)] private float _victorySoundVolume = 0.65f;
@@ -31,6 +77,30 @@ namespace Project333.Runtime.Presentation.Battle
         private Sprite _defeat;
         private string _outcome;
         private float _elapsed;
+        private bool _isReviewingCombatLog;
+        private bool _hasRequestedContinue;
+        private GameObject _reviewControlsRoot;
+        private Button _dismissScreenButton;
+        private Button _reviewButton;
+        private Image _reviewButtonBg;
+        private TMP_Text _reviewButtonLabel;
+        private static BattleOutcomeBannerView s_reviewingInstance;
+        private static BattleOutcomeBannerView s_continueRequestedInstance;
+
+        public static bool IsAnyReviewingCombatLog =>
+            s_reviewingInstance != null &&
+            s_reviewingInstance._isReviewingCombatLog &&
+            s_reviewingInstance.isActiveAndEnabled;
+
+        public static bool HasAnyRequestedContinue =>
+            s_continueRequestedInstance != null &&
+            s_continueRequestedInstance._hasRequestedContinue &&
+            s_continueRequestedInstance.isActiveAndEnabled;
+
+        public bool IsReviewingCombatLog => _isReviewingCombatLog;
+        public bool HasRequestedContinue => _hasRequestedContinue;
+        public Button ReviewCombatLogButton => _reviewButton;
+        public Button DismissScreenButton => _dismissScreenButton;
 
         public void Initialize()
         {
@@ -99,6 +169,8 @@ namespace Project333.Runtime.Presentation.Battle
             if (_outcome == outcome && gameObject.activeSelf) return;
             _outcome = outcome;
             _elapsed = 0f;
+            ClearContinueRequest();
+            SetReviewingCombatLog(false);
             gameObject.SetActive(true);
             var victory = outcome == "Victory";
             _art.sprite = victory ? _victory : _defeat;
@@ -108,8 +180,158 @@ namespace Project333.Runtime.Presentation.Battle
             _title.text = outcome == "Draw" ? "무승부" : string.Empty;
             _title.color = new Color(.98f, .89f, .65f);
             Resize();
+            EnsureReviewControls();
+            SyncReviewControlsVisual();
             ApplyAnimation(0f);
             PlayOutcomeSound(outcome);
+        }
+
+        public void ToggleCombatLogReview()
+        {
+            if (_isReviewingCombatLog)
+            {
+                // Tapping "계속하기" while reviewing immediately proceeds to the Draft scene.
+                SetReviewingCombatLog(false);
+                RequestContinue();
+                return;
+            }
+
+            SetReviewingCombatLog(true);
+        }
+
+        public void RequestContinue()
+        {
+            if (_isReviewingCombatLog) return;
+            _hasRequestedContinue = true;
+            s_continueRequestedInstance = this;
+        }
+
+        private void ClearContinueRequest()
+        {
+            _hasRequestedContinue = false;
+            if (ReferenceEquals(s_continueRequestedInstance, this))
+            {
+                s_continueRequestedInstance = null;
+            }
+        }
+
+        public void SetReviewingCombatLog(bool reviewing)
+        {
+            _isReviewingCombatLog = reviewing;
+            if (reviewing)
+            {
+                s_reviewingInstance = this;
+            }
+            else if (ReferenceEquals(s_reviewingInstance, this))
+            {
+                s_reviewingInstance = null;
+            }
+
+            SyncReviewControlsVisual();
+            if (_group != null && gameObject.activeSelf && !string.IsNullOrEmpty(_outcome))
+            {
+                ApplyAnimation(_elapsed);
+            }
+        }
+
+        private void EnsureReviewControls()
+        {
+            if (_reviewControlsRoot != null) return;
+            var host = new GameObject(
+                "BattleOutcomeReviewControls",
+                typeof(RectTransform),
+                typeof(Canvas),
+                typeof(CanvasScaler),
+                typeof(GraphicRaycaster));
+            if (transform.parent != null) host.transform.SetParent(transform.parent, false);
+            var canvas = host.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.overrideSorting = true;
+            canvas.sortingOrder = 12050;
+            var scaler = host.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = .5f;
+            _reviewControlsRoot = host;
+
+            // User 2026-12-04: clicking anywhere outside "전투기록 보기" immediately returns to Draft.
+            var dismissGo = new GameObject("DismissScreenButton", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
+            var dismissRect = (RectTransform)dismissGo.transform;
+            dismissRect.SetParent(host.transform, false);
+            Stretch(dismissRect);
+            var dismissImg = dismissGo.GetComponent<Image>();
+            dismissImg.color = new Color(0f, 0f, 0f, 0f);
+            dismissImg.raycastTarget = true;
+            _dismissScreenButton = dismissGo.GetComponent<Button>();
+            _dismissScreenButton.transition = Selectable.Transition.None;
+            _dismissScreenButton.targetGraphic = dismissImg;
+            _dismissScreenButton.onClick.AddListener(RequestContinue);
+
+            var btnGo = new GameObject("ReviewCombatLogButton", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
+            var btnRect = (RectTransform)btnGo.transform;
+            btnRect.SetParent(host.transform, false);
+            btnRect.anchorMin = new Vector2(.5f, 0f);
+            btnRect.anchorMax = new Vector2(.5f, 0f);
+            btnRect.pivot = new Vector2(.5f, 0f);
+            btnRect.anchoredPosition = new Vector2(0f, 46f);
+            btnRect.sizeDelta = new Vector2(216f, 52f);
+
+            _reviewButtonBg = btnGo.GetComponent<Image>();
+            OwnedCardRoundedSprites.ApplySliced(_reviewButtonBg, OwnedCardRoundedSprites.Filled(14));
+            _reviewButtonBg.color = new Color(.08f, .17f, .30f, .86f);
+            _reviewButtonBg.raycastTarget = true;
+
+            var borderGo = new GameObject("BorderRing", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            var borderRect = (RectTransform)borderGo.transform;
+            borderRect.SetParent(btnRect, false);
+            Stretch(borderRect);
+            var borderImg = borderGo.GetComponent<Image>();
+            OwnedCardRoundedSprites.ApplySliced(borderImg, OwnedCardRoundedSprites.Ring(14, 2));
+            borderImg.color = new Color(.54f, .80f, 1f, .74f);
+            borderImg.raycastTarget = false;
+
+            var labelGo = new GameObject("Label", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+            var labelRect = (RectTransform)labelGo.transform;
+            labelRect.SetParent(btnRect, false);
+            Stretch(labelRect);
+            _reviewButtonLabel = labelGo.GetComponent<TMP_Text>();
+            var koreanFont = CombatLogTextView.ResolveRuntimeKoreanFontAsset();
+            if (koreanFont != null) _reviewButtonLabel.font = koreanFont;
+            else if (_font != null) _reviewButtonLabel.font = _font;
+            _reviewButtonLabel.fontSize = 22f;
+            _reviewButtonLabel.fontStyle = FontStyles.Bold;
+            _reviewButtonLabel.alignment = TextAlignmentOptions.Midline;
+            _reviewButtonLabel.color = new Color(.94f, .98f, 1f, 1f);
+            _reviewButtonLabel.raycastTarget = false;
+
+            _reviewButton = btnGo.GetComponent<Button>();
+            _reviewButton.targetGraphic = _reviewButtonBg;
+            _reviewButton.onClick.AddListener(ToggleCombatLogReview);
+        }
+
+        private void SyncReviewControlsVisual()
+        {
+            if (_reviewControlsRoot == null) return;
+            var show = gameObject.activeSelf && !string.IsNullOrEmpty(_outcome) && !TutorialRuntimeIsolation.IsActive;
+            _reviewControlsRoot.SetActive(show);
+            if (!show) return;
+
+            if (_dismissScreenButton != null)
+            {
+                _dismissScreenButton.gameObject.SetActive(!_isReviewingCombatLog);
+            }
+
+            if (_reviewButtonLabel != null)
+            {
+                _reviewButtonLabel.text = _isReviewingCombatLog ? "계속하기" : "전투기록 보기";
+            }
+
+            if (_reviewButtonBg != null)
+            {
+                _reviewButtonBg.color = _isReviewingCombatLog
+                    ? new Color(.14f, .38f, .52f, .94f)
+                    : new Color(.08f, .17f, .30f, .86f);
+            }
         }
 
         private void PlayOutcomeSound(string outcome)
@@ -142,6 +364,9 @@ namespace Project333.Runtime.Presentation.Battle
         {
             _outcome = null;
             _elapsed = 0f;
+            ClearContinueRequest();
+            SetReviewingCombatLog(false);
+            if (_reviewControlsRoot != null) _reviewControlsRoot.SetActive(false);
             if (_group != null) _group.alpha = 0f;
             gameObject.SetActive(false);
         }
@@ -154,6 +379,12 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void ApplyAnimation(float elapsed)
         {
+            if (_isReviewingCombatLog)
+            {
+                _group.alpha = 0f;
+                return;
+            }
+
             var victory = _outcome == "Victory";
             var arrival = Mathf.Clamp01(elapsed / (victory ? .65f : .42f));
             var settled = Mathf.SmoothStep(0f, 1f, arrival);
@@ -196,10 +427,21 @@ namespace Project333.Runtime.Presentation.Battle
             if (_soundSource != null) _soundSource.Stop();
             _outcome = null;
             _elapsed = 0f;
+            _isReviewingCombatLog = false;
+            ClearContinueRequest();
+            if (ReferenceEquals(s_reviewingInstance, this)) s_reviewingInstance = null;
+            if (_reviewControlsRoot != null) _reviewControlsRoot.SetActive(false);
         }
 
         private void OnDestroy()
         {
+            if (ReferenceEquals(s_reviewingInstance, this)) s_reviewingInstance = null;
+            ClearContinueRequest();
+            if (_reviewControlsRoot != null)
+            {
+                Release(_reviewControlsRoot);
+                _reviewControlsRoot = null;
+            }
             if (_font == null) return;
             foreach (var texture in _font.atlasTextures) Release(texture);
             Release(_font.material);

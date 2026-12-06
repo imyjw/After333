@@ -40,7 +40,7 @@ namespace Project333.Runtime.Presentation.Battle
         private int _pendingOnlineSummonTrapGroups;
         public bool IsSummonTrapOnlinePresentationPending => _pendingOnlineSummonTrapImpacts > 0 || _pendingOnlineSummonTrapGroups > 0;
         private readonly List<TileView> _summonTrapVisualTiles = new List<TileView>();
-        private const int MaxCombatLogEntries = 33;
+        private const int MaxCombatLogEntries = 99;
         private const string BusyMessage = "Battle is still resolving animations.";
         private const string MasterCardAssetResourcePath = "Project333/SpecialCards/MasterCard";
         private const string FireboltSpellEffectId = "firebolt";
@@ -74,6 +74,7 @@ namespace Project333.Runtime.Presentation.Battle
         private static IReadOnlyList<Sprite> s_biochemicalBombSpellEffectFrames;
 
         [SerializeField] private BattleScreenPresenter _battleScreenPresenter;
+        internal RectTransform EndTurnButtonRect => _battleScreenPresenter != null ? _battleScreenPresenter.TutorialEndTurnRect : null;
         [SerializeField] private CardDefinitionCatalogAsset _cardCatalogAsset;
         [SerializeField] private bool _useJsonCardDefinitions = true;
         [SerializeField] private DeckDefinitionAsset _playerDeckAsset;
@@ -204,22 +205,49 @@ namespace Project333.Runtime.Presentation.Battle
         private Coroutine _presentationSequenceCoroutine;
         private int _combatPresentationGeneration;
         private BlueDragonWaterCannon _blueDragonWaterCannon;
+        private GreenDragonEarthEruptionVfx _greenDragonEarthEruptionVfx;
         private GwangmaCrossSlash _gwangmaCrossSlash;
+        private SangunClawSlashVfx _sangunClawSlashVfx;
+        private SalamanderFireBreathVfx _salamanderFireBreathVfx;
+        private SplitAttackEffectVfx _splitAttackEffectVfx;
         private RedDragonFireBreath _redDragonFireBreath;
+        private PhoenixFlameBreath _phoenixFlameBreath;
+        private A113FlamethrowerVfx _a113FlamethrowerVfx;
+        private UnicornHornVfx _unicornHornVfx;
+        private TrapReturnVfx _trapReturnVfx;
+        private ReboundingQiVfx _reboundingQiVfx;
+        private MirrorFieldVfx _mirrorFieldVfx;
         private RedDragonEndTurnFlamesVfx _redDragonEndTurnFlamesVfx;
+        private BlueDragonIceBreathVfx _blueDragonIceBreathVfx;
         private int _pendingOnlineRedDragonImpacts;
         private int _pendingOnlineRedDragonGroups;
         public bool IsRedDragonOnlinePresentationPending => _pendingOnlineRedDragonImpacts > 0 || _pendingOnlineRedDragonGroups > 0;
         private A212SawAttack _a212SawAttack;
         private A301LaserAttack _a301LaserAttack;
+        private SkyBattleshipCannonAttack _skyBattleshipCannonAttack;
         private GaebangChiefCoinPunch _gaebangChiefCoinPunch;
         private ManaCannonProjectile _manaCannonProjectile;
+        private HuashanSwordQi _huashanSwordQi;
+        private StealthBomberMissile _stealthBomberMissile;
+        private A413BulletBurst _a413BulletBurst;
+        private A413BulletBurst _a413CounterBulletBurst;
+        private TankShell _tankShell;
+        private TankShell _tankCounterShell;
+        private AntiAircraftGunShell _antiAircraftGunShell;
+        private OrcShamanDarkOrbVfx _orcShamanDarkOrbVfx;
+        private ElfArrowVfx _elfArrowVfx;
         private NuclearExplosionVfx _nuclearExplosionVfx;
         private TimedBombPresentationVfx _timedBombPresentationVfx;
         private FirewallVfx _firewallVfx;
         private EarthquakeVfx _earthquakeVfx;
+        private FlashbangVfx _flashbangVfx;
+        private EmpVfx _empVfx;
+        private RandomBoxVfx _randomBoxVfx;
         private MeteorVfx _meteorVfx;
         private FireSpearVfx _fireSpearVfx;
+        private RpgLauncherVfx _rpgLauncherVfx;
+        private CryoGrenadeVfx _cryoGrenadeVfx;
+        private WhitePhosphorusGrenadeVfx _whitePhosphorusGrenadeVfx;
         private PlasmaShieldVfx _plasmaShieldVfx;
         private IronDomeMissileVfx _ironDomeMissileVfx;
         private int _pendingOnlineIronDomeImpacts;
@@ -236,6 +264,11 @@ namespace Project333.Runtime.Presentation.Battle
         private int _pendingOnlineManaShieldImpacts;
         private int _pendingOnlineManaShieldGroups;
         public bool IsManaShieldOnlinePresentationPending => _pendingOnlineManaShieldImpacts > 0 || _pendingOnlineManaShieldGroups > 0;
+        private StarAbsorbingTomeVfx _starAbsorbingTomeVfx;
+        private KillingStarVfx _killingStarVfx;
+        private int _pendingOnlineStarAbsorbingImpacts;
+        private int _pendingOnlineStarAbsorbingGroups;
+        public bool IsStarAbsorbingOnlinePresentationPending => _pendingOnlineStarAbsorbingImpacts > 0 || _pendingOnlineStarAbsorbingGroups > 0;
         private int _pendingOnlineFireSpearImpacts;
         private int _pendingOnlineFireSpearGroups;
         public bool IsFireSpearOnlinePresentationPending => _pendingOnlineFireSpearImpacts > 0 || _pendingOnlineFireSpearGroups > 0;
@@ -263,26 +296,56 @@ namespace Project333.Runtime.Presentation.Battle
             _pendingOnlinePlasmaShieldGroups = 0;
             _pendingOnlineManaShieldImpacts = 0;
             _pendingOnlineManaShieldGroups = 0;
+            _pendingOnlineStarAbsorbingImpacts = 0;
+            _pendingOnlineStarAbsorbingGroups = 0;
             if (_blueDragonWaterCannon != null) _blueDragonWaterCannon.Cancel();
+            if (_greenDragonEarthEruptionVfx != null) _greenDragonEarthEruptionVfx.Cancel();
             if (_gwangmaCrossSlash != null) _gwangmaCrossSlash.Cancel();
+            if (_sangunClawSlashVfx != null) _sangunClawSlashVfx.Cancel();
+            if (_salamanderFireBreathVfx != null) _salamanderFireBreathVfx.Cancel();
             if (_redDragonFireBreath != null) _redDragonFireBreath.Cancel();
+            if (_phoenixFlameBreath != null) _phoenixFlameBreath.Cancel();
+            if (_a113FlamethrowerVfx != null) _a113FlamethrowerVfx.Cancel();
+            if (_unicornHornVfx != null) _unicornHornVfx.Cancel();
+            if (_trapReturnVfx != null) _trapReturnVfx.Cancel();
+            if (_reboundingQiVfx != null) _reboundingQiVfx.Cancel();
+            if (_mirrorFieldVfx != null) _mirrorFieldVfx.Cancel();
             if (_redDragonEndTurnFlamesVfx != null) _redDragonEndTurnFlamesVfx.Cancel();
+            if (_blueDragonIceBreathVfx != null) _blueDragonIceBreathVfx.Cancel();
             _pendingOnlineRedDragonImpacts = 0;
             _pendingOnlineRedDragonGroups = 0;
             if (_a212SawAttack != null) _a212SawAttack.Cancel();
             if (_a301LaserAttack != null) _a301LaserAttack.Cancel();
+            if (_skyBattleshipCannonAttack != null) _skyBattleshipCannonAttack.Cancel();
             if (_gaebangChiefCoinPunch != null) _gaebangChiefCoinPunch.Cancel();
             if (_manaCannonProjectile != null) _manaCannonProjectile.Cancel();
+            if (_huashanSwordQi != null) _huashanSwordQi.Cancel();
+            if (_stealthBomberMissile != null) _stealthBomberMissile.Cancel();
+            if (_a413BulletBurst != null) _a413BulletBurst.Cancel();
+            if (_a413CounterBulletBurst != null) _a413CounterBulletBurst.Cancel();
+            if (_tankShell != null) _tankShell.Cancel();
+            if (_tankCounterShell != null) _tankCounterShell.Cancel();
+            if (_antiAircraftGunShell != null) _antiAircraftGunShell.Cancel();
+            if (_orcShamanDarkOrbVfx != null) _orcShamanDarkOrbVfx.Cancel();
+            if (_elfArrowVfx != null) _elfArrowVfx.Cancel();
             if (_nuclearExplosionVfx != null) _nuclearExplosionVfx.Cancel();
             if (_timedBombPresentationVfx != null) _timedBombPresentationVfx.Cancel();
             if (_firewallVfx != null) _firewallVfx.Cancel();
             if (_earthquakeVfx != null) _earthquakeVfx.Cancel();
+            if (_flashbangVfx != null) _flashbangVfx.Cancel();
+            if (_empVfx != null) _empVfx.Cancel();
+            if (_randomBoxVfx != null) _randomBoxVfx.Cancel();
             if (_meteorVfx != null) _meteorVfx.Cancel();
             if (_fireSpearVfx != null) _fireSpearVfx.Cancel();
+            if (_rpgLauncherVfx != null) _rpgLauncherVfx.Cancel();
+            if (_cryoGrenadeVfx != null) _cryoGrenadeVfx.Cancel();
+            if (_whitePhosphorusGrenadeVfx != null) _whitePhosphorusGrenadeVfx.Cancel();
             if (_plasmaShieldVfx != null) _plasmaShieldVfx.Cancel();
             if (_ironDomeMissileVfx != null) _ironDomeMissileVfx.Cancel();
             if (_reactiveArmourVfx != null) _reactiveArmourVfx.Cancel();
             if (_manaShieldVfx != null) _manaShieldVfx.Cancel();
+            if (_starAbsorbingTomeVfx != null) _starAbsorbingTomeVfx.Cancel();
+            if (_killingStarVfx != null) _killingStarVfx.Cancel();
             _battleScreenPresenter?.CancelStatIncreasePresentation();
             _pendingOnlineSummonTrapImpacts = 0;
             _pendingOnlineSummonTrapGroups = 0;
@@ -310,11 +373,87 @@ namespace Project333.Runtime.Presentation.Battle
                 _blueDragonWaterCannon = gameObject.AddComponent<BlueDragonWaterCannon>();
             return _blueDragonWaterCannon;
         }
+        private GreenDragonEarthEruptionVfx GetGreenDragonEarthEruptionVfx()
+        {
+            if (_greenDragonEarthEruptionVfx == null)
+                _greenDragonEarthEruptionVfx = gameObject.AddComponent<GreenDragonEarthEruptionVfx>();
+            return _greenDragonEarthEruptionVfx;
+        }
         private GwangmaCrossSlash GetGwangmaCrossSlash()
         {
             if (_gwangmaCrossSlash == null)
                 _gwangmaCrossSlash = gameObject.AddComponent<GwangmaCrossSlash>();
             return _gwangmaCrossSlash;
+        }
+        private SangunClawSlashVfx GetSangunClawSlashVfx()
+        {
+            if (_sangunClawSlashVfx == null)
+                _sangunClawSlashVfx = gameObject.AddComponent<SangunClawSlashVfx>();
+            return _sangunClawSlashVfx;
+        }
+        private SalamanderFireBreathVfx GetSalamanderFireBreathVfx()
+        {
+            if (_salamanderFireBreathVfx == null)
+                _salamanderFireBreathVfx = gameObject.AddComponent<SalamanderFireBreathVfx>();
+            return _salamanderFireBreathVfx;
+        }
+        private SplitAttackEffectVfx GetSplitAttackEffectVfx()
+        {
+            if (_splitAttackEffectVfx == null)
+                _splitAttackEffectVfx = gameObject.AddComponent<SplitAttackEffectVfx>();
+            return _splitAttackEffectVfx;
+        }
+        private void TryPlayClawSlashVfx(string cardId, TileTextView attacker, TileTextView target, bool counterattack = false)
+        {
+            if (attacker == null || target == null) return;
+            if (cardId == SangunRules.CardId)
+                GetSangunClawSlashVfx().PlayStrike(attacker, target, SangunClawSlashVfx.SheetResourcePath, SangunClawSlashVfx.DurationSeconds, counterattack, useFixedTileSize: false);
+            else if (cardId == SalamanderFireBreathVfx.CardId)
+                GetSalamanderFireBreathVfx().PlayStrike(attacker, target, counterattack);
+            else if (SplitAttackEffectVfx.TryGetSpec(cardId, out var splitAttackEffect))
+                GetSplitAttackEffectVfx().PlayStrike(splitAttackEffect, attacker, target, counterattack);
+            else if (cardId == WerewolfRules.CardId)
+                GetSangunClawSlashVfx().PlayStrike(attacker, target, SangunClawSlashVfx.WerewolfSheetResourcePath, SangunClawSlashVfx.WerewolfDurationSeconds, counterattack, useFixedTileSize: false);
+            else if (cardId == "Cerberus")
+                GetSangunClawSlashVfx().PlayStrike(
+                    attacker,
+                    target,
+                    SangunClawSlashVfx.CerberusBiteSheetResourcePath,
+                    SangunClawSlashVfx.CerberusBiteDurationSeconds,
+                    counterattack,
+                    useFixedTileSize: true,
+                    fixedBaseSize: SangunClawSlashVfx.CerberusBiteBaseSize,
+                    frameCount: SangunClawSlashVfx.CerberusBiteFrameCount);
+            else if (cardId == "A-112")
+                GetSangunClawSlashVfx().PlayStrike(
+                    attacker,
+                    target,
+                    SangunClawSlashVfx.A112BeamSlashSheetResourcePath,
+                    SangunClawSlashVfx.A112BeamSlashDurationSeconds,
+                    counterattack,
+                    useFixedTileSize: true,
+                    fixedBaseSize: SangunClawSlashVfx.A112BeamSlashBaseSize);
+            else if (cardId == HeroRules.CardId)
+                GetSangunClawSlashVfx().PlayStrike(
+                    attacker,
+                    target,
+                    SangunClawSlashVfx.HeroHolySlashSheetResourcePath,
+                    SangunClawSlashVfx.HeroHolySlashDurationSeconds,
+                    counterattack,
+                    useFixedTileSize: true,
+                    fixedBaseSize: SangunClawSlashVfx.HeroHolySlashBaseSize);
+            else if (SangunClawSlashVfx.UsesCommonFistImpactVfx(cardId))
+                GetSangunClawSlashVfx().PlayStrike(
+                    attacker,
+                    target,
+                    SangunClawSlashVfx.CommonFistImpactSheetResourcePath,
+                    SangunClawSlashVfx.CommonFistImpactDurationSeconds,
+                    counterattack,
+                    useFixedTileSize: true,
+                    fixedBaseSize: SangunClawSlashVfx.CommonFistImpactBaseSize,
+                    frameCount: SangunClawSlashVfx.CommonFistImpactFrameCount);
+            else if (SangunClawSlashVfx.UsesWhiteDiagonalSlashVfx(cardId))
+                GetSangunClawSlashVfx().PlayStrike(attacker, target, SangunClawSlashVfx.WhiteDiagonalSlashSheetResourcePath, SangunClawSlashVfx.WhiteDiagonalSlashDurationSeconds, counterattack, useFixedTileSize: true);
         }
         private RedDragonFireBreath GetRedDragonFireBreath()
         {
@@ -322,6 +461,97 @@ namespace Project333.Runtime.Presentation.Battle
                 _redDragonFireBreath = gameObject.AddComponent<RedDragonFireBreath>();
             return _redDragonFireBreath;
         }
+        private PhoenixFlameBreath GetPhoenixFlameBreath()
+        {
+            if (_phoenixFlameBreath == null)
+                _phoenixFlameBreath = gameObject.AddComponent<PhoenixFlameBreath>();
+            return _phoenixFlameBreath;
+        }
+        private A113FlamethrowerVfx GetA113FlamethrowerVfx()
+        {
+            if (_a113FlamethrowerVfx == null)
+                _a113FlamethrowerVfx = gameObject.AddComponent<A113FlamethrowerVfx>();
+            return _a113FlamethrowerVfx;
+        }
+        private UnicornHornVfx GetUnicornHornVfx()
+        {
+            if (_unicornHornVfx == null)
+                _unicornHornVfx = gameObject.AddComponent<UnicornHornVfx>();
+            return _unicornHornVfx;
+        }
+
+        // Breath/stream attackers (RedDragon fire, Phoenix flame, A-113 flamethrower, Unicorn horn lance) share the melee breath flow.
+        private static bool IsBreathCard(string cardId) =>
+            cardId == RedDragonPresentationAssets.CardId ||
+            cardId == PhoenixPresentationAssets.CardId ||
+            cardId == A113FlamethrowerVfx.CardId ||
+            cardId == UnicornHornVfx.CardId;
+        private static float GetBreathWindupDuration(string cardId) =>
+            cardId == UnicornHornVfx.CardId ? UnicornHornVfx.WindupDuration :
+            cardId == A113FlamethrowerVfx.CardId ? A113FlamethrowerVfx.WindupDuration :
+            cardId == PhoenixPresentationAssets.CardId ? PhoenixPresentationAssets.WindupDuration :
+            RedDragonPresentationAssets.WindupDuration;
+        private static float GetBreathTotalDuration(string cardId) =>
+            cardId == UnicornHornVfx.CardId ? UnicornHornVfx.TotalDuration :
+            cardId == A113FlamethrowerVfx.CardId ? A113FlamethrowerVfx.TotalDuration :
+            cardId == PhoenixPresentationAssets.CardId
+                ? PhoenixPresentationAssets.WindupDuration + PhoenixPresentationAssets.BreathDuration
+                : RedDragonPresentationAssets.WindupDuration + RedDragonPresentationAssets.BreathDuration;
+        private void PlayBreathStrike(string cardId, TileTextView attacker, TileTextView target, bool counterattack)
+        {
+            if (cardId == UnicornHornVfx.CardId)
+            {
+                TileTextView front = null;
+                TileTextView rear = null;
+                var targetRow = -1;
+                var targetTile = target != null ? target.GetComponent<TileView>() : null;
+                if (targetTile != null)
+                {
+                    targetRow = targetTile.Coord.Row;
+                    front = FindTileTextView(targetTile.OwnerId, new TileCoord(targetTile.Coord.Column, 0));
+                    rear = FindTileTextView(targetTile.OwnerId, new TileCoord(targetTile.Coord.Column, 1));
+                }
+
+                var attackerOccupant = attacker != null ? attacker.GetComponent<TileView>()?.CurrentOccupant : null;
+                var canPierce = attackerOccupant == null || !attackerOccupant.EffectsSuppressed;
+                var pierceToRear = !counterattack && UnicornHornVfx.ShouldUsePierceStream(front, rear, targetRow, canPierce);
+                GetUnicornHornVfx().PlayStrike(attacker, target, rear, pierceToRear, counterattack);
+            }
+            else if (cardId == A113FlamethrowerVfx.CardId)
+            {
+                TileTextView front = null;
+                TileTextView rear = null;
+                var targetRow = -1;
+                var targetTile = target != null ? target.GetComponent<TileView>() : null;
+                if (targetTile != null)
+                {
+                    targetRow = targetTile.Coord.Row;
+                    front = FindTileTextView(targetTile.OwnerId, new TileCoord(targetTile.Coord.Column, 0));
+                    rear = FindTileTextView(targetTile.OwnerId, new TileCoord(targetTile.Coord.Column, 1));
+                }
+
+                var attackerOccupant = attacker != null ? attacker.GetComponent<TileView>()?.CurrentOccupant : null;
+                var canPierce = attackerOccupant == null || !attackerOccupant.EffectsSuppressed;
+                var pierceToRear = !counterattack && A113FlamethrowerVfx.ShouldUsePierceStream(front, rear, targetRow, canPierce);
+                GetA113FlamethrowerVfx().PlayStrike(attacker, target, rear, pierceToRear, counterattack);
+            }
+            else if (cardId == PhoenixPresentationAssets.CardId)
+            {
+                GetPhoenixFlameBreath().PlayStrike(attacker, target, counterattack);
+            }
+            else
+            {
+                GetRedDragonFireBreath().PlayStrike(attacker, target, counterattack);
+            }
+        }
+        private static Vector3 GetBreathContactPosition(string cardId, TileTextView attacker, TileTextView target, Vector3 baseContact) =>
+            cardId == UnicornHornVfx.CardId
+                ? UnicornHornVfx.GetMeleeContactPosition(attacker, target, baseContact)
+                : cardId == A113FlamethrowerVfx.CardId
+                    ? A113FlamethrowerVfx.GetMeleeContactPosition(attacker, target, baseContact)
+                    : cardId == PhoenixPresentationAssets.CardId
+                        ? PhoenixFlameBreath.GetMeleeContactPosition(attacker, target, baseContact)
+                        : RedDragonFireBreath.GetMeleeContactPosition(attacker, target, baseContact);
         private A212SawAttack GetA212SawAttack()
         {
             if (_a212SawAttack == null)
@@ -333,10 +563,74 @@ namespace Project333.Runtime.Presentation.Battle
             if (_a301LaserAttack == null) _a301LaserAttack = gameObject.AddComponent<A301LaserAttack>();
             return _a301LaserAttack;
         }
+
+        private SkyBattleshipCannonAttack GetSkyBattleshipCannonAttack()
+        {
+            if (_skyBattleshipCannonAttack == null) _skyBattleshipCannonAttack = gameObject.AddComponent<SkyBattleshipCannonAttack>();
+            return _skyBattleshipCannonAttack;
+        }
         private ManaCannonProjectile GetManaCannonProjectile()
         {
             if (_manaCannonProjectile == null) _manaCannonProjectile = gameObject.AddComponent<ManaCannonProjectile>();
             return _manaCannonProjectile;
+        }
+        private StealthBomberMissile GetStealthBomberMissile()
+        {
+            if (_stealthBomberMissile == null) _stealthBomberMissile = gameObject.AddComponent<StealthBomberMissile>();
+            return _stealthBomberMissile;
+        }
+        // Ranged units never counterattack, so the AA gun only ever fires as the attacker.
+        private AntiAircraftGunShell GetAntiAircraftGunShell()
+        {
+            if (_antiAircraftGunShell == null) _antiAircraftGunShell = gameObject.AddComponent<AntiAircraftGunShell>();
+            return _antiAircraftGunShell;
+        }
+        private OrcShamanDarkOrbVfx GetOrcShamanDarkOrbVfx()
+        {
+            if (_orcShamanDarkOrbVfx == null) _orcShamanDarkOrbVfx = gameObject.AddComponent<OrcShamanDarkOrbVfx>();
+            return _orcShamanDarkOrbVfx;
+        }
+        private ElfArrowVfx GetElfArrowVfx()
+        {
+            if (_elfArrowVfx == null) _elfArrowVfx = gameObject.AddComponent<ElfArrowVfx>();
+            return _elfArrowVfx;
+        }
+        private TankShell GetTankShell(bool counterattack)
+        {
+            if (!counterattack)
+            {
+                if (_tankShell == null) _tankShell = gameObject.AddComponent<TankShell>();
+                return _tankShell;
+            }
+            // Tank vs Tank counterattack: the second shell needs its own component.
+            if (_tankCounterShell == null)
+            {
+                var counterObject = new GameObject("TankCounterShell");
+                counterObject.transform.SetParent(transform, false);
+                _tankCounterShell = counterObject.AddComponent<TankShell>();
+            }
+            return _tankCounterShell;
+        }
+        private A413BulletBurst GetA413BulletBurst(bool counterattack)
+        {
+            if (!counterattack)
+            {
+                if (_a413BulletBurst == null) _a413BulletBurst = gameObject.AddComponent<A413BulletBurst>();
+                return _a413BulletBurst;
+            }
+            // A-413 vs A-413 counterattack: the second burst needs its own pool (one burst per component).
+            if (_a413CounterBulletBurst == null)
+            {
+                var counterObject = new GameObject("A413CounterBulletBurst");
+                counterObject.transform.SetParent(transform, false);
+                _a413CounterBulletBurst = counterObject.AddComponent<A413BulletBurst>();
+            }
+            return _a413CounterBulletBurst;
+        }
+        private HuashanSwordQi GetHuashanSwordQi()
+        {
+            if (_huashanSwordQi == null) _huashanSwordQi = gameObject.AddComponent<HuashanSwordQi>();
+            return _huashanSwordQi;
         }
         private GaebangChiefCoinPunch GetGaebangChiefCoinPunch()
         {
@@ -351,6 +645,35 @@ namespace Project333.Runtime.Presentation.Battle
             var attacker = FindTileTextView(cue.AttackerOwnerId, cue.AttackerCoord);
             if (_ironDomeMissileVfx == null) _ironDomeMissileVfx = gameObject.AddComponent<IronDomeMissileVfx>();
             return _ironDomeMissileVfx.Play(master, cue.MasterRuntimeId, attacker, cue.AttackerRuntimeId);
+        }
+
+        private float PlayMirrorField(ImpactAnimationRequest request)
+        {
+            var cue = request.MirrorFieldCue;
+            if (cue == null) return 0f;
+            var defender = FindTileTextView(cue.MasterOwnerId, cue.MasterCoord);
+            var attacker = FindTileTextView(cue.AttackerOwnerId, cue.AttackerCoord);
+            if (_mirrorFieldVfx == null) _mirrorFieldVfx = gameObject.AddComponent<MirrorFieldVfx>();
+            return _mirrorFieldVfx.Play(defender, cue.MasterRuntimeId, attacker, cue.AttackerRuntimeId);
+        }
+
+        private float PlayReboundingQi(ImpactAnimationRequest request)
+        {
+            var cue = request.ReboundingQiCue;
+            if (cue == null) return 0f;
+            var defender = FindTileTextView(cue.MasterOwnerId, cue.MasterCoord);
+            var attacker = FindTileTextView(cue.AttackerOwnerId, cue.AttackerCoord);
+            if (_reboundingQiVfx == null) _reboundingQiVfx = gameObject.AddComponent<ReboundingQiVfx>();
+            return _reboundingQiVfx.Play(defender, cue.MasterRuntimeId, attacker, cue.AttackerRuntimeId);
+        }
+
+        private float PlayTrapReturn(ImpactAnimationRequest request)
+        {
+            var cue = request.TrapReturnCue;
+            if (cue == null) return 0f;
+            var attacker = FindTileTextView(cue.AttackerOwnerId, cue.AttackerCoord);
+            if (_trapReturnVfx == null) _trapReturnVfx = gameObject.AddComponent<TrapReturnVfx>();
+            return _trapReturnVfx.Play(attacker, cue.AttackerRuntimeId);
         }
 
         private float PlayReactiveArmour(ImpactAnimationRequest request)
@@ -373,6 +696,133 @@ namespace Project333.Runtime.Presentation.Battle
             if (_earthquakeVfx == null) _earthquakeVfx = gameObject.AddComponent<EarthquakeVfx>();
             return _earthquakeVfx.Play(_battleScreenPresenter?.BoardPresenter, casterOwnerId);
         }
+        private float PlayFlashbang(PlayerId casterOwnerId)
+        {
+            if (_flashbangVfx == null) _flashbangVfx = gameObject.AddComponent<FlashbangVfx>();
+            return _flashbangVfx.Play(_battleScreenPresenter?.BoardPresenter, casterOwnerId);
+        }
+
+        private float PlayEmp(PlayerId casterOwnerId)
+        {
+            if (_empVfx == null) _empVfx = gameObject.AddComponent<EmpVfx>();
+            return _empVfx.Play(_battleScreenPresenter?.BoardPresenter, casterOwnerId);
+        }
+
+        private float PlayRandomBox(RandomBoxOutcome outcome)
+        {
+            if (outcome == RandomBoxOutcome.None) return 0f;
+            if (_randomBoxVfx == null) _randomBoxVfx = gameObject.AddComponent<RandomBoxVfx>();
+            return _randomBoxVfx.Play(_battleScreenPresenter?.BoardPresenter, outcome);
+        }
+
+        private void PlayRandomMachineWinNonBlocking(ImpactAnimationRequest request, RandomMachineOutcome outcome)
+        {
+            if (request == null || outcome == RandomMachineOutcome.None)
+            {
+                return;
+            }
+
+            for (var i = 0; i < request.SpellEffectTargets.Count; i++)
+            {
+                var target = request.SpellEffectTargets[i];
+                var view = FindTileTextView(target.OwnerId, target.Coord);
+                if (view == null || !view.isActiveAndEnabled)
+                {
+                    continue;
+                }
+
+                var runtimeId = view.VisualRuntimeId;
+                var duration = view.PlayRandomMachineWinAnimation(outcome);
+                if (duration > 0f && isActiveAndEnabled)
+                {
+                    StartCoroutine(RestoreRandomMachineViewIdleAfterDelay(view, runtimeId, duration));
+                }
+            }
+        }
+
+        private static IEnumerator RestoreRandomMachineViewIdleAfterDelay(TileTextView view, string runtimeId, float duration)
+        {
+            yield return new WaitForSecondsRealtime(duration);
+            if (view != null &&
+                view.isActiveAndEnabled &&
+                !view.IsDeathPresentation &&
+                string.Equals(view.VisualRuntimeId, runtimeId, StringComparison.Ordinal))
+            {
+                view.PlayIdleAnimation();
+            }
+        }
+
+        private float PlayRandomMachineWin(ImpactAnimationRequest request, RandomMachineOutcome outcome)
+        {
+            if (request == null || outcome == RandomMachineOutcome.None)
+            {
+                return 0f;
+            }
+
+            var duration = 0f;
+            for (var i = 0; i < request.SpellEffectTargets.Count; i++)
+            {
+                var target = request.SpellEffectTargets[i];
+                var view = FindTileTextView(target.OwnerId, target.Coord);
+                if (view == null)
+                {
+                    continue;
+                }
+
+                duration = Mathf.Max(duration, view.PlayRandomMachineWinAnimation(outcome));
+            }
+
+            return duration;
+        }
+
+        private void RestoreRandomMachineIdle(ImpactAnimationRequest request)
+        {
+            if (request == null)
+            {
+                return;
+            }
+
+            for (var i = 0; i < request.SpellEffectTargets.Count; i++)
+            {
+                var target = request.SpellEffectTargets[i];
+                var view = FindTileTextView(target.OwnerId, target.Coord);
+                if (view != null && view.isActiveAndEnabled && !view.IsDeathPresentation)
+                {
+                    view.PlayIdleAnimation();
+                }
+            }
+        }
+
+        private static RandomBoxOutcome ResolveLatestRandomBoxOutcome(
+            BattleState battleState,
+            PlayerId casterId,
+            int previousResourceEventCount)
+        {
+            if (battleState == null)
+            {
+                return RandomBoxOutcome.None;
+            }
+
+            var events = battleState.ResourceChangeEvents;
+            for (var i = events.Count - 1; i >= previousResourceEventCount; i--)
+            {
+                var change = events[i];
+                if (change == null ||
+                    change.OwnerId != casterId ||
+                    !string.Equals(change.SourceCardId, RandomBoxRules.CardId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var outcome = RandomBoxRules.ResolveOutcomeFromResourceGain(change.Gained);
+                if (outcome != RandomBoxOutcome.None)
+                {
+                    return outcome;
+                }
+            }
+
+            return RandomBoxOutcome.None;
+        }
         private float PlayNuclearExplosion(PlayerId casterOwnerId)
         {
             if (_nuclearExplosionVfx == null)
@@ -388,9 +838,12 @@ namespace Project333.Runtime.Presentation.Battle
         }
         private float PlayRedDragonEndTurnFlames(ImpactAnimationRequest request)
         {
-            if (request.SpellEffectTargets.Count != BoardState.ColumnCount * BoardState.RowCount) return 0f;
+            if (request == null || request.SpellEffectTargets.Count == 0) return 0f;
+            var isWhitePhosphorusBurn = request.SpellEffectId == WhitePhosphorusGrenadeRules.TurnEndBurnEffectId;
+            if (!isWhitePhosphorusBurn && request.SpellEffectTargets.Count != BoardState.ColumnCount * BoardState.RowCount) return 0f;
             var owner = request.SpellEffectTargets[0].OwnerId;
             var seen = new bool[BoardState.ColumnCount * BoardState.RowCount];
+            var coords = isWhitePhosphorusBurn ? new List<TileCoord>(request.SpellEffectTargets.Count) : null;
             foreach (var target in request.SpellEffectTargets)
             {
                 if (target.OwnerId != owner || target.Coord.Column < 0 || target.Coord.Column >= BoardState.ColumnCount ||
@@ -398,10 +851,50 @@ namespace Project333.Runtime.Presentation.Battle
                 var index = target.Coord.Row * BoardState.ColumnCount + target.Coord.Column;
                 if (seen[index]) return 0f;
                 seen[index] = true;
+                coords?.Add(target.Coord);
             }
             if (_redDragonEndTurnFlamesVfx == null)
                 _redDragonEndTurnFlamesVfx = gameObject.AddComponent<RedDragonEndTurnFlamesVfx>();
-            return _redDragonEndTurnFlamesVfx.Play(_battleScreenPresenter?.BoardPresenter, owner);
+            return _redDragonEndTurnFlamesVfx.Play(_battleScreenPresenter?.BoardPresenter, owner, coords);
+        }
+
+        private float PlayBlueDragonEndTurnIceBreath(ImpactAnimationRequest request)
+        {
+            if (request == null || request.SpellEffectTargets.Count == 0) return 0f;
+            var first = request.SpellEffectTargets[0];
+            var targetOwner = first.OwnerId;
+            var targetColumn = first.Coord.Column;
+            if (targetColumn < 0 || targetColumn >= BoardState.ColumnCount) return 0f;
+            foreach (var target in request.SpellEffectTargets)
+            {
+                if (target.OwnerId != targetOwner || target.Coord.Column != targetColumn) return 0f;
+            }
+
+            var casterOwner = targetOwner == PlayerId.Player ? PlayerId.AI : PlayerId.Player;
+            int? preferredSourceRow = null;
+            var casterBoard = CurrentBattleState?.GetBoard(casterOwner);
+            if (casterBoard != null)
+            {
+                var sourceColumn = BoardState.ColumnCount - 1 - targetColumn;
+                for (var row = 0; row < BoardState.RowCount; row++)
+                {
+                    var occ = casterBoard.GetOccupant(new TileCoord(sourceColumn, row));
+                    if (occ != null && occ.IsAlive && occ.CardId == BlueDragonPresentationAssets.CardId)
+                    {
+                        preferredSourceRow = row;
+                        break;
+                    }
+                }
+            }
+
+            if (_blueDragonIceBreathVfx == null)
+                _blueDragonIceBreathVfx = gameObject.AddComponent<BlueDragonIceBreathVfx>();
+            return _blueDragonIceBreathVfx.Play(
+                _battleScreenPresenter?.BoardPresenter,
+                casterOwner,
+                targetOwner,
+                targetColumn,
+                preferredSourceRow);
         }
 
         private float PlayFirewall(ImpactAnimationRequest request)
@@ -456,6 +949,39 @@ namespace Project333.Runtime.Presentation.Battle
             for (var row = 0; row < BoardState.RowCount; row++)
                 request.SpellEffectTargets.Add(new SpellEffectTarget(owner, new TileCoord(target.Column, row)));
         }
+        private float PlayCryoGrenade(ImpactAnimationRequest request)
+        {
+            if (request == null || request.SpellEffectTargets.Count == 0) return 0f;
+            var target = request.SpellEffectTargets[0];
+            if (_cryoGrenadeVfx == null) _cryoGrenadeVfx = gameObject.AddComponent<CryoGrenadeVfx>();
+            return _cryoGrenadeVfx.Play(_battleScreenPresenter?.BoardPresenter, target.OwnerId, target.Coord.Column);
+        }
+        private static void ConfigureCryoGrenadeCast(ImpactAnimationRequest request, PlayerId owner, TileCoord target)
+        {
+            request.SpellEffectId = CryoGrenadeRules.EffectId;
+            request.SpellEffectTargets.Clear();
+            request.SpellEffectTargets.Add(new SpellEffectTarget(owner, new TileCoord(target.Column, 0)));
+        }
+        private float PlayWhitePhosphorusGrenade(ImpactAnimationRequest request)
+        {
+            if (request == null || request.SpellEffectTargets.Count == 0) return 0f;
+            var target = request.SpellEffectTargets[0];
+            if (_whitePhosphorusGrenadeVfx == null) _whitePhosphorusGrenadeVfx = gameObject.AddComponent<WhitePhosphorusGrenadeVfx>();
+            return _whitePhosphorusGrenadeVfx.Play(_battleScreenPresenter?.BoardPresenter, target.OwnerId, target.Coord.Column);
+        }
+        private float PlayRpgLauncher(ImpactAnimationRequest request)
+        {
+            if (request == null || request.SpellEffectTargets.Count == 0) return 0f;
+            var target = request.SpellEffectTargets[0];
+            if (_rpgLauncherVfx == null) _rpgLauncherVfx = gameObject.AddComponent<RpgLauncherVfx>();
+            return _rpgLauncherVfx.Play(_battleScreenPresenter?.BoardPresenter, target.OwnerId, target.Coord);
+        }
+        private static void ConfigureWhitePhosphorusGrenadeCast(ImpactAnimationRequest request, PlayerId owner, TileCoord target)
+        {
+            request.SpellEffectId = WhitePhosphorusGrenadeRules.EffectId;
+            request.SpellEffectTargets.Clear();
+            request.SpellEffectTargets.Add(new SpellEffectTarget(owner, new TileCoord(target.Column, 0)));
+        }
         private float PlayPlasmaShield(ImpactAnimationRequest request)
         {
             if (request.SpellEffectTargets.Count != 1) return 0f;
@@ -483,6 +1009,44 @@ namespace Project333.Runtime.Presentation.Battle
             if (view == null) return 0f;
             if (_manaShieldVfx == null) _manaShieldVfx = gameObject.AddComponent<ManaShieldVfx>();
             return _manaShieldVfx.Play(view, request.SpellTargetRuntimeId);
+        }
+
+        private float PlayStarAbsorbingTome(ImpactAnimationRequest request)
+        {
+            if (request.SpellEffectTargets.Count != 1) return 0f;
+            var target = request.SpellEffectTargets[0];
+            var view = FindTileTextView(target.OwnerId, target.Coord);
+            if (view == null) return 0f;
+            if (_starAbsorbingTomeVfx == null) _starAbsorbingTomeVfx = gameObject.AddComponent<StarAbsorbingTomeVfx>();
+            return _starAbsorbingTomeVfx.Play(view, request.SpellTargetRuntimeId);
+        }
+
+        private static void ConfigureStarAbsorbingTomeCast(ImpactAnimationRequest request, PlayerId owner,
+            TileCoord coord, string runtimeId)
+        {
+            request.SpellEffectId = StarAbsorbingTomeRules.EffectId;
+            request.SpellTargetRuntimeId = runtimeId;
+            request.SpellEffectTargets.Clear();
+            request.SpellEffectTargets.Add(new SpellEffectTarget(owner, coord));
+        }
+
+        private float PlayKillingStar(ImpactAnimationRequest request)
+        {
+            if (request.SpellEffectTargets.Count != 1) return 0f;
+            var target = request.SpellEffectTargets[0];
+            var view = FindTileTextView(target.OwnerId, target.Coord);
+            if (view == null) return 0f;
+            if (_killingStarVfx == null) _killingStarVfx = gameObject.AddComponent<KillingStarVfx>();
+            return _killingStarVfx.Play(view, request.SpellTargetRuntimeId);
+        }
+
+        private static void ConfigureKillingStarCast(ImpactAnimationRequest request, PlayerId owner,
+            TileCoord coord, string runtimeId)
+        {
+            request.SpellEffectId = KillingStarRules.EffectId;
+            request.SpellTargetRuntimeId = runtimeId;
+            request.SpellEffectTargets.Clear();
+            request.SpellEffectTargets.Add(new SpellEffectTarget(owner, coord));
         }
 
         private static void ConfigureManaShieldCast(ImpactAnimationRequest request, PlayerId owner,
@@ -590,7 +1154,7 @@ namespace Project333.Runtime.Presentation.Battle
         public bool IsOpponentPlayedCardRevealPending =>
             _opponentPlayedCardRevealCoroutine != null || _opponentPlayedCardRevealQueue.Count > 0;
 
-        public bool IsBusy => _tutorialResolving || _isBusy || IsEndTurnInputLocked || IsRedDragonOnlinePresentationPending || IsMeteorOnlinePresentationPending || IsFireSpearOnlinePresentationPending || IsPlasmaShieldOnlinePresentationPending || IsManaShieldOnlinePresentationPending || IsReactiveArmourOnlinePresentationPending || IsIronDomeOnlinePresentationPending || IsSummonTrapOnlinePresentationPending;
+        public bool IsBusy => _tutorialResolving || _isBusy || IsEndTurnInputLocked || IsRedDragonOnlinePresentationPending || IsMeteorOnlinePresentationPending || IsFireSpearOnlinePresentationPending || IsPlasmaShieldOnlinePresentationPending || IsManaShieldOnlinePresentationPending || IsStarAbsorbingOnlinePresentationPending || IsReactiveArmourOnlinePresentationPending || IsIronDomeOnlinePresentationPending || IsSummonTrapOnlinePresentationPending;
 
         public bool CanPlayerEndTurn => TutorialAllowsEndTurn && !IsBusy && CurrentBattleState != null &&
             !CurrentBattleState.IsEnded && CurrentBattleState.Phase == PhaseType.Main &&
@@ -917,6 +1481,7 @@ namespace Project333.Runtime.Presentation.Battle
         public void ReturnFromUnavailableOnlineBattle()
         {
             // Bypass ReturnToDraftSceneAfterDelay: there is no local battle result to record.
+            DisposeOnlineSessionCoordinatorIfOwned();
             DraftRunSessionState.PrepareForUnavailableBattleReturn();
             SceneManager.LoadScene(DraftRunSessionState.DraftSceneName);
         }
@@ -993,9 +1558,13 @@ namespace Project333.Runtime.Presentation.Battle
             if (_onlineErrorToastCoroutine != null)
             {
                 StopCoroutine(_onlineErrorToastCoroutine);
+                _onlineErrorToastCoroutine = null;
             }
 
-            _onlineErrorToastCoroutine = StartCoroutine(OnlineErrorToastSequence(shouldResumeReconnectCountdown));
+            if (UnityEngine.Application.isPlaying && isActiveAndEnabled)
+            {
+                _onlineErrorToastCoroutine = StartCoroutine(OnlineErrorToastSequence(shouldResumeReconnectCountdown));
+            }
         }
 
         private void StopOnlineReconnectCountdown()
@@ -1552,6 +2121,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             var cardDrawCount = 0;
             var hasAcceptedUnitMove = false;
+            var hasLocalSummonFromHand = false;
             var startsLocalPlayerTurn = false;
             for (var eventIndex = 0; eventIndex < battleEvents.Count; eventIndex++)
             {
@@ -1572,6 +2142,10 @@ namespace Project333.Runtime.Presentation.Battle
                     _battleScreenPresenter?.TutorialHand?.ConfirmSpellCardUse(
                         string.IsNullOrEmpty(battleEvent.CardId) ? battleEvent.SourceCardId : battleEvent.CardId);
 
+                // The server sends CardPlayed only for unit/building summons from hand.
+                if (IsLocalSummonFromHandEvent(battleEvent))
+                    hasLocalSummonFromHand = true;
+
                 if (battleEvent?.EventType == BattleEventType.CardDrawn &&
                     battleEvent.SourceOwnerId == PlayerId.Player)
                 {
@@ -1582,10 +2156,14 @@ namespace Project333.Runtime.Presentation.Battle
                     battleEvent.SourceOwnerId == PlayerId.Player)
                     _battleScreenPresenter?.QueueTemporaryReplicateExpiry();
 
-                if (battleEvent?.EventType == BattleEventType.TurnStarted &&
-                    battleEvent.SourceOwnerId == PlayerId.Player)
+                if (battleEvent?.EventType == BattleEventType.TurnStarted)
                 {
-                    startsLocalPlayerTurn = true;
+                    if (battleEvent.SourceOwnerId == PlayerId.Player)
+                    {
+                        startsLocalPlayerTurn = true;
+                    }
+
+                    TriggerScoutDroneTurnStartScan(battleEvent.SourceOwnerId);
                 }
             }
 
@@ -1594,6 +2172,7 @@ namespace Project333.Runtime.Presentation.Battle
             // A swap contains two OccupantMoved events, but is one audible action.
             // This remains independent of the optional visual movement animation.
             if (hasAcceptedUnitMove) _battleScreenPresenter?.PlayUnitMoveSound();
+            if (hasLocalSummonFromHand) _battleScreenPresenter?.PlaySummonFromHandSound();
             var hasTimedBombCountdown = FindFirstBattleEvent(battleEvents, BattleEventType.TimedBombCountdown) != null;
             var endsBattle = FindFirstBattleEvent(battleEvents, BattleEventType.BattleEnded) != null;
             if (startsLocalPlayerTurn && !hasTimedBombCountdown && !endsBattle)
@@ -1603,7 +2182,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             QueueOpponentPlayedCardReveals(battleEvents);
 
-            var animationGroups = BuildOnlineAnimationGroups(battleEvents);
+            var animationGroups = BuildOnlineAnimationGroups(battleEvents, CurrentBattleState);
             if (startsLocalPlayerTurn && hasTimedBombCountdown && !endsBattle)
                 StartCoroutine(ShowYourTurnBannerAfterCountdowns(EstimateOnlineBattleEventAnimationGroupsDuration(animationGroups)));
             if (animationGroups.Count == 0)
@@ -1622,13 +2201,16 @@ namespace Project333.Runtime.Presentation.Battle
             var containsFireSpear = false;
             var containsPlasmaShield = false;
             var containsManaShield = false;
+            var containsStarAbsorbing = false;
             var containsIronDome = false;
             var containsReactiveArmour = false;
             var containsSummonTrap = false;
             foreach (var group in animationGroups)
                 foreach (var battleEvent in group)
                     if (battleEvent?.EventType == BattleEventType.AreaSpellEffectTriggered &&
-                        battleEvent.EffectId == EndTurnService.RedDragonFlamesEffectId)
+                        (battleEvent.EffectId == EndTurnService.RedDragonFlamesEffectId ||
+                         battleEvent.EffectId == EndTurnService.BlueDragonIceBreathEffectId ||
+                         battleEvent.EffectId == WhitePhosphorusGrenadeRules.TurnEndBurnEffectId))
                         containsRedDragon = true;
                     else if (battleEvent?.EventType == BattleEventType.SpellCast)
                     {
@@ -1636,6 +2218,8 @@ namespace Project333.Runtime.Presentation.Battle
                         if (battleEvent.CardId == FireSpearRules.CardId) containsFireSpear = true;
                         if (battleEvent.CardId == PlasmaShieldRules.CardId) containsPlasmaShield = true;
                         if (battleEvent.CardId == ManaShieldRules.CardId) containsManaShield = true;
+                        if (battleEvent.CardId == StarAbsorbingTomeRules.CardId ||
+                            battleEvent.CardId == KillingStarRules.CardId) containsStarAbsorbing = true;
                     }
                     else if (battleEvent?.EventType == BattleEventType.TrapTriggered &&
                              battleEvent.CardId == ExplosiveReactiveArmourCardRules.CardId)
@@ -1650,6 +2234,7 @@ namespace Project333.Runtime.Presentation.Battle
                 containsFireSpear ? TrackOnlineFireSpearSequence(groups, isGroup: true) :
                 containsPlasmaShield ? TrackOnlinePlasmaShieldSequence(groups, isGroup: true) :
                 containsManaShield ? TrackOnlineManaShieldSequence(groups, isGroup: true) :
+                containsStarAbsorbing ? TrackOnlineStarAbsorbingSequence(groups, isGroup: true) :
                 containsReactiveArmour ? TrackOnlineReactiveArmourSequence(groups, isGroup: true) :
                 containsIronDome ? TrackOnlineIronDomeSequence(groups, isGroup: true) :
                 containsSummonTrap ? TrackOnlineSummonTrapSequence(groups, isGroup: true) : groups);
@@ -1708,7 +2293,7 @@ namespace Project333.Runtime.Presentation.Battle
                 {
                     yield return new WaitForSecondsRealtime(duration);
                 }
-                while (generation == _combatPresentationGeneration && (_pendingOnlineRedDragonImpacts > 0 || _pendingOnlineMeteorImpacts > 0 || _pendingOnlineFireSpearImpacts > 0 || _pendingOnlinePlasmaShieldImpacts > 0 || _pendingOnlineManaShieldImpacts > 0 || _pendingOnlineReactiveArmourImpacts > 0 || _pendingOnlineIronDomeImpacts > 0 || _pendingOnlineSummonTrapImpacts > 0))
+                while (generation == _combatPresentationGeneration && (_pendingOnlineRedDragonImpacts > 0 || _pendingOnlineMeteorImpacts > 0 || _pendingOnlineFireSpearImpacts > 0 || _pendingOnlinePlasmaShieldImpacts > 0 || _pendingOnlineManaShieldImpacts > 0 || _pendingOnlineStarAbsorbingImpacts > 0 || _pendingOnlineReactiveArmourImpacts > 0 || _pendingOnlineIronDomeImpacts > 0 || _pendingOnlineSummonTrapImpacts > 0))
                     yield return null;
             }
         }
@@ -1784,11 +2369,26 @@ namespace Project333.Runtime.Presentation.Battle
                 : 0f;
         }
 
-        private static List<IReadOnlyList<BattleEventDto>> BuildOnlineAnimationGroups(IReadOnlyList<BattleEventDto> battleEvents)
+        private static List<IReadOnlyList<BattleEventDto>> BuildOnlineAnimationGroups(
+            IReadOnlyList<BattleEventDto> battleEvents,
+            BattleState currentState = null)
         {
             var groups = new List<IReadOnlyList<BattleEventDto>>();
             List<BattleEventDto> currentGroup = null;
             BattleEventDto lastBoardCardPlay = null;
+            var hasExplicitBlueDragonCue = false;
+            if (battleEvents != null)
+            {
+                foreach (var candidate in battleEvents)
+                {
+                    if (candidate?.EventType == BattleEventType.AreaSpellEffectTriggered &&
+                        candidate.EffectId == EndTurnService.BlueDragonIceBreathEffectId)
+                    {
+                        hasExplicitBlueDragonCue = true;
+                        break;
+                    }
+                }
+            }
 
             void FlushCurrentGroup()
             {
@@ -1812,6 +2412,67 @@ namespace Project333.Runtime.Presentation.Battle
                 if (battleEvent == null)
                 {
                     continue;
+                }
+
+                // Older servers resolve BlueDragon's end-of-turn freeze without an explicit area cue.
+                // Synthesize the same presentation-only cue when TurnEnded arrives while a live,
+                // non-suppressed BlueDragon faces at least one opposing occupant in its column.
+                if (!hasExplicitBlueDragonCue &&
+                    currentState != null &&
+                    battleEvent.EventType == BattleEventType.TurnEnded)
+                {
+                    var endingOwner = battleEvent.SourceOwnerId;
+                    var endingBoard = currentState.GetBoard(endingOwner);
+                    var opponentBoard = currentState.GetOpponentBoard(endingOwner);
+                    if (endingBoard != null && opponentBoard != null)
+                    {
+                        var targetOwner = endingOwner == PlayerId.Player ? PlayerId.AI : PlayerId.Player;
+                        for (var row = 0; row < BoardState.RowCount; row++)
+                        {
+                            for (var column = 0; column < BoardState.ColumnCount; column++)
+                            {
+                                var occ = endingBoard.GetOccupant(new TileCoord(column, row));
+                                if (occ == null || !occ.IsAlive || occ.EffectsSuppressed ||
+                                    occ.CardId != BlueDragonPresentationAssets.CardId)
+                                {
+                                    continue;
+                                }
+
+                                var facingColumn = BoardState.ColumnCount - 1 - column;
+                                var hasFacingTarget = false;
+                                for (var enemyRow = 0; enemyRow < BoardState.RowCount; enemyRow++)
+                                {
+                                    var enemy = opponentBoard.GetOccupant(new TileCoord(facingColumn, enemyRow));
+                                    if (enemy != null && enemy.IsAlive)
+                                    {
+                                        hasFacingTarget = true;
+                                        break;
+                                    }
+                                }
+
+                                if (!hasFacingTarget) continue;
+
+                                FlushCurrentGroup();
+                                var frontCoord = new TileCoordDto { Column = facingColumn, Row = 0 };
+                                var rearCoord = new TileCoordDto { Column = facingColumn, Row = 1 };
+                                groups.Add(new List<BattleEventDto>
+                                {
+                                    new BattleEventDto
+                                    {
+                                        EventType = BattleEventType.AreaSpellEffectTriggered,
+                                        EffectId = EndTurnService.BlueDragonIceBreathEffectId,
+                                        CardId = BlueDragonPresentationAssets.CardId,
+                                        SourceCardId = BlueDragonPresentationAssets.CardId,
+                                        SourceOwnerId = endingOwner,
+                                        SourceRuntimeId = occ.RuntimeId,
+                                        TargetOwnerId = targetOwner,
+                                        TargetCoord = frontCoord,
+                                        TargetCoords = new List<TileCoordDto> { frontCoord, rearCoord }
+                                    }
+                                });
+                            }
+                        }
+                    }
                 }
 
                 // Older servers report Dragon damage without an activation cue. Use only
@@ -1851,6 +2512,14 @@ namespace Project333.Runtime.Presentation.Battle
                         lastBoardCardPlay.SourceOwnerId == battleEvent.TargetOwnerId &&
                         lastBoardCardPlay.RuntimeId == battleEvent.TargetRuntimeId)
                         currentGroup.Add(lastBoardCardPlay);
+                    continue;
+                }
+
+                // 환술 redirect is sent between AttackStarted and its damage. Keep it inside the attack
+                // group; flushing here split the damage off and showed a false blocked "0" (2026-11-28).
+                if (battleEvent.EventType == BattleEventType.HuanShuRedirected && currentGroup != null)
+                {
+                    currentGroup.Add(battleEvent);
                     continue;
                 }
 
@@ -1941,7 +2610,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             _onlineConnectionTester = onlineConnectionTester;
             _sendPlayerActionsToOnlineGateway = true;
-            ReplaceCombatLogEntries(onlineConnectionTester.CombatLogEntries);
+            DeferOrApplyOnlineCombatLogEntries(onlineConnectionTester.CombatLogEntries);
             RefreshPresenter();
         }
 
@@ -2125,6 +2794,16 @@ namespace Project333.Runtime.Presentation.Battle
                 HidePvpMatchmakingOverlay();
                 RefreshPresenter();
                 return;
+            }
+
+            if (preparedSession != null && !preparedSession.HasActiveBattle && !preparedSession.IsMatchmaking)
+            {
+                if (ReferenceEquals(_onlineConnectionTester, preparedSession.ConnectionTester))
+                {
+                    _onlineConnectionTester = null;
+                }
+
+                preparedSession.DisposeEndedSession();
             }
 
             var tester = ResolveOrCreateOnlineConnectionTester();
@@ -3195,6 +3874,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             _lastInteractionStatus = "Battle started.";
             RefreshPresenter();
+            TriggerScoutDroneTurnStartScan(CurrentBattleState.ActivePlayerId);
             MaybeRunAiTurn();
         }
 
@@ -3284,7 +3964,24 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             RefreshPresenter();
+            TriggerScoutDroneTurnStartScan(CurrentBattleState.ActivePlayerId);
             MaybeRunAiTurn();
+        }
+
+        private void TriggerScoutDroneTurnStartScan(PlayerId activeOwnerId)
+        {
+            if (CurrentBattleState == null || CurrentBattleState.IsEnded) return;
+            var board = CurrentBattleState.GetBoard(activeOwnerId);
+            if (board == null) return;
+            foreach (var occupant in board.EnumerateOccupants())
+            {
+                if (!ScoutDroneRules.CanTriggerTurnStartDraw(occupant)) continue;
+                var view = FindTileTextView(activeOwnerId, occupant.Position);
+                if (view != null && view.isActiveAndEnabled && view.VisualRuntimeId == occupant.RuntimeId)
+                {
+                    view.PlayScanAnimation();
+                }
+            }
         }
 
         public void EndTurn()
@@ -3369,7 +4066,39 @@ namespace Project333.Runtime.Presentation.Battle
             return true;
         }
 
-        public bool TryActivatePlayerEffect(TileCoord coord, string runtimeId, out string message)
+        // PowerPlant activation (2026-11-30): its Active clip plays once on the building, non-blocking.
+        // Only cards whose controller has the clip are listed; other actives keep their own presentation.
+        internal void PlayActiveEffectAnimation(PlayerId ownerId, TileCoord sourceCoord, string sourceCardId)
+        {
+            if (!string.Equals(sourceCardId, PowerPlantRules.CardId, StringComparison.Ordinal)) return;
+            var occupant = CurrentBattleState?.GetBoard(ownerId)?.GetOccupant(sourceCoord);
+            if (occupant == null || !occupant.IsAlive ||
+                !string.Equals(occupant.CardId, PowerPlantRules.CardId, StringComparison.Ordinal)) return;
+            var view = FindTileTextView(ownerId, sourceCoord);
+            if (view == null || !view.isActiveAndEnabled || view.VisualRuntimeId != occupant.RuntimeId) return;
+            view.PlayActiveAnimation();
+        }
+
+        // Online: the server records each successful activation as an ActiveEffectActivated combat log
+        // entry (both seats, already projected to the local perspective). No server change is needed.
+        public void PlayOnlineActiveEffectAnimations(IReadOnlyList<BattleCombatLogEntryDto> newEntries)
+        {
+            if (newEntries == null) return;
+            foreach (var entry in newEntries)
+            {
+                if (entry == null || entry.EntryType != BattleCombatLogEntryType.ActiveEffectActivated ||
+                    entry.SourceCoord == null) continue;
+                PlayActiveEffectAnimation(entry.SourceOwnerId, entry.SourceCoord.ToDomain(), entry.SourceCardId);
+            }
+        }
+
+        public bool TryActivatePlayerEffect(TileCoord coord, string runtimeId, out string message) =>
+            TryActivatePlayerEffect(coord, runtimeId, hasTarget: false, targetCoord: default, out message);
+
+        public bool TryActivatePlayerEffect(TileCoord coord, string runtimeId, TileCoord targetCoord, out string message) =>
+            TryActivatePlayerEffect(coord, runtimeId, hasTarget: true, targetCoord: targetCoord, out message);
+
+        private bool TryActivatePlayerEffect(TileCoord coord, string runtimeId, bool hasTarget, TileCoord targetCoord, out string message)
         {
             if (_tutorialBattleEntry) { message = "이번 실습에서는 액티브를 사용하지 않습니다."; return false; }
             EnsureBattleStarted();
@@ -3380,11 +4109,15 @@ namespace Project333.Runtime.Presentation.Battle
                 if (!string.IsNullOrEmpty(costFailure))
                     return FailPlayerCardUse(costFailure, out message);
             }
-            var command = new ActivateEffectCommand(coord, runtimeId);
+            var command = hasTarget
+                ? new ActivateEffectCommand(coord, runtimeId, targetCoord)
+                : new ActivateEffectCommand(coord, runtimeId);
             if (ShouldRoutePlayerActionsOnline())
                 return TrySendOnlinePlayerCommand(command, "액티브 사용 요청", out message);
             try
             {
+                var beforeSnapshot = ShouldAnimateAttackSequences() ? CaptureBattleSnapshot(CurrentBattleState) : null;
+                var activeSourceCardId = CurrentBattleState?.PlayerBoard.GetOccupant(coord)?.CardId;
                 var activeLog = CombatLogFormatter.FormatCommand(PlayerId.Player, command,
                     CurrentBattleState, ResolveCombatLogCardDisplayName);
                 PrimeCombatLogAttack();
@@ -3392,7 +4125,20 @@ namespace Project333.Runtime.Presentation.Battle
                 message = activeLog;
                 _lastInteractionStatus = message;
                 AddCombatLogEntry(message);
+                if (beforeSnapshot != null)
+                {
+                    var impactRequest = BuildImpactAnimationRequest(
+                        beforeSnapshot,
+                        CaptureBattleSnapshot(CurrentBattleState),
+                        CloneValuePopupEvents(CurrentBattleState));
+                    if (HasPresentationImpact(impactRequest))
+                    {
+                        StartPresentationSequence(PlayerSpellImpactSequence(impactRequest));
+                        return true;
+                    }
+                }
                 RefreshPresenter();
+                PlayActiveEffectAnimation(PlayerId.Player, coord, activeSourceCardId);
                 return true;
             }
             catch (Exception ex) { return FailPlayerCardUse(ex.Message, out message); }
@@ -3515,9 +4261,13 @@ namespace Project333.Runtime.Presentation.Battle
                 }
                 var afterSnapshot = CaptureBattleSnapshot(CurrentBattleState);
                 var valuePopupEvents = CloneValuePopupEvents(CurrentBattleState);
-                var animationRequest = BuildAttackAnimationRequest(beforeSnapshot, afterSnapshot, PlayerId.Player, attackerCoord, PlayerId.AI, targetCoord, shielderInfo, attackerIsRanged, defenderCounterattacks, valuePopupEvents);
+                var resolution = CurrentBattleState.LastAttackResolution;
+                if (resolution?.WasRedirectedByTrap == true) QueueLocalTrapReveals();
+                var animationRequest = BuildResolvedLocalAttackAnimationRequest(beforeSnapshot, afterSnapshot, PlayerId.Player, attackerCoord, PlayerId.AI, targetCoord, shielderInfo, attackerIsRanged, defenderCounterattacks, valuePopupEvents, resolution, CurrentBattleState.ValuePopupEvents);
 
-                message = $"Attacked from {attackerCoord} to {targetCoord}.";
+                message = resolution?.WasRedirectedByTrap == true
+                    ? "트랩이 발동해 공격 대상이 변경되었습니다."
+                    : $"Attacked from {attackerCoord} to {targetCoord}.";
                 _lastInteractionStatus = message;
                 AddCombatLogEntry(message);
                 StartPresentationSequence(PlayerAttackSequence(animationRequest));
@@ -3537,19 +4287,29 @@ namespace Project333.Runtime.Presentation.Battle
 
         private ImpactAnimationRequest BuildCancelledTrapImpact(BattlePresentationSnapshot beforeSnapshot)
         {
-            // Return has no combat reaction. Reflection and destruction retain their real
-            // damage/removal chains while skipping the canceled attack motion.
+            // Return has no combat reaction: the attacker plays its Attack clip, then the teleport VFX.
+            // Reflection and destruction retain their real damage/removal chains while skipping the
+            // canceled attack motion.
             foreach (var trapEvent in CurrentBattleState.TrapEvents)
             {
                 if (trapEvent.Kind == BattleTrapEventKind.Triggered &&
-                    (trapEvent.CardId == TrapMirrorFieldCardRules.CardId ||
-                     IsDirectDestructionTrapCard(trapEvent.CardId)))
+                    (IsAttackCancelDamageTrapCard(trapEvent.CardId) ||
+                     IsAttackerTrapCueCard(trapEvent.CardId)))
                 {
                     var request = BuildImpactAnimationRequest(beforeSnapshot, CaptureBattleSnapshot(CurrentBattleState),
                         CloneValuePopupEvents(CurrentBattleState), trapEvent.CardId, trapEvent.OwnerId);
                     if (trapEvent.TargetCoord.HasValue)
                         ConfigureDestructionTrapCue(request, beforeSnapshot, trapEvent.CardId, trapEvent.OwnerId,
                             trapEvent.TargetOwnerId, trapEvent.TargetCoord.Value, trapEvent.TargetRuntimeId);
+                    var resolution = CurrentBattleState.LastAttackResolution;
+                    if (IsAttackCancelDamageTrapCard(trapEvent.CardId) && trapEvent.TargetCoord.HasValue && resolution != null)
+                    {
+                        var cue = new DestructionTrapActivationCue(resolution.ResolvedTargetOwnerId,
+                            resolution.ResolvedTargetCoord, resolution.ResolvedTargetRuntimeId,
+                            trapEvent.TargetOwnerId, trapEvent.TargetCoord.Value, trapEvent.TargetRuntimeId);
+                        if (trapEvent.CardId == ReboundingQiCardRules.CardId) request.ReboundingQiCue = cue;
+                        else request.MirrorFieldCue = cue;
+                    }
                     return request;
                 }
             }
@@ -3615,6 +4375,7 @@ namespace Project333.Runtime.Presentation.Battle
                         var beforeSummon = CaptureBattleSnapshot(CurrentBattleState);
                         PrimeCombatLogAttack();
                         _battleGateway.ExecuteCommand(PlayerId.Player, playUnitCommand);
+                        _battleScreenPresenter?.PlaySummonFromHandSound();
                         summonTrapImpact = BuildLocalSummonTrapImpact(beforeSummon);
                         break;
 
@@ -3638,6 +4399,7 @@ namespace Project333.Runtime.Presentation.Battle
 
                         PrimeCombatLogAttack();
                         _battleGateway.ExecuteCommand(PlayerId.Player, playBuildingCommand);
+                        _battleScreenPresenter?.PlaySummonFromHandSound();
                         break;
 
                     case CardType.Spell:
@@ -3684,21 +4446,16 @@ namespace Project333.Runtime.Presentation.Battle
                         if (definition is ScriptedSpellCardDefinition scriptedSpellDefinition)
                         {
                             if (scriptedSpellDefinition.EffectId == EarthquakeRules.EffectId ||
-                                scriptedSpellDefinition.EffectId == MeteorRules.EffectId)
+                                scriptedSpellDefinition.EffectId == MeteorRules.EffectId ||
+                                scriptedSpellDefinition.EffectId == FlashbangRules.EffectId ||
+                                scriptedSpellDefinition.EffectId == EmpRules.EffectId)
                             {
                                 if (targetOwnerId != PlayerId.AI || targetCoord.Column < 0 || targetCoord.Column >= BoardState.ColumnCount ||
                                     targetCoord.Row < 0 || targetCoord.Row >= BoardState.RowCount)
                                     return FailPlayerCardUseSilently("해당 위치에 카드를 사용할 수 없습니다.", out message);
                                 return TryCastPlayerPersistentSpell(cardId, handCardRuntimeId, out message);
                             }
-                            if (string.Equals(scriptedSpellDefinition.EffectId, "cheonra_jimang", StringComparison.Ordinal) ||
-                                string.Equals(scriptedSpellDefinition.EffectId, "firewall", StringComparison.Ordinal) ||
-                                string.Equals(scriptedSpellDefinition.EffectId, FireSpearRules.EffectId, StringComparison.Ordinal) ||
-                                string.Equals(scriptedSpellDefinition.EffectId, PlasmaShieldRules.EffectId, StringComparison.Ordinal) ||
-                                string.Equals(scriptedSpellDefinition.EffectId, ManaShieldRules.EffectId, StringComparison.Ordinal) ||
-                                string.Equals(scriptedSpellDefinition.EffectId, BiochemicalBombRules.EffectId, StringComparison.Ordinal) ||
-                                string.Equals(scriptedSpellDefinition.EffectId, GuRules.EffectId, StringComparison.Ordinal) ||
-                                string.Equals(scriptedSpellDefinition.EffectId, HuanShuRules.EffectId, StringComparison.Ordinal))
+                            if (SpellCardUseRules.RequiresBoardTarget(scriptedSpellDefinition))
                             {
                                 var castScriptedTargetCommand = new CastScriptedSpellCommand(
                                     cardId,
@@ -3716,7 +4473,9 @@ namespace Project333.Runtime.Presentation.Battle
                                 var beforeTargetedCast = (scriptedSpellDefinition.EffectId == FirewallSpellEffectId ||
                                     scriptedSpellDefinition.EffectId == FireSpearRules.EffectId ||
                                     scriptedSpellDefinition.EffectId == PlasmaShieldRules.EffectId ||
-                                    scriptedSpellDefinition.EffectId == ManaShieldRules.EffectId) && ShouldAnimateAttackSequences()
+                                    scriptedSpellDefinition.EffectId == ManaShieldRules.EffectId ||
+                                    scriptedSpellDefinition.EffectId == StarAbsorbingTomeRules.EffectId ||
+                                    scriptedSpellDefinition.EffectId == KillingStarRules.EffectId) && ShouldAnimateAttackSequences()
                                     ? CaptureBattleSnapshot(CurrentBattleState) : null;
                                 // Resolve the recipient before execution; append only after a successful cast.
                                 scriptedSpellLog = CombatLogFormatter.FormatCommand(PlayerId.Player,
@@ -3730,11 +4489,21 @@ namespace Project333.Runtime.Presentation.Battle
                                         popups, cardId, PlayerId.Player);
                                     if (scriptedSpellDefinition.EffectId == FireSpearRules.EffectId)
                                         ConfigureFireSpearCast(impactRequest, targetOwnerId, targetCoord);
+                                    else if (scriptedSpellDefinition.EffectId == CryoGrenadeRules.EffectId)
+                                        ConfigureCryoGrenadeCast(impactRequest, targetOwnerId, targetCoord);
+                                    else if (scriptedSpellDefinition.EffectId == WhitePhosphorusGrenadeRules.EffectId)
+                                        ConfigureWhitePhosphorusGrenadeCast(impactRequest, targetOwnerId, targetCoord);
                                     else if (scriptedSpellDefinition.EffectId == PlasmaShieldRules.EffectId)
                                         ConfigurePlasmaShieldCast(impactRequest, targetOwnerId, targetCoord,
                                             CurrentBattleState.GetBoard(targetOwnerId).GetOccupant(targetCoord)?.RuntimeId);
                                     else if (scriptedSpellDefinition.EffectId == ManaShieldRules.EffectId)
                                         ConfigureManaShieldCast(impactRequest, targetOwnerId, targetCoord,
+                                            CurrentBattleState.GetBoard(targetOwnerId).GetOccupant(targetCoord)?.RuntimeId);
+                                    else if (scriptedSpellDefinition.EffectId == StarAbsorbingTomeRules.EffectId)
+                                        ConfigureStarAbsorbingTomeCast(impactRequest, targetOwnerId, targetCoord,
+                                            CurrentBattleState.GetBoard(targetOwnerId).GetOccupant(targetCoord)?.RuntimeId);
+                                    else if (scriptedSpellDefinition.EffectId == KillingStarRules.EffectId)
+                                        ConfigureKillingStarCast(impactRequest, targetOwnerId, targetCoord,
                                             CurrentBattleState.GetBoard(targetOwnerId).GetOccupant(targetCoord)?.RuntimeId);
                                     else ConfigureFirewallCast(impactRequest, targetOwnerId, targetCoord);
                                     message = scriptedSpellLog;
@@ -3793,7 +4562,8 @@ namespace Project333.Runtime.Presentation.Battle
                 if (entry.Kind != BattleTrapEventKind.Triggered || entry.CardId != SummonTrapCardRules.CardId ||
                     entry.TargetRuntimeId != summoned.RuntimeId) continue;
                 before.Occupants.Add(new OccupantPresentationSnapshot(summoned.RuntimeId, summoned.OwnerId,
-                    summoned.Position, summoned.CurrentHp, summoned.CardId, false, summoned.Kind));
+                    summoned.Position, summoned.CurrentHp, summoned.CardId, false, summoned.Kind, summoned.ReviveUsed,
+                    summoned.LastPhoenixRevivalTurnNumber));
                 var request = BuildImpactAnimationRequest(before, CaptureBattleSnapshot(battle),
                     CloneValuePopupEvents(battle), SummonTrapCardRules.CardId);
                 var visual = summoned.CloneDetached();
@@ -3902,6 +4672,7 @@ namespace Project333.Runtime.Presentation.Battle
                     var installCommand = new InstallTrapCommand(cardId, handCardRuntimeId);
                     if (ShouldRoutePlayerActionsOnline())
                         return TrySendOnlinePlayerCommand(installCommand, "트랩을 설치했습니다.", out message);
+                    PrimeCombatLogAttack();
                     _battleGateway.ExecuteCommand(PlayerId.Player, installCommand);
                     _battleScreenPresenter?.TutorialHand?.ConfirmSpellCardUse(cardId, handCardRuntimeId);
                     message = "트랩을 설치했습니다.";
@@ -3940,8 +4711,10 @@ namespace Project333.Runtime.Presentation.Battle
                     }
 
                     var beforeAreaCast = (scriptedSpellDefinition.EffectId == NuclearRules.EffectId || scriptedSpellDefinition.EffectId == EarthquakeRules.EffectId ||
-                                          scriptedSpellDefinition.EffectId == MeteorRules.EffectId) && ShouldAnimateAttackSequences()
+                                          scriptedSpellDefinition.EffectId == MeteorRules.EffectId || scriptedSpellDefinition.EffectId == FlashbangRules.EffectId ||
+                                          scriptedSpellDefinition.EffectId == EmpRules.EffectId || scriptedSpellDefinition.EffectId == RandomBoxRules.EffectId) && ShouldAnimateAttackSequences()
                         ? CaptureBattleSnapshot(CurrentBattleState) : null;
+                    var resourceEventCountBefore = CurrentBattleState.ResourceChangeEvents.Count;
                     _battleGateway.ExecuteCommand(PlayerId.Player, castScriptedCommand);
                     _battleScreenPresenter?.TutorialHand?.ConfirmSpellCardUse(cardId, handCardRuntimeId);
                     message = CombatLogFormatter.FormatCommand(PlayerId.Player, castScriptedCommand,
@@ -3950,6 +4723,13 @@ namespace Project333.Runtime.Presentation.Battle
                     {
                         var impactRequest = BuildImpactAnimationRequest(beforeAreaCast,
                             CaptureBattleSnapshot(CurrentBattleState), CloneValuePopupEvents(CurrentBattleState), cardId, PlayerId.Player);
+                        if (scriptedSpellDefinition.EffectId == RandomBoxRules.EffectId)
+                        {
+                            impactRequest.RandomBoxOutcome = ResolveLatestRandomBoxOutcome(
+                                CurrentBattleState,
+                                PlayerId.Player,
+                                resourceEventCountBefore);
+                        }
                         _lastInteractionStatus = message;
                         AddCombatLogEntry(message);
                         StartPresentationSequence(PlayerSpellImpactSequence(impactRequest));
@@ -4009,7 +4789,7 @@ namespace Project333.Runtime.Presentation.Battle
 
                 if (!RobotFusionRules.CanBegin(CurrentBattleState, PlayerId.Player))
                 {
-                    return FailPlayerCardUse("살아 있는 아군 로봇 유닛이 2기 이상 필요합니다.", out message);
+                    return FailPlayerCardUse("살아 있는 아군 기계 유닛이 2기 이상 필요합니다.", out message);
                 }
 
                 var command = new CastScriptedSpellCommand(cardId, handCardRuntimeId);
@@ -4049,7 +4829,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (selectedCoords == null || selectedCoords.Count < RobotFusionRules.MinimumRobotCount)
             {
-                return FailPlayerCardUse("합체할 살아 있는 아군 로봇 유닛을 2기 이상 선택하세요.", out message);
+                return FailPlayerCardUse("합체할 살아 있는 아군 기계 유닛을 2기 이상 선택하세요.", out message);
             }
 
             try
@@ -4172,24 +4952,37 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void AutoAssignOnlineConnectionTester()
         {
-            if (_onlineConnectionTester != null || !_sendPlayerActionsToOnlineGateway)
+            if ((_onlineConnectionTester != null && !_onlineConnectionTester.IsDisposing) ||
+                !_sendPlayerActionsToOnlineGateway)
             {
                 return;
             }
 
+            _onlineConnectionTester = null;
+            OnlineBattleConnectionTester fallbackTester = null;
             var testers = UnityEngine.Object.FindObjectsByType<OnlineBattleConnectionTester>(FindObjectsSortMode.None);
             foreach (var tester in testers)
             {
-                if (tester != null && tester.PresentsStateViewsToBattleScreen)
+                if (tester == null || tester.IsDisposing)
+                {
+                    continue;
+                }
+
+                if (fallbackTester == null)
+                {
+                    fallbackTester = tester;
+                }
+
+                if (tester.PresentsStateViewsToBattleScreen)
                 {
                     _onlineConnectionTester = tester;
                     return;
                 }
             }
 
-            if (testers.Length > 0)
+            if (fallbackTester != null)
             {
-                _onlineConnectionTester = testers[0];
+                _onlineConnectionTester = fallbackTester;
             }
         }
 
@@ -4376,7 +5169,9 @@ namespace Project333.Runtime.Presentation.Battle
         {
             if (_tutorialBattleEntry) { RecordTutorialCombatLog(); return; }
             var attackRecord = CaptureLocalCombatLogAttack();
-            if (attackRecord != null && attackRecord.EntryType == BattleCombatLogEntryType.Attack)
+            if (attackRecord != null &&
+                (attackRecord.EntryType == BattleCombatLogEntryType.Attack ||
+                 attackRecord.EntryType == BattleCombatLogEntryType.TrapInstalled))
                 entry = BattleCombatLogEntryFormatter.Format(attackRecord, ResolveCombatLogCardDisplayName);
             AppendCombatLogText(entry, attackRecord);
         }
@@ -4541,8 +5336,10 @@ namespace Project333.Runtime.Presentation.Battle
                 yield break;
             }
 
-            yield return new WaitForSecondsRealtime(Mathf.Max(
-                _returnToDraftSceneDelaySeconds, BattleOutcomeBannerView.MinimumDisplaySeconds));
+            // User 2026-12-04: wait up to 60s before auto-returning to Draft, pause while reviewing
+            // the combat log, and return immediately when the player taps outside "전투기록 보기" or taps "계속하기".
+            yield return new BattleOutcomeReturnWait(Mathf.Max(
+                _returnToDraftSceneDelaySeconds, BattleOutcomeBannerView.AutoReturnDelaySeconds));
 
             if (CurrentBattleState == null || !CurrentBattleState.IsEnded)
             {
@@ -4582,7 +5379,29 @@ namespace Project333.Runtime.Presentation.Battle
             var localResultLabel = isDraw ? "draw" : playerWon ? "win" : "loss";
             Debug.Log(
                 $"[After333 Battle Result] returningToDraft localResult={localResultLabel} serverSynced={syncedServerRunRecord} run={FormatLogValue(AccountSessionState.ActiveRunId)} deck={FormatLogValue(AccountSessionState.ActiveDeckId)} localRecord={DraftRunSessionState.Wins}-{DraftRunSessionState.Losses} serverActiveRecord={AccountSessionState.ActiveRunWins}-{AccountSessionState.ActiveRunLosses} latestRecord={AccountSessionState.LatestRunWins}-{AccountSessionState.LatestRunLosses}");
+
+            if (_onlineConnectionTester != null)
+            {
+                var disconnectTask = _onlineConnectionTester.DisconnectFromServerAsync();
+                while (!disconnectTask.IsCompleted)
+                {
+                    yield return null;
+                }
+            }
+
+            DisposeOnlineSessionCoordinatorIfOwned();
+
             SceneManager.LoadScene(DraftRunSessionState.DraftSceneName);
+        }
+
+        private void DisposeOnlineSessionCoordinatorIfOwned()
+        {
+            var coordinator = OnlineBattleSessionCoordinator.Instance;
+            if (coordinator != null &&
+                (_onlineConnectionTester == null || ReferenceEquals(coordinator.ConnectionTester, _onlineConnectionTester)))
+            {
+                coordinator.DisposeEndedSession();
+            }
         }
 
         private bool ShouldSyncServerRunRecordBeforeDraftReturn()
@@ -4679,6 +5498,7 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             _isBusy = false;
+            FlushPendingOnlineCombatLogEntries();
         }
 
         private IEnumerator RunPresentationSequence(IEnumerator sequence)
@@ -4687,6 +5507,7 @@ namespace Project333.Runtime.Presentation.Battle
             yield return sequence;
             _presentationSequenceCoroutine = null;
             _isBusy = false;
+            FlushPendingOnlineCombatLogEntries();
             RefreshPresenter();
         }
 
@@ -4734,6 +5555,7 @@ namespace Project333.Runtime.Presentation.Battle
                     }
 
                     RefreshPresenter();
+                    TriggerScoutDroneTurnStartScan(PlayerId.AI);
                     yield return null;
                     continue;
                 }
@@ -4793,7 +5615,9 @@ namespace Project333.Runtime.Presentation.Battle
                     }
                     var afterSnapshot = CaptureBattleSnapshot(CurrentBattleState);
                     var valuePopupEvents = CloneValuePopupEvents(CurrentBattleState);
-                    var animationRequest = BuildAttackAnimationRequest(beforeSnapshot, afterSnapshot, PlayerId.AI, attackCommand.AttackerCoord, PlayerId.Player, attackCommand.TargetCoord, shielderInfo, attackerIsRanged, defenderCounterattacks, valuePopupEvents);
+                    var resolution = CurrentBattleState.LastAttackResolution;
+                    if (resolution?.WasRedirectedByTrap == true) QueueLocalTrapReveals();
+                    var animationRequest = BuildResolvedLocalAttackAnimationRequest(beforeSnapshot, afterSnapshot, PlayerId.AI, attackCommand.AttackerCoord, PlayerId.Player, attackCommand.TargetCoord, shielderInfo, attackerIsRanged, defenderCounterattacks, valuePopupEvents, resolution, CurrentBattleState.ValuePopupEvents);
                     yield return PlayAttackAnimationSequence(animationRequest);
                     RefreshPresenter();
                     yield return PauseAfterLocalAiAction(command, actionPresentationStarted);
@@ -4819,26 +5643,48 @@ namespace Project333.Runtime.Presentation.Battle
 
                 if (command is CastScriptedSpellCommand scriptedCommand &&
                     (scriptedCommand.CardId == NuclearRules.CardId || scriptedCommand.CardId == EarthquakeRules.CardId ||
-                     scriptedCommand.CardId == MeteorRules.CardId || (scriptedCommand.HasTarget && (IsFirewallCard(scriptedCommand.CardId) || IsFireSpearCard(scriptedCommand.CardId) || scriptedCommand.CardId == PlasmaShieldRules.CardId || scriptedCommand.CardId == ManaShieldRules.CardId))))
+                     scriptedCommand.CardId == MeteorRules.CardId || scriptedCommand.CardId == FlashbangRules.CardId ||
+                     scriptedCommand.CardId == EmpRules.CardId || scriptedCommand.CardId == RandomBoxRules.CardId ||
+                     (scriptedCommand.HasTarget && (IsFirewallCard(scriptedCommand.CardId) || IsFireSpearCard(scriptedCommand.CardId) || scriptedCommand.CardId == PlasmaShieldRules.CardId || scriptedCommand.CardId == ManaShieldRules.CardId ||
+                                                   scriptedCommand.CardId == StarAbsorbingTomeRules.CardId ||
+                                                   scriptedCommand.CardId == KillingStarRules.CardId))))
                 {
                     var beforeSnapshot = CaptureBattleSnapshot(CurrentBattleState);
+                    var resourceEventCountBefore = CurrentBattleState.ResourceChangeEvents.Count;
                     var scriptedSpellLog = CombatLogFormatter.FormatCommand(PlayerId.AI, scriptedCommand,
                         CurrentBattleState, ResolveCombatLogCardDisplayName);
                     _battleGateway.ExecuteCommand(PlayerId.AI, scriptedCommand);
                     AddCombatLogEntry(scriptedSpellLog);
                     var impactRequest = BuildImpactAnimationRequest(beforeSnapshot, CaptureBattleSnapshot(CurrentBattleState),
                         CloneValuePopupEvents(CurrentBattleState), scriptedCommand.CardId, PlayerId.AI);
+                    if (scriptedCommand.CardId == RandomBoxRules.CardId)
+                    {
+                        impactRequest.RandomBoxOutcome = ResolveLatestRandomBoxOutcome(
+                            CurrentBattleState,
+                            PlayerId.AI,
+                            resourceEventCountBefore);
+                    }
                     if (IsFirewallCard(scriptedCommand.CardId))
                     {
                         ConfigureFirewallCast(impactRequest, scriptedCommand.TargetOwnerId, scriptedCommand.TargetCoord);
                     }
                     if (IsFireSpearCard(scriptedCommand.CardId))
                         ConfigureFireSpearCast(impactRequest, scriptedCommand.TargetOwnerId, scriptedCommand.TargetCoord);
+                    if (scriptedCommand.CardId == CryoGrenadeRules.CardId)
+                        ConfigureCryoGrenadeCast(impactRequest, scriptedCommand.TargetOwnerId, scriptedCommand.TargetCoord);
+                    if (scriptedCommand.CardId == WhitePhosphorusGrenadeRules.CardId)
+                        ConfigureWhitePhosphorusGrenadeCast(impactRequest, scriptedCommand.TargetOwnerId, scriptedCommand.TargetCoord);
                     if (scriptedCommand.CardId == PlasmaShieldRules.CardId)
                         ConfigurePlasmaShieldCast(impactRequest, scriptedCommand.TargetOwnerId, scriptedCommand.TargetCoord,
                             CurrentBattleState.GetBoard(scriptedCommand.TargetOwnerId).GetOccupant(scriptedCommand.TargetCoord)?.RuntimeId);
                     if (scriptedCommand.CardId == ManaShieldRules.CardId)
                         ConfigureManaShieldCast(impactRequest, scriptedCommand.TargetOwnerId, scriptedCommand.TargetCoord,
+                            CurrentBattleState.GetBoard(scriptedCommand.TargetOwnerId).GetOccupant(scriptedCommand.TargetCoord)?.RuntimeId);
+                    if (scriptedCommand.CardId == StarAbsorbingTomeRules.CardId)
+                        ConfigureStarAbsorbingTomeCast(impactRequest, scriptedCommand.TargetOwnerId, scriptedCommand.TargetCoord,
+                            CurrentBattleState.GetBoard(scriptedCommand.TargetOwnerId).GetOccupant(scriptedCommand.TargetCoord)?.RuntimeId);
+                    if (scriptedCommand.CardId == KillingStarRules.CardId)
+                        ConfigureKillingStarCast(impactRequest, scriptedCommand.TargetOwnerId, scriptedCommand.TargetCoord,
                             CurrentBattleState.GetBoard(scriptedCommand.TargetOwnerId).GetOccupant(scriptedCommand.TargetCoord)?.RuntimeId);
                     yield return PlayImpactAnimationSequence(impactRequest);
                     RefreshPresenter();
@@ -4847,6 +5693,11 @@ namespace Project333.Runtime.Presentation.Battle
                 }
 
                 var beforeSummon = command is PlayUnitCardCommand ? CaptureBattleSnapshot(CurrentBattleState) : null;
+                var beforeActive = command is ActivateEffectCommand ? CaptureBattleSnapshot(CurrentBattleState) : null;
+                var aiActiveCommand = command as ActivateEffectCommand;
+                var aiActiveSourceCardId = aiActiveCommand == null
+                    ? null
+                    : CurrentBattleState.AIBoard.GetOccupant(aiActiveCommand.SourceCoord)?.CardId;
                 var commandLog = CombatLogFormatter.FormatCommand(PlayerId.AI, command,
                     CurrentBattleState, ResolveCombatLogCardDisplayName);
                 _battleGateway.ExecuteCommand(PlayerId.AI, command);
@@ -4857,8 +5708,21 @@ namespace Project333.Runtime.Presentation.Battle
                     QueueLocalTrapReveals();
                     yield return PlayImpactAnimationSequence(summonTrapImpact);
                 }
+                if (beforeActive != null)
+                {
+                    var activeImpact = BuildImpactAnimationRequest(
+                        beforeActive,
+                        CaptureBattleSnapshot(CurrentBattleState),
+                        CloneValuePopupEvents(CurrentBattleState));
+                    if (HasPresentationImpact(activeImpact))
+                    {
+                        yield return PlayImpactAnimationSequence(activeImpact);
+                    }
+                }
                 AddCombatLogEntry(commandLog);
                 RefreshPresenter();
+                if (aiActiveCommand != null)
+                    PlayActiveEffectAnimation(PlayerId.AI, aiActiveCommand.SourceCoord, aiActiveSourceCardId);
                 yield return PauseAfterLocalAiAction(command, actionPresentationStarted);
             }
 
@@ -4879,6 +5743,7 @@ namespace Project333.Runtime.Presentation.Battle
                 }
 
                 RefreshPresenter();
+                TriggerScoutDroneTurnStartScan(PlayerId.Player);
             }
         }
 
@@ -4956,13 +5821,17 @@ namespace Project333.Runtime.Presentation.Battle
                 switch (battleEvent.EventType)
                 {
                     case BattleEventType.DamageApplied:
+                        // A blocked "0" is shown as a popup only: no hurt reaction (2026-11-27).
+                        if (battleEvent.IsBlocked) break;
+                        var revivalDeath = IsOnlineRevivalDeath(battleEvent);
                         if (targetsAttacker)
                         {
                             request.AttackerTookDamage = true;
+                            if (revivalDeath) request.AttackerDied = true;
                         }
                         else
                         {
-                            AddOrMergeImpact(request.DefenderImpacts, targetOwnerId, targetCoord, tookDamage: true, died: false);
+                            AddOrMergeImpact(request.DefenderImpacts, targetOwnerId, targetCoord, tookDamage: true, died: revivalDeath);
                         }
                         break;
 
@@ -4994,13 +5863,16 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             var sequence = PlayImpactAnimationSequence(request);
-            StartCoroutine(request.SpellEffectId == EndTurnService.RedDragonFlamesEffectId
+            StartCoroutine((request.SpellEffectId == EndTurnService.RedDragonFlamesEffectId ||
+                            request.SpellEffectId == EndTurnService.BlueDragonIceBreathEffectId ||
+                            request.SpellEffectId == WhitePhosphorusGrenadeRules.TurnEndBurnEffectId)
                 ? TrackOnlineRedDragonSequence(sequence, isGroup: false) :
                 request.SpellEffectId == MeteorRules.EffectId
                 ? TrackOnlineMeteorSequence(sequence, isGroup: false) :
                 request.SpellEffectId == FireSpearRules.EffectId ? TrackOnlineFireSpearSequence(sequence, isGroup: false) :
                 request.SpellEffectId == PlasmaShieldRules.EffectId ? TrackOnlinePlasmaShieldSequence(sequence, isGroup: false) :
                 request.SpellEffectId == ManaShieldRules.EffectId ? TrackOnlineManaShieldSequence(sequence, isGroup: false) :
+                (request.SpellEffectId == StarAbsorbingTomeRules.EffectId || request.SpellEffectId == KillingStarRules.EffectId) ? TrackOnlineStarAbsorbingSequence(sequence, isGroup: false) :
                 request.ReactiveArmourCue != null ? TrackOnlineReactiveArmourSequence(sequence, isGroup: false) :
                 request.IronDomeCue != null ? TrackOnlineIronDomeSequence(sequence, isGroup: false) :
                 sourceCardId == SummonTrapCardRules.CardId ? TrackOnlineSummonTrapSequence(sequence, isGroup: false) : sequence);
@@ -5081,6 +5953,21 @@ namespace Project333.Runtime.Presentation.Battle
             }
         }
 
+        private IEnumerator TrackOnlineStarAbsorbingSequence(IEnumerator sequence, bool isGroup)
+        {
+            var generation = _combatPresentationGeneration;
+            if (isGroup) _pendingOnlineStarAbsorbingGroups++; else _pendingOnlineStarAbsorbingImpacts++;
+            try { yield return sequence; }
+            finally
+            {
+                if (generation == _combatPresentationGeneration)
+                {
+                    if (isGroup) _pendingOnlineStarAbsorbingGroups = Mathf.Max(0, _pendingOnlineStarAbsorbingGroups - 1);
+                    else _pendingOnlineStarAbsorbingImpacts = Mathf.Max(0, _pendingOnlineStarAbsorbingImpacts - 1);
+                }
+            }
+        }
+
         private IEnumerator TrackOnlineSummonTrapSequence(IEnumerator sequence, bool isGroup)
         {
             var generation = _combatPresentationGeneration;
@@ -5139,19 +6026,36 @@ namespace Project333.Runtime.Presentation.Battle
                 SpellCasterOwnerId = sourceEvent?.EventType == BattleEventType.SpellCast
                     ? sourceEvent.SourceOwnerId : (PlayerId?)null,
                 GuardAreaRuntimeIds = sourceEvent?.EventType == BattleEventType.AreaSpellEffectTriggered ||
-                    sourceCardId == EarthquakeRules.CardId || sourceCardId == MeteorRules.CardId || sourceCardId == FireSpearRules.CardId || IsFirewallCard(sourceCardId) || sourceCardId == TrapMirrorFieldCardRules.CardId || sourceCardId == SummonTrapCardRules.CardId || IsDirectDestructionTrapCard(sourceCardId),
+                    sourceCardId == EarthquakeRules.CardId || sourceCardId == MeteorRules.CardId || sourceCardId == FireSpearRules.CardId || IsFirewallCard(sourceCardId) || IsAttackCancelDamageTrapCard(sourceCardId) || sourceCardId == SummonTrapCardRules.CardId || IsDirectDestructionTrapCard(sourceCardId),
             };
             request.ValuePopupEvents.AddRange(BuildOnlineValuePopupEvents(battleEvents));
             if (sourceCardId == SummonTrapCardRules.CardId && sourceEvent?.TargetCoord != null)
                 request.SummonedVisual = CreateOnlineSummonTrapVisual(sourceEvent, battleEvents);
+            // 반탄강기·미러 필드: the server names the protected unit's tile in SourceCoord (older servers omit it).
+            if (sourceEvent?.EventType == BattleEventType.TrapTriggered && IsAttackCancelDamageTrapCard(sourceCardId) &&
+                sourceEvent.TargetCoord != null && sourceEvent.SourceCoord != null)
+            {
+                var defenderCoord = sourceEvent.SourceCoord.ToDomain();
+                var cue = new DestructionTrapActivationCue(sourceEvent.SourceOwnerId, defenderCoord,
+                    FindTileTextView(sourceEvent.SourceOwnerId, defenderCoord)?.VisualRuntimeId,
+                    sourceEvent.TargetOwnerId, sourceEvent.TargetCoord.ToDomain(), sourceEvent.TargetRuntimeId);
+                if (sourceCardId == ReboundingQiCardRules.CardId) request.ReboundingQiCue = cue;
+                else request.MirrorFieldCue = cue;
+            }
             if (sourceEvent?.EventType == BattleEventType.TrapTriggered &&
-                IsDirectDestructionTrapCard(sourceCardId) && sourceEvent.TargetCoord != null)
+                IsAttackerTrapCueCard(sourceCardId) && sourceEvent.TargetCoord != null)
                 ConfigureDestructionTrapCue(request, CaptureBattleSnapshot(CurrentBattleState), sourceCardId,
                     sourceEvent.SourceOwnerId, sourceEvent.TargetOwnerId, sourceEvent.TargetCoord.ToDomain(), sourceEvent.TargetRuntimeId);
             if (sourceEvent?.EventType == BattleEventType.SpellCast && sourceEvent.TargetCoord != null && IsFirewallCard(sourceCardId))
                 ConfigureFirewallCast(request, sourceEvent.TargetOwnerId, sourceEvent.TargetCoord.ToDomain());
             if (sourceEvent?.EventType == BattleEventType.SpellCast && sourceEvent.TargetCoord != null && IsFireSpearCard(sourceCardId))
                 ConfigureFireSpearCast(request, sourceEvent.TargetOwnerId, sourceEvent.TargetCoord.ToDomain());
+            if (sourceEvent?.EventType == BattleEventType.SpellCast && sourceEvent.TargetCoord != null &&
+                sourceCardId == CryoGrenadeRules.CardId)
+                ConfigureCryoGrenadeCast(request, sourceEvent.TargetOwnerId, sourceEvent.TargetCoord.ToDomain());
+            if (sourceEvent?.EventType == BattleEventType.SpellCast && sourceEvent.TargetCoord != null &&
+                sourceCardId == WhitePhosphorusGrenadeRules.CardId)
+                ConfigureWhitePhosphorusGrenadeCast(request, sourceEvent.TargetOwnerId, sourceEvent.TargetCoord.ToDomain());
             if (sourceEvent?.EventType == BattleEventType.SpellCast && sourceEvent.TargetCoord != null &&
                 sourceCardId == PlasmaShieldRules.CardId)
             {
@@ -5168,13 +6072,33 @@ namespace Project333.Runtime.Presentation.Battle
                 if (string.IsNullOrEmpty(runtimeId)) runtimeId = FindTileTextView(sourceEvent.TargetOwnerId, coord)?.VisualRuntimeId;
                 ConfigureManaShieldCast(request, sourceEvent.TargetOwnerId, coord, runtimeId);
             }
+            if (sourceEvent?.EventType == BattleEventType.SpellCast && sourceEvent.TargetCoord != null &&
+                sourceCardId == StarAbsorbingTomeRules.CardId)
+            {
+                var coord = sourceEvent.TargetCoord.ToDomain();
+                var runtimeId = sourceEvent.TargetRuntimeId;
+                if (string.IsNullOrEmpty(runtimeId)) runtimeId = FindTileTextView(sourceEvent.TargetOwnerId, coord)?.VisualRuntimeId;
+                ConfigureStarAbsorbingTomeCast(request, sourceEvent.TargetOwnerId, coord, runtimeId);
+            }
+            if (sourceEvent?.EventType == BattleEventType.SpellCast && sourceEvent.TargetCoord != null &&
+                sourceCardId == KillingStarRules.CardId)
+            {
+                var coord = sourceEvent.TargetCoord.ToDomain();
+                var runtimeId = sourceEvent.TargetRuntimeId;
+                if (string.IsNullOrEmpty(runtimeId)) runtimeId = FindTileTextView(sourceEvent.TargetOwnerId, coord)?.VisualRuntimeId;
+                ConfigureKillingStarCast(request, sourceEvent.TargetOwnerId, coord, runtimeId);
+            }
+            if (sourceEvent?.EventType == BattleEventType.SpellCast && sourceCardId == RandomBoxRules.CardId)
+            {
+                request.RandomBoxOutcome = RandomBoxRules.ParseOutcomeToken(sourceEvent.EffectId);
+            }
             if (sourceEvent?.EventType == BattleEventType.TimedBombCountdown)
                 request.TimedBombCountdown = new TimedBombCountdownCue(sourceEvent.SourceOwnerId,
                     sourceEvent.EffectIndex, sourceEvent.RemainingTriggersBefore, sourceEvent.RemainingTriggersAfter);
 
             if (sourceEvent?.EventType == BattleEventType.SpellCast &&
                 sourceEvent.TargetCoord != null &&
-                request.SpellEffectId == FireboltSpellEffectId)
+                (request.SpellEffectId == FireboltSpellEffectId || request.SpellEffectId == RpgLauncherVfx.EffectId))
             {
                 request.SpellEffectTargets.Add(new SpellEffectTarget(
                     sourceEvent.TargetOwnerId,
@@ -5216,7 +6140,8 @@ namespace Project333.Runtime.Presentation.Battle
                 switch (battleEvent.EventType)
                 {
                     case BattleEventType.DamageApplied:
-                        AddOrMergeImpact(request.Impacts, ownerId, coord, tookDamage: true, died: false);
+                        if (battleEvent.IsBlocked) break;
+                        AddOrMergeImpact(request.Impacts, ownerId, coord, tookDamage: true, died: IsOnlineRevivalDeath(battleEvent));
                         break;
 
                     case BattleEventType.OccupantRemoved:
@@ -5236,7 +6161,7 @@ namespace Project333.Runtime.Presentation.Battle
             if (request.Impacts.Count == 0 &&
                 sourceEvent != null &&
                 sourceEvent.TargetCoord != null &&
-                !string.IsNullOrWhiteSpace(request.SpellEffectId) && request.SpellEffectId != FirewallSpellEffectId && request.SpellEffectId != FireSpearRules.EffectId && request.SpellEffectId != PlasmaShieldRules.EffectId && request.SpellEffectId != ManaShieldRules.EffectId && request.SpellEffectId != EndTurnService.RedDragonFlamesEffectId)
+                !string.IsNullOrWhiteSpace(request.SpellEffectId) && request.SpellEffectId != FirewallSpellEffectId && request.SpellEffectId != FireSpearRules.EffectId && request.SpellEffectId != PlasmaShieldRules.EffectId && request.SpellEffectId != ManaShieldRules.EffectId && request.SpellEffectId != StarAbsorbingTomeRules.EffectId && request.SpellEffectId != KillingStarRules.EffectId && request.SpellEffectId != R320Rules.RepairEffectId && request.SpellEffectId != EndTurnService.RedDragonFlamesEffectId && request.SpellEffectId != EndTurnService.BlueDragonIceBreathEffectId && request.SpellEffectId != WhitePhosphorusGrenadeRules.TurnEndBurnEffectId && request.SpellEffectId != WhitePhosphorusGrenadeRules.EffectId && request.SpellEffectId != CryoGrenadeRules.EffectId && !RandomMachineRules.IsOutcomeToken(request.SpellEffectId))
             {
                 AddOrMergeImpact(
                     request.Impacts,
@@ -5374,11 +6299,41 @@ namespace Project333.Runtime.Presentation.Battle
                     battleEvent.DamageType,
                     battleEvent.HpBefore,
                     battleEvent.HpAfter,
-                    battleEvent.EventType == BattleEventType.InvinciblePrevented));
+                    battleEvent.EventType == BattleEventType.InvinciblePrevented,
+                    battleEvent.IsCritical,
+                    battleEvent.IsEndureTriggered,
+                    battleEvent.IsBlocked));
             }
 
             return valuePopupEvents;
         }
+
+        // 소생/Phoenix online: a revived unit is never removed, so no OccupantRemoved event arrives.
+        // A lethal hit on a revive-capable unit that is still on its tile plays Death first;
+        // TileTextView then stands it back up after the clip. Real deaths still send OccupantRemoved.
+        private bool IsOnlineRevivalDeath(BattleEventDto battleEvent)
+        {
+            if (battleEvent == null || battleEvent.EventType != BattleEventType.DamageApplied ||
+                battleEvent.TargetCoord == null || battleEvent.HpBefore <= 0 || battleEvent.HpAfter > 0)
+            {
+                return false;
+            }
+
+            var runtimeId = string.IsNullOrWhiteSpace(battleEvent.TargetRuntimeId) ? battleEvent.RuntimeId : battleEvent.TargetRuntimeId;
+            var occupant = CurrentBattleState?.GetBoard(battleEvent.TargetOwnerId)?.GetOccupant(battleEvent.TargetCoord.ToDomain());
+            return IsRevivalCapableOccupant(occupant, runtimeId);
+        }
+
+        public static bool IsRevivalCapableOccupant(OccupantState occupant, string runtimeId) =>
+            occupant != null &&
+            !string.IsNullOrWhiteSpace(runtimeId) &&
+            string.Equals(occupant.RuntimeId, runtimeId, StringComparison.Ordinal) &&
+            (PhoenixRules.IsPhoenix(occupant) || (occupant.Kind == OccupantKind.Unit && ReviveRules.HasRevive(occupant.CardId)));
+
+        public static bool IsLocalSummonFromHandEvent(BattleEventDto battleEvent) =>
+            battleEvent != null &&
+            battleEvent.EventType == BattleEventType.CardPlayed &&
+            battleEvent.SourceOwnerId == PlayerId.Player;
 
         private static void AddOrMergeImpact(
             List<AttackAnimationImpact> impacts,
@@ -5451,9 +6406,12 @@ namespace Project333.Runtime.Presentation.Battle
 
             var attackerView = FindTileTextView(request.AttackerOwnerId, request.AttackerCoord);
             var isCrossSlash = request.AttackerCardId == GwangmaPresentationAssets.CardId;
-            var isFireBreath = request.AttackerCardId == RedDragonPresentationAssets.CardId;
-            var isFireCounter = request.DefenderCounterattacked && request.DefenderCardId == RedDragonPresentationAssets.CardId;
-            var travelDuration = (request.AttackerCardId == A301PresentationAssets.CardId || request.AttackerCardId == ManaCannonPresentationAssets.CardId) ? 0f : request.IsRangedAttacker
+            var isFireBreath = IsBreathCard(request.AttackerCardId);
+            var isFireCounter = request.DefenderCounterattacked && IsBreathCard(request.DefenderCardId);
+            var isEarthEruption = request.AttackerCardId == GreenDragonEarthEruptionVfx.CardId;
+            var travelDuration = (request.AttackerCardId == A301PresentationAssets.CardId ||
+                request.AttackerCardId == ManaCannonPresentationAssets.CardId ||
+                request.AttackerCardId == SkyBattleshipPresentationAssets.CardId) ? 0f : request.IsRangedAttacker
                 ? _rangedAttackNudgeDuration * 2f
                 : GetMeleeApproachDuration(request.AttackerCardId) + GetMeleeReturnDuration(request.AttackerCardId);
             var attackDuration = attackerView == null
@@ -5485,20 +6443,48 @@ namespace Project333.Runtime.Presentation.Battle
             }
             if (request.AttackerCardId == A301PresentationAssets.CardId)
                 attackDuration = Mathf.Max(attackDuration, A301PresentationAssets.WindupDuration + A301PresentationAssets.ImpactDuration);
+            if (request.AttackerCardId == SkyBattleshipPresentationAssets.CardId)
+                attackDuration = Mathf.Max(attackDuration,
+                    SkyBattleshipPresentationAssets.ResolveWindupDuration(attackDuration) + SkyBattleshipPresentationAssets.ImpactDuration);
             if (request.AttackerCardId == ManaCannonPresentationAssets.CardId)
                 attackDuration = Mathf.Max(attackDuration, ManaCannonPresentationAssets.TotalDuration);
-            if (isFireBreath) attackDuration = Mathf.Max(attackDuration, RedDragonPresentationAssets.WindupDuration + RedDragonPresentationAssets.BreathDuration);
+            if (request.AttackerCardId == StealthBomberPresentationAssets.CardId)
+                attackDuration = Mathf.Max(attackDuration, StealthBomberPresentationAssets.TotalDuration);
+            if (request.AttackerCardId == A413PresentationAssets.CardId)
+                attackDuration = Mathf.Max(attackDuration, A413PresentationAssets.GetMaxTotalDuration(
+                    attackerView == null ? 1 : attackerView.PresentedHitsPerAttack));
+            if (request.AttackerCardId == TankPresentationAssets.CardId)
+                attackDuration = Mathf.Max(attackDuration, TankPresentationAssets.MaxTotalDuration);
+            if (request.AttackerCardId == AntiAircraftGunPresentationAssets.CardId)
+                attackDuration = Mathf.Max(attackDuration, AntiAircraftGunPresentationAssets.MaxTotalDuration);
+            if (request.AttackerCardId == OrcShamanPresentationAssets.CardId)
+                attackDuration = Mathf.Max(attackDuration, OrcShamanPresentationAssets.MaxTotalDuration);
+            if (ElfArrowVfx.IsElfArrowAttacker(request.AttackerCardId))
+                attackDuration = Mathf.Max(attackDuration, ElfArrowVfx.MaxTotalDuration);
+            if (request.DefenderCounterattacked && request.DefenderCardId == TankPresentationAssets.CardId)
+                attackDuration = Mathf.Max(attackDuration, _attackImpactDelay + TankPresentationAssets.MaxTotalDuration);
+            if (request.DefenderCounterattacked && request.DefenderCardId == A413PresentationAssets.CardId)
+            {
+                var a413CounterView = FindTileTextView(request.DefenderOwnerId, request.TravelTargetCoord);
+                attackDuration = Mathf.Max(attackDuration, _attackImpactDelay + A413PresentationAssets.GetMaxTotalDuration(
+                    a413CounterView == null ? 1 : a413CounterView.PresentedHitsPerAttack));
+            }
+            if (HuashanSwordQiPresentationAssets.IsSwordQiAttacker(request.AttackerCardId) ||
+                (request.DefenderCounterattacked && HuashanSwordQiPresentationAssets.IsSwordQiAttacker(request.DefenderCardId)))
+                attackDuration = Mathf.Max(attackDuration, HuashanSwordQiPresentationAssets.MaxTotalDuration);
+            if (isFireBreath) attackDuration = Mathf.Max(attackDuration, GetBreathTotalDuration(request.AttackerCardId));
+            if (isEarthEruption) attackDuration += GreenDragonEarthEruptionVfx.TotalDuration;
             if (isCrossSlash || isFireBreath || isFireCounter || (request.DefenderCounterattacked && request.DefenderCardId == GwangmaPresentationAssets.CardId))
             {
                 var impactDelay = isCrossSlash ? GwangmaPresentationAssets.WindupDuration :
-                    isFireBreath ? RedDragonPresentationAssets.WindupDuration :
+                    isFireBreath ? GetBreathWindupDuration(request.AttackerCardId) :
                     attackDuration > 0f ? Mathf.Min(_attackImpactDelay, attackDuration) : _attackImpactDelay;
                 if (request.DefenderCounterattacked)
                 {
                     var defenderView = FindTileTextView(request.DefenderOwnerId, request.TravelTargetCoord);
                     if (defenderView != null) attackDuration = Mathf.Max(attackDuration,
                         impactDelay + Mathf.Max(defenderView.GetAttackAnimationDurationSeconds(),
-                            isFireCounter ? RedDragonPresentationAssets.WindupDuration + RedDragonPresentationAssets.BreathDuration : 0f));
+                            isFireCounter ? GetBreathTotalDuration(request.DefenderCardId) : 0f));
                 }
                 reactionDuration = Mathf.Max(reactionDuration, GwangmaPresentationAssets.ImpactDuration);
             }
@@ -5515,6 +6501,15 @@ namespace Project333.Runtime.Presentation.Battle
                     attackDuration = Mathf.Max(attackDuration, Mathf.Max(defenderView.GetAttackAnimationDurationSeconds(),
                         A212PresentationAssets.WindupDuration + GetContactEffectDuration(request.DefenderCardId, defenderView.PresentedHitsPerAttack)));
             }
+            var attackerSoundEnd = GetUnitAttackSoundEndOffset(request.AttackerCardId);
+            if (attackerSoundEnd > 0f)
+                attackDuration = Mathf.Max(attackDuration, attackerSoundEnd + AttackHitAfterSoundMargin);
+            if (request.DefenderCounterattacked)
+            {
+                var counterSoundEnd = GetUnitAttackSoundEndOffset(request.DefenderCardId);
+                if (counterSoundEnd > 0f)
+                    attackDuration = Mathf.Max(attackDuration, _attackImpactDelay + counterSoundEnd + AttackHitAfterSoundMargin);
+            }
             return travelDuration + attackDuration + popupDuration + reactionDuration + deathDuration + 0.1f;
         }
 
@@ -5525,9 +6520,20 @@ namespace Project333.Runtime.Presentation.Battle
                 return 0f;
             }
 
-            var spellDuration = GetSpellEffectDuration(request.SpellEffectId);
-            if (request.ReactiveArmourCue != null) spellDuration += ReactiveArmourVfx.DurationSeconds;
+            var spellDuration = RandomMachineRules.IsOutcomeToken(request.SpellEffectId)
+                ? 0f
+                : GetSpellEffectDuration(request.SpellEffectId);
+            if (request.ReactiveArmourCue != null)
+            {
+                var attacker = FindTileTextView(request.ReactiveArmourCue.AttackerOwnerId, request.ReactiveArmourCue.AttackerCoord);
+                spellDuration += ReactiveArmourVfx.DurationSeconds +
+                    GetMeleeApproachDuration(attacker?.GetComponent<TileView>()?.CurrentOccupantCardId);
+            }
             if (request.IronDomeCue != null) spellDuration += IronDomeMissileVfx.DurationSeconds;
+            if (request.ReboundingQiCue != null) spellDuration += ReboundingQiVfx.TotalDuration;
+            if (request.MirrorFieldCue != null) spellDuration += MirrorFieldVfx.TotalDuration;
+            if (request.TrapReturnCue != null) spellDuration += TrapReturnVfx.EstimateDuration(
+                FindTileTextView(request.TrapReturnCue.AttackerOwnerId, request.TrapReturnCue.AttackerCoord));
             if (request.TimedBombCountdown != null)
                 spellDuration += TimedBombPresentationVfx.DurationFor(request.TimedBombCountdown.Before, request.TimedBombCountdown.After);
             foreach (var step in request.TimedBombSteps) spellDuration += EstimateImpactAnimationDuration(step);
@@ -5602,10 +6608,20 @@ namespace Project333.Runtime.Presentation.Battle
             var presentationGeneration = _combatPresentationGeneration;
             var isWaterCannon = request.AttackerCardId == BlueDragonPresentationAssets.CardId;
             var isLaser = request.AttackerCardId == A301PresentationAssets.CardId;
+            var isSkyBattleshipCannon = request.AttackerCardId == SkyBattleshipPresentationAssets.CardId;
             var isManaCannon = request.AttackerCardId == ManaCannonPresentationAssets.CardId;
             var isCrossSlash = request.AttackerCardId == GwangmaPresentationAssets.CardId;
-            var isFireBreath = request.AttackerCardId == RedDragonPresentationAssets.CardId;
-            var isFireCounter = request.DefenderCounterattacked && request.DefenderCardId == RedDragonPresentationAssets.CardId;
+            var isFireBreath = IsBreathCard(request.AttackerCardId);
+            var isFireCounter = request.DefenderCounterattacked && IsBreathCard(request.DefenderCardId);
+            var isEarthEruption = request.AttackerCardId == GreenDragonEarthEruptionVfx.CardId;
+            var isSwordQi = HuashanSwordQiPresentationAssets.IsSwordQiAttacker(request.AttackerCardId);
+            var isSwordQiCounter = request.DefenderCounterattacked && HuashanSwordQiPresentationAssets.IsSwordQiAttacker(request.DefenderCardId);
+            var isStealthBomber = request.AttackerCardId == StealthBomberPresentationAssets.CardId;
+            var isA413 = request.AttackerCardId == A413PresentationAssets.CardId;
+            var isTank = request.AttackerCardId == TankPresentationAssets.CardId;
+            var isAntiAircraftGun = request.AttackerCardId == AntiAircraftGunPresentationAssets.CardId;
+            var isOrcShaman = request.AttackerCardId == OrcShamanPresentationAssets.CardId;
+            var isElfArrow = ElfArrowVfx.IsElfArrowAttacker(request.AttackerCardId);
             var attackerView = FindTileTextView(request.AttackerOwnerId, request.AttackerCoord);
             if (attackerView == null)
             {
@@ -5617,7 +6633,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             var attackerRuntimeId = attackerView.VisualRuntimeId;
             var targetRuntimeId = destinationView == null ? null : destinationView.VisualRuntimeId;
-            var laserImpactIdentities = (isLaser || isManaCannon) ? CaptureLaserImpactIdentities(request) : null;
+            var laserImpactIdentities = (isLaser || isManaCannon || isSkyBattleshipCannon) ? CaptureLaserImpactIdentities(request) : null;
             attackerView.RestoreVisualLayout();
             destinationView?.RestoreVisualLayout();
             var attackerStartPosition = attackerView.GetVisualWorldPosition();
@@ -5637,7 +6653,15 @@ namespace Project333.Runtime.Presentation.Battle
                                    attackerView.GetVisualNormalizedWorldPosition(new Vector2(0.5f, 0f));
                 meleeContactTarget -= visualHeight * (1f / GwangmaPresentationAssets.BoardScale - 1f) * 0.5f;
             }
-            if ((isFireBreath || isFireCounter) && shouldTravelForAttack)
+            if (isFireBreath && shouldTravelForAttack)
+                meleeContactTarget = GetBreathContactPosition(request.AttackerCardId, attackerView, destinationView, meleeContactTarget);
+            else if (shouldTravelForAttack && request.AttackerCardId == SalamanderFireBreathVfx.CardId)
+                meleeContactTarget = SalamanderFireBreathVfx.GetMeleeContactPosition(attackerView, destinationView, meleeContactTarget);
+            else if (shouldTravelForAttack && request.DefenderCounterattacked && request.DefenderCardId == SalamanderFireBreathVfx.CardId)
+                // 2026-11-30: a countering Salamander breathes from its own tile, so the attacker stops at the same
+                // standoff the Salamander uses when attacking; otherwise the counter flame burns past the attacker.
+                meleeContactTarget = SalamanderFireBreathVfx.GetCounterMeleeContactPosition(destinationView, meleeContactTarget);
+            else if (isFireCounter && shouldTravelForAttack && request.DefenderCardId == RedDragonPresentationAssets.CardId)
                 meleeContactTarget = RedDragonFireBreath.GetMeleeContactPosition(attackerView, destinationView, meleeContactTarget);
             var rangedNudgeTarget = shouldTravelForAttack
                 ? attackerStartPosition
@@ -5657,7 +6681,7 @@ namespace Project333.Runtime.Presentation.Battle
             else
             {
                 attackerView.SetVisualWorldPosition(attackerStartPosition);
-                if (!isLaser && !isManaCannon) yield return AnimateVisualTravel(attackerView, attackerStartPosition, rangedNudgeTarget, _rangedAttackNudgeDuration);
+                if (!isLaser && !isManaCannon && !isSkyBattleshipCannon && !isStealthBomber && !isA413 && !isTank && !isAntiAircraftGun && !isOrcShaman && !isElfArrow) yield return AnimateVisualTravel(attackerView, attackerStartPosition, rangedNudgeTarget, _rangedAttackNudgeDuration);
                 if (!IsAttackPresentationCurrent(presentationGeneration, attackerView, attackerRuntimeId, destinationView, targetRuntimeId)) yield break;
             }
 
@@ -5680,23 +6704,73 @@ namespace Project333.Runtime.Presentation.Battle
                 yield return PlayLaserAttackExchange(request, attackerView, destinationView, presentationGeneration, attackerRuntimeId, targetRuntimeId, laserImpactIdentities);
                 if (!IsAttackPresentationCurrent(presentationGeneration, attackerView, attackerRuntimeId, destinationView, targetRuntimeId)) yield break;
             }
+            else if (isSkyBattleshipCannon)
+            {
+                yield return PlaySkyBattleshipCannonExchange(request, attackerView, destinationView, presentationGeneration, attackerRuntimeId, targetRuntimeId, laserImpactIdentities);
+                if (!IsAttackPresentationCurrent(presentationGeneration, attackerView, attackerRuntimeId, destinationView, targetRuntimeId)) yield break;
+            }
             else
             {
+                var exchangeStartedAt = Time.unscaledTime;
+                var attackSoundEndsAt = exchangeStartedAt + GetUnitAttackSoundEndOffset(request.AttackerCardId);
                 attackerView.PlayAttackAnimation();
                 if (isWaterCannon) GetBlueDragonWaterCannon().PlayCharge();
                 if (isCrossSlash && destinationView != null) GetGwangmaCrossSlash().PlayStrike(attackerView, destinationView);
-                if (isFireBreath && destinationView != null) GetRedDragonFireBreath().PlayStrike(attackerView, destinationView);
-                if (isFireBreath) attackAnimationDuration = Mathf.Max(attackAnimationDuration, RedDragonPresentationAssets.WindupDuration + RedDragonPresentationAssets.BreathDuration);
-                var attackImpactDelay = isWaterCannon
+                TryPlayClawSlashVfx(request.AttackerCardId, attackerView, destinationView);
+                if (isFireBreath && destinationView != null) PlayBreathStrike(request.AttackerCardId, attackerView, destinationView, false);
+                if (isFireBreath) attackAnimationDuration = Mathf.Max(attackAnimationDuration, GetBreathTotalDuration(request.AttackerCardId));
+                var swordQiContactDelay = isSwordQi && destinationView != null
+                    ? PlayHuashanSwordQi(request, attackerView, destinationView)
+                    : 0f;
+                // Stealth bomber: the bomb-bay missile flies in after the Attack animation drops it.
+                var stealthBomberContactDelay = isStealthBomber && destinationView != null
+                    ? GetStealthBomberMissile().PlayStrike(attackerView, destinationView)
+                    : 0f;
+                // A-413: the rifle burst leaves the muzzle on Attack frames 1-3; damage shows after the last round lands.
+                var a413ContactDelay = isA413 && destinationView != null
+                    ? GetA413BulletBurst(false).PlayStrike(attackerView, destinationView, attackerView.PresentedHitsPerAttack)
+                    : 0f;
+                // Tank: the shell leaves the muzzle on the Attack firing frame; damage shows when it explodes.
+                var tankContactDelay = isTank && destinationView != null
+                    ? GetTankShell(false).PlayStrike(attackerView, destinationView)
+                    : 0f;
+                // 대공포: the shell leaves the muzzle on the Attack firing frame; damage shows when the flak bursts.
+                var antiAircraftContactDelay = isAntiAircraftGun && destinationView != null
+                    ? GetAntiAircraftGunShell().PlayStrike(attackerView, destinationView)
+                    : 0f;
+                // 오크 주술사: dark-crimson aura gathers at the staff tip and launches a dark-crimson orb to the target.
+                var orcShamanContactDelay = isOrcShaman && destinationView != null
+                    ? GetOrcShamanDarkOrbVfx().PlayStrike(attackerView, destinationView)
+                    : 0f;
+                // 엘프 장궁수 / 엘프 장로: straight arrow, or bent piercing arrow through front -> rear when both exist.
+                var elfArrowContactDelay = isElfArrow && destinationView != null
+                    ? PlayElfArrow(request, attackerView, destinationView)
+                    : 0f;
+                var attackImpactDelay = elfArrowContactDelay > 0f ? elfArrowContactDelay
+                    : orcShamanContactDelay > 0f ? orcShamanContactDelay
+                    : antiAircraftContactDelay > 0f ? antiAircraftContactDelay
+                    : tankContactDelay > 0f ? tankContactDelay
+                    : a413ContactDelay > 0f ? a413ContactDelay
+                    : stealthBomberContactDelay > 0f ? stealthBomberContactDelay
+                    : swordQiContactDelay > 0f ? swordQiContactDelay
+                    : isWaterCannon
                     ? BlueDragonPresentationAssets.WindupDuration
                     : isCrossSlash ? GwangmaPresentationAssets.WindupDuration
-                    : isFireBreath ? RedDragonPresentationAssets.WindupDuration
+                    : isFireBreath ? GetBreathWindupDuration(request.AttackerCardId)
+                    : isEarthEruption ? Mathf.Max(0f, attackAnimationDuration)
                     : attackAnimationDuration > 0f
                     ? Mathf.Min(_attackImpactDelay, attackAnimationDuration)
                     : _attackImpactDelay;
                 if (attackImpactDelay > 0f)
                 {
                     yield return new WaitForSecondsRealtime(attackImpactDelay);
+                    if (!IsAttackPresentationCurrent(presentationGeneration, attackerView, attackerRuntimeId, destinationView, targetRuntimeId)) yield break;
+                }
+
+                if (isEarthEruption && destinationView != null)
+                {
+                    GetGreenDragonEarthEruptionVfx().PlayEruption(destinationView);
+                    yield return new WaitForSecondsRealtime(GreenDragonEarthEruptionVfx.StrikeDelay);
                     if (!IsAttackPresentationCurrent(presentationGeneration, attackerView, attackerRuntimeId, destinationView, targetRuntimeId)) yield break;
                 }
 
@@ -5710,14 +6784,39 @@ namespace Project333.Runtime.Presentation.Battle
                 var defenderCounterattackDuration = 0f;
                 if (defenderCounterattacked)
                 {
+                    var counterSoundEnd = GetUnitAttackSoundEndOffset(request.DefenderCardId);
+                    if (counterSoundEnd > 0f)
+                        attackSoundEndsAt = Mathf.Max(attackSoundEndsAt, Time.unscaledTime + counterSoundEnd);
                     destinationView.PlayAttackAnimation();
                     if (request.DefenderCardId == GwangmaPresentationAssets.CardId)
                         GetGwangmaCrossSlash().PlayStrike(destinationView, attackerView, counterattack: true);
+                    TryPlayClawSlashVfx(request.DefenderCardId, destinationView, attackerView, counterattack: true);
                     defenderCounterattackDuration = destinationView.GetAttackAnimationDurationSeconds();
+                    if (request.DefenderCardId == TankPresentationAssets.CardId)
+                    {
+                        var counterShellDelay = GetTankShell(true).PlayStrike(destinationView, attackerView);
+                        if (counterShellDelay > 0f)
+                            defenderCounterattackDuration = Mathf.Max(defenderCounterattackDuration, counterShellDelay);
+                    }
+                    if (request.DefenderCardId == A413PresentationAssets.CardId)
+                    {
+                        var counterBurstDelay = GetA413BulletBurst(true).PlayStrike(destinationView, attackerView,
+                            destinationView.PresentedHitsPerAttack);
+                        if (counterBurstDelay > 0f)
+                            defenderCounterattackDuration = Mathf.Max(defenderCounterattackDuration, counterBurstDelay);
+                    }
                     if (isFireCounter)
                     {
-                        GetRedDragonFireBreath().PlayStrike(destinationView, attackerView, counterattack: true);
-                        defenderCounterattackDuration = Mathf.Max(defenderCounterattackDuration, RedDragonPresentationAssets.WindupDuration + RedDragonPresentationAssets.BreathDuration);
+                        PlayBreathStrike(request.DefenderCardId, destinationView, attackerView, true);
+                        defenderCounterattackDuration = Mathf.Max(defenderCounterattackDuration, GetBreathTotalDuration(request.DefenderCardId));
+                    }
+                    if (isSwordQiCounter)
+                    {
+                        var counterSwordQiDelay = PlayHuashanSwordQiCounterattack(request, destinationView, attackerView);
+                        if (counterSwordQiDelay > 0f)
+                        {
+                            defenderCounterattackDuration = Mathf.Max(defenderCounterattackDuration, HuashanSwordQiPresentationAssets.MaxTotalDuration);
+                        }
                     }
                 }
 
@@ -5731,9 +6830,18 @@ namespace Project333.Runtime.Presentation.Battle
                 }
 
                 var valuePopupCascadeDuration = QueueValuePopupAnimations(request.ValuePopupEvents);
+                QueueBlockedHitPopups(request, attackerView, attackerRuntimeId, destinationView, targetRuntimeId);
                 if (!isWaterCannon && !isFireBreath && !isFireCounter && valuePopupCascadeDuration > 0f)
                 {
                     yield return new WaitForSecondsRealtime(valuePopupCascadeDuration);
+                    if (!IsAttackPresentationCurrent(presentationGeneration, attackerView, attackerRuntimeId, destinationView, targetRuntimeId)) yield break;
+                }
+
+                // Wait until any dedicated unit attack sound finishes before playing the shared UnitHit sound.
+                var attackSoundRemaining = attackSoundEndsAt - Time.unscaledTime;
+                if (attackSoundRemaining > 0f)
+                {
+                    yield return new WaitForSecondsRealtime(attackSoundRemaining);
                     if (!IsAttackPresentationCurrent(presentationGeneration, attackerView, attackerRuntimeId, destinationView, targetRuntimeId)) yield break;
                 }
 
@@ -5756,8 +6864,10 @@ namespace Project333.Runtime.Presentation.Battle
 
                 if (request.AttackerTookDamage)
                 {
-                    // The initiating attacker keeps its attack pose through counterattack damage.
-                    attackerView.PlayDamageSound();
+                    // User decision 2026-11-24: counterattack damage plays the attacker's BeAttacked (with the
+                    // shared hit sound). A lethal counter then goes straight to Death on that contact spot.
+                    attackerView.PlayBeAttackedAnimation();
+                    reactionDuration = Mathf.Max(reactionDuration, attackerView.GetBeAttackedAnimationDurationSeconds());
                 }
 
                 var reactionWaitDuration = Mathf.Max(_attackReactionDuration, reactionDuration);
@@ -5766,6 +6876,10 @@ namespace Project333.Runtime.Presentation.Battle
                 if (isWaterCannon) reactionWaitDuration = Mathf.Max(reactionWaitDuration,
                     Mathf.Max(valuePopupCascadeDuration, BlueDragonPresentationAssets.ImpactDuration));
                 if (isFireBreath || isFireCounter) reactionWaitDuration = Mathf.Max(reactionWaitDuration, valuePopupCascadeDuration);
+                if (isEarthEruption) reactionWaitDuration = Mathf.Max(reactionWaitDuration,
+                    GreenDragonEarthEruptionVfx.TotalDuration - GreenDragonEarthEruptionVfx.StrikeDelay);
+                if (swordQiContactDelay > 0f) reactionWaitDuration = Mathf.Max(reactionWaitDuration,
+                    HuashanSwordQiPresentationAssets.MaxTotalDuration - swordQiContactDelay);
                 if (reactionWaitDuration > 0f)
                 {
                     yield return new WaitForSecondsRealtime(reactionWaitDuration);
@@ -5774,9 +6888,10 @@ namespace Project333.Runtime.Presentation.Battle
 
             }
 
-            if ((isLaser || isManaCannon) && !AreLaserImpactIdentitiesCurrent(laserImpactIdentities))
+            if ((isLaser || isManaCannon || isSkyBattleshipCannon) && !AreLaserImpactIdentitiesCurrent(laserImpactIdentities))
             {
                 if (_a301LaserAttack != null) _a301LaserAttack.Cancel();
+                if (_skyBattleshipCannonAttack != null) _skyBattleshipCannonAttack.Cancel();
             if (_gaebangChiefCoinPunch != null) _gaebangChiefCoinPunch.Cancel();
             if (_manaCannonProjectile != null) _manaCannonProjectile.Cancel();
                 attackerView.ResetCombatPresentation();
@@ -5843,7 +6958,7 @@ namespace Project333.Runtime.Presentation.Battle
             }
             else
             {
-                if (!isLaser && !isManaCannon) yield return AnimateVisualTravel(attackerView, rangedNudgeTarget, attackerStartPosition, _rangedAttackNudgeDuration);
+                if (!isLaser && !isManaCannon && !isOrcShaman) yield return AnimateVisualTravel(attackerView, rangedNudgeTarget, attackerStartPosition, _rangedAttackNudgeDuration);
                 if (!IsAttackPresentationCurrent(presentationGeneration, attackerView, attackerRuntimeId, destinationView, targetRuntimeId)) yield break;
             }
 
@@ -5856,6 +6971,52 @@ namespace Project333.Runtime.Presentation.Battle
                 yield return new WaitForSecondsRealtime(finalDeathWaitDuration);
                 if (!IsAttackPresentationCurrent(presentationGeneration, attackerView, attackerRuntimeId, destinationView, targetRuntimeId)) yield break;
             }
+        }
+
+        // Piercing Huashan units fly on to the rear tile on front-row hits; non-piercing sword-qi units end at the target.
+        private float PlayHuashanSwordQi(AttackAnimationRequest request, TileTextView attacker, TileTextView target)
+        {
+            var targetTile = target.GetComponent<TileView>();
+            if (targetTile == null) return 0f;
+            var coord = targetTile.Coord;
+            var front = FindTileTextView(request.DefenderOwnerId, new TileCoord(coord.Column, 0));
+            var rear = FindTileTextView(request.DefenderOwnerId, new TileCoord(coord.Column, 1));
+            var pierceToRear = HuashanSwordQiPresentationAssets.UsesPiercingSwordQi(request.AttackerCardId) && coord.Row == 0;
+            return GetHuashanSwordQi().PlayStrike(attacker, target, front, rear, pierceToRear);
+        }
+
+        private float PlayHuashanSwordQiCounterattack(AttackAnimationRequest request, TileTextView counterattacker, TileTextView target)
+        {
+            var counterTile = counterattacker.GetComponent<TileView>();
+            if (counterTile == null) return 0f;
+            var coord = counterTile.Coord;
+            var front = FindTileTextView(request.DefenderOwnerId, new TileCoord(coord.Column, 0));
+            var rear = FindTileTextView(request.DefenderOwnerId, new TileCoord(coord.Column, 1));
+            return GetHuashanSwordQi().PlayStrike(counterattacker, target, rear, front, pierceToRear: false, counterattack: true);
+        }
+
+        private float PlayElfArrow(AttackAnimationRequest request, TileTextView attacker, TileTextView target)
+        {
+            var targetTile = target.GetComponent<TileView>();
+            if (targetTile == null) return 0f;
+            var coord = targetTile.Coord;
+            var front = FindTileTextView(request.DefenderOwnerId, new TileCoord(coord.Column, 0));
+            var rear = FindTileTextView(request.DefenderOwnerId, new TileCoord(coord.Column, 1));
+            var hasFront = front != null && !string.IsNullOrEmpty(front.VisualRuntimeId);
+            var hasRear = rear != null && !string.IsNullOrEmpty(rear.VisualRuntimeId);
+            var attackerOccupant = attacker.GetComponent<TileView>()?.CurrentOccupant;
+            var canPierce = attackerOccupant == null || !attackerOccupant.EffectsSuppressed;
+            var pierceThroughColumn = request.AttackerCardId == ElfArrowVfx.ElfElderCardId &&
+                                      canPierce &&
+                                      hasFront &&
+                                      hasRear;
+            return GetElfArrowVfx().PlayStrike(
+                request.AttackerCardId,
+                attacker,
+                target,
+                front,
+                rear,
+                pierceThroughColumn);
         }
 
         private Dictionary<TileTextView, string> CaptureLaserImpactIdentities(AttackAnimationRequest request)
@@ -5904,10 +7065,10 @@ namespace Project333.Runtime.Presentation.Battle
                     !AreLaserImpactIdentitiesCurrent(impactIdentities)) yield break;
                 // Only display gateway-recorded packets when the projectile reaches its target.
                 var perTargetSteps = new Dictionary<string, int>(StringComparer.Ordinal);
-                var soundedTargets = new HashSet<string>(StringComparer.Ordinal);
+                var pendingHitSoundTargets = new List<TileTextView>();
                 foreach (var cue in request.ValuePopupEvents)
                 {
-                    if (cue == null || (cue.Amount <= 0 && !cue.IsInvinciblePrevented)) continue;
+                    if (cue == null || !cue.HasPresentationValue) continue;
                     var view = FindTileTextView(cue.OwnerId, cue.Coord);
                     if (view == null || !view.isActiveAndEnabled ||
                         (!string.IsNullOrWhiteSpace(cue.RuntimeId) && view.VisualRuntimeId != cue.RuntimeId)) continue;
@@ -5917,8 +7078,10 @@ namespace Project333.Runtime.Presentation.Battle
                     if (cue.IsInvinciblePrevented) view.QueueInvinciblePopup(0f, step);
                     else
                     {
-                        view.QueueFloatingValuePopup(cue.Amount, cue.IsHealing, 0f, step);
-                        if (!cue.IsHealing) { view.PlayDamageSound(); soundedTargets.Add(view.VisualRuntimeId); }
+                        view.QueueFloatingValuePopup(cue.Amount, cue.IsHealing, 0f, step, cue.DamageType, cue.IsCritical);
+                        if (cue.IsEndureTriggered) view.QueueEndurePopup(0f, step);
+                        if (cue.IsBlocked) view.QueueBlockedPopup(0f, step);
+                        if (!cue.IsHealing && !cue.IsBlocked && !pendingHitSoundTargets.Contains(view)) pendingHitSoundTargets.Add(view);
                     }
                 }
                 var reactionDuration = Mathf.Max(0f, _attackReactionDuration);
@@ -5928,18 +7091,27 @@ namespace Project333.Runtime.Presentation.Battle
                     var view = FindTileTextView(impact.OwnerId, impact.Coord);
                     if (view == null || !view.isActiveAndEnabled) continue;
                     view.PlayDamageReactionAnimation();
-                    if (!soundedTargets.Contains(view.VisualRuntimeId)) view.PlayDamageSound();
+                    if (!pendingHitSoundTargets.Contains(view)) pendingHitSoundTargets.Add(view);
                     reactionDuration = Mathf.Max(reactionDuration, view.GetBeAttackedAnimationDurationSeconds());
                 }
+                var hitSoundAt = GetUnitAttackSoundEndOffset(ManaCannonPresentationAssets.CardId);
+                var hitSoundsPlayed = false;
                 var finishAt = Mathf.Max(attacker.GetAttackAnimationDurationSeconds(),
                     Mathf.Max(ManaCannonPresentationAssets.TotalDuration,
-                        Time.unscaledTime - startedAt + Mathf.Max(reactionDuration, impactSound == null ? 0f : impactSound.length)));
+                        Mathf.Max(hitSoundAt + AttackHitAfterSoundMargin,
+                            Time.unscaledTime - startedAt + Mathf.Max(reactionDuration, impactSound == null ? 0f : impactSound.length))));
                 while (Time.unscaledTime - startedAt < finishAt)
                 {
                     if (!IsAttackPresentationCurrent(generation, attacker, attackerId, target, targetId) ||
                         !AreLaserImpactIdentitiesCurrent(impactIdentities)) yield break;
+                    if (!hitSoundsPlayed && Time.unscaledTime - startedAt >= hitSoundAt)
+                    {
+                        PlayDelayedHitSounds(pendingHitSoundTargets);
+                        hitSoundsPlayed = true;
+                    }
                     yield return null;
                 }
+                if (!hitSoundsPlayed) PlayDelayedHitSounds(pendingHitSoundTargets);
                 completed = true;
             }
             finally
@@ -5968,12 +7140,13 @@ namespace Project333.Runtime.Presentation.Battle
                 !AreLaserImpactIdentitiesCurrent(impactIdentities)) yield break;
 
             if (target != null) GetA301LaserAttack().PlayShot(attacker, target);
-            // Present recorded packets at beam emission; never apply damage or resolve counters here.
+            var shotStartedAt = Time.unscaledTime;
+            // Present recorded packets at beam emission; hold shared UnitHit until LaserShot finishes.
             var perTargetSteps = new Dictionary<string, int>(StringComparer.Ordinal);
-            var soundedTargets = new HashSet<string>(StringComparer.Ordinal);
+            var pendingHitSoundTargets = new List<TileTextView>();
             foreach (var cue in request.ValuePopupEvents)
             {
-                if (cue == null || (cue.Amount <= 0 && !cue.IsInvinciblePrevented)) continue;
+                if (cue == null || !cue.HasPresentationValue) continue;
                 var view = FindTileTextView(cue.OwnerId, cue.Coord);
                 if (view == null || !view.isActiveAndEnabled ||
                     (!string.IsNullOrWhiteSpace(cue.RuntimeId) && view.VisualRuntimeId != cue.RuntimeId)) continue;
@@ -5983,8 +7156,78 @@ namespace Project333.Runtime.Presentation.Battle
                 if (cue.IsInvinciblePrevented) view.QueueInvinciblePopup(0f, step);
                 else
                 {
-                    view.QueueFloatingValuePopup(cue.Amount, cue.IsHealing, 0f, step);
-                    if (!cue.IsHealing) { view.PlayDamageSound(); soundedTargets.Add(view.VisualRuntimeId); }
+                    view.QueueFloatingValuePopup(cue.Amount, cue.IsHealing, 0f, step, cue.DamageType, cue.IsCritical);
+                    if (cue.IsEndureTriggered) view.QueueEndurePopup(0f, step);
+                    if (cue.IsBlocked) view.QueueBlockedPopup(0f, step);
+                    if (!cue.IsHealing && !cue.IsBlocked && !pendingHitSoundTargets.Contains(view)) pendingHitSoundTargets.Add(view);
+                }
+            }
+            var reactionDuration = Mathf.Max(0f, _attackReactionDuration);
+            foreach (var impact in request.DefenderImpacts)
+            {
+                if (!impact.TookDamage) continue;
+                var view = FindTileTextView(impact.OwnerId, impact.Coord);
+                if (view == null || !view.isActiveAndEnabled) continue;
+                view.PlayDamageReactionAnimation();
+                if (!pendingHitSoundTargets.Contains(view)) pendingHitSoundTargets.Add(view);
+                reactionDuration = Mathf.Max(reactionDuration, view.GetBeAttackedAnimationDurationSeconds());
+            }
+            var sound = A301PresentationAssets.AttackSound;
+            var soundLength = sound == null ? 0f : sound.length;
+            var remaining = Mathf.Max(attackDuration - A301PresentationAssets.WindupDuration,
+                Mathf.Max(reactionDuration, Mathf.Max(A301PresentationAssets.ImpactDuration,
+                    soundLength > 0f ? soundLength + AttackHitAfterSoundMargin : 0f)));
+            var hitSoundsPlayed = false;
+            while (Time.unscaledTime - shotStartedAt < remaining)
+            {
+                if (!IsAttackPresentationCurrent(generation, attacker, attackerId, target, targetId) ||
+                    !AreLaserImpactIdentitiesCurrent(impactIdentities)) yield break;
+                if (!hitSoundsPlayed && Time.unscaledTime - shotStartedAt >= soundLength)
+                {
+                    PlayDelayedHitSounds(pendingHitSoundTargets);
+                    hitSoundsPlayed = true;
+                }
+                yield return null;
+            }
+            if (!hitSoundsPlayed) PlayDelayedHitSounds(pendingHitSoundTargets);
+        }
+
+        private IEnumerator PlaySkyBattleshipCannonExchange(AttackAnimationRequest request, TileTextView attacker,
+            TileTextView target, int generation, string attackerId, string targetId,
+            Dictionary<TileTextView, string> impactIdentities)
+        {
+            attacker.PlayAttackAnimation();
+            var rawAttackDuration = attacker.GetAttackAnimationDurationSeconds();
+            var windupDuration = SkyBattleshipPresentationAssets.ResolveWindupDuration(rawAttackDuration);
+            var attackDuration = Mathf.Max(rawAttackDuration, windupDuration + SkyBattleshipPresentationAssets.BeamDuration);
+            GetSkyBattleshipCannonAttack().PlayCharge(attacker, windupDuration);
+            yield return new WaitForSecondsRealtime(windupDuration);
+            if (!IsAttackPresentationCurrent(generation, attacker, attackerId, target, targetId) ||
+                !AreLaserImpactIdentitiesCurrent(impactIdentities))
+            {
+                if (_skyBattleshipCannonAttack != null) _skyBattleshipCannonAttack.Cancel();
+                yield break;
+            }
+
+            if (target != null) GetSkyBattleshipCannonAttack().PlayShot(attacker, target);
+            var perTargetSteps = new Dictionary<string, int>(StringComparer.Ordinal);
+            var soundedTargets = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var cue in request.ValuePopupEvents)
+            {
+                if (cue == null || !cue.HasPresentationValue) continue;
+                var view = FindTileTextView(cue.OwnerId, cue.Coord);
+                if (view == null || !view.isActiveAndEnabled ||
+                    (!string.IsNullOrWhiteSpace(cue.RuntimeId) && view.VisualRuntimeId != cue.RuntimeId)) continue;
+                var key = string.IsNullOrWhiteSpace(cue.RuntimeId) ? $"{cue.OwnerId}:{cue.Coord}" : cue.RuntimeId;
+                perTargetSteps.TryGetValue(key, out var step);
+                perTargetSteps[key] = step + 1;
+                if (cue.IsInvinciblePrevented) view.QueueInvinciblePopup(0f, step);
+                else
+                {
+                    view.QueueFloatingValuePopup(cue.Amount, cue.IsHealing, 0f, step, cue.DamageType, cue.IsCritical);
+                    if (cue.IsEndureTriggered) view.QueueEndurePopup(0f, step);
+                    if (cue.IsBlocked) view.QueueBlockedPopup(0f, step);
+                    if (!cue.IsHealing && !cue.IsBlocked) { view.PlayDamageSound(); soundedTargets.Add(view.VisualRuntimeId); }
                 }
             }
             var reactionDuration = Mathf.Max(0f, _attackReactionDuration);
@@ -5997,18 +7240,158 @@ namespace Project333.Runtime.Presentation.Battle
                 if (!soundedTargets.Contains(view.VisualRuntimeId)) view.PlayDamageSound();
                 reactionDuration = Mathf.Max(reactionDuration, view.GetBeAttackedAnimationDurationSeconds());
             }
-            var sound = A301PresentationAssets.AttackSound;
-            var remaining = Mathf.Max(attackDuration - A301PresentationAssets.WindupDuration,
-                Mathf.Max(reactionDuration, Mathf.Max(A301PresentationAssets.ImpactDuration, sound == null ? 0f : sound.length)));
+            var remaining = Mathf.Max(attackDuration - windupDuration,
+                Mathf.Max(reactionDuration, SkyBattleshipPresentationAssets.ImpactDuration));
             if (remaining > 0f) yield return new WaitForSecondsRealtime(remaining);
         }
 
 
+        private const float AttackHitAfterSoundMargin = 0.05f;
+
+        // 막힌 피해 (2026-11-25): a declared target that was hit (or an attacker that was counterattacked)
+        // but has no damage/Invincible packet at all shows a grey "0". Presentation only.
+        private void QueueBlockedHitPopups(AttackAnimationRequest request, TileTextView attacker, string attackerId,
+            TileTextView target, string targetId)
+        {
+            if (request == null) return;
+            // Summary-only requests can report damage without packets; never show "0" over real damage.
+            var targetTile = target == null ? null : target.GetComponent<TileView>();
+            var targetReportedDamage = false;
+            foreach (var impact in request.DefenderImpacts)
+                if (impact != null && (impact.TookDamage || impact.Died) && targetTile != null &&
+                    impact.OwnerId == targetTile.OwnerId && impact.Coord == targetTile.Coord)
+                    targetReportedDamage = true;
+            if (!targetReportedDamage && target != null && target.isActiveAndEnabled && !string.IsNullOrWhiteSpace(targetId) &&
+                target.VisualRuntimeId == targetId && !HasValuePacketFor(request.ValuePopupEvents, targetId))
+                target.QueueBlockedPopup();
+            if (request.DefenderCounterattacked && !request.AttackerTookDamage && !request.AttackerDied &&
+                attacker != null && attacker.isActiveAndEnabled &&
+                !string.IsNullOrWhiteSpace(attackerId) && attacker.VisualRuntimeId == attackerId &&
+                !HasValuePacketFor(request.ValuePopupEvents, attackerId))
+                attacker.QueueBlockedPopup();
+        }
+
+        private static bool HasValuePacketFor(IReadOnlyList<BattleValuePopupEvent> popups, string runtimeId)
+        {
+            if (popups == null) return false;
+            foreach (var popup in popups)
+                if (popup != null && popup.RuntimeId == runtimeId && popup.HasPresentationValue)
+                    return true;
+            return false;
+        }
+
+        private static bool HasEndurePacketFor(IReadOnlyList<BattleValuePopupEvent> popups, string runtimeId)
+        {
+            if (popups == null || string.IsNullOrWhiteSpace(runtimeId)) return false;
+            foreach (var popup in popups)
+                if (popup != null && popup.IsEndureTriggered && popup.RuntimeId == runtimeId) return true;
+            return false;
+        }
+
         private static float GetContactEffectDuration(string cardId, int hits)
         {
-            return cardId == GaebangChiefPresentationAssets.CardId
+            var baseDuration = cardId == GaebangChiefPresentationAssets.CardId
                 ? GaebangChiefPresentationAssets.ImpactDuration
                 : A212PresentationAssets.GetGrindDuration(hits, A212PresentationAssets.HitInterval);
+            var soundEndOffset = GetUnitAttackSoundEndOffset(cardId);
+            var soundDurationAfterWindup = soundEndOffset > 0f
+                ? Mathf.Max(0f, soundEndOffset - A212PresentationAssets.WindupDuration) + AttackHitAfterSoundMargin
+                : 0f;
+            return Mathf.Max(baseDuration, soundDurationAfterWindup);
+        }
+
+        // Returns when the unit's dedicated attack sound finishes, measured from the start of the
+        // attack animation (t = 0). Units without a dedicated attack sound return 0.
+        public static float GetUnitAttackSoundEndOffset(string cardId)
+        {
+            if (string.IsNullOrWhiteSpace(cardId)) return 0f;
+            if (cardId == A212PresentationAssets.CardId)
+            {
+                var clip = A212PresentationAssets.AttackSound;
+                return clip == null ? 0f : A212PresentationAssets.WindupDuration + clip.length;
+            }
+            if (cardId == GaebangChiefPresentationAssets.CardId)
+            {
+                var clip = GaebangChiefPresentationAssets.AttackSound;
+                return clip == null ? 0f : clip.length;
+            }
+            if (cardId == A301PresentationAssets.CardId)
+            {
+                var clip = A301PresentationAssets.AttackSound;
+                return clip == null ? 0f : A301PresentationAssets.WindupDuration + clip.length;
+            }
+            if (cardId == ManaCannonPresentationAssets.CardId)
+            {
+                var shot = ManaCannonPresentationAssets.AttackSound;
+                var impact = ManaCannonPresentationAssets.ImpactSound;
+                var shotEnd = shot == null ? 0f : shot.length;
+                var impactEnd = impact == null ? 0f : ManaCannonPresentationAssets.ContactAt + impact.length;
+                return Mathf.Max(shotEnd, impactEnd);
+            }
+            if (cardId == BlueDragonPresentationAssets.CardId)
+            {
+                var charge = BlueDragonPresentationAssets.GetSound("WaterCannonCharge");
+                var launch = BlueDragonPresentationAssets.GetSound("WaterCannonLaunch");
+                var chargeEnd = charge == null ? 0f : charge.length;
+                var launchEnd = launch == null ? 0f : BlueDragonPresentationAssets.WindupDuration + launch.length;
+                return Mathf.Max(chargeEnd, launchEnd);
+            }
+            if (cardId == GwangmaPresentationAssets.CardId)
+            {
+                var draw = GwangmaPresentationAssets.GetSound("SwordDraw");
+                var swing = GwangmaPresentationAssets.GetSound("SwordSwing");
+                var drawEnd = draw == null ? 0f : draw.length;
+                var swingStart = Mathf.Max(0f, GwangmaPresentationAssets.WindupDuration - GwangmaPresentationAssets.SwingLeadDuration);
+                var swingEnd = swing == null ? 0f : swingStart + swing.length;
+                return Mathf.Max(drawEnd, swingEnd);
+            }
+            if (cardId == RedDragonPresentationAssets.CardId)
+            {
+                var clip = RedDragonPresentationAssets.BreathSound;
+                return clip == null ? 0f : RedDragonPresentationAssets.WindupDuration + clip.length;
+            }
+            if (cardId == PhoenixPresentationAssets.CardId)
+            {
+                var clip = PhoenixPresentationAssets.BreathSound;
+                return clip == null ? 0f : PhoenixPresentationAssets.WindupDuration + clip.length;
+            }
+            if (cardId == A413PresentationAssets.CardId)
+            {
+                var clip = A413PresentationAssets.AttackSound;
+                return clip == null ? 0f : clip.length;
+            }
+            if (cardId == TankPresentationAssets.CardId)
+            {
+                var clip = TankPresentationAssets.AttackSound;
+                return clip == null ? 0f : clip.length;
+            }
+            return 0f;
+        }
+
+        private static void PlayDelayedHitSounds(List<TileTextView> targets)
+        {
+            for (var i = 0; i < targets.Count; i++)
+            {
+                var view = targets[i];
+                if (view != null && view.isActiveAndEnabled) view.PlayDamageSound();
+            }
+        }
+
+        // Damage dealt by a contact-exchange unit with a dedicated attack sound (A-212, GaebangChief)
+        // holds its shared UnitHit sound until that unit's attack sound finishes.
+        private static bool TryGetDelayedContactHitSoundEndOffset(BattleValuePopupEvent cue, AttackAnimationRequest request,
+            string attackerId, string targetId, out float soundEndOffset)
+        {
+            soundEndOffset = 0f;
+            if (cue == null || cue.IsHealing || cue.IsInvinciblePrevented || cue.Amount <= 0) return false;
+            var sourceCardId = cue.SourceCardId;
+            if (!string.IsNullOrWhiteSpace(cue.SourceRuntimeId))
+            {
+                if (cue.SourceRuntimeId == attackerId) sourceCardId = request.AttackerCardId;
+                else if (cue.SourceRuntimeId == targetId) sourceCardId = request.DefenderCardId;
+            }
+            soundEndOffset = GetUnitAttackSoundEndOffset(sourceCardId);
+            return soundEndOffset > 0f;
         }
 
         private IEnumerator PlayContactAttackExchange(AttackAnimationRequest request, TileTextView attacker,
@@ -6042,7 +7425,7 @@ namespace Project333.Runtime.Presentation.Battle
             for (var i = 0; i < cueTimes.Length; i++)
             {
                 var cue = request.ValuePopupEvents[i];
-                if (cue == null || (cue.Amount <= 0 && !cue.IsInvinciblePrevented)) continue;
+                if (cue == null || !cue.HasPresentationValue) continue;
                 var key = string.IsNullOrWhiteSpace(cue.RuntimeId) ? $"{cue.OwnerId}:{cue.Coord}" : cue.RuntimeId;
                 perTargetSteps.TryGetValue(key, out var step);
                 cueTimes[i] = windup + step * hitInterval;
@@ -6054,6 +7437,14 @@ namespace Project333.Runtime.Presentation.Battle
 
             var startedAt = Time.unscaledTime;
             var fallbackHitPlayed = false;
+            var attackerSoundEnd = GetUnitAttackSoundEndOffset(request.AttackerCardId);
+            var counterSoundEnd = counterattacked ? GetUnitAttackSoundEndOffset(request.DefenderCardId) : 0f;
+            var maxSoundEnd = Mathf.Max(attackerSoundEnd, counterSoundEnd);
+            var fallbackHitAt = maxSoundEnd > 0f ? maxSoundEnd : windup;
+            var delayedHitTargets = new List<TileTextView>();
+            var delayedHitTimes = new List<float>();
+            var delayedHitPlayed = new List<bool>();
+            if (maxSoundEnd > 0f) duration = Mathf.Max(duration, maxSoundEnd + AttackHitAfterSoundMargin);
             while (Time.unscaledTime - startedAt < duration)
             {
                 if (!IsAttackPresentationCurrent(generation, attacker, attackerId, target, targetId)) yield break;
@@ -6061,7 +7452,7 @@ namespace Project333.Runtime.Presentation.Battle
                 for (var i = 0; i < cueTimes.Length; i++)
                 {
                     var cue = request.ValuePopupEvents[i];
-                    if (cueShown[i] || cue == null || (cue.Amount <= 0 && !cue.IsInvinciblePrevented) ||
+                    if (cueShown[i] || cue == null || !cue.HasPresentationValue ||
                         elapsed < cueTimes[i]) continue;
                     cueShown[i] = true;
                     var view = FindTileTextView(cue.OwnerId, cue.Coord);
@@ -6070,11 +7461,34 @@ namespace Project333.Runtime.Presentation.Battle
                     if (cue.IsInvinciblePrevented) view.QueueInvinciblePopup(0f, cueSteps[i]);
                     else
                     {
-                        view.QueueFloatingValuePopup(cue.Amount, cue.IsHealing, 0f, cueSteps[i]);
-                        if (!cue.IsHealing) view.PlayDamageSound();
+                        view.QueueFloatingValuePopup(cue.Amount, cue.IsHealing, 0f, cueSteps[i], cue.DamageType, cue.IsCritical);
+                        if (cue.IsEndureTriggered) view.QueueEndurePopup(0f, cueSteps[i]);
+                        if (cue.IsBlocked) view.QueueBlockedPopup(0f, cueSteps[i]);
+                        if (TryGetDelayedContactHitSoundEndOffset(cue, request, attackerId, targetId, out var soundEndAt))
+                        {
+                            var existingIndex = delayedHitTargets.IndexOf(view);
+                            if (existingIndex < 0)
+                            {
+                                delayedHitTargets.Add(view);
+                                delayedHitTimes.Add(soundEndAt);
+                                delayedHitPlayed.Add(false);
+                            }
+                            else if (!delayedHitPlayed[existingIndex])
+                            {
+                                delayedHitTimes[existingIndex] = Mathf.Max(delayedHitTimes[existingIndex], soundEndAt);
+                            }
+                        }
+                        else if (!cue.IsHealing && !cue.IsBlocked) view.PlayDamageSound();
                     }
                 }
-                if (!fallbackHitPlayed && !hasDamageCue && elapsed >= windup)
+                for (var i = 0; i < delayedHitTargets.Count; i++)
+                {
+                    if (delayedHitPlayed[i] || elapsed < delayedHitTimes[i]) continue;
+                    var view = delayedHitTargets[i];
+                    if (view != null && view.isActiveAndEnabled) view.PlayDamageSound();
+                    delayedHitPlayed[i] = true;
+                }
+                if (!fallbackHitPlayed && !hasDamageCue && elapsed >= fallbackHitAt)
                 {
                     // Compatibility for summary-only presentation requests; never invent damage.
                     foreach (var impact in request.DefenderImpacts)
@@ -6084,8 +7498,16 @@ namespace Project333.Runtime.Presentation.Battle
                 }
                 yield return null;
             }
+            for (var i = 0; i < delayedHitTargets.Count; i++)
+            {
+                if (delayedHitPlayed[i]) continue;
+                var view = delayedHitTargets[i];
+                if (view != null && view.isActiveAndEnabled) view.PlayDamageSound();
+                delayedHitPlayed[i] = true;
+            }
 
             if (!IsAttackPresentationCurrent(generation, attacker, attackerId, target, targetId)) yield break;
+            QueueBlockedHitPopups(request, attacker, attackerId, target, targetId);
 
             var reactionDuration = Mathf.Max(0f, _attackReactionDuration);
             foreach (var impact in request.DefenderImpacts)
@@ -6096,7 +7518,12 @@ namespace Project333.Runtime.Presentation.Battle
                 view.PlayDamageReactionAnimation();
                 reactionDuration = Mathf.Max(reactionDuration, view.GetBeAttackedAnimationDurationSeconds());
             }
-            // The initiating attacker keeps its Attack pose through counterattack damage.
+            // Counterattack damage also plays the attacker's BeAttacked (hit sounds already played per packet).
+            if (request.AttackerTookDamage && IsAttackPresentationCurrent(generation, attacker, attackerId, target, targetId))
+            {
+                attacker.PlayDamageReactionAnimation();
+                reactionDuration = Mathf.Max(reactionDuration, attacker.GetBeAttackedAnimationDurationSeconds());
+            }
             if (reactionDuration > 0f) yield return new WaitForSecondsRealtime(reactionDuration);
             if (counterattacked && IsAttackPresentationCurrent(generation, attacker, attackerId, target, targetId))
                 target.PlayIdleAnimation();
@@ -6116,6 +7543,12 @@ namespace Project333.Runtime.Presentation.Battle
                 GetGwangmaCrossSlash().PlayStrike(attacker, target, counterattack);
             else if (cardId == RedDragonPresentationAssets.CardId)
                 GetRedDragonFireBreath().PlayStrike(attacker, target, counterattack);
+            else if (cardId == PhoenixPresentationAssets.CardId)
+                GetPhoenixFlameBreath().PlayStrike(attacker, target, counterattack);
+            else if (cardId == A113FlamethrowerVfx.CardId || cardId == UnicornHornVfx.CardId)
+                PlayBreathStrike(cardId, attacker, target, counterattack);
+            else
+                TryPlayClawSlashVfx(cardId, attacker, target, counterattack);
         }
 
 
@@ -6165,11 +7598,36 @@ namespace Project333.Runtime.Presentation.Battle
             }
             if (request.ReactiveArmourCue != null)
             {
+                // User decision 2026-11-23: the melee attacker first runs to the protected master,
+                // then its Attack clip and the armour activation start together on the attacker.
+                yield return ApproachReactiveArmourTarget(request.ReactiveArmourCue);
+                if (presentationGeneration != _combatPresentationGeneration) yield break;
+                FindReactiveArmourAttackerView(request.ReactiveArmourCue)?.PlayAttackAnimation();
                 var duration = PlayReactiveArmour(request);
                 if (duration > 0f) yield return new WaitForSecondsRealtime(ReactiveArmourVfx.EngulfDelaySeconds);
                 if (presentationGeneration != _combatPresentationGeneration) yield break;
                 if (duration > 0f) _reactiveArmourVfx?.TryBeginEngulf();
                 PlayReactiveArmourAttackerDeath(request);
+            }
+            if (request.TrapReturnCue != null)
+            {
+                var duration = PlayTrapReturn(request);
+                if (duration > 0f) yield return new WaitForSecondsRealtime(duration);
+                if (presentationGeneration != _combatPresentationGeneration) yield break;
+            }
+            if (request.ReboundingQiCue != null)
+            {
+                // Hold the damage popup until the palm blast lands; the burst tail keeps playing.
+                var duration = PlayReboundingQi(request);
+                if (duration > 0f) yield return new WaitForSecondsRealtime(ReboundingQiVfx.ImpactDelaySeconds);
+                if (presentationGeneration != _combatPresentationGeneration) yield break;
+            }
+            if (request.MirrorFieldCue != null)
+            {
+                // Hold the damage popup until the reflected beam lands.
+                var duration = PlayMirrorField(request);
+                if (duration > 0f) yield return new WaitForSecondsRealtime(MirrorFieldVfx.ImpactDelaySeconds);
+                if (presentationGeneration != _combatPresentationGeneration) yield break;
             }
             ProjectDeferredSpellHp(request, afterImpact: false);
             yield return PlaySpellEffectAnimationSequence(request);
@@ -6183,7 +7641,7 @@ namespace Project333.Runtime.Presentation.Battle
             }) : request.ValuePopupEvents;
             var valuePopupCascadeDuration = QueueValuePopupAnimations(popups);
             // Meteor popups and Hurt begin together at impact while the explosion continues.
-            if (valuePopupCascadeDuration > 0f && request.SpellEffectId != MeteorRules.EffectId && request.SpellEffectId != FireSpearRules.EffectId && request.SpellEffectId != EndTurnService.RedDragonFlamesEffectId)
+            if (valuePopupCascadeDuration > 0f && request.SpellEffectId != MeteorRules.EffectId && request.SpellEffectId != FireSpearRules.EffectId && request.SpellEffectId != RpgLauncherVfx.EffectId && request.SpellEffectId != EndTurnService.RedDragonFlamesEffectId && request.SpellEffectId != WhitePhosphorusGrenadeRules.TurnEndBurnEffectId)
             {
                 yield return new WaitForSecondsRealtime(valuePopupCascadeDuration);
                 if (presentationGeneration != _combatPresentationGeneration) yield break;
@@ -6260,17 +7718,33 @@ namespace Project333.Runtime.Presentation.Battle
                 if (remaining > 0f) yield return new WaitForSecondsRealtime(remaining);
                 if (presentationGeneration != _combatPresentationGeneration) yield break;
             }
-            if (request.SpellEffectId == EndTurnService.RedDragonFlamesEffectId && _redDragonEndTurnFlamesVfx != null)
+            // A body that is still shown after the blast (e.g. a sealed Demon King) returns to its tile.
+            if (request.ReactiveArmourCue != null)
+            {
+                var armourAttacker = FindReactiveArmourAttackerView(request.ReactiveArmourCue);
+                if (armourAttacker != null && !armourAttacker.IsDeathPresentation) armourAttacker.RestoreVisualLayout();
+            }
+            if ((request.SpellEffectId == EndTurnService.RedDragonFlamesEffectId || request.SpellEffectId == WhitePhosphorusGrenadeRules.TurnEndBurnEffectId) && _redDragonEndTurnFlamesVfx != null)
             {
                 var remaining = _redDragonEndTurnFlamesVfx.RemainingDurationSeconds;
                 if (remaining > 0f) yield return new WaitForSecondsRealtime(remaining);
                 if (presentationGeneration != _combatPresentationGeneration) yield break;
             }
+            if (request.SpellEffectId == EndTurnService.BlueDragonIceBreathEffectId && _blueDragonIceBreathVfx != null)
+            {
+                var remaining = _blueDragonIceBreathVfx.RemainingDurationSeconds;
+                if (remaining > 0f) yield return new WaitForSecondsRealtime(remaining);
+                if (presentationGeneration != _combatPresentationGeneration) yield break;
+            }
             if ((request.SpellEffectId == MeteorRules.EffectId && _meteorVfx != null) ||
-                (request.SpellEffectId == FireSpearRules.EffectId && _fireSpearVfx != null))
+                (request.SpellEffectId == FireSpearRules.EffectId && _fireSpearVfx != null) ||
+                (request.SpellEffectId == RpgLauncherVfx.EffectId && _rpgLauncherVfx != null))
             {
                 var remaining = request.SpellEffectId == FireSpearRules.EffectId
-                    ? _fireSpearVfx.RemainingDurationSeconds : _meteorVfx.RemainingDurationSeconds;
+                    ? _fireSpearVfx.RemainingDurationSeconds
+                    : request.SpellEffectId == RpgLauncherVfx.EffectId
+                        ? _rpgLauncherVfx.RemainingDurationSeconds
+                        : _meteorVfx.RemainingDurationSeconds;
                 if (remaining > 0f) yield return new WaitForSecondsRealtime(remaining);
                 if (presentationGeneration != _combatPresentationGeneration) yield break;
             }
@@ -6304,6 +7778,29 @@ namespace Project333.Runtime.Presentation.Battle
             }
         }
 
+        private TileTextView FindReactiveArmourAttackerView(DestructionTrapActivationCue cue)
+        {
+            if (cue == null) return null;
+            var view = FindTileTextView(cue.AttackerOwnerId, cue.AttackerCoord);
+            return view != null && view.isActiveAndEnabled && view.VisualRuntimeId == cue.AttackerRuntimeId ? view : null;
+        }
+
+        // Same melee approach as an ordinary attack: Run toward the master's contact point.
+        private IEnumerator ApproachReactiveArmourTarget(DestructionTrapActivationCue cue)
+        {
+            var attackerView = FindReactiveArmourAttackerView(cue);
+            var masterView = FindTileTextView(cue.MasterOwnerId, cue.MasterCoord);
+            if (attackerView == null || masterView == null || masterView.VisualRuntimeId != cue.MasterRuntimeId) yield break;
+            attackerView.RestoreVisualLayout();
+            masterView.RestoreVisualLayout();
+            var start = attackerView.GetVisualWorldPosition();
+            var contact = GetMeleeAttackContactTarget(masterView, cue.MasterOwnerId, masterView.GetVisualWorldPosition(),
+                _meleeAttackContactOffset, _meleeAttackSideOffset);
+            attackerView.PlayRunAnimation();
+            yield return AnimateVisualTravel(attackerView, start, contact,
+                GetMeleeApproachDuration(attackerView.GetComponent<TileView>()?.CurrentOccupantCardId));
+        }
+
         private static bool IsReactiveArmourAttackerDeath(ImpactAnimationRequest request, AttackAnimationImpact impact)
         {
             var cue = request.ReactiveArmourCue;
@@ -6329,7 +7826,7 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void ProjectDeferredSpellHp(ImpactAnimationRequest request, bool afterImpact)
         {
-            if (request.SpellEffectId != MeteorRules.EffectId && request.SpellEffectId != FireSpearRules.EffectId && request.SpellEffectId != EndTurnService.RedDragonFlamesEffectId) return;
+            if (request.SpellEffectId != MeteorRules.EffectId && request.SpellEffectId != FireSpearRules.EffectId && request.SpellEffectId != RpgLauncherVfx.EffectId && request.SpellEffectId != EndTurnService.RedDragonFlamesEffectId && request.SpellEffectId != WhitePhosphorusGrenadeRules.TurnEndBurnEffectId && request.SpellEffectId != R320Rules.RepairEffectId) return;
             var values = new Dictionary<string, BattleValuePopupEvent>(StringComparer.Ordinal);
             foreach (var popup in request.ValuePopupEvents)
             {
@@ -6472,7 +7969,7 @@ namespace Project333.Runtime.Presentation.Battle
             foreach (var valuePopupEvent in battleState.ValuePopupEvents)
             {
                 if (valuePopupEvent == null ||
-                    (valuePopupEvent.Amount <= 0 && !valuePopupEvent.IsInvinciblePrevented))
+                    !valuePopupEvent.HasPresentationValue)
                 {
                     continue;
                 }
@@ -6490,7 +7987,10 @@ namespace Project333.Runtime.Presentation.Battle
                     valuePopupEvent.DamageType,
                     valuePopupEvent.HpBefore,
                     valuePopupEvent.HpAfter,
-                    valuePopupEvent.IsInvinciblePrevented));
+                    valuePopupEvent.IsInvinciblePrevented,
+                    valuePopupEvent.IsCritical,
+                    valuePopupEvent.IsEndureTriggered,
+                    valuePopupEvent.IsBlocked));
             }
 
             return clonedEvents;
@@ -6514,7 +8014,8 @@ namespace Project333.Runtime.Presentation.Battle
                     occupant.RuntimeId,
                     occupant.OwnerId,
                     occupant.Position,
-                    occupant.CurrentHp, occupant.CardId, occupant.IsDemonKingRevivalPending, occupant.Kind));
+                    occupant.CurrentHp, occupant.CardId, occupant.IsDemonKingRevivalPending, occupant.Kind,
+                    occupant.ReviveUsed, occupant.LastPhoenixRevivalTurnNumber));
             }
         }
 
@@ -6532,7 +8033,7 @@ namespace Project333.Runtime.Presentation.Battle
             foreach (var valuePopupEvent in valuePopupEvents)
             {
                 if (valuePopupEvent == null ||
-                    (valuePopupEvent.Amount <= 0 && !valuePopupEvent.IsInvinciblePrevented))
+                    !valuePopupEvent.HasPresentationValue)
                 {
                     continue;
                 }
@@ -6558,7 +8059,11 @@ namespace Project333.Runtime.Presentation.Battle
                         valuePopupEvent.Amount,
                         valuePopupEvent.IsHealing,
                         scheduledDelay,
-                        delayStepIndex);
+                        delayStepIndex,
+                        valuePopupEvent.DamageType,
+                        valuePopupEvent.IsCritical);
+                    if (valuePopupEvent.IsEndureTriggered) targetView.QueueEndurePopup(scheduledDelay, delayStepIndex);
+                    if (valuePopupEvent.IsBlocked) targetView.QueueBlockedPopup(scheduledDelay, delayStepIndex);
                 }
                 perRuntimeIdDelaySteps[runtimeId] = delayStepIndex + 1;
                 maxScheduledDelay = Mathf.Max(maxScheduledDelay, scheduledDelay);
@@ -6566,6 +8071,135 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             return anyPopupQueued ? maxScheduledDelay + Mathf.Max(0f, _valuePopupCascadeDelay) : 0f;
+        }
+
+        private static AttackAnimationRequest BuildResolvedLocalAttackAnimationRequest(
+            BattlePresentationSnapshot beforeSnapshot,
+            BattlePresentationSnapshot afterSnapshot,
+            PlayerId attackerOwnerId,
+            TileCoord attackerCoord,
+            PlayerId declaredDefenderOwnerId,
+            TileCoord declaredTargetCoord,
+            ShielderService.ShielderInfo declaredShielderInfo,
+            bool attackerIsRanged,
+            bool declaredDefenderCounterattacks,
+            IReadOnlyList<BattleValuePopupEvent> valuePopupEvents,
+            BattleAttackResolution resolution,
+            IReadOnlyList<BattleValuePopupEvent> rawValuePopupEvents)
+        {
+            if (resolution == null ||
+                (resolution.ResolvedTargetOwnerId == declaredDefenderOwnerId &&
+                 resolution.ResolvedTargetCoord == declaredTargetCoord))
+            {
+                return BuildAttackAnimationRequest(
+                    beforeSnapshot,
+                    afterSnapshot,
+                    attackerOwnerId,
+                    attackerCoord,
+                    declaredDefenderOwnerId,
+                    declaredTargetCoord,
+                    declaredShielderInfo,
+                    attackerIsRanged,
+                    declaredDefenderCounterattacks,
+                    valuePopupEvents);
+            }
+
+            if (beforeSnapshot == null)
+            {
+                return null;
+            }
+
+            var attackerBefore = beforeSnapshot.FindByCoord(attackerOwnerId, attackerCoord);
+            if (attackerBefore == null)
+            {
+                return null;
+            }
+
+            var actualDefenderOwnerId = resolution.ResolvedTargetOwnerId;
+            var actualTargetCoord = resolution.ResolvedTargetCoord;
+            var travelTargetCoord = actualTargetCoord;
+            if (valuePopupEvents != null)
+            {
+                foreach (var popup in valuePopupEvents)
+                {
+                    if (popup != null &&
+                        popup.Cause == BattleValueChangeCause.NormalAttack &&
+                        popup.OwnerId == actualDefenderOwnerId)
+                    {
+                        travelTargetCoord = popup.Coord;
+                        break;
+                    }
+                }
+            }
+
+            var counterattacked = false;
+            var counterCheckSource = rawValuePopupEvents ?? valuePopupEvents;
+            if (counterCheckSource != null)
+            {
+                foreach (var popup in counterCheckSource)
+                {
+                    if (popup != null &&
+                        popup.Cause == BattleValueChangeCause.Counterattack &&
+                        popup.OwnerId == attackerOwnerId &&
+                        popup.Coord == attackerCoord)
+                    {
+                        counterattacked = true;
+                        break;
+                    }
+                }
+            }
+
+            var attackerAfter = afterSnapshot == null ? null : afterSnapshot.FindByRuntimeId(attackerBefore.RuntimeId);
+            var request = new AttackAnimationRequest(
+                attackerOwnerId,
+                attackerCoord,
+                actualDefenderOwnerId,
+                actualTargetCoord,
+                travelTargetCoord,
+                attackerIsRanged)
+            {
+                AttackerCardId = attackerBefore.CardId,
+                DefenderCardId = beforeSnapshot.FindByCoord(actualDefenderOwnerId, travelTargetCoord)?.CardId,
+                DefenderCounterattacked = counterattacked,
+                AttackerTookDamage = DidLoseHp(attackerBefore, attackerAfter) ||
+                    HasEndurePacketFor(valuePopupEvents, attackerBefore.RuntimeId),
+                AttackerDied = DidDie(attackerBefore, attackerAfter),
+            };
+            request.ValuePopupEvents.AddRange(valuePopupEvents ?? Array.Empty<BattleValuePopupEvent>());
+
+            var actualTargetBefore = beforeSnapshot.FindByCoord(actualDefenderOwnerId, actualTargetCoord);
+            if (actualTargetBefore != null)
+            {
+                AddImpactIfNeeded(request, beforeSnapshot, afterSnapshot, actualDefenderOwnerId, actualTargetCoord, actualTargetBefore.RuntimeId);
+            }
+            if (travelTargetCoord != actualTargetCoord)
+            {
+                var travelBefore = beforeSnapshot.FindByCoord(actualDefenderOwnerId, travelTargetCoord);
+                if (travelBefore != null)
+                {
+                    AddImpactIfNeeded(request, beforeSnapshot, afterSnapshot, actualDefenderOwnerId, travelTargetCoord, travelBefore.RuntimeId);
+                }
+            }
+
+            foreach (var valuePopupEvent in valuePopupEvents ?? Array.Empty<BattleValuePopupEvent>())
+            {
+                if (valuePopupEvent == null ||
+                    valuePopupEvent.IsHealing ||
+                    valuePopupEvent.Cause != BattleValueChangeCause.Piercing)
+                {
+                    continue;
+                }
+
+                AddImpactIfNeeded(
+                    request,
+                    beforeSnapshot,
+                    afterSnapshot,
+                    valuePopupEvent.OwnerId,
+                    valuePopupEvent.Coord,
+                    valuePopupEvent.RuntimeId);
+            }
+
+            return request;
         }
 
         private static AttackAnimationRequest BuildAttackAnimationRequest(
@@ -6607,7 +8241,8 @@ namespace Project333.Runtime.Presentation.Battle
                     shielderInfo.IsProtected && shielderInfo.ShielderCoord.HasValue
                         ? shielderInfo.ShielderCoord.Value : declaredTargetCoord)?.CardId,
                 DefenderCounterattacked = defenderCounterattacks,
-                AttackerTookDamage = DidLoseHp(attackerBefore, attackerAfter),
+                AttackerTookDamage = DidLoseHp(attackerBefore, attackerAfter) ||
+                    HasEndurePacketFor(valuePopupEvents, attackerBefore.RuntimeId),
                 AttackerDied = DidDie(attackerBefore, attackerAfter),
             };
             request.ValuePopupEvents.AddRange(valuePopupEvents ?? Array.Empty<BattleValuePopupEvent>());
@@ -6667,7 +8302,7 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 SpellEffectId = ResolveDamageSpellEffectId(sourceCardId),
                 SpellCasterOwnerId = spellCasterOwnerId,
-                GuardAreaRuntimeIds = sourceCardId == EarthquakeRules.CardId || sourceCardId == MeteorRules.CardId || sourceCardId == FireSpearRules.CardId || sourceCardId == TrapMirrorFieldCardRules.CardId || sourceCardId == SummonTrapCardRules.CardId || IsDirectDestructionTrapCard(sourceCardId),
+                GuardAreaRuntimeIds = sourceCardId == EarthquakeRules.CardId || sourceCardId == MeteorRules.CardId || sourceCardId == FireSpearRules.CardId || IsAttackCancelDamageTrapCard(sourceCardId) || sourceCardId == SummonTrapCardRules.CardId || IsDirectDestructionTrapCard(sourceCardId),
             };
             request.ValuePopupEvents.AddRange(valuePopupEvents ?? Array.Empty<BattleValuePopupEvent>());
             if (request.SpellEffectId == FireboltSpellEffectId && valuePopupEvents != null)
@@ -6699,7 +8334,7 @@ namespace Project333.Runtime.Presentation.Battle
                     ? HasRecordedDamage(valuePopupEvents, before.RuntimeId)
                     : DidLoseHp(before, after);
                 var died = DidDie(before, after);
-                if ((sourceCardId == EarthquakeRules.CardId || sourceCardId == MeteorRules.CardId || sourceCardId == FireSpearRules.CardId || sourceCardId == TrapMirrorFieldCardRules.CardId || sourceCardId == SummonTrapCardRules.CardId || IsDirectDestructionTrapCard(sourceCardId)) &&
+                if ((sourceCardId == EarthquakeRules.CardId || sourceCardId == MeteorRules.CardId || sourceCardId == FireSpearRules.CardId || IsAttackCancelDamageTrapCard(sourceCardId) || sourceCardId == SummonTrapCardRules.CardId || IsDirectDestructionTrapCard(sourceCardId)) &&
                     after != null && after.IsRevivalPending) died = false;
                 if (!tookDamage && !died)
                 {
@@ -6716,16 +8351,19 @@ namespace Project333.Runtime.Presentation.Battle
             if (afterSnapshot != null && afterSnapshot.AreaSpellEvents.Exists(e =>
                 !beforeSnapshot.AreaSpellEvents.Contains(e) &&
                 (e.EffectId == EndTurnService.RedDragonFlamesEffectId ||
-                    (beforeSnapshot.Phase == PhaseType.TurnStart && e.EffectId == FirewallSpellEffectId))))
+                    e.EffectId == EndTurnService.BlueDragonIceBreathEffectId ||
+                    e.EffectId == WhitePhosphorusGrenadeRules.TurnEndBurnEffectId ||
+                    (beforeSnapshot.Phase == PhaseType.TurnStart &&
+                        (e.EffectId == FirewallSpellEffectId || RandomMachineRules.IsOutcomeToken(e.EffectId))))))
                 BuildAreaSpellSteps(request, beforeSnapshot, afterSnapshot);
             else if (beforeSnapshot.Phase == PhaseType.TurnStart && afterSnapshot != null && request.TimedBombSteps.Count == 0 &&
-                (beforeSnapshot.AreaSpellEvents.Exists(e => e.EffectId == FirewallSpellEffectId || e.EffectId == EndTurnService.RedDragonFlamesEffectId) || afterSnapshot.AreaSpellEvents.Exists(e => e.EffectId == FirewallSpellEffectId || e.EffectId == EndTurnService.RedDragonFlamesEffectId)))
+                (beforeSnapshot.AreaSpellEvents.Exists(e => e.EffectId == FirewallSpellEffectId || e.EffectId == EndTurnService.RedDragonFlamesEffectId || e.EffectId == EndTurnService.BlueDragonIceBreathEffectId || e.EffectId == WhitePhosphorusGrenadeRules.TurnEndBurnEffectId) || afterSnapshot.AreaSpellEvents.Exists(e => e.EffectId == FirewallSpellEffectId || e.EffectId == EndTurnService.RedDragonFlamesEffectId || e.EffectId == EndTurnService.BlueDragonIceBreathEffectId || e.EffectId == WhitePhosphorusGrenadeRules.TurnEndBurnEffectId)))
             {
                 request.ValuePopupEvents.Clear();
                 for (var index = Math.Min(beforeSnapshot.RawValuePopupEvents.Count, afterSnapshot.RawValuePopupEvents.Count); index < afterSnapshot.RawValuePopupEvents.Count; index++)
                 {
                     var popup = afterSnapshot.RawValuePopupEvents[index];
-                    if (popup != null && (popup.Amount > 0 || popup.IsInvinciblePrevented)) request.ValuePopupEvents.Add(popup);
+                    if (popup != null && popup.HasPresentationValue) request.ValuePopupEvents.Add(popup);
                 }
             }
             return request;
@@ -6747,12 +8385,21 @@ namespace Project333.Runtime.Presentation.Battle
                         master.RuntimeId, attackerOwnerId, attackerCoord, attackerRuntimeId);
                     if (cardId == ExplosiveReactiveArmourCardRules.CardId) request.ReactiveArmourCue = cue;
                     else if (cardId == IronDomeCardRules.CardId) request.IronDomeCue = cue;
+                    else if (cardId == TrapReturnCardRules.CardId) request.TrapReturnCue = cue;
                     return;
                 }
         }
 
         private static bool IsDirectDestructionTrapCard(string cardId) =>
             cardId == ExplosiveReactiveArmourCardRules.CardId || cardId == IronDomeCardRules.CardId;
+
+        // Traps that cancel the attack and damage the attacker: 미러 필드 (magic reflection) and 반탄강기 (fixed physical).
+        private static bool IsAttackCancelDamageTrapCard(string cardId) =>
+            cardId == TrapMirrorFieldCardRules.CardId || cardId == ReboundingQiCardRules.CardId;
+
+        // Traps whose activation is presented on the attacking unit (destruction traps and Return).
+        private static bool IsAttackerTrapCueCard(string cardId) =>
+            IsDirectDestructionTrapCard(cardId) || cardId == TrapReturnCardRules.CardId;
 
         private static bool HasRecordedDamage(IReadOnlyList<BattleValuePopupEvent> popups, string runtimeId)
         {
@@ -6774,9 +8421,9 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 bombPopupIndices[index] = true;
                 var popup = after.RawValuePopupEvents[index];
-                if (popup == null || (popup.Amount <= 0 && !popup.IsInvinciblePrevented)) continue;
+                if (popup == null || !popup.HasPresentationValue) continue;
                 prefix.ValuePopupEvents.Add(popup);
-                if (popup.IsHealing || popup.IsInvinciblePrevented) continue;
+                if (popup.IsHealing || popup.IsInvinciblePrevented || popup.IsBlocked) continue;
                 AddOrMergeImpact(prefix.Impacts, popup.OwnerId, popup.Coord, tookDamage: true,
                     died: popup.HpAfter <= 0 && DidDie(before.FindByRuntimeId(popup.RuntimeId), after.FindByRuntimeId(popup.RuntimeId)));
                 request.Impacts.RemoveAll(impact => impact.OwnerId == popup.OwnerId && impact.Coord == popup.Coord);
@@ -6802,9 +8449,9 @@ namespace Project333.Runtime.Presentation.Battle
                 {
                     bombPopupIndices[index] = true;
                     var popup = after.RawValuePopupEvents[index];
-                    if (popup == null || (popup.Amount <= 0 && !popup.IsInvinciblePrevented)) continue;
+                    if (popup == null || !popup.HasPresentationValue) continue;
                     step.ValuePopupEvents.Add(popup);
-                    if (popup.IsHealing || popup.IsInvinciblePrevented) continue;
+                    if (popup.IsHealing || popup.IsInvinciblePrevented || popup.IsBlocked) continue;
                     var previous = before.FindByRuntimeId(popup.RuntimeId);
                     var current = after.FindByRuntimeId(popup.RuntimeId);
                     AddOrMergeImpact(step.Impacts, popup.OwnerId, popup.Coord, tookDamage: true,
@@ -6818,12 +8465,12 @@ namespace Project333.Runtime.Presentation.Battle
             for (var index = freshStart; index < after.RawValuePopupEvents.Count; index++)
             {
                 var popup = after.RawValuePopupEvents[index];
-                if (!bombPopupIndices[index] && popup != null && (popup.Amount > 0 || popup.IsInvinciblePrevented))
+                if (!bombPopupIndices[index] && popup != null && popup.HasPresentationValue)
                     request.ValuePopupEvents.Add(popup);
             }
             foreach (var popup in request.ValuePopupEvents)
             {
-                if (popup == null || popup.Amount <= 0 || popup.IsHealing || popup.IsInvinciblePrevented) continue;
+                if (popup == null || !popup.HasPresentationValue || popup.IsHealing || popup.IsInvinciblePrevented) continue;
                 AddOrMergeImpact(request.Impacts, popup.OwnerId, popup.Coord, tookDamage: true,
                     died: popup.HpAfter <= 0 && DidDie(before.FindByRuntimeId(popup.RuntimeId), after.FindByRuntimeId(popup.RuntimeId)));
             }
@@ -6862,7 +8509,7 @@ namespace Project333.Runtime.Presentation.Battle
             for (var index = freshStart; index < consumed.Length; index++)
             {
                 var popup = after.RawValuePopupEvents[index];
-                if (!consumed[index] && popup != null && (popup.Amount > 0 || popup.IsInvinciblePrevented)) request.ValuePopupEvents.Add(popup);
+                if (!consumed[index] && popup != null && popup.HasPresentationValue) request.ValuePopupEvents.Add(popup);
             }
         }
         private static void AppendAreaPopupRange(ImpactAnimationRequest step, ImpactAnimationRequest parent,
@@ -6873,12 +8520,13 @@ namespace Project333.Runtime.Presentation.Battle
                 if (consumed[index]) continue;
                 consumed[index] = true;
                 var popup = after.RawValuePopupEvents[index];
-                if (popup == null || (popup.Amount <= 0 && !popup.IsInvinciblePrevented)) continue;
+                if (popup == null || !popup.HasPresentationValue) continue;
                 step.ValuePopupEvents.Add(popup);
-                if (popup.IsHealing || popup.IsInvinciblePrevented) continue;
+                if (popup.IsHealing || popup.IsInvinciblePrevented || popup.IsBlocked) continue;
                 var current = after.FindByRuntimeId(popup.RuntimeId);
                 var died = popup.HpBefore > 0 && popup.HpAfter <= 0 &&
-                    (current == null || (current.CurrentHp <= 0 && !current.IsRevivalPending));
+                    (current == null || (current.CurrentHp <= 0 && !current.IsRevivalPending) ||
+                     DidRevive(before.FindByRuntimeId(popup.RuntimeId), current));
                 AddOrMergeImpact(step.Impacts, popup.OwnerId, popup.Coord, tookDamage: true, died: died);
                 foreach (var impact in step.Impacts)
                     if (impact.OwnerId == popup.OwnerId && impact.Coord == popup.Coord) step.AreaImpactRuntimeIds[impact] = popup.RuntimeId;
@@ -6908,7 +8556,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             return request.Impacts.Count > 0 ||
                    request.ValuePopupEvents.Count > 0 ||
-                   request.ReactiveArmourCue != null || request.IronDomeCue != null || request.TimedBombCountdown != null || request.TimedBombSteps.Count > 0 || request.AreaSpellSteps.Count > 0 ||
+                   request.ReactiveArmourCue != null || request.IronDomeCue != null || request.TrapReturnCue != null || request.ReboundingQiCue != null || request.MirrorFieldCue != null || request.TimedBombCountdown != null || request.TimedBombSteps.Count > 0 || request.AreaSpellSteps.Count > 0 ||
                    !string.IsNullOrWhiteSpace(request.SpellEffectId);
         }
 
@@ -6919,10 +8567,17 @@ namespace Project333.Runtime.Presentation.Battle
                 yield break;
             }
 
-            if (request.SpellEffectId == EndTurnService.RedDragonFlamesEffectId)
+            if (request.SpellEffectId == EndTurnService.RedDragonFlamesEffectId ||
+                request.SpellEffectId == WhitePhosphorusGrenadeRules.TurnEndBurnEffectId)
             {
                 var duration = PlayRedDragonEndTurnFlames(request);
                 if (duration > 0f) yield return new WaitForSecondsRealtime(RedDragonEndTurnFlamesVfx.ImpactDelaySeconds);
+                yield break;
+            }
+            if (request.SpellEffectId == EndTurnService.BlueDragonIceBreathEffectId)
+            {
+                var duration = PlayBlueDragonEndTurnIceBreath(request);
+                if (duration > 0f) yield return new WaitForSecondsRealtime(BlueDragonIceBreathVfx.ImpactDelaySeconds);
                 yield break;
             }
             if (request.SpellEffectId == MeteorRules.EffectId)
@@ -6950,12 +8605,42 @@ namespace Project333.Runtime.Presentation.Battle
                 }
                 yield break;
             }
+            if (request.SpellEffectId == RpgLauncherVfx.EffectId)
+            {
+                var generation = _combatPresentationGeneration;
+                var duration = PlayRpgLauncher(request);
+                if (duration > 0f)
+                {
+                    yield return new WaitForSecondsRealtime(RpgLauncherVfx.ImpactDelaySeconds);
+                    if (generation != _combatPresentationGeneration) yield break;
+                    _rpgLauncherVfx?.TryBeginImpact();
+                }
+                yield break;
+            }
             if (request.SpellEffectId == PlasmaShieldRules.EffectId)
             {
                 var generation = _combatPresentationGeneration;
                 var duration = PlayPlasmaShield(request);
                 if (duration > 0f)
                     while (generation == _combatPresentationGeneration && _plasmaShieldVfx != null && _plasmaShieldVfx.IsPlaying)
+                        yield return null;
+                yield break;
+            }
+            if (request.SpellEffectId == StarAbsorbingTomeRules.EffectId)
+            {
+                var generation = _combatPresentationGeneration;
+                var duration = PlayStarAbsorbingTome(request);
+                if (duration > 0f)
+                    while (generation == _combatPresentationGeneration && _starAbsorbingTomeVfx != null && _starAbsorbingTomeVfx.IsPlaying)
+                        yield return null;
+                yield break;
+            }
+            if (request.SpellEffectId == KillingStarRules.EffectId)
+            {
+                var generation = _combatPresentationGeneration;
+                var duration = PlayKillingStar(request);
+                if (duration > 0f)
+                    while (generation == _combatPresentationGeneration && _killingStarVfx != null && _killingStarVfx.IsPlaying)
                         yield return null;
                 yield break;
             }
@@ -6973,6 +8658,50 @@ namespace Project333.Runtime.Presentation.Battle
                 if (!request.SpellCasterOwnerId.HasValue) yield break;
                 var duration = PlayEarthquake(request.SpellCasterOwnerId.Value);
                 if (duration > 0f) yield return new WaitForSecondsRealtime(duration);
+                yield break;
+            }
+            if (request.SpellEffectId == FlashbangRules.EffectId)
+            {
+                if (!request.SpellCasterOwnerId.HasValue) yield break;
+                var duration = PlayFlashbang(request.SpellCasterOwnerId.Value);
+                if (duration > 0f) yield return new WaitForSecondsRealtime(duration);
+                yield break;
+            }
+            if (request.SpellEffectId == CryoGrenadeRules.EffectId)
+            {
+                var duration = PlayCryoGrenade(request);
+                if (duration > 0f) yield return new WaitForSecondsRealtime(duration);
+                yield break;
+            }
+            if (request.SpellEffectId == WhitePhosphorusGrenadeRules.EffectId)
+            {
+                var duration = PlayWhitePhosphorusGrenade(request);
+                if (duration > 0f) yield return new WaitForSecondsRealtime(duration);
+                yield break;
+            }
+            if (request.SpellEffectId == EmpRules.EffectId)
+            {
+                if (!request.SpellCasterOwnerId.HasValue) yield break;
+                var duration = PlayEmp(request.SpellCasterOwnerId.Value);
+                if (duration > 0f) yield return new WaitForSecondsRealtime(duration);
+                yield break;
+            }
+            if (request.SpellEffectId == RandomBoxRules.EffectId)
+            {
+                var duration = PlayRandomBox(request.RandomBoxOutcome);
+                if (duration > 0f) yield return new WaitForSecondsRealtime(duration);
+                yield break;
+            }
+            if (RandomMachineRules.TryParseOutcomeToken(request.SpellEffectId, out var randomMachineOutcome))
+            {
+                // Non-blocking: start the win animation immediately so the turn starts without waiting,
+                // and return the machine to Idle once its clip finishes.
+                PlayRandomMachineWinNonBlocking(request, randomMachineOutcome);
+                yield break;
+            }
+            if (request.SpellEffectId == R320Rules.RepairEffectId)
+            {
+                yield return PlayR320RepairSequence(request);
                 yield break;
             }
             if (request.SpellEffectId == NuclearRules.EffectId)
@@ -7051,19 +8780,107 @@ namespace Project333.Runtime.Presentation.Battle
             if (sourceCardId == NuclearRules.CardId) return NuclearRules.EffectId;
             if (sourceCardId == EarthquakeRules.CardId) return EarthquakeRules.EffectId;
             if (sourceCardId == MeteorRules.CardId) return MeteorRules.EffectId;
+            if (sourceCardId == FlashbangRules.CardId) return FlashbangRules.EffectId;
+            if (sourceCardId == CryoGrenadeRules.CardId) return CryoGrenadeRules.EffectId;
+            if (sourceCardId == WhitePhosphorusGrenadeRules.CardId) return WhitePhosphorusGrenadeRules.EffectId;
+            if (sourceCardId == EmpRules.CardId) return EmpRules.EffectId;
+            if (sourceCardId == RandomBoxRules.CardId) return RandomBoxRules.EffectId;
             if (sourceCardId == FireSpearRules.CardId) return FireSpearRules.EffectId;
             if (sourceCardId == PlasmaShieldRules.CardId) return PlasmaShieldRules.EffectId;
             if (sourceCardId == ManaShieldRules.CardId) return ManaShieldRules.EffectId;
+            if (sourceCardId == StarAbsorbingTomeRules.CardId) return StarAbsorbingTomeRules.EffectId;
+            if (sourceCardId == KillingStarRules.CardId) return KillingStarRules.EffectId;
+            if (string.Equals(sourceCardId, RpgLauncherVfx.CardId, StringComparison.OrdinalIgnoreCase)) return RpgLauncherVfx.EffectId;
 
             return sourceCardId.IndexOf("firebolt", StringComparison.OrdinalIgnoreCase) >= 0
                 ? FireboltSpellEffectId
                 : null;
         }
 
+        private const float R320RepairLeftOffset = -48f;
+        private const float R320RepairApproachDuration = 0.24f;
+        private const float R320RepairReturnDuration = 0.24f;
+
+        private static Vector3 GetR320RepairPosition(TileTextView targetView, Vector3 fallbackPosition)
+        {
+            if (targetView == null)
+            {
+                return fallbackPosition;
+            }
+
+            var leftDelta = targetView.GetTileAnchorWorldPosition(new Vector2(R320RepairLeftOffset, 0f)) -
+                            targetView.GetTileAnchorWorldPosition(Vector2.zero);
+            return targetView.GetVisualWorldPosition() + leftDelta;
+        }
+
+        private IEnumerator PlayR320RepairSequence(ImpactAnimationRequest request)
+        {
+            if (request == null || request.SpellEffectTargets == null || request.SpellEffectTargets.Count < 2)
+            {
+                yield break;
+            }
+
+            var sourceTarget = request.SpellEffectTargets[0];
+            var robotTarget = request.SpellEffectTargets[1];
+            var sourceView = FindTileTextView(sourceTarget.OwnerId, sourceTarget.Coord);
+            var targetView = FindTileTextView(robotTarget.OwnerId, robotTarget.Coord);
+            if (sourceView == null || !sourceView.isActiveAndEnabled || targetView == null || !targetView.isActiveAndEnabled)
+            {
+                yield break;
+            }
+
+            var generation = _combatPresentationGeneration;
+            var sourceRuntimeId = sourceView.VisualRuntimeId;
+            sourceView.RestoreVisualLayout();
+            targetView.RestoreVisualLayout();
+            var startPosition = sourceView.GetVisualWorldPosition();
+            var repairPosition = GetR320RepairPosition(targetView, targetView.GetVisualWorldPosition());
+
+            sourceView.SetVisualFacingRightOverride(false);
+            sourceView.PlayRunAnimation();
+            yield return AnimateVisualTravel(sourceView, startPosition, repairPosition, R320RepairApproachDuration);
+            if (generation != _combatPresentationGeneration || sourceView == null ||
+                !sourceView.isActiveAndEnabled || sourceView.VisualRuntimeId != sourceRuntimeId)
+            {
+                if (sourceView != null && sourceView.isActiveAndEnabled) sourceView.RestoreVisualLayout();
+                yield break;
+            }
+
+            sourceView.SetVisualFacingRightOverride(true);
+            var repairDuration = sourceView.PlayRepairAnimation();
+            if (repairDuration > 0f)
+            {
+                yield return new WaitForSecondsRealtime(repairDuration);
+            }
+            if (generation != _combatPresentationGeneration || sourceView == null ||
+                !sourceView.isActiveAndEnabled || sourceView.VisualRuntimeId != sourceRuntimeId)
+            {
+                if (sourceView != null && sourceView.isActiveAndEnabled) sourceView.RestoreVisualLayout();
+                yield break;
+            }
+
+            sourceView.SetVisualFacingRightOverride(true);
+            sourceView.PlayRunAnimation();
+            yield return AnimateVisualTravel(sourceView, repairPosition, startPosition, R320RepairReturnDuration);
+            if (sourceView != null && sourceView.isActiveAndEnabled && sourceView.VisualRuntimeId == sourceRuntimeId)
+            {
+                sourceView.RestoreVisualLayout();
+                sourceView.PlayIdleAnimation();
+            }
+        }
+
         private static string ResolveAreaSpellEffectId(string effectId)
         {
+            if (string.Equals(effectId, R320Rules.RepairEffectId, StringComparison.OrdinalIgnoreCase))
+                return R320Rules.RepairEffectId;
             if (string.Equals(effectId, EndTurnService.RedDragonFlamesEffectId, StringComparison.OrdinalIgnoreCase))
                 return EndTurnService.RedDragonFlamesEffectId;
+            if (string.Equals(effectId, EndTurnService.BlueDragonIceBreathEffectId, StringComparison.OrdinalIgnoreCase))
+                return EndTurnService.BlueDragonIceBreathEffectId;
+            if (string.Equals(effectId, WhitePhosphorusGrenadeRules.TurnEndBurnEffectId, StringComparison.OrdinalIgnoreCase))
+                return WhitePhosphorusGrenadeRules.TurnEndBurnEffectId;
+            if (RandomMachineRules.IsOutcomeToken(effectId))
+                return effectId;
             if (string.Equals(effectId, FirewallSpellEffectId, StringComparison.OrdinalIgnoreCase))
             {
                 return FirewallSpellEffectId;
@@ -7138,13 +8955,26 @@ namespace Project333.Runtime.Presentation.Battle
 
         private float GetSpellEffectDuration(string spellEffectId)
         {
-            if (spellEffectId == EndTurnService.RedDragonFlamesEffectId) return RedDragonEndTurnFlamesVfx.DurationSeconds;
+            if (spellEffectId == R320Rules.RepairEffectId)
+                return R320RepairApproachDuration + R320Rules.RepairAnimationDurationSeconds + R320RepairReturnDuration;
+            if (spellEffectId == EndTurnService.RedDragonFlamesEffectId ||
+                spellEffectId == WhitePhosphorusGrenadeRules.TurnEndBurnEffectId) return RedDragonEndTurnFlamesVfx.DurationSeconds;
+            if (spellEffectId == EndTurnService.BlueDragonIceBreathEffectId) return BlueDragonIceBreathVfx.DurationSeconds;
             if (spellEffectId == NuclearRules.EffectId) return NuclearExplosionVfx.DurationSeconds;
             if (spellEffectId == EarthquakeRules.EffectId) return EarthquakeVfx.DurationSeconds;
             if (spellEffectId == MeteorRules.EffectId) return MeteorVfx.DurationSeconds;
+            if (spellEffectId == FlashbangRules.EffectId) return FlashbangVfx.DurationSeconds;
+            if (spellEffectId == CryoGrenadeRules.EffectId) return CryoGrenadeVfx.DurationSeconds;
+            if (spellEffectId == WhitePhosphorusGrenadeRules.EffectId) return WhitePhosphorusGrenadeVfx.DurationSeconds;
+            if (spellEffectId == EmpRules.EffectId) return EmpVfx.DurationSeconds;
+            if (spellEffectId == RandomBoxRules.EffectId) return RandomBoxVfx.DurationSeconds;
+            if (RandomMachineRules.IsOutcomeToken(spellEffectId)) return RandomMachineRules.WinAnimationDurationSeconds;
             if (spellEffectId == FireSpearRules.EffectId) return FireSpearVfx.DurationSeconds;
+            if (spellEffectId == RpgLauncherVfx.EffectId) return RpgLauncherVfx.DurationSeconds;
             if (spellEffectId == PlasmaShieldRules.EffectId) return PlasmaShieldVfx.DurationSeconds;
             if (spellEffectId == ManaShieldRules.EffectId) return ManaShieldVfx.DurationSeconds;
+            if (spellEffectId == StarAbsorbingTomeRules.EffectId) return StarAbsorbingTomeVfx.DurationSeconds;
+            if (spellEffectId == KillingStarRules.EffectId) return KillingStarVfx.DurationSeconds;
             if (spellEffectId == FirewallSpellEffectId) return FirewallVfx.DurationSeconds;
             if (string.IsNullOrWhiteSpace(spellEffectId))
             {
@@ -7275,7 +9105,8 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             var after = afterSnapshot == null ? null : afterSnapshot.FindByRuntimeId(runtimeId);
-            var tookDamage = DidLoseHp(before, after);
+            // 불굴 at HP 1 loses no HP but was still hit: keep the BeAttacked reaction.
+            var tookDamage = DidLoseHp(before, after) || HasEndurePacketFor(request.ValuePopupEvents, before.RuntimeId);
             var died = DidDie(before, after);
             if (!tookDamage && !died)
             {
@@ -7298,7 +9129,17 @@ namespace Project333.Runtime.Presentation.Battle
 
         private static bool DidDie(OccupantPresentationSnapshot before, OccupantPresentationSnapshot after)
         {
-            return before != null && before.CurrentHp > 0 && (after == null || after.CurrentHp <= 0);
+            return before != null && before.CurrentHp > 0 &&
+                   (after == null || after.CurrentHp <= 0 || DidRevive(before, after));
+        }
+
+        // Died and came back on its tile within this command: 소생 (HP 1) or Phoenix (full HP).
+        private static bool DidRevive(OccupantPresentationSnapshot before, OccupantPresentationSnapshot after)
+        {
+            return before != null && after != null &&
+                   ((!before.ReviveUsed && after.ReviveUsed) ||
+                    (after.LastPhoenixRevivalTurnNumber >= 0 &&
+                     after.LastPhoenixRevivalTurnNumber != before.LastPhoenixRevivalTurnNumber));
         }
 
         private sealed class BattlePresentationSnapshot
@@ -7343,8 +9184,10 @@ namespace Project333.Runtime.Presentation.Battle
 
         private sealed class OccupantPresentationSnapshot
         {
-            public OccupantPresentationSnapshot(string runtimeId, PlayerId ownerId, TileCoord coord, int currentHp, string cardId = null, bool isRevivalPending = false, OccupantKind kind = OccupantKind.Unit)
+            public OccupantPresentationSnapshot(string runtimeId, PlayerId ownerId, TileCoord coord, int currentHp, string cardId = null, bool isRevivalPending = false, OccupantKind kind = OccupantKind.Unit, bool reviveUsed = false, int lastPhoenixRevivalTurnNumber = -1)
             {
+                ReviveUsed = reviveUsed;
+                LastPhoenixRevivalTurnNumber = lastPhoenixRevivalTurnNumber;
                 RuntimeId = runtimeId;
                 OwnerId = ownerId;
                 Coord = coord;
@@ -7361,6 +9204,10 @@ namespace Project333.Runtime.Presentation.Battle
             public TileCoord Coord { get; }
             public int CurrentHp { get; }
             public bool IsRevivalPending { get; }
+            // 소생 consumed: a false->true change between snapshots means it died and revived in place.
+            public bool ReviveUsed { get; }
+            // Phoenix records the turn of each revival; a change means it died and revived at full HP.
+            public int LastPhoenixRevivalTurnNumber { get; }
         }
 
         private sealed class AttackAnimationRequest
@@ -7421,6 +9268,11 @@ namespace Project333.Runtime.Presentation.Battle
             public OccupantState SummonedVisual { get; set; }
             public DestructionTrapActivationCue ReactiveArmourCue { get; set; }
             public DestructionTrapActivationCue IronDomeCue { get; set; }
+            public DestructionTrapActivationCue TrapReturnCue { get; set; }
+            // 반탄강기: Master* fields hold the attacked (protected) unit, Attacker* the canceled attacker.
+            public DestructionTrapActivationCue ReboundingQiCue { get; set; }
+            // 미러 필드: same layout as ReboundingQiCue (protected unit + canceled attacker).
+            public DestructionTrapActivationCue MirrorFieldCue { get; set; }
             public TimedBombCountdownCue TimedBombCountdown { get; set; }
             public List<ImpactAnimationRequest> TimedBombSteps { get; } = new List<ImpactAnimationRequest>();
             public List<ImpactAnimationRequest> AreaSpellSteps { get; } = new List<ImpactAnimationRequest>();
@@ -7433,6 +9285,7 @@ namespace Project333.Runtime.Presentation.Battle
             public string SpellTargetRuntimeId { get; set; }
             public string SpellEffectId { get; set; }
             public PlayerId? SpellCasterOwnerId { get; set; }
+            public RandomBoxOutcome RandomBoxOutcome { get; set; }
         }
 
         private sealed class TimedBombCountdownCue

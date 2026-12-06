@@ -32,11 +32,11 @@ namespace Project333.Tests.EditMode
             var database = Database();
             var result = CardDatabaseValidator.Validate(database);
             Assert.That(result.IsValid, Is.True, string.Join(Environment.NewLine, result.Errors));
-            Assert.That(database.Cards.Count, Is.EqualTo(61));
-            Assert.That(database.Cards.Select(card => card.Id).Distinct().Count(), Is.EqualTo(61));
-            Assert.That(database.Cards.Count(card => card.DefinitionType == JsonCardDefinitionKind.TrapSpell), Is.EqualTo(5));
+            Assert.That(database.Cards.Count, Is.EqualTo(118));
+            Assert.That(database.Cards.Select(card => card.Id).Distinct().Count(), Is.EqualTo(118));
+            Assert.That(database.Cards.Count(card => card.DefinitionType == JsonCardDefinitionKind.TrapSpell), Is.EqualTo(7));
             var record = Record(database);
-            Assert.That(record.DisplayName, Is.EqualTo("트랩 - 서먼 트랩"));
+            Assert.That(record.DisplayName, Is.EqualTo("트랩-서먼 트랩"));
             Assert.That(record.DefinitionType, Is.EqualTo(JsonCardDefinitionKind.TrapSpell));
             Assert.That(record.Rarity, Is.EqualTo(CardRarity.Common));
             Assert.That(record.Affiliation, Is.EqualTo(CardAffiliation.Neutral));
@@ -117,8 +117,8 @@ namespace Project333.Tests.EditMode
             Assert.That(native.ActivationCost.Gold, Is.EqualTo(1));
             Assert.That(CardUpgradeRules.IsCardUpgradeable(native), Is.True);
             var catalog = AssetDatabase.LoadAssetAtPath<CardDefinitionCatalogAsset>(CatalogPath);
-            Assert.That(catalog.Cards.Count, Is.EqualTo(53));
-            Assert.That(catalog.Cards.Select(card => card.CardId).Distinct().Count(), Is.EqualTo(53));
+            Assert.That(catalog.Cards.Count, Is.EqualTo(115));
+            Assert.That(catalog.Cards.Select(card => card.CardId).Distinct().Count(), Is.EqualTo(115));
             Assert.That(catalog.Cards[48].CardId, Is.EqualTo(TrapReturnCardRules.CardId));
             Assert.That(catalog.Cards[49].CardId, Is.EqualTo(TrapMirrorFieldCardRules.CardId));
             Assert.That(catalog.Cards[50].CardId, Is.EqualTo(ExplosiveReactiveArmourCardRules.CardId));
@@ -127,17 +127,17 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void AllLevelsGainOnePhysicalDamageAndNeitherSpellPowerNorCostsIncrease()
+        public void AllLevelsGainThreePhysicalDamageAndNeitherSpellPowerNorCostsIncrease()
         {
             foreach (var trap in new[] { (TrapSpellCardDefinition)Record(Database()).ToDefinition(),
                 (TrapSpellCardDefinition)AssetDatabase.LoadAssetAtPath<TrapSpellCardDefinitionAsset>(CardPath).ToDefinition() })
             {
-                for (var level = 0; level <= 13; level++)
+                for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++)
                 {
                     Assert.That(CardStatDisplay.TryGetSpellDamage(trap, level, 100, out var damage), Is.True);
-                    Assert.That(damage, Is.EqualTo(20 + level), "Physical trap excludes SpellPower at Lv." + level);
+                    Assert.That(damage, Is.EqualTo(20 + 3 * level), "Physical trap excludes SpellPower at Lv." + level);
                     Assert.That(CardStatDisplay.TryCreate(trap, level, out var stats, 100), Is.True);
-                    Assert.That(stats.Attack, Is.EqualTo(20 + level));
+                    Assert.That(stats.Attack, Is.EqualTo(20 + 3 * level));
                     Assert.That(stats.HasHp, Is.False);
                     Assert.That(trap.Cost.Gold, Is.Zero);
                     Assert.That(trap.ActivationCost.Gold, Is.EqualTo(1));
@@ -145,9 +145,9 @@ namespace Project333.Tests.EditMode
                 var table = OwnedCardsUpgradeTableData.Build(trap);
                 Assert.That(table.IsUpgradeable, Is.True);
                 Assert.That(table.EffectLabel, Is.EqualTo("물리 피해"));
-                Assert.That(table.Rows.Select(row => row.Level), Is.EqualTo(Enumerable.Range(1, 13)));
-                Assert.That(table.Rows.All(row => row.EffectIncrease == 1 && row.HpIncrease == 0 && row.AttackIncrease == 0), Is.True);
-                Assert.That(table.Rows.Sum(row => row.EffectIncrease), Is.EqualTo(13));
+                Assert.That(table.Rows.Select(row => row.Level), Is.EqualTo(Enumerable.Range(1, 3)));
+                Assert.That(table.Rows.All(row => row.EffectIncrease == 3 && row.HpIncrease == 0 && row.AttackIncrease == 0), Is.True);
+                Assert.That(table.Rows.Sum(row => row.EffectIncrease), Is.EqualTo(9));
                 Assert.That(OccupantSpecialEffectTooltipCatalog.Build(trap).Single().Title, Is.EqualTo("트랩"));
             }
         }
@@ -160,12 +160,13 @@ namespace Project333.Tests.EditMode
             {
                 var controller = root.AddComponent<OwnedCardsSceneController>();
                 var asset = AssetDatabase.LoadAssetAtPath<TrapSpellCardDefinitionAsset>(CardPath);
-                var build = typeof(OwnedCardsSceneController).GetMethod("BuildDetailMetaText", BindingFlags.Instance | BindingFlags.NonPublic);
-                var text = (string)build.Invoke(controller, new object[] { asset, 13 });
-                Assert.That(text, Does.Contain("비용: 없음"));
-                Assert.That(text, Does.Contain("발동 비용: 골드 1"));
-                Assert.That(text, Does.Contain("물리 데미지 33"));
-                Assert.That(text, Does.Not.Contain("물리 데미지 20"));
+                var build = typeof(OwnedCardsSceneController).GetMethod("BuildDetailModel", BindingFlags.Instance | BindingFlags.NonPublic);
+                var model = (OwnedCardDetailModel)build.Invoke(controller, new object[] { asset, asset.DisplayName, 0, 3 });
+                Assert.That(model.StatCells.Single(cell => cell.Label == "비용").Value, Is.EqualTo("0"));
+                Assert.That(model.StatCells.Single(cell => cell.Label == "발동 비용").Value, Is.EqualTo("골드 1"));
+                Assert.That(model.StatCells.Single(cell => cell.Label == "피해량 (물리)").Value, Is.EqualTo("29"));
+                Assert.That(model.EffectText, Does.Contain("물리 데미지 29"));
+                Assert.That(model.EffectText, Does.Not.Contain("물리 데미지 20"));
             }
             finally { Object.DestroyImmediate(root); }
         }
@@ -202,7 +203,7 @@ namespace Project333.Tests.EditMode
             Assert.That(resolved, Is.SameAs(sprite));
             using (var sha = System.Security.Cryptography.SHA256.Create())
                 Assert.That(BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(ArtPath))).Replace("-", ""),
-                    Is.EqualTo("FFCBDF2BBFEA84A0003A59C43C633D54C2AB2DD8484512E51D56C97BD0FE8315"));
+                    Is.EqualTo("5682087C85950654CF445F884BB5A327E3AE8CE32D74A051E20FA8CD1D793062")); // user-replaced card frame art, 2026-12
         }
     }
 }

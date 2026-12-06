@@ -90,9 +90,10 @@ namespace Project333.Tests.EditMode
             Assert.That(sequence.Current, Is.Null, "Lethal animation is still running.");
             Set(_bootstrapper, "_isBusy", false);
             Assert.That(sequence.MoveNext(), Is.True);
-            var wait = sequence.Current as WaitForSecondsRealtime;
+            var wait = sequence.Current as BattleOutcomeReturnWait;
             Assert.That(wait, Is.Not.Null);
-            Assert.That(wait.waitTime, Is.GreaterThanOrEqualTo(3.2f));
+            Assert.That(wait.WaitTime, Is.EqualTo(BattleOutcomeBannerView.AutoReturnDelaySeconds).Within(0.01f));
+            Assert.That(wait.keepWaiting, Is.True);
             // Do not advance into the actual server/result/scene transition path.
         }
 
