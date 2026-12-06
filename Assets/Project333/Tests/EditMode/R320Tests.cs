@@ -48,7 +48,7 @@ namespace Project333.Tests.EditMode
             Assert.That(unit.Cost.Qi, Is.EqualTo(0));
             Assert.That(unit.Cost.Gold, Is.EqualTo(0));
             Assert.That(unit.Attack, Is.EqualTo(3));
-            Assert.That(unit.Health, Is.EqualTo(20));
+            Assert.That(unit.Health, Is.EqualTo(10));
             Assert.That(unit.AttackType, Is.EqualTo(AttackType.Melee));
             Assert.That(unit.DamageType, Is.EqualTo(DamageType.Physical));
             Assert.That(unit.PhysicalDefense, Is.EqualTo(0));
@@ -58,11 +58,11 @@ namespace Project333.Tests.EditMode
             Assert.That(unit.SciencePowerUpkeep, Is.EqualTo(0));
             Assert.That(unit.Races, Is.EqualTo(new[] { UnitRace.Robot }));
 
-            // Standard upgrade (user 2026-12-01): Lv.1/2 HP +3, Lv.3 ATK +3 => Lv.3 6 / 26
+            // Standard upgrade (user 2026-12-01): Lv.1/2 HP +3, Lv.3 ATK +3 => Lv.3 6 / 16 (base HP 10 since 2026-12-06)
             Assert.That(CardUpgradeRules.IsCardUpgradeable(unit), Is.True);
             var lv3Bonus = CardLevelStatRules.CalculateBonus(R320Rules.CardId, 3);
             Assert.That(unit.Attack + lv3Bonus.AttackBonus, Is.EqualTo(6));
-            Assert.That(unit.Health + lv3Bonus.HpBonus, Is.EqualTo(26));
+            Assert.That(unit.Health + lv3Bonus.HpBonus, Is.EqualTo(16));
 
             // Native ScriptableObject & Catalog
             var asset = AssetDatabase.LoadAssetAtPath<UnitCardDefinitionAsset>(CardAssetPath);
@@ -324,7 +324,7 @@ namespace Project333.Tests.EditMode
         }
 
         private static UnitState CreateR320(string runtimeId, PlayerId owner, TileCoord coord) =>
-            new UnitState(runtimeId, R320Rules.CardId, owner, coord, AttackType.Melee, 3, 20, true, false, 0,
+            new UnitState(runtimeId, R320Rules.CardId, owner, coord, AttackType.Melee, 3, 10, true, false, 0,
                 races: new[] { UnitRace.Robot });
 
         private static UnitState CreateRobot(string runtimeId, PlayerId owner, TileCoord coord, int maxHp, int currentHp)

@@ -8,7 +8,13 @@
 
 | 작업 ID | 담당 | 목표 / 완료 조건 | 파일 범위 | branch / checkout | 상태·다음 행동 |
 |---|---|---|---|---|---|
-| CC-20261206-02 | Claude Code | R-320 기본 HP 20 → 10 / 관련 EditMode·서버 컴파일 | R-320 카드 묶음(cards.json, 에셋, R320Rules, Validator, R320Tests, 문서) | main / C:/Project_333 | 진행 중 |
+
+## 2026-12-06 — R-320 기본 HP 10 (CC-20261206-02)
+
+- **요청(사용자 확정)**: `R-320` 기본 HP 20 → **10**. 비용 전력 4·ATK 3·무비용 액티브(회복량 20)는 그대로, 표준 강화 → Lv.3 6/16.
+- **변경**: `R320Rules.BaseHealth = 10`, `cards.json` `health: 10`, `R-320.asset` `_health: 10`, `CardDatabaseValidator` 오류 문구(HP 10), `R320Tests`(HP 10, Lv.3 16, 테스트용 R-320 HP 10), 문서 `card_catalog.md`·`card_details.md`·`active_effects.md`·`conversation_decisions.md`. 카드 그림에는 HP 숫자가 인쇄돼 있지 않음.
+- **검증**: 서버 빌드 오류 0, `AiChecks --active-effects-only` PASS, `C:\After333Validation` EditMode(`R320Tests` 6/6, `CardDatabaseValidatorTests` 84/84, `CardUpgradeRulesTests` 63/63, `UnitRaceTests` 71/71) 통과. 전체 회귀·실기기 미실행.
+- **반영 필요**: 서버와 `cards.json`을 함께 재배포 + 클라이언트 재빌드(DB 마이그레이션 불필요). 배포·재시작은 하지 않음. (예약 해제.)
 
 ## 2026-12-06 — R-320 비용 전력 4 · 액티브 무비용 (CC-20261206-01)
 

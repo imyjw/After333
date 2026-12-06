@@ -2053,7 +2053,7 @@
       "attackType": "Melee",
       "damageType": "Physical",
       "attack": 3,
-      "health": 20,
+      "health": 10,
       "physicalDefense": 0,
       "magicDefense": 0,
       "canMove": true,

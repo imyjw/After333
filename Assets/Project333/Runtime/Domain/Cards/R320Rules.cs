@@ -12,7 +12,7 @@ namespace Project333.Runtime.Domain.Cards
         // 2026-12-06 user decision: play cost Power 4 (was 3); the active repair costs nothing (was Power 1).
         public const int PlayPowerCost = 4;
         public const int BaseAttack = 3;
-        public const int BaseHealth = 20;
+        public const int BaseHealth = 10; // 2026-12-06 user decision (was 20)
         public const int RepairHealAmount = 20;
         public const string RepairEffectId = "r320_repair";
         public const string RepairAnimationStateName = "Repair";

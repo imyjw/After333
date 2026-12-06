@@ -1400,7 +1400,7 @@ namespace Project333.Runtime.Infrastructure.Data
             if (card.Attack != R320Rules.BaseAttack || card.Health != R320Rules.BaseHealth ||
                 card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
                 card.PhysicalDefense != 0 || card.MagicDefense != 0 || !card.CanMove)
-                result.AddError("R-320 must use melee Physical ATK 3, HP 20, DEF 0/0 and be movable.");
+                result.AddError("R-320 must use melee Physical ATK 3, HP 10, DEF 0/0 and be movable.");
             if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Robot)
                 result.AddError("R-320 must have exactly the Robot (기계) race.");
             if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
