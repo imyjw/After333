@@ -24,6 +24,8 @@ namespace Project333.Runtime.Presentation.Startup
         [SerializeField] private Image _backgroundImage;
         [SerializeField] private Sprite _backgroundSprite;
         [SerializeField] private string _backgroundResourcePath = "Project333/StartScene/GameStartBackground";
+        [Tooltip("2026-12-08 시험: 시작 배경의 포털·폭포·정원 픽셀 연출. 끄면 이전처럼 정지 배경.")]
+        [SerializeField] private bool _enableBackgroundAmbience = true;
         [SerializeField] private Image _startButtonImage;
         [SerializeField] private Sprite _startButtonSprite;
         [SerializeField] private string _startButtonResourcePath = "Project333/StartScene/GameStartButton";
@@ -70,28 +72,6 @@ namespace Project333.Runtime.Presentation.Startup
         [SerializeField] private Color _reconnectPvpButtonColor = new Color(0.42f, 0.12f, 0.08f, 0.96f);
         [SerializeField] private Color _reconnectPvpButtonTextColor = Color.white;
         [SerializeField] private int _reconnectPvpButtonFontSize = 24;
-        [Header("Game ID Auth")]
-        [SerializeField] private RectTransform _gameIdAuthPanel;
-        [SerializeField] private Text _gameIdAuthTitleText;
-        [SerializeField] private InputField _gameIdInput;
-        [SerializeField] private InputField _gameIdPasswordInput;
-        [SerializeField] private InputField _gameIdDisplayNameInput;
-        [SerializeField] private Button _gameIdRegisterButton;
-        [SerializeField] private Text _gameIdRegisterButtonLabel;
-        [SerializeField] private Button _gameIdLoginButton;
-        [SerializeField] private Text _gameIdLoginButtonLabel;
-        [SerializeField] private Button _gameIdLinkButton;
-        [SerializeField] private Text _gameIdLinkButtonLabel;
-        [SerializeField] private Button _gameIdLogoutButton;
-        [SerializeField] private Text _gameIdLogoutButtonLabel;
-        [SerializeField] private Vector2 _gameIdAuthPanelSize = new Vector2(520f, 340f);
-        [SerializeField] private Vector2 _gameIdAuthPanelPosition = new Vector2(-32f, -32f);
-        [SerializeField] private Color _gameIdAuthPanelColor = new Color(0.02f, 0.025f, 0.04f, 0.78f);
-        [SerializeField] private Color _gameIdAuthFieldColor = new Color(1f, 1f, 1f, 0.92f);
-        [SerializeField] private Color _gameIdAuthButtonColor = new Color(0.12f, 0.28f, 0.38f, 0.95f);
-        [SerializeField] private Color _gameIdAuthTextColor = Color.white;
-        [SerializeField] private Color _gameIdAuthInputTextColor = new Color(0.06f, 0.06f, 0.08f, 1f);
-        [SerializeField] private int _gameIdAuthFontSize = 22;
         [Header("Google Auth")]
         [SerializeField] private RectTransform _googleAuthPanel;
         [SerializeField] private Text _googleAuthTitleText;
@@ -160,17 +140,15 @@ namespace Project333.Runtime.Presentation.Startup
 
         private CancellationTokenSource _authCancellation;
         private CancellationTokenSource _replacementReadinessCancellation;
-        private CancellationTokenSource _gameIdAuthCancellation;
         private CancellationTokenSource _googleAuthCancellation;
         private CancellationTokenSource _logoutCancellation;
         private CancellationTokenSource _runStartCancellation;
         private bool _isAuthenticating;
-        private bool _isGameIdAuthBusy;
         private bool _isGoogleAuthBusy;
         private bool _isLoggingOut;
         private bool _isStartingRun;
         private bool _authFailed;
-        private string _accountLoginGateStatus = "로그인 방법을 선택해주세요.";
+        private string _accountLoginGateStatus = AccountLoginGateView.DefaultStatus;
         private ServerStatusResponse _serverStatus;
         private string _serverStatusError = string.Empty;
         private ServerAccountSmokePanel _developmentSmokePanel;
@@ -189,13 +167,6 @@ namespace Project333.Runtime.Presentation.Startup
         private int _pvpReconnectRemainingSeconds;
         private float _pvpReconnectDeadlineRealtime;
         private int _lastPresentedPvpReconnectRemainingSeconds = -1;
-        private bool _gameIdAuthPanelNeedsDefaultLayout;
-        private bool _gameIdAuthTitleNeedsDefaultLayout;
-        private bool _gameIdInputNeedsDefaultLayout;
-        private bool _gameIdPasswordInputNeedsDefaultLayout;
-        private bool _gameIdDisplayNameInputNeedsDefaultLayout;
-        private bool _gameIdRegisterButtonNeedsDefaultLayout;
-        private bool _gameIdLoginButtonNeedsDefaultLayout;
         private bool _googleAuthPanelNeedsDefaultLayout;
         private bool _googleAuthTitleNeedsDefaultLayout;
         private bool _googleLoginButtonNeedsDefaultLayout;
@@ -217,6 +188,9 @@ namespace Project333.Runtime.Presentation.Startup
         private bool _startGameButtonLabelOriginalBestFit;
         private HorizontalWrapMode _startGameButtonLabelOriginalHorizontalOverflow;
         private bool _startGameButtonLabelOriginalLayoutCaptured;
+        private bool _startUiInitialized;
+        private static Font _cachedRuntimeFont;
+        private static int _editorAuthoringChangeCount;
 #if UNITY_EDITOR
         private bool _hasQueuedEditorStartUiRefresh;
 #endif
@@ -227,7 +201,7 @@ namespace Project333.Runtime.Presentation.Startup
         private string ResolvedClientVersion =>
             Project333.Runtime.Presentation.Project333ClientBuildInfo.ResolveClientVersion(_clientVersion);
 
-        private bool IsAccountAuthBusy => _isGameIdAuthBusy || _isGoogleAuthBusy || _isLoggingOut;
+        private bool IsAccountAuthBusy => _isGoogleAuthBusy || _isLoggingOut;
 
         private bool HasPendingRunRewardPresentation =>
             _useServerAccount &&
@@ -244,7 +218,6 @@ namespace Project333.Runtime.Presentation.Startup
             !IsTutorialPracticeMode && _useServerAccount &&
             AccountSessionState.IsAuthenticated &&
             !_isAuthenticating &&
-            !_isGameIdAuthBusy &&
             !_isGoogleAuthBusy &&
             !_isLoggingOut &&
             !_isStartingRun;
@@ -252,35 +225,7 @@ namespace Project333.Runtime.Presentation.Startup
         private void Awake()
         {
             if (TryInitializeTutorialPractice()) return;
-            EnsureTutorialEntryButton();
-            _useServerAccount = true;
-            LoadSavedAccountCredentials();
-            AutoAssignBackgroundImage();
-            AutoAssignStartButtonImage();
-            AutoAssignAccountInfoPanel();
-            AutoAssignShopButton();
-            AutoAssignOwnedCardsButton();
-            AutoAssignReconnectPvpButton();
-            AutoAssignAccountLoginGate();
-            AutoAssignServerSettingsPanel();
-            RemoveLegacyAccountManagementPanels();
-            EnsureAccountInfoPanel();
-            EnsureShopButton();
-            EnsureOwnedCardsButton();
-            EnsureReconnectPvpButton();
-            EnsureAccountLoginGate();
-            EnsureServerSettingsPanel();
-            EnsureBackgroundSprite();
-            EnsureStartButtonSprite();
-            ApplyBackgroundVisual();
-            ApplyStartButtonVisual();
-            ApplyAccountInfoVisual();
-            ApplyShopButtonVisual();
-            ApplyOwnedCardsButtonVisual();
-            ApplyReconnectPvpButtonVisual();
-            ApplyServerSettingsPanelVisual();
-            BindAccountLoginGate();
-            EnsureDevelopmentSmokePanel();
+            InitializeStartUi();
             GiftInboxController.EnsureForScene(gameObject.scene)?.ConfigureEndpoint(_accountServerUrl);
             DraftRunSessionState.ConfigureSceneNames(_draftSceneName, _battleSceneName);
             RefreshUi();
@@ -289,6 +234,17 @@ namespace Project333.Runtime.Presentation.Startup
         private void OnEnable()
         {
             if (TryInitializeTutorialPractice()) return;
+            // Awake already built the UI; a later re-enable only needs the listener OnDisable removed.
+            if (_startUiInitialized) EnsureTutorialEntryButton();
+            else InitializeStartUi();
+            StartAccountRestoreIfNeeded();
+            RefreshUi();
+        }
+
+        // Runs the find/create/style pass once per lifetime (Awake and OnEnable used to repeat it).
+        private void InitializeStartUi()
+        {
+            _startUiInitialized = true;
             EnsureTutorialEntryButton();
             _useServerAccount = true;
             LoadSavedAccountCredentials();
@@ -310,6 +266,7 @@ namespace Project333.Runtime.Presentation.Startup
             EnsureBackgroundSprite();
             EnsureStartButtonSprite();
             ApplyBackgroundVisual();
+            EnsureBackgroundCoverFit();
             ApplyStartButtonVisual();
             ApplyAccountInfoVisual();
             ApplyShopButtonVisual();
@@ -318,8 +275,10 @@ namespace Project333.Runtime.Presentation.Startup
             ApplyServerSettingsPanelVisual();
             BindAccountLoginGate();
             EnsureDevelopmentSmokePanel();
-            StartAccountRestoreIfNeeded();
-            RefreshUi();
+            EnsureStartConnectionOverlay();
+            EnsureStartNoticeBanner();
+            ConfigureWalletShortcut();
+            EnsureBackgroundAmbience();
         }
 
         private void OnDisable()
@@ -327,7 +286,7 @@ namespace Project333.Runtime.Presentation.Startup
             UnbindTutorialEntryButton();
             CancelAccountRestore();
             CancelReplacementLoginReadiness();
-            CancelGameIdAuth();
+            CancelLoginStatusRetry();
             CancelGoogleAuth();
             CancelLogout();
             CancelRunStart();
@@ -337,6 +296,7 @@ namespace Project333.Runtime.Presentation.Startup
         {
             if (IsTutorialPracticeMode) return;
             UpdatePvpReconnectCountdown();
+            UpdateServerReconnect();
         }
 
         private void UpdatePvpReconnectCountdown()
@@ -368,8 +328,8 @@ namespace Project333.Runtime.Presentation.Startup
 
         private void OnDestroy()
         {
+            CancelLoginStatusRetry();
             CancelAccountRestore();
-            CancelGameIdAuth();
             CancelGoogleAuth();
             CancelLogout();
             CancelRunStart();
@@ -425,6 +385,8 @@ namespace Project333.Runtime.Presentation.Startup
         [ContextMenu("Materialize Missing Start UI Objects")]
         private void MaterializeMissingStartUiObjects()
         {
+            var authoringChangesBefore = _editorAuthoringChangeCount;
+            var componentCountBefore = GetComponentsInChildren<Component>(true).Length;
             _useServerAccount = true;
             AutoAssignBackgroundImage();
             AutoAssignStartButtonImage();
@@ -455,7 +417,10 @@ namespace Project333.Runtime.Presentation.Startup
             ApplyReconnectPvpButtonVisual();
             ApplyServerSettingsPanelVisual();
 #if UNITY_EDITOR
-            if (!UnityEngine.Application.isPlaying && gameObject.scene.IsValid())
+            // Validation runs on every scene open/recompile; only a real UI change may dirty the scene.
+            if (!UnityEngine.Application.isPlaying && gameObject.scene.IsValid() &&
+                (_editorAuthoringChangeCount != authoringChangesBefore ||
+                 GetComponentsInChildren<Component>(true).Length != componentCountBefore))
             {
                 EditorUtility.SetDirty(this);
                 EditorSceneManager.MarkSceneDirty(gameObject.scene);
@@ -465,7 +430,9 @@ namespace Project333.Runtime.Presentation.Startup
 
         private void RemoveLegacyAccountManagementPanels()
         {
-            RemoveLegacyAccountManagementPanel(ref _gameIdAuthPanel, "GameIdAuthPanel");
+            // The Game ID panel no longer has a field (app login is Google-only since 2026-12-09).
+            RectTransform legacyGameIdPanel = null;
+            RemoveLegacyAccountManagementPanel(ref legacyGameIdPanel, "GameIdAuthPanel");
             RemoveLegacyAccountManagementPanel(ref _googleAuthPanel, "GoogleAuthPanel");
         }
 
@@ -484,6 +451,7 @@ namespace Project333.Runtime.Presentation.Startup
             var panelObject = panel.gameObject;
             panelObject.SetActive(false);
             panel = null;
+            _editorAuthoringChangeCount++;
             if (UnityEngine.Application.isPlaying)
             {
                 Destroy(panelObject);
@@ -551,72 +519,6 @@ namespace Project333.Runtime.Presentation.Startup
             SetServerHttpUrlInputText(newUrl);
             HandleServerEndpointChanged(previousUrl, newUrl, $"서버 주소 초기화: {newUrl}");
         }
-
-        public async void RegisterGameIdFromUi()
-        {
-            if (IsTutorialPracticeMode) return;
-            await RegisterGameIdAsync(
-                GetInputText(_gameIdInput),
-                GetInputText(_gameIdPasswordInput),
-                GetInputText(_gameIdDisplayNameInput));
-        }
-
-        private async Task RegisterGameIdAsync(string gameId, string password, string displayName)
-        {
-            if (!GameIdRegistrationRules.TryNormalizeGameId(
-                    gameId,
-                    out var normalizedGameId,
-                    out var gameIdError))
-            {
-                SetStatus(gameIdError);
-                RefreshUi();
-                return;
-            }
-
-            if (!GameIdRegistrationRules.TryValidatePassword(password, out var passwordError))
-            {
-                SetStatus(passwordError);
-                RefreshUi();
-                return;
-            }
-
-            await RunGameIdAuthActionAsync("회원가입", normalizedGameId, password, async (client, cancellationToken) =>
-            {
-                var response = await client.RegisterGameIdAsync(
-                    normalizedGameId,
-                    password,
-                    displayName,
-                    ResolvedClientVersion,
-                    cancellationToken);
-                AccountSessionState.ApplyGameIdAuthResponse(response);
-                await RefreshServerAccountStateAsync(cancellationToken);
-                SetStatus($"Game ID 회원가입 완료: {AccountSessionState.DisplayName}");
-            });
-        }
-
-        public async void LoginGameIdFromUi()
-        {
-            if (IsTutorialPracticeMode) return;
-            await LoginGameIdAsync(
-                GetInputText(_gameIdInput),
-                GetInputText(_gameIdPasswordInput));
-        }
-
-        private async Task LoginGameIdAsync(string gameId, string password)
-        {
-            await RunGameIdAuthActionAsync("로그인", gameId, password, async (client, cancellationToken) =>
-            {
-                var response = await client.LoginGameIdAsync(
-                    gameId,
-                    password,
-                    ResolvedClientVersion,
-                    cancellationToken);
-                AccountSessionState.ApplyGameIdAuthResponse(response);
-                await RefreshServerAccountStateAsync(cancellationToken);
-                SetStatus($"Game ID 로그인 완료: {AccountSessionState.DisplayName}");
-            });
-        }
-
         public async void LoginGoogleFromUi()
         {
             if (IsTutorialPracticeMode) return;
@@ -656,6 +558,7 @@ namespace Project333.Runtime.Presentation.Startup
             {
                 AccountSessionState.ClearSavedSession();
                 ClearPvpReconnectStatus();
+                ClearServerUnreachable();
                 _authFailed = false;
                 _isLoggingOut = false;
                 CancelLogout();
@@ -693,16 +596,20 @@ namespace Project333.Runtime.Presentation.Startup
             if (string.IsNullOrWhiteSpace(googleClientId))
             {
                 var fieldName = GoogleIdTokenProviderFactory.GetConfigurationFieldName(providerKind);
-                SetStatus($"GameStartSceneController의 {fieldName}를 먼저 입력해주세요.");
+                Debug.LogWarning($"After333 Google login is not configured: set GameStartSceneController.{fieldName}.");
+                SetStatus(AccountErrorMessages.GoogleUnavailable);
                 RefreshUi();
                 return;
             }
 
             if (!IsGoogleServerConfigured())
             {
-                SetStatus(providerKind == GoogleIdTokenProviderKind.WindowsDesktop
-                    ? "서버의 Google Desktop Client ID/Secret 설정이 완료되지 않았습니다. 설정 후 서버를 다시 시작해주세요."
-                    : "서버에 PROJECT333_GOOGLE_CLIENT_IDS가 설정되지 않았습니다. 설정 후 서버를 다시 시작해주세요.");
+                Debug.LogWarning(providerKind == GoogleIdTokenProviderKind.WindowsDesktop
+                    ? "After333 server Google Desktop Client ID/Secret is not configured."
+                    : "After333 server PROJECT333_GOOGLE_CLIENT_IDS is not configured.");
+                SetStatus(_serverStatus == null && AccountRequestFailure.IsTransient(_serverStatusFailure)
+                    ? AccountErrorMessages.ServerUnreachable
+                    : AccountErrorMessages.GoogleUnavailable);
                 RefreshUi();
                 return;
             }
@@ -742,7 +649,7 @@ namespace Project333.Runtime.Presentation.Startup
             catch (Exception ex)
             {
                 Debug.LogWarning($"After333 Google login failed: {ex.Message}");
-                SetStatus($"Google 로그인 실패: {ex.Message}");
+                SetStatus(AccountErrorMessages.Describe(ex, AccountErrorContext.Google));
             }
             finally
             {
@@ -751,63 +658,6 @@ namespace Project333.Runtime.Presentation.Startup
                 RefreshUi();
             }
         }
-
-        private async Task RunGameIdAuthActionAsync(
-            string actionName,
-            string gameId,
-            string password,
-            Func<GuestAuthClient, CancellationToken, Task> action)
-        {
-            if (IsAccountAuthBusy)
-            {
-                return;
-            }
-
-            if (!_useServerAccount)
-            {
-                SetStatus("서버 계정 모드에서만 Game ID 기능을 사용할 수 있습니다.");
-                RefreshUi();
-                return;
-            }
-
-            if (string.IsNullOrWhiteSpace(gameId) ||
-                string.IsNullOrWhiteSpace(password))
-            {
-                SetStatus("Game ID와 비밀번호를 입력해주세요.");
-                RefreshUi();
-                return;
-            }
-
-            CancelGameIdAuth();
-            _gameIdAuthCancellation = new CancellationTokenSource();
-            _isGameIdAuthBusy = true;
-            _authFailed = false;
-            SetStatus($"Game ID {actionName} 처리 중입니다.");
-            RefreshUi();
-
-            try
-            {
-                var client = new GuestAuthClient(AccountServerUrl);
-                await action(client, _gameIdAuthCancellation.Token);
-                _authFailed = false;
-                Debug.Log($"After333 Game ID auth action succeeded: action={actionName}, account={AccountSessionState.AccountId}, displayName={AccountSessionState.DisplayName}, kind={AccountSessionState.AccountKind}");
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning($"After333 Game ID auth action failed: action={actionName}, error={ex.Message}");
-                SetStatus($"Game ID {actionName} 실패: {ex.Message}");
-            }
-            finally
-            {
-                _isGameIdAuthBusy = false;
-                CancelGameIdAuth();
-                RefreshUi();
-            }
-        }
-
         public void OpenOwnedCardsSceneFromUi()
         {
             if (IsTutorialPracticeMode) return;
@@ -1021,7 +871,11 @@ namespace Project333.Runtime.Presentation.Startup
             RefreshTutorialEntryButton();
             if (_ticketText != null)
             {
-                AccountWalletView.ShowSession(_ticketText);
+                // While the server cannot confirm the wallet, show "-" instead of stale numbers.
+                if (_serverUnreachable)
+                    AccountWalletView.Attach(_ticketText, false, false)?.Render(false, 0, 0);
+                else
+                    AccountWalletView.ShowSession(_ticketText);
             }
 
             if (_startGameButton != null)
@@ -1042,6 +896,7 @@ namespace Project333.Runtime.Presentation.Startup
                 _shopButton.interactable =
                     AccountSessionState.IsAuthenticated &&
                     !_isAuthenticating &&
+                    !_serverUnreachable &&
                     !IsAccountAuthBusy &&
                     !_isStartingRun;
             }
@@ -1057,6 +912,7 @@ namespace Project333.Runtime.Presentation.Startup
                 _ownedCardsButton.interactable =
                     AccountSessionState.IsAuthenticated &&
                     !_isAuthenticating &&
+                    !_serverUnreachable &&
                     !IsAccountAuthBusy &&
                     !_isStartingRun;
             }
@@ -1090,6 +946,8 @@ namespace Project333.Runtime.Presentation.Startup
             }
 
             RefreshAccountLoginGateUi();
+            RefreshStartConnectionOverlay();
+            RefreshStartNoticeBanner();
             RefreshDevelopmentSmokePanel();
         }
 
@@ -1131,12 +989,20 @@ namespace Project333.Runtime.Presentation.Startup
                         await RefreshServerAccountStateAsync(cancellationToken);
                         _authFailed = false;
                         Debug.Log($"After333 saved session restored: account={AccountSessionState.AccountId}, displayName={AccountSessionState.DisplayName}, accountKind={AccountSessionState.AccountKind}, tickets={AccountSessionState.Tickets}, gold={AccountSessionState.ResourceGold}");
+                        ClearServerUnreachable();
                         SetStatus("자동 로그인 완료.");
                         return;
                     }
                     catch (Exception ex) when (!(ex is OperationCanceledException) && !(ex is AccountSessionReplacedException))
                     {
                         Debug.LogWarning($"After333 saved session restore failed: {ex.Message}");
+                        // Offline/timeout/5xx says nothing about the token: keep it and retry later.
+                        if (AccountRequestFailure.IsTransient(ex))
+                        {
+                            EnterServerUnreachable(ex);
+                            return;
+                        }
+
                         AccountSessionState.ClearAccessToken();
                     }
                 }
@@ -1155,16 +1021,32 @@ namespace Project333.Runtime.Presentation.Startup
                         await RefreshServerAccountStateAsync(cancellationToken);
                         _authFailed = false;
                         Debug.Log($"After333 refresh-token login restored: account={AccountSessionState.AccountId}, displayName={AccountSessionState.DisplayName}, accountKind={AccountSessionState.AccountKind}");
+                        ClearServerUnreachable();
                         SetStatus("자동 로그인 완료.");
                         return;
                     }
                     catch (Exception ex) when (!(ex is OperationCanceledException) && !(ex is AccountSessionReplacedException))
                     {
                         Debug.LogWarning($"After333 refresh-token restore failed: {ex.Message}");
+                        // Only a server that answered and rejected the refresh token ends the saved login.
+                        if (AccountRequestFailure.IsTransient(ex))
+                        {
+                            EnterServerUnreachable(ex);
+                            return;
+                        }
+
                         AccountSessionState.ClearSavedSession();
                     }
                 }
 
+                if (_serverStatus == null && AccountRequestFailure.IsTransient(_serverStatusFailure))
+                {
+                    // No saved login and no server: keep the login gate, explain why, recheck readiness.
+                    EnterServerUnreachable(_serverStatusFailure);
+                    return;
+                }
+
+                ClearServerUnreachable();
                 if (await TryAutomaticGoogleLoginAsync(
                         client,
                         hadSavedLogin,
@@ -1174,9 +1056,7 @@ namespace Project333.Runtime.Presentation.Startup
                 }
 
                 _authFailed = false;
-                SetStatus(hadSavedLogin
-                    ? "자동 로그인 정보가 만료되었습니다. Game ID 또는 Google로 다시 로그인해주세요."
-                    : "게임을 이용하려면 Game ID 또는 Google로 로그인해주세요.");
+                SetStatus(hadSavedLogin ? BuildExpiredLoginStatus() : LoginPromptStatus);
             }
             catch (AccountSessionReplacedException)
             {
@@ -1188,9 +1068,16 @@ namespace Project333.Runtime.Presentation.Startup
             }
             catch (Exception ex)
             {
-                _authFailed = true;
                 Debug.LogWarning($"After333 account restore failed: {ex.Message}");
-                SetStatus("서버 계정 로그인 실패. 서버와 DB를 확인해주세요.");
+                if (AccountRequestFailure.IsTransient(ex))
+                {
+                    EnterServerUnreachable(ex);
+                }
+                else
+                {
+                    _authFailed = true;
+                    SetStatus(AccountErrorMessages.AccountLoadFailed);
+                }
             }
             finally
             {
@@ -1203,14 +1090,13 @@ namespace Project333.Runtime.Presentation.Startup
         {
             if (IsTutorialPracticeMode) return;
             CancelAccountRestore();
-            CancelGameIdAuth();
             CancelGoogleAuth();
             CancelLogout();
             CancelRunStart();
             ClearPvpReconnectStatus();
+            ClearServerUnreachable();
             // Clear presentation state even if cancellation already disposed its source.
             _isAuthenticating = false;
-            _isGameIdAuthBusy = false;
             _isLoggingOut = false;
             _authFailed = false;
             SetStatus(AccountSessionState.SessionReplacedMessage);
@@ -1237,6 +1123,7 @@ namespace Project333.Runtime.Presentation.Startup
                     !string.Equals(endpoint, AccountServerUrl, StringComparison.OrdinalIgnoreCase)) return;
                 _serverStatus = status;
                 _serverStatusError = string.Empty;
+                ApplyServerNotice(status);
                 RefreshUi();
             }
             catch (OperationCanceledException) { }
@@ -1363,19 +1250,6 @@ namespace Project333.Runtime.Presentation.Startup
             _authCancellation = null;
             _isAuthenticating = false;
         }
-
-        private void CancelGameIdAuth()
-        {
-            if (_gameIdAuthCancellation == null)
-            {
-                return;
-            }
-
-            _gameIdAuthCancellation.Cancel();
-            _gameIdAuthCancellation.Dispose();
-            _gameIdAuthCancellation = null;
-        }
-
         private void CancelGoogleAuth()
         {
             if (_googleAuthCancellation == null)
@@ -1418,7 +1292,7 @@ namespace Project333.Runtime.Presentation.Startup
 
             if (_authFailed)
             {
-                SetStatus("서버 계정 로그인에 실패했습니다. 서버를 확인해주세요.");
+                SetStatus(AccountErrorMessages.AccountLoadFailed);
                 RefreshUi();
                 return;
             }
@@ -1481,7 +1355,7 @@ namespace Project333.Runtime.Presentation.Startup
             catch (Exception ex)
             {
                 Debug.LogWarning($"After333 server draft run start failed: {ex.Message}");
-                SetStatus($"서버 런 시작 실패: {ex.Message}");
+                SetStatus(AccountErrorMessages.Describe(ex, AccountErrorContext.RunStart));
             }
             finally
             {
@@ -1841,14 +1715,9 @@ namespace Project333.Runtime.Presentation.Startup
         {
             if (_useServerAccount)
             {
-                if (_isGameIdAuthBusy)
-                {
-                    return "Game ID 계정 요청을 처리하는 중입니다.";
-                }
-
                 if (_isGoogleAuthBusy)
                 {
-                    return "브라우저에서 Google 계정 인증을 처리하는 중입니다.";
+                    return "Google 계정 인증을 처리하는 중입니다.";
                 }
 
                 if (_isStartingRun)
@@ -1861,9 +1730,14 @@ namespace Project333.Runtime.Presentation.Startup
                     return "서버 계정에 로그인하는 중입니다.";
                 }
 
+                if (_serverUnreachable)
+                {
+                    return AccountErrorMessages.ServerUnreachable;
+                }
+
                 if (_authFailed)
                 {
-                    return "서버 계정 로그인 실패. 서버와 DB를 확인해주세요.";
+                    return AccountErrorMessages.AccountLoadFailed;
                 }
 
                 if (AccountSessionState.IsAuthenticated)
@@ -1894,70 +1768,76 @@ namespace Project333.Runtime.Presentation.Startup
                 }
 
                 return string.IsNullOrWhiteSpace(_accountLoginGateStatus)
-                    ? "로그인 또는 회원가입 후 게임을 시작할 수 있습니다."
+                    ? "Google 계정으로 로그인한 뒤 게임을 시작할 수 있습니다."
                     : _accountLoginGateStatus;
             }
 
             return "서버 계정으로 로그인한 뒤 게임을 시작할 수 있습니다.";
         }
 
+        // Player-facing account card (2026-12-08): name and run progress. Server/DB/card/version
+        // diagnostics only appear with the development smoke panel switch.
         private string BuildAccountInfoText()
         {
-            var serverStatusLine = BuildServerStatusLine();
-            if (!_useServerAccount)
+            var developerLine = _showDevelopmentSmokePanel ? "\n" + BuildServerStatusLine() : string.Empty;
+            return BuildPlayerAccountSummary() + developerLine;
+        }
+
+        private string BuildPlayerAccountSummary()
+        {
+            // Returning from another scene re-checks the account quietly: keep the known card.
+            if (_isAuthenticating && (!AccountSessionState.IsAuthenticated ||
+                                      string.IsNullOrWhiteSpace(AccountSessionState.AccountId)))
             {
-                return $"서버 계정 모드가 비활성화되었습니다.\n{serverStatusLine}";
+                return "계정 정보를 불러오는 중...";
             }
 
-            if (_isAuthenticating)
+            if (_serverUnreachable)
             {
-                return $"서버 계정 로그인 중...\n{serverStatusLine}";
+                return "서버 연결 대기 중";
             }
 
             if (_isStartingRun)
             {
-                return $"서버 런 시작 중...\n{serverStatusLine}";
-            }
-
-            if (_isGameIdAuthBusy)
-            {
-                return $"Game ID 처리 중...\n{serverStatusLine}";
+                return "새 런을 준비하는 중...";
             }
 
             if (_isGoogleAuthBusy)
             {
-                return $"Google 로그인 처리 중...\n{serverStatusLine}";
+                return "로그인 처리 중...";
             }
 
             if (_authFailed)
             {
-                return $"서버 계정 로그인 실패\n서버 주소: {AccountServerUrl}\n{serverStatusLine}";
+                return "계정 정보를 불러오지 못했습니다.";
             }
 
-            if (!AccountSessionState.IsAuthenticated)
+            if (!_useServerAccount || !AccountSessionState.IsAuthenticated)
             {
-                return $"서버 계정 정보 없음\n{serverStatusLine}";
+                return "로그인이 필요합니다.";
             }
 
             var displayName = string.IsNullOrWhiteSpace(AccountSessionState.DisplayName)
                 ? "계정"
                 : AccountSessionState.DisplayName;
+            return $"{displayName}\n{BuildRunSummaryText()}";
+        }
+
+        private string BuildRunSummaryText()
+        {
             if (AccountSessionState.HasResumableRun)
             {
-                return $"서버 계정: {displayName}\nActive Run: {AccountSessionState.ActiveRunStatus}  W:{AccountSessionState.ActiveRunWins} L:{AccountSessionState.ActiveRunLosses}\n{serverStatusLine}";
+                return AccountSessionState.HasSavedDraftDeck
+                    ? $"진행 중인 런 · {AccountSessionState.ActiveRunWins}승 {AccountSessionState.ActiveRunLosses}패"
+                    : "덱 구성 진행 중";
             }
 
             if (AccountSessionState.HasUnclaimedLatestRunRewards || HasPendingRunRewardPresentation)
             {
-                return $"서버 계정: {displayName}\nRewards Pending: W:{AccountSessionState.LatestRunWins} L:{AccountSessionState.LatestRunLosses}\n{serverStatusLine}";
+                return $"지난 런 {AccountSessionState.LatestRunWins}승 {AccountSessionState.LatestRunLosses}패 · 보상 대기";
             }
 
-            if (AccountSessionState.IsLatestRunRewardClaimed)
-            {
-                return $"서버 계정: {displayName}\nLast Run: 보상 수령 완료\n{serverStatusLine}";
-            }
-
-            return $"서버 계정: {displayName}\n{serverStatusLine}";
+            return "진행 중인 런 없음";
         }
 
         private string BuildServerStatusLine()
@@ -2100,6 +1980,7 @@ namespace Project333.Runtime.Presentation.Startup
                    !IsAccountAuthBusy &&
                    !_isStartingRun &&
                    !_authFailed &&
+                   !_serverUnreachable &&
                    AccountSessionState.IsAuthenticated &&
                    (AccountSessionState.HasResumableRun ||
                      AccountSessionState.HasUnclaimedLatestRunRewards || HasPendingRunRewardPresentation ||
@@ -2114,64 +1995,9 @@ namespace Project333.Runtime.Presentation.Startup
                    !_isAuthenticating &&
                    !IsAccountAuthBusy &&
                    !_isStartingRun &&
-                   !_authFailed;
+                   !_authFailed &&
+                   !_serverUnreachable;
         }
-
-        private void RefreshGameIdAuthPanelUi()
-        {
-            var canUseGameIdButtons =
-                _useServerAccount &&
-                !_isAuthenticating &&
-                !IsAccountAuthBusy &&
-                !_isStartingRun;
-
-            if (_gameIdAuthPanel != null)
-            {
-                _gameIdAuthPanel.gameObject.SetActive(
-                    _useServerAccount && AccountSessionState.IsAuthenticated);
-            }
-
-            if (_gameIdRegisterButton != null)
-            {
-                _gameIdRegisterButton.interactable = canUseGameIdButtons;
-            }
-
-            if (_gameIdLoginButton != null)
-            {
-                _gameIdLoginButton.interactable = canUseGameIdButtons;
-            }
-
-            if (_gameIdLinkButton != null)
-            {
-                _gameIdLinkButton.interactable = canUseGameIdButtons && AccountSessionState.IsAuthenticated;
-            }
-
-            if (_gameIdLogoutButton != null)
-            {
-                _gameIdLogoutButton.interactable = canUseGameIdButtons && AccountSessionState.IsAuthenticated;
-            }
-
-            if (_gameIdRegisterButtonLabel != null)
-            {
-                _gameIdRegisterButtonLabel.text = _isGameIdAuthBusy ? "처리 중" : "회원가입";
-            }
-
-            if (_gameIdLoginButtonLabel != null)
-            {
-                _gameIdLoginButtonLabel.text = _isGameIdAuthBusy ? "처리 중" : "로그인";
-            }
-
-            if (_gameIdLinkButtonLabel != null)
-            {
-                _gameIdLinkButtonLabel.text = _isGameIdAuthBusy ? "처리 중" : "현재 계정 연결";
-            }
-
-            if (_gameIdLogoutButtonLabel != null)
-            {
-                _gameIdLogoutButtonLabel.text = _isGameIdAuthBusy ? "처리 중" : "계정 전환";
-            }
-        }
-
         private void RefreshGoogleAuthPanelUi()
         {
             var providerKind = GoogleIdTokenProviderFactory.CurrentPlatformKind;
@@ -2343,13 +2169,14 @@ namespace Project333.Runtime.Presentation.Startup
             {
                 CancelAccountRestore();
                 CancelReplacementLoginReadiness();
-                CancelGameIdAuth();
                 CancelGoogleAuth();
                 ClearPvpReconnectStatus();
+                ClearServerUnreachable();
                 AccountSessionState.ClearSavedSession();
                 AccountSessionState.BindServerEndpoint(newUrl);
                 _serverStatus = null;
                 _serverStatusError = string.Empty;
+                _serverStatusFailure = null;
                 _authFailed = false;
                 SetStatus($"{statusMessage}. 계정 세션을 다시 연결합니다.");
                 RefreshUi();
@@ -2469,6 +2296,7 @@ namespace Project333.Runtime.Presentation.Startup
             {
                 _serverStatus = null;
                 _serverStatusError = "클라이언트 없음";
+                _serverStatusFailure = null;
                 return;
             }
 
@@ -2476,6 +2304,8 @@ namespace Project333.Runtime.Presentation.Startup
             {
                 _serverStatus = await client.GetServerStatusAsync(cancellationToken);
                 _serverStatusError = string.Empty;
+                _serverStatusFailure = null;
+                ApplyServerNotice(_serverStatus);
             }
             catch (OperationCanceledException)
             {
@@ -2485,6 +2315,7 @@ namespace Project333.Runtime.Presentation.Startup
             {
                 _serverStatus = null;
                 _serverStatusError = ex.Message;
+                _serverStatusFailure = ex;
                 Debug.LogWarning($"After333 server status check failed: {ex.Message}");
             }
         }
@@ -2695,7 +2526,12 @@ namespace Project333.Runtime.Presentation.Startup
                 return;
             }
 
-            _accountInfoText.font = ResolveRuntimeFont();
+            if (_accountInfoText.font == null)
+            {
+                _accountInfoText.font = ResolveRuntimeFont();
+                _editorAuthoringChangeCount++;
+            }
+
             _accountInfoText.fontSize = _accountInfoFontSize;
             _accountInfoText.fontStyle = FontStyle.Bold;
             _accountInfoText.alignment = TextAnchor.MiddleCenter;
@@ -2886,10 +2722,7 @@ namespace Project333.Runtime.Presentation.Startup
                 return;
             }
 
-            _accountLoginGate.Bind(
-                LoginGameIdFromLoginGate,
-                RegisterGameIdFromLoginGate,
-                LoginGoogleFromUi);
+            _accountLoginGate.Bind(LoginGoogleFromUi);
         }
 
         private void RefreshAccountLoginGateUi()
@@ -2900,10 +2733,12 @@ namespace Project333.Runtime.Presentation.Startup
             }
 
             var isRestoringSavedLogin = _isAuthenticating;
+            // The connection overlay replaces the gate while a saved login waits for the server.
             var visible =
                 _useServerAccount &&
                 !AccountSessionState.IsAuthenticated &&
-                !isRestoringSavedLogin;
+                !isRestoringSavedLogin &&
+                !ShouldShowConnectionOverlay;
             var googleProviderKind = GoogleIdTokenProviderFactory.CurrentPlatformKind;
             var googleAvailable =
                 googleProviderKind != GoogleIdTokenProviderKind.Unsupported &&
@@ -2916,102 +2751,10 @@ namespace Project333.Runtime.Presentation.Startup
             _accountLoginGate.SetState(
                 _isAuthenticating || IsAccountAuthBusy,
                 _accountLoginGateStatus,
-                googleAvailable);
+                googleAvailable,
+                _serverUnreachable ? "서버 연결 대기 중" : "Google 로그인 준비 중");
             _accountLoginGate.SetVisible(visible);
         }
-
-        private async void LoginGameIdFromLoginGate()
-        {
-            if (_accountLoginGate != null)
-            {
-                await LoginGameIdAsync(_accountLoginGate.GameId, _accountLoginGate.Password);
-            }
-        }
-
-        private async void RegisterGameIdFromLoginGate()
-        {
-            if (_accountLoginGate != null)
-            {
-                await RegisterGameIdAsync(
-                    _accountLoginGate.GameId,
-                    _accountLoginGate.Password,
-                    _accountLoginGate.DisplayName);
-            }
-        }
-
-        private void AutoAssignGameIdAuthPanel()
-        {
-            if (_gameIdAuthPanel == null && transform.Find("GameIdAuthPanel") is RectTransform panelTransform)
-            {
-                _gameIdAuthPanel = panelTransform;
-            }
-
-            if (_gameIdAuthPanel == null)
-            {
-                return;
-            }
-
-            if (_gameIdAuthTitleText == null && _gameIdAuthPanel.Find("TitleText") is RectTransform titleTransform)
-            {
-                _gameIdAuthTitleText = titleTransform.GetComponent<Text>();
-            }
-
-            if (_gameIdInput == null && _gameIdAuthPanel.Find("GameIdInput") is RectTransform gameIdTransform)
-            {
-                _gameIdInput = gameIdTransform.GetComponent<InputField>();
-            }
-
-            if (_gameIdPasswordInput == null && _gameIdAuthPanel.Find("PasswordInput") is RectTransform passwordTransform)
-            {
-                _gameIdPasswordInput = passwordTransform.GetComponent<InputField>();
-            }
-
-            if (_gameIdDisplayNameInput == null && _gameIdAuthPanel.Find("DisplayNameInput") is RectTransform displayNameTransform)
-            {
-                _gameIdDisplayNameInput = displayNameTransform.GetComponent<InputField>();
-            }
-
-            if (_gameIdRegisterButton == null && _gameIdAuthPanel.Find("RegisterButton") is RectTransform registerTransform)
-            {
-                _gameIdRegisterButton = registerTransform.GetComponent<Button>();
-            }
-
-            if (_gameIdLoginButton == null && _gameIdAuthPanel.Find("LoginButton") is RectTransform loginTransform)
-            {
-                _gameIdLoginButton = loginTransform.GetComponent<Button>();
-            }
-
-            if (_gameIdLinkButton == null && _gameIdAuthPanel.Find("LinkButton") is RectTransform linkTransform)
-            {
-                _gameIdLinkButton = linkTransform.GetComponent<Button>();
-            }
-
-            if (_gameIdLogoutButton == null && _gameIdAuthPanel.Find("LogoutButton") is RectTransform logoutTransform)
-            {
-                _gameIdLogoutButton = logoutTransform.GetComponent<Button>();
-            }
-
-            if (_gameIdRegisterButtonLabel == null && _gameIdRegisterButton != null)
-            {
-                _gameIdRegisterButtonLabel = _gameIdRegisterButton.GetComponentInChildren<Text>(true);
-            }
-
-            if (_gameIdLoginButtonLabel == null && _gameIdLoginButton != null)
-            {
-                _gameIdLoginButtonLabel = _gameIdLoginButton.GetComponentInChildren<Text>(true);
-            }
-
-            if (_gameIdLinkButtonLabel == null && _gameIdLinkButton != null)
-            {
-                _gameIdLinkButtonLabel = _gameIdLinkButton.GetComponentInChildren<Text>(true);
-            }
-
-            if (_gameIdLogoutButtonLabel == null && _gameIdLogoutButton != null)
-            {
-                _gameIdLogoutButtonLabel = _gameIdLogoutButton.GetComponentInChildren<Text>(true);
-            }
-        }
-
         private void AutoAssignGoogleAuthPanel()
         {
             if (_googleAuthPanel == null && transform.Find("GoogleAuthPanel") is RectTransform panelTransform)
@@ -3112,77 +2855,6 @@ namespace Project333.Runtime.Presentation.Startup
                 _serverResetButtonLabel = _serverResetButton.GetComponentInChildren<Text>(true);
             }
         }
-
-        private void EnsureGameIdAuthPanel()
-        {
-            var parent = transform as RectTransform;
-            if (parent == null)
-            {
-                return;
-            }
-
-            if (_gameIdAuthPanel == null)
-            {
-                var panelObject = new GameObject("GameIdAuthPanel", typeof(RectTransform), typeof(Image));
-                RegisterEditorCreatedObject(panelObject);
-                _gameIdAuthPanel = panelObject.GetComponent<RectTransform>();
-                _gameIdAuthPanel.SetParent(parent, false);
-                _gameIdAuthPanelNeedsDefaultLayout = true;
-            }
-
-            if (_gameIdAuthTitleText == null)
-            {
-                var titleObject = new GameObject("TitleText", typeof(RectTransform), typeof(Text));
-                RegisterEditorCreatedObject(titleObject);
-                titleObject.transform.SetParent(_gameIdAuthPanel, false);
-                _gameIdAuthTitleText = titleObject.GetComponent<Text>();
-                _gameIdAuthTitleNeedsDefaultLayout = true;
-            }
-
-            if (_gameIdInput == null)
-            {
-                _gameIdInput = CreateGameIdInputField("GameIdInput", "Game ID");
-                _gameIdInputNeedsDefaultLayout = true;
-            }
-
-            if (_gameIdPasswordInput == null)
-            {
-                _gameIdPasswordInput = CreateGameIdInputField("PasswordInput", "Password");
-                _gameIdPasswordInput.contentType = InputField.ContentType.Password;
-                _gameIdPasswordInputNeedsDefaultLayout = true;
-            }
-
-            if (_gameIdDisplayNameInput == null)
-            {
-                _gameIdDisplayNameInput = CreateGameIdInputField("DisplayNameInput", "Display Name (optional)");
-                _gameIdDisplayNameInputNeedsDefaultLayout = true;
-            }
-
-            if (_gameIdRegisterButton == null)
-            {
-                _gameIdRegisterButton = CreateGameIdButton("RegisterButton", "회원가입", out _gameIdRegisterButtonLabel);
-                _gameIdRegisterButtonNeedsDefaultLayout = true;
-            }
-
-            if (_gameIdLoginButton == null)
-            {
-                _gameIdLoginButton = CreateGameIdButton("LoginButton", "로그인", out _gameIdLoginButtonLabel);
-                _gameIdLoginButtonNeedsDefaultLayout = true;
-            }
-
-            if (_gameIdLinkButton == null)
-            {
-                _gameIdLinkButton = CreateGameIdButton("LinkButton", "현재 계정 연결", out _gameIdLinkButtonLabel);
-            }
-
-            if (_gameIdLogoutButton == null)
-            {
-                _gameIdLogoutButton = CreateGameIdButton("LogoutButton", "계정 전환", out _gameIdLogoutButtonLabel);
-            }
-
-            ApplyGameIdAuthPanelVisual();
-        }
-
         private void EnsureGoogleAuthPanel()
         {
             var parent = transform as RectTransform;
@@ -3324,43 +2996,6 @@ namespace Project333.Runtime.Presentation.Startup
             labelText.text = label;
             return buttonObject.GetComponent<Button>();
         }
-
-        private InputField CreateGameIdInputField(string objectName, string placeholder)
-        {
-            var inputObject = new GameObject(objectName, typeof(RectTransform), typeof(Image), typeof(InputField));
-            RegisterEditorCreatedObject(inputObject);
-            inputObject.transform.SetParent(_gameIdAuthPanel, false);
-
-            var textObject = new GameObject("Text", typeof(RectTransform), typeof(Text));
-            RegisterEditorCreatedObject(textObject);
-            textObject.transform.SetParent(inputObject.transform, false);
-
-            var placeholderObject = new GameObject("Placeholder", typeof(RectTransform), typeof(Text));
-            RegisterEditorCreatedObject(placeholderObject);
-            placeholderObject.transform.SetParent(inputObject.transform, false);
-
-            var inputField = inputObject.GetComponent<InputField>();
-            inputField.textComponent = textObject.GetComponent<Text>();
-            inputField.placeholder = placeholderObject.GetComponent<Text>();
-            ((Text)inputField.placeholder).text = placeholder;
-            return inputField;
-        }
-
-        private Button CreateGameIdButton(string objectName, string label, out Text labelText)
-        {
-            var buttonObject = new GameObject(objectName, typeof(RectTransform), typeof(Image), typeof(Button));
-            RegisterEditorCreatedObject(buttonObject);
-            buttonObject.transform.SetParent(_gameIdAuthPanel, false);
-
-            var labelObject = new GameObject("Label", typeof(RectTransform), typeof(Text));
-            RegisterEditorCreatedObject(labelObject);
-            labelObject.transform.SetParent(buttonObject.transform, false);
-
-            labelText = labelObject.GetComponent<Text>();
-            labelText.text = label;
-            return buttonObject.GetComponent<Button>();
-        }
-
         private Button CreateGoogleAuthButton(string objectName, string label, out Text labelText)
         {
             var buttonObject = new GameObject(objectName, typeof(RectTransform), typeof(Image), typeof(Button));
@@ -3494,207 +3129,6 @@ namespace Project333.Runtime.Presentation.Startup
             button.onClick.RemoveListener(clickAction);
             button.onClick.AddListener(clickAction);
         }
-
-        private void ApplyGameIdAuthPanelVisual()
-        {
-            if (_gameIdAuthPanel == null)
-            {
-                return;
-            }
-
-            if (_gameIdAuthPanelNeedsDefaultLayout)
-            {
-                _gameIdAuthPanel.anchorMin = new Vector2(1f, 1f);
-                _gameIdAuthPanel.anchorMax = new Vector2(1f, 1f);
-                _gameIdAuthPanel.pivot = new Vector2(1f, 1f);
-                _gameIdAuthPanel.sizeDelta = _gameIdAuthPanelSize;
-                _gameIdAuthPanel.anchoredPosition = _gameIdAuthPanelPosition;
-                _gameIdAuthPanelNeedsDefaultLayout = false;
-            }
-
-            var panelImage = _gameIdAuthPanel.GetComponent<Image>();
-            if (panelImage == null)
-            {
-                panelImage = _gameIdAuthPanel.gameObject.AddComponent<Image>();
-            }
-
-            panelImage.color = _gameIdAuthPanelColor;
-            panelImage.raycastTarget = false;
-
-            ConfigureGameIdTitle();
-            ConfigureGameIdInput(_gameIdInput, _gameIdInputNeedsDefaultLayout, new Vector2(0f, -78f));
-            _gameIdInputNeedsDefaultLayout = false;
-            ConfigureGameIdInput(_gameIdPasswordInput, _gameIdPasswordInputNeedsDefaultLayout, new Vector2(0f, -132f));
-            if (_gameIdPasswordInput != null)
-            {
-                _gameIdPasswordInput.contentType = InputField.ContentType.Password;
-                _gameIdPasswordInput.ForceLabelUpdate();
-            }
-
-            _gameIdPasswordInputNeedsDefaultLayout = false;
-            ConfigureGameIdInput(_gameIdDisplayNameInput, _gameIdDisplayNameInputNeedsDefaultLayout, new Vector2(0f, -186f));
-            _gameIdDisplayNameInputNeedsDefaultLayout = false;
-
-            ConfigureGameIdButton(
-                _gameIdRegisterButton,
-                _gameIdRegisterButtonLabel,
-                _gameIdRegisterButtonNeedsDefaultLayout,
-                new Vector2(-156f, -270f),
-                RegisterGameIdFromUi);
-            _gameIdRegisterButtonNeedsDefaultLayout = false;
-
-            ConfigureGameIdButton(
-                _gameIdLoginButton,
-                _gameIdLoginButtonLabel,
-                _gameIdLoginButtonNeedsDefaultLayout,
-                new Vector2(0f, -270f),
-                LoginGameIdFromUi);
-            _gameIdLoginButtonNeedsDefaultLayout = false;
-
-        }
-
-        private void ConfigureGameIdTitle()
-        {
-            if (_gameIdAuthTitleText == null)
-            {
-                return;
-            }
-
-            _gameIdAuthTitleText.font = ResolveRuntimeFont();
-            _gameIdAuthTitleText.fontSize = _gameIdAuthFontSize + 4;
-            _gameIdAuthTitleText.fontStyle = FontStyle.Bold;
-            _gameIdAuthTitleText.alignment = TextAnchor.MiddleCenter;
-            _gameIdAuthTitleText.color = _gameIdAuthTextColor;
-            _gameIdAuthTitleText.raycastTarget = false;
-            _gameIdAuthTitleText.text = "Game ID 계정";
-
-            if (_gameIdAuthTitleNeedsDefaultLayout)
-            {
-                var titleRect = _gameIdAuthTitleText.rectTransform;
-                titleRect.anchorMin = new Vector2(0f, 1f);
-                titleRect.anchorMax = new Vector2(1f, 1f);
-                titleRect.pivot = new Vector2(0.5f, 1f);
-                titleRect.offsetMin = new Vector2(18f, -56f);
-                titleRect.offsetMax = new Vector2(-18f, -10f);
-                _gameIdAuthTitleNeedsDefaultLayout = false;
-            }
-        }
-
-        private void ConfigureGameIdInput(InputField inputField, bool needsDefaultLayout, Vector2 position)
-        {
-            if (inputField == null)
-            {
-                return;
-            }
-
-            var inputRect = inputField.GetComponent<RectTransform>();
-            if (inputRect != null && needsDefaultLayout)
-            {
-                inputRect.anchorMin = new Vector2(0.5f, 1f);
-                inputRect.anchorMax = new Vector2(0.5f, 1f);
-                inputRect.pivot = new Vector2(0.5f, 0.5f);
-                inputRect.sizeDelta = new Vector2(456f, 44f);
-                inputRect.anchoredPosition = position;
-            }
-
-            var inputImage = inputField.GetComponent<Image>();
-            if (inputImage != null)
-            {
-                inputImage.color = _gameIdAuthFieldColor;
-                inputImage.raycastTarget = true;
-                inputField.targetGraphic = inputImage;
-            }
-
-            ConfigureInputText(inputField.textComponent as Text, _gameIdAuthInputTextColor, TextAnchor.MiddleLeft);
-            ConfigureInputText(inputField.placeholder as Text, new Color(0.32f, 0.32f, 0.38f, 0.72f), TextAnchor.MiddleLeft);
-            inputField.caretColor = _gameIdAuthInputTextColor;
-            inputField.selectionColor = new Color(0.2f, 0.55f, 0.8f, 0.35f);
-        }
-
-        private void ConfigureInputText(Text text, Color color, TextAnchor alignment)
-        {
-            if (text == null)
-            {
-                return;
-            }
-
-            text.font = ResolveRuntimeFont();
-            text.fontSize = _gameIdAuthFontSize;
-            text.alignment = alignment;
-            text.color = color;
-            text.horizontalOverflow = HorizontalWrapMode.Overflow;
-            text.verticalOverflow = VerticalWrapMode.Truncate;
-            text.supportRichText = false;
-            text.raycastTarget = false;
-
-            var rect = text.rectTransform;
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = new Vector2(14f, 4f);
-            rect.offsetMax = new Vector2(-14f, -4f);
-        }
-
-        private void ConfigureGameIdButton(
-            Button button,
-            Text label,
-            bool needsDefaultLayout,
-            Vector2 position,
-            UnityEngine.Events.UnityAction clickAction)
-        {
-            if (button == null)
-            {
-                return;
-            }
-
-            var buttonRect = button.GetComponent<RectTransform>();
-            if (buttonRect != null && needsDefaultLayout)
-            {
-                buttonRect.anchorMin = new Vector2(0.5f, 1f);
-                buttonRect.anchorMax = new Vector2(0.5f, 1f);
-                buttonRect.pivot = new Vector2(0.5f, 0.5f);
-                buttonRect.sizeDelta = new Vector2(144f, 50f);
-                buttonRect.anchoredPosition = position;
-            }
-
-            var buttonImage = button.GetComponent<Image>();
-            if (buttonImage != null)
-            {
-                buttonImage.color = _gameIdAuthButtonColor;
-                buttonImage.raycastTarget = true;
-                button.targetGraphic = buttonImage;
-            }
-
-            var colors = button.colors;
-            colors.normalColor = Color.white;
-            colors.highlightedColor = new Color(1f, 1f, 1f, 0.92f);
-            colors.pressedColor = new Color(0.78f, 0.92f, 1f, 0.9f);
-            colors.disabledColor = new Color(0.42f, 0.42f, 0.42f, 0.55f);
-            button.colors = colors;
-            button.onClick.RemoveListener(clickAction);
-            button.onClick.AddListener(clickAction);
-
-            if (label == null)
-            {
-                return;
-            }
-
-            label.font = ResolveRuntimeFont();
-            label.fontSize = _gameIdAuthFontSize - 2;
-            label.fontStyle = FontStyle.Bold;
-            label.alignment = TextAnchor.MiddleCenter;
-            label.color = _gameIdAuthTextColor;
-            label.horizontalOverflow = HorizontalWrapMode.Wrap;
-            label.verticalOverflow = VerticalWrapMode.Overflow;
-            label.supportRichText = false;
-            label.raycastTarget = false;
-
-            var labelRect = label.rectTransform;
-            labelRect.anchorMin = Vector2.zero;
-            labelRect.anchorMax = Vector2.one;
-            labelRect.offsetMin = new Vector2(8f, 4f);
-            labelRect.offsetMax = new Vector2(-8f, -4f);
-        }
-
         private void ApplyServerSettingsPanelVisual()
         {
             if (_serverSettingsPanel == null)
@@ -4349,6 +3783,7 @@ namespace Project333.Runtime.Presentation.Startup
             }
 
             _backgroundImage.sprite = _backgroundSprite;
+            _editorAuthoringChangeCount++;
             _backgroundImage.color = Color.white;
             _backgroundImage.type = Image.Type.Simple;
             _backgroundImage.preserveAspect = false;
@@ -4364,6 +3799,7 @@ namespace Project333.Runtime.Presentation.Startup
             }
 
             _startButtonImage.sprite = _startButtonSprite;
+            _editorAuthoringChangeCount++;
             _startButtonImage.color = Color.white;
             _startButtonImage.type = Image.Type.Simple;
             _startButtonImage.preserveAspect = true;
@@ -4402,19 +3838,26 @@ namespace Project333.Runtime.Presentation.Startup
 #if UNITY_EDITOR
             if (!UnityEngine.Application.isPlaying && gameObject != null)
             {
+                _editorAuthoringChangeCount++;
                 Undo.RegisterCreatedObjectUndo(gameObject, "Create Game Start UI");
             }
 #endif
         }
 
+        // One shared OS font instance: each call used to create (and embed in the scene) a new copy.
         private static Font ResolveRuntimeFont()
         {
+            if (_cachedRuntimeFont != null)
+            {
+                return _cachedRuntimeFont;
+            }
+
             try
             {
                 var dynamicFont = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "맑은 고딕", "Arial Unicode MS" }, 32);
                 if (dynamicFont != null)
                 {
-                    return dynamicFont;
+                    return _cachedRuntimeFont = dynamicFont;
                 }
             }
             catch
@@ -4422,7 +3865,7 @@ namespace Project333.Runtime.Presentation.Startup
                 // Unity can fail to resolve OS fonts on some platforms. Use the built-in fallback then.
             }
 
-            return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            return _cachedRuntimeFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         }
     }
 }

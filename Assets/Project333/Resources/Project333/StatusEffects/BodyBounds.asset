@@ -13588,6 +13588,111 @@ MonoBehaviour:
       y: 0
       width: 0.42773438
       height: 0.5
+  - VisualKey: PowerSatellite
+    TextureName: Idle
+    SpriteName: Idle_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.03125
+      y: 0.1171875
+      width: 0.953125
+      height: 0.5546875
+  - VisualKey: PowerSatellite
+    TextureName: Idle
+    SpriteName: Idle_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.03125
+      y: 0.109375
+      width: 0.953125
+      height: 0.5703125
+  - VisualKey: PowerSatellite
+    TextureName: Idle
+    SpriteName: Idle_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.03125
+      y: 0.109375
+      width: 0.953125
+      height: 0.578125
+  - VisualKey: PowerSatellite
+    TextureName: Idle
+    SpriteName: Idle_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.03125
+      y: 0.1171875
+      width: 0.953125
+      height: 0.5703125
+  - VisualKey: PowerSatellite
+    TextureName: Idle
+    SpriteName: Idle_4
+    SpriteRect:
+      serializedVersion: 2
+      x: 2048
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.03125
+      y: 0.1328125
+      width: 0.953125
+      height: 0.5546875
+  - VisualKey: PowerSatellite
+    TextureName: Idle
+    SpriteName: Idle_5
+    SpriteRect:
+      serializedVersion: 2
+      x: 2560
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.03125
+      y: 0.125
+      width: 0.953125
+      height: 0.5546875
+  - VisualKey: PowerSatellite
+    TextureName: Idle
+    SpriteName: Idle_6
+    SpriteRect:
+      serializedVersion: 2
+      x: 3072
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.03125
+      y: 0.1171875
+      width: 0.953125
+      height: 0.5546875
   - VisualKey: R-320
     TextureName: Attack
     SpriteName: Attack_0
@@ -20038,6 +20143,111 @@ MonoBehaviour:
       y: 0
       width: 0.42773438
       height: 0.5
+  - VisualKey: unit:Assets/Building/PowerSatellite
+    TextureName: Idle
+    SpriteName: Idle_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.03125
+      y: 0.1171875
+      width: 0.953125
+      height: 0.5546875
+  - VisualKey: unit:Assets/Building/PowerSatellite
+    TextureName: Idle
+    SpriteName: Idle_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.03125
+      y: 0.109375
+      width: 0.953125
+      height: 0.5703125
+  - VisualKey: unit:Assets/Building/PowerSatellite
+    TextureName: Idle
+    SpriteName: Idle_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.03125
+      y: 0.109375
+      width: 0.953125
+      height: 0.578125
+  - VisualKey: unit:Assets/Building/PowerSatellite
+    TextureName: Idle
+    SpriteName: Idle_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.03125
+      y: 0.1171875
+      width: 0.953125
+      height: 0.5703125
+  - VisualKey: unit:Assets/Building/PowerSatellite
+    TextureName: Idle
+    SpriteName: Idle_4
+    SpriteRect:
+      serializedVersion: 2
+      x: 2048
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.03125
+      y: 0.1328125
+      width: 0.953125
+      height: 0.5546875
+  - VisualKey: unit:Assets/Building/PowerSatellite
+    TextureName: Idle
+    SpriteName: Idle_5
+    SpriteRect:
+      serializedVersion: 2
+      x: 2560
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.03125
+      y: 0.125
+      width: 0.953125
+      height: 0.5546875
+  - VisualKey: unit:Assets/Building/PowerSatellite
+    TextureName: Idle
+    SpriteName: Idle_6
+    SpriteRect:
+      serializedVersion: 2
+      x: 3072
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.03125
+      y: 0.1171875
+      width: 0.953125
+      height: 0.5546875
   - VisualKey: unit:Assets/Building/RandomMachine
     TextureName: Idle
     SpriteName: Idle_0

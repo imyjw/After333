@@ -29,27 +29,6 @@ namespace Project333.Tests.EditMode
             if (UnityEngine.Application.isPlaying) yield return new ExitPlayMode();
         }
 
-        [Test]
-        public void OpponentRobotFusionResolvedIsAPlayedCardReveal()
-        {
-            Assert.That(OpponentPlayedCardRevealRules.ShouldReveal(new BattleEventDto
-            {
-                EventType = BattleEventType.RobotFusionResolved, SourceOwnerId = PlayerId.AI,
-                CardId = "RobotFusion", SourceCardId = "RobotFusion", TargetCardId = "A-111"
-            }), Is.True, "The server emits a fusion event instead of SpellCast for this card.");
-        }
-
-        [TestCase(PlayerId.Player, "RobotFusion", false)]
-        [TestCase(PlayerId.AI, "", false)]
-        [TestCase(PlayerId.AI, "RobotFusion", true)]
-        public void FusionRevealRetainsPublicIdentityAndOpponentOwnerChecks(PlayerId source, string id, bool expected)
-        {
-            Assert.That(OpponentPlayedCardRevealRules.ShouldReveal(new BattleEventDto
-            {
-                EventType = BattleEventType.RobotFusionResolved, SourceOwnerId = source, CardId = id
-            }), Is.EqualTo(expected));
-        }
-
         [UnityTest]
         public IEnumerator InstantMessagesDoNotPreventLaterHuanShuFromEitherSeat()
         {
@@ -87,7 +66,7 @@ namespace Project333.Tests.EditMode
                 f.Bootstrapper.QueueOpponentPlayedCardReveals(new[]
                 {
                     new BattleEventDto { EventType = BattleEventType.SpellCast, SourceOwnerId = PlayerId.AI, CardId = "HuanShu" },
-                    new BattleEventDto { EventType = BattleEventType.SpellCast, SourceOwnerId = PlayerId.AI, CardId = "RobotFusion" }
+                    new BattleEventDto { EventType = BattleEventType.SpellCast, SourceOwnerId = PlayerId.AI, CardId = "JarOfGreed" }
                 });
                 yield return null;
                 f.Bootstrapper.ClearOpponentPlayedCardReveals();
@@ -113,13 +92,12 @@ namespace Project333.Tests.EditMode
             yield return new EnterPlayMode();
             using (var f = new Fixture(PlayerId.Player))
             {
-                var ids = new[] { "Goblin", "HuanShu", "ManaPond", "Daehwandan", "RobotFusion", "HuanShu" };
+                var ids = new[] { "Goblin", "HuanShu", "ManaPond", "Daehwandan", "JarOfGreed", "HuanShu" };
                 var events = new List<BattleEventDto>();
                 for (var i = 0; i < ids.Length; i++)
                     events.Add(new BattleEventDto
                     {
-                        EventType = ids[i] == "Goblin" || ids[i] == "ManaPond" ? BattleEventType.CardPlayed :
-                            ids[i] == "RobotFusion" ? BattleEventType.RobotFusionResolved : BattleEventType.SpellCast,
+                        EventType = ids[i] == "Goblin" || ids[i] == "ManaPond" ? BattleEventType.CardPlayed : BattleEventType.SpellCast,
                         SourceOwnerId = PlayerId.AI, CardId = ids[i]
                     });
                 f.Bootstrapper.QueueOpponentPlayedCardReveals(events);
@@ -132,12 +110,7 @@ namespace Project333.Tests.EditMode
                         (seen.Count == 0 || seen[seen.Count - 1] != shownId))
                     {
                         seen.Add(shownId);
-                        if (shownId == "RobotFusion")
-                        {
-                            Assert.That(f.Image.sprite, Is.Null, "This JSON-only card has no authored art yet.");
-                            Assert.That(Field<Text>(f.Bootstrapper, "_opponentPlayedCardFallbackText").gameObject.activeSelf, Is.True);
-                        }
-                        else Assert.That(f.Image.sprite, Is.SameAs(CardArt(shownId)));
+                        Assert.That(f.Image.sprite, Is.SameAs(CardArt(shownId)));
                     }
                     if (Field<Coroutine>(f.Bootstrapper, "_opponentPlayedCardRevealCoroutine") == null) break;
                     yield return null;

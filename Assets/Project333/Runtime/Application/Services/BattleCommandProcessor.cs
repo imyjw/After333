@@ -67,21 +67,6 @@ namespace Project333.Runtime.Application.Services
                     handCardCommand.CardId,
                     handCardCommand.HandCardRuntimeId);
 
-            var pendingRobotFusion = battleState.PendingRobotFusion;
-            var resolvesPendingRobotFusion = command is CastScriptedSpellCommand pendingFusionCommand &&
-                                             pendingFusionCommand.HasMultipleTargets &&
-                                             string.Equals(
-                                                 pendingFusionCommand.CardId,
-                                                 pendingRobotFusion?.CardId,
-                                                 StringComparison.Ordinal);
-            if (pendingRobotFusion != null &&
-                command is not EndTurnCommand &&
-                !resolvesPendingRobotFusion)
-            {
-                throw new InvalidOperationException(
-                    "Complete the pending Robot Fusion selection before performing another action.");
-            }
-
             switch (command)
             {
                 case InstallTrapCommand installTrapCommand:
@@ -126,15 +111,7 @@ namespace Project333.Runtime.Application.Services
                     break;
 
                 case CastScriptedSpellCommand castScriptedSpellCommand:
-                    if (castScriptedSpellCommand.HasMultipleTargets)
-                    {
-                        _spellService.CastScriptedSpell(
-                            battleState,
-                            actorId,
-                            castScriptedSpellCommand.CardId,
-                            castScriptedSpellCommand.TargetCoords);
-                    }
-                    else if (castScriptedSpellCommand.HasTarget)
+                    if (castScriptedSpellCommand.HasTarget)
                     {
                         _spellService.CastScriptedSpell(
                             battleState,
@@ -178,7 +155,6 @@ namespace Project333.Runtime.Application.Services
                     break;
 
                 case EndTurnCommand:
-                    battleState.CancelPendingRobotFusion();
                     _endTurnService.EndTurn(battleState);
                     break;
 

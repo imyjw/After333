@@ -163,21 +163,6 @@ namespace Project333.Runtime.Application.Gateways
                         castPersistentResourceSpellCommand.HandCardRuntimeId);
 
                 case CastScriptedSpellCommand castScriptedSpellCommand:
-                    if (castScriptedSpellCommand.HasMultipleTargets)
-                    {
-                        var multiTargetMessage = CreateCardMessage(
-                            serverActorId,
-                            OnlineBattleCommandType.CastScriptedSpell,
-                            castScriptedSpellCommand.CardId,
-                            castScriptedSpellCommand.HandCardRuntimeId);
-                        foreach (var targetCoord in castScriptedSpellCommand.TargetCoords)
-                        {
-                            multiTargetMessage.SelectedTargetCoords.Add(TileCoordDto.FromDomain(targetCoord));
-                        }
-
-                        return multiTargetMessage;
-                    }
-
                     if (!castScriptedSpellCommand.HasTarget)
                     {
                         return CreateCardMessage(
@@ -284,8 +269,8 @@ namespace Project333.Runtime.Application.Gateways
             var endTurn = message.CommandType == OnlineBattleCommandType.EndTurn;
             if (endTurn)
             {
-                if (CurrentView == null || CurrentView.HasPendingRobotFusion)
-                    throw new InvalidOperationException("현재 전투 상태를 확인하거나 로봇 합체 선택을 완료해 주세요.");
+                if (CurrentView == null)
+                    throw new InvalidOperationException("현재 전투 상태를 확인해 주세요.");
                 _endedTurnNumber = CurrentView.TurnNumber;
                 _pendingEndTurnSequence = message.Sequence;
             }

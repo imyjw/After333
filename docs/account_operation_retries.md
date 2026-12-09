@@ -2,7 +2,7 @@
 
 Actual release status (2026-10-02): a separate approved deployment applied DB0020/0021/0022 and the card-pack purchase/receipt server, and built Android APK(versionCode5). [Actual release evidence](shop_card_packs.md) records backup, verified preservation exceptions and endpoint checks. No real-account purchase or physical-device runtime test was performed; the earlier source-review statements retain their dated scope.
 
-Source documentation reviewed 2026-10-02 for shop card-pack purchases. Ticket prices are unchanged. Card upgrade costs follow the [current target-level schedule](meta_rules.md#card-upgrade-costs), including Lv.2 at 6/6. Card packs cost 33 Resource Gold and immediately grant ten copies. The common completion/cancellation protocol retains its original implementation and validation dated 2026-09-10.
+Source documentation reviewed 2026-10-02 for shop card-pack purchases. Ticket prices are unchanged. Card upgrade costs follow the [current target-level schedule](meta_rules.md#card-upgrade-costs): max Lv.3, target Lv.1/2/3 at 3/33/333 since 2026-12-01. Card packs cost 33 Resource Gold and immediately grant ten copies. The common completion/cancellation protocol retains its original implementation and validation dated 2026-09-10.
 
 ## User interaction
 
@@ -12,7 +12,7 @@ A scene-independent recovery component starts with the app and checks pending wo
 
 ## Transaction protocol
 
-Authenticated ticket/card-pack purchase and upgrade requests require a nonempty D-format UUID RequestId. Upgrades require the displayed ExpectedUpgradeLevel. Their existing wallet lock, economy mutation, ledger entry and success receipt remain one READ COMMITTED transaction. Original same-ID retries remain idempotent for older clients; matching a cancelled ID never charges. Replaying a committed upgrade after the cost revision preserves its original paid UpgradeCost and returns current wallet/collection state; it does not charge the new table again. The current authoritative costs require the ordered database migrations `0020_card_upgrade_costs_revision.sql` and `0021_card_upgrade_level2_cost_revision.sql`; 0021 changes only the Lv.1 -> Lv.2 transition to 6 copies/6 Resource Gold. Existing receipts keep their original paid cost, including 5/5 receipts from before 0021.
+Authenticated ticket/card-pack purchase and upgrade requests require a nonempty D-format UUID RequestId. Upgrades require the displayed ExpectedUpgradeLevel. Their existing wallet lock, economy mutation, ledger entry and success receipt remain one READ COMMITTED transaction. Original same-ID retries remain idempotent for older clients; matching a cancelled ID never charges. Replaying a committed upgrade after the cost revision preserves its original paid UpgradeCost and returns current wallet/collection state; it does not charge the new table again. The current authoritative costs (max Lv.3, target Lv.1/2/3 = 3/33/333) require the ordered database migrations through `0027_card_upgrade_max_level_three.sql`; earlier `0020`/`0021` set the former 13-level table. Existing receipts keep their original paid cost, including receipts from the former 13-level table.
 
 POST /account/operations/resolve with { "RequestId": "UUID" } uses the authenticated account identity, validates the UUID, takes the SAME wallet row lock as purchase/upgrade, and:
 

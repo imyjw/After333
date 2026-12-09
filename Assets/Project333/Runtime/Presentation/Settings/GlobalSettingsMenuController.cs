@@ -272,6 +272,17 @@ namespace Project333.Runtime.Presentation.Settings
             switch (_sceneName)
             {
                 case "GameStart_VSlice":
+                    // Back closes an open gift inbox before opening the game menu (2026-12-08).
+                    var giftInbox = FindSceneComponent<GiftInboxController>(gameObject.scene);
+                    if (giftInbox != null && giftInbox.IsOpen)
+                    {
+                        giftInbox.Close();
+                        return;
+                    }
+
+                    OpenMenu();
+                    return;
+
                 case "Battle_VSlice":
                     OpenMenu();
                     return;

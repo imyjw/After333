@@ -51,13 +51,13 @@ namespace Project333.Tests.EditMode
             var state = State(); var unit = Unit(state);
             unit.ApplyCombatStatBuff("Hero", attackBonus: 33);
             unit.ApplyCombatStatBuff("Hero", maxHpBonus: 33);
-            unit.ApplyCombatStatBuff("RobotFusion", maxHpBonus: 20, magicDefenseBonus: 5);
+            unit.ApplyCombatStatBuff("LifeInjector", maxHpBonus: 20, magicDefenseBonus: 5);
             unit.CurrentHp -= 70;
             var entries = OccupantStatusTooltipCatalog.BuildAttached(null, unit, state);
             Assert.That(entries.Count, Is.EqualTo(2));
             Assert.That(entries.Select(e => e.Title), Is.EquivalentTo(new[]
             {
-                "용사: 공격력 +33, 체력 +33", "로봇 합체: 체력 +20, 마법 방어력 +5"
+                "용사: 공격력 +33, 체력 +33", "라이프 인젝터: 체력 +20, 마법 방어력 +5"
             }));
             Assert.That(entries.All(e => e.Description == string.Empty), Is.True);
             Assert.That(entries.All(e => e.Kind == OccupantTooltipKind.Buff), Is.True);

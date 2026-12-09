@@ -25,7 +25,7 @@ namespace Project333.Runtime.Application.Services
         public static bool CanOfferActivation(BattleState state, PlayerId actor, TileCoord source)
         {
             if (state == null || state.IsEnded || state.Phase != PhaseType.Main ||
-                state.ActivePlayerId != actor || state.PendingRobotFusion != null) return false;
+                state.ActivePlayerId != actor) return false;
             var occupant = state.GetBoard(actor).GetOccupant(source);
             if (!HasActiveEffect(occupant) || occupant.OwnerId != actor ||
                 !occupant.IsAlive || occupant.CannotActivate ||
@@ -44,8 +44,7 @@ namespace Project333.Runtime.Application.Services
                 return string.Empty;
             if (GigaFactoryRules.IsGigaFactory(occupant))
             {
-                if (!state.GetPlayer(actor).Resources.CanAfford(GigaFactoryRules.ActiveCost))
-                    return "자원이 부족합니다.";
+                // 2026-12-07: no resource cost; only the allied-Robot precondition can fail.
                 if (!GigaFactoryRules.HasEligibleCopyTarget(state, actor))
                     return GigaFactoryRules.MissingRobotFailureMessage;
                 return string.Empty;
@@ -79,15 +78,8 @@ namespace Project333.Runtime.Application.Services
                     : null;
                 if (!GigaFactoryRules.IsEligibleCopyTarget(copyTarget))
                     throw new InvalidOperationException(GigaFactoryRules.InvalidTargetMessage);
-                var beforeResources = player.Resources.Clone();
-                player.Resources.Spend(GigaFactoryRules.ActiveCost);
-                var actualSpent = new ResourceSet(
-                    beforeResources.Mana - player.Resources.Mana,
-                    beforeResources.Qi - player.Resources.Qi,
-                    beforeResources.Power - player.Resources.Power,
-                    beforeResources.Gold - player.Resources.Gold);
+                // Free active (2026-12-07): no resource spend and no resource-change event/log.
                 occupant.RestoreActiveEffectUsage(state.TurnNumber);
-                state.RecordResourceChange(new BattleResourceChangeEvent(actor, occupant.CardId, new ResourceSet(), actualSpent));
                 var addedToHand = player.Hand.Count < player.MaxHandSize;
                 if (addedToHand)
                 {

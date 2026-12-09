@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Domain.Board;
 
@@ -27,22 +25,6 @@ namespace Project333.Runtime.Application.Commands
             HasTarget = true;
         }
 
-        public CastScriptedSpellCommand(
-            string cardId,
-            IReadOnlyList<TileCoord> targetCoords,
-            string handCardRuntimeId = null)
-        {
-            if (targetCoords == null)
-            {
-                throw new ArgumentNullException(nameof(targetCoords));
-            }
-
-            CardId = cardId;
-            HandCardRuntimeId = handCardRuntimeId ?? string.Empty;
-            TargetCoords = new List<TileCoord>(targetCoords);
-            HasMultipleTargets = true;
-        }
-
         public string CardId { get; }
 
         public string HandCardRuntimeId { get; }
@@ -52,9 +34,5 @@ namespace Project333.Runtime.Application.Commands
         public PlayerId TargetOwnerId { get; }
 
         public TileCoord TargetCoord { get; }
-
-        public bool HasMultipleTargets { get; }
-
-        public IReadOnlyList<TileCoord> TargetCoords { get; } = Array.Empty<TileCoord>();
     }
 }

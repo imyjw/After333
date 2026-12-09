@@ -57,11 +57,11 @@ namespace Project333.Tests.EditMode
                 }
                 else if (name == "Battle_VSlice")
                 {
-                    foreach (var expected in new[] { "OpponentHandCanvas", "OpponentDeckCanvas", "PlayerDeckCanvas", "RuntimeHandCanvas", "BattleSceneBackgroundCanvas", "YourTurnBannerCanvas", "OnlineErrorToastCanvas", "OnlineTurnTimerCanvas", "RobotFusionSelectionCanvas" })
+                    foreach (var expected in new[] { "OpponentHandCanvas", "OpponentDeckCanvas", "PlayerDeckCanvas", "RuntimeHandCanvas", "BattleSceneBackgroundCanvas", "YourTurnBannerCanvas", "OnlineErrorToastCanvas", "OnlineTurnTimerCanvas" })
                         Assert.That(transforms.Count(x => x.name == expected), Is.EqualTo(1), expected);
                     var bootstrapper = scene.GetRootGameObjects().SelectMany(x => x.GetComponentsInChildren<BattleBootstrapper>(true)).Single();
                     Assert.That(bootstrapper.CurrentBattleState, Is.Null, "Authoring must not start a local or online battle.");
-                    foreach (var hidden in new[] { "YourTurnBannerCanvas", "OnlineErrorToastCanvas", "OnlineTurnTimerCanvas", "RobotFusionSelectionCanvas" })
+                    foreach (var hidden in new[] { "YourTurnBannerCanvas", "OnlineErrorToastCanvas", "OnlineTurnTimerCanvas" })
                     {
                         var item = transforms.Single(x => x.name == hidden);
                         Assert.That(!item.gameObject.activeInHierarchy || item.GetComponent<CanvasGroup>()?.alpha == 0f, Is.True, hidden);

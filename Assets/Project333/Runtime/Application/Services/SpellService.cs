@@ -167,39 +167,6 @@ namespace Project333.Runtime.Application.Services
                 handCardRuntimeId);
         }
 
-        public RobotFusionResult CastScriptedSpell(
-            BattleState battleState,
-            PlayerId casterId,
-            string cardId,
-            IReadOnlyList<TileCoord> targetCoords)
-        {
-            if (string.IsNullOrWhiteSpace(cardId))
-            {
-                throw new ArgumentException("Spell card id is required.", nameof(cardId));
-            }
-
-            var definition = GetRequiredDefinition<ScriptedSpellCardDefinition>(cardId);
-            ValidateSpellCastPhase(battleState, casterId);
-            battleState.PersistentTriggerEvents.RemoveAll(trigger => trigger == null || !trigger.IsTurnEnd);
-            if (!string.Equals(definition.EffectId, RobotFusionRules.EffectId, StringComparison.Ordinal))
-            {
-                throw new InvalidOperationException(
-                    $"Scripted spell effect '{definition.EffectId}' does not accept ordered Robot targets.");
-            }
-
-            var pending = battleState.PendingRobotFusion;
-            if (pending == null ||
-                pending.OwnerId != casterId ||
-                !string.Equals(pending.CardId, cardId, StringComparison.Ordinal))
-            {
-                throw new InvalidOperationException("Robot Fusion must enter selection mode before it can resolve.");
-            }
-
-            var result = RobotFusionRules.Resolve(battleState, casterId, targetCoords);
-            battleState.CompleteRobotFusion(casterId, cardId);
-            return result;
-        }
-
         private static void ValidateSpellCastPhase(BattleState battleState, PlayerId casterId)
         {
             if (battleState == null)
@@ -629,15 +596,6 @@ namespace Project333.Runtime.Application.Services
                         handCardRuntimeId);
                     return;
 
-                case RobotFusionRules.EffectId:
-                    if (hasTarget)
-                    {
-                        throw new InvalidOperationException("Robot Fusion uses ordered friendly Robot targets.");
-                    }
-
-                    BeginRobotFusion(battleState, casterId, cardId, definition.Cost, handCardRuntimeId);
-                    return;
-
                 case GuRules.EffectId:
                     if (!hasTarget)
                     {
@@ -1028,28 +986,6 @@ namespace Project333.Runtime.Application.Services
             OccupantDestructionService.ResolveDefeatedOccupants(battleState);
         }
 
-
-        private static void BeginRobotFusion(
-            BattleState battleState,
-            PlayerId casterId,
-            string cardId,
-            ResourceSet cost,
-            string handCardRuntimeId)
-        {
-            if (battleState.PendingRobotFusion != null)
-            {
-                throw new InvalidOperationException("A Robot Fusion selection is already pending.");
-            }
-
-            if (!RobotFusionRules.CanBegin(battleState, casterId))
-            {
-                throw new InvalidOperationException(
-                    "Robot Fusion requires at least two living Robot units on the caster's field.");
-            }
-
-            ConsumeSpellCard(battleState.GetPlayer(casterId), cardId, cost, handCardRuntimeId);
-            battleState.BeginRobotFusion(casterId, cardId);
-        }
 
         private void CastDaehwandan(
             BattleState battleState,

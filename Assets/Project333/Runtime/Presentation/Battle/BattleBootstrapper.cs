@@ -1158,7 +1158,7 @@ namespace Project333.Runtime.Presentation.Battle
 
         public bool CanPlayerEndTurn => TutorialAllowsEndTurn && !IsBusy && CurrentBattleState != null &&
             !CurrentBattleState.IsEnded && CurrentBattleState.Phase == PhaseType.Main &&
-            CurrentBattleState.ActivePlayerId == PlayerId.Player && CurrentBattleState.PendingRobotFusion == null;
+            CurrentBattleState.ActivePlayerId == PlayerId.Player;
 
         private bool IsEndTurnInputLocked
         {
@@ -2164,6 +2164,7 @@ namespace Project333.Runtime.Presentation.Battle
                     }
 
                     TriggerScoutDroneTurnStartScan(battleEvent.SourceOwnerId);
+                    TriggerPowerSatelliteTurnStartTransmit(battleEvent.SourceOwnerId);
                 }
             }
 
@@ -3848,7 +3849,15 @@ namespace Project333.Runtime.Presentation.Battle
             ClearCombatLog();
             var resolvedConfig = ResolveStartConfig();
             _cardDefinitionProvider = resolvedConfig.CardDefinitionProvider ?? new InMemoryCardDefinitionProvider(Array.Empty<CardDefinition>());
-            _aiDecisionService = new AiDecisionService(_cardDefinitionProvider);
+            var localNeuralModel = LoadLocalAiNeuralModel();
+            var localAiOptions = localNeuralModel != null
+                ? AiSearchOptions.CreatePhaseTwoNeural(localNeuralModel)
+                : new AiSearchOptions();
+            _aiDecisionService = new AiDecisionService(
+                _cardDefinitionProvider,
+                new TargetingService(),
+                ZeroCardUpgradeLevelProvider.Instance,
+                localAiOptions);
             _aiTurnRunner = new AiTurnRunner(_aiDecisionService);
 
             _battleFlowController = CreateBattleFlowController(_cardDefinitionProvider);
@@ -3875,7 +3884,26 @@ namespace Project333.Runtime.Presentation.Battle
             _lastInteractionStatus = "Battle started.";
             RefreshPresenter();
             TriggerScoutDroneTurnStartScan(CurrentBattleState.ActivePlayerId);
+            TriggerPowerSatelliteTurnStartTransmit(CurrentBattleState.ActivePlayerId);
             MaybeRunAiTurn();
+        }
+
+        private static AiNeuralValueModel LoadLocalAiNeuralModel()
+        {
+            var existing = AiNeuralValueModel.TryGetDefault();
+            if (existing != null) return existing;
+            var asset = Resources.Load<TextAsset>("Project333/Data/ai_value_model");
+            if (asset == null || string.IsNullOrWhiteSpace(asset.text)) return null;
+            try
+            {
+                var loaded = AiNeuralValueModel.FromJson(asset.text);
+                AiNeuralValueModel.SetDefault(loaded);
+                return loaded;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         [ContextMenu("Fill Debug Decks")]
@@ -3965,6 +3993,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             RefreshPresenter();
             TriggerScoutDroneTurnStartScan(CurrentBattleState.ActivePlayerId);
+            TriggerPowerSatelliteTurnStartTransmit(CurrentBattleState.ActivePlayerId);
             MaybeRunAiTurn();
         }
 
@@ -3980,6 +4009,22 @@ namespace Project333.Runtime.Presentation.Battle
                 if (view != null && view.isActiveAndEnabled && view.VisualRuntimeId == occupant.RuntimeId)
                 {
                     view.PlayScanAnimation();
+                }
+            }
+        }
+
+        private void TriggerPowerSatelliteTurnStartTransmit(PlayerId activeOwnerId)
+        {
+            if (CurrentBattleState == null || CurrentBattleState.IsEnded) return;
+            var board = CurrentBattleState.GetBoard(activeOwnerId);
+            if (board == null) return;
+            foreach (var occupant in board.EnumerateOccupants())
+            {
+                if (!PowerSatelliteRules.IsActiveSource(occupant)) continue;
+                var view = FindTileTextView(activeOwnerId, occupant.Position);
+                if (view != null && view.isActiveAndEnabled && view.VisualRuntimeId == occupant.RuntimeId)
+                {
+                    view.PlayTransmitAnimation();
                 }
             }
         }
@@ -4756,104 +4801,6 @@ namespace Project333.Runtime.Presentation.Battle
             }
         }
 
-        public bool TryBeginPlayerRobotFusion(string cardId, out string message)
-        {
-            return TryBeginPlayerRobotFusion(cardId, handCardRuntimeId: null, out message);
-        }
-
-        public bool TryBeginPlayerRobotFusion(
-            string cardId,
-            string handCardRuntimeId,
-            out string message)
-        {
-            EnsureBattleStarted();
-
-            if (IsBusy)
-            {
-                return FailPlayerCardUse(BusyMessage, out message);
-            }
-
-            if (string.IsNullOrWhiteSpace(cardId))
-            {
-                return FailPlayerCardUse("카드가 선택되지 않았습니다.", out message);
-            }
-
-            try
-            {
-                var definition = _cardDefinitionProvider.GetRequired(cardId) as ScriptedSpellCardDefinition;
-                if (definition == null ||
-                    !string.Equals(definition.EffectId, RobotFusionRules.EffectId, StringComparison.Ordinal))
-                {
-                    return FailPlayerCardUse($"Card '{cardId}' is not Robot Fusion.", out message);
-                }
-
-                if (!RobotFusionRules.CanBegin(CurrentBattleState, PlayerId.Player))
-                {
-                    return FailPlayerCardUse("살아 있는 아군 기계 유닛이 2기 이상 필요합니다.", out message);
-                }
-
-                var command = new CastScriptedSpellCommand(cardId, handCardRuntimeId);
-                if (ShouldRoutePlayerActionsOnline())
-                {
-                    return TrySendOnlinePlayerCommand(
-                        command,
-                        "로봇 합체 대상을 선택하세요.",
-                        out message);
-                }
-
-                _battleGateway.ExecuteCommand(PlayerId.Player, command);
-                message = "로봇 합체 대상을 선택하세요.";
-                _lastInteractionStatus = message;
-                RefreshPresenter();
-                return true;
-            }
-            catch (Exception ex)
-            {
-                FailPlayerCardUse(ex.Message, out message);
-                Debug.LogWarning($"Begin Robot Fusion failed for '{cardId}': {ex.Message}");
-                return false;
-            }
-        }
-
-        public bool TryResolvePlayerRobotFusion(
-            string cardId,
-            IReadOnlyList<TileCoord> selectedCoords,
-            out string message)
-        {
-            EnsureBattleStarted();
-
-            if (IsBusy)
-            {
-                return FailPlayerCardUse(BusyMessage, out message);
-            }
-
-            if (selectedCoords == null || selectedCoords.Count < RobotFusionRules.MinimumRobotCount)
-            {
-                return FailPlayerCardUse("합체할 살아 있는 아군 기계 유닛을 2기 이상 선택하세요.", out message);
-            }
-
-            try
-            {
-                var command = new CastScriptedSpellCommand(cardId, selectedCoords);
-                if (ShouldRoutePlayerActionsOnline())
-                {
-                    return TrySendOnlinePlayerCommand(command, "로봇 합체 명령을 전송했습니다.", out message);
-                }
-
-                _battleGateway.ExecuteCommand(PlayerId.Player, command);
-                message = "로봇 합체가 완료되었습니다.";
-                _lastInteractionStatus = message;
-                RefreshPresenter();
-                return true;
-            }
-            catch (Exception ex)
-            {
-                FailPlayerCardUse(ex.Message, out message);
-                Debug.LogWarning($"Resolve Robot Fusion failed for '{cardId}': {ex.Message}");
-                return false;
-            }
-        }
-
         private BattleState _lastLocalDrawBattleState;
         private int _lastLocalDrawEventCount;
 
@@ -5556,6 +5503,7 @@ namespace Project333.Runtime.Presentation.Battle
 
                     RefreshPresenter();
                     TriggerScoutDroneTurnStartScan(PlayerId.AI);
+                    TriggerPowerSatelliteTurnStartTransmit(PlayerId.AI);
                     yield return null;
                     continue;
                 }
@@ -5744,6 +5692,7 @@ namespace Project333.Runtime.Presentation.Battle
 
                 RefreshPresenter();
                 TriggerScoutDroneTurnStartScan(PlayerId.Player);
+                TriggerPowerSatelliteTurnStartTransmit(PlayerId.Player);
             }
         }
 

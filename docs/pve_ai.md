@@ -1,8 +1,10 @@
 # PvE AI 판단 개선
 
-## 현재 판단 정책 (2026-10-26 소스 대조)
+> 향후 신규 카드가 대량 추가되어 AI를 확장·재학습할 때는 [AI 고도화 총정리 및 신규 카드 추가·재학습 가이드](ai_training_and_extension_guide.md)를 먼저 참고한다.
 
-일반 전투의 AI 전환과 골드 던전에 같은 공통 판단기를 사용한다. 고정 덱 10개와 Lv.0은 유지하며, 새 카드는 고정 덱에 자동으로 추가하지 않는다. 아래는 현재 소스의 정책이며 과거의 시험 점수·검증 기록은 해당 날짜의 이력으로 보존한다.
+## 현재 판단 정책 (2026-12-06 소스 대조)
+
+일반 전투의 AI 전환과 골드 던전에 같은 공통 판단기를 사용한다. 고정 덱 카탈로그는 10개 이상(`PveAiDeckCatalog.MinimumDeckCount = 10`)을 유지하며, 2026-12-07부터 사용자 확정 42개 덱을 사용한다([AI 덱](pve_ai_decks.md)). 2026-12-06 사용자 결정으로 **골드 던전 AI 카드는 모두 Lv.1 고정**, **일반 전투 AI 전환은 플레이어 런 승수와 덱 평균 강화 레벨에 맞춰 Lv.1~3 유동 적용**(강화 불가 카드는 Lv.0 유지)하며, 서버 AI도 전투 시작 시 **오프닝 멀리건(`AiMulliganPolicy`)**을 수행한다. 아래는 현재 소스의 정책이며 과거의 시험 점수·검증 기록은 해당 날짜의 이력으로 보존한다.
 
 | 항목 | 현재 정책 |
 | --- | --- |
@@ -20,7 +22,7 @@
 ## 적용 범위
 
 2026-09-07 구현. 행동 후보 확장, 실제 규칙 기반 결과 평가, 최대 3행동 탐색을 적용했다.
-최초 판단 개선에서는 AI 덱 구성, 강화 레벨, 카드 능력치, 보상, 멀리건 정책을 바꾸지 않았다. 이후 별도 요청으로 AI 덱을 [고정 덱 10개](./pve_ai_decks.md) 중 무작위 선택하는 방식으로 변경했다. 강화 레벨은 Lv.0을 유지한다. 행동 연출 간격은 아래에 기록한다.
+최초 판단 개선에서는 AI 덱 구성, 강화 레벨, 카드 능력치, 보상, 멀리건 정책을 바꾸지 않았다. 이후 별도 요청으로 AI 덱을 고정 덱 중 무작위 선택하는 방식으로 변경했다(2026-12-07부터 [42개](./pve_ai_decks.md)). 강화 레벨은 2026-12-06부터 모드별로 적용한다(골드 던전 Lv.1 고정, 일반 전투 AI 전환 Lv.1~3; 아래 `AiUpgradeLevelPolicy` 참조). 행동 연출 간격은 아래에 기록한다.
 별도 난이도 선택이나 승수별 강화를 추가한 작업은 아니다.
 
 ## 판단 흐름
@@ -43,12 +45,10 @@
 - 지속/특수 마법: 자원 획득, 대환단, 천라지망, 파이어월, 시한폭탄, 생화학폭탄, 고독, 환술 등을 검토한다.
 - 이동: 새 보호를 만드는 빈 타일 이동·아군 교환과, 지속 피해 범위에서 빈 타일로 탈출하는 이동을 검토한다. 보호 대상은 자원 생산물, 원거리 공격 소환물, 실제 피해를 입어 최대 HP의 30% 이하가 된 유닛(마스터 포함)이다. 기존 보호자를 빼거나 이미 안전한 자리끼리 이동하는 행동은 억제한다. 상세 점수는 아래 보호 이동 정책을 따른다.
 - 액티브: 발전소의 사용 가능한 액티브를 일반 행동 후보로 평가한다. 골드를 자동 교환하지 않고 사용 후 낼 수 있는 카드 등 후속 행동을 함께 평가한다. AI 상태 키에도 턴별 사용 여부를 포함한다.
-- 로봇 합체: Robot 종족이 포함된 살아 있는 아군 유닛을 검색한다. 망각·방전은 종족을 지우지 않으며 봉인 유닛은 대상에서 제외한다. 순서가 있는 두 로봇 조합과 전체 로봇 조합을 검토한다. 비용 지불과 확정을 함께 평가한 뒤 실제로는 단계별로 실행한다.
 - 트랩 설치: 살아 있는 자신의 마스터와 같은 CardId의 미설치 조건을 확인하고 `InstallTrapCommand` 후보를 만든다. 설치는 무료이므로 발동 자원이 부족해도 후보에 포함할 수 있다. 발동 비용 지불·설치 순서·공격 취소·반환, 마법 반사·직접 파괴 또는 성공한 손패 소환 후 직접 물리 피해 결과는 공통 트랩 서비스로 모의 실행한다.
 - 턴 종료: 다른 행동보다 유리하면 남은 자원이나 공격 횟수가 있어도 종료할 수 있다.
 
 같은 카드의 동일한 손패 사본은 후보를 중복 확장하지 않는다. 일반 카드와 턴 종료 시 사라지는 복제 사본은 구별한다.
-로봇 합체는 모든 부분집합/순열을 전수 조사하지 않는다. 후보 수가 폭발하지 않도록 제한한 탐색이다.
 향후 새로운 scripted effect가 추가되면 대상 선택 방식도 AiActionGenerator에 추가해야 한다. 일반 유닛과 자원/피해 카드 유형은 기존 경로를 사용한다.
 
 ## 평가 기준
@@ -80,7 +80,7 @@
 
 2026-09-09 수정. 턴 종료도 명령 직전과 다음 상대 턴 시작을 함께 평가해, 소환 등 다른 선택과 같은 시점을 비교한다. 행동 직후 25%와 턴 종료·다음 상대 턴 시작 후 75%를 합산할 때, 다음 지속 피해로 제거되는 AI 소환물에는 행동 직후의 공격력·생산 능력·배치 가치를 주지 않는다. 곧 사라질 전열 유닛이 후열이나 마스터를 보호한다고 계산하거나, 소환 후 이동으로 일시적인 보호 점수를 얻는 경로도 제외한다.
 
-생화학폭탄의 25 HP 같은 고정 기준으로 소환을 금지하지 않는다. 기존 전투 처리 결과를 이용하므로 피해 영역과 중첩, 파이어월 발동 시점의 현재 주문력·방어력, 무적·불굴, 마왕 부활 봉인 등을 함께 반영한다. 안전한 타일과 실제로 살아남는 소환물은 계속 평가하며, 돌진 공격 등 피해가 오기 전에 이득을 만드는 후속 행동도 기존 탐색 안에서 비교한다. 기본 피해 예측 범위는 AI 턴 종료와 바로 다음 상대 턴 시작까지다. 상대 레드 드래곤이 남아 있을 때는 아래 생존 예측을 추가한다. **2026-10-26 사용자 결정으로 범위 밖 빈 타일이 있으면 범위 안 소환을 금지한다** — 아래 [범위 밖 빈 타일 우선](#타일-지속-피해-범위-밖-빈-타일-우선-2026-10-26) 참고.
+생화학폭탄의 20 HP 같은 고정 기준으로 소환을 금지하지 않는다. 기존 전투 처리 결과를 이용하므로 피해 영역과 중첩, 파이어월 발동 시점의 현재 주문력·방어력, 무적·불굴, 마왕 부활 봉인 등을 함께 반영한다. 안전한 타일과 실제로 살아남는 소환물은 계속 평가하며, 돌진 공격 등 피해가 오기 전에 이득을 만드는 후속 행동도 기존 탐색 안에서 비교한다. 기본 피해 예측 범위는 AI 턴 종료와 바로 다음 상대 턴 시작까지다. 상대 레드 드래곤이 남아 있을 때는 아래 생존 예측을 추가한다. **2026-10-26 사용자 결정으로 범위 밖 빈 타일이 있으면 범위 안 소환을 금지한다** — 아래 [범위 밖 빈 타일 우선](#타일-지속-피해-범위-밖-빈-타일-우선-2026-10-26) 참고.
 
 ## 상대 레드 드래곤 앞에서의 소환 판단
 
@@ -208,7 +208,7 @@ AI는 그 효과로 다음 자기 턴 전에 사라질 소환물에 공격력·�
 
 2026-09-07 사용자 요청으로 화면의 AI 행동 사이에 대기를 추가했다.
 
-- 공격·이동·로봇 합체 등의 연출과 결과 StateView 반영 후 다음 행동 전 1초를 기다린다. 다단히트·반격·연쇄 피해는 별도 행동으로 세지 않고 한 명령 단위로 한 번만 기다린다.
+- 공격·이동 등의 연출과 결과 StateView 반영 후 다음 행동 전 1초를 기다린다. 다단히트·반격·연쇄 피해는 별도 행동으로 세지 않고 한 명령 단위로 한 번만 기다린다.
 - 카드 사용은 기존 최소 3초 간격을 유지한다. 연출 시간 A에 대한 후속 대기는 `max(1, 3 - A)`초다. 일반 행동은 연출 뒤 1초다.
 - 소환 결과는 기존대로 카드 공개 전에 표시한다. 마법·공격·이동 결과도 대기 전에 반영하여 피해나 소환이 대기 종료 뒤에 나타나는 현상을 방지한다.
 - PvP, 플레이어 행동, 턴 시작 효과·드로우, 재접속 메시지에는 이 간격을 넣지 않는다. AI 턴 종료나 전투 종료 이벤트 묶음에는 추가 대기를 하지 않는다.
@@ -299,7 +299,7 @@ Unity 및 오프라인 데모에서도 같은 AI 코드를 사용하므로 배�
 
 ## 뉴클리어·낙진 (2026-09-30 갱신)
 
-- 뉴클리어는 대상 없는 마법 후보로 shared battle simulation에서 적 전장 전체의 즉시 고정 피해 100 + 강화 레벨과 피해 후 파괴 효과까지 평가한다. 별도 전체 파괴 판정은 사용하지 않는다.
+- 뉴클리어는 대상 없는 마법 후보로 shared battle simulation에서 적 전장 전체의 즉시 고정 피해 100 + 3×강화 레벨과 피해 후 파괴 효과까지 평가한다. 별도 전체 파괴 판정은 사용하지 않는다.
 - 전장별 영구 중첩과 유닛(마스터 포함)별 누적 노출을 AI 복제·상태 키에 포함한다. 건물은 낙진 중첩·피해 대상에서 제외하고 즉시 피해 대상에는 포함한다. 턴 시작 시뮬레이션에 양쪽 낙진 피해가 반영된다.
 - 평가값에 전장의 향후 유닛 소환 위험과 현재 유닛·마스터의 낙진 부담을 반영한다. 원자력 발전소 파괴로 마스터를 처치하는 사용 경로도 평가한다.
 - 2026-09-30 사용자 카드 이미지 등록 후 드래프트·랜덤 보상에 포함한다. 기존 AI 고정 덱에는 추가하지 않았다.
@@ -408,3 +408,337 @@ Unity 및 오프라인 데모에서도 같은 AI 코드를 사용하므로 배�
 - 공통 시뮬레이션에서 '머무름 vs 이동'의 실제 생존/HP 이득이 확인될 때만 강제한다. 무적·고방어 등으로 피해가 없거나 이동 불가·방전·봉인·건물은 움직이지 않는다. 마스터는 노출 위치 판단이 따로 있어 이 강제 규칙에서 제외하며, 기존 HP 평가에 따른 대피는 유지한다.
 - 원인: 광폭화(광마 등)는 잃은 HP만큼 공격력이 올라 2연타 가치(공격력1당2.7점)가 HP 가치(0.55점)를 크게 넘었다. Lv.0 광마는 폭탄 1회 피해 후 공격력55/HP35로 평가돼 안전 타일보다 약 +39점(남은 2회 +35, 3회 이상 +32)이 높아 범위 안 소환·잔류를 선택했다. 이후 피해 예측 감점은 `min(2, 남은 횟수)`로 최대 8점이어서 남은 횟수가 늘어도 뒤집히지 않았다. 이번 수정은 사용자 선택에 따라 광폭화 평가식 자체는 바꾸지 않았다.
 - 검증: 격리 Unity 6000.3.12f1 AI EditMode 20개 클래스 **385/385 통과**, 신규 7사례(광마 남은 1·3회 안전 타일 소환, 안전 타일 없을 때 범위 안 소환 허용, 범위 안 광마의 1·3회×탐색 깊이1·3 대피 후 HP 60 유지·재이동 없음) 포함. 기존 탈출·무피해 비이동·이동 불가·교환 금지·즉시 승리 우선 검사 유지. `.NET 8` 서버 격리 빌드 오류 0개(기존 경고 101개). 증거: `TempBuild/AiHazardSafeTile_20261027/editmode.xml`. 운영 서버 배포·재시작 및 앱 빌드는 별도다.
+
+## AI 전반부 개편 (2026-12-06, AG-20261206-01)
+
+저사양 AWS Lightsail 운영 환경을 유지하면서 신규 카드 대응, 전술 정확도, 모드별 난이도 균형을 개선한 1단계(전반부) 개편이다. 후반부(오프라인 Self-Play `Project333.AiTrainer` + 경량 C# Policy/Value MLP)는 별도 후속 단계로 진행한다.
+
+- **시뮬레이터 고속화 및 턴 플랜 캐싱 (`AiBattleSimulation.cs`, `AiDecisionService.cs`)**:
+  - `BattleCommandProcessor`·각 서비스 인스턴스와 재시드 가능한 `ReseedableRandom`을 재사용해 모의 실행마다 발생하던 객체 할당을 제거했다.
+  - RNG를 쓰지 않는 확정 행동은 단일 시나리오(`UseSingleSampleForDeterministic = true`)로 실행하고, `HuanShu`·`Hero`·`RandomBox`·`RandomMachine`·`RobotFactory` 등 비결정 요소가 있을 때만 기존 2-샘플 평가를 유지한다.
+  - 확정 킬 경로 또는 턴 종료까지 이어지는 결정론적 다중 수 경로를 `PositionKey` 기반으로 캐시하되, 복제/드로우 등으로 새 `HandCardRuntimeId`가 생기는 명령은 캐시에서 제외해 잘못된 GUID 재사용을 차단한다.
+  - 같은 턴에 방금 소환한 유닛을 빈 타일로 다시 옮기거나 그 뒤로 후열 유닛을 옮겨 평탄 이동 보호 보너스를 중복 수급하는 탐색 편법을 차단했다.
+- **전용 킬각 탐색기 (`AiLethalSolver.cs`)**:
+  - 일반 3-Ply 빔 탐색 전에 최대 8수 깊이의 반복 심화(`1, 2, 3, 5, 8`) 킬각 탐색을 수행한다.
+  - 상한 피해 추정(`HasLethalUpperBound`)이 적 마스터 HP에 미달하면 모의 실행 0회로 즉시 종료한다.
+  - 앞열 차단물/쉴더의 다단 타격 체력 감소(`TotalMasterBlockerHp`)를 추적하고, 2번째 RNG 시드로 확정 킬(`VerifyGuaranteed`)을 재검증한다.
+- **2-Ply 상대 공개 보드 응수 방어 (`AiOpponentReplyEvaluator.cs`, `AiActionGenerator.GeneratePublicBoardActions`)**:
+  - 상대의 비공개 손패·덱·트랩 정체는 일절 참조하지 않고, 공개 전장의 공격 가능 유닛·액티브(`R-320`·`PowerPlant`) 및 `EndTurn` 자동 피해(`RedDragon`·`BlueDragon`·`WhitePhosphorusGrenade`)만으로 상대 다음 턴 보드 킬 여부를 검사한다.
+  - 상위 K개(기본 5개) 첫 행동 후보 중 상대 보드 킬을 허용하는 수에 `-500,000` 감점을 부여해 전열 차단·위협 제거를 우선한다. `MaxDepth == 1` 호출에는 2-Ply를 적용하지 않는다.
+- **신규 카드·상태 평가 및 백린 수류탄 회피 (`AiPositionEvaluator.cs`, `AiMovementPolicy.cs`, `AiActionGenerator.cs`)**:
+  - `WhitePhosphorusGrenade` 2×2 화염 구역을 타일 지속 피해 회피·탈출(`IsAiTileHazard`/`IsHazardEscapeCandidate`)과 `HasOpponentTurnEndDamageRisk`에 통합했다.
+  - `IsFrozen`·`IsStunned`·`ClosedDoorTurnEndsRemaining`, `ScoutDrone`·`FlyingEye`·`FlyingEyes`, `OrcWarchief`·`OrcChieftain`·`OrcShaman` 오크 시너지 오라, `RedDragon`·`BlueDragon`·`GreenDragon`, `Inn`, `Phoenix`(미부활), `Frost`, `Kraken`, `StealthBomber`, `AntiAircraftGun`(비행 상대), `MurimGrandStrategist`, 고유 물리/마법 방어력을 확장 평가(`UseEnhancedEvaluation`)에 추가했다.
+  - `AiActionGenerator`에서 아군 비파괴 유닛 대상 자해 피해 마법 낭비를 제거하고, 킬/고부가가치 공격 우선순위를 정렬했다(손패 소환 라운드로빈 평탄 우선순위 70은 유지).
+- **오프닝 멀리건 및 모드별 AI 강화 (`AiMulliganPolicy.cs`, `AiUpgradeLevelPolicy.cs`, `BattleSession.cs`)**:
+  - 서버 AI 전투 시작 시 `aiMulliganEnabled: true`로 시작해 `AiMulliganPolicy`로 5장 중 초반 고비용 브릭·1턴 반동 마법을 교체하고 자원 생산물과 1~2턴 커브 카드를 보존한다.
+  - **골드 던전**(`AiChallengeAttemptId != null`): 강화 가능 AI 카드 전부 **Lv.1 고정**.
+  - **일반 전투 AI 전환**(`UseServerAiOpponent && AiChallengeAttemptId == null`): 플레이어의 `draft_runs.wins`와 덱 강화 가능 카드 평균 강화 레벨(덱 평균 65% + 승수 35%)로 **Lv.1~3 유동 적용**. 강화 불가 카드는 항상 Lv.0.
+  - AI 카드 강화 맵(`_aiCardUpgradeLevels`)은 `BattleSessionPersistenceSnapshot.AiCardUpgradeLevels`(선택 필드, DB 마이그레이션 불필요)로 스냅샷 직렬화·복구에 포함된다.
+- **Lightsail 적응형 동시성 제어 (`AiConcurrencyGate.cs`) 및 덱 카탈로그 확장 대비 (`PveAiDeckCatalog.cs`)**:
+  - 서버 AI 탐색 동시 실행 수를 `Clamp(ProcessorCount, 2, 4)`로 제한하고, 대기 큐 깊이에 따라 탐색 예산을 자동 축소한다(평시 `120ms/1200 sims/2-Ply`, 중부하 `80ms/800 sims/Top-3`, 피크 `45ms/450 sims/2-Ply 생략·킬각 솔버 유지`).
+  - `PveAiDeckCatalog` 고정 덱 개수 검증을 `== 10`에서 `>= MinimumDeckCount(10)`으로 완화해 사용자가 제공할 15~20종 아키타입 덱을 그대로 수용할 수 있게 했다.
+- **검증 (2026-12-06, 격리 검증 완료·운영 배포 별도)**:
+  - 격리 Unity 6000.3.12f1 EditMode AI 테스트 21개 스위트 **391/391 통과**(기존 385 + 신규 `AiPhaseOneOverhaulTests` 6건, `1.34s`).
+  - `.NET 8` 서버 Release 빌드 오류 0개, `Project333.AiChecks`(`--pve-ai-decks-only`, `--meteor-only`, `--active-effects-only`, `--ai-benchmark-only`) 통과.
+  - 구 3-Beam AI(`AiSearchOptions.CreateLegacyThreeBeam()`, 멀리건 없음) 대비 **100판(50쌍 대칭 미러) 벤치마크**: 전체 **53.0% (53승 47패)** — 신규 113장 아키타입 덱 **60.0% (24승 16패)**, 구 10덱 **48.3% (29승 31패)**; 평균 턴당 CPU **39.42ms**(구 AI 43.82ms 대비 약 10% 단축, p95 39.38ms, 킬각 탐색기 50회 발동, 불법 명령·상태 오염 0건). DB 마이그레이션 없음. 운영 반영 시 서버 재배포(로컬 PvE 포함 시 클라이언트 재빌드) 필요.
+
+## AI 후반부 개편 — Self-Play 경량 Value/Policy MLP (2026-12-07, AG-20261207-02)
+
+전반부 전술 탐색기 위에 오프라인 Self-Play로 학습한 순수 C# 경량 신경망(Value + Policy Prior MLP)을 결합한 2단계(후반부) 개편이다. GPU·외부 ML 런타임·DB 마이그레이션 없이 AWS Lightsail 저사양 서버와 Unity 클라이언트 양쪽에서 동일 가중치로 동작한다.
+
+- **상태·행동 특징 추출기 (`AiStateFeatureExtractor.cs`)**:
+  - 상태 특징 **88차원**(`FeatureCount = 88`: 턴/템포 8, 양 진영 대칭 보드·자원·특수능력·오라·방어·트랩 개수·낙진 36×2, AI 본인 손패 시너지·가용성 8)과 행동 특징 **16차원**(`ActionFeatureCount = 16`)을 사전 할당 버퍼에 무할당 추출한다.
+  - 상대 비공개 손패 정체·덱 순서·상대 트랩 정체는 일절 참조하지 않는다(`AiNeuralModelTests`에서 비트 단위 불변성 검증).
+- **순수 C# 경량 MLP 추론기 (`AiNeuralValueModel.cs`, 가중치 원본 `Assets/Project333/Resources/Project333/Data/ai_value_model.json`, 119.1 KB)**:
+  - Value MLP `88 → 96 (ReLU) → 48 (ReLU) → 1 (Tanh)` (~13.2k 가중치), Policy Prior MLP `16 → 24 (ReLU) → 1 (Tanh)` (~433 가중치).
+  - 외부 JSON 라이브러리 의존 없이 C# 9.0(Unity)과 .NET 8 서버에서 동일 파서로 로드한다. 서버 빌드/배포 시 `Project333.PvpServer.csproj`가 `Data/ai_value_model.json`으로 자동 복사하며, Unity 로컬 PvE(`BattleBootstrapper.LoadLocalAiNeuralModel`)도 같은 Resources 에셋을 로드한다. 모델 파일이 없을 때는 Phase-1 휴리스틱으로 안전 폴백한다.
+- **탐색기 통합 (`AiDecisionService.cs`, `AiOpponentReplyEvaluator.cs`, `AiConcurrencyGate.cs`)**:
+  - `AiSearchOptions.CreatePhaseTwoNeural(model, valueWeight: 100.0, replyValueWeight: 45.0)`:
+    1. 리프/노드 평가 시 `Heuristic + 100.0 × V(survivalForecast ?? projected)` 결합(즉시 승패 `±1,000,000` 및 기존 정확도 단위 테스트는 `NeuralValueWeight = 0` 기본값으로 100% 보존).
+    2. 2-Ply 상대 공개 보드 응수 후 `postReplyState`에 `+45.0 × V(postReplyState)`를 반영해 상대 반격 이후 실제 승률 기준으로 최종 수를 선택.
+    3. Policy Prior로 동급 행동의 탐색 순서를 보정(`UseNeuralPolicyOrdering = true`).
+  - `AiConcurrencyGate` 3단계 Lightsail 적응형 예산 모두 Phase-2 신경망을 적용한다(평시 `100/45`, 중부하 `100/35`, 피크 `75/0`).
+- **오프라인 Self-Play 학습기 (`Server/Project333.AiTrainer/`)**:
+  - 실제 서버 전투 규칙과 42개 고정 덱(`pve_ai_decks.json`, Lv.1~3 혼합)을 사용해 다중 스레드 자가대국 → TD(λ)+할인 승패 라벨링 → 게임 단위 90/10 분할(누수 방지) AdamW 학습 → 세대별 아레나 승격 → 최적 블렌드 캘리브레이션을 수행한다.
+  - 추후 카드 밸런스·덱 변경 후 재학습 실행 예:
+    ```powershell
+    dotnet build .\Server\Project333.AiTrainer\Project333.AiTrainer.csproj -c Release -o .\TempBuild\AgentAiTrainer
+    dotnet .\TempBuild\AgentAiTrainer\Project333.AiTrainer.dll --generations 3 --games-per-gen 1200 --arena-pairs 40 --workers 10 --output .\Assets\Project333\Resources\Project333\Data\ai_value_model.json
+    ```
+- **학습 및 검증 결과 (2026-12-07, 소스 완료·격리 검증 완료·운영 미배포)**:
+  - **학습**: 42개 실제 덱 대상 **3세대 × 1,200판 = 3,600판 자가대국**(`138,979` 상태 샘플·`160,000` 행동 샘플), `valMSE` `0.4750 → 0.3665 → 0.3306` 개선, 최종 검증 승패 부호 정확도 **75.6%**, 119.1 KB 모델 생성.
+  - **Unity EditMode AI 테스트 (`C:\After333Validation`)**: 22개 스위트 **395/395 PASS**(`1.21s`, 신규 `AiNeuralModelTests` 4건 포함).
+  - **서버 빌드·오프라인 체크**: `Project333.PvpServer` Release 빌드 오류 0, `PveAiDeckChecks`(42덱) PASS, `AiOverhaulBenchmarkChecks` PASS.
+  - **240판 대칭 미러 벤치마크 (`--ai-benchmark-only`, 각 120판 = 60쌍)**:
+    - **Phase-2 Neural vs 구 3-Beam AI**: 전체 **61.7% (74승 46패)** — 사용자 42덱 카탈로그 **62.5% (45승 27패)**, 신규 아키타입 **60.4% (29승 19패)**; 턴당 평균 **33.29ms** (`p95 34.59ms`, 구 AI `31.79ms`와 동급, 킬각 솔버 73회 발동, 불법 명령·상태 오염 0건).
+    - **Phase-2 Neural vs Phase-1 휴리스틱 AI**: 전체 **55.8% (67승 53패)** — 카탈로그 **52.8%**, 신규 아키타입 **60.4%**; 턴당 평균 **29.34ms** (불법 명령·상태 오염 0건).
+
+## AI 2단계 전술 보강 · 42덱 밸런스 진단 (2026-12-07, AG-20261207-03)
+
+- **킬각 탐색기 보강 (`AiLethalSolver.cs`, `AiDecisionService.cs`)**:
+  - `FormlessPoision`(무형지독, 앞열/쉴더/파괴연쇄 제거), `Gu`(고독, 앞열/쉴더/속공 강탈), `Jetpack`(제트팩, 앞열 차단 시 근거리 공격자 비행 부여), `WhitePhosphorusGrenade`(백린 수류탄, 적 마스터 열 2×2 투척 후 턴 종료 화상 킬 및 기존 활성 백린 구역 상한 피해 반영)를 킬각 DFS 후보와 상한 추정에 포함했다.
+  - 킬각 탐색 시간 상한을 `Math.Min(15.0, MaxMs * 0.25)` → `Math.Min(35.0, MaxMs * 0.25)`로 조정해 첫 호출 JIT 지연 시 5수 킬각 탐색이 조기 중단되는 현상을 제거했다.
+- **탐색 분기 정리 및 방어 버프 평가 정합성 (`AiActionGenerator.cs`, `AiPositionEvaluator.cs`)**:
+  - `AiActionGenerator`(`useSmartPruning: true`, 구 3-Beam 기준선은 비적용 유지)에서 `ManaShield`/`PlasmaShield`의 적 전장 대상 후보를 제거하고, `Gu`/`HuanShu`/`CheonraJimang`의 비합법 대상(마스터·건물·은신·봉인·빈 타일 부족) 및 아군 파괴 연쇄 소환물이 없는 열/행의 아군 `FireSpear`/`Firewall` 후보를 사전 제거했다.
+  - `AiPositionEvaluator.EvaluateExtendedCardTraits`에서 `ManaShield`/`PlasmaShield` 전용 예방 평가와 중복 계산되던 일반 방어력 가점을 제거해, 위협이 없거나 중복된 쉴드 시전을 억제하고 `ManaShieldTests`/`PlasmaShieldTests`의 AI 정합성 불변식을 복구했다(고유 방어력 인식은 Phase-2 신경망 88차원 특징에서 계속 반영).
+- **42개 고정 덱 자가대국 밸런스 진단 (`Project333.AiChecks --deck-balance-only`)**:
+  - 42개 덱 전체를 Phase-2 Neural AI끼리 504판(덱당 대칭 미러 24판, 선·후공 각 12판) 시뮬레이션하는 리포터를 추가했다. 결과 요약은 [pve_ai_decks.md](pve_ai_decks.md) 참고.
+- **검증 (2026-12-07, 소스 완료·격리 검증 완료·실기기/운영 미배포)**:
+  - Unity EditMode(`C:\After333Validation`): AI 22개 스위트 **400/400 PASS**(신규 전술 테스트 5건 포함), `ManaShieldTests`·`PlasmaShieldTests`의 AI/방어 평가 테스트 전원 통과(`CanonicalSpecsAndOldSpellMagnitudeDefaultsRemainCompatible` 2건은 기존 선행 이슈).
+  - 서버 Release 빌드 오류 0, `PveAiDeckChecks`(42덱) PASS, `git diff --check` 경고 0.
+  - 240판 벤치마크(`--ai-benchmark-only`): **vs 구 3-Beam 60.0%**(신규 아키타입 **64.6%**, p95 `34.80ms` < 구 `37.61ms`, 킬각 74회), **vs Phase-1 60.0%**(신규 아키타입 **66.7%**, 턴당 `31.19ms`, 킬각 73회), 불법 명령·상태 오염 0건.
+  - 42덱 밸런스 리그전(`--deck-balance-only`, 504판, `79.7s`): 불법 명령 0건, 36/42덱이 33.3%~66.7% 정상 구간(`StdDev 14.9%`).
+
+## 신경망 모델 Gen 4 재학습 (2026-12-07, AG-20261207-06)
+
+- **배경**: 사용자 확정 7덱 최종 반영(`AG-20261207-05`), `생화학폭탄` 기본 피해 20 조정(`CC-20261207-06`), 2단계 전술 보강(`AG-20261207-03`)을 모두 반영한 상태에서 신경망 모델을 재학습했다.
+- **학습기 보강 (`Server/Project333.AiTrainer/NeuralMlpTrainer.cs`, `Program.cs`)**:
+  - Value MLP 은닉층(`h1`, `h2`)에 역드롭아웃(`dropoutRate = 0.15f`) + 강화된 AdamW `weightDecay = 6.0e-4f` + `epochs = 32`를 적용해 후반 과적합을 억제하고, 리플레이 버퍼를 `220,000 / 240,000`으로 확장했다.
+  - 기존 저장 모델과의 100판 직접 대결 옵션(`--compare-prev`)을 추가해 승격 근거를 검증했다.
+- **학습 및 검증 결과 (2026-12-07, 소스 완료·격리 검증 완료·운영 미배포)**:
+  - **4세대 × 1,500판 = 6,000판 자가대국**(`220,000` 상태·`240,000` 행동 샘플, `16.3분`): `bestValMSE` **`0.5303 → 0.3979 → 0.3439 → 0.3159`**(기존 Gen 3 `0.3306` 대비 개선), 검증 정확도 **75.3%**, 전 세대 연속 승격(Gen 4 vs Gen 3 **62.0%**). 가중치 파일 크기 **119.1 KB** 유지(`Assets/Project333/Resources/Project333/Data/ai_value_model.json`), 최적 블렌드 `100 / 45` 동일.
+  - **기존 Gen 3(3,600판) 모델 대비 100판 직접 대결**: **58.0% (58승 42패)**.
+  - **대칭 미러 벤치마크(총 220판 합산 = 아레나 100판 + `--ai-benchmark-only` 120판)**:
+    - **vs 구 3-Beam AI**: 아레나 **64.0% (64-36)** + 벤치마크 **55.8% (67-53)** = 합산 **59.5% (131승 89패)**; 벤치마크 턴당 평균 **29.99ms** (`p95 30.56ms`, 구 AI `32.21ms`보다 빠름).
+    - **vs Phase-1 휴리스틱**: 아레나 **64.0% (64-36)** + 벤치마크 **51.7% (62-58)** = 합산 **57.3% (126승 94패)**; 턴당 평균 **25.79ms**.
+    - 불법 명령·상태 오염 0건.
+  - **Unity EditMode (`C:\After333Validation`, `ai_gen4_editmode.xml`)**: AI 22개 스위트 **400/400 PASS**(`1.10s`), 서버 Release 빌드 오류 0, `PveAiDeckChecks`(42덱) PASS.
+
+## 배포 전 1단계 AI 전술 · 탐색 · 특징 112차원 보강 (2026-12-08, AG-20261208-01)
+
+- **탐색 깊이 및 평시 예산 확장 (`AiDecisionService.cs`, `AiConcurrencyGate.cs`)**:
+  - `CreatePhaseTwoNeural` 및 `AiConcurrencyGate` 평시(Normal) 예산을 **`MaxDepth 4` · `BeamWidth 6` · `MaxSimulations 1600` · `MaxMilliseconds 140` · `OpponentReplyTopK 6`**으로 확장해 4수 콤보 탐색을 열었다. 중부하(`80ms/Depth 3`)·피크(`45ms/Depth 3`) Lightsail 보호 단계와 레거시/기본 `new AiSearchOptions()`(Depth 3 / 1200 sims)는 그대로 유지했다.
+- **2-Ply 상대 응수 사각지대 보강 (`AiOpponentReplyEvaluator.cs`)**:
+  - `TryDetectFocusedOpponentBoardLethal`을 추가해 상대 공개 보드가 2~3회 합동 점사로 아군 앞열 차단물/쉴더를 뚫고 AI 마스터를 처치하는 보드 킬각을 탐욕 평가와 별도로 탐지한다.
+  - `ProjectOpponentTurnEnd` 결과(`RedDragon` 피해·`BlueDragon` 빙결·`WhitePhosphorusGrenade` 화상·낙진 반영)를 `postReplyState`로 넘겨 신경망 Value 헤드가 실제 턴 종료 이후 상태를 평가하도록 개선했다.
+- **신경망 상태 특징 88 → 112차원 확장 (`AiStateFeatureExtractor.cs`, `AiNeuralValueModel.cs`, `Server/Project333.AiTrainer/`)**:
+  - 기존 `[0..87]` 인덱스를 비트 단위로 보존하면서 `[88..111]`에 24개 고신호 특징을 추가했다: 양측 과학문명 전력 유지비 합계 및 방전 적자 위험(`88~89`, `100~101`), 분리된 손패/덱/트랩/낙진/상태이상 수, 마스터 앞열 보호 HP, 양측 즉각 보드 킬 클럭, AI 손패 제거기/드로우/자원 램프 수, 진영 간 공격/체력/생산 격차(비공개 정보 완전 배제 유지).
+  - `AiNeuralValueModel.FromJson`은 `88`(`LegacyFeatureCount`)과 `112`(`FeatureCount`)를 모두 허용해 기존 Gen 4(88차원) 모델과 신규 112차원(`112→128→64→1`) 모델을 나란히 비교·검증할 수 있다. `AiTrainer`에는 `128→64` 은닉층, `300k/320k` 리플레이 버퍼, `--warm-start` 옵션을 준비했다.
+- **후보 우선순위 정렬 및 멀리건 보강 (`AiActionGenerator.cs`, `AiMulliganPolicy.cs`)**:
+  - `BioEnhancer`·`LifeInjector`·`NanoMachine`·`StarAbsorbingTome`·`Jetpack`의 다단 타격(`Cerberus`/`A-212`/`A-413`)·핵심 캐리 우선 정렬, `FormlessPoision`/`Gu`/`AcupointSeal`/`HuanShu`/`CheonraJimang`의 적 핵심 위협 우선 정렬, `CryoGrenade`/`WhitePhosphorusGrenade`/`BiochemicalBomb`/`FireSpear`/`Firewall`의 적중 밀도 우선 정렬을 추가했다.
+  - `AiMulliganPolicy`에 0코스트 `RandomBox` 보존, 1턴 비효율 광역·즉사기(`BiochemicalBomb`/`FormlessPoision`/`Meteor`/`Nuclear`/`WhitePhosphorusGrenade`) 교체, 전력 생산 카드 없는 고유지비 과학 유닛(`SciencePowerUpkeep >= 2`) 교체 규칙을 추가했다.
+- **검증 (2026-12-08, 기존 88차원 Gen 4 모델 그대로 실행 · 112차원 재학습 전)**:
+  - **Unity EditMode (`C:\After333Validation`, `ai_stage1_upgrade_editmode.xml`)**: AI 22개 스위트 **404/404 PASS**(`1.49s`, 신규 4건 포함).
+  - **서버/검사기/트레이너 Release 빌드**: 3개 프로젝트 모두 오류 0, `git diff --check` 경고 0.
+  - **240판 벤치마크 (`--ai-benchmark-only`)**: **vs 구 3-Beam 58.8% (42덱 카탈로그 60.6%, 이전 55.8% 대비 +3.0%p, 턴당 56.32ms)** · **vs Phase-1 60.0% (이전 51.7% 대비 +8.3%p, 턴당 43.45ms)**, 불법 명령·상태 오염 0건.
+  - **보강된 AI 기준 42덱 504판 재측정 (`--deck-balance-only`)**: 전술 보강만으로 `pve-theme-machine-05`(12.5%→**41.7%**), `pve-theme-beast-04`(50.0%→**66.7%**), 기계 테마 전체(37.5%→**41.7%**)가 크게 상승해 6개 테마 모두 41.7%~61.1% 구간에 안착했다.
+
+## 공중전함 조정 · 발전 위성 AI 시너지 · 42덱 2차 조정 (2026-12-08, AG-20261208-03)
+
+- **카드 데이터 (`SkyBattleship`)**: 희귀도 `Uncommon → Unique`, 기본 HP `60 → 90` 반영(`cards.json`, `SkyBattleship.asset`, `CardDatabaseValidator.cs`, `SkyBattleshipTests.cs`, `card_catalog.md`, `card_details.md`, `conversation_decisions.md`).
+- **발전 위성 (`PowerSatellite`) AI 전술 시너지**:
+  - `AiPositionEvaluator.cs`: `PowerSatellite`를 무조건적 `IsResourceProducer`에 넣지 않고(`1차 504판`에서 빈 전장 과다 설치·마스터 전열 이동으로 기계 승률이 38.9%까지 하락하는 부작용을 확인해 즉시 교정), `EvaluateExtendedCardTraits`에서 조건부로 평가한다 — 첫 위성 기본 배치 가치(`+18` + 인접 빈 슬롯 + 후열/비마스터 전열 커버), 추가 위성 급감(`+4`), 그리고 면제 대상 소환물 기준으로 유지비 면제 가치를 1회만 가산(`유지비×16`, 방전 복구 `+12`, 중복 위성 이중 계상 방지). 또한 `IsActivePowerSatelliteWithUpkeepAlly`로 실제로 유지비를 면제 중인 적 위성만 우선 제거 대상으로 분류한다.
+  - `AiMovementPolicy.cs` · `AiActionGenerator.cs`: 활성 `PowerSatellite` 존재 시 전력 소모 유닛의 인접 타일 진입·자리 교환 이동 후보를 생성·우선 검토(`priority 65`, 탐색 중 중복 가산 없이 이탈 감점만 유지)하고, 2-Ply 공개 보드 공격 우선순위에 생산자·활성 위성을 포함했다.
+  - `AiMulliganPolicy.cs` · `AiStateFeatureExtractor.cs`: 오프닝에서 `PowerSatellite`는 최대 1장만 유지(2장 이상 중복 교체)하되 전력 공급원으로 인식해 함께 잡힌 고전력 소모 유닛(`A-212` 등)을 보존하며, 신경망 보드 엔진·전력 생산·손패 램프·행동 특징에 `PowerSatellite`를 반영했다.
+- **검증 (2026-12-08, 기존 88차원 Gen 4 모델 기준 · 112차원 재학습 전)**:
+  - **Unity EditMode (`C:\After333Validation`, `ag_20261208_03_editmode_final.xml`)**: AI 전체 + `SkyBattleshipTests` + `PowerSatelliteTests` + `CardDatabaseValidatorTests` + `CardUpgradeRulesTests` **561/561 PASS**(`3.09s`, 신규 `PowerSatellite` AI 테스트 포함).
+  - **.NET 8 Release 빌드**: `PvpServer` / `AiChecks` / `AiTrainer` 오류 0, `AiChecks --opening-gold-only` & `--pve-ai-decks-only` PASS, `git diff --check` 경고 0.
+  - **최신 42덱 504판 자가대국 (`--deck-balance-only`, `101.7s`, 불법 명령 0건)**: 1차(`IsResourceProducer` 편입 시 기계 38.9%, `StdDev 15.1%`) 대비 조건부 평가 교정 후 **기계 테마 38.9% → 45.8%(+6.9%p)**(`machine-01` 16.7%→54.2%, `machine-03` 20.8%→41.7%, `machine-02` 54.2%, `machine-06` 58.3%, `machine-09` 70.8%), 6개 테마 전체 **`43.1%~55.6%`** 균형(격차 12.5%p), 전체 **`StdDev 13.7%`**(최고 75.0%, 35/42덱 정상 구간). 상세는 [pve_ai_decks.md](pve_ai_decks.md) 참고.
+
+## AI 전술 1~4번 일괄 보강 — 장판·이동·시퀀싱·시너지 (2026-12-08, AG-20261208-04)
+
+- **1. 이동 불가 + 지속 타일 피해 콤보 (`AiPositionEvaluator.cs`, `AiActionGenerator.cs`)**:
+  - 위치 지정 지속 장판(`WhitePhosphorusGrenade`·`BiochemicalBomb`·`Firewall`) 위의 대상이 `!CanMove || CannotMoveDueToState`(빙결·방전·봉인·폐관수련 마스터·건물·대공포)로 이동 불가일 때, 확정 누적 피해 계수를 `0.16 → 0.48`로 상향하고(최대 3틱, 부활 예정 `DemonKing`·미부활 `Phoenix`는 영구 처치 가점 제외), `CryoGrenade`·`AcupointSeal`·`Frost` 및 `AreaColumnScore`/`AreaRowScore`에서 장판과 이동 불가 대상이 겹치는 구역을 최우선 정렬한다.
+- **2. 전술적 위치 이동 확장 (`AiMovementPolicy.cs`, `AiActionGenerator.cs`)**:
+  - `BlueDragon`이 마주보는 열(`4 - col`)의 활성 장판 위 적이나 고위협 적을 빙결하도록 좌우 조준 이동(`BlueDragonAimDelta`, 일반 3-ATK 마스터만을 위한 불필요한 스왑 방지), `R-320`/기계 유닛이 같은 열로 정렬해 무료 `+20 HP` 수리를 받도록 하는 이동(`R320AlignmentDelta`), AI 마스터 HP가 30%를 넘더라도 상대 고공격력(`>=20`) 지상 근접 위협 시 튼튼한 근접 유닛이 마스터 앞 `(2,0)`을 차단하는 이동(`MasterFrontBlockDelta`)을 후보로 추가(전술 이동 우선순위 `65`, 탐색 중 중복 가산 없음).
+- **3. 행동 시퀀싱 · 정확 피해 계산 · 막타 보너스 (`AiActionGenerator.cs`)**:
+  - `ManaPotion`(우선순위 `96`)·`MagicAmplificationCircle`(후열 `94`)을 마법 피해 주문보다 먼저 탐색하고, 이번 턴 마법 피해 수단이 없으면 `ManaPotion` 낭비를 차단한다.
+  - `Flashbang`은 적 은신 유닛이나 강한 반격 위협이 있을 때 공격보다 앞(`106`)에 탐색하고, 빈 보드/전원 행동불가 상태에서는 낭비를 차단한다.
+  - `ComputeAttackPriority`에 공통 `DamageResolutionRules`·`SpellPowerRules`를 적용해 `AntiAircraftGun` 비행 3배 피해·은신 2배·비행 근접 반감·주문력·방어력을 정확히 반영하고(0피해 헛공격 `60`), `Hero`(+5)·`MasterAssassin`(+4)·`Assassin`(+3) 처치 보너스와 `StealthBomber` 건물 재은신(+5)을 우선 정렬한다.
+- **4. 카드별 시너지 & 공개 트랩 분산 (`AiPositionEvaluator.cs`, `AiActionGenerator.cs`)**:
+  - `GigaFactory` 기계 복사 대상에 카드 비용 기반 우선순위(`78~88`), `Werewolf` 무리 시너지(`+6 × 다른 생존 웨어울프` 및 적 웨어울프 우선 제거), `KillingStar` 고체력/흡혈/연타 대상 우선 정렬(`76 + bonus`), 상대 공개 트랩 개수(`HiddenTrapCount > 0`) 존재 시 비킬각 상황에서 저가 유닛 우선 탐색(`-3` 캐리 보정, 트랩 정체 비열람 유지)을 추가했다.
+- **검증 (2026-12-08, 기존 88차원 Gen 4 모델 기준 · 112차원 재학습 전)**:
+  - **Unity EditMode (`C:\After333Validation`, `ag_20261208_04_editmode_final.xml`)**: AI 전체 + `StunFreezeStatusEffectTests` + `ManaPotionTests` + `KillingStarTests` + `GigaFactoryTests` **476/476 PASS**(`2.44s`, 신규 4건 포함; 1차 실행에서 발견된 `DemonKing` 부활 장판 예외 및 `BlueDragon` 마스터 임계치 수정 후 전수 통과).
+  - **.NET 8 Release 빌드**: `PvpServer` / `AiChecks` / `AiTrainer` 오류 0, `git diff --check` 경고 0.
+  - **240판 벤치마크 (`--ai-benchmark-only`)**: **vs 구 3-Beam 58.3% (70-50, 턴당 41.39ms — 이전 56.32ms 대비 26% 단축)** · **vs Phase-1 58.3% (70-50, 턴당 32.26ms)**, 불법 명령·상태 오염 0건.
+  - **42덱 504판 밸런스 (`--deck-balance-only`, `96.7s`, 불법 명령 0건)**: 전체 **`StdDev 12.8%`**(역대 최저, 최고 `70.8%` / 최저 `20.8%`), 빙결/장판(`spell-02` 37.5%→50.0%, `mixed-09` 41.7%→70.8%), 술법(`spell-06` 37.5%→58.3%, `murim-06` 29.2%→37.5%), 웨어울프(`beast-02` 33.3%→50.0%), 기계(`machine-08` 25.0%→50.0%, `machine-04` 29.2%→33.3%, `machine-02` 54.2%→70.8%) 등 전술 시너지 덱들이 폭넓게 개선됐다.
+
+## 112차원 신경망 Gen 9 재학습 · 42덱 3차 반영 (2026-12-08, AG-20261208-05)
+
+- **112차원 전략 특징 신호 확장 (`AiStateFeatureExtractor.cs`)**:
+  - 기존 `[0..87]`을 비트 단위로 유지하면서 `[88..111]` 확장 슬롯에 **장판 위 이동 불가(`!CanMove || CannotMoveDueToState`) 누적 피해 압박**(`dst[94]`/`dst[106]`/`dst[110]`)과 **발전 위성으로 면제 중인 전력 유지비 합계**(`dst[111]` 경제 격차)를 추가했다(상대 비공개 정보 완전 배제 유지).
+- **42덱 3차 반영 (`Server/Project333.PvpServer/Data/pve_ai_decks.json`, `docs/pve_ai_deck_drafts.json`)**:
+  - 사용자 편집본 [pve_ai_deck_drafts.md](pve_ai_deck_drafts.md)의 17개 변경 덱(`pve-theme-beast-06` `욕망의 단지`, `pve-theme-spell-06` `폐관수련` 1장 제거 포함, 33장×42, 고유 카드 115종)을 반영했다.
+- **112차원(`112→128→64→1`) Self-Play 8,000판 재학습 (`Project333.AiTrainer`)**:
+  - **5세대 × 1,600판 = 8,000판** (`10 CPU workers`, 기존 Gen 4 88차원 웜스타트, `300,000` 상태·`320,000` 행동 리플레이 버퍼, `1729.0s` = `28.8분`).
+  - `bestValMSE`: 기존 Gen 4 **`0.3159` → `0.2672`(-15.4%)**, `valSignAcc` **75.6%**, 5세대 연속 승격(Gen 5 vs Gen 4 `51.0%` → Gen 6 vs Gen 5 `59.0%` → Gen 7 vs Gen 6 `60.0%` → Gen 8 vs Gen 7 `53.0%` → Gen 9 vs Gen 8 `50.0%`).
+  - 최종 승격 모델 `Assets/Project333/Resources/Project333/Data/ai_value_model.json`(**202.7 KB**, Gen 9, 누적 14,000판).
+- **검증 (2026-12-08, 소스 완료·격리 검증 완료·실기기/운영 미배포)**:
+  - **기존 Gen 4(88차원) 대비 100판 직접 대결 (`--compare-prev`)**: **53.0% (53승 47패)**.
+  - **240판 대칭 미러 벤치마크 (`--ai-benchmark-only`)**:
+    - **vs 구 3-Beam AI**: **61.7% (74승 46패)** — 카탈로그 58.3%, 신규 아키타입 **66.7%** (별도 42덱 아레나 `vw=65/rw=30` **67.0%**, `vw=100/rw=45` **61.0%**); 턴당 평균 **51.17ms**(`median 6.52ms`, `p95 52.84ms`), 불법 명령·상태 오염 0건.
+    - **vs 보강된 Phase-1 휴리스틱**: **60.8% (73승 47패)** — 역대 최고(카탈로그 58.3%, 신규 아키타입 **64.6%**); 턴당 평균 **45.38ms**(`median 5.70ms`), 불법 명령·상태 오염 0건.
+  - **Unity EditMode (`C:\After333Validation`, `ag_20261208_05_editmode.xml`)**: AI 전체(`AiNeuralModelTests` 112차원 실파일 로드 포함) + `SkyBattleshipTests` + `PowerSatelliteTests` **418/418 PASS**(`6.32s`).
+  - **.NET 8 Release 빌드**: `PvpServer` / `AiChecks` / `AiTrainer` 오류 0, `PveAiDeckChecks` PASS, `git diff --check` 경고 0.
+  - **Gen 9(112차원) 기준 42덱 504판 (`--deck-balance-only`, `95.1s`, 불법 명령 0건)**: 전 42덱이 **`25.0% ~ 79.2%`** 범위 안에 위치(`80%+` 0개, `<25%` 0개, `StdDev 15.2%`), 테마 평균 잡덱 57.9% · 주문력 56.2% · 오크 52.8% · 무림 49.3% · 야수 47.2% · 기계 38.4%. 상세는 [pve_ai_decks.md](pve_ai_decks.md) 참고.
+
+## AI 고도화 패키지 A — 2-Ply 블런더 방어 · Depth 5/타일 압축/턴 캐시 · 킬각 확장 · 거시 평가 (2026-12-08, AG-20261208-06)
+
+- **A1. 2-Ply 상대 응수 블런더 방어 활성화 및 정확 피해 반영 (`AiDecisionService.cs`, `AiConcurrencyGate.cs`, `AiOpponentReplyEvaluator.cs`)**:
+  - `CreatePhaseTwoNeural` 및 `AiConcurrencyGate` 평시(Normal)에서 기존 `0.0`으로 꺼져 있던 `OpponentReplyWeight`를 **`0.40`**(`OpponentReplyBlunderThreshold = 25.0`), 중부하(Moderate)는 **`0.35`**(`25.0`)로 활성화해 상대 공개 전장의 무료 교환/핵심 유닛 저격 블런더를 직접 감점한다.
+  - `AiOpponentReplyEvaluator.EstimateOpponentPriority`·`TryDetectFocusedOpponentBoardLethal`에 `DamageResolutionRules`·`SpellPowerRules` 정확 피해(은신 2배 치명·`AntiAircraftGun` 비행 3배·주문력·방어력)와 핵심 위협(`RedDragon`/`BlueDragon`/`Hero`/`OrcWarchief`/`SkyBattleship`/`PowerSatellite`) 우선순위를 반영했다.
+- **A2. 전략 타일 압축 · Depth 5 탐색 · 턴 플랜 캐시 수정 (`AiActionGenerator.cs`, `AiDecisionService.cs`, `AiConcurrencyGate.cs`)**:
+  - `SelectStrategicPlacementTiles`로 동치 빈 타일 중복 분기를 축소하고, 평시 탐색 깊이를 `MaxDepth 4 → 5`(중부하 `3 → 4`)로 확장했다.
+  - `AiDecisionService`에서 턴 종료 경로(`EndTurnCommand`)의 불필요한 `-0.25` 캐시 누락을 제거하고 `CacheCommandSequence`에 `ActivateEffectCommand.OccupantRuntimeId` 루트 보드 존재 검증을 추가해 턴 플랜 캐시 적중률을 **`~3% → 37.4%`**로 끌어올렸다.
+- **A3. 킬각 탐색기 확장 (`AiLethalSolver.cs`)**:
+  - `CryoGrenade`·`EMP`로 전열 차단/쉴더를 무력화(`DoesNotBlockFrontRow = true`)해 마스터 직공 길을 여는 라인, `Flashbang` 선행, 즉시 자원 가속(`PowerBank`/`ManaStone`/`ManaStoneBundle`), 손패 `RedDragon` 소환 후 턴 종료 20+SP 마법 피해 킬각을 탐색 경로에 추가했다.
+- **A4. 거시 평가 & 불굴/불사조 2타 정렬 (`AiPositionEvaluator.cs`, `AiActionGenerator.cs`)**:
+  - 마스터 체력 120 미만 후반전 자원 생산자 생존 가치(`ProducerSurvivalValue`) 점진 감가(`ownMasterExposureHp` 기준, `ProducerHpValue`·`AiOwnMasterHpBandTests` 불변식 보존), 고비용 피니셔(`Nuclear`/`SkyBattleship`/`Tank`/`Meteor`/드래곤 3종) 1턴 자원 절약 가점(`BigFinisherReadinessValue`), 덱 고갈(`Deck.Count <= 3`, `FailedDrawCount`) 피로 페널티, `Endure`/`Phoenix` 2타 최적 공격 정렬(약한 타격 선행으로 불굴/부활 소비 후 강타 마무리)을 추가했다.
+- **검증 (2026-12-08, 기존 Gen 9 112차원 모델 유지 · 패키지 B 재학습 전)**:
+  - **Unity EditMode (`C:\After333Validation`, `editmode_pkgA.xml`)**: AI 전체 + `SkyBattleshipTests` + `PowerSatelliteTests` **420/420 PASS**(`AiPhaseOneOverhaulTests` 신규 2건 + `AiOwnMasterHpBandTests` 전원 통과).
+  - **.NET 8 Release 빌드**: `PvpServer` / `AiChecks` / `AiTrainer` 오류 0.
+  - **240판 대칭 미러 벤치마크 (`--ai-benchmark-only`, 불법 명령·상태 오염 0건)**:
+    - **vs 구 3-Beam AI**: **`64.2%` (77승 43패, 이전 61.7% 대비 +2.5%p / 신규 아키타입 `70.8%`)**, 턴당 평균 **`30.27ms`**(이전 51.17ms 대비 **-40.8% 단축**, median **`0.39ms`**, 캐시 적중 **`37.4%`**, 킬각 솔버 `72`회).
+    - **vs 보강된 Phase-1 휴리스틱**: **`65.0%` (78승 42패, 이전 60.8% 대비 +4.2%p / 카탈로그 `65.3%` · 신규 `64.6%`)**, 턴당 평균 **`25.92ms`**(median **`0.36ms`**, 캐시 적중 **`36.4%`**, 킬각 솔버 `79`회).
+  - **42덱 504판 밸런스 (`--deck-balance-only`, `62.0s`, 불법 명령 0건)**: 전체 **`StdDev 11.3%`**(이전 15.2%→11.3%, 역대 최저), `HIGH(>=70%)` 단 1개(`spell-01` 75.0%), 테마 평균 주문력 60.4% · 잡덱 52.8% · 오크 52.1% · 무림 49.3% · 야수 49.3% · 기계 39.8%.
+
+## AI 고도화 패키지 B — 136/28차원 특징 · LeakyReLU/Early Stopping · 턴 종료 대칭 증강 · 탐색 증류 대조 정책 · Gen 13 재학습 (2026-12-08, AG-20261208-07)
+
+- **B1. 턴 종료 전용 샘플링 + 2배 대칭 시점 증강 (`Server/Project333.AiTrainer/SelfPlayGameRunner.cs`)**:
+  - 기존 턴 도중 무작위 샘플링(미사용 자원·공격 노이즈)을 제거하고, `ResolveTurnStart()` 직후(이전 턴 종료·다음 턴 시작 효과 모두 반영 완료 시점)에만 상태를 수집해 실전 추론 시점(`projected` / `postReplyState`)과 분포를 100% 일치시켰다.
+  - 매 턴 경계에서 직전 행동자 시점(`obsPrev`, `projected` 대응)과 다음 행동자 시점(`obsNext`, `postReplyState` 대응) 두 방향을 각각 실제 자진 손패·상대 은닉 손패로 추출해 정확한 제로섬 대칭 학습 데이터를 2배 확보했다.
+- **B2. 탐색 증류 대조 정책 학습 & 28차원 행동 특징 (`AiStateFeatureExtractor.cs`, `AiDecisionService.cs`, `SelfPlayGameRunner.cs`, `NeuralMlpTrainer.cs`)**:
+  - `ActionFeatureCount`를 **`16 → 28`**로 하위호환 확장(`[0..15]` 보존, `[16..27]`에 공통 피해 공식 정확 피해량·`Endure`/`Phoenix` 2타 효율·핵심 캐리/활성 위성 표적·이동불가/장판 표적 및 장판/빙결/EMP 주문·시퀀싱/램프/드로우 선행·고비용 피니셔·특수 처치/위성 인접 시너지·전술 이동 등급·공개 트랩 수·잔여 자원 여유도·0피해/쉴더 무효 판정·전장 밀도 추가; 비공개 정보 완전 배제).
+  - 자가대국 시 매 비종료 결정마다 탐색이 실제 선택한 행동(`승 +0.90 / 패 +0.30`)과 `AiDecisionService.GenerateCandidateFirstCommands`에서 표본 추출한 미선택 합법 대안 최대 3건(`승 -0.85 / 패 -0.60`)을 대조 학습해, 90/10 `GameId` 검증 분할·Dropout(`0.10`)·Early Stopping으로 Policy MLP(`28→32→1`, `policySignAcc 72.7~73.1%`)를 학습했다.
+- **B3. 136차원 핵심 카드 정체성 특징 · LeakyReLU(0.05) · Early Stopping · 8,000판 재학습 (`AiStateFeatureExtractor.cs`, `AiNeuralValueModel.cs`, `NeuralMlpTrainer.cs`, `Program.cs`)**:
+  - `FeatureCount`를 **`112 → 136`**으로 하위호환 확장(`[0..111]` 비트 보존, `[112..135]`에 양측 공개 보드/활성 장판 기반 핵심 카드·아키타입 12종 정체성 추가: `RedDragon`/`BlueDragon`/`GreenDragon`/`Hero·DemonKing`/`SkyBattleship·Tank`/`PowerSatellite`/`NuclearPowerPlant·PowerPlant·GigaFactory`/`ManaPond·MagicAmplificationCircle`/`OrcWarchief·OrcChieftain`/`Phoenix·MurimGrandStrategist·GaebangChief`/활성 위치 장판/다단타격·은신·버서커 캐리).
+  - `AiNeuralValueModel`에 `LeakySlope`(신규 `0.05f`, 구 모델 기본 `0f` ReLU 100% 호환)와 `InputSize` `{88, 112, 136}` · `ActionInputSize` `{16, 28}` 하위호환 로드를 추가했다.
+  - `NeuralMlpTrainer`에 정확한 LeakyReLU+Inverted Dropout 미분 마스크, Value `136→128→64→1`(Dropout `0.18`, AdamW `8e-4`, Early Stopping patience `7`), `360k/450k` 리플레이 버퍼를 적용해 **5세대 × 1,600판 = 8,000판**(Gen 9 웜스타트, 패키지 A Depth-3/2-Ply 자가대국, `1401.7s` = `23.4분`)을 학습했다.
+- **승격 & 최적 블렌드 캘리브레이션 (`ai_value_model.json`, `AiDecisionService.cs`, `AiConcurrencyGate.cs`)**:
+  - **Gen 13** 승격(`Assets/Project333/Resources/Project333/Data/ai_value_model.json`, **233.8 KB**, `136/28`차원, `leaky=0.05`, 누적 20,400판, `valMSE 0.2793`, `valAcc 75.7%`, `policySignAcc 72.7%`).
+  - **기존 Gen 9(112/16 ReLU) 대비 100판 직접 대결 (`--compare-prev`, 동일 패키지 A 탐색·`100/45` 조건)**: **55승 45패 (`55.0%`)** (Gen 12→9 `55.0%`, Gen 13→12 `51.0%`).
+  - **신경망 가중치 A/B 캘리브레이션(240판 독립 벤치마크)**: `100/45`(63.8%: vs Legacy 60.0% · vs Phase-1 67.5%) · **`160/65`(67.5%: vs Legacy 63.3% · vs Phase-1 `71.7%` [86-34, 카탈로그 `73.6%`])**(최적점!) · `190/75`(60.4%; 42덱 아레나 스윕 vs Legacy `75.0%`). 이에 따라 `CreatePhaseTwoNeural` 및 `AiConcurrencyGate` 평시 블렌드를 **`160 / 65`**(중부하 `130 / 50`, 피크 `95 / 0`)로 확정했다.
+- **검증 (2026-12-08, 소스 완료·격리 검증 완료·실기기/운영 미배포)**:
+  - **Unity EditMode (`C:\After333Validation`, `editmode_pkgB_final.xml`)**: AI 전체(`AiNeuralModelTests` 136/28 비공개 정보 불변성·LeakyReLU 직렬화·Gen 13 실파일 로드 포함) + `SkyBattleshipTests` + `PowerSatelliteTests` **420/420 PASS**.
+  - **.NET 8 Release 빌드**: `PvpServer` / `AiChecks` / `AiTrainer` 오류 0, `--opening-gold-only` & `--pve-ai-decks-only` PASS, `git diff --check` 경고 0.
+  - **240판 벤치마크 (`--ai-benchmark-only`, Gen 13 + `160/65`, 불법 명령·상태 오염 0건)**:
+    - **vs 구 3-Beam AI**: **`63.3%` (76승 44패, 신규 `68.8%`)**, 턴당 `32.39ms`(median **`0.17ms`**, 캐시 적중 **`40.6%`**, 킬각 `72`회).
+    - **vs 보강된 Phase-1 휴리스틱**: **`71.7%` (86승 34패 — 역대 최고, 카탈로그 `73.6%` · 신규 `68.8%`)**, 턴당 **`22.03ms`**(median **`0.13ms`**, 캐시 적중 **`41.0%`**, 킬각 `82`회).
+  - **42덱 504판 밸런스 (`--deck-balance-only`, `58.7s` — 이전 `95.1s` 대비 `-38.3%` 단축, 불법 명령 0건)**: `StdDev 14.5%`, 비기계 5테마 모두 `47.2%~56.2%`(주문력 56.2% · 무림 54.9% · 잡덱 54.6% · 야수 53.5% · 오크 47.2%), 기계 37.5%.
+
+## AI 고도화 패키지 C — 로봇 합체 AI 제거 · `--loss-audit` · 2-Beam 응수 · `PowerPlant`/트랩/시퀀싱 · 콤보 멀리건 (2026-12-08, AG-20261208-08)
+
+- **로봇 합체(`RobotFusion`) AI 행동 전면 제거 (사용자 결정)**: `AiActionGenerator`에서 `PendingRobotFusion`/`AddFusion` 경로 제거 및 `RobotFusionRules.EffectId` 명시 무시, `AiMulliganPolicy`·`AiChecks` 합성 덱 정리, `AiPlanningTests`를 `Planning_RobotFusionIsIgnoredByAi`로 갱신(카드 데이터/도메인 규칙 자체는 별도 삭제 요청 전까지 보존).
+- **패배 원인 자동 감사기 (`Server/Project333.AiChecks` `--loss-audit`)**: 228판(vs Legacy 120판 + 기계 덱 108판)에서 `ppUnused/g`(패배 판 `0.37` vs 승리 `0.04`), `trapUnAff/g`(패배 판 `2.71` vs 승리 `1.47`), `repWaste/g`(패배 판 `0.40` vs 승리 `0.26`)를 실측해 원인을 규명했다.
+- **탐색·2-Beam 상대 응수·전술·멀리건 고도화**:
+  - `AiDecisionService.cs`: Depth ≥ 2 `DiverseBeam`을 `FirstGroup > LastGroup` 기준으로 확장해 2~5수 콤보 가지치기 왜곡 해소, 전역 교차 깊이 Transposition 중복 제거 추가, 2-Ply 시뮬레이션 슬라이스 확장(`1/6`, 최대 260).
+  - `AiOpponentReplyEvaluator.cs` · `AiActionGenerator.cs`: 1스텝 탐욕 상대 응수를 **폭 2 미니 빔(2-Beam, 최대 5스텝)**으로 업그레이드하고 불굴/불사조 2타 셋업 및 상대 공개 `BlueDragon` 조준 이동 예측을 추가했다.
+  - `AiPositionEvaluator.cs` · `AiActionGenerator.cs`: `PowerPlant` 액티브(`1G→2P`) 사용 직후 골드 0 시 `-6.0` 자가 처벌 버그 교정(`LastActiveEffectTurnNumber >= TurnNumber - 1`) + 과학 전력 브리지(`+1.6/전력`, 최대 `+12`) + `PowerSatellite` 인접 예비 배치 보너스(`+6`) + `SummonTrap` 발동 자원 유보(`KnownOwnTrapValue`, 기존 `AiTrapTests` 정확 수치 보존) + 공개 자원 기반 광역기 분산 페널티(`PublicAoESpreadPenalty`) + `PowerPlant`(103)/램프·드로우(102)/임시 복제(`+4`)/`ClosedDoorTraining`(마스터 공격 후 `88`, 전 `64`)/`ManaCannon`(`+4`)/`GigaFactory`(`+4`) 우선순위 정렬.
+  - `AiMulliganPolicy.cs`: `MagicAmplificationCircle`+저코 마법 연계 유지, 1~2코스트 필러 3장 이상 과다 유지 및 무방어 생산자 3장 이상 과다 유지 방지.
+- **검증 (2026-12-08, 기존 Gen 13 모델 유지 · 패키지 D 재학습 전)**:
+  - **Unity EditMode (`C:\After333Validation`, `editmode_pkgC.xml`)**: AI 전체 + `SkyBattleshipTests` + `PowerSatelliteTests` **420/420 PASS**.
+  - **.NET 8 Release 빌드**: `PvpServer` / `AiChecks` / `AiTrainer` 오류 0.
+  - **`--loss-audit` 전후 비교**: Cohort 1(vs Legacy 120판) `56.7% → 64.2% (+7.5%p)`(`ppUnused/g 0.18→0.04`[-78%], 패배 판 `trapUnAff/g 2.71→1.14`[-58%], `repWaste/g 0.33→0.27`), Cohort 2(기계 108판) `38.0% → 42.6% (+4.6%p)`.
+  - **240판 벤치마크 (`--ai-benchmark-only`, 불법 명령 0건)**: **vs 구 3-Beam `64.2%` (카탈로그 `66.7%` [+7.0%p], 턴당 `34.25ms`, 캐시 `40.4%`)** · **vs 패키지 C 강화 Phase-1 `68.3%` (카탈로그 `70.8%`, 턴당 `25.65ms`)**.
+  - **42덱 504판 밸런스 (`--deck-balance-only`, `66.3s`, 불법 명령 0건)**: 전체 **`StdDev 11.1%` (역대 최저)**, 최고 `70.8%`(HIGH 2, LOW 2), 기계 테마 `37.5% → 40.7%`.
+
+## AI 고도화 패키지 D — Phase-3 176차원 공간 열 특징 · Residual Skip + BCE · 상황 조건부 44차원 Policy · League Self-Play Gen 18 (2026-12-08, AG-20261208-09)
+
+- **D1. 176차원 공간 열 대치 특징 & 44차원 상황 조건부 행동 특징 (`AiStateFeatureExtractor.cs`)**:
+  - 상태 특징을 **`136 → 176`차원**으로 하위호환 확장(`[0..135]` 비트 보존, `[136..165]`에 AI 5개 열 `c=0..4`와 상대 마주보는 열 `4-c` 간 전열 내구·후열 위협·장판 틱 격차·열 전투력/위성·R-320 시너지 30개 공간 특징, `[166..175]`에 트랩 유보/불발 수·`PowerPlant`/`PowerSatellite` 준비도·광역 밀집 노출·임시 복제·피니셔 준비도·즉각 공격 격차·내구력 10개 거시 특징 추가; 비공개 정보 완전 배제).
+  - 행동 특징을 **`28 → 44`차원**으로 하위호환 확장(`[0..27]` 비트 보존, `[28..43]`에 마스터 HP/보드 공체 격차·자원 구성·손패/적 보드 밀도·양측 킬 클럭·주문력·전력 적자·트랩 준비·상대 공개 광역 자원 등 16개 전장 상황 요약 결합).
+- **D2. Phase-3 Residual Skip + Binary Cross-Entropy(BCE) 학습 (`AiNeuralValueModel.cs`, `NeuralMlpTrainer.cs`)**:
+  - `AiNeuralValueModel`에 `ResidualScale`(`0.50f`, 구 모델 `0f` 호환)와 `{88,112,136,176}` / `{16,28,44}` 하위호환 로드를 추가했다.
+  - Value MLP **`176 → 128 → 128(Res 0.5) → 1`** + Policy MLP **`44 → 48 → 1`**에 정확한 Residual+LeakyReLU(0.05)+Dropout 역전파 및 **BCE 손실(`dOut = pred - target`, `tanh` 포화 기울기 소실 제거)**을 적용했다.
+- **D3. League Self-Play · 턴별 온도 스케줄 · 42덱 균등 층화 (`SelfPlayGameRunner.cs`, `AiDecisionService.cs`, `Program.cs`)**:
+  - 자가대국 상대 구성을 **현 챔피언 70% + 과거 세대 풀(`Gen 4`/`Gen 9`/`Gen 13`+신규 승격) 20% + 패키지 C Phase-1 10%** 리그로 구성하고(Policy는 챔피언 시트만 증류), 초반(1~4턴 `1.4×`)→중반(`1.0×`)→후반(11턴+ `0.45×`) 탐험 온도 감쇠 및 42덱 균등 층화 매칭을 적용했다.
+  - **5세대 × 1,600판 = 8,000판(`1778.3s` = `29.6분`, Gen 13 웜스타트, `380k/480k` 버퍼)** 학습 → **Gen 18** 승격([ai_value_model.json](file:///C:/Project_333/Assets/Project333/Resources/Project333/Data/ai_value_model.json), **364.6 KB**, `176/44`차원, `leaky=0.05`, `res=0.50`, 누적 28,400판).
+  - **정확도·승격 계보**: `valSignAcc` **`75.7% → 77.4%` (+1.7%p, 역대 최고)**, `valMSE 0.2793 → 0.2738`, 상황 조건부 Policy `policySignAcc` **`72.7% → 74.2~74.7%` (+1.5%p, 역대 최고)**; Gen 15→13 **`55.0%`** → Gen 16→15 **`53.0%`** → Gen 18→16 **`55.0%`** (아레나 vs 강화 Phase-1 **`69.0%`**).
+- **블렌드 캘리브레이션 & 최종 검증 (2026-12-08, 소스 완료·격리 검증 완료·실기기/운영 미배포)**:
+  - 240판 블렌드 A/B 실측: `140/55`(vs Legacy `66.7%`[80-40, 역대 최고] · 아레나 `75.0%` · vs Phase-1 `60.0%`, 합산 `63.3%`), `150/60`(vs Legacy `64.2%`[카탈로그 `68.1%`] · vs Phase-1 `64.2%`, 합산 `64.2%`), **`160/65`**(vs Legacy `62.5%` · vs 패키지 C 강화 Phase-1 **`69.2%`[83-37, 역대 최고]**, **합산 `65.8%` 최고점**) → 평시 `160/65` 유지 확정.
+  - **Unity EditMode (`C:\After333Validation`, `editmode_pkgD_final.xml`)**: AI 전체(`AiNeuralModelTests` 176/44 비공개 정보 불변성·Residual+LeakyReLU 직렬화·Gen 18 실파일 로드 포함) + `SkyBattleshipTests` + `PowerSatelliteTests` **420/420 PASS**.
+  - **.NET 8 Release 빌드**: `PvpServer` / `AiChecks` / `AiTrainer` 오류 0, `--opening-gold-only` & `--pve-ai-decks-only` PASS, `git diff --check` 경고 0.
+  - **`--loss-audit` (Gen 18, `160/65`)**: Cohort 1(vs Legacy 120판) **`65.8%` (79승 41패 — 패키지 C 이전 `56.7%` 대비 +9.1%p)**, `emptyT1-3` `0.15→0.09`, `repWaste/g` `0.33→0.22`, 기계 6턴 마스터 HP `294→300`.
+  - **42덱 504판 밸런스 (`--deck-balance-only`, `65.6s`, 불법 명령 0건)**: **전 6테마 `43.5%~54.2%` (격차 10.7%p — 역대 가장 균일한 테마 밸런스!)** — 주문력 54.2% · 무림 53.5% · 잡덱 51.9% · 오크 50.0% · 야수 49.3% · **기계 43.5% (+6.0%p)**, `StdDev 13.1%`, `25% 미만`/`80% 이상` 0개.
+
+## AI 1단계 패배 기보 분석 및 1.5단계 긴급 핫픽스 (2026-12-08, AG-20261208-10 · AG-20261208-11)
+
+- **1단계 기보 분석기 (`Server/Project333.AiChecks` `--replay-losses`)**: Suite A(vs 구 3-Beam 40판 미러), Suite B(vs Phase-1 40판 미러), Suite C(고정 42덱 vs 전설 문명 정렬 3지선다 시뮬레이션 드래프트 33장 덱 40판) 총 120판 패배 판의 턴별 기보·`V` 급락 지점·탐색 시간/깊이(`[ms/sims/d/EX]`)와 12종 포렌식 플래그를 자동 기록하도록 구축했다.
+- **1.5단계 긴급 핫픽스 (기존 Gen 18 모델 유지, 재학습 전 런타임 교정)**:
+  - **킬각 솔버 vs Depth 1 기아 절벽 해소 (`AiDecisionService.cs`, `AiLethalSolver.cs`)**: Beam Search의 Depth별 비율(`0.38/0.60/0.79/0.92`)을 킬각 솔버 이후 잔여 예산(`beamStartSims`/`beamStartMs`) 기준으로 분리하고, Depth 1은 하드 예산 내 최소 1개 이상 확장하도록 보장했다(`lethalBudgetMs` `24ms/20%`, `HasLethalUpperBound`의 미지불 카드 `+4` 과대추정 및 무공격유닛 `BioEnhancer` 제거).
+  - **2-Ply 상대 응수 예산 고갈 비대칭 제거 (`AiDecisionService.cs`, `AiOpponentReplyEvaluator.cs`)**: `TryEvaluate`가 예산 선고갈·`step == 0` 중단 시 `false`를 반환하고, `RerankWithOpponentBoardReply`가 `EndTurn`을 `topK[1]`에 우선 배치한 뒤 미완료 후보에서 즉시 `break`해 미평가 `EndTurn`이 실제 수를 역전하지 못하게 차단했다.
+  - **같은 턴 장판 재진입 차단 (`AiDecisionService.cs`)**: 같은 턴에 타일 장판에서 탈출한 소환물(`MovedOutOfHazardToCoordInSearchPath`)을 다시 활성 장판 타일로 되돌려 넣는 탐색 경로를 차단했다.
+  - **시한폭탄 연쇄 폭발·트랩 유보·후반 위기 램프 감가 (`AiPositionEvaluator.cs`)**: `TimedBomb` 카운트다운(`RemainingTriggers == 1` 임박 우선)과 `NuclearPowerPlant` 30 물리 연쇄 폭발(`EvaluateTimedBombChainPressure`)을 통합 평가하고, 상대 손패 존재 시(`AiTrapTests` `Hand.Count==0` 계약 유지) 발동 가능 방어 트랩 위협 유보를 보강했으며, 18턴+ 또는 적 보드 공 55+ 위기 국면에서 생산자 램프/생존/보호 가중치를 감가(`rampGainScale`, `ownMasterExposureHp` 불변성 유지)했다.
+- **검증 (2026-12-08, 소스 완료·격리 검증 완료·실기기/운영 미배포)**:
+  - **Unity EditMode (`C:\After333Validation`, `editmode_stage15_hotfix.xml`)**: 신규 `Stage15Hotfix_*` 포함 AI 전체 + `SkyBattleshipTests` + `PowerSatelliteTests` **419/419 PASS**.
+  - **.NET 8 Release 빌드**: `PvpServer` / `AiTrainer` / `AiChecks` 오류 0, `--opening-gold-only`·`--pve-ai-decks-only`·`--timed-bomb-only`·`--nuclear-only`·`--active-effects-only` PASS, `git diff --check` 경고 0.
+  - **`--replay-losses` (120판 전후 비교)**: Suite A **`60.0% → 75.0%` (+15.0%p, 30-10)** · Suite B **`60.0% → 72.5%` (+12.5%p, 29-11)** · Suite C(드래프트 덱 상대) **`60.0% → 70.0%` (+10.0%p, 28-12)**; `TRAP_UNAFFORDABLE` 총 발생 `188→51턴`(-72.9%), `UNUSED_READY_ATK` `37→19회`(-48.6%), `EMPTY_TURN_STARVED` **0건**.
+  - **`--loss-audit` (228판)**: **Cohort 1(vs 구 AI 120판) `65.8% → 70.0%` (84W-36L, 역대 최고 +4.2%p)**, Cohort 2(기계 108판) `39.8%` (43-65).
+  - **`--ai-benchmark-only` (240판, 불법 명령 0건)**: **vs 구 3-Beam `62.5% → 65.8%` (79-41, 카탈로그 `69.4%`, 캐시 `41.8%`, median `0.16ms`)** · vs 핫픽스 공유 Phase-1 `56.7%` (68-52).
+  - **`--deck-balance-only` (42덱 504판, `66.5s`, 불법 명령 0건)**: 전 6테마 `44.0%~56.9%`(오크 56.9% · 잡덱 51.4% · 야수 50.7% · 주문력 50.0% · 무림 49.3% · **기계 44.0%**), **`StdDev 13.1% → 11.7%`**, HIGH 1 / LOW 2 / 25% 미만 0.
+
+## AI 2단계 패키지 E — 3계층 혼합 드래프트(55/25/20) · 184차원 공개 위협 모델 · 페이즈 블렌드 A/B · Gen 23 재학습 (2026-12-08, AG-20261208-12)
+
+- **E1. 184차원 공개 위협 특징 & 상대 공개 문명 손패 방어 가드 (`AiStateFeatureExtractor.cs`, `AiNeuralValueModel.cs`, `AiPositionEvaluator.cs`)**:
+  - 상태 특징을 **`176 → 184`차원**으로 하위호환 확장(`[0..175]` 비트 보존, `LegacyFeatureCount176 = 176` 추가로 Gen 4/9/13/18 전부 호환 로드): `[176..177]` 양측 임박 `TimedBomb`+`NuclearPowerPlant` 결정론 연쇄 피해, `[178..180]` 상대 공개 정보(`Player.Hand.Count`·공개 자원·공개 전장·지속 효과·`AiBattleStateCopy` 공개 무덤 `Player.Discard`만 사용, 상대 손패 ID·덱·트랩 완전 비참조) 기반 무림 `Gu`(10기)·과학 `Nuclear`(15전력)·판타지 `Meteor`/`RedDragon`(10~12마나) 위협 준비도, `[181]` 공개 유동 자원(`Gold + Max(M,Q,P)`) 우위, `[182]` AI 장착 트랩의 실전 공격/소환 방어 커버리지 vs 불발 노출, `[183]` 턴·최저 마스터 HP 복합 페이즈 긴박도.
+  - `AiPositionEvaluator.PublicCivilizationHandThreatPenalty`: `Player.Hand.Count >= 1` 조건 및 고정 `ownMasterExposureHp` 불변성(`AiOwnMasterHpBandTests`·`AiTrapTests` 100% 보존) 하에 상대 무림 10기+빈 타일 시 단일 유닛 과집중(`topUnitPower >= 80 && >= 65%`, 상한 16점)·과학 15전력 시 100HP 이하 5기+ 과잉 전개(상한 18점)·판타지 10마나 시 40HP 이하 4기+ 밀집(상한 14점)을 완만히 억제했다.
+- **E2. 페이즈 동적 블렌드 옵션 및 실측 A/B 확정 (`AiDecisionService.cs`, `AiConcurrencyGate.cs`)**:
+  - `AiSearchOptions.UseDynamicPhaseNeuralBlend` 및 `ComputePhaseNeuralScale`(초반 0.85× / 중반 1.05× / 종반 `minHp < 90 || Turn >= 18` 0.80×, 고정 `ownMasterExposureHp` 사용)을 구현하고 Gen 23 학습 후 전수 A/B 비교했다.
+  - **A/B 실측 결과**: 모든 실제 상대 대결에서 **정적 `160/65` (`UseDynamicPhaseNeuralBlend = false`)**가 동적 블렌드(`true`)를 크게 앞섬 — **직전 Gen 18 대비 `54.0% (54-46)` vs `44.0% (44-56)` (+10.0%p)**, **Suite A `77.5%` vs `62.5%` (+15.0%p)**, **Suite B `70.0%` vs `57.5%` (+12.5%p)**, **Loss Audit Cohort 1 `65.0%` vs `61.7%` (+3.3%p)** → 운영/로컬 기본값은 **정적 `160/65 (dyn=OFF)` 확정**(동적 옵션은 향후 튜닝용으로 유지).
+- **E3. 3계층 혼합 드래프트 자가대국 & 8,000판 League Self-Play 재학습 (`Server/Project333.AiTrainer/DraftDeckPool.cs`, `SelfPlayGameRunner.cs`, `Program.cs`, `AiOverhaulBenchmarkChecks.cs`)**:
+  - 운영 DB `project333_live`에서 **2026-12-04 KST 이후 완성된 `wins >= 5` 33장 드래프트 덱 18개**(PII/계정 ID 완전 제외, 로컬 Git 미추적 `TempBuild/player_draft_decks_20261204.json` 보관, `cards.json` 100% 유효·`RobotFusion` 0건)를 읽기 전용 익명 추출하고 `--player-decks` 로더를 추가했다.
+  - **55% 고정 42덱 + 25% 실제 `DraftRarityWeights(66/20/10/4%)` 3지선다 시뮬레이션 드래프트(단일 문명 집중 50% / 다문명 밸류 굿스터프 50%) + 20% 익명 실유저 18덱(`1 + wins/10` 가중)** 비율로 5세대 × 1,600판 = **8,000판**(`1917.1s` = `32.0분`, Gen 18 웜스타트, League Pool 4~5세대) 학습 → **Gen 23** 승격([ai_value_model.json](file:///C:/Project_333/Assets/Project333/Resources/Project333/Data/ai_value_model.json), **373.6 KB**, `184/44`차원, 누적 36,400판, `valMSE 0.2754`, `valSignAcc 76.9%`, **`policySignAcc 75.0%` 역대 최고**).
+  - `--replay-losses` Suite C를 실제 `66/20/10/4%` 확률+다문명 굿스터프 드래프트로 고도화하고, 실유저 18덱 36판 **Suite D**를 추가했다.
+- **최종 검증 (2026-12-08, Gen 23 `160/65 dyn=OFF`, 소스 완료·격리 검증 완료·실기기/운영 미배포)**:
+  - **Unity EditMode (`C:\After333Validation`, `editmode_package_e_final_gen23.xml`)**: Gen 23 실파일 로드·184차원 비공개 불변성·176차원 하위호환·`PackageE_*` 포함 AI 전체 + `SkyBattleshipTests` + `PowerSatelliteTests` **420/420 PASS**.
+  - **.NET 8 Release 빌드 & 회귀**: `PvpServer` / `AiTrainer` / `AiChecks` 오류 0, `--opening-gold-only`·`--pve-ai-decks-only`·`--timed-bomb-only`·`--nuclear-only`·`--active-effects-only` PASS, `git diff --check` 경고 0.
+  - **직전 Gen 18 대비 100판 미러**: **Gen 23 `54.0%` (54W-46L)**.
+  - **`--ai-benchmark-only` (240판, 불법 명령·상태 오염 0건)**: **vs 구 3-Beam `66.7%` (80W-40L, 캐시 `42.1%` 역대 최고, median `0.15ms`, 턴당 `34.56ms`)** · **vs 핫픽스 Phase-1 `66.7%` (80W-40L, Gen 18 `56.7%` 대비 +10.0%p, 턴당 `29.32ms`)**.
+  - **`--replay-losses` (156판)**: **Suite A(vs 구 3-Beam) `77.5%` (31W-9L, 역대 최고)** · **Suite B(vs Phase-1) `70.0%` (28W-12L)** · Suite C(고정 42 vs 실확률 드래프트 동세대) `52.5%` · Suite D(고정 42 vs 실유저 12/4+ 18덱 동세대) `25.0%` (`BLUNDER_V_DROP` `74.1%→66.7%` 감소).
+  - **`--loss-audit` (228판)**: Cohort 1(vs 구 AI 120판) `65.0%` (78W-42L, `drain/g 0.03`, `ppUnused/g 0.07`), Cohort 2(기계 108판) `35.2%` (38W-70L).
+  - **`--deck-balance-only` (42덱 504판, `69.4s`, 불법 명령 0건)**: 전 6테마 `41.7%~56.2%`(주문력 56.2% · 오크 55.6% · 잡덱 51.9% · 무림 50.0% · 야수 47.9% · 기계 41.7%), **`StdDev 11.6%`**(`11.7%→11.6%` 추가 개선), `25% 미만`/`80% 이상` **0개**.
+
+## Suite D 정밀 진단(`--real-meta-audit`) 및 AI 전술/멀리건 4건 개선 (2026-12-08, AG-20261208-13)
+
+- **Suite D(실유저 12/4+ 5승+ 18덱 상대) 진단**: `Server/Project333.AiChecks`에 `--real-meta-audit`(42덱×4판 = 168판)를 추가해 분석한 결과, 고정 42덱이 구 희귀도 할당제 유산(`C:10/U:10/R:8/Unq:4` vs 실유저 `C:20.3/U:8.1/R:2.4/Unq:1.2`, 드로우 엔진 0.9 vs 2.5, 건물 4.6 vs 1.2, 트랩 1.9 vs 0.6)으로 판당 ~4장 적게 전개하는 덱 격차가 주원인임을 확인했다. 사용자 결정으로 고정 42덱은 원형을 유지하고 코드상 확인된 AI 전술/멀리건 4건을 개선했다.
+- **전술·멀리건 4건 개선 (`AiActionGenerator.cs`, `AiPositionEvaluator.cs`, `AiMulliganPolicy.cs`)**:
+  1. **드로우 엔진 제거 우선순위**: `EnemyTargetPriorityBonus`·`ComputeAttackPriority`·`AreaColumnScore`에 활성 `FlyingEyes`(+5)/`FlyingEye`/`ScoutDrone`/`Inn`(+4)을 최우선 제거 대상으로 편입하고 보드 가치 보강(덱 ≤2장 시 피로 감가).
+  2. **실제 비용 기반 피니셔 1턴 절약 + 무림 `Qi` 추가**: `BigFinisherReadinessValue`의 `RedDragon`(10)·`Blue/GreenDragon`(9)·`Meteor`(7) 실제 `cards.json` 비용을 교정하고 무림 `Qi` 피니셔(`Gu` 10·`Gwangma` 8·`FormlessPoision` 7·`GaebangChief` 7)를 추가하되, 초반 골드 묵히기(3~5턴 빈 턴)를 막기 위해 `Turn >= 6` 및 제거 주문은 실제 적 대상 존재 시에만 발동하도록 제한했다(`PublicCivilizationHandThreatPenalty`의 `Meteor` 임계치 `10→7`도 동기 교정).
+  3. **후반 램프 감가 강화**: `Turn >= 17` (`0.055/턴`, 하한 `0.35`)로 조정하고 `PersistentResourceSpell`(`만년설삼`) 자원 이득에도 `rampGainScale`을 적용했다.
+  4. **오프닝 반응형 트랩 멀리건 교체**: 설치비 0인 반응형 중후반 트랩(`IllusionArray`, `TrapMirrorField`, `IronDome`, `ExplosiveReactiveArmour`, `TrapReturn`, `ReboundingQi`)을 오프닝 5장에서 교체해 초반 템포 카드를 확보하도록 보강했다(선제 1코 `SummonTrap`만 최대 1장 유지).
+- **검증 (2026-12-08, 기존 Gen 23 모델 유지 · 소스 완료·격리 검증 완료·실기기/운영 미배포)**:
+  - **Unity EditMode (`C:\After333Validation`, `editmode_suited_tactical_final.xml`)**: 신규 `SuiteDTacticalFixes_*` 포함 **421/421 PASS**.
+  - **.NET 8 Release 빌드 & 회귀**: `PvpServer` / `AiTrainer` / `AiChecks` 오류 0, `--opening-gold-only`·`--pve-ai-decks-only` PASS, `git diff --check` 경고 0.
+  - **`--ai-benchmark-only` (240판, 불법 명령 0건)**: **vs 구 3-Beam `66.7% → 72.5%` (87W-33L, +5.8%p 역대 최고! 카탈로그 `72.2%` · 신규 `72.9%`, 캐시 `41.8%`, `lethalSolver=83`)** · **vs 핫픽스 Phase-1 `66.7%` (80W-40L)** — 합산 **`167/240 (69.6%)` 역대 최고**.
+  - **`--replay-losses` (156판)**: Suite A `70.0%` (`TRAP_UNAFFORDABLE` `51→23`[-55%]) · **Suite B `75.0%` (30W-10L 역대 최고)** · Suite C `45.0% → 50.0%`.
+  - **`--loss-audit` (228판)**: Cohort 1 `60.8%` (`drain/g 0.00`, `trapUnAff/g 3.50→1.86`[-47%]), **Cohort 2(기계 108판) `35.2% → 42.6%` (+7.4%p, `trapUnAff/g 4.06→2.58`)**.
+  - **`--real-meta-audit` (168판)**: `LateRamp(T16+)/g` `0.39→0.23`(-41.0%), `TrapUnAff/g` `2.64→2.18`(-17.4%), 실유저 `Avg CardsDrawn` `19.8→19.4`.
+  - **`--deck-balance-only` (42덱 504판, 불법 명령 0건)**: 5테마 `50.0%~54.9%`, 기계 `39.4%`, `StdDev 14.2%`, `HIGH=4 / LOW=4`.
+
+## 수정 42덱 반영 · 3계층 혼합 8,000판 League 자가대국 Gen 28 재학습 (2026-12-08, AG-20261208-14)
+
+- **사용자 편집 고정 42덱 4차 반영**: 사용자가 [pve_ai_deck_drafts.md](pve_ai_deck_drafts.md)에서 수정한 **39개 덱**(드로우 엔진 `플라잉 아이`/`플라잉 아이즈`/`정찰 드론`/`욕망의 단지`/`개방 분타` 보강 및 불발 트랩·무거운 카드 축소; `machine-08`·`beast-05`·`mixed-09`의 `욕망의 항아리` 오기 3건은 `욕망의 단지`로 교정)을 `Server/Project333.PvpServer/Data/pve_ai_decks.json`·`docs/pve_ai_deck_drafts.json`에 동기화했다(`--pve-ai-decks-only` PASS). `--real-meta-audit`도 덱당 8판(336판)·42종 전체 순위 출력으로 확장했다.
+  - **42덱 수정 단독 효과 (기존 Gen 23 기준 336판 vs 실유저 18덱)**: 전체 승률 **`25.9% → 31.8%` (+5.9%p, 87-249 → 107-229)**, 50%+ 덱 `0개 → 10개`, 0승 덱 `2개 → 0개`, 드로우 격차 `-2.8장 → -1.2장`, 트랩 불발 `1.98 → 1.48회/판`.
+- **Gen 24→28 8,000판 League Self-Play 재학습 (`Server/Project333.AiTrainer`)**: 수정된 42덱 + AI 전술 수정 4건(`AG-20261208-13`) 반영 상태에서 **55% 수정 42덱 / 25% 실확률 시뮬레이션 드래프트 / 20% 실유저 12/4+ 5승+ 익명 18덱**으로 **5세대 × 1,600판 = 8,000판**(`1953.8s` = `32.6분`, Gen 23 웜스타트, League Pool Gen 4·9·13·18·23+) 학습 → **Gen 28** 승격([ai_value_model.json](file:///C:/Project_333/Assets/Project333/Resources/Project333/Data/ai_value_model.json), **372.9 KB**, `184/44`차원, 누적 **44,400판**, **`valMSE 0.2661` · `valSignAcc 77.7%` 역대 최고**, `policySignAcc 74.6~74.8%`, 정적 `160/65 dyn=OFF` 유지).
+- **동일 수정 42덱 기준 Gen 23 vs Gen 28 실측 검증 (2026-12-08, 소스 완료·격리 검증 완료·실기기/운영 미배포)**:
+  - **Unity EditMode (`C:\After333Validation`, `editmode_gen28.xml`)**: Gen 28 실파일 로드 포함 AI 전체 + `SkyBattleshipTests` + `PowerSatelliteTests` **421/421 PASS**.
+  - **.NET 8 Release 빌드 & 회귀**: `PvpServer` / `AiTrainer` / `AiChecks` 오류 0, `--opening-gold-only`·`--pve-ai-decks-only`·`--timed-bomb-only`·`--nuclear-only`·`--active-effects-only` PASS, `git diff --check` 경고 0.
+  - **비대칭 기준 상대 합산 440판 (`--ai-benchmark-only` 240판 + `--replay-losses` A/B 80판 + `--loss-audit` Cohort 1 120판)**: Gen 23 `285/440 (64.8%)` → **Gen 28 `299/440 (68.0%, +3.2%p / +14승)`**.
+  - **`--ai-benchmark-only` (240판, 불법 명령·상태 오염 0건)**: **vs 구 3-Beam `65.8% → 69.2%` (83W-37L, 카탈로그 `61.1% → 68.1%` [+7.0%p], 턴당 `44.88ms → 39.85ms`, median `0.16ms`, 캐시 `41.2%`)** · **vs Phase-1 `68.3%` (82W-38L, 카탈로그 `66.7% → 70.8%` [+4.1%p], 턴당 `38.33ms → 31.05ms`)** — 합산 `165/240 (68.8%)`.
+  - **`--replay-losses` (156판)**: Suite A `60.0%` · Suite B `52.5% → 55.0%` · Suite C `60.0% → 62.5%` · **Suite D(vs 실유저 18덱) `30.6% → 44.4%` (+13.8%p, 16W-20L)** — 합산 `51.3% → 55.8%`.
+  - **`--loss-audit` (228판)**: **Cohort 1(vs 구 AI 120판) `64.2% → 73.3%` (88W-32L, +9.1%p 역대 최고!, `trapUnAff/g 1.64→1.18`[-28%])**, Cohort 2(기계 108판) `40.7%` (`drain/g 0.15→0.03`[-80%], `trapUnAff/g 2.88→1.26`[-56%], `ppUnused/g 0.20→0.08`[-60%]).
+  - **`--real-meta-audit` (336판, 동세대 Gen 28 양측 대결)**: `31.5%` (106W-230L, `LateRamp 0.32→0.26`[-19%], `TrapUnAff 1.48→1.26`[-15%], 최고 `mixed-06 75.0%`).
+  - **`--deck-balance-only` (42덱 504판, 불법 명령 0건)**: 잡덱 `57.9%` · 주문력 `53.5%` · 무림 `53.5%` · 오크 `52.8%` · 야수 `45.1%` · **기계 `37.0% → 38.9%` (+1.9%p)**, `StdDev 14.3%`.
+
+## AI 3단계 패키지 F — 학습형 신경망 멀리건 헤드(`48→48→1`) · Gen 28 포렌식 전술 3건 · Gen 29 승격 (2026-12-08, AG-20261208-15)
+
+- **F1. 학습형 신경망 멀리건 헤드 (`AiNeuralValueModel.cs`, `AiMulliganPolicy.cs`, `BattleSession.cs`)**:
+  - `AiNeuralValueModel`에 선택적 멀리건 헤드(`48 → 48 [LeakyReLU 0.05] → 1 [Tanh]`, `HasMulliganHead`, `EvaluateMulliganSubset`, 구 모델 100% 하위호환)를 추가했다.
+  - `AiMulliganPolicy.ExtractOpeningSubsetFeatures`(48차원 무할당, AI 자신의 오프닝 5장 부분집합·선후공·자신의 잔여 28장 덱 분포만 사용, 상대 비공개 정보 완전 비참조)와 `SelectCardsToReplace(..., ownRemainingDeckCardIds, neuralModel)`를 구현해 5장 오프닝의 전체 **$2^5 = 32$개 유지/교체 조합**을 `< 0.05ms`에 전수 평가하고 휴리스틱 합의 프라이어(`0.12`)와 결합하도록 했다. 서버 실전(`BattleSession.ExecuteServerAiOpeningMulliganLocked`)·트레이너·검증기 전원 연동.
+- **F2. Gen 28 패배 기보 기반 포렌식 전술 3건 (`AiMovementPolicy.cs`, `AiPositionEvaluator.cs`)**:
+  1. **전열 노출 마스터 후퇴/스왑 후보 생성**: `AiMovementPolicy.MasterFrontBlockDelta`를 확장해 보호 대상 없이 전열(`Row == 0`)에 홀로 남은 마스터가 적 지상 근접 위협(≥20) 앞에서 건강한 전열 방패 유닛 뒤 후열로 후퇴하거나 후열 유닛과 자리 교환하는 후보를 생성해 2-Ply 응수 탐색에서 평가할 수 있게 했다.
+  2. **다음 턴 확정 직접 킬각 피니셔 유보 가드**: `BigFinisherReadinessValue`에서 손패의 직접 마스터 피해 피니셔(`RedDragon` 20+SP / `Meteor` 40+SP / `Nuclear` 100 고정 / `WhitePhosphorusGrenade` 20 / `FireSpear` 30+SP)가 다음 턴 실제 방어력 반영 시 적 마스터를 즉시 처치할 수 있고 1턴 자원 유보로 발동 가능할 때 `+45~+55` 보너스를 부여해 41턴 `ManaPond` 같은 킬각 낭비를 차단했다(`AiOwnMasterHpBandTests` 불변성 유지).
+  3. **초장기전(`Turn >= 22`) 순수 램프 하한 보정**: `Turn 1..21`은 그대로 유지하되 `Turn >= 22`부터 램프 가중치 하한을 `0.35 → 0.15`로 낮춰 초장기전 자원 건물 낭비를 억제했다.
+- **F3. 공동 학습 파이프라인·단독 멀리건 A/B·Gen 29 승격 (`Server/Project333.AiTrainer`, `Server/Project333.AiChecks`)**:
+  - `SelfPlayGameRunner`/`NeuralMlpTrainer`에 30% 탐험 멀리건 샘플링 + 분산 축소 타깃(`0.65×승패 + 0.35×초반 3~5턴 교사 V`) + `TrainMulliganHead(48→48→1, BCE)`를 추가하고, `Program.cs`에 대용량 버퍼 모델 보호 승격 조건을 보강했다. `AiChecks`에 `--mulligan-ab-only`(200판 동일 가치망 대조) 신설.
+  - 5세대×1,600판 = **8,000판**(`32.8분`) 공동 자가대국 결과, 학습형 멀리건 헤드(`mulliganSignAcc 56.9%`) 자체가 440판에서 `+30승(+6.8%p)`의 강한 이득을 냈고, 이를 8,000판 풀버퍼로 학습된 Gen 28 가치·정책망(`294,788`샘플, `valMSE 0.2661`, `valAcc 77.7%`)과 결합한 **Gen 29**([ai_value_model.json](file:///C:/Project_333/Assets/Project333/Resources/Project333/Data/ai_value_model.json), **393.8 KB**, `184/44/48`차원, 누적 46,000판)가 전 부문 역대 최고치를 경신해 최종 승격했다.
+- **검증 (2026-12-08, Gen 29 `160/65 dyn=OFF`, 소스 완료·격리 검증 완료·실기기/운영 미배포)**:
+  - **Unity EditMode (`C:\After333Validation`, `editmode_stage3_final_gen29.xml`)**: 신규 `PackageF_*` 2건 + Gen 29 실파일 로드(`HasMulliganHead == true`) 포함 AI 전체 + `SkyBattleshipTests` + `PowerSatelliteTests` **423/423 PASS**.
+  - **.NET 8 Release 빌드 & 회귀**: `PvpServer` / `AiTrainer` / `AiChecks` 오류 0, `--opening-gold-only`·`--pve-ai-decks-only`·`--timed-bomb-only`·`--nuclear-only`·`--active-effects-only` PASS, `git diff --check` 경고 0.
+  - **`--mulligan-ab-only` (200판, 동일 Gen 28 가치·정책망)**: **분기 손패(148/200, 74.0%) `52.0%` (77W-71L)** (평균 교체 `학습형 2.12장 vs 휴리스틱 1.64장`).
+  - **비대칭 기준 상대 합산 440판**: Gen 28 `299/440 (68.0%)` → **Gen 29 `307/440 (69.8%, 역대 최고! 학습형 멀리건 단독 +12승/+2.8%p)`**; **구 3-Beam 상대 280판 합산 `204/280 (72.9%, 역대 최고 +3.3%p)`**.
+  - **`--ai-benchmark-only` (240판, 불법 명령·상태 오염 0건)**: **vs 구 3-Beam `69.2% → 70.8%` (85W-35L, 카탈로그 `68.1%` · 신규 `75.0%`, 턴당 `37.80ms`, median `0.16ms`, 캐시 `41.4%`)** · **vs Phase-1 `64.2%` (77W-43L, 카탈로그 `63.9%` [+7.0%p], 캐시 `42.4%` 역대 최고, median `0.14ms`, 턴당 `30.18ms`)**.
+  - **`--replay-losses` (156판)**: **Suite A `60.0% → 75.0%` (30W-10L)** · **Suite B `55.0% → 65.0%` (26W-14L)** · **Suite C `62.5% → 70.0%` (28W-12L)** · Suite D `27.8%`.
+  - **`--loss-audit` (228판)**: **Cohort 1(vs 구 AI 120판) `73.3% → 74.2%` (89W-31L, 역대 최고!, `ppUnused 0.03`, `repWaste 0.17`, `drain 0.01`, `emptyT1-3 0.09`)**, **Cohort 2(기계 108판) `40.7% → 41.7%` (45W-63L)**.
+  - **`--deck-balance-only` (42덱 504판, `69.8s`, 불법 명령 0건)**: **기계 `38.9% → 40.3%` (+1.4%p)**, **`StdDev 14.3% → 13.0%`**, `25% 미만 0개`.
+  - **`--real-meta-audit` (336판, 동세대 Gen 29 양측 vs 실유저 18덱)**: **`32.7%` (110W-226L, 역대 최고, 50%+ 덱 12개, `mixed-07`/`mixed-08` 각 `75.0%`)**.

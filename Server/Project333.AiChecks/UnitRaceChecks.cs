@@ -32,7 +32,7 @@ internal static class UnitRaceChecks
             var restored = (UnitState)Restore(JsonSerializer.Deserialize<BattleSessionOccupantSnapshot>(json)!);
             Require(restored.Races.SequenceEqual(unit.Races) && restored.IsErasure && restored.OwnerId == owner,
                 "Server JSON snapshot must preserve all races, Erasure and owner.");
-            Require(RobotFusionRules.IsEligibleRobot(restored), "Restored erased Robot must be eligible for fusion.");
+            Require(restored.IsAlive && restored.HasRace(UnitRace.Robot), "Restored erased Robot must stay a living Robot.");
 
             var legacy = Capture(unit) with { Races = null, HasRobot = true };
             var legacyJson = JsonSerializer.Serialize(legacy);

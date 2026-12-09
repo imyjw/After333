@@ -90,7 +90,7 @@ internal static class TimedBombChecks
     private static void CheckMixedAreaEffects(ICardDefinitionProvider provider, PlayerId owner, bool detonate)
     {
         var fixture = CreateFixture(provider, owner);
-        // Areas are older than the bomb, but the scripted countdown phase still resolves first.
+        // Turn-start order (battle_rules.md / nuclear_fallout.md, 2026-10-26): fallout -> TimedBomb -> Firewall/Biochem in cast order.
         fixture.State.PersistentEffects.Add(new PersistentEffectState("Firewall", owner, "firewall",
             fixture.State.TurnNumber, "", new ResourceSet(), targetRow: 0, remainingTriggers: 2,
             effectDamage: 10, effectDamageType: DamageType.Magic));
@@ -109,14 +109,15 @@ internal static class TimedBombChecks
             e.EventType == BattleEventType.AreaSpellEffectTriggered ||
             (e.EventType == BattleEventType.DamageApplied && new[] { TimedBombRules.CardId, NuclearRules.CardId,
                 "Firewall", BiochemicalBombRules.CardId }.Contains(e.SourceCardId))).ToArray();
-        CheckTick(events[0], owner, 3, detonate ? 1 : 3, detonate ? 0 : 2);
-        var expected = new List<string> { "countdown" };
+        CheckTick(events.Single(e => e.EventType == BattleEventType.TimedBombCountdown), owner, 3,
+            detonate ? 1 : 3, detonate ? 0 : 2);
+        var expected = new List<string> { "damage:Nuclear", "damage:Nuclear", "countdown" };
         if (detonate) expected.AddRange(new[] { "damage:TimedBomb", "damage:TimedBomb" });
-        expected.AddRange(new[] { "damage:Nuclear", "damage:Nuclear", "area:firewall", "damage:Firewall",
+        expected.AddRange(new[] { "area:firewall", "damage:Firewall",
             "area:biochemical_bomb", "damage:BiochemicalBomb", "damage:BiochemicalBomb" });
         var actual = events.Select(e => e.EventType == BattleEventType.TimedBombCountdown ? "countdown" :
             e.EventType == BattleEventType.AreaSpellEffectTriggered ? "area:" + e.EffectId : "damage:" + e.SourceCardId);
-        Require(actual.SequenceEqual(expected), "Mixed effects lost countdown/bomb damage/fallout/area cue-damage order: " +
+        Require(actual.SequenceEqual(expected), "Mixed effects lost fallout/countdown/bomb damage/area cue-damage order: " +
             string.Join(", ", actual));
         Require(target.CurrentHp == 200 - (detonate ? 39 : 0) - 10 - 10 - 25 &&
             fixture.State.GetOpponent(owner).Master.CurrentHp == 333 - (detonate ? 39 : 0) - 10 - 25,

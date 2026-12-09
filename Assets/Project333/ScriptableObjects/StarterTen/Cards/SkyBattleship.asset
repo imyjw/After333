@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Project333.Runtime::Project333.Runtime.Infrastructure.Data.UnitCardDefinitionAsset
   _cardId: SkyBattleship
   _displayName: "\uACF5\uC911\uC804\uD568"
-  _rarity: 1
+  _rarity: 3
   _cost:
     _mana: 0
     _qi: 0
@@ -30,7 +30,7 @@ MonoBehaviour:
   _attackType: 1
   _damageType: 1
   _attack: 100
-  _health: 60
+  _health: 90
   _physicalDefense: 0
   _magicDefense: 0
   _hitsPerAttack: 1

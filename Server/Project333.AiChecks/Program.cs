@@ -14,6 +14,13 @@ using ServerPlayerId = Project333.PvpServer.Messages.PlayerIdDto;
 
 // Offline checks only: no HTTP listener, database, accounts, rewards or production matches.
 if (args.Contains("--pve-ai-decks-only")) { PveAiDeckChecks.Run(); return; }
+if (args.Contains("--ai-benchmark-only")) { AiOverhaulBenchmarkChecks.Run(); return; }
+if (args.Contains("--ai-ablation-only")) { AiOverhaulBenchmarkChecks.RunAblation(); return; }
+if (args.Contains("--deck-balance-only")) { AiOverhaulBenchmarkChecks.RunDeckBalanceReport(); return; }
+if (args.Contains("--loss-audit")) { AiOverhaulBenchmarkChecks.RunLossAudit(); return; }
+if (args.Contains("--replay-losses")) { AiOverhaulBenchmarkChecks.RunLossReplays(); return; }
+if (args.Contains("--real-meta-audit")) { AiOverhaulBenchmarkChecks.RunRealMetaAudit(); return; }
+if (args.Contains("--mulligan-ab-only")) { AiOverhaulBenchmarkChecks.RunMulliganAbBenchmark(); return; }
 if (args.Contains("--turn-timeout-delivery-only")) { await TurnTimeoutDeliveryChecks.RunAsync(); return; }
 if (args.Contains("--combat-log-previews-only")) { CombatLogPreviewChecks.Run(); return; }
 if (args.Contains("--opening-gold-only")) { OpeningGoldChecks.Run(); return; }
@@ -48,7 +55,7 @@ if (args.Contains("--unit-races-only")) return;
 PveAiDeckChecks.Run();
 var provider = PrototypeCardDefinitions.LoadCardDefinitionProvider();
 var ids = new[] { "Goblin", "GoldMiner", "ManaWeaver", "firebolt", "ElfLongbowScout", "ManaStone", "A-111",
-    "Daehwandan", "RobotFactory", "RobotFusion", "Gu", "HuanShu", "Firewall", "BiochemicalBomb", "TimedBomb", "Hero", "DemonKing" };
+    "Daehwandan", "RobotFactory", "Gu", "HuanShu", "Firewall", "BiochemicalBomb", "TimedBomb", "Hero", "DemonKing" };
 foreach (var id in ids) provider.GetRequired(id);
 var timings = new ConcurrentBag<double>();
 var actions = new ConcurrentDictionary<string, int>();
@@ -111,7 +118,7 @@ var estimatePresentation = typeof(BattleSession).Assembly.GetType("Program")!
     .Single(method => method.Name.Contains("g__EstimateServerAiPresentationDelay|"));
 foreach (var (type, expected) in new[] { (ServerEventType.AttackStarted, 2.25),
     (ServerEventType.OccupantMoved, 1.35), (ServerEventType.CardPlayed, 3.0),
-    (ServerEventType.SpellCast, 3.0), (ServerEventType.RobotFusionResolved, 1.1),
+    (ServerEventType.SpellCast, 3.0),
     (ServerEventType.TurnStarted, 0.1), (ServerEventType.TurnEnded, 0.1) })
 {
     var actionEvents = new[] { new ServerEvent { EventType = type, SourceOwnerId = ServerPlayerId.AI } };

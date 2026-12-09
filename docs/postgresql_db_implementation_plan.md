@@ -12,7 +12,7 @@
 
 원래의 단계별 초안과 SQL 예시는 아래에 보존한다. 현재 실행 스키마는 `Persistence/Migrations/0001`~`0024`와 서버 서비스 코드가 기준이며, 아래 게스트 로그인·임시 덱 저장·스타트업 스냅샷 복원 계획은 현행 기능으로 구현하거나 실행하지 않는다.
 
-현재 제공하는 기능은 Game ID/Google 로그인, 세션·refresh 회전, 모바일 보안 저장, 서버 33장 드래프트와 런, Lv.0~13 강화, 런 종료 보상, 광고 티켓, 티켓/카드팩 구매와 강화 영수증·취소, 선물함, 사람 우선 전투/20초 AI 전환, 티켓 3개로 시작한 현재 런당 최대 3회 골드 던전이다. 완성된 진행 중 런을 사용하며 자정·재로그인은 횟수를 초기화하지 않는다. 카드팩은 구매 시 33계정 골드 차감·10장 지급을 원자적으로 확정하고, 개봉은 표시 연출이다. [카드팩 계약](shop_card_packs.md)을 따른다. 시작 씬 설정에서 확인 후 로그아웃이 가능하다. 상세 API는 [계정 설계의 현행 목록](account_persistence_db_design.md#implemented-api-direction)을 따른다.
+현재 제공하는 기능은 Game ID/Google 로그인, 세션·refresh 회전, 모바일 보안 저장, 서버 33장 드래프트와 런, Lv.0~3 강화(2026-12-01 최대 Lv.3), 런 종료 보상, 광고 티켓, 티켓/카드팩 구매와 강화 영수증·취소, 선물함, 사람 우선 전투/20초 AI 전환, 티켓 3개로 시작한 현재 런당 최대 3회 골드 던전이다. 완성된 진행 중 런을 사용하며 자정·재로그인은 횟수를 초기화하지 않는다. 카드팩은 구매 시 33계정 골드 차감·10장 지급을 원자적으로 확정하고, 개봉은 표시 연출이다. [카드팩 계약](shop_card_packs.md)을 따른다. 시작 씬 설정에서 확인 후 로그아웃이 가능하다. 상세 API는 [계정 설계의 현행 목록](account_persistence_db_design.md#implemented-api-direction)을 따른다.
 
 재접속은 실행 중인 서버의 원래 전투/좌석으로 70초 유예를 제공한다. 서버 중단 후 미완료 전투는 승패 없이 취소하고, 확정 결과 저널만 DB 영수증으로 멱등 재전달한다. `PROJECT333_ENABLE_PVP_STARTUP_RECOVERY`는 과거 호환 옵션이며 현재 스냅샷 복구를 켜지 않는다. 현재 운영 DB 버전·릴리스·OAuth 설정은 이번 문서 작업에서 조회하거나 변경하지 않았다.
 
@@ -146,7 +146,7 @@ Server/Project333.PvpServer/Persistence/Migrations/
   0024_elf_elder_card_id.sql
 ```
 
-The authoritative upgrade cost table is read by CardUpgradeService. Migration `0020` established the 13-row schedule; subsequent `0021` changes only target Lv.2 from 5/5 to 6/6. Current target Lv.1/2/3/4/5 costs are 3/6/10/20/30 copies and Resource Gold, and target Lv.6–13 costs remain 33/33. Client cost display alone cannot change DB charges. Apply through the existing migration runner on the intended server release; this documentation task does not connect to or migrate the live DB. Existing same-ID receipts retain their original paid cost. [Current costs](meta_rules.md#card-upgrade-costs).
+The authoritative upgrade cost table is read by CardUpgradeService. Migration `0020` established the 13-row schedule; subsequent `0021` changes only target Lv.2 from 5/5 to 6/6. Since 2026-12-01 migration `0027_card_upgrade_max_level_three.sql` makes Lv.3 the maximum, with target Lv.1/2/3 costing 3/33/333 copies and Resource Gold. Client cost display alone cannot change DB charges. Apply through the existing migration runner on the intended server release; this documentation task does not connect to or migrate the live DB. Existing same-ID receipts retain their original paid cost. [Current costs](meta_rules.md#card-upgrade-costs).
 
 Apply `0022_card_pack_purchase_receipts.sql` after those earlier migrations for the card-pack service. It extends `account_operation_receipts.operation_type` to `ticket_purchase`, `card_upgrade`, and `card_pack_purchase`. The service uses the existing wallet, collection and ledger in one transaction; this migration does not create unopened pack inventory. Both `/shop/purchase-card-pack` and `/shop/card-pack-purchases/{requestId}` require the authenticated bearer account and use the account API rate-limit category (default 120 requests/60 seconds). Source presence does not prove application to the live DB; see [shop card packs](shop_card_packs.md).
 
@@ -817,7 +817,7 @@ Server behavior:
 
 These are checks to perform against the chosen release, not claims of a new deployment:
 
-- The source migration set contains `0001`~`0024`; the actual target DB records each applied version once and an ordinary restart does not reapply it. `0020` established the 13 authoritative card_upgrade_costs transitions, followed by `0021` changing only Lv.1 -> Lv.2 to 6/6 on 2026-10-02. The next ordered migration, `0022`, permits card-pack purchase receipts without rewriting existing receipts. Migration `0023_ai_challenge_run_usage.sql` adds only an index for account/run usage queries, retaining `challenge_day` as audit data and preserving all prior attempts/results/rewards. Historical `0003`/`0020` and existing wallet/collection state remain unchanged by these migration definitions.
+- The source migration set contains `0001`~`0024`; the actual target DB records each applied version once and an ordinary restart does not reapply it. `0020` established the 13 authoritative card_upgrade_costs transitions, followed by `0021` changing only Lv.1 -> Lv.2 to 6/6 on 2026-10-02 (both later superseded by `0027_card_upgrade_max_level_three.sql`, max Lv.3 at 3/33/333). The next ordered migration, `0022`, permits card-pack purchase receipts without rewriting existing receipts. Migration `0023_ai_challenge_run_usage.sql` adds only an index for account/run usage queries, retaining `challenge_day` as audit data and preserving all prior attempts/results/rewards. Historical `0003`/`0020` and existing wallet/collection state remain unchanged by these migration definitions.
 - Game ID register/login and configured Google login authenticate registered accounts; guest creation/resume and public identity-link routes are not exposed.
 - `/me` rejects expired/revoked credentials and restores the same account, wallet, collection, current run/deck and upgrade levels after refresh.
 - The server generates all 33 offers/picks and the completed deck; current offer, pick order and active-run uniqueness survive client restart.

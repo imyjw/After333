@@ -88,8 +88,9 @@ namespace Project333.Runtime.Presentation
             EnsureVisuals();
             _legacyText.text = string.Empty;
             if (_accountNameText != null) _accountNameText.text = heading ?? string.Empty;
-            _ticketValue.text = authenticated ? tickets.ToString(CultureInfo.InvariantCulture) : "-";
-            _goldValue.text = authenticated ? gold.ToString(CultureInfo.InvariantCulture) : "-";
+            // Same thousands separator as the gift inbox ("N0"), 2026-12-08.
+            _ticketValue.text = authenticated ? tickets.ToString("N0", CultureInfo.InvariantCulture) : "-";
+            _goldValue.text = authenticated ? gold.ToString("N0", CultureInfo.InvariantCulture) : "-";
             ApplyLayout();
         }
 

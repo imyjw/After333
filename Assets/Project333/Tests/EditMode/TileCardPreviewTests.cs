@@ -308,7 +308,7 @@ namespace Project333.Tests.EditMode
                 hitsPerAttack: 2, hasBerserker: true, hasEndure: true,
                 hasLifeSteal: true, hasRush: true, spellPower: 20);
             unit.ApplyCombatStatBuff("Hero", attackBonus: 33);
-            unit.ApplyCombatStatBuff("RobotFusion", maxHpBonus: 20);
+            unit.ApplyCombatStatBuff("LifeInjector", maxHpBonus: 20);
             unit.ApplyCombatStatBuff("Daehwandan", physicalDefenseBonus: 10);
             unit.RestoreFallout(2, 0);
             unit.CurrentHp -= 10;

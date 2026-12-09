@@ -58,7 +58,71 @@ internal static class CombatLogPreviewChecks
         RunDirectedPreviewChecks();
         RunResourceDrawGenerationChecks();
         RunMultiTriggerPersistentTickChecks();
+        RunZeroDamageEffectLogChecks();
         Console.WriteLine($"PASS combat-log previews: {cases} attack cases + 17 single-card preview types + directed spell/damage/healing/trap/mark previews + resource/draw/generation previews + multi-trigger persistent ticks with private card backs, both viewer seats, death/damage/heal, private hands and full persistence restore.");
+    }
+
+    // User decision 2026-12-08: effect damage that removes no HP still leaves a combat-log Damage line.
+    // Blocked (defence) = amount 0 with unchanged HP; Invincible = TargetDamagePrevented + TargetInvinciblePrevented ("무적").
+    private static void RunZeroDamageEffectLogChecks()
+    {
+        using var socketA=new DeckCheckSocket();using var socketB=new DeckCheckSocket();
+        var a=new BattleClientConnection("zero-a",socketA){PlayerToken="a"};
+        var b=new BattleClientConnection("zero-b",socketB){PlayerToken="b"};
+        a.PlayerDeckCardIds.AddRange(Enumerable.Repeat("Goblin",33));b.PlayerDeckCardIds.AddRange(Enumerable.Repeat("Goblin",33));
+        var session=new BattleSession("zero-damage-logs",false);
+        Require(session.TryAddConnection(a,out _)&&session.TryAddConnection(b,out _),"zero seats");
+        Require(session.TryStartBattleIfReady(out _),"zero start");
+        var state=State(session);state.RestoreRuntimeState(1,PlayerId.Player,PhaseType.Main);
+        state.Player.Resources.Add(new Project333.Runtime.Domain.Resources.ResourceSet(20,20,20,20));
+        // Opponent front row holds only a defended unit and an Invincible unit: every Firewall hit removes no HP.
+        var blocked=new UnitState("zero-blocked","Goblin",PlayerId.AI,new Project333.Runtime.Domain.Board.TileCoord(0,0),
+            AttackType.Melee,1,100,true,false,0,magicDefense:50);
+        var invincible=new UnitState("zero-invincible","Goblin",PlayerId.AI,new Project333.Runtime.Domain.Board.TileCoord(1,0),
+            AttackType.Melee,1,100,true,false,0);
+        invincible.AddInvincibleEffect(InvincibleDurationType.Always);
+        state.GetBoard(PlayerId.AI).Place(blocked.Position,blocked);state.GetBoard(PlayerId.AI).Place(invincible.Position,invincible);
+        state.Player.Hand.Add("Firewall");
+        var allLogs=new Dictionary<long,BattleCombatLogEntryDto>();
+        void CollectLogs(){foreach(var e in session.CreatePersistenceSnapshot("zero-snap").CombatLogEntries!)allLogs[e.Sequence]=e;}
+        session.ApplyCommand(new ClientCommand{ActorId=PlayerIdDto.Player,CommandType=CommandType.CastScriptedSpell,CardId="Firewall",
+            HasTarget=true,TargetOwnerId=PlayerIdDto.AI,TargetCoord=new TileCoordDto{Column=2,Row=0}});CollectLogs();
+        // A normal attack into Invincible is labelled "무적" too.
+        var master=state.Player.Master;master.RemainingAttacksThisTurn=1;
+        session.ApplyCommand(new ClientCommand{ActorId=PlayerIdDto.Player,CommandType=CommandType.Attack,
+            SourceCoord=new TileCoordDto{Column=master.Position.Column,Row=master.Position.Row},TargetCoord=new TileCoordDto{Column=1,Row=0}});CollectLogs();
+        session.ApplyCommand(new ClientCommand{ActorId=PlayerIdDto.Player,CommandType=CommandType.EndTurn});CollectLogs();
+        Require(blocked.CurrentHp==100&&invincible.CurrentHp==100,"Firewall/attack must not change HP of the defended/Invincible units");
+
+        var logs=allLogs.Values.OrderBy(e=>e.Sequence).ToList();
+        var invincibleAttack=logs.SingleOrDefault(e=>e.EntryType==BattleCombatLogEntryType.Attack&&e.TargetPreview?.RuntimeId=="zero-invincible");
+        Require(invincibleAttack!=null&&invincibleAttack.TargetDamagePrevented&&invincibleAttack.TargetInvinciblePrevented,
+            "Attack into Invincible must be prevented and marked Invincible");
+        var plainAttack=logs.FirstOrDefault(e=>e.EntryType==BattleCombatLogEntryType.Attack&&e.TargetPreview?.RuntimeId!="zero-invincible");
+        Require(plainAttack==null||!plainAttack.TargetInvinciblePrevented,"Only Invincible stops are marked Invincible");
+        var damages=logs.Where(e=>e.EntryType==BattleCombatLogEntryType.Damage&&e.SourceCardId=="Firewall").ToList();
+        foreach(var trigger in new[]{1,2})
+        {
+            var blockedLine=damages.SingleOrDefault(e=>e.TriggerIndex==trigger&&e.TargetPreview?.RuntimeId=="zero-blocked");
+            Require(blockedLine!=null,$"Blocked Firewall hit {trigger}/3 must leave a Damage line");
+            Require(blockedLine!.Amount==0&&blockedLine.TargetHpHistory.SequenceEqual(new[]{100,100})&&
+                    !blockedLine.TargetDamagePrevented&&!blockedLine.TargetRemoved&&blockedLine.TriggerCount==3,
+                $"Blocked line must be amount 0, HP 100→100, not prevented/removed, (n/3); got amount={blockedLine.Amount} hp=[{string.Join(",",blockedLine.TargetHpHistory)}] prevented={blockedLine.TargetDamagePrevented}");
+            var invincibleLine=damages.SingleOrDefault(e=>e.TriggerIndex==trigger&&e.TargetPreview?.RuntimeId=="zero-invincible");
+            Require(invincibleLine!=null,$"Invincible Firewall hit {trigger}/3 must leave a Damage line");
+            Require(invincibleLine!.Amount==0&&invincibleLine.TargetDamagePrevented&&invincibleLine.TargetInvinciblePrevented&&!invincibleLine.TargetRemoved&&invincibleLine.TriggerCount==3,
+                "Invincible line must be amount 0 with TargetDamagePrevented and not removed");
+            Require(blockedLine.TargetPreviews.Count==2&&invincibleLine.TargetPreviews.Count==2,
+                "Blocked and Invincible hits of one trigger share one batch preview listing both targets");
+        }
+        Require(!logs.Any(e=>e.EntryType==BattleCombatLogEntryType.PersistentEffectTriggered&&e.SourceCardId=="Firewall"),
+            "Numbered zero-damage lines replace the empty-trigger fallback line");
+        foreach(var connection in new[]{a,b})
+        {
+            var view=session.CreateStateViewEnvelope(connection).StateView!;
+            Require(view.CombatLogEntries.Any(e=>e.EntryType==BattleCombatLogEntryType.Damage&&e.SourceCardId=="Firewall"&&e.Amount==0),
+                "Both viewers receive the zero-damage lines");
+        }
     }
 
     private static void RunMultiTriggerPersistentTickChecks()
@@ -162,11 +226,11 @@ internal static class CombatLogPreviewChecks
         session.ApplyCommand(new ClientCommand{ActorId=PlayerIdDto.Player,CommandType=CommandType.CastScriptedSpell,CardId="JarOfGreed"});
         var drawn=session.CreatePersistenceSnapshot("rdg-draw").CombatLogEntries!.Last(e=>e.EntryType==BattleCombatLogEntryType.CardDrawn&&e.SourceCardId=="JarOfGreed");
         Require(drawn.TryGetDirectedPreview(out var drawSource,out var drawTargets)&&drawSource.CardId=="JarOfGreed"&&!drawSource.HasCombatStats&&
-                drawTargets.Count==2&&drawTargets.All(t=>t.CardId=="Goblin"&&t.HasCombatStats),"#19 canonical drawn cards");
+                drawTargets.Count==3&&drawTargets.All(t=>t.CardId=="Goblin"&&t.HasCombatStats),"#19 canonical drawn cards");
         var ownerDraw=session.CreateStateViewEnvelope(playerViewer).StateView!.CombatLogEntries.Last(e=>e.EntryType==BattleCombatLogEntryType.CardDrawn&&e.SourceCardId=="JarOfGreed");
-        Require(ownerDraw.TargetPreviews.Count==2&&ownerDraw.TargetPreviews.All(t=>t.CardId=="Goblin"),"#19 owner sees drawn cards");
+        Require(ownerDraw.TargetPreviews.Count==3&&ownerDraw.TargetPreviews.All(t=>t.CardId=="Goblin"),"#19 owner sees drawn cards");
         var otherDraw=session.CreateStateViewEnvelope(aiViewer).StateView!.CombatLogEntries.Last(e=>e.EntryType==BattleCombatLogEntryType.CardDrawn&&e.SourceCardId=="JarOfGreed");
-        Require(otherDraw.TargetPreviews.Count==2&&otherDraw.TargetPreviews.All(t=>t.CardId==BattleCombatLogCardSnapshotDto.CardBackCardId&&!t.HasCombatStats)&&
+        Require(otherDraw.TargetPreviews.Count==3&&otherDraw.TargetPreviews.All(t=>t.CardId==BattleCombatLogCardSnapshotDto.CardBackCardId&&!t.HasCombatStats)&&
                 otherDraw.TargetPreview?.CardId==BattleCombatLogCardSnapshotDto.CardBackCardId&&!JsonSerializer.Serialize(otherDraw).Contains("\"Goblin\""),"#19 opponent sees only card backs");
 
         // #20 CardGenerated: RobotFactory owner sees the robot, the opponent sees a card back without TargetCardId.
@@ -192,7 +256,7 @@ internal static class CombatLogPreviewChecks
         var restored=new BattleSession(session.MatchId,false);
         Require(restored.RestoreFromPersistenceSnapshot(saved),"RDG restore");
         var restoredDraw=restored.CreatePersistenceSnapshot("rdg-restored").CombatLogEntries!.Last(e=>e.EntryType==BattleCombatLogEntryType.CardDrawn&&e.SourceCardId=="JarOfGreed");
-        Require(restoredDraw.TargetPreviews.Count==2,"RDG restored drawn previews");
+        Require(restoredDraw.TargetPreviews.Count==3,"RDG restored drawn previews");
     }
 
     private static void RunSingleCardPreviewChecks()

@@ -155,8 +155,7 @@ static class SingleLoginWireChecks
     static string StableState(BattleStateViewDto state) => JsonSerializer.Serialize(new {
         state.MatchId, state.ViewerId, state.ViewerOnlineSeatId, state.TurnNumber, state.ActivePlayerId,
         state.Phase, state.TurnTimerVersion, state.TurnTimerDeadlineUnixTimeMilliseconds, state.IsEnded,
-        state.Player, state.Opponent, state.Occupants, state.PersistentEffects,
-        state.HasPendingRobotFusion, state.PendingRobotFusionOwnerId, state.PendingRobotFusionCardId }, Json);
+        state.Player, state.Opponent, state.Occupants, state.PersistentEffects }, Json);
     static async Task<string> Scores(NpgsqlConnection db, TestAccount account, CancellationToken ct)
     {
         await using var query = new NpgsqlCommand("""

@@ -232,6 +232,7 @@ namespace Project333.Runtime.Presentation.Startup
             if (_claimingId == null) _ = RefreshAsync(false);
         }
         public void Close() { if (_modalRoot != null) _modalRoot.gameObject.SetActive(false); }
+        public bool IsOpen => _modalRoot != null && _modalRoot.gameObject.activeSelf;
         private void LoadMore() { if (!string.IsNullOrEmpty(_nextCursor)) _ = RefreshAsync(true); }
         private void Refresh() => _ = RefreshAsync(false);
 

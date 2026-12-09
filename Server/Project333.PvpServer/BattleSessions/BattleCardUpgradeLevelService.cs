@@ -52,6 +52,26 @@ public sealed class BattleCardUpgradeLevelService
         return result;
     }
 
+    public async Task<int> LoadRunWinsAsync(string? runId, CancellationToken cancellationToken)
+    {
+        if (!IsDatabaseConfigured || !TryParseGuid(runId, out var parsedRunId))
+        {
+            return 0;
+        }
+
+        await using var connection = await _dbConnectionFactory.OpenConnectionAsync(cancellationToken);
+        const string sql = """
+            select wins
+            from draft_runs
+            where id = @runId;
+            """;
+
+        await using var command = new NpgsqlCommand(sql, connection);
+        command.Parameters.AddWithValue("runId", parsedRunId);
+        var result = await command.ExecuteScalarAsync(cancellationToken);
+        return result is int wins ? Math.Max(0, wins) : 0;
+    }
+
     private async Task<Guid?> ResolveAccountIdAsync(
         string? runId,
         string? deckId,

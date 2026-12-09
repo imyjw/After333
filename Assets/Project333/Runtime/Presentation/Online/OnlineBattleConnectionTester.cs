@@ -2203,6 +2203,7 @@ namespace Project333.Runtime.Presentation.Online
                 TargetRemoved = entry.TargetRemoved,
                 SourceDamagePrevented = entry.SourceDamagePrevented,
                 TargetDamagePrevented = entry.TargetDamagePrevented,
+                TargetInvinciblePrevented = entry.TargetInvinciblePrevented,
                 SourcePreview = ProjectCardPreviewToLocalPerspective(entry.SourcePreview, entry.SourceOwnerId),
                 TargetPreview = ProjectCardPreviewToLocalPerspective(entry.TargetPreview, entry.TargetOwnerId),
                 TargetPreviews = ProjectCardPreviewsToLocalPerspective(entry.TargetPreviews),

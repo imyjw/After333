@@ -139,11 +139,6 @@ namespace Project333.Runtime.Application.Services
                     @"(^|(?<=[,\n]))([ \t]*)전력[ \t]*(?:소모[ \t]*:[ \t]*|-)[ \t]*[0-9]+[ \t]*(?=$|[,\r\n])",
                     "$2전력 소모:" + powerConsumption, RegexOptions.Multiline);
             }
-            if (definition is ScriptedSpellCardDefinition fusion && fusion.CardId == RobotFusionRules.CardId &&
-                fusion.EffectId == RobotFusionRules.EffectId && !string.IsNullOrEmpty(baseText))
-            {
-                baseText = baseText.Replace("전력 유지비", "전력 소모");
-            }
             if (definition is TrapSpellCardDefinition trap && trap.CardId == SummonTrapCardRules.CardId &&
                 trap.EffectType == Project333.Runtime.Domain.Effects.TrapEffectType.DamageSummonedUnitPhysical && !string.IsNullOrEmpty(baseText))
             {

@@ -8,11 +8,9 @@ using Project333.Runtime.Infrastructure.Data;
 using Project333.Runtime.Presentation.Hand;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 #if UNITY_EDITOR
 using UnityEditor;
-using UnityEditor.SceneManagement;
 #endif
 
 namespace Project333.Runtime.Presentation.Battle
@@ -28,7 +26,6 @@ namespace Project333.Runtime.Presentation.Battle
 
         public bool IsActiveEffectTargetSelectionMode => _isActiveEffectTargetSelectionMode;
 
-        private const string RobotFusionSelectionCanvasName = "RobotFusionSelectionCanvas";
         public const string ActiveEffectButtonFrameResourcePath = "Project333/UI/PixelEndTurnButton";
         public static readonly Vector2 DefaultActiveEffectButtonSize = new Vector2(125f, 100f);
         public const float DefaultActiveEffectButtonSizeMultiplier = 1.5f;
@@ -39,7 +36,7 @@ namespace Project333.Runtime.Presentation.Battle
             "Malgun Gothic",
             "Apple SD Gothic Neo",
         };
-        private static Font s_robotFusionKoreanFont;
+        private static Font s_koreanFont;
 
         [SerializeField] private BattleBootstrapper _battleBootstrapper;
         [SerializeField] private BoardPresenter _boardPresenter;
@@ -56,12 +53,8 @@ namespace Project333.Runtime.Presentation.Battle
         [SerializeField, Min(0f)] private float _backgroundDeselectMaxPointerTravel = 18f;
         [TextArea(2, 6)]
         [SerializeField] private string _interactionStatus = "Select a hand card.";
-        [SerializeField, HideInInspector] private CanvasGroup _robotFusionSelectionCanvasGroup;
-        [SerializeField, HideInInspector] private Button _robotFusionConfirmButton;
-        [SerializeField, HideInInspector] private Text _robotFusionConfirmButtonText;
         private readonly TargetingService _targetingService = new TargetingService();
         private readonly List<RaycastResult> _backgroundDeselectRaycastResults = new List<RaycastResult>();
-        private readonly List<TileCoord> _selectedRobotFusionCoords = new List<TileCoord>();
         private bool _isDraggingCard;
         private string _draggedCardId = string.Empty;
         private string _draggedHandCardRuntimeId = string.Empty;
@@ -80,8 +73,6 @@ namespace Project333.Runtime.Presentation.Battle
         private Vector2 _backgroundDeselectPointerStartPosition;
         private bool _backgroundDeselectPointerMovedTooFar;
         private bool _backgroundDeselectPointerStartedOverPreservingTarget;
-        private bool _isRobotFusionSelectionMode;
-        private string _pendingRobotFusionCardId = string.Empty;
 
         public string SelectedCardId => _selectedCardId;
 
@@ -95,19 +86,13 @@ namespace Project333.Runtime.Presentation.Battle
 
         public string InteractionStatus => _interactionStatus;
 
-        public bool IsRobotFusionSelectionMode => _isRobotFusionSelectionMode;
-
-        public IReadOnlyList<TileCoord> SelectedRobotFusionCoords => _selectedRobotFusionCoords;
-
         private void Start()
         {
-            EnsureRobotFusionSelectionUi();
             RebindViews();
         }
 
         private void Update()
         {
-            SyncRobotFusionSelectionState();
             RefreshActiveEffectButton();
             UpdateBackgroundDeselectInput();
         }
@@ -133,11 +118,6 @@ namespace Project333.Runtime.Presentation.Battle
                 else DestroyImmediate(_dragAttackArrowView.gameObject);
                 _dragAttackArrowView = null;
             }
-            if (_robotFusionConfirmButton != null)
-            {
-                _robotFusionConfirmButton.onClick.RemoveListener(ConfirmRobotFusionSelection);
-            }
-
             UnbindViews();
         }
 
@@ -216,7 +196,6 @@ namespace Project333.Runtime.Presentation.Battle
             if (isMulliganPhase)
             {
                 ClearActiveEffectTargetSelection();
-                ExitRobotFusionSelectionMode();
                 ClearCardSelection();
                 ClearUnitSelection();
                 ClearHandCardDragState();
@@ -246,13 +225,6 @@ namespace Project333.Runtime.Presentation.Battle
                     HighlightActiveEffectTargets(battleState);
                     return;
                 }
-            }
-
-            if (_isRobotFusionSelectionMode)
-            {
-                HighlightRobotFusionTargets(battleState);
-                UpdateRobotFusionSelectionUi();
-                return;
             }
 
             HighlightPlayableHandCards(battleState);
@@ -734,23 +706,11 @@ namespace Project333.Runtime.Presentation.Battle
 
                 if (dragReleasedUpwardEnough && CanCardCastWithoutTarget(battleState, cardId))
                 {
-                    var beganRobotFusion = IsRobotFusionCard(battleState, cardId);
-                    if (beganRobotFusion)
-                    {
-                        usedCard = _battleBootstrapper.TryBeginPlayerRobotFusion(
-                            cardId,
-                            _draggedHandCardRuntimeId,
-                            out var message);
-                        _interactionStatus = message;
-                    }
-                    else
-                    {
-                        usedCard = _battleBootstrapper.TryCastPlayerPersistentSpell(
-                            cardId,
-                            _draggedHandCardRuntimeId,
-                            out var message);
-                        _interactionStatus = message;
-                    }
+                    usedCard = _battleBootstrapper.TryCastPlayerPersistentSpell(
+                        cardId,
+                        _draggedHandCardRuntimeId,
+                        out var message);
+                    _interactionStatus = message;
 
                     ClearCardSelection();
                     return;
@@ -819,8 +779,7 @@ namespace Project333.Runtime.Presentation.Battle
                 labelRect.offsetMax = new Vector2(-10f, -8f);
                 var label = labelObject.GetComponent<Text>();
                 label.text = "액티브";
-                label.font = _robotFusionConfirmButtonText != null && _robotFusionConfirmButtonText.font != null
-                    ? _robotFusionConfirmButtonText.font : ResolveRobotFusionKoreanFont();
+                label.font = ResolveKoreanFont();
                 label.fontStyle = FontStyle.Bold;
                 label.fontSize = 26;
                 label.resizeTextForBestFit = true;
@@ -887,7 +846,7 @@ namespace Project333.Runtime.Presentation.Battle
             if (_activeEffectTile == null) return;
             var state = _battleBootstrapper?.CurrentBattleState;
             var valid = isActiveAndEnabled && _battleBootstrapper != null && !_battleBootstrapper.IsBusy &&
-                !_isDraggingCard && !_isRobotFusionSelectionMode && string.IsNullOrWhiteSpace(_selectedCardId) &&
+                !_isDraggingCard && string.IsNullOrWhiteSpace(_selectedCardId) &&
                 ActiveEffectService.CanOfferActivation(state, PlayerId.Player, _activeEffectTile.Coord) &&
                 state.PlayerBoard.GetOccupant(_activeEffectTile.Coord)?.RuntimeId == _activeEffectRuntimeId;
             if (!valid) { HideActiveEffectButton(); return; }
@@ -1042,7 +1001,7 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
 
-            if (!_isRobotFusionSelectionMode && !_hasSelectedUnit && string.IsNullOrWhiteSpace(_selectedCardId) &&
+            if (!_hasSelectedUnit && string.IsNullOrWhiteSpace(_selectedCardId) &&
                 tileView.OwnerId == PlayerId.Player &&
                 ActiveEffectService.CanOfferActivation(_battleBootstrapper.CurrentBattleState, PlayerId.Player, tileView.Coord))
             {
@@ -1054,12 +1013,6 @@ namespace Project333.Runtime.Presentation.Battle
                 }
 
                 ShowActiveEffectButton(tileView);
-                return;
-            }
-
-            if (_isRobotFusionSelectionMode)
-            {
-                HandleRobotFusionTileClicked(tileView);
                 return;
             }
 
@@ -1586,7 +1539,6 @@ namespace Project333.Runtime.Presentation.Battle
             if (sourceTile == null ||
                 sourceTile.OwnerId != PlayerId.Player ||
                 _isDraggingCard ||
-                _isRobotFusionSelectionMode ||
                 _battleBootstrapper == null ||
                 _battleBootstrapper.IsBusy)
             {
@@ -1620,7 +1572,6 @@ namespace Project333.Runtime.Presentation.Battle
 
             var battleState = _battleBootstrapper?.CurrentBattleState;
             if (_isDraggingCard ||
-                _isRobotFusionSelectionMode ||
                 _battleBootstrapper == null ||
                 _battleBootstrapper.IsBusy ||
                 !TryGetUnitDragSource(battleState, _dragAttackSourceCoord, out _))
@@ -1646,7 +1597,6 @@ namespace Project333.Runtime.Presentation.Battle
 
             var battleState = _battleBootstrapper?.CurrentBattleState;
             if (_isDraggingCard ||
-                _isRobotFusionSelectionMode ||
                 _battleBootstrapper == null ||
                 _battleBootstrapper.IsBusy ||
                 _dragAttackSourceTileView == null ||
@@ -1705,7 +1655,6 @@ namespace Project333.Runtime.Presentation.Battle
             var sourceCoord = _dragAttackSourceCoord;
             var battleState = _battleBootstrapper?.CurrentBattleState;
             var canSubmitAttack = !_isDraggingCard &&
-                !_isRobotFusionSelectionMode &&
                 _battleBootstrapper != null &&
                 !_battleBootstrapper.IsBusy &&
                 TryGetUnitAttackAttacker(battleState, sourceCoord, out _);
@@ -1729,7 +1678,6 @@ namespace Project333.Runtime.Presentation.Battle
             // through the same MoveOccupantCommand path as click-to-move.
             if (!attackSubmitted &&
                 !_isDraggingCard &&
-                !_isRobotFusionSelectionMode &&
                 _battleBootstrapper != null &&
                 !_battleBootstrapper.IsBusy &&
                 TryGetUnitDragSource(battleState, sourceCoord, out var mover) &&
@@ -1855,124 +1803,6 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             _dragHoveredAttackTileView?.SetHighlight(BattleHighlightState.DragHoverTarget);
-        }
-
-        private void SyncRobotFusionSelectionState()
-        {
-            var battleState = _battleBootstrapper?.CurrentBattleState;
-            var pending = battleState?.PendingRobotFusion;
-            var hasLocalPendingFusion = pending != null && pending.OwnerId == PlayerId.Player;
-            if (!hasLocalPendingFusion)
-            {
-                if (_isRobotFusionSelectionMode)
-                {
-                    ExitRobotFusionSelectionMode();
-                }
-
-                return;
-            }
-
-            if (!_isRobotFusionSelectionMode ||
-                !string.Equals(_pendingRobotFusionCardId, pending.CardId, StringComparison.Ordinal))
-            {
-                EnterRobotFusionSelectionMode(pending.CardId);
-            }
-
-            for (var index = _selectedRobotFusionCoords.Count - 1; index >= 0; index -= 1)
-            {
-                if (!IsLivingFriendlyRobot(battleState, _selectedRobotFusionCoords[index]))
-                {
-                    _selectedRobotFusionCoords.RemoveAt(index);
-                }
-            }
-
-            UpdateRobotFusionSelectionUi();
-        }
-
-        private void EnterRobotFusionSelectionMode(string cardId)
-        {
-            ClearCardSelection();
-            ClearUnitSelection();
-            ClearHandCardDragState();
-            _selectedRobotFusionCoords.Clear();
-            _pendingRobotFusionCardId = cardId ?? RobotFusionRules.CardId;
-            _isRobotFusionSelectionMode = true;
-            _interactionStatus = "합체할 살아 있는 아군 기계 유닛을 순서대로 선택하세요.";
-            UpdateRobotFusionSelectionUi();
-        }
-
-        private void ExitRobotFusionSelectionMode()
-        {
-            _isRobotFusionSelectionMode = false;
-            _pendingRobotFusionCardId = string.Empty;
-            _selectedRobotFusionCoords.Clear();
-            SetRobotFusionSelectionUiVisible(false);
-        }
-
-        private void HandleRobotFusionTileClicked(TileView tileView)
-        {
-            var battleState = _battleBootstrapper?.CurrentBattleState;
-            if (tileView == null || tileView.OwnerId != PlayerId.Player ||
-                !IsLivingFriendlyRobot(battleState, tileView.Coord))
-            {
-                _interactionStatus = "내 필드의 살아 있는 기계 유닛만 선택할 수 있습니다.";
-                return;
-            }
-
-            var selectedIndex = _selectedRobotFusionCoords.IndexOf(tileView.Coord);
-            if (selectedIndex >= 0)
-            {
-                _selectedRobotFusionCoords.RemoveAt(selectedIndex);
-            }
-            else
-            {
-                _selectedRobotFusionCoords.Add(tileView.Coord);
-            }
-
-            _interactionStatus = $"기계 {_selectedRobotFusionCoords.Count}기 선택됨.";
-            UpdateRobotFusionSelectionUi();
-        }
-
-        private void ConfirmRobotFusionSelection()
-        {
-            if (!_isRobotFusionSelectionMode ||
-                _selectedRobotFusionCoords.Count < RobotFusionRules.MinimumRobotCount ||
-                _battleBootstrapper == null)
-            {
-                return;
-            }
-
-            var orderedTargets = new List<TileCoord>(_selectedRobotFusionCoords);
-            _battleBootstrapper.TryResolvePlayerRobotFusion(
-                _pendingRobotFusionCardId,
-                orderedTargets,
-                out var message);
-            _interactionStatus = message;
-        }
-
-        private void HighlightRobotFusionTargets(BattleState battleState)
-        {
-            if (_boardPresenter == null || battleState == null)
-            {
-                return;
-            }
-
-            foreach (var tileView in _boardPresenter.PlayerTileViews)
-            {
-                if (tileView == null || !IsLivingFriendlyRobot(battleState, tileView.Coord))
-                {
-                    continue;
-                }
-
-                tileView.SetHighlight(_selectedRobotFusionCoords.Contains(tileView.Coord)
-                    ? BattleHighlightState.Selected
-                    : BattleHighlightState.SpellTarget);
-            }
-        }
-
-        private static bool IsLivingFriendlyRobot(BattleState battleState, TileCoord coord)
-        {
-            return RobotFusionRules.IsEligibleRobot(battleState?.PlayerBoard?.GetOccupant(coord));
         }
 
         private bool CanOccupantAct(OccupantState occupant)
@@ -2132,9 +1962,8 @@ namespace Project333.Runtime.Presentation.Battle
                 return false;
             }
 
-            // Robot fusion starts a separate material-selection flow. Every other targetless
-            // spell shares classification with the cast path and its automatic blue-shard VFX.
-            return SpellCardUseRules.IsUntargeted(definition) || IsRobotFusionDefinition(definition);
+            // Targetless spells share classification with the cast path and its automatic blue-shard VFX.
+            return SpellCardUseRules.IsUntargeted(definition);
         }
 
         private bool CanDragCardInCurrentState(BattleState battleState, string cardId)
@@ -2181,11 +2010,6 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (!IsCardBoardConditionMet(battleState, definition))
             {
-                if (IsRobotFusionDefinition(definition))
-                {
-                    return "살아 있는 아군 기계 유닛이 2기 이상 필요합니다.";
-                }
-
                 if (IsGuDefinition(definition))
                 {
                     return GuRules.TryFindDestination(battleState, PlayerId.Player, out _)
@@ -2259,12 +2083,6 @@ namespace Project333.Runtime.Presentation.Battle
             if (definition.HasTrap)
                 return battleState?.Player.Master?.IsAlive == true && !HasDuplicateTrap(battleState, definition.CardId);
 
-            if (IsRobotFusionDefinition(definition))
-            {
-                return RobotFusionRules.CountLivingRobots(battleState?.PlayerBoard) >=
-                       RobotFusionRules.MinimumRobotCount;
-            }
-
             if (IsGuDefinition(definition))
             {
                 return GuRules.CanCast(battleState, PlayerId.Player);
@@ -2280,20 +2098,6 @@ namespace Project333.Runtime.Presentation.Battle
             foreach (var trap in battle.ArmedTraps)
                 if (trap.OwnerId == PlayerId.Player && string.Equals(trap.CardId, cardId, StringComparison.Ordinal)) return true;
             return false;
-        }
-
-        private bool IsRobotFusionCard(BattleState battleState, string cardId)
-        {
-            return battleState != null &&
-                   _battleBootstrapper != null &&
-                   _battleBootstrapper.TryGetCardDefinition(cardId, out var definition) &&
-                   IsRobotFusionDefinition(definition);
-        }
-
-        private static bool IsRobotFusionDefinition(CardDefinition definition)
-        {
-            return definition is ScriptedSpellCardDefinition scriptedSpell &&
-                   string.Equals(scriptedSpell.EffectId, RobotFusionRules.EffectId, StringComparison.Ordinal);
         }
 
         private static bool IsGuDefinition(CardDefinition definition)
@@ -2423,167 +2227,7 @@ namespace Project333.Runtime.Presentation.Battle
             return tileView.Coord;
         }
 
-        private void UpdateRobotFusionSelectionUi()
-        {
-            var shouldShow = _isRobotFusionSelectionMode &&
-                             _selectedRobotFusionCoords.Count >= RobotFusionRules.MinimumRobotCount;
-            SetRobotFusionSelectionUiVisible(shouldShow);
-            if (_robotFusionConfirmButton != null)
-            {
-                _robotFusionConfirmButton.interactable = shouldShow &&
-                                                         (_battleBootstrapper == null || !_battleBootstrapper.IsBusy);
-            }
-        }
-
-        private void SetRobotFusionSelectionUiVisible(bool visible)
-        {
-            if (visible)
-            {
-                EnsureRobotFusionSelectionUi();
-            }
-
-            if (_robotFusionSelectionCanvasGroup == null)
-            {
-                return;
-            }
-
-            _robotFusionSelectionCanvasGroup.gameObject.SetActive(visible);
-            _robotFusionSelectionCanvasGroup.alpha = visible ? 1f : 0f;
-            _robotFusionSelectionCanvasGroup.interactable = visible;
-            _robotFusionSelectionCanvasGroup.blocksRaycasts = visible;
-        }
-
-        private void EnsureRobotFusionSelectionUi(bool allowCreationInEditMode = false)
-        {
-            if (_robotFusionSelectionCanvasGroup == null)
-            {
-                foreach (var candidate in Resources.FindObjectsOfTypeAll<CanvasGroup>())
-                {
-                    if (candidate != null &&
-                        candidate.gameObject.scene == gameObject.scene &&
-                        string.Equals(candidate.gameObject.name, RobotFusionSelectionCanvasName, StringComparison.Ordinal))
-                    {
-                        _robotFusionSelectionCanvasGroup = candidate;
-                        break;
-                    }
-                }
-            }
-
-            if (_robotFusionSelectionCanvasGroup != null)
-            {
-                _robotFusionConfirmButton ??=
-                    _robotFusionSelectionCanvasGroup.GetComponentInChildren<Button>(includeInactive: true);
-                _robotFusionConfirmButtonText ??=
-                    _robotFusionConfirmButton?.GetComponentInChildren<Text>(includeInactive: true);
-                BindRobotFusionConfirmButton();
-                return;
-            }
-
-            if (!UnityEngine.Application.isPlaying && !allowCreationInEditMode)
-            {
-                return;
-            }
-
-            var canvasObject = new GameObject(
-                RobotFusionSelectionCanvasName,
-                typeof(RectTransform),
-                typeof(Canvas),
-                typeof(CanvasScaler),
-                typeof(GraphicRaycaster),
-                typeof(CanvasGroup));
-            if (gameObject.scene.IsValid())
-            {
-                SceneManager.MoveGameObjectToScene(canvasObject, gameObject.scene);
-            }
-
-#if UNITY_EDITOR
-            if (!UnityEngine.Application.isPlaying)
-            {
-                Undo.RegisterCreatedObjectUndo(canvasObject, "Create Robot Fusion Selection UI");
-            }
-#endif
-
-            var canvasRect = canvasObject.GetComponent<RectTransform>();
-            canvasRect.anchorMin = Vector2.zero;
-            canvasRect.anchorMax = Vector2.one;
-            canvasRect.offsetMin = Vector2.zero;
-            canvasRect.offsetMax = Vector2.zero;
-
-            var canvas = canvasObject.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.overrideSorting = true;
-            canvas.sortingOrder = 36000;
-
-            var scaler = canvasObject.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-            scaler.matchWidthOrHeight = 0.5f;
-
-            _robotFusionSelectionCanvasGroup = canvasObject.GetComponent<CanvasGroup>();
-
-            var buttonObject = new GameObject(
-                "ConfirmFusionButton",
-                typeof(RectTransform),
-                typeof(CanvasRenderer),
-                typeof(Image),
-                typeof(Button));
-            buttonObject.transform.SetParent(canvasObject.transform, false);
-            var buttonRect = buttonObject.GetComponent<RectTransform>();
-            buttonRect.anchorMin = new Vector2(0.5f, 0f);
-            buttonRect.anchorMax = new Vector2(0.5f, 0f);
-            buttonRect.pivot = new Vector2(0.5f, 0.5f);
-            buttonRect.anchoredPosition = new Vector2(0f, 260f);
-            buttonRect.sizeDelta = new Vector2(280f, 96f);
-
-            var buttonImage = buttonObject.GetComponent<Image>();
-            buttonImage.color = new Color(0.58f, 0.10f, 0.08f, 0.96f);
-            _robotFusionConfirmButton = buttonObject.GetComponent<Button>();
-            var colors = _robotFusionConfirmButton.colors;
-            colors.highlightedColor = new Color(0.78f, 0.18f, 0.12f, 1f);
-            colors.pressedColor = new Color(0.38f, 0.05f, 0.04f, 1f);
-            _robotFusionConfirmButton.colors = colors;
-
-            var textObject = new GameObject(
-                "Label",
-                typeof(RectTransform),
-                typeof(CanvasRenderer),
-                typeof(Text));
-            textObject.transform.SetParent(buttonObject.transform, false);
-            var textRect = textObject.GetComponent<RectTransform>();
-            textRect.anchorMin = Vector2.zero;
-            textRect.anchorMax = Vector2.one;
-            textRect.offsetMin = new Vector2(12f, 8f);
-            textRect.offsetMax = new Vector2(-12f, -8f);
-            _robotFusionConfirmButtonText = textObject.GetComponent<Text>();
-            _robotFusionConfirmButtonText.text = "합체";
-            _robotFusionConfirmButtonText.alignment = TextAnchor.MiddleCenter;
-            _robotFusionConfirmButtonText.font = ResolveRobotFusionKoreanFont();
-            _robotFusionConfirmButtonText.fontSize = 42;
-            _robotFusionConfirmButtonText.fontStyle = FontStyle.Bold;
-            _robotFusionConfirmButtonText.color = Color.white;
-            _robotFusionConfirmButtonText.raycastTarget = false;
-
-            BindRobotFusionConfirmButton();
-            SetRobotFusionSelectionUiVisible(false);
-        }
-
-        private void BindRobotFusionConfirmButton()
-        {
-            if (_robotFusionConfirmButton == null)
-            {
-                return;
-            }
-
-            _robotFusionConfirmButton.onClick.RemoveListener(ConfirmRobotFusionSelection);
-            _robotFusionConfirmButton.onClick.AddListener(ConfirmRobotFusionSelection);
-            if (_robotFusionConfirmButtonText != null)
-            {
-                _robotFusionConfirmButtonText.text = "합체";
-            }
-        }
-
-        private static Font ResolveRobotFusionKoreanFont()
+        private static Font ResolveKoreanFont()
         {
 #if UNITY_EDITOR
             var editorFont = AssetDatabase.LoadAssetAtPath<Font>(
@@ -2593,42 +2237,24 @@ namespace Project333.Runtime.Presentation.Battle
                 return editorFont;
             }
 #endif
-            if (s_robotFusionKoreanFont != null)
+            if (s_koreanFont != null)
             {
-                return s_robotFusionKoreanFont;
+                return s_koreanFont;
             }
 
             try
             {
-                s_robotFusionKoreanFont = Font.CreateDynamicFontFromOSFont(KoreanFontCandidates, 42);
+                s_koreanFont = Font.CreateDynamicFontFromOSFont(KoreanFontCandidates, 42);
             }
             catch
             {
-                s_robotFusionKoreanFont = null;
+                s_koreanFont = null;
             }
 
-            return s_robotFusionKoreanFont != null
-                ? s_robotFusionKoreanFont
+            return s_koreanFont != null
+                ? s_koreanFont
                 : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         }
-
-#if UNITY_EDITOR
-        [ContextMenu("Materialize Robot Fusion Selection UI")]
-        public void MaterializeRobotFusionSelectionUiForEditor()
-        {
-            if (this == null || UnityEngine.Application.isPlaying)
-            {
-                return;
-            }
-
-            EnsureRobotFusionSelectionUi(allowCreationInEditMode: true);
-            EditorUtility.SetDirty(this);
-            if (gameObject.scene.IsValid())
-            {
-                EditorSceneManager.MarkSceneDirty(gameObject.scene);
-            }
-        }
-#endif
 
         private TileView[] EnumerateAllTileViews()
         {

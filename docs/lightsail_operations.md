@@ -78,6 +78,15 @@ DB 일일 백업과 서버 외부 파일 수동 백업은 별개다.57개 파일
 Lightsail 이전 이후에는 예전 Windows 로컬 `DeploymentSettings-20260909.clixml`(`project333` 로컬 DB) 대신, SSH 로컬 포트 포워딩(`127.0.0.1:15432 -> Lightsail 127.0.0.1:5432`)과 `ManageGifts.ps1 -UseEnvironmentDatabase` 옵션을 함께 사용해 운영 DB(`project333_live`)에 지급한다.
 `5432` 포트를 외부에 개방하지 않으며, 상세 명령어와 단계별 절차는 [관리자 선물함 문서](gift_inbox.md#lightsail-운영-dbproject333_live-선물-지급-절차--2026-10-31-갱신)를 따른다.
 
+## 시작 화면 공지·점검 예고 (2026-12-08, `CC-20261208-08`, 서버 배포 전)
+
+이 기능이 들어간 서버를 배포한 뒤부터 쓸 수 있다. 서버는 `/server/status`를 받을 때마다 공지 파일을 확인하고(파일이 바뀐 경우만 다시 읽음), 내용이 있으면 `Notice`로 내려준다. **서버 재시작은 필요 없다.**
+
+- 파일 위치: 환경변수 `PROJECT333_NOTICE_FILE`의 경로, 없으면 서버 실행 폴더(ContentRoot)의 `server_notice.json`.
+- 형식(UTF-8): `{ "Message": "12월 10일 02:00~04:00 서버 점검이 있습니다.", "EndsAtUtc": "2026-12-09T19:00:00Z" }`. `Message`는 최대 200자 일반 텍스트. `EndsAtUtc`(선택)가 지나면 서버·앱 모두 표시하지 않는다.
+- 공지를 내리려면 파일을 지우거나 `Message`를 비운다. JSON이 잘못되면 공지가 없는 것으로 처리한다.
+- 앱은 시작 화면 위쪽 가운데 띠로 보여 주고(로그인 창 위에도 보임, X로 이번 실행 동안 숨김), 마지막 공지를 기기에 기억한다. 점검으로 서버를 멈춘 동안에는 '서버에 연결할 수 없습니다' 화면에 기억한 공지를 함께 보여 주므로, **점검 전에 미리 공지 파일을 올려 두고 앱이 한 번 받아 가게 한다.**
+
 ## 배포·장애·원복
 
 새 Lightsail(`3.39.162.215`)도 기존과 동일한 `/opt/after333/releases/<ReleaseName>` → `/opt/after333/current` 심볼릭 링크, `/home/ubuntu/after333-upload`, `after333.service`, `LightsailDefaultKey-ap-northeast-2.pem` 구조로 구축되어 있어 **기존 6단계 재배포·원복 절차를 그대로 사용할 수 있다**. 다만 인스턴스 재구축으로 호스트 키가 바뀌었으므로 다음 2가지를 먼저 확인한다.

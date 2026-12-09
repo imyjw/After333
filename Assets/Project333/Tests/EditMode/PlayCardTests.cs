@@ -70,7 +70,6 @@ namespace Project333.Tests.EditMode
             unit.ApplyErasure();
 
             Assert.That(unit.HasRace(UnitRace.Robot), Is.True, "The serialized card tag remains available for restoration and UI.");
-            Assert.That(RobotFusionRules.IsEligibleRobot(unit), Is.True, "Erasure does not change a unit race.");
             Assert.That(unit.IsDrained, Is.False, "Applying Erasure immediately clears Drained.");
         }
 

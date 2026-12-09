@@ -45,6 +45,12 @@ namespace Project333.Runtime.Application.Services
                     continue;
                 }
 
+                if (PowerSatelliteRules.IsUpkeepExempt(activeBoard, occupant))
+                {
+                    SetUpkeepState(occupant, isUnpaid: false);
+                    continue;
+                }
+
                 var upkeepCost = new ResourceSet(mana: 0, qi: 0, power: upkeep, gold: 0);
                 if (activePlayer.Resources.CanAfford(upkeepCost))
                 {

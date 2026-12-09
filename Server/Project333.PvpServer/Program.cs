@@ -18,6 +18,7 @@ using Project333.PvpServer.Challenges;
 using Project333.PvpServer.Gifts;
 using Project333.PvpServer.Matchmaking;
 using Project333.PvpServer.Messages;
+using Project333.PvpServer.Notices;
 using Project333.PvpServer.Observability;
 using Project333.PvpServer.Persistence;
 using Project333.PvpServer.Persistence.Db;
@@ -80,9 +81,16 @@ builder.Logging.AddFilter("Microsoft.Hosting.Lifetime", LogLevel.Information);
 await DbMigrationRunner.RunFromConfigurationAsync(builder.Configuration, builder.Environment, CancellationToken.None);
 _ = PrototypeCardDefinitions.LoadCardDefinitionProvider();
 Console.WriteLine("[cards] cards.json validation passed.");
-Console.WriteLine($"[pve-ai] {PveAiDeckCatalog.Default.Decks.Count} fixed decks validated (33 cards; L1/U4/R9/UC11/C8).");
+Console.WriteLine($"[pve-ai] {PveAiDeckCatalog.Default.Decks.Count} fixed decks validated (33 cards; Legendary <= 1, copies <= 3).");
+var neuralModel = AiNeuralValueModel.TryGetDefault();
+Console.WriteLine(neuralModel != null
+    ? $"[pve-ai] neural Value/Policy model loaded (gen={neuralModel.Generation}, games={neuralModel.TrainedGames}, valAcc={neuralModel.ValidationAccuracy * 100f:F1}%)."
+    : "[pve-ai] neural model file not found; using Phase-1 tactical heuristic.");
 
 var app = builder.Build();
+// Start-screen operator notice, re-read when the file changes (CC-20261208-08).
+var serverNoticeProvider = new ServerNoticeProvider(
+    ServerNoticeProvider.ResolveFilePath(builder.Configuration, builder.Environment.ContentRootPath));
 var guestAuthService = app.Services.GetRequiredService<GuestAuthService>();
 var runStartService = app.Services.GetRequiredService<RunStartService>();
 var aiChallengeService = app.Services.GetRequiredService<AiChallengeService>();
@@ -175,6 +183,7 @@ app.MapGet("/server/status", async (
         },
         Database = databaseStatus,
         Cards = cardDatabaseStatus,
+        Notice = serverNoticeProvider.GetActiveNotice(DateTimeOffset.UtcNow)?.ToStatusDto(),
         Deployment = GetDeploymentStatus(
             builder.Configuration,
             app.Environment,
@@ -2565,8 +2574,7 @@ static TimeSpan EstimateServerAiPresentationDelay(IReadOnlyList<BattleEventDto> 
         hasTerminalEvent |= battleEvent.EventType == BattleEventType.TurnEnded || battleEvent.EventType == BattleEventType.BattleEnded;
         hasAiAction |= battleEvent.SourceOwnerId == PlayerIdDto.AI &&
             (battleEvent.EventType == BattleEventType.AttackStarted || battleEvent.EventType == BattleEventType.OccupantMoved ||
-             battleEvent.EventType == BattleEventType.CardPlayed || battleEvent.EventType == BattleEventType.SpellCast ||
-             battleEvent.EventType == BattleEventType.RobotFusionResolved);
+             battleEvent.EventType == BattleEventType.CardPlayed || battleEvent.EventType == BattleEventType.SpellCast);
         switch (battleEvent.EventType)
         {
             case BattleEventType.AttackStarted:
@@ -3458,6 +3466,7 @@ static async Task RefreshConnectionCardUpgradeLevelsAsync(
     CancellationToken cancellationToken)
 {
     connection.CardUpgradeLevels.Clear();
+    connection.RunWins = 0;
 
     try
     {
@@ -3472,6 +3481,10 @@ static async Task RefreshConnectionCardUpgradeLevelsAsync(
                 connection.CardUpgradeLevels[pair.Key] = pair.Value;
             }
         }
+
+        connection.RunWins = await battleCardUpgradeLevelService.LoadRunWinsAsync(
+            connection.RunId,
+            cancellationToken);
     }
     catch (Exception ex)
     {

@@ -6,6 +6,7 @@ using Project333.Runtime.Domain.Board;
 using Project333.Runtime.Domain.Cards;
 using Project333.Runtime.Domain.Resources;
 using Project333.Runtime.Domain.Effects;
+using Project333.Runtime.Infrastructure.Data;
 
 namespace Project333.Runtime.Application.Services
 {
@@ -17,8 +18,18 @@ namespace Project333.Runtime.Application.Services
         private const double RangedHpValue = 0.30;
         private readonly TargetingService _targeting = new TargetingService();
         private readonly AiProducerProtectionPolicy? _protectionPolicy;
-        public AiPositionEvaluator() { }
-        internal AiPositionEvaluator(AiProducerProtectionPolicy policy) { _protectionPolicy = policy; }
+        private readonly bool _useEnhancedEvaluation;
+        private readonly ICardDefinitionProvider? _provider;
+        public AiPositionEvaluator() : this(null, true, null) { }
+        internal AiPositionEvaluator(AiProducerProtectionPolicy? policy) : this(policy, true, null) { }
+        internal AiPositionEvaluator(AiProducerProtectionPolicy? policy, bool useEnhancedEvaluation)
+            : this(policy, useEnhancedEvaluation, null) { }
+        internal AiPositionEvaluator(AiProducerProtectionPolicy? policy, bool useEnhancedEvaluation, ICardDefinitionProvider? provider)
+        {
+            _protectionPolicy = policy;
+            _useEnhancedEvaluation = useEnhancedEvaluation;
+            _provider = provider;
+        }
         public double Evaluate(BattleState state) => EvaluateCore(state, null, null);
 
         // The immediate score must not reward occupants that the real turn transition removes.
@@ -53,6 +64,15 @@ namespace Project333.Runtime.Application.Services
         // Use the same pre-action bands with the opposite sign for our own master.
         public double EvaluateOwnMasterHpChange(int beforeHp, int afterHp) =>
             -EvaluateEnemyMasterHpChange(beforeHp, afterHp);
+
+        internal double EvaluateOwnMasterHpChangeUsingBand(int bandReferenceHp, int beforeHp, int afterHp)
+        {
+            var before = Math.Max(0, beforeHp);
+            var after = Math.Max(0, afterHp);
+            var reference = Math.Max(0, bandReferenceHp);
+            var weight = reference >= 250 ? 0.8 : reference >= 150 ? 0.84 : reference >= 80 ? 1.2 : 3.0;
+            return -(before - after) * weight;
+        }
 
         // A soft reserve cost, carried along the search path rather than reset by EndTurn.
         public double EvaluateProducerAttack(BattleState before, BattleState after, IBattleCommand command)
@@ -118,32 +138,56 @@ namespace Project333.Runtime.Application.Services
         private double KnownOwnTrapValue(BattleState state)
         {
             double value = 0;
+            var enhancedLiveHand = _useEnhancedEvaluation && state.Player.Hand.Count >= 1;
             foreach (var trap in state.ArmedTraps)
             {
                 if (trap == null || trap.OwnerId != PlayerId.AI) continue;
+                var affordable = state.AI.Resources.CanAfford(trap.ActivationCost);
                 // An armed free card remains useful even while saving its activation cost.
                 // Enemy count is deliberately not assigned an invented trigger or card value.
-                value += 8;
+                value += 8.0;
+                if (trap.TriggerType == TrapTriggerType.EnemyUnitSummoned &&
+                    trap.EffectType == TrapEffectType.DamageSummonedUnitPhysical)
+                {
+                    if (state.Player.Hand.Count >= 1 && affordable)
+                        value += Math.Min(20, Math.Max(14, trap.EffectAmount * 0.45));
+                    continue;
+                }
                 if (trap.TriggerType == TrapTriggerType.EnemyUnitAttacksOccupant &&
                     trap.EffectType == TrapEffectType.RedirectAttackToRandomEnemyOccupant)
                 {
-                    if (state.AI.Resources.CanAfford(trap.ActivationCost))
-                        value += Math.Min(20, MirrorFieldThreatValue(state) * 0.25);
+                    if (affordable)
+                    {
+                        var mirrorThreat = MirrorFieldThreatValue(state);
+                        value += Math.Min(20, mirrorThreat * 0.25);
+                        if (enhancedLiveHand && mirrorThreat >= 30)
+                            value += Math.Min(12.0, mirrorThreat * 0.12);
+                    }
                     continue;
                 }
                 if (trap.TriggerType == TrapTriggerType.EnemyUnitAttacksUnit &&
                     trap.EffectType == TrapEffectType.CancelAttackAndDamageAttackerPhysical)
                 {
                     // 반탄강기 cancels an attack on any AI Unit/Master like Mirror Field, with fixed damage.
-                    if (state.AI.Resources.CanAfford(trap.ActivationCost))
-                        value += Math.Min(20, MirrorFieldThreatValue(state) * 0.25);
+                    if (affordable)
+                    {
+                        var mirrorThreat = MirrorFieldThreatValue(state);
+                        value += Math.Min(20, mirrorThreat * 0.25);
+                        if (enhancedLiveHand && mirrorThreat >= 30)
+                            value += Math.Min(12.0, mirrorThreat * 0.12);
+                    }
                     continue;
                 }
                 if (trap.TriggerType == TrapTriggerType.EnemyUnitAttacksUnit &&
                     trap.EffectType == TrapEffectType.ReflectAttackerAttackAsMagic)
                 {
-                    if (state.AI.Resources.CanAfford(trap.ActivationCost))
-                        value += Math.Min(20, MirrorFieldThreatValue(state) * 0.25);
+                    if (affordable)
+                    {
+                        var mirrorThreat = MirrorFieldThreatValue(state);
+                        value += Math.Min(20, mirrorThreat * 0.25);
+                        if (enhancedLiveHand && mirrorThreat >= 30)
+                            value += Math.Min(12.0, mirrorThreat * 0.12);
+                    }
                     continue;
                 }
                 var requiresMelee = trap.TriggerType == TrapTriggerType.EnemyMeleeUnitAttacksMaster &&
@@ -154,7 +198,7 @@ namespace Project333.Runtime.Application.Services
                     (trap.EffectType == TrapEffectType.ReturnAttackerToHand ||
                      trap.EffectType == TrapEffectType.DestroyAttacker);
                 if ((!requiresMelee && !requiresRanged && !capturesMasterAttack) ||
-                    !state.AI.Resources.CanAfford(trap.ActivationCost)) continue;
+                    !affordable) continue;
                 double largestThreat = 0;
                 var master = state.AI.Master;
                 foreach (var unit in state.PlayerBoard.EnumerateOccupants())
@@ -171,6 +215,11 @@ namespace Project333.Runtime.Application.Services
                 // Bounded prevention utility for known own traps; no future attack is assumed.
                 // Only the shared service pays, returns or destroys, including revival/death effects.
                 value += Math.Min(20, largestThreat * 0.25);
+                if (enhancedLiveHand && largestThreat >= 20)
+                {
+                    var destroyBonus = trap.EffectType == TrapEffectType.DestroyAttacker ? 10.0 : 4.0;
+                    value += Math.Min(26.0, largestThreat * 0.40) + destroyBonus;
+                }
             }
             return value;
         }
@@ -211,6 +260,42 @@ namespace Project333.Runtime.Application.Services
             double value = ResourceValue(player.Resources);
             // Permanent exposure also affects units not yet played, with diminishing marginal pressure.
             value -= 18 * Math.Log(1 + board.FalloutStacks);
+            if (_useEnhancedEvaluation)
+            {
+                // Deck-out fatigue awareness in long control games.
+                if (player.Deck.Count <= 3) value -= (4 - player.Deck.Count) * 3.5;
+                if (player.FailedDrawCount > 0) value -= player.FailedDrawCount * 8.0;
+                // Reward disciplined 1-turn saving when AI holds an unaffordable high-impact finisher
+                // or needs Power for Science cards/upkeep (fixing PowerPlant 1G->2P activation),
+                // and gently discourage clustering high-value units against public opponent AoE resources.
+                if (owner == PlayerId.AI)
+                {
+                    value += BigFinisherReadinessValue(state, player, board);
+                    value -= PublicAoESpreadPenalty(state, board);
+                    value -= PublicCivilizationHandThreatPenalty(state, board);
+                }
+            }
+            var minMasterHp = Math.Min(ownMasterExposureHp, state.Player.Master.CurrentHp);
+            var producerScale = _useEnhancedEvaluation && minMasterHp < 120
+                ? 0.45 + 0.55 * (Math.Max(0, minMasterHp) / 120.0)
+                : 1.0;
+            var rampGainScale = 1.0;
+            if (_useEnhancedEvaluation && owner == PlayerId.AI)
+            {
+                var oppVisibleBoardAttack = 0;
+                foreach (var oppOcc in state.PlayerBoard.EnumerateOccupants())
+                {
+                    if (oppOcc == null || !oppOcc.IsAlive || oppOcc is MasterState || oppOcc.CannotAttack || oppOcc.Attack <= 0) continue;
+                    oppVisibleBoardAttack += oppOcc.Attack * Math.Max(1, oppOcc.EffectiveHitsPerAttack) * Math.Min(2, oppOcc.EffectiveMaxAttacksPerTurn);
+                }
+                if (state.TurnNumber >= 17)
+                {
+                    var floor = state.TurnNumber >= 22 ? 0.15 : 0.35;
+                    rampGainScale *= Math.Max(floor, 1.0 - (state.TurnNumber - 16) * 0.055);
+                }
+                if (oppVisibleBoardAttack >= 55)
+                    rampGainScale *= Math.Max(0.45, 1.0 - (oppVisibleBoardAttack - 50) / 140.0);
+            }
             foreach (var card in player.Hand.Cards) value += card.IsTemporaryReplicate ? 3 : 7;
             foreach (var unit in board.EnumerateOccupants())
             {
@@ -221,13 +306,20 @@ namespace Project333.Runtime.Application.Services
                 if (unit is MasterState) material = Math.Max(0, unit.Attack - 3) * 1.35;
                 // State value, not a per-click reward: only real HP loss/removal earns target priority.
                 // A ranged producer uses the higher producer role rather than stacking both bonuses.
-                if (IsResourceProducer(unit)) material += ProducerSurvivalValue + Math.Max(0, unit.CurrentHp) * ProducerHpValue;
+                if (IsResourceProducer(unit)) material += ProducerSurvivalValue * producerScale * rampGainScale + Math.Max(0, unit.CurrentHp) * ProducerHpValue;
                 else if (IsRangedThreat(unit)) material += RangedSurvivalValue + Math.Max(0, unit.CurrentHp) * RangedHpValue;
                 if (unit.IsSealbound) material *= 0.45;
                 else if (unit.IsDrained) material *= 0.3;
+                else if (_useEnhancedEvaluation && unit.IsFrozen) material *= 0.52;
+                else if (_useEnhancedEvaluation && unit.IsStunned) material *= 0.62;
+                if (_useEnhancedEvaluation && unit is MasterState && unit.ClosedDoorTurnEndsRemaining > 0)
+                {
+                    // Master cannot attack while under Closed Door Training; mild self-lock cost.
+                    material -= Math.Min(8, unit.ClosedDoorTurnEndsRemaining * 1.2);
+                }
                 if (!unit.EffectsSuppressed)
                 {
-                    material += GainValue(unit.TurnStartResourceGain) * 3;
+                    material += GainValue(unit.TurnStartResourceGain) * 3 * rampGainScale;
                     material += unit.CanTriggerEndure ? 7 : 0;
                     material += unit.HasLifeSteal ? Math.Min(15, unit.Attack * 0.5) : 0;
                     material += unit.HasActiveShielder ? 7 : 0;
@@ -238,10 +330,18 @@ namespace Project333.Runtime.Application.Services
                     material += unit.EffectiveSpellPower * 4;
                     if (unit.CardId == "RobotFactory" || unit.CardId == "GaebangBranch") material += 14;
                     if (unit.CardId == GigaFactoryRules.CardId) material += 10;
-                    if (unit.CardId == "PowerPlant") material += player.Resources.Gold > 0 ? 7 : 1;
+                    if (unit.CardId == "PowerPlant")
+                    {
+                        var usedRecently = _useEnhancedEvaluation && unit.LastActiveEffectTurnNumber >= state.TurnNumber - 1;
+                        material += (player.Resources.Gold > 0 || usedRecently) ? 7 : 1;
+                    }
                     if (unit.CardId == RandomMachineRules.CardId)
-                        material += GainValue(new ResourceSet(mana: 1, qi: 1, power: 1, gold: 0)) * 3;
+                        material += GainValue(new ResourceSet(mana: 1, qi: 1, power: 1, gold: 0)) * 3 * rampGainScale;
                     if (unit.CardId == "Hero" || unit.CardId == "DemonKing") material += 18;
+                    if (_useEnhancedEvaluation)
+                    {
+                        material += EvaluateExtendedCardTraits(state, board, owner, unit);
+                    }
                 }
                 if (unit.IsUnderHuanShu) material -= Math.Min(Math.Max(0, material), HuanShuDisruptionValue(state, unit, ownMasterExposureHp));
                 if (unit.IsFalloutTarget && unit.FalloutStacks > 0 && !unit.IsSealbound && !unit.IsInvincible)
@@ -249,26 +349,69 @@ namespace Project333.Runtime.Application.Services
                 material += PlasmaShieldProtectionValue(state, unit);
                 material += ManaShieldProtectionValue(state, unit);
                 value += material;
-                value += owner == PlayerId.AI && projectedAiBoard != null
+                var cover = owner == PlayerId.AI && projectedAiBoard != null
                     ? BackRowProtectionValue(projectedAiBoard.GetOccupant(unit.Position), projectedAiBoard)
                     : BackRowProtectionValue(unit, board);
+                if (rampGainScale < 0.999 && IsResourceProducer(unit))
+                    cover *= (0.45 + 0.55 * rampGainScale);
+                value += cover;
             }
             foreach (var effect in state.PersistentEffects)
             {
                 if (effect.IsExpired || effect.OwnerId != owner) continue;
-                value += GainValue(effect.TurnStartResourceGain) * Math.Min(3, Math.Max(1, effect.OwnerTurnStartsRemaining));
+                var effectRampScale = owner == PlayerId.AI ? rampGainScale : 1.0;
+                value += GainValue(effect.TurnStartResourceGain) * Math.Min(3, Math.Max(1, effect.OwnerTurnStartsRemaining)) * effectRampScale;
                 if (effect.EffectDamage <= 0) continue;
+                if (_useEnhancedEvaluation && string.Equals(effect.EffectId, TimedBombRules.EffectId, StringComparison.Ordinal))
+                {
+                    // TimedBomb uses a countdown (RemainingTriggers == 1 detonates next turn start)
+                    // and can chain-detonate NuclearPowerPlant; scored collectively below.
+                    continue;
+                }
                 var targetBoard = effect.TargetsOwnerBoard ? board : state.GetOpponentBoard(owner);
+                var sign = effect.TargetsOwnerBoard ? -1.0 : 1.0;
+                if (_useEnhancedEvaluation && IsPositionalTileHazard(effect))
+                {
+                    var triggers = Math.Max(1, effect.RemainingTriggers);
+                    foreach (var target in targetBoard.EnumerateOccupants())
+                    {
+                        if (!target.CanBeAffected || !target.IsAlive || target.IsInvincible || target.IsDemonKingRevivalPending ||
+                            !RemainsOnBoard(target, projectedAiBoard)) continue;
+                        if (!EffectHitsCoord(effect, target.Position)) continue;
+                        var immobilized = !target.CanMove || target.CannotMoveDueToState;
+                        if (!immobilized)
+                        {
+                            value += sign * Math.Min(target.CurrentHp, effect.EffectDamage) * 0.16 * Math.Min(2, triggers);
+                            continue;
+                        }
+                        var lockedTicks = !target.CanMove
+                            ? Math.Min(3, triggers)
+                            : target.IsFrozen
+                                ? Math.Min(3, Math.Max(1, Math.Min(triggers, Math.Max(1, target.FreezeTurnEndsRemaining))))
+                                : Math.Min(2, triggers);
+                        var trappedDamage = Math.Min(target.CurrentHp, effect.EffectDamage * lockedTicks);
+                        var trappedScore = trappedDamage * 0.48;
+                        var revivesOnDeath = !target.EffectsSuppressed &&
+                            (DemonKingRules.IsDemonKing(target) || (target.CardId == PhoenixRules.CardId && !target.ReviveUsed));
+                        if (!revivesOnDeath && effect.EffectDamage * lockedTicks >= target.CurrentHp && target.Kind != OccupantKind.Master)
+                            trappedScore += 12.0 + (IsResourceProducer(target) || target.Attack >= 20 ? 10.0 : 0.0);
+                        value += sign * trappedScore;
+                    }
+                    continue;
+                }
                 double pressure = 0;
                 foreach (var target in targetBoard.EnumerateOccupants())
                 {
                     if (!target.CanBeAffected || !target.IsAlive || !RemainsOnBoard(target, projectedAiBoard)) continue;
-                    if (effect.TargetRow >= 0 && target.Position.Row != effect.TargetRow) continue;
-                    if (effect.TargetStartColumn >= 0 && !BiochemicalBombRules.ContainsColumn(effect.TargetStartColumn, target.Position.Column)) continue;
+                    if (!EffectHitsCoord(effect, target.Position)) continue;
                     pressure += Math.Min(target.CurrentHp, effect.EffectDamage) * 0.16;
                 }
                 // Future occupancy is uncertain. Immediate triggers are resolved by the simulator, not estimated here.
-                value += (effect.TargetsOwnerBoard ? -1 : 1) * pressure * Math.Min(2, Math.Max(1, effect.RemainingTriggers));
+                value += sign * pressure * Math.Min(2, Math.Max(1, effect.RemainingTriggers));
+            }
+            if (_useEnhancedEvaluation)
+            {
+                value += EvaluateTimedBombChainPressure(state, owner, projectedAiBoard, ownMasterExposureHp);
             }
             // Use the resolved board for threat geometry: a doomed guard cannot protect the master.
             var threatState = projected ?? state;
@@ -378,6 +521,36 @@ namespace Project333.Runtime.Application.Services
             return projectedUnit != null && projectedUnit.RuntimeId == unit.RuntimeId;
         }
 
+        internal static bool IsPositionalTileHazard(PersistentEffectState? effect)
+        {
+            return effect != null && !effect.IsExpired && effect.EffectDamage > 0 && effect.RemainingTriggers > 0 &&
+                (effect.TargetRow >= 0 || effect.TargetStartColumn >= 0);
+        }
+
+        internal static bool EffectHitsCoord(PersistentEffectState effect, TileCoord coord)
+        {
+            if (effect.TargetRow >= 0 && coord.Row != effect.TargetRow) return false;
+            if (effect.TargetStartColumn >= 0)
+            {
+                return string.Equals(effect.EffectId, WhitePhosphorusGrenadeRules.EffectId, StringComparison.Ordinal)
+                    ? WhitePhosphorusGrenadeRules.ContainsColumn(effect.TargetStartColumn, coord.Column)
+                    : BiochemicalBombRules.ContainsColumn(effect.TargetStartColumn, coord.Column);
+            }
+            return true;
+        }
+
+        internal static bool IsTileUnderActiveHazard(BattleState state, PlayerId boardOwner, TileCoord coord)
+        {
+            foreach (var effect in state.PersistentEffects)
+            {
+                if (!IsPositionalTileHazard(effect)) continue;
+                var affectedOwner = effect.TargetsOwnerBoard ? effect.OwnerId : state.GetOpponent(effect.OwnerId).Id;
+                if (affectedOwner != boardOwner) continue;
+                if (EffectHitsCoord(effect, coord)) return true;
+            }
+            return false;
+        }
+
         internal static bool IsResourceProducer(OccupantState unit)
         {
             if (unit.Kind == OccupantKind.Master || unit.IsErasure) return false;
@@ -385,6 +558,19 @@ namespace Project333.Runtime.Application.Services
             return gain.Mana > 0 || gain.Qi > 0 || gain.Power > 0 || gain.Gold > 0 ||
                 unit.CardId == PowerPlantRules.CardId ||
                 unit.CardId == RandomMachineRules.CardId;
+        }
+
+        internal static bool IsActivePowerSatelliteWithUpkeepAlly(BoardState board, OccupantState unit)
+        {
+            if (!PowerSatelliteRules.IsActiveSource(unit)) return false;
+            foreach (var ally in board.EnumerateOccupants())
+            {
+                if (ally == null || !ally.IsAlive || ally.IsSealbound || ReferenceEquals(ally, unit)) continue;
+                var upkeep = ally is UnitState u ? u.SciencePowerUpkeep : ally is BuildingState b ? b.SciencePowerUpkeep : 0;
+                if (upkeep > 0 && PowerSatelliteRules.AreAdjacent(unit.Position, ally.Position))
+                    return true;
+            }
+            return false;
         }
 
         internal static bool IsRangedThreat(OccupantState unit)
@@ -409,6 +595,635 @@ namespace Project333.Runtime.Application.Services
             var coverValue = producer ? (unit.Kind == OccupantKind.Building ? 24 : 20) :
                 ranged ? 12 : wounded ? 8 : unit.Kind == OccupantKind.Master ? 3 : 1;
             return rearValue + coverValue;
+        }
+
+        private static double EvaluateExtendedCardTraits(BattleState state, BoardState board, PlayerId owner, OccupantState unit)
+        {
+            double bonus = 0;
+            // Draw engines (turn-start card advantage; avoid overvaluing when deck is nearly empty)
+            var hasCardsToDraw = state.GetPlayer(owner).Deck.Count > 2;
+            if (unit.CardId == ScoutDroneRules.CardId || unit.CardId == FlyingEyeRules.CardId)
+                bonus += hasCardsToDraw ? 18 : 4;
+            else if (unit.CardId == FlyingEyesRules.CardId)
+                bonus += hasCardsToDraw ? 28 : 6;
+            // Orc aura engines (high-priority synergy / removal targets)
+            else if (unit.CardId == OrcChieftainRules.CardId ||
+                     unit.CardId == OrcWarchiefRules.CardId ||
+                     unit.CardId == OrcShamanRules.CardId)
+            {
+                var otherOrcs = 0;
+                foreach (var ally in board.EnumerateOccupants())
+                {
+                    if (ally != null && ally.IsAlive && ally.RuntimeId != unit.RuntimeId &&
+                        ally is UnitState u && u.HasRace(UnitRace.Orc))
+                    {
+                        otherOrcs++;
+                    }
+                }
+
+                if (unit.CardId == OrcWarchiefRules.CardId) bonus += 16 + otherOrcs * 10;
+                else if (unit.CardId == OrcChieftainRules.CardId) bonus += 12 + otherOrcs * 7;
+                else bonus += 8 + otherOrcs * 4;
+            }
+            // End-turn / persistent threats and revive/control specialists
+            else if (unit.CardId == "RedDragon") bonus += 22;
+            else if (unit.CardId == "BlueDragon")
+            {
+                bonus += 16;
+                var facingCol = BoardState.ColumnCount - 1 - unit.Position.Column;
+                var oppId = state.GetOpponent(owner).Id;
+                var oppBoard = state.GetOpponentBoard(owner);
+                for (var row = 0; row < BoardState.RowCount; row++)
+                {
+                    var facing = oppBoard.GetOccupant(new TileCoord(facingCol, row));
+                    if (facing == null || !facing.IsAlive) continue;
+                    if (facing.Attack > 0) bonus += 6;
+                    if (facing.Attack * Math.Max(1, facing.EffectiveHitsPerAttack) >= 35 || IsResourceProducer(facing)) bonus += 6;
+                    if (IsTileUnderActiveHazard(state, oppId, facing.Position)) bonus += 14;
+                }
+            }
+            else if (unit.CardId == "GreenDragon") bonus += 14;
+            else if (R320Rules.IsR320(unit))
+            {
+                var repairTarget = R320Rules.FindSameColumnRobotTarget(state, owner, unit.Position);
+                if (repairTarget != null)
+                {
+                    bonus += 6;
+                    if (repairTarget.CurrentHp < repairTarget.MaxHp) bonus += 10;
+                }
+            }
+            else if (unit.CardId == WerewolfRules.CardId)
+            {
+                var otherWerewolves = 0;
+                foreach (var ally in board.EnumerateOccupants())
+                {
+                    if (ally != null && ally.IsAlive && !ally.IsSealbound &&
+                        ally.RuntimeId != unit.RuntimeId && ally.CardId == WerewolfRules.CardId)
+                        otherWerewolves++;
+                }
+                bonus += otherWerewolves * 6;
+            }
+            else if (unit.CardId == InnRules.CardId) bonus += 10;
+            else if (unit.CardId == PhoenixRules.CardId && !unit.ReviveUsed) bonus += 14;
+            else if (unit.CardId == FrostRules.CardId) bonus += 9;
+            else if (unit.CardId == "Kraken") bonus += 9;
+            else if (unit.CardId == StealthBomberRules.CardId) bonus += 8;
+            else if (unit.CardId == AntiAircraftGunRules.CardId)
+            {
+                foreach (var enemy in state.GetOpponentBoard(owner).EnumerateOccupants())
+                {
+                    if (enemy != null && enemy.IsAlive && enemy.HasActiveFlying) { bonus += 12; break; }
+                }
+            }
+            else if (unit.CardId == MurimGrandStrategistRules.CardId) bonus += 10;
+            else if (PowerSatelliteRules.IsActiveSource(unit))
+            {
+                // PowerSatellite produces no power alone: give modest setup value to the first copy,
+                // sharp diminishing returns for extra copies, and reward safe rear-row slots with open neighbors.
+                var hasEarlierSatellite = false;
+                foreach (var other in board.EnumerateOccupants())
+                {
+                    if (other != null && !ReferenceEquals(other, unit) && PowerSatelliteRules.IsActiveSource(other) &&
+                        (other.Position.Column < unit.Position.Column ||
+                         (other.Position.Column == unit.Position.Column && other.Position.Row < unit.Position.Row)))
+                    {
+                        hasEarlierSatellite = true;
+                        break;
+                    }
+                }
+
+                bonus += hasEarlierSatellite ? 4.0 : 18.0;
+                var emptyAdjacent = 0;
+                var col = unit.Position.Column;
+                var row = unit.Position.Row;
+                if (col > 0 && board.GetOccupant(new TileCoord(col - 1, row)) == null) emptyAdjacent++;
+                if (col + 1 < BoardState.ColumnCount && board.GetOccupant(new TileCoord(col + 1, row)) == null) emptyAdjacent++;
+                if (row > 0 && board.GetOccupant(new TileCoord(col, row - 1)) == null) emptyAdjacent++;
+                if (row + 1 < BoardState.RowCount && board.GetOccupant(new TileCoord(col, row + 1)) == null) emptyAdjacent++;
+                bonus += emptyAdjacent * (hasEarlierSatellite ? 1.5 : 2.5);
+                if (row == 1)
+                {
+                    bonus += 6.0;
+                    var front = board.GetOccupant(new TileCoord(col, 0));
+                    if (front != null && front.IsAlive && front.Kind != OccupantKind.Master && !front.DoesNotBlockFrontRow)
+                        bonus += 10.0;
+                }
+            }
+
+            // Score PowerSatellite upkeep exemption once per exempt occupant (avoids double-counting overlapping satellites).
+            var scienceUpkeep = unit is UnitState scienceUnit ? scienceUnit.SciencePowerUpkeep
+                : unit is BuildingState scienceBuilding ? scienceBuilding.SciencePowerUpkeep : 0;
+            if (unit.IsAlive && !unit.IsSealbound && scienceUpkeep > 0 &&
+                PowerSatelliteRules.IsUpkeepExempt(board, unit))
+            {
+                bonus += scienceUpkeep * 16.0;
+                if (unit.IsDrained) bonus += 12.0;
+            }
+
+            return bonus;
+        }
+
+        private static double BigFinisherReadinessValue(BattleState state, PlayerState ai, BoardState aiBoard)
+        {
+            var res = ai.Resources;
+            var manaGain = 0;
+            var qiGain = 0;
+            var powerGain = 0;
+            var goldGain = 3; // Standard next-turn base gold income.
+            var hasPowerPlant = false;
+            var hasActiveSatelliteWithOpenNeighbor = false;
+            var nonExemptScienceUpkeep = 0;
+            foreach (var occ in aiBoard.EnumerateOccupants())
+            {
+                if (occ == null || !occ.IsAlive || occ.EffectsSuppressed || occ.IsSealbound) continue;
+                manaGain += occ.TurnStartResourceGain.Mana;
+                qiGain += occ.TurnStartResourceGain.Qi;
+                powerGain += occ.TurnStartResourceGain.Power;
+                goldGain += occ.TurnStartResourceGain.Gold;
+                if (occ.CardId == PowerPlantRules.CardId) hasPowerPlant = true;
+                if (PowerSatelliteRules.IsActiveSource(occ) && HasOpenAdjacentTile(aiBoard, occ.Position))
+                    hasActiveSatelliteWithOpenNeighbor = true;
+                var upkeep = occ is UnitState su ? su.SciencePowerUpkeep : occ is BuildingState sb ? sb.SciencePowerUpkeep : 0;
+                if (upkeep > 0 && !PowerSatelliteRules.IsUpkeepExempt(aiBoard, occ))
+                    nonExemptScienceUpkeep += upkeep;
+            }
+            foreach (var eff in state.PersistentEffects)
+            {
+                if (eff == null || eff.IsExpired || eff.OwnerId != PlayerId.AI || eff.OwnerTurnStartsRemaining <= 0) continue;
+                manaGain += eff.TurnStartResourceGain.Mana;
+                qiGain += eff.TurnStartResourceGain.Qi;
+                powerGain += eff.TurnStartResourceGain.Power;
+                goldGain += eff.TurnStartResourceGain.Gold;
+            }
+            if (hasPowerPlant) powerGain += 1; // Net +1 total resource from 1G -> 2P conversion.
+
+            var nowPowerBudget = res.Power + res.Gold;
+            var nextPowerBudget = nowPowerBudget + powerGain + goldGain;
+            var nowManaBudget = res.Mana + res.Gold;
+            var nextManaBudget = nowManaBudget + manaGain + goldGain;
+            var nowQiBudget = res.Qi + res.Gold;
+            var nextQiBudget = nowQiBudget + qiGain + goldGain;
+
+            var oppNonMasterUnits = 0;
+            var oppHasHighValueUnit = false;
+            foreach (var oppOcc in state.PlayerBoard.EnumerateOccupants())
+            {
+                if (oppOcc == null || !oppOcc.IsAlive || oppOcc is MasterState) continue;
+                oppNonMasterUnits++;
+                if (oppOcc.Kind == OccupantKind.Unit && !oppOcc.IsInvincible &&
+                    (oppOcc.Attack * Math.Max(1, oppOcc.EffectiveHitsPerAttack) >= 35 || oppOcc.CurrentHp >= 50))
+                {
+                    oppHasHighValueUnit = true;
+                }
+            }
+
+            double bonus = 0.0;
+            var maxScienceHandNeed = 0;
+            var holdsHeavyUpkeepSciUnit = false;
+            var finisherBonus = 0.0;
+            var enemyMaster = state.Player.Master;
+            var enemyMasterHp = enemyMaster.CurrentHp;
+            var enemyMasterVulnerable = enemyMaster.IsAlive && enemyMasterHp > 0 && !enemyMaster.IsInvincible;
+            var aiSpellPower = SpellPowerRules.GetTotal(state, PlayerId.AI);
+            for (var i = 0; i < ai.Hand.Count; i++)
+            {
+                var cardId = ai.Hand.Cards[i].CardId;
+                switch (cardId)
+                {
+                    case "Nuclear":
+                        maxScienceHandNeed = Math.Max(maxScienceHandNeed, 10);
+                        if (enemyMasterVulnerable && NuclearRules.BaseDamage >= enemyMasterHp &&
+                            nowPowerBudget < 15 && nextPowerBudget >= 15)
+                            finisherBonus = Math.Max(finisherBonus, 55.0);
+                        else if (oppNonMasterUnits >= 2 && nowPowerBudget < 15 && nextPowerBudget >= 15)
+                            finisherBonus = Math.Max(finisherBonus, 12.0);
+                        break;
+                    case "SkyBattleship":
+                        maxScienceHandNeed = Math.Max(maxScienceHandNeed, 10);
+                        holdsHeavyUpkeepSciUnit = true;
+                        if (nowPowerBudget < 10 && nextPowerBudget >= 10) finisherBonus = Math.Max(finisherBonus, 11.0);
+                        break;
+                    case "Tank":
+                        maxScienceHandNeed = Math.Max(maxScienceHandNeed, 8);
+                        holdsHeavyUpkeepSciUnit = true;
+                        if (nowPowerBudget < 8 && nextPowerBudget >= 8) finisherBonus = Math.Max(finisherBonus, 9.0);
+                        break;
+                    case "StealthBomber":
+                    case "A-212":
+                    case "A-413":
+                        maxScienceHandNeed = Math.Max(maxScienceHandNeed, 6);
+                        holdsHeavyUpkeepSciUnit = true;
+                        break;
+                    case "WhitePhosphorusGrenade":
+                        maxScienceHandNeed = Math.Max(maxScienceHandNeed, 4);
+                        if (enemyMasterVulnerable && WhitePhosphorusGrenadeRules.BaseDamage >= enemyMasterHp &&
+                            nowPowerBudget < 4 && nextPowerBudget >= 4)
+                            finisherBonus = Math.Max(finisherBonus, 45.0);
+                        break;
+                    case "NuclearPowerPlant":
+                    case "GigaFactory":
+                    case "EMP":
+                    case "BiochemicalBomb":
+                    case "CryoGrenade":
+                    case "PowerSatellite":
+                        maxScienceHandNeed = Math.Max(maxScienceHandNeed, 4);
+                        break;
+                    case "RedDragon":
+                        if (enemyMasterVulnerable && nowManaBudget < 10 && nextManaBudget >= 10 &&
+                            DamageResolutionRules.ResolveIncomingDamage(enemyMaster, 20 + aiSpellPower, DamageType.Magic, false, false) >= enemyMasterHp)
+                            finisherBonus = Math.Max(finisherBonus, 55.0);
+                        else if (state.TurnNumber >= 6 && nowManaBudget < 10 && nextManaBudget >= 10)
+                            finisherBonus = Math.Max(finisherBonus, 11.0);
+                        break;
+                    case "BlueDragon":
+                    case "GreenDragon":
+                        if (state.TurnNumber >= 6 && nowManaBudget < 9 && nextManaBudget >= 9)
+                            finisherBonus = Math.Max(finisherBonus, 10.0);
+                        break;
+                    case "Meteor":
+                        if (enemyMasterVulnerable && nowManaBudget < 7 && nextManaBudget >= 7 &&
+                            DamageResolutionRules.ResolveIncomingDamage(enemyMaster, MeteorRules.BaseDamage + aiSpellPower, DamageType.Magic, false, false) >= enemyMasterHp)
+                            finisherBonus = Math.Max(finisherBonus, 55.0);
+                        else if (state.TurnNumber >= 6 && oppNonMasterUnits >= 2 && nowManaBudget >= 5 && nowManaBudget < 7 && nextManaBudget >= 7)
+                            finisherBonus = Math.Max(finisherBonus, 8.0);
+                        break;
+                    case "FireSpear":
+                        if (enemyMasterVulnerable && nowManaBudget < 4 && nextManaBudget >= 4 &&
+                            DamageResolutionRules.ResolveIncomingDamage(enemyMaster, FireSpearRules.BaseDamage + aiSpellPower, DamageType.Magic, false, false) >= enemyMasterHp)
+                            finisherBonus = Math.Max(finisherBonus, 45.0);
+                        break;
+                    case "Gu":
+                        if (state.TurnNumber >= 6 && oppHasHighValueUnit && nowQiBudget < 10 && nextQiBudget >= 10)
+                            finisherBonus = Math.Max(finisherBonus, 10.0);
+                        break;
+                    case "Gwangma":
+                        if (state.TurnNumber >= 6 && nowQiBudget >= 5 && nowQiBudget < 8 && nextQiBudget >= 8)
+                            finisherBonus = Math.Max(finisherBonus, 8.5);
+                        break;
+                    case "FormlessPoision":
+                        if (state.TurnNumber >= 6 && oppHasHighValueUnit && nowQiBudget >= 5 && nowQiBudget < 7 && nextQiBudget >= 7)
+                            finisherBonus = Math.Max(finisherBonus, 8.0);
+                        break;
+                    case "GaebangChief":
+                        if (state.TurnNumber >= 6 && nowQiBudget >= 5 && nowQiBudget < 7 && nextQiBudget >= 7)
+                            finisherBonus = Math.Max(finisherBonus, 7.5);
+                        break;
+                }
+            }
+
+            bonus += finisherBonus;
+
+            // Science Power bridge: makes PowerPlant 1G->2P conversion net-positive (+2.95) whenever AI
+            // actually has Science cards in hand or Science upkeep on board to fund, while staying 0 otherwise.
+            var neededPower = Math.Min(10, maxScienceHandNeed + nonExemptScienceUpkeep);
+            if (neededPower > 0)
+            {
+                bonus += Math.Min(12.0, Math.Min(neededPower, res.Power) * 1.6);
+            }
+
+            // Reward staging PowerSatellite with an open adjacent tile while holding a heavy Science upkeep unit.
+            if (hasActiveSatelliteWithOpenNeighbor && holdsHeavyUpkeepSciUnit)
+            {
+                bonus += 6.0;
+            }
+
+            return bonus;
+        }
+
+        private static bool HasOpenAdjacentTile(BoardState board, TileCoord pos)
+        {
+            if (pos.Column > 0 && board.GetOccupant(new TileCoord(pos.Column - 1, pos.Row)) == null) return true;
+            if (pos.Column + 1 < BoardState.ColumnCount && board.GetOccupant(new TileCoord(pos.Column + 1, pos.Row)) == null) return true;
+            if (pos.Row > 0 && board.GetOccupant(new TileCoord(pos.Column, pos.Row - 1)) == null) return true;
+            if (pos.Row + 1 < BoardState.RowCount && board.GetOccupant(new TileCoord(pos.Column, pos.Row + 1)) == null) return true;
+            return false;
+        }
+
+        // Public-information-only AoE spread guard: gently discourages packing >2 non-master units into the
+        // same 2-column zone or >3 into the same row when the opponent has public hand cards & AoE resources.
+        private static double PublicAoESpreadPenalty(BattleState state, BoardState aiBoard)
+        {
+            var opp = state.Player;
+            if (opp.Hand.Count < 2) return 0.0;
+            var oppPower = opp.Resources.Power + opp.Resources.Gold;
+            var oppMana = opp.Resources.Mana + opp.Resources.Gold;
+            var risk2x2 = oppPower >= 3;
+            var riskRow = oppMana >= 4;
+            if (!risk2x2 && !riskRow) return 0.0;
+
+            var colCounts = new int[BoardState.ColumnCount];
+            var rowCounts = new int[BoardState.RowCount];
+            var nonMasterTotal = 0;
+            foreach (var occ in aiBoard.EnumerateOccupants())
+            {
+                if (occ == null || !occ.IsAlive || occ is MasterState) continue;
+                colCounts[occ.Position.Column]++;
+                rowCounts[occ.Position.Row]++;
+                nonMasterTotal++;
+            }
+            if (nonMasterTotal < 3 || nonMasterTotal >= 7) return 0.0;
+
+            double penalty = 0.0;
+            if (risk2x2)
+            {
+                var maxWindow = 0;
+                for (var c = 0; c < BoardState.ColumnCount - 1; c++)
+                {
+                    var w = colCounts[c] + colCounts[c + 1];
+                    if (w > maxWindow) maxWindow = w;
+                }
+                if (maxWindow >= 4) penalty += (maxWindow - 3) * 3.0;
+            }
+            if (riskRow)
+            {
+                var maxRow = Math.Max(rowCounts[0], rowCounts[1]);
+                if (maxRow >= 4) penalty += (maxRow - 3) * 2.5;
+            }
+            return penalty;
+        }
+
+        // Public-information-only civilization hand-threat awareness (strictly zero hidden-info leakage):
+        // Uses ONLY opponent Hand.Count, public Resources, public Board, PersistentEffects, and public Discard.
+        // Never reads live AI.Master.CurrentHp (preserving AiOwnMasterHpBandTests invariance) and stays 0 when
+        // Player.Hand.Count == 0 (preserving AiTrapTests).
+        private double PublicCivilizationHandThreatPenalty(BattleState state, BoardState aiBoard)
+        {
+            var opp = state.Player;
+            if (opp.Hand.Count < 1) return 0.0;
+
+            AiStateFeatureExtractor.DetectPublicOpponentCivilizationSignals(
+                state, _provider, out var murimSig, out var sciSig, out var fantSig);
+            var oppRes = opp.Resources;
+            double penalty = 0.0;
+
+            // 1. Public Murim Gu (10 Qi) over-concentration guard:
+            // When opponent shows Murim signals + >= 10 Qi+Gold + an open tile to steal onto, mildly discourage
+            // dumping extreme buffs onto a single non-invincible unit (>65% of AI board power).
+            if (murimSig >= 0.5f && oppRes.Qi + oppRes.Gold >= 10)
+            {
+                var oppOccupied = 0;
+                foreach (var occ in state.PlayerBoard.EnumerateOccupants())
+                    if (occ != null && occ.IsAlive) oppOccupied++;
+                if (oppOccupied < BoardState.ColumnCount * BoardState.RowCount)
+                {
+                    double topUnitPower = 0.0;
+                    double totalBoardPower = 0.0;
+                    foreach (var occ in aiBoard.EnumerateOccupants())
+                    {
+                        if (occ == null || !occ.IsAlive || occ is MasterState) continue;
+                        var p = Math.Max(0, occ.Attack) * Math.Max(1, occ.EffectiveHitsPerAttack) +
+                            Math.Max(0, occ.CurrentHp) * 0.5;
+                        totalBoardPower += p;
+                        if (occ.Kind == OccupantKind.Unit && !occ.IsInvincible && !occ.IsSealbound && p > topUnitPower)
+                            topUnitPower = p;
+                    }
+                    if (topUnitPower >= 80.0 && totalBoardPower > 0.0 && topUnitPower >= totalBoardPower * 0.65)
+                    {
+                        penalty += Math.Min(16.0, (topUnitPower - 75.0) * 0.18);
+                    }
+                }
+            }
+
+            // 2. Public Science Nuclear (15 Power, 100 fixed AoE) over-swarm guard:
+            if (opp.Hand.Count >= 2 && sciSig >= 0.5f && oppRes.Power + oppRes.Gold >= 15)
+            {
+                var fragileCount = 0;
+                foreach (var occ in aiBoard.EnumerateOccupants())
+                {
+                    if (occ == null || !occ.IsAlive || occ is MasterState || occ.IsInvincible) continue;
+                    if (occ.CurrentHp <= NuclearRules.BaseDamage) fragileCount++;
+                }
+                if (fragileCount >= 5)
+                {
+                    penalty += Math.Min(18.0, (fragileCount - 4) * 4.5);
+                }
+            }
+
+            // 3. Public Fantasy Meteor (7 Mana, 40 magic AoE) fragile cluster guard:
+            if (opp.Hand.Count >= 2 && fantSig >= 0.5f && oppRes.Mana + oppRes.Gold >= 7)
+            {
+                var meteorDoomed = 0;
+                foreach (var occ in aiBoard.EnumerateOccupants())
+                {
+                    if (occ == null || !occ.IsAlive || occ is MasterState || occ.IsInvincible) continue;
+                    if (occ.CurrentHp <= 40 && occ.MagicDefense < 20) meteorDoomed++;
+                }
+                if (meteorDoomed >= 4)
+                {
+                    penalty += Math.Min(14.0, (meteorDoomed - 3) * 3.5);
+                }
+            }
+
+            return penalty;
+        }
+
+        internal static float ComputeImminentTimedBombDamageOnVictim(BattleState state, PlayerId casterOwner)
+        {
+            var imminentDmg = 0;
+            var soonDmg = 0;
+            foreach (var effect in state.PersistentEffects)
+            {
+                if (effect == null || effect.IsExpired || effect.OwnerId != casterOwner || effect.EffectDamage <= 0 ||
+                    effect.RemainingTriggers <= 0 || !string.Equals(effect.EffectId, TimedBombRules.EffectId, StringComparison.Ordinal))
+                    continue;
+                var dmg = SpellPowerRules.ApplyCurrent(state, casterOwner, effect.EffectDamage, effect.EffectDamageType);
+                if (effect.RemainingTriggers == 1) imminentDmg += dmg;
+                else if (effect.RemainingTriggers == 2) soonDmg += dmg;
+            }
+            if (imminentDmg == 0 && soonDmg == 0) return 0f;
+
+            var victimBoard = state.GetOpponentBoard(casterOwner);
+            float score = 0f;
+            if (imminentDmg > 0) score += SimulateTimedBombVictimTotalDamage(victimBoard, imminentDmg);
+            if (soonDmg > 0) score += SimulateTimedBombVictimTotalDamage(victimBoard, imminentDmg + soonDmg) * 0.45f
+                - (imminentDmg > 0 ? SimulateTimedBombVictimTotalDamage(victimBoard, imminentDmg) * 0.45f : 0f);
+            return score;
+        }
+
+        private static int SimulateTimedBombVictimTotalDamage(BoardState victimBoard, int basePhysicalDmg)
+        {
+            var totalDmg = basePhysicalDmg;
+            var triggeredMask = 0;
+            for (var iter = 0; iter < 3; iter++)
+            {
+                var added = 0;
+                var idx = 0;
+                foreach (var occ in victimBoard.EnumerateOccupants())
+                {
+                    idx++;
+                    var bit = 1 << (idx & 30);
+                    if ((triggeredMask & bit) != 0) continue;
+                    if (occ == null || !occ.IsAlive || occ.IsInvincible || occ.IsSealbound || occ.IsDemonKingRevivalPending) continue;
+                    if (!OccupantDestructionService.HasActiveDestructionEffect(occ)) continue;
+                    var resolved = DamageResolutionRules.ResolveIncomingDamage(occ, totalDmg, DamageType.Physical);
+                    if (resolved >= occ.CurrentHp)
+                    {
+                        triggeredMask |= bit;
+                        added += LegacyRules.GetAmount(occ.CardId);
+                    }
+                }
+                if (added <= 0) break;
+                totalDmg += added;
+            }
+            return totalDmg;
+        }
+
+        private static double EvaluateTimedBombChainPressure(
+            BattleState state,
+            PlayerId casterOwner,
+            BoardState? projectedAiBoard,
+            int ownMasterExposureHp)
+        {
+            var imminentDmg = 0;
+            var soonDmg = 0;
+            var distantDmg = 0;
+            foreach (var effect in state.PersistentEffects)
+            {
+                if (effect == null || effect.IsExpired || effect.OwnerId != casterOwner || effect.EffectDamage <= 0 ||
+                    effect.RemainingTriggers <= 0 || !string.Equals(effect.EffectId, TimedBombRules.EffectId, StringComparison.Ordinal))
+                    continue;
+                var dmg = SpellPowerRules.ApplyCurrent(state, casterOwner, effect.EffectDamage, effect.EffectDamageType);
+                if (effect.RemainingTriggers == 1) imminentDmg += dmg;
+                else if (effect.RemainingTriggers == 2) soonDmg += dmg;
+                else distantDmg += dmg;
+            }
+            if (imminentDmg == 0 && soonDmg == 0 && distantDmg == 0) return 0.0;
+
+            var victimOwner = state.GetOpponent(casterOwner).Id;
+            var victimBoard = state.GetBoard(victimOwner);
+            var casterBoard = state.GetBoard(casterOwner);
+            double total = 0.0;
+
+            if (imminentDmg > 0)
+            {
+                total += ScoreTimedBombWave(victimBoard, casterBoard, victimOwner, casterOwner, imminentDmg, 1.0, projectedAiBoard, ownMasterExposureHp);
+            }
+            if (soonDmg > 0)
+            {
+                total += ScoreTimedBombWave(victimBoard, casterBoard, victimOwner, casterOwner, imminentDmg + soonDmg, 0.45, projectedAiBoard, ownMasterExposureHp)
+                    - (imminentDmg > 0 ? ScoreTimedBombWave(victimBoard, casterBoard, victimOwner, casterOwner, imminentDmg, 0.45, projectedAiBoard, ownMasterExposureHp) : 0.0);
+            }
+            if (distantDmg > 0)
+            {
+                foreach (var target in victimBoard.EnumerateOccupants())
+                {
+                    if (target == null || !target.CanBeAffected || !target.IsAlive || target.IsInvincible || target.IsSealbound) continue;
+                    if (victimOwner == PlayerId.AI && !RemainsOnBoard(target, projectedAiBoard)) continue;
+                    var resolved = DamageResolutionRules.ResolveIncomingDamage(target, distantDmg, DamageType.Physical);
+                    var refHp = target is MasterState && victimOwner == PlayerId.AI ? ownMasterExposureHp : target.CurrentHp;
+                    total += Math.Min(refHp, resolved) * 0.18;
+                }
+            }
+            return total;
+        }
+
+        private static double ScoreTimedBombWave(
+            BoardState victimBoard,
+            BoardState casterBoard,
+            PlayerId victimOwner,
+            PlayerId casterOwner,
+            int waveBombPhysicalDmg,
+            double urgencyScale,
+            BoardState? projectedAiBoard,
+            int ownMasterExposureHp)
+        {
+            // Simulate deterministic NuclearPowerPlant destruction chains triggered by this wave.
+            var victimTotalDmg = waveBombPhysicalDmg;
+            var casterCollateralDmg = 0;
+            var triggeredMask = 0;
+            for (var iter = 0; iter < 3; iter++)
+            {
+                var addedChain = 0;
+                var idx = 0;
+                foreach (var occ in victimBoard.EnumerateOccupants())
+                {
+                    idx++;
+                    var bit = 1 << (idx & 30);
+                    if ((triggeredMask & bit) != 0) continue;
+                    if (occ == null || !occ.IsAlive || occ.IsInvincible || occ.IsSealbound || occ.IsDemonKingRevivalPending) continue;
+                    if (victimOwner == PlayerId.AI && !RemainsOnBoard(occ, projectedAiBoard)) continue;
+                    if (!OccupantDestructionService.HasActiveDestructionEffect(occ)) continue;
+                    var resolved = DamageResolutionRules.ResolveIncomingDamage(occ, victimTotalDmg, DamageType.Physical);
+                    if (resolved >= occ.CurrentHp)
+                    {
+                        triggeredMask |= bit;
+                        addedChain += LegacyRules.GetAmount(occ.CardId);
+                    }
+                }
+                if (casterCollateralDmg > 0)
+                {
+                    var cIdx = 12;
+                    foreach (var occ in casterBoard.EnumerateOccupants())
+                    {
+                        cIdx++;
+                        var bit = 1 << (cIdx & 30);
+                        if ((triggeredMask & bit) != 0) continue;
+                        if (occ == null || !occ.IsAlive || occ.IsInvincible || occ.IsSealbound || occ.IsDemonKingRevivalPending) continue;
+                        if (casterOwner == PlayerId.AI && !RemainsOnBoard(occ, projectedAiBoard)) continue;
+                        if (!OccupantDestructionService.HasActiveDestructionEffect(occ)) continue;
+                        var resolved = DamageResolutionRules.ResolveIncomingDamage(occ, casterCollateralDmg, DamageType.Physical);
+                        if (resolved >= occ.CurrentHp)
+                        {
+                            triggeredMask |= bit;
+                            addedChain += LegacyRules.GetAmount(occ.CardId);
+                        }
+                    }
+                }
+                if (addedChain <= 0) break;
+                victimTotalDmg += addedChain;
+                casterCollateralDmg += addedChain;
+            }
+
+            var victimLoss = ScoreBoardWaveLoss(victimBoard, victimOwner, victimTotalDmg, victimTotalDmg > waveBombPhysicalDmg, projectedAiBoard, ownMasterExposureHp);
+            var casterLoss = casterCollateralDmg > 0
+                ? ScoreBoardWaveLoss(casterBoard, casterOwner, casterCollateralDmg, true, projectedAiBoard, ownMasterExposureHp)
+                : 0.0;
+            return (victimLoss - casterLoss) * urgencyScale;
+        }
+
+        private static double ScoreBoardWaveLoss(
+            BoardState targetBoard,
+            PlayerId targetOwner,
+            int totalPhysicalDmg,
+            bool includesNuclearChain,
+            BoardState? projectedAiBoard,
+            int ownMasterExposureHp)
+        {
+            double loss = 0.0;
+            foreach (var target in targetBoard.EnumerateOccupants())
+            {
+                if (target == null || !target.CanBeAffected || !target.IsAlive || target.IsInvincible || target.IsSealbound || target.IsDemonKingRevivalPending)
+                    continue;
+                if (targetOwner == PlayerId.AI && !RemainsOnBoard(target, projectedAiBoard)) continue;
+                var resolved = DamageResolutionRules.ResolveIncomingDamage(target, totalPhysicalDmg, DamageType.Physical);
+                if (resolved <= 0) continue;
+                if (target is MasterState)
+                {
+                    var refHp = targetOwner == PlayerId.AI ? ownMasterExposureHp : Math.Max(1, target.CurrentHp);
+                    var clamped = Math.Min(refHp, resolved);
+                    loss += clamped * (0.42 + 16.0 / (Math.Max(1, refHp) + 15.0));
+                    if (resolved >= refHp) loss += 140.0;
+                    continue;
+                }
+                var revives = !target.EffectsSuppressed &&
+                    (DemonKingRules.IsDemonKing(target) || (target.CardId == PhoenixRules.CardId && !target.ReviveUsed));
+                var endures = target.CanTriggerEndure;
+                if (!revives && !endures && resolved >= target.CurrentHp)
+                {
+                    // Unit/building is doomed before it can act on the victim's next turn.
+                    loss += Math.Min(target.CurrentHp, resolved) * 0.65 +
+                        (target.Attack >= 15 || IsResourceProducer(target) ? 18.0 : 8.0);
+                    if (includesNuclearChain && OccupantDestructionService.HasActiveDestructionEffect(target))
+                    {
+                        loss += 20.0;
+                    }
+                }
+                else
+                {
+                    loss += Math.Min(target.CurrentHp, resolved) * 0.22;
+                }
+            }
+            return loss;
         }
 
         private static double ResourceValue(ResourceSet r)

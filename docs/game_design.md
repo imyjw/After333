@@ -1,6 +1,6 @@
 # After333 Game Design
 
-Current overview reviewed 2026-12-02. All six deterministic local tutorial chapters are implemented; mandatory practice uses actual game UI over isolated client state. Online service runs on Seoul Lightsail through Caddy, with PostgreSQL18; source migrations reach `0001`–`0027` (`0027_card_upgrade_max_level_three.sql`). [Current status](current_project_status.md) separates source, rollout and observed runtime checks.
+Current overview reviewed 2026-12-08. All six deterministic local tutorial chapters are implemented; mandatory practice uses actual game UI over isolated client state. Online service runs on Seoul Lightsail through Caddy, with PostgreSQL18; source migrations reach `0001`–`0027` (`0027_card_upgrade_max_level_three.sql`). [Current status](current_project_status.md) separates source, rollout and observed runtime checks.
 
 Actual release status (2026-10-02): the separately approved card-pack server/DB0020–0022 rollout and Android APK(versionCode5) build passed. See [actual release evidence](shop_card_packs.md). Earlier source-only snapshots retain their scope; physical-device installation/runtime remains untested.
 
@@ -172,7 +172,7 @@ See [meta_rules.md](./meta_rules.md).
 
 ## Current Content and Presentation
 
-- Shared definitions (2026-12-02): `116` cards (`59` units, `10` buildings, `47` spells including `7` traps); native catalog and draft pool: `113`. Upgradeable definitions: `88` (max `Lv.3`, target Lv.1/2/3 costs `3/33/333` copies and Resource Gold); actual random reward pool: `86` (all non-upgradeable cards excluded since 2026-11-23). See [card_catalog.md](./card_catalog.md) for flags and unreleased cards rather than treating all definitions as playable.
+- Shared definitions (2026-12-08): `118` cards (`61` units, `10` buildings, `47` spells including `7` traps); native catalog and draft pool: `115`. Upgradeable definitions: `90` (max `Lv.3`, target Lv.1/2/3 costs `3/33/333` copies and Resource Gold); actual random reward pool: `88` (all non-upgradeable cards excluded since 2026-11-23). See [card_catalog.md](./card_catalog.md) for flags and unreleased cards rather than treating all definitions as playable.
 - Seven hidden traps share free installation, captured activation costs, ordered one-shot triggers and duplicate-card exclusion. Reactive Armour protects the owner Master from ordinary melee Units; Iron Dome protects that Master from ordinary ranged Units. Both cost 4 Power on activation with Gold substitution, cancel the attack and destroy its attacker. See [battle rules](battle_rules.md#irondome).
 - Hand cards fold at bottom center, expand on click and move/scale smoothly. Both fields, the settings gear and End Turn preserve the expanded hand. End Turn locks actions immediately while keeping hand inspection available.
 - Affordable selected cards pulse their legal tile targets with reduced white brightness. Untargeted spells only show tile hints where their input rules explicitly support them.

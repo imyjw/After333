@@ -50,12 +50,6 @@ namespace Project333.Runtime.Application.Online
 
         public List<PersistentEffectViewDto> PersistentEffects { get; set; } = new List<PersistentEffectViewDto>();
 
-        public bool HasPendingRobotFusion { get; set; }
-
-        public PlayerId PendingRobotFusionOwnerId { get; set; }
-
-        public string PendingRobotFusionCardId { get; set; } = string.Empty;
-
         public long CombatLogLatestSequence { get; set; }
 
         public bool ReplaceCombatLogEntries { get; set; }

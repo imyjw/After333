@@ -18,7 +18,6 @@ namespace Project333.Tests.EditMode
 
         [TestCase(BattleEventType.AttackStarted, 1)]
         [TestCase(BattleEventType.OccupantMoved, 1)]
-        [TestCase(BattleEventType.RobotFusionResolved, 1)]
         [TestCase(BattleEventType.CardPlayed, 3)]
         [TestCase(BattleEventType.SpellCast, 3)]
         [TestCase(BattleEventType.TurnStarted, 0)]

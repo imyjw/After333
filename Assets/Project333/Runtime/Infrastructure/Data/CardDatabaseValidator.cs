@@ -21,7 +21,6 @@ namespace Project333.Runtime.Infrastructure.Data
             "cheonra_jimang",
             "daehwandan",
             "firewall",
-            "robot_fusion",
             BiochemicalBombRules.EffectId,
             TimedBombRules.EffectId,
             NuclearRules.EffectId,
@@ -456,7 +455,7 @@ namespace Project333.Runtime.Infrastructure.Data
                     card.EffectAmount != JarOfGreedRules.DrawCount || card.Damage != 0 ||
                     card.DamageType != DamageType.None || card.TriggerCount != 0 ||
                     card.HasReplicate || card.HasTrap || !card.IncludeInDraft || card.IncludeInRewards)
-                    result.AddError("JarOfGreed must be a non-upgradeable draft-included/reward-excluded Rare Neutral spell costing 1 Gold and drawing 2 cards.");
+                    result.AddError("JarOfGreed must be a non-upgradeable draft-included/reward-excluded Rare Neutral spell costing 1 Gold and drawing 3 cards.");
             }
 
             if (string.Equals(card.Id, RandomBoxRules.CardId, StringComparison.Ordinal) ||
@@ -700,6 +699,11 @@ namespace Project333.Runtime.Infrastructure.Data
             if (string.Equals(card.Id, GigaFactoryRules.CardId, StringComparison.Ordinal))
             {
                 ValidateGigaFactory(card, result);
+            }
+
+            if (string.Equals(card.Id, PowerSatelliteRules.CardId, StringComparison.Ordinal))
+            {
+                ValidatePowerSatellite(card, result);
             }
 
             if (string.Equals(card.Id, ScoutDroneRules.CardId, StringComparison.Ordinal))
@@ -1242,14 +1246,14 @@ namespace Project333.Runtime.Infrastructure.Data
         private static void ValidateSkyBattleship(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
         {
             if (card.DisplayName != "공중전함" || card.DefinitionType != JsonCardDefinitionKind.Unit ||
-                card.Rarity != CardRarity.Uncommon || card.Affiliation != CardAffiliation.ScienceCivilization ||
+                card.Rarity != CardRarity.Unique || card.Affiliation != CardAffiliation.ScienceCivilization ||
                 card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
-                result.AddError("SkyBattleship must be a released Uncommon 1x1 ScienceCivilization Unit 공중전함, enabled in draft and rewards.");
+                result.AddError("SkyBattleship must be a released Unique 1x1 ScienceCivilization Unit 공중전함, enabled in draft and rewards.");
             if (card.Cost == null || card.Cost.Power != 10 || card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Gold != 0)
                 result.AddError("SkyBattleship must cost exactly 10 power.");
-            if (card.Attack != 100 || card.Health != 60 || card.AttackType != AttackType.Ranged ||
+            if (card.Attack != 100 || card.Health != 90 || card.AttackType != AttackType.Ranged ||
                 card.DamageType != DamageType.Physical || card.PhysicalDefense != 0 || card.MagicDefense != 0 || !card.CanMove)
-                result.AddError("SkyBattleship must use ranged Physical ATK 100, HP 60, DEF 0/0 and be movable.");
+                result.AddError("SkyBattleship must use ranged Physical ATK 100, HP 90, DEF 0/0 and be movable.");
             if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Robot)
                 result.AddError("SkyBattleship must have exactly the Robot (기계) race.");
             var gain = card.TurnStartResourceGain;
@@ -1437,6 +1441,29 @@ namespace Project333.Runtime.Infrastructure.Data
                 card.InvincibleDuration != InvincibleDurationType.None || card.InvincibleOwnerTurns != 0 ||
                 (gain != null && (gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)))
                 result.AddError("GigaFactory must have no power upkeep and no unrelated special effects.");
+        }
+
+        private static void ValidatePowerSatellite(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != PowerSatelliteRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Building ||
+                card.Rarity != CardRarity.Unique || card.Affiliation != CardAffiliation.ScienceCivilization ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("PowerSatellite must be a released Unique 1x1 ScienceCivilization Building 발전 위성, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Power != PowerSatelliteRules.PlayPowerCost ||
+                card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Gold != 0)
+                result.AddError($"PowerSatellite must cost exactly {PowerSatelliteRules.PlayPowerCost} power.");
+            if (card.Attack != 0 || card.Health != PowerSatelliteRules.BaseHealth || card.CanAttack ||
+                card.DamageType != DamageType.None || card.PhysicalDefense != 0 || card.MagicDefense != 0)
+                result.AddError("PowerSatellite must use ATK 0, HP 20, DEF 0/0, no attack, and DamageType None.");
+            if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != PowerSatelliteRules.SpecialEffectText)
+                result.AddError("PowerSatellite must have no effectText/effectId and exact upkeep exemption specialEffectText.");
+            var gain = card.TurnStartResourceGain;
+            if (card.SciencePowerUpkeep != 0 || card.HasPiercing || card.HasFlying || card.CanAttackOnSummon ||
+                card.HasReplicate || card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 ||
+                card.InvincibleDuration != InvincibleDurationType.None || card.InvincibleOwnerTurns != 0 ||
+                (gain != null && (gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)))
+                result.AddError("PowerSatellite must have no power upkeep and no unrelated special effects.");
         }
 
         private static void ValidateScoutDrone(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
@@ -2581,7 +2608,7 @@ namespace Project333.Runtime.Infrastructure.Data
                 card.DamageType != DamageType.Fixed ||
                 card.TriggerCount != BiochemicalBombRules.TriggerCount)
             {
-                result.AddError("BiochemicalBomb must deal 25 fixed damage for 4 global turn starts.");
+                result.AddError($"BiochemicalBomb must deal {BiochemicalBombRules.BaseDamage} fixed damage for {BiochemicalBombRules.TriggerCount} global turn starts.");
             }
 
         }
@@ -3136,26 +3163,6 @@ namespace Project333.Runtime.Infrastructure.Data
                 if (card.TriggerCount <= 0)
                 {
                     result.AddError($"Firewall card '{id}' must have triggerCount greater than 0.");
-                }
-            }
-
-            if (string.Equals(card.EffectId, RobotFusionRules.EffectId, StringComparison.Ordinal))
-            {
-                if (!string.Equals(card.Id, RobotFusionRules.CardId, StringComparison.Ordinal))
-                {
-                    result.AddError(
-                        $"Robot Fusion effect must use card id '{RobotFusionRules.CardId}'.");
-                }
-
-                if (card.Cost == null || card.Cost.Power != 3 ||
-                    card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Gold != 0)
-                {
-                    result.AddError("Robot Fusion must cost exactly 3 power.");
-                }
-
-                if (card.IncludeInDraft || card.IncludeInRewards)
-                {
-                    result.AddError("Robot Fusion must stay disabled in draft and rewards until its art is ready.");
                 }
             }
 

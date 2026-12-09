@@ -169,8 +169,6 @@ namespace Project333.Tests.EditMode
             Assert.That(attachedEffect.IsExpired, Is.False,
                 "An Erasure attempt on a Sealbound occupant must not remove attached effects.");
             Assert.That(unit.HasActiveShielder, Is.False);
-            Assert.That(RobotFusionRules.IsEligibleRobot(unit), Is.False);
-            Assert.That(RobotFusionRules.CountLivingRobots(battleState.PlayerBoard), Is.Zero);
             Assert.Throws<InvalidOperationException>(() =>
                 new MoveService().Move(battleState, PlayerId.Player, unit.Position, new TileCoord(1, 0)));
             Assert.Throws<InvalidOperationException>(() =>

@@ -59,7 +59,7 @@ namespace Project333.Tests.EditMode
             SetSession("Tickets", 0);
             SetController("_useServerAccount", true);
             SetController("_isAuthenticating", authenticating);
-            SetController("_isGameIdAuthBusy", authBusy);
+            SetController("_isGoogleAuthBusy", authBusy); // Game ID sign-in was removed 2026-12-09.
             SetController("_authFailed", !authenticated);
             Invoke("EnsureTutorialEntryButton");
 
@@ -77,7 +77,7 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void EntryCanvasDrawsAboveLoginGateWithoutFullScreenRaycastBlocker()
+        public void EntryCanvasStaysBelowLoginGateWithoutFullScreenRaycastBlocker()
         {
             Assert.That(UnityEngine.Application.isPlaying, Is.False);
             // GameStart is not ExecuteAlways: an active EditMode host runs no login lifecycle.
@@ -96,7 +96,10 @@ namespace Project333.Tests.EditMode
             Canvas.ForceUpdateCanvases();
 
             Assert.That(entry.overrideSorting, Is.True);
-            Assert.That(entry.sortingOrder, Is.GreaterThan(gate.sortingOrder));
+            // 2026-10-22 decision: the login gate covers and blocks tutorial entry until sign-in,
+            // so the entry canvas sorts above the menu but below the gate.
+            Assert.That(entry.sortingOrder, Is.LessThan(gate.sortingOrder));
+            Assert.That(entry.sortingOrder, Is.GreaterThan(0), "Still above the ordinary start menu (sorting 0).");
             Assert.That(entry.GetComponent<UnityEngine.UI.GraphicRaycaster>(), Is.Not.Null);
             Assert.That(entry.GetComponent<UnityEngine.UI.Image>(), Is.Null);
             Assert.That(button.GetComponent<UnityEngine.UI.Image>().raycastTarget, Is.True);

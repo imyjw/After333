@@ -1059,7 +1059,7 @@ namespace Project333.Runtime.Presentation.Battle
             }
             else if (follow.EntryType == BattleCombatLogEntryType.CardGenerated)
             {
-                // 기가 팩토리: "기가 팩토리 → {기계 카드 / 카드} [액티브 ⚡-1 획득]"
+                // 기가 팩토리: "기가 팩토리 → {기계 카드 / 카드} [액티브 획득]" (free active since 2026-12-07)
                 var targetText = string.IsNullOrWhiteSpace(follow.TargetCardId)
                     ? "카드"
                     : ColorizeName(ResolveCardName(follow.TargetCardId, cardNameResolver), follow.TargetOwnerId);
@@ -1548,13 +1548,6 @@ namespace Project333.Runtime.Presentation.Battle
                     row.BadgeColor = HealBadgeColor;
                     return row;
 
-                case BattleCombatLogEntryType.RobotFusion:
-                    row.Icon = CombatLogRowIcon.Buff;
-                    row.PrimaryText = $"로봇 합체 → {coloredTarget}";
-                    row.BadgeText = $"+{Math.Max(0, entry.AttackBonus)}/+{Math.Max(0, entry.HpBonus)}";
-                    row.BadgeColor = HealBadgeColor;
-                    return row;
-
                 case BattleCombatLogEntryType.CardDrawn:
                     row.Icon = CombatLogRowIcon.Draw;
                     row.PrimaryText = coloredSource;
@@ -1690,7 +1683,8 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             var targetDamage = ComputeDamageDelta(entry.TargetHpHistory, entry.TargetPreview);
-            ApplyTargetOutcomeBadge(row, entry.TargetHpHistory, entry.TargetRemoved, entry.TargetDamagePrevented, entry.DamageType, targetDamage, string.Empty);
+            ApplyTargetOutcomeBadge(row, entry.TargetHpHistory, entry.TargetRemoved, entry.TargetDamagePrevented, entry.DamageType, targetDamage, string.Empty,
+                entry.TargetInvinciblePrevented);
         }
 
         private static void BuildDamageRow(
@@ -1708,7 +1702,8 @@ namespace Project333.Runtime.Presentation.Battle
                 : ColorizeName(cause, entry.SourceOwnerId);
             row.PrimaryText = $"{coloredCause} → {coloredTarget}";
             var amount = entry.Amount > 0 ? entry.Amount : ComputeDamageDelta(entry.TargetHpHistory, entry.TargetPreview);
-            ApplyTargetOutcomeBadge(row, entry.TargetHpHistory, entry.TargetRemoved, entry.TargetDamagePrevented, entry.DamageType, amount, triggerSuffix);
+            ApplyTargetOutcomeBadge(row, entry.TargetHpHistory, entry.TargetRemoved, entry.TargetDamagePrevented, entry.DamageType, amount, triggerSuffix,
+                entry.TargetInvinciblePrevented);
         }
 
         private static void BuildHealingRow(
@@ -1749,7 +1744,8 @@ namespace Project333.Runtime.Presentation.Battle
             bool prevented,
             DamageType damageType,
             int knownDamage,
-            string triggerSuffix)
+            string triggerSuffix,
+            bool invinciblePrevented = false)
         {
             var died = removed || (hpHistory != null && hpHistory.Count > 0 && hpHistory[hpHistory.Count - 1] <= 0);
             if (died)
@@ -1762,7 +1758,8 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (prevented)
             {
-                row.BadgeText = $"방어{triggerSuffix}";
+                // User decision 2026-12-08: an Invincible stop shows "무적" (like its popup); others keep "방어".
+                row.BadgeText = invinciblePrevented ? $"무적{triggerSuffix}" : $"방어{triggerSuffix}";
                 row.BadgeColor = SubtleBadgeColor;
                 return;
             }

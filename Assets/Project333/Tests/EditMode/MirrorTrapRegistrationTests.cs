@@ -127,9 +127,9 @@ namespace Project333.Tests.EditMode
         {
             var catalog = AssetDatabase.LoadAssetAtPath<CardDefinitionCatalogAsset>(CatalogPath);
             Assert.That(catalog, Is.Not.Null);
-            Assert.That(catalog.Cards.Count, Is.EqualTo(115));
+            Assert.That(catalog.Cards.Count, Is.EqualTo(116));
             Assert.That(catalog.Cards.All(card => card != null), Is.True);
-            Assert.That(catalog.Cards.Select(card => card.CardId).Distinct().Count(), Is.EqualTo(115));
+            Assert.That(catalog.Cards.Select(card => card.CardId).Distinct().Count(), Is.EqualTo(116));
             Assert.That(catalog.Cards.Count(card => card.HasTrap), Is.EqualTo(7));
             Assert.That(catalog.Cards[49].CardId, Is.EqualTo(TrapMirrorFieldCardRules.CardId));
             Assert.That(catalog.Cards[48].CardId, Is.EqualTo(TrapReturnCardRules.CardId));

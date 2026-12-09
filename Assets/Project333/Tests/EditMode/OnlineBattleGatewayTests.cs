@@ -29,23 +29,6 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void CreateAndProjectStateView_PreservesPendingRobotFusionForLocalViewer()
-        {
-            var battleState = new BattleSetupService().CreateInitialState(CreateRequest());
-            battleState.BeginRobotFusion(PlayerId.AI, RobotFusionRules.CardId);
-            var factory = new BattleStateViewFactory();
-
-            var aiView = factory.CreateForPlayer(battleState, "match-1", PlayerId.AI);
-            var projected = BattleStateViewProjector.CreateLocalPerspectiveState(aiView);
-
-            Assert.That(aiView.HasPendingRobotFusion, Is.True);
-            Assert.That(aiView.PendingRobotFusionOwnerId, Is.EqualTo(PlayerId.AI));
-            Assert.That(projected.PendingRobotFusion, Is.Not.Null);
-            Assert.That(projected.PendingRobotFusion.OwnerId, Is.EqualTo(PlayerId.Player));
-            Assert.That(projected.PendingRobotFusion.CardId, Is.EqualTo(RobotFusionRules.CardId));
-        }
-
-        [Test]
         public void CreateAndProjectStateView_PreservesTooltipCombatTraits()
         {
             var battleState = new BattleSetupService().CreateInitialState(CreateRequest());
@@ -281,32 +264,6 @@ namespace Project333.Tests.EditMode
             Assert.That(message.TargetCoord.Column, Is.EqualTo(2));
             Assert.That(message.TargetCoord.Row, Is.EqualTo(1));
             Assert.That(message.HasTarget, Is.True);
-        }
-
-        [Test]
-        public void ExecuteCommand_RobotFusion_PreservesOrderedTargetCoordinates()
-        {
-            var sender = new RecordingSender();
-            var gateway = new OnlineBattleGateway("match-1", "token-a", PlayerId.Player, sender);
-
-            gateway.ExecuteCommand(
-                PlayerId.Player,
-                new CastScriptedSpellCommand(
-                    RobotFusionRules.CardId,
-                    new[] { new TileCoord(4, 1), new TileCoord(0, 0), new TileCoord(2, 0) }));
-
-            Assert.That(sender.Messages.Count, Is.EqualTo(1));
-            var message = sender.Messages[0];
-            Assert.That(message.CommandType, Is.EqualTo(OnlineBattleCommandType.CastScriptedSpell));
-            Assert.That(message.CardId, Is.EqualTo(RobotFusionRules.CardId));
-            Assert.That(message.HasTarget, Is.False);
-            Assert.That(message.SelectedTargetCoords.Count, Is.EqualTo(3));
-            Assert.That(message.SelectedTargetCoords[0].Column, Is.EqualTo(4));
-            Assert.That(message.SelectedTargetCoords[0].Row, Is.EqualTo(1));
-            Assert.That(message.SelectedTargetCoords[1].Column, Is.Zero);
-            Assert.That(message.SelectedTargetCoords[1].Row, Is.Zero);
-            Assert.That(message.SelectedTargetCoords[2].Column, Is.EqualTo(2));
-            Assert.That(message.SelectedTargetCoords[2].Row, Is.Zero);
         }
 
         [Test]

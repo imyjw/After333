@@ -35,7 +35,8 @@ namespace Project333.Tests.EditMode
             view.Render(true, 9, 12345678901L);
             Assert.That(_host.text, Is.Empty);
             Assert.That(view.TicketValue.text, Is.EqualTo("9"));
-            Assert.That(view.GoldValue.text, Is.EqualTo("12345678901"));
+            // Thousands separators match the gift inbox amounts (2026-12-08).
+            Assert.That(view.GoldValue.text, Is.EqualTo("12,345,678,901"));
             foreach (var icon in _host.GetComponentsInChildren<Image>(true))
             {
                 Assert.That(icon.sprite, Is.Not.Null);

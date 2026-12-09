@@ -19,7 +19,7 @@ The existing teal/cream/gold styling, embedded Korean fonts, card artwork and sa
 
 The global settings controller owns Escape/Android Back ordering, so a single input closes the detail window without also leaving the scene. The editor visual builder applies the shared layout last and does not automatically overwrite an already authored collection layout.
 
-Upgrade prices, eligibility, per-card schedules, server authority, request IDs, atomic transactions and silent recovery remain governed by `meta_rules.md` and `account_operation_retries.md`. The current shared cost rule displays 6 copies and 6 account Resource Gold for Lv.1 -> Lv.2 (2026-10-02); the affordability border and Upgrade button use that same requirement.
+Upgrade prices, eligibility, per-card schedules, server authority, request IDs, atomic transactions and silent recovery remain governed by `meta_rules.md` and `account_operation_retries.md`. The current shared cost rule (max Lv.3, 2026-12-01) displays 3/33/333 copies and the same account Resource Gold for target Lv.1/2/3; the affordability border and Upgrade button use that same requirement.
 
 ## Initial modal validation (2026-09-26)
 
@@ -107,7 +107,7 @@ Superseded by the landscape window above; kept as history.
 
 ## Current specification examples
 
-The native collection contains 51 cards; the shared database defines 58, including unreleased definitions. Current JSON values override stale serialized detail values. OrcWarrior and OrcBerserker both have base ATK 20, with HP 40/50 and Lv.13 base stats 24/49 and 24/59. Their table still prints ATK+1 at Lv.3/6/9/13 and HP+1 at other levels. Golem has Physical Defense 3 and ManaWeaver has ATK 1. The full current values and per-level schedules live in [card_details.md](card_details.md) and [meta_rules.md](meta_rules.md); battle-only bonuses are not printed as permanent account upgrades.
+The native collection contains 51 cards; the shared database defines 58, including unreleased definitions. Current JSON values override stale serialized detail values. OrcWarrior and OrcBerserker have base ATK/HP 20/40 and 30/50, and Lv.3 base stats 23/46 and 33/56. Their table prints the standard schedule: HP+3 at Lv.1 and Lv.2, ATK+3 at Lv.3. Golem has Physical Defense 3 and ManaWeaver has ATK 1. The full current values and per-level schedules live in [card_details.md](card_details.md) and [meta_rules.md](meta_rules.md); battle-only bonuses are not printed as permanent account upgrades.
 
 
 ## Editable UI before Play (2026-10-23)

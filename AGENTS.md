@@ -12,7 +12,7 @@
 | 작업 | 먼저 읽을 문서 (`docs/` 아래) |
 |---|---|
 | 전투 판정 | `battle_rules.md`, `implementation_contract.md`의 Battle Gateway Contract / 관련 Battle Invariants / Golden Tests v1 |
-| AI | `pve_ai.md`, `pve_ai_decks.md`, contract의 AI Behavior |
+| AI | `pve_ai.md`, `pve_ai_decks.md`, `ai_training_and_extension_guide.md`, contract의 AI Behavior |
 | 카드·강화 | `card_authoring_checklist.md`, `meta_rules.md`, 해당 `card_catalog.md` / `card_details.md`, `unit_races.md` |
 | 온라인·계정 | `battle_modes.md`, `online_pvp_prototype.md`, `single_device_login.md`, `google_auth_setup.md` |
 | 구매·보상·선물·광고 | 해당 `account_operation_retries.md`, `shop_card_packs.md`, `gift_inbox.md`, `rewarded_ads.md` |
@@ -44,7 +44,7 @@
 | 기타 패키지 | 2D Animation13.0.4, Pixel Perfect5.1.1, Unity Test Framework1.6.0, LevelPlay9.5.0. MCP provider는 현재 manifest/도구에서 확인되지 않음; 설치를 전제하지 않는다 |
 | 서버 | C# / ASP.NET Core **.NET8 (`net8.0`)**, nullable·implicit usings 활성. 별도 `global.json`/`LangVersion` 고정 없음; 공용 소스에 Unity가 지원하지 않는 문법/API를 넣지 않는다 |
 | 통신 | 계정·덱·경제는 HTTP(S) JSON, 전투는 **WebSocket/WSS `/battle`**. 자체 서버 매치메이킹/AI; Multiplayer Center 패키지를 NGO/Relay 사용으로 오인하지 않는다 |
-| DB·인증 | PostgreSQL **18**, Npgsql8.0.5, SQL 순번 마이그레이션. Game ID·Google 인증, access/refresh session family, 최신 로그인 우선. Google.Apis.Auth1.75.0 |
+| DB·인증 | PostgreSQL **18**, Npgsql8.0.5, SQL 순번 마이그레이션. 앱 로그인은 Google 전용(2026-12-09; 서버 Game ID API는 검사 도구용으로만 유지), access/refresh session family, 최신 로그인 우선. Google.Apis.Auth1.75.0 |
 | 운영 | 서울 AWS Lightsail Ubuntu24.04 x86_64 → Caddy → ASP.NET `127.0.0.1:7333` → PostgreSQL `localhost:5432`. HTTPS `https://api.after333.com`, WSS `wss://api.after333.com/battle` |
 
 운영 DB는 `project333_live`. `api-staging.after333.com`은 이전 시험 주소이고 현재 운영 접속 주소가 아니다. Cloudflare는 DNS 관리에 사용하며 이전 Windows Tunnel 실행을 현 운영 방식으로 혼동하지 않는다. 소스·운영 버전은 별도로 확인한다.

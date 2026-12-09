@@ -47,6 +47,8 @@ public sealed class BattleClientConnection
 
     public string RunId { get; set; } = string.Empty;
 
+    public int RunWins { get; set; }
+
     public string DeckId { get; set; } = string.Empty;
 
     public Dictionary<string, int> CardUpgradeLevels { get; } = new(StringComparer.OrdinalIgnoreCase);

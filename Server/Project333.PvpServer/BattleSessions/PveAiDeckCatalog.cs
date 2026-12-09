@@ -7,21 +7,17 @@ namespace Project333.PvpServer.BattleSessions;
 
 public sealed class PveAiDeckCatalog
 {
-    public const int RequiredDeckCount = 10;
+    public const int MinimumDeckCount = 10;
+    public const int RequiredDeckCount = MinimumDeckCount;
     public const int CardsPerDeck = 33;
+    public const int MaxLegendaryCardsPerDeck = 1;
     public const string FileName = "pve_ai_decks.json";
 
+    // 2026-12-07 사용자 결정: 희귀도별 장수 고정 규칙(전설1/유니크5/레어9/언커먼11/커먼7) 폐지.
+    // 33장, 전설 최대 1장, 같은 비전설 최대 3장, includeInDraft 카드만 사용하는 덱 규칙은 유지한다.
     private static readonly Lazy<PveAiDeckCatalog> Cached = new(() =>
         FromJson(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Data", FileName)),
             PrototypeCardDefinitions.LoadCardDefinitionDatabase()));
-    private static readonly IReadOnlyDictionary<CardRarity, int> RarityCounts = new Dictionary<CardRarity, int>
-    {
-        [CardRarity.Legendary] = 1,
-        [CardRarity.Unique] = 5,
-        [CardRarity.Rare] = 9,
-        [CardRarity.Uncommon] = 11,
-        [CardRarity.Common] = 7
-    };
     private readonly IReadOnlyList<PveAiDeck> _decks;
 
     private PveAiDeckCatalog(List<PveAiDeck> decks) => _decks = decks.AsReadOnly();
@@ -46,8 +42,8 @@ public sealed class PveAiDeckCatalog
         }) ?? throw Invalid("The catalog is empty.");
         if (input.SchemaVersion != 1)
             throw Invalid("schemaVersion must be 1.");
-        if (input.Decks == null || input.Decks.Count != RequiredDeckCount)
-            throw Invalid($"Exactly {RequiredDeckCount} fixed decks are required.");
+        if (input.Decks == null || input.Decks.Count < MinimumDeckCount)
+            throw Invalid($"At least {MinimumDeckCount} fixed decks are required.");
 
         var cards = database.Cards.ToDictionary(card => card.Id, StringComparer.OrdinalIgnoreCase);
         var deckIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -61,7 +57,7 @@ public sealed class PveAiDeckCatalog
                 throw Invalid($"{deck.Id}: cards must not be empty.");
 
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var totals = RarityCounts.Keys.ToDictionary(rarity => rarity, _ => 0);
+            var legendaryCount = 0;
             var expanded = new List<string>(CardsPerDeck);
             foreach (var entry in deck.Cards)
             {
@@ -75,15 +71,13 @@ public sealed class PveAiDeckCatalog
                 var limit = card.Rarity == CardRarity.Legendary ? 1 : 3;
                 if (entry.Count < 1 || entry.Count > limit)
                     throw Invalid($"{deck.Id}: {card.Id} count must be between 1 and {limit}.");
-                if (!totals.ContainsKey(card.Rarity))
-                    throw Invalid($"{deck.Id}: unsupported rarity for {card.Id}.");
-                totals[card.Rarity] += entry.Count;
+                if (card.Rarity == CardRarity.Legendary)
+                    legendaryCount += entry.Count;
                 expanded.AddRange(Enumerable.Repeat(card.Id, entry.Count));
             }
 
-            foreach (var (rarity, expected) in RarityCounts)
-                if (totals[rarity] != expected)
-                    throw Invalid($"{deck.Id}: {rarity} requires {expected} cards, found {totals[rarity]}.");
+            if (legendaryCount > MaxLegendaryCardsPerDeck)
+                throw Invalid($"{deck.Id}: at most {MaxLegendaryCardsPerDeck} Legendary card is allowed, found {legendaryCount}.");
             if (expanded.Count != CardsPerDeck)
                 throw Invalid($"{deck.Id}: exactly {CardsPerDeck} cards are required.");
 

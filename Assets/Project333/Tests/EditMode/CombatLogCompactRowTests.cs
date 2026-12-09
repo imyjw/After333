@@ -409,17 +409,16 @@ namespace Project333.Tests.EditMode
             Assert.That(r320Rows[0].ExtraBadgeSegments[0].Text, Is.EqualTo("+15"));
             Assert.That(r320Rows[0].SourceIndex, Is.EqualTo(1));
 
-            // 2. GigaFactory active + Power -1 + CardGenerated -> 1 row
+            // 2. GigaFactory free active (2026-12-07, no ResourceSpent) + CardGenerated -> 1 row
             var gigaRows = CombatLogCompactRowModel.BuildRows(new List<BattleCombatLogEntryDto>
             {
                 new BattleCombatLogEntryDto { Sequence = 10, EntryType = BattleCombatLogEntryType.ActiveEffectActivated, SourceOwnerId = PlayerId.Player, SourceCardId = "GigaFactory" },
-                new BattleCombatLogEntryDto { Sequence = 11, EntryType = BattleCombatLogEntryType.ResourceSpent, SourceOwnerId = PlayerId.Player, SourceCardId = "GigaFactory", ResourceType = BattleCombatLogResourceType.Power, Amount = 1 },
-                new BattleCombatLogEntryDto { Sequence = 12, EntryType = BattleCombatLogEntryType.CardGenerated, SourceOwnerId = PlayerId.Player, TargetOwnerId = PlayerId.Player, SourceCardId = "GigaFactory", TargetCardId = "A-111", SourcePreview = BattleCombatLogCardSnapshotDto.CreateHandCard("GigaFactory", 0, 30), TargetPreview = BattleCombatLogCardSnapshotDto.CreateHandCard("A-111", 15, 15) }
+                new BattleCombatLogEntryDto { Sequence = 11, EntryType = BattleCombatLogEntryType.CardGenerated, SourceOwnerId = PlayerId.Player, TargetOwnerId = PlayerId.Player, SourceCardId = "GigaFactory", TargetCardId = "A-111", SourcePreview = BattleCombatLogCardSnapshotDto.CreateHandCard("GigaFactory", 0, 30), TargetPreview = BattleCombatLogCardSnapshotDto.CreateHandCard("A-111", 15, 15) }
             }, null, Name);
             Assert.That(gigaRows.Count, Is.EqualTo(1));
             Assert.That(gigaRows[0].PrimaryText, Does.Contain("기가 팩토리").And.Contain("→").And.Contain("A-111"));
-            Assert.That(gigaRows[0].ExtraBadgeSegments.Count, Is.EqualTo(2));
-            Assert.That(gigaRows[0].ExtraBadgeSegments[1].Text, Is.EqualTo("획득"));
+            Assert.That(gigaRows[0].ExtraBadgeSegments.Count, Is.EqualTo(1));
+            Assert.That(gigaRows[0].ExtraBadgeSegments[0].Text, Is.EqualTo("획득"));
 
             // 3. Summon + Hiding -> 1 row
             var summonHideRows = CombatLogCompactRowModel.BuildRows(new List<BattleCombatLogEntryDto>

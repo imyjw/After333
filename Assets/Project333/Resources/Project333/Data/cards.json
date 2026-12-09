@@ -773,21 +773,6 @@
       "canMove": true
     },
     {
-      "id": "RobotFusion",
-      "displayName": "로봇 합체",
-      "definitionType": "ScriptedSpell",
-      "rarity": "Common",
-      "includeInDraft": false,
-      "includeInRewards": false,
-      "affiliation": "ScienceCivilization",
-      "chargeTileFootprint": "None",
-      "cost": { "power": 3 },
-      "effectText": "내 필드의 살아 있는 기계 유닛을 2기 이상 선택해 합체한다.",
-      "specialEffectText": "선택한 기계 중 전력 소모가 가장 높은 기계가 남고, 나머지 기계의 현재 ATK/HP를 합산해 강화",
-      "damageType": "None",
-      "effectId": "robot_fusion"
-    },
-    {
       "id": "RobotFactory",
       "displayName": "로봇 공장",
       "definitionType": "Building",
@@ -878,10 +863,10 @@
       "affiliation": "ScienceCivilization",
       "chargeTileFootprint": "None",
       "cost": { "power": 4, "gold": 1 },
-      "effectText": "상대방의 선택한 4X2 타일에 다음 4번의 전역 턴 시작마다 25 고정 데미지를 입힌다.",
+      "effectText": "상대방의 선택한 4X2 타일에 다음 4번의 전역 턴 시작마다 20 고정 데미지를 입힌다.",
       "specialEffectText": "4턴 지속",
       "damageType": "Fixed",
-      "damage": 25,
+      "damage": 20,
       "effectId": "biochemical_bomb",
       "triggerCount": 4
     },
@@ -1473,14 +1458,14 @@
       "cost": {
         "gold": 1
       },
-      "effectText": "사용 즉시 카드 2장 드로우",
+      "effectText": "사용 즉시 카드 3장 드로우",
       "specialEffectText": "",
       "includeInDraft": true,
       "includeInRewards": false,
       "effectId": "jar_of_greed",
       "damage": 0,
       "damageType": "None",
-      "effectAmount": 2
+      "effectAmount": 3
     },
     {
       "id": "Sangun",
@@ -1639,7 +1624,7 @@
       "races": [
         "Robot"
       ],
-      "rarity": "Uncommon",
+      "rarity": "Unique",
       "includeInDraft": true,
       "includeInRewards": true,
       "affiliation": "ScienceCivilization",
@@ -1652,7 +1637,7 @@
       "attackType": "Ranged",
       "damageType": "Physical",
       "attack": 100,
-      "health": 60,
+      "health": 90,
       "physicalDefense": 0,
       "magicDefense": 0,
       "canMove": true,
@@ -2095,7 +2080,7 @@
       "chargeTileFootprint": "OneByOne",
       "cost": { "power": 3 },
       "effectText": "",
-      "specialEffectText": "액티브: 1턴에 1번, 내 전장의 기계족 유닛을 선택한다. 전력 1을 소모하고, 선택한 유닛 카드를 얻는다.",
+      "specialEffectText": "액티브: 1턴에 1번, 내 전장의 기계족 유닛을 선택한다. 선택한 유닛 카드를 얻는다.",
       "canAttack": false,
       "damageType": "None",
       "attack": 0,
@@ -2361,6 +2346,26 @@
       "physicalDefense": 0,
       "magicDefense": 0,
       "canMove": true
+    },
+    {
+      "id": "PowerSatellite",
+      "displayName": "발전 위성",
+      "definitionType": "Building",
+      "rarity": "Unique",
+      "includeInDraft": true,
+      "includeInRewards": true,
+      "affiliation": "ScienceCivilization",
+      "chargeTileFootprint": "OneByOne",
+      "cost": { "power": 3 },
+      "effectText": "",
+      "specialEffectText": "인접한 타일의 소환물들의 전력 소모를 면제한다.",
+      "canAttack": false,
+      "damageType": "None",
+      "attack": 0,
+      "health": 20,
+      "physicalDefense": 0,
+      "magicDefense": 0,
+      "sciencePowerUpkeep": 0
     }
   ]
 }

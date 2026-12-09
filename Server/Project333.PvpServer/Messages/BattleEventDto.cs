@@ -21,8 +21,8 @@ public enum BattleEventType
     ReconnectGraceStarted = 12,
     ReconnectGraceCancelled = 13,
     TurnTimerExpired = 14,
-    RobotFusionResolved = 15,
-    OccupantAbsorbed = 16,
+    // 15: retired (former RobotFusionResolved, card removed 2026-12-08). Do not reuse.
+    // 16: retired (former OccupantAbsorbed, emitted only by Robot Fusion). Do not reuse.
     InvinciblePrevented = 17,
     HuanShuRedirected = 18,
     AreaSpellEffectTriggered = 19,

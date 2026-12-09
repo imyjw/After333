@@ -186,11 +186,6 @@ namespace Project333.Runtime.Presentation.Battle
                         ? "전투 종료: 플레이어 승리"
                         : "전투 종료: 플레이어 패배";
 
-                case BattleCombatLogEntryType.RobotFusion:
-                    return $"{FormatActor(entry.SourceOwnerId)} 로봇 합체로 " +
-                           $"{FormatPossessiveOwner(entry.TargetOwnerId)} {targetName}에 " +
-                           $"ATK +{Math.Max(0, entry.AttackBonus)}, HP +{Math.Max(0, entry.HpBonus)} 부여";
-
                 case BattleCombatLogEntryType.CardGenerated:
                     if (string.Equals(entry.SourceCardId, GigaFactoryRules.CardId, StringComparison.Ordinal))
                     {
@@ -261,7 +256,7 @@ namespace Project333.Runtime.Presentation.Battle
             var sourceHpText = entry.SourceHpHistory == null || entry.SourceHpHistory.Count < 2
                 ? string.Empty
                 : $"({FormatHpHistory(entry.SourceHpHistory, entry.SourceRemoved, entry.SourceDamagePrevented)})";
-            var targetHpText = $"({FormatHpHistory(entry.TargetHpHistory, entry.TargetRemoved, entry.TargetDamagePrevented)})";
+            var targetHpText = $"({FormatHpHistory(entry.TargetHpHistory, entry.TargetRemoved, entry.TargetDamagePrevented, entry.TargetInvinciblePrevented)})";
             var attackerText = $"{FormatPossessiveOwner(entry.SourceOwnerId)} {sourceName}{sourceHpText}";
             var targetText = $"{FormatPossessiveOwner(entry.TargetOwnerId)} {targetName}{targetHpText}";
             var attackText = FormatNormalAttack(entry.AttackType, entry.DamageType);
@@ -302,7 +297,7 @@ namespace Project333.Runtime.Presentation.Battle
             };
             return $"{AppendSubjectParticle($"{FormatPossessiveOwner(entry.TargetOwnerId)} {targetName}")} " +
                    $"{causeText} {Math.Max(0, entry.Amount)}의 {FormatDamageType(entry.DamageType)} 피해를 입음 " +
-                   $"({FormatHpHistory(entry.TargetHpHistory, entry.TargetRemoved, entry.TargetDamagePrevented)})";
+                   $"({FormatHpHistory(entry.TargetHpHistory, entry.TargetRemoved, entry.TargetDamagePrevented, entry.TargetInvinciblePrevented)})";
         }
 
         private static string FormatHealing(BattleCombatLogEntryDto entry, string targetName)
@@ -325,7 +320,8 @@ namespace Project333.Runtime.Presentation.Battle
         private static string FormatHpHistory(
             IReadOnlyList<int> hpHistory,
             bool removed,
-            bool damagePrevented)
+            bool damagePrevented,
+            bool invinciblePrevented = false)
         {
             if (hpHistory == null || hpHistory.Count == 0)
             {
@@ -344,7 +340,9 @@ namespace Project333.Runtime.Presentation.Battle
                 return $"{text}, 처치됨";
             }
 
-            return damagePrevented ? $"{text}, 방어됨" : text;
+            // User decision 2026-12-08: an Invincible stop reads "무적"; other prevented cases keep "방어됨".
+            if (!damagePrevented) return text;
+            return invinciblePrevented ? $"{text}, 무적" : $"{text}, 방어됨";
         }
 
         private static string ResolveCardName(string cardId, Func<string, string> resolver)

@@ -8,7 +8,7 @@
 
 ## 현재 구현과 설계 예시의 구분 (2026-10-21 소스 확인)
 
-현재 소스에는 SQL 마이그레이션 `0001`~`0025`가 있다. `0025_single_login_family.sql`은 한 계정의 최신 독립 로그인만 유지하는 family 연결과 기존 세션 변환을 추가한다. 0025는 운영 미적용이며 마지막 사용자 확인 운영 DB는 24개/latest0024다. 상세 계약·검증·적용 조건은 [단일 로그인](single_device_login.md)을 따른다. `0020_card_upgrade_costs_revision.sql`은 2026-10-01 확정 비용표의 13개 전이를 설정한 기록으로 유지하고, `0021_card_upgrade_level2_cost_revision.sql`은 2026-10-02 확정한 Lv.1→Lv.2의 동일 카드·계정 골드 비용만 6/6으로 갱신한다. 이후 `0022_card_pack_purchase_receipts.sql`은 영수증 작업 종류에 `card_pack_purchase`를 추가한다. `0023_ai_challenge_run_usage.sql`은 계정·런별 비환급 골드 던전 도전 조회 인덱스만 추가하며 기존 기록을 초기화하거나 재정산하지 않는다. 계정·인증/자동 로그인·서버 드래프트·강화·런 보상·광고 티켓·티켓/카드팩 구매와 강화의 요청 영수증·취소·관리자 선물함·골드 던전·사람 우선 매칭/AI 전환이 구현되어 있다. 카드팩은 33계정 골드 차감과 10장 지급을 한 트랜잭션에서 확정하고, 개봉 전에도 이미 보유카드에 포함한다. [카드팩 계약](shop_card_packs.md)을 따른다. 실제 DB의 적용 버전과 운영 실행본은 별도 점검 대상이며 이번 문서 대조에서 조회하지 않았다.
+현재 소스에는 SQL 마이그레이션 `0001`~`0025`가 있다. `0025_single_login_family.sql`은 한 계정의 최신 독립 로그인만 유지하는 family 연결과 기존 세션 변환을 추가한다. 0025는 운영 미적용이며 마지막 사용자 확인 운영 DB는 24개/latest0024다. 상세 계약·검증·적용 조건은 [단일 로그인](single_device_login.md)을 따른다. `0020_card_upgrade_costs_revision.sql`은 2026-10-01 확정 비용표의 13개 전이를 설정한 기록으로 유지하고, `0021_card_upgrade_level2_cost_revision.sql`은 2026-10-02 확정한 Lv.1→Lv.2의 동일 카드·계정 골드 비용만 6/6으로 갱신한 기록이다. 현재 비용은 `0027_card_upgrade_max_level_three.sql`(2026-12-01)이 정한 최대 Lv.3·목표 Lv.1/2/3 3/33/333이다. 이후 `0022_card_pack_purchase_receipts.sql`은 영수증 작업 종류에 `card_pack_purchase`를 추가한다. `0023_ai_challenge_run_usage.sql`은 계정·런별 비환급 골드 던전 도전 조회 인덱스만 추가하며 기존 기록을 초기화하거나 재정산하지 않는다. 계정·인증/자동 로그인·서버 드래프트·강화·런 보상·광고 티켓·티켓/카드팩 구매와 강화의 요청 영수증·취소·관리자 선물함·골드 던전·사람 우선 매칭/AI 전환이 구현되어 있다. 카드팩은 33계정 골드 차감과 10장 지급을 한 트랜잭션에서 확정하고, 개봉 전에도 이미 보유카드에 포함한다. [카드팩 계약](shop_card_packs.md)을 따른다. 실제 DB의 적용 버전과 운영 실행본은 별도 점검 대상이며 이번 문서 대조에서 조회하지 않았다.
 
 문서의 `Suggested fields`와 미구현 미개봉 팩 재고/개별 카드 상점/제작은 설계 예시다. 실제 스키마는 `Server/Project333.PvpServer/Persistence/Migrations`와 서비스 코드가 기준이다. 게스트 및 계정 연결 경로는 현재 제공하지 않으며 Game ID 또는 Google 로그인과 저장 세션 복구를 사용한다. 시작 씬 톱니바퀴 메뉴에는 확인 후 로그아웃이 있다. 로그아웃은 로컬 자격 증명을 지우고 로그인 게이트를 다시 표시하며 계정 소유 데이터는 삭제하지 않는다.
 
@@ -290,9 +290,9 @@ Current cost and leftover-copy examples (2026-10-01):
 
 - Owning 3 Red Dragon copies and 3 Resource Gold allows Lv.0 -> Lv.1, consuming 3 copies and leaving 0 copies.
 - Owning 8 Goblin copies and at least 3 Resource Gold allows Lv.0 -> Lv.1, consuming 3 copies and leaving 5 copies.
-- Owning 10 Elf Longbow Scout copies and at least 9 Resource Gold allows two separate upgrades Lv.0 -> Lv.1 -> Lv.2, consuming 3 + 6 copies and leaving 1 copy.
+- Owning 10 Elf Longbow Scout copies and at least 3 Resource Gold allows one upgrade Lv.0 -> Lv.1, consuming 3 copies and leaving 7; Lv.1 -> Lv.2 then needs 33 copies and 33 Resource Gold (max Lv.3 table since 2026-12-01).
 
-The same target-level table applies to every upgradeable card regardless of rarity: Lv.1/2/3/4/5 cost 3/6/10/20/30 copies and the same Resource Gold, and Lv.6–13 each cost 33/33. [Complete cost table](meta_rules.md#card-upgrade-costs). Individual stat/effect gains remain card-specific.
+The same target-level table applies to every upgradeable card regardless of rarity: the maximum level is 3 and target Lv.1/2/3 cost 3/33/333 copies and the same Resource Gold (2026-12-01, migration `0027`). [Complete cost table](meta_rules.md#card-upgrade-costs). Individual stat/effect gains remain card-specific.
 
 ### Deck
 
@@ -477,7 +477,7 @@ Rules:
 
 Stores the authoritative card upgrade requirements read by CardUpgradeService when `/cards/upgrade` charges the account. The Unity shared table displays costs and availability; it does not replace the database charge authority.
 
-Migration `0020_card_upgrade_costs_revision.sql` established the 13 Lv.0 -> Lv.1 through Lv.12 -> Lv.13 rows; subsequent `0021_card_upgrade_level2_cost_revision.sql` changes only Lv.1 -> Lv.2 to 6 copies and 6 Resource Gold for the [current cost schedule](meta_rules.md#card-upgrade-costs). Original seed `0003` and migration `0020` are retained unchanged. A live database without the pending revisions keeps its previous costs; source editing does not apply the migration to the live server. Wallets, collection levels, receipts and transaction history are not rewritten. Existing receipts retain their original paid cost when replayed.
+Migration `0020_card_upgrade_costs_revision.sql` established the 13 Lv.0 -> Lv.1 through Lv.12 -> Lv.13 rows; subsequent `0021_card_upgrade_level2_cost_revision.sql` changed only Lv.1 -> Lv.2 to 6 copies and 6 Resource Gold. Migration `0027_card_upgrade_max_level_three.sql` (2026-12-01) then set the maximum level to 3, keeping only the Lv.0 -> Lv.1, Lv.1 -> Lv.2 and Lv.2 -> Lv.3 rows at 3/33/333 and deleting Lv.3 -> Lv.4 through Lv.12 -> Lv.13; see the [current cost schedule](meta_rules.md#card-upgrade-costs). Original seed `0003` and migration `0020` are retained unchanged. A live database without the pending revisions keeps its previous costs; source editing does not apply the migration to the live server. Wallets, collection levels, receipts and transaction history are not rewritten. Existing receipts retain their original paid cost when replayed.
 
 Suggested fields:
 

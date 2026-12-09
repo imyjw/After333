@@ -491,7 +491,7 @@ $env:PROJECT333_RUN_REWARD_PACK_REWARDS='starter_pack:1'
 - Current card stats, upgrade schedules, status restrictions (including Stun/Freeze), persistent effects, aura buffs and direct defense buffs come from canonical card definitions and shared rules, not the early smoke-test card subset.
 - Run counters/rewards, challenge receipts, purchase/upgrade resolution, gifts and ad rewards remain server-owned and idempotent. Unity presentation does not grant results or economy mutations.
 
-The ten fixed AI decks keep their authored 36-card pool, Lv.0 and `1 Legendary / 5 Unique / 9 Rare / 11 Uncommon / 7 Common` counts per 33-card deck. `Program.cs` still prints an older L1/U4/R9/UC11/C8 startup summary; `PveAiDeckCatalog` and the JSON data contain the current counts. This stale console label is not a change to the actual deck rules. See [fixed deck list](../../docs/pve_ai_decks.md).
+The ten fixed AI decks keep their authored 36-card pool and `1 Legendary / 5 Unique / 9 Rare / 11 Uncommon / 7 Common` counts per 33-card deck. Since 2026-12-07 `PveAiDeckCatalog` no longer enforces per-rarity counts: it checks 33 cards, at most 1 Legendary, at most 3 copies of a non-Legendary card, `includeInDraft` cards and unique deck ids/compositions. See [fixed deck list](../../docs/pve_ai_decks.md).
 
 ## Atomic draft run start
 

@@ -55,6 +55,7 @@ namespace Project333.Runtime.Infrastructure.Data
                    string.Equals(cardId, MerchantCaravanRules.CardId, System.StringComparison.Ordinal) ||
                    string.Equals(cardId, PowerPlantRules.CardId, System.StringComparison.Ordinal) ||
                    string.Equals(cardId, GigaFactoryRules.CardId, System.StringComparison.Ordinal) ||
+                   string.Equals(cardId, PowerSatelliteRules.CardId, System.StringComparison.Ordinal) ||
                    string.Equals(cardId, NuclearPowerPlantRules.CardId, System.StringComparison.Ordinal) ||
                    string.Equals(cardId, RandomMachineRules.CardId, System.StringComparison.Ordinal) ||
                    string.Equals(cardId, ScoutDroneRules.CardId, System.StringComparison.Ordinal);

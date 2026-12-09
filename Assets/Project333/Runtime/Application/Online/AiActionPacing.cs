@@ -27,7 +27,6 @@ namespace Project333.Runtime.Application.Online
                         break;
                     case BattleEventType.AttackStarted:
                     case BattleEventType.OccupantMoved:
-                    case BattleEventType.RobotFusionResolved:
                         hasAction = true;
                         break;
                 }

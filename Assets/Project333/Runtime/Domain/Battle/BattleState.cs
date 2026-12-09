@@ -79,8 +79,6 @@ namespace Project333.Runtime.Domain.Battle
 
         public BattleCounters Counters { get; }
 
-        public PendingRobotFusionState PendingRobotFusion { get; private set; }
-
         public BattleAttackResolution LastAttackResolution { get; private set; }
 
         // Transient pre-trap presentation snapshot, never projected or persisted as battle truth.
@@ -154,50 +152,14 @@ namespace Project333.Runtime.Domain.Battle
 
         public void EndBattle(PlayerId winner)
         {
-            PendingRobotFusion = null;
             Result.SetWinner(winner);
             Phase = PhaseType.Ended;
         }
 
         public void EndBattleAsDraw()
         {
-            PendingRobotFusion = null;
             Result.SetDraw();
             Phase = PhaseType.Ended;
-        }
-
-        public void BeginRobotFusion(PlayerId ownerId, string cardId)
-        {
-            if (PendingRobotFusion != null)
-            {
-                throw new System.InvalidOperationException("A Robot Fusion selection is already pending.");
-            }
-
-            PendingRobotFusion = new PendingRobotFusionState(ownerId, cardId);
-        }
-
-        public void CompleteRobotFusion(PlayerId ownerId, string cardId)
-        {
-            if (PendingRobotFusion == null ||
-                PendingRobotFusion.OwnerId != ownerId ||
-                !string.Equals(PendingRobotFusion.CardId, cardId, System.StringComparison.Ordinal))
-            {
-                throw new System.InvalidOperationException("No matching Robot Fusion selection is pending.");
-            }
-
-            PendingRobotFusion = null;
-        }
-
-        public void CancelPendingRobotFusion()
-        {
-            PendingRobotFusion = null;
-        }
-
-        public void RestorePendingRobotFusion(PlayerId ownerId, string cardId)
-        {
-            PendingRobotFusion = string.IsNullOrWhiteSpace(cardId)
-                ? null
-                : new PendingRobotFusionState(ownerId, cardId);
         }
 
         public void RecordSummonedOccupant(OccupantState occupant)

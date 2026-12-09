@@ -807,17 +807,6 @@ namespace Project333.Tests.EditMode
             Assert.That(manaStoneBundleRecord.IncludeInDraft, Is.True);
             Assert.That(manaStoneBundleRecord.IncludeInRewards, Is.False);
 
-            var robotFusion = provider.GetRequired("RobotFusion") as ScriptedSpellCardDefinition;
-            Assert.That(robotFusion, Is.Not.Null);
-            Assert.That(robotFusion.EffectId, Is.EqualTo(RobotFusionRules.EffectId));
-            Assert.That(robotFusion.Cost.Power, Is.EqualTo(3));
-
-            var robotFusionRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
-                .Find(card => card.Id == "RobotFusion");
-            Assert.That(robotFusionRecord, Is.Not.Null);
-            Assert.That(robotFusionRecord.IncludeInDraft, Is.False);
-            Assert.That(robotFusionRecord.IncludeInRewards, Is.False);
-
             var gu = provider.GetRequired(GuRules.CardId) as ScriptedSpellCardDefinition;
             Assert.That(gu, Is.Not.Null);
             Assert.That(gu.EffectId, Is.EqualTo(GuRules.EffectId));
@@ -1126,7 +1115,7 @@ namespace Project333.Tests.EditMode
 
             var result = CardDatabaseValidator.Validate(CreateDraftCompatibleDatabase(biochemicalBomb));
 
-            Assert.That(result.Errors, Has.Some.Contains("25 fixed damage for 4 global turn starts"));
+            Assert.That(result.Errors, Has.Some.Contains($"{BiochemicalBombRules.BaseDamage} fixed damage for {BiochemicalBombRules.TriggerCount} global turn starts"));
             Assert.That(result.Errors, Has.Some.Contains("Fixed damageType"));
             Assert.That(result.Errors, Has.Some.Contains("triggerCount 4"));
         }

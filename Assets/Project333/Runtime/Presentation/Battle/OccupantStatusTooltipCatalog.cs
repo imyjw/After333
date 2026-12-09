@@ -233,7 +233,6 @@ namespace Project333.Runtime.Presentation.Battle
             return sourceCardId switch
             {
                 "Hero" => "용사",
-                "RobotFusion" => "로봇 합체",
                 "Daehwandan" => "대환단",
                 "BioEnhancer" => "생체 강화제",
                 "LifeInjector" => "라이프 인젝터",

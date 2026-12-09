@@ -22,7 +22,7 @@ MonoBehaviour:
     _gold: 1
   _affiliation: 3
   _chargeTileFootprint: 0
-  _effectText: "사용 즉시 카드 2장 드로우"
+  _effectText: "사용 즉시 카드 3장 드로우"
   _specialEffectText: 
   _hasReplicate: 0
   _boardSprite: {fileID: 0}
@@ -31,4 +31,4 @@ MonoBehaviour:
   _damage: 0
   _damageType: 0
   _triggerCount: 0
-  _effectAmount: 2
+  _effectAmount: 3

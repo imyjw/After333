@@ -34,7 +34,5 @@ public sealed class ClientBattleCommandMessage
 
     public TileCoordDto? TargetCoord { get; set; }
 
-    public List<TileCoordDto> SelectedTargetCoords { get; set; } = new();
-
     public List<string> SelectedCardIds { get; set; } = new();
 }

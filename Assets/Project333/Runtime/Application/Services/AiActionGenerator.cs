@@ -4,6 +4,8 @@ using Project333.Runtime.Application.Commands;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Domain.Board;
 using Project333.Runtime.Domain.Cards;
+using Project333.Runtime.Domain.Effects;
+using Project333.Runtime.Domain.Resources;
 using Project333.Runtime.Infrastructure.Data;
 
 namespace Project333.Runtime.Application.Services
@@ -26,26 +28,114 @@ namespace Project333.Runtime.Application.Services
         private readonly Dictionary<string, CardDefinition> _cards = new Dictionary<string, CardDefinition>(StringComparer.Ordinal);
         private readonly TargetingService _targeting;
         private readonly AiProducerProtectionPolicy _protectionPolicy;
+        private readonly bool _useSmartPruning;
         public AiActionGenerator(ICardDefinitionProvider provider, TargetingService targeting)
-            : this(provider, targeting, new AiProducerProtectionPolicy(provider)) { }
+            : this(provider, targeting, new AiProducerProtectionPolicy(provider), true) { }
         internal AiActionGenerator(ICardDefinitionProvider provider, TargetingService targeting,
-            AiProducerProtectionPolicy protectionPolicy)
+            AiProducerProtectionPolicy protectionPolicy, bool useSmartPruning = true)
         {
             _protectionPolicy = protectionPolicy;
             _targeting = targeting;
+            _useSmartPruning = useSmartPruning;
             foreach (var card in provider.GetAll()) _cards[card.CardId] = card;
+        }
+
+        // Public-board-only actions (attacks and board actives) for 2-Ply opponent reply evaluation.
+        // Strictly never inspects opponent hand, deck, or armed traps.
+        public List<AiAction> GeneratePublicBoardActions(BattleState state, PlayerId actorId)
+        {
+            var actions = new List<AiAction>();
+            if (state.IsEnded || state.ActivePlayerId != actorId || state.Phase != PhaseType.Main) return actions;
+            var actorBoard = state.GetBoard(actorId);
+            var enemyBoard = state.GetOpponentBoard(actorId);
+            foreach (var source in Coordinates)
+            {
+                if (ActiveEffectService.CanActivate(state, actorId, source))
+                {
+                    var activeOccupant = actorBoard.GetOccupant(source);
+                    if (R320Rules.IsR320(activeOccupant))
+                    {
+                        var repairTarget = R320Rules.FindSameColumnRobotTarget(state, actorId, source);
+                        if (repairTarget != null && repairTarget.CurrentHp < repairTarget.MaxHp)
+                            actions.Add(new AiAction(80, new ActivateEffectCommand(source, activeOccupant.RuntimeId)));
+                    }
+                    else if (activeOccupant != null && activeOccupant.CardId == PowerPlantRules.CardId)
+                    {
+                        actions.Add(new AiAction(65, new ActivateEffectCommand(source, activeOccupant.RuntimeId)));
+                    }
+                }
+
+                var unit = actorBoard.GetOccupant(source);
+                if (unit == null || !unit.IsAlive || unit.CannotAttack || unit.HasSummoningSickness ||
+                    unit.RemainingAttacksThisTurn <= 0 || unit.Attack <= 0 ||
+                    !ManaCannonRules.CanPayAttackCost(state, unit)) continue;
+
+                foreach (var target in Coordinates)
+                {
+                    if (!_targeting.CanTarget(state, actorId, source, target)) continue;
+                    var defender = enemyBoard.GetOccupant(target);
+                    if (defender == null || !defender.IsAlive) continue;
+                    var priority = defender is MasterState ? 110
+                        : OccupantDestructionService.HasActiveDestructionEffect(defender) ? 105
+                        : (AiPositionEvaluator.IsResourceProducer(defender) ||
+                           AiPositionEvaluator.IsActivePowerSatelliteWithUpkeepAlly(enemyBoard, defender)) ? 104
+                        : 100;
+                    actions.Add(new AiAction(priority, new AttackCommand(source, target)));
+                }
+            }
+
+            // Include opponent's single best public BlueDragon aim reposition when currently facing an empty column,
+            // so 2-Ply reply anticipates opponent sliding BlueDragon to freeze a high-value AI unit.
+            foreach (var source in Coordinates)
+            {
+                var occ = actorBoard.GetOccupant(source);
+                if (occ == null || !occ.IsAlive || !occ.CanMove || occ.CannotMoveDueToState ||
+                    occ.EffectsSuppressed || occ.CardId != "BlueDragon") continue;
+                var curFacingCol = BoardState.ColumnCount - 1 - source.Column;
+                var curFacingValue = ScoreColumnTargets(enemyBoard, curFacingCol);
+                TileCoord bestTargetCoord = default;
+                var bestGain = 0;
+                for (var col = 0; col < BoardState.ColumnCount; col++)
+                {
+                    if (col == source.Column) continue;
+                    var dest = new TileCoord(col, source.Row);
+                    if (actorBoard.GetOccupant(dest) != null) continue;
+                    var gain = ScoreColumnTargets(enemyBoard, BoardState.ColumnCount - 1 - col) - curFacingValue;
+                    if (gain > bestGain)
+                    {
+                        bestGain = gain;
+                        bestTargetCoord = dest;
+                    }
+                }
+                if (bestGain >= 20)
+                {
+                    actions.Add(new AiAction(96, new MoveOccupantCommand(source, bestTargetCoord)));
+                    break;
+                }
+            }
+
+            return actions;
+        }
+
+        private static int ScoreColumnTargets(BoardState targetBoard, int col)
+        {
+            var score = 0;
+            for (var row = 0; row < BoardState.RowCount; row++)
+            {
+                var occ = targetBoard.GetOccupant(new TileCoord(col, row));
+                if (occ == null || !occ.IsAlive || occ.IsFrozen || occ.IsSealbound) continue;
+                if (occ is MasterState) score += Math.Max(0, occ.Attack - 3);
+                else score += Math.Max(10, occ.Attack) + (AiPositionEvaluator.IsResourceProducer(occ) ? 18 : 0);
+            }
+            return score;
         }
 
         public List<AiAction> Generate(BattleState state)
         {
             var actions = new List<AiAction>();
             if (state.IsEnded || state.ActivePlayerId != PlayerId.AI || state.Phase != PhaseType.Main) return actions;
-            if (state.PendingRobotFusion != null)
-            {
-                AddFusion(actions, state, state.PendingRobotFusion.CardId, string.Empty, false);
-                actions.Add(new AiAction(-1, new EndTurnCommand()));
-                return actions;
-            }
+            var needsSciencePower = _useSmartPruning && HasSciencePowerDemand(state, _cards);
+            var hasUnaffordableHandCard = _useSmartPruning && HasUnaffordableCardInHand(state, _cards);
             foreach (var source in Coordinates)
             {
                 if (ActiveEffectService.CanActivate(state, PlayerId.AI, source))
@@ -59,20 +149,36 @@ namespace Project333.Runtime.Application.Services
                             {
                                 var copyTarget = state.AIBoard.GetOccupant(copyCoord);
                                 if (GigaFactoryRules.IsEligibleCopyTarget(copyTarget))
-                                    actions.Add(new AiAction(78, new ActivateEffectCommand(source, activeOccupant.RuntimeId, copyCoord)));
+                                {
+                                    var copyPrio = 78;
+                                    if (_useSmartPruning && _cards.TryGetValue(copyTarget.CardId, out var copyDef) && copyDef.Cost != null)
+                                    {
+                                        var copyCost = copyDef.Cost.Mana + copyDef.Cost.Qi + copyDef.Cost.Power + copyDef.Cost.Gold;
+                                        copyPrio += Math.Min(10, copyCost);
+                                        if (copyCost >= 6 || state.AI.Resources.CanAfford(copyDef.Cost)) copyPrio += 4;
+                                    }
+                                    actions.Add(new AiAction(copyPrio, new ActivateEffectCommand(source, activeOccupant.RuntimeId, copyCoord)));
+                                }
                             }
                         }
                     }
                     else
                     {
                         var shouldOfferAiActive = true;
+                        var activePrio = 80;
                         if (R320Rules.IsR320(activeOccupant))
                         {
                             var repairTarget = R320Rules.FindSameColumnRobotTarget(state, PlayerId.AI, source);
                             shouldOfferAiActive = repairTarget != null && repairTarget.CurrentHp < repairTarget.MaxHp;
+                            activePrio = 86;
+                        }
+                        else if (activeOccupant != null && activeOccupant.CardId == PowerPlantRules.CardId && needsSciencePower)
+                        {
+                            // Convert 1G -> 2P before attacks/plays consume Gold so Science combos & upkeep stay funded.
+                            activePrio = 103;
                         }
                         if (shouldOfferAiActive)
-                            actions.Add(new AiAction(80, new ActivateEffectCommand(source, activeOccupant.RuntimeId)));
+                            actions.Add(new AiAction(activePrio, new ActivateEffectCommand(source, activeOccupant.RuntimeId)));
                     }
                 }
                 var unit = state.AIBoard.GetOccupant(source);
@@ -81,7 +187,12 @@ namespace Project333.Runtime.Application.Services
                     !ManaCannonRules.CanPayAttackCost(state, unit)) continue;
                 foreach (var target in Coordinates)
                     if (_targeting.CanTarget(state, PlayerId.AI, source, target))
-                        actions.Add(new AiAction(100, new AttackCommand(source, target)));
+                    {
+                        var priority = _useSmartPruning
+                            ? ComputeAttackPriority(state, unit, target)
+                            : 100;
+                        actions.Add(new AiAction(priority, new AttackCommand(source, target)));
+                    }
             }
             // Round-robin placements/targets prevents one hand card from consuming the entire search budget.
             var handGroups = new List<List<AiAction>>();
@@ -95,22 +206,40 @@ namespace Project333.Runtime.Application.Services
                     !state.AI.Resources.CanAfford(definition.Cost) ||
                     !seenCards.Add(hand.CardId + ":" + hand.IsTemporaryReplicate)) continue;
                 var group = new List<AiAction>();
-                foreach (var coord in Coordinates)
+                if (definition is UnitCardDefinition || definition is BuildingCardDefinition)
                 {
-                    if (state.AIBoard.GetOccupant(coord) != null) continue;
-                    if (avoidHazardTiles && (definition is UnitCardDefinition || definition is BuildingCardDefinition) &&
-                        AiMovementPolicy.IsAiTileHazard(state, coord)) continue;
-                    if (definition is UnitCardDefinition)
-                        group.Add(new AiAction(70, new PlayUnitCardCommand(hand.CardId, coord, hand.RuntimeId)));
-                    else if (definition is BuildingCardDefinition)
-                        group.Add(new AiAction(70, new PlayBuildingCardCommand(hand.CardId, coord, hand.RuntimeId)));
+                    var boostSpellAmpRear = _useSmartPruning &&
+                        definition.CardId == MagicAmplificationCircleRules.CardId &&
+                        HasMagicDamageOpportunity(state, definition.Cost);
+                    var candidateCoords = SelectStrategicPlacementTiles(state, definition, avoidHazardTiles);
+                    // Keep flat priority 70 for ordinary placements so round-robin interleaving across
+                    // hand cards stays intact; only prioritize MagicAmplificationCircle ahead of magic spells this turn.
+                    var tempBonus = _useSmartPruning && hand.IsTemporaryReplicate ? 4 : 0;
+                    for (var ci = 0; ci < candidateCoords.Count; ci++)
+                    {
+                        var coord = candidateCoords[ci];
+                        if (definition is UnitCardDefinition)
+                            group.Add(new AiAction(70 + tempBonus, new PlayUnitCardCommand(hand.CardId, coord, hand.RuntimeId)));
+                        else
+                        {
+                            var bPrio = (boostSpellAmpRear && coord.Row == 1 ? 94 : 70) + tempBonus;
+                            group.Add(new AiAction(bPrio, new PlayBuildingCardCommand(hand.CardId, coord, hand.RuntimeId)));
+                        }
+                    }
                 }
                 if (definition is DamageSpellCardDefinition)
                 {
+                    var tempBonus = _useSmartPruning && hand.IsTemporaryReplicate ? 4 : 0;
                     foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
                         foreach (var coord in Coordinates)
                             if (state.GetBoard(owner).GetOccupant(coord) is OccupantState o && o.CanBeAffected)
-                                group.Add(new AiAction(90, new CastDamageSpellCommand(hand.CardId, owner, coord, hand.RuntimeId)));
+                            {
+                                // Never waste search budget testing self-damage spells on own non-destruction units.
+                                if (_useSmartPruning && owner == PlayerId.AI &&
+                                    !OccupantDestructionService.HasActiveDestructionEffect(o))
+                                    continue;
+                                group.Add(new AiAction(90 + tempBonus, new CastDamageSpellCommand(hand.CardId, owner, coord, hand.RuntimeId)));
+                            }
                 }
                 else if (definition is TrapSpellCardDefinition)
                 {
@@ -122,9 +251,9 @@ namespace Project333.Runtime.Application.Services
                         group.Add(new AiAction(80, new InstallTrapCommand(hand.CardId, hand.RuntimeId)));
                 }
                 else if (definition is PersistentResourceSpellCardDefinition)
-                    group.Add(new AiAction(80, new CastPersistentResourceSpellCommand(hand.CardId, hand.RuntimeId)));
+                    group.Add(new AiAction(80 + (_useSmartPruning && hand.IsTemporaryReplicate ? 4 : 0), new CastPersistentResourceSpellCommand(hand.CardId, hand.RuntimeId)));
                 else if (definition is ScriptedSpellCardDefinition script)
-                    AddScript(group, state, script, hand.RuntimeId);
+                    AddScript(group, state, script, hand.RuntimeId, _useSmartPruning, _cards, hasUnaffordableHandCard, hand.IsTemporaryReplicate);
                 foreach (var action in group) action.HandIndex = handIndex;
                 handGroups.Add(group);
             }
@@ -148,8 +277,11 @@ namespace Project333.Runtime.Application.Services
                     var escapesHazard = AiMovementPolicy.IsHazardEscapeCandidate(state, move);
                     if (AiMovementPolicy.ScoreUsingCardCosts(state, move, _protectionPolicy) <= 0 && !escapesHazard) continue;
                     // Inspect threatened occupants before ordinary plays exhaust the search budget.
-                    actions.Add(new AiAction(escapesHazard ? 96 : state.AI.Master.CurrentHp < 40 ? 95 : 20,
-                        move));
+                    var movePriority = escapesHazard ? 96
+                        : state.AI.Master.CurrentHp < 40 ? 95
+                        : AiMovementPolicy.GainsTacticalPositioning(state, move) ? 65
+                        : 20;
+                    actions.Add(new AiAction(movePriority, move));
                 }
             }
             actions.Add(new AiAction(-1, new EndTurnCommand()));
@@ -192,6 +324,205 @@ namespace Project333.Runtime.Application.Services
             actions.AddRange(ordinary);
         }
 
+        private static int ComputeAttackPriority(BattleState state, OccupantState attacker, TileCoord targetCoord)
+        {
+            var defender = state.PlayerBoard.GetOccupant(targetCoord);
+            if (defender == null || !defender.IsAlive) return 95;
+            var rawPacket = SpellPowerRules.ApplyCurrent(state, PlayerId.AI, attacker.Attack, attacker.DamageType);
+            var perHit = DamageResolutionRules.ResolveIncomingDamage(
+                defender,
+                rawPacket,
+                attacker.DamageType,
+                DamageResolutionRules.ShouldHalveForFlying(attacker, defender),
+                attacker.IsHiding,
+                DamageResolutionRules.GetTargetDamageMultiplier(attacker, defender));
+            var estDmg = perHit * Math.Max(1, attacker.EffectiveHitsPerAttack);
+            if (estDmg <= 0 && !defender.IsInvincible) return 60;
+
+            var enemyHasPublicTrap = Math.Max(state.GetArmedTrapCount(PlayerId.Player), state.Player.HiddenTrapCount) > 0;
+            var isHighValueCarry = HeroRules.IsHero(attacker) ||
+                attacker.CardId == "SkyBattleship" ||
+                attacker.CardId == "RedDragon" ||
+                attacker.CardId == "BlueDragon" ||
+                attacker.CardId == "GreenDragon" ||
+                attacker.Attack * Math.Max(1, attacker.EffectiveHitsPerAttack) >= 45;
+            var trapProbeShift = enemyHasPublicTrap && isHighValueCarry ? -3 : 0;
+
+            if (defender is MasterState)
+            {
+                return estDmg >= defender.CurrentHp ? 112 : 101 + trapProbeShift;
+            }
+            var isUnrevivedPhoenix = defender.CardId == PhoenixRules.CardId && !defender.ReviveUsed && !defender.EffectsSuppressed;
+            var kills = estDmg >= defender.CurrentHp && !defender.CanTriggerEndure && !defender.IsInvincible && !isUnrevivedPhoenix;
+            var takesCounter = defender.Attack > 0 && !defender.CannotCounterattack && defender.AttackType == attacker.AttackType;
+            var counterPerHit = takesCounter
+                ? DamageResolutionRules.ResolveIncomingDamage(
+                    attacker,
+                    SpellPowerRules.ApplyCurrent(state, PlayerId.Player, defender.Attack, defender.DamageType),
+                    defender.DamageType,
+                    DamageResolutionRules.ShouldHalveForFlying(defender, attacker),
+                    false,
+                    DamageResolutionRules.GetTargetDamageMultiplier(defender, attacker))
+                : 0;
+            var attackerDies = takesCounter &&
+                counterPerHit * Math.Max(1, defender.EffectiveHitsPerAttack) >= attacker.CurrentHp &&
+                !attacker.CanTriggerEndure;
+            var bonus = trapProbeShift;
+            if (attacker.CardId == ManaCannonRules.CardId && !attacker.EffectsSuppressed)
+                bonus += 4;
+            if (attacker.CardId == StealthBomberRules.CardId && defender.Kind == OccupantKind.Building && !attacker.IsHiding)
+                bonus += 5;
+            if (kills)
+            {
+                if (HeroRules.IsHero(attacker)) bonus += 5;
+                else if (MasterAssassinRules.IsMasterAssassin(attacker)) bonus += 4;
+                else if (AssassinRules.IsAssassin(attacker)) bonus += 3;
+                // Permanently finishing an already-revived Phoenix in the same turn is high value.
+                if (defender.CardId == PhoenixRules.CardId && defender.ReviveUsed) bonus += 6;
+                // Finish 1-HP post-Endure units with the cheapest attacker first to preserve big hitters.
+                if (defender.CurrentHp == 1 && !defender.CanTriggerEndure)
+                {
+                    if (estDmg <= 20) bonus += 5;
+                    else if (estDmg >= 50) bonus -= 2;
+                }
+                var highValue = AiPositionEvaluator.IsResourceProducer(defender) ||
+                    AiPositionEvaluator.IsActivePowerSatelliteWithUpkeepAlly(state.PlayerBoard, defender) ||
+                    AiPositionEvaluator.IsRangedThreat(defender) ||
+                    (!defender.EffectsSuppressed &&
+                     (defender.CardId == FlyingEyesRules.CardId ||
+                      defender.CardId == FlyingEyeRules.CardId ||
+                      defender.CardId == ScoutDroneRules.CardId)) ||
+                    defender.Attack >= 15 ||
+                    defender.CardId == OrcWarchiefRules.CardId ||
+                    defender.CardId == OrcChieftainRules.CardId ||
+                    defender.CardId == "RedDragon" ||
+                    defender.CardId == "BlueDragon";
+                if (highValue) return (attackerDies ? 104 : 108) + bonus;
+                return (attackerDies ? 100 : 105) + bonus;
+            }
+            // Pop Endure or Phoenix's first life using the smallest lethal attacker (least overkill) first.
+            if (!defender.IsInvincible && estDmg >= defender.CurrentHp && (defender.CanTriggerEndure || isUnrevivedPhoenix))
+            {
+                var overkill = estDmg - defender.CurrentHp;
+                if (overkill < 15) bonus += 6;
+                else if (overkill < 30) bonus += 3;
+                else if (overkill >= 40) bonus -= 3;
+            }
+            if (attacker.CardId == FrostRules.CardId && !defender.IsFrozen)
+                bonus += AiPositionEvaluator.IsTileUnderActiveHazard(state, PlayerId.Player, defender.Position) ? 7 : 4;
+            return (attackerDies ? 92 : 98) + bonus;
+        }
+
+        private List<TileCoord> SelectStrategicPlacementTiles(BattleState state, CardDefinition definition, bool avoidHazardTiles)
+        {
+            var emptySafe = new List<TileCoord>(10);
+            foreach (var coord in Coordinates)
+            {
+                if (state.AIBoard.GetOccupant(coord) != null) continue;
+                if (avoidHazardTiles && AiMovementPolicy.IsAiTileHazard(state, coord)) continue;
+                emptySafe.Add(coord);
+            }
+            if (!_useSmartPruning || emptySafe.Count <= 4)
+                return emptySafe;
+
+            var board = state.AIBoard;
+            var masterFront = new TileCoord(state.AI.Master.Position.Column, 0);
+            var isPowerSat = definition.CardId == PowerSatelliteRules.CardId;
+            var isBlueDragon = definition.CardId == "BlueDragon";
+            var isR320 = definition.CardId == R320Rules.CardId;
+            var scienceUpkeep = definition is UnitCardDefinition uDef ? uDef.SciencePowerUpkeep
+                : definition is BuildingCardDefinition bDef ? bDef.SciencePowerUpkeep : 0;
+            var isRobot = definition is UnitCardDefinition robotUnit && robotUnit.HasRace(UnitRace.Robot);
+
+            var selected = new List<TileCoord>(6);
+            var addedGenericFront = false;
+            var addedGenericRear = false;
+
+            for (var i = 0; i < emptySafe.Count; i++)
+            {
+                var coord = emptySafe[i];
+                var distinct = false;
+
+                // 1. Tile directly guarding AI Master.
+                if (coord.Equals(masterFront)) distinct = true;
+
+                // 2. Front-row tile protecting an unprotected rear producer/ranged/wounded occupant.
+                if (!distinct && coord.Row == 0)
+                {
+                    var rear = board.GetOccupant(new TileCoord(coord.Column, 1));
+                    if (rear != null && rear.IsAlive &&
+                        (AiPositionEvaluator.IsResourceProducer(rear) ||
+                         AiPositionEvaluator.IsRangedThreat(rear) ||
+                         PowerSatelliteRules.IsActiveSource(rear) ||
+                         AiMovementPolicy.IsWounded(rear)))
+                        distinct = true;
+                }
+
+                // 3. Back-row tile already guarded by a blocking front-row occupant.
+                if (!distinct && coord.Row == 1)
+                {
+                    var front = board.GetOccupant(new TileCoord(coord.Column, 0));
+                    if (front != null && front.IsAlive && !front.DoesNotBlockFrontRow)
+                        distinct = true;
+                }
+
+                // 4. PowerSatellite <-> Science upkeep orthogonal adjacency synergy.
+                if (!distinct && (isPowerSat || scienceUpkeep > 0))
+                {
+                    foreach (var occ in board.EnumerateOccupants())
+                    {
+                        if (occ == null || !occ.IsAlive || !PowerSatelliteRules.AreAdjacent(coord, occ.Position)) continue;
+                        if (isPowerSat)
+                        {
+                            var occUpkeep = occ is UnitState ou ? ou.SciencePowerUpkeep : occ is BuildingState ob ? ob.SciencePowerUpkeep : 0;
+                            if (occUpkeep > 0) { distinct = true; break; }
+                        }
+                        else if (PowerSatelliteRules.IsActiveSource(occ))
+                        {
+                            distinct = true; break;
+                        }
+                    }
+                }
+
+                // 5. R-320 <-> Robot same-column repair synergy.
+                if (!distinct && (isR320 || isRobot))
+                {
+                    var partner = board.GetOccupant(R320Rules.GetOppositeRowCoord(coord));
+                    if (partner != null && partner.IsAlive)
+                    {
+                        if (isR320 && R320Rules.IsEligibleRepairTarget(partner)) distinct = true;
+                        else if (isRobot && R320Rules.IsR320(partner)) distinct = true;
+                    }
+                }
+
+                // 6. BlueDragon enemy-facing column synergy (back row preferred).
+                if (!distinct && isBlueDragon && coord.Row == 1)
+                {
+                    var facingCol = BoardState.ColumnCount - 1 - coord.Column;
+                    if (state.PlayerBoard.GetOccupant(new TileCoord(facingCol, 0)) != null ||
+                        state.PlayerBoard.GetOccupant(new TileCoord(facingCol, 1)) != null)
+                        distinct = true;
+                }
+
+                if (distinct)
+                {
+                    selected.Add(coord);
+                }
+                else if (coord.Row == 0 && !addedGenericFront)
+                {
+                    addedGenericFront = true;
+                    selected.Add(coord);
+                }
+                else if (coord.Row == 1 && !addedGenericRear)
+                {
+                    addedGenericRear = true;
+                    selected.Add(coord);
+                }
+            }
+
+            return selected.Count > 0 ? selected : emptySafe;
+        }
+
         private static int TacticalTargetGroup(BattleState state, IBattleCommand command)
         {
             if (command is AttackCommand attack)
@@ -209,22 +540,20 @@ namespace Project333.Runtime.Application.Services
             return -1;
         }
 
-        private static void AddScript(List<AiAction> actions, BattleState state, ScriptedSpellCardDefinition card, string runtimeId)
+        private static void AddScript(List<AiAction> actions, BattleState state, ScriptedSpellCardDefinition card, string runtimeId, bool useSmartPruning, Dictionary<string, CardDefinition> cards, bool hasUnaffordableHandCard, bool isTemporaryReplicate)
         {
-            if (card.EffectId == RobotFusionRules.EffectId)
+            if (card.EffectId == ManaShieldRules.EffectId)
             {
-                if (RobotFusionRules.CanBegin(state, PlayerId.AI)) AddFusion(actions, state, card.CardId, runtimeId, true);
-            }
-            else if (card.EffectId == ManaShieldRules.EffectId)
-            {
-                foreach (var owner in new[] { PlayerId.AI, PlayerId.Player })
+                var owners = useSmartPruning ? new[] { PlayerId.AI } : new[] { PlayerId.AI, PlayerId.Player };
+                foreach (var owner in owners)
                     foreach (var coord in Coordinates)
                         if (ManaShieldRules.IsLegalTarget(state, PlayerId.AI, owner, coord))
                             actions.Add(new AiAction(90, new CastScriptedSpellCommand(card.CardId, owner, coord, runtimeId)));
             }
             else if (card.EffectId == PlasmaShieldRules.EffectId)
             {
-                foreach (var owner in new[] { PlayerId.AI, PlayerId.Player })
+                var owners = useSmartPruning ? new[] { PlayerId.AI } : new[] { PlayerId.AI, PlayerId.Player };
+                foreach (var owner in owners)
                     foreach (var coord in Coordinates)
                         if (PlasmaShieldRules.IsLegalTarget(state, PlayerId.AI, owner, coord))
                             actions.Add(new AiAction(90, new CastScriptedSpellCommand(card.CardId, owner, coord, runtimeId)));
@@ -238,8 +567,11 @@ namespace Project333.Runtime.Application.Services
                     {
                         if (columns.Contains(coord.Column) ||
                             !FireSpearRules.IsLegalTarget(state, PlayerId.AI, owner, coord)) continue;
+                        if (useSmartPruning && owner == PlayerId.AI && !HasActiveDestructionInColumn(state.AIBoard, coord.Column))
+                            continue;
                         columns.Add(coord.Column);
-                        actions.Add(new AiAction(90, new CastScriptedSpellCommand(card.CardId, owner, coord, runtimeId)));
+                        var prio = 90 + (useSmartPruning && owner == PlayerId.Player ? AreaColumnScore(state.PlayerBoard, coord.Column, 1) : 0);
+                        actions.Add(new AiAction(prio, new CastScriptedSpellCommand(card.CardId, owner, coord, runtimeId)));
                     }
                 }
             }
@@ -247,63 +579,120 @@ namespace Project333.Runtime.Application.Services
             {
                 foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
                     for (var row = 0; row < 2; row++)
-                        actions.Add(new AiAction(85, new CastScriptedSpellCommand(card.CardId, owner, new TileCoord(0, row), runtimeId)));
+                    {
+                        if (useSmartPruning && owner == PlayerId.AI && !HasActiveDestructionInRow(state.AIBoard, row))
+                            continue;
+                        var prio = 85 + (useSmartPruning && owner == PlayerId.Player ? AreaRowScore(state.PlayerBoard, row) : 0);
+                        actions.Add(new AiAction(prio, new CastScriptedSpellCommand(card.CardId, owner, new TileCoord(0, row), runtimeId)));
+                    }
             }
             else if (card.EffectId == BiochemicalBombRules.EffectId)
             {
                 foreach (var column in new[] { 0, 1 })
-                    actions.Add(new AiAction(85, new CastScriptedSpellCommand(card.CardId, PlayerId.Player, new TileCoord(column, 0), runtimeId)));
+                {
+                    var prio = 85 + (useSmartPruning ? AreaColumnScore(state.PlayerBoard, column, 4) : 0);
+                    actions.Add(new AiAction(prio, new CastScriptedSpellCommand(card.CardId, PlayerId.Player, new TileCoord(column, 0), runtimeId)));
+                }
             }
             else if (card.EffectId == CryoGrenadeRules.EffectId)
             {
                 var enemyBoard = state.GetBoard(PlayerId.Player);
                 for (var startColumn = 0; startColumn <= CryoGrenadeRules.MaxStartColumn; startColumn++)
                 {
-                    var hasTarget = false;
+                    var hits = 0;
                     foreach (var occupant in enemyBoard.EnumerateOccupants())
                     {
                         if (occupant != null && occupant.IsAlive && !occupant.IsSealbound &&
                             CryoGrenadeRules.ContainsColumn(startColumn, occupant.Position.Column))
                         {
-                            hasTarget = true;
-                            break;
+                            hits += occupant is MasterState ? 2 : (occupant.Attack >= 20 ? 2 : 1);
+                            if (useSmartPruning && AiPositionEvaluator.IsTileUnderActiveHazard(state, PlayerId.Player, occupant.Position))
+                                hits += 4;
                         }
                     }
 
-                    if (hasTarget)
-                        actions.Add(new AiAction(85, new CastScriptedSpellCommand(card.CardId, PlayerId.Player, new TileCoord(startColumn, 0), runtimeId)));
+                    if (hits > 0)
+                        actions.Add(new AiAction(85 + (useSmartPruning ? Math.Min(10, hits) : 0),
+                            new CastScriptedSpellCommand(card.CardId, PlayerId.Player, new TileCoord(startColumn, 0), runtimeId)));
                 }
             }
             else if (card.EffectId == WhitePhosphorusGrenadeRules.EffectId)
             {
                 for (var startColumn = 0; startColumn <= WhitePhosphorusGrenadeRules.MaxStartColumn; startColumn++)
-                    actions.Add(new AiAction(85, new CastScriptedSpellCommand(card.CardId, PlayerId.Player, new TileCoord(startColumn, 0), runtimeId)));
+                {
+                    var prio = 85 + (useSmartPruning ? AreaColumnScore(state.PlayerBoard, startColumn, WhitePhosphorusGrenadeRules.AreaWidth) : 0);
+                    actions.Add(new AiAction(prio, new CastScriptedSpellCommand(card.CardId, PlayerId.Player, new TileCoord(startColumn, 0), runtimeId)));
+                }
             }
-            else if (card.EffectId == GuRules.EffectId || card.EffectId == HuanShuRules.EffectId || card.EffectId == "cheonra_jimang")
+            else if (card.EffectId == GuRules.EffectId)
+            {
+                if (!useSmartPruning || GuRules.TryFindDestination(state, PlayerId.AI, out _))
+                {
+                    foreach (var coord in Coordinates)
+                        if (useSmartPruning
+                            ? GuRules.IsLegalTarget(state, PlayerId.AI, PlayerId.Player, coord)
+                            : state.PlayerBoard.GetOccupant(coord) != null)
+                        {
+                        var enemy = state.PlayerBoard.GetOccupant(coord);
+                        var prio = 90 + (useSmartPruning ? EnemyTargetPriorityBonus(state.PlayerBoard, enemy) : 0);
+                        actions.Add(new AiAction(prio, new CastScriptedSpellCommand(card.CardId, PlayerId.Player, coord, runtimeId)));
+                    }
+                }
+            }
+            else if (card.EffectId == HuanShuRules.EffectId)
             {
                 foreach (var coord in Coordinates)
-                    if (state.PlayerBoard.GetOccupant(coord) != null)
-                        actions.Add(new AiAction(90, new CastScriptedSpellCommand(card.CardId, PlayerId.Player, coord, runtimeId)));
+                    if (useSmartPruning
+                        ? HuanShuRules.IsLegalTarget(state, PlayerId.AI, PlayerId.Player, coord)
+                        : state.PlayerBoard.GetOccupant(coord) != null)
+                    {
+                        var prio = 90 + (useSmartPruning ? EnemyTargetPriorityBonus(state.PlayerBoard, state.PlayerBoard.GetOccupant(coord)) : 0);
+                        actions.Add(new AiAction(prio, new CastScriptedSpellCommand(card.CardId, PlayerId.Player, coord, runtimeId)));
+                    }
+            }
+            else if (card.EffectId == "cheonra_jimang")
+            {
+                foreach (var coord in Coordinates)
+                {
+                    var enemy = state.PlayerBoard.GetOccupant(coord);
+                    if (enemy == null) continue;
+                    if (useSmartPruning && (!enemy.IsAlive || enemy.Kind != OccupantKind.Unit || enemy.IsSealbound || enemy.IsHiding))
+                        continue;
+                    var prio = 90 + (useSmartPruning ? EnemyTargetPriorityBonus(state.PlayerBoard, enemy) : 0);
+                    actions.Add(new AiAction(prio, new CastScriptedSpellCommand(card.CardId, PlayerId.Player, coord, runtimeId)));
+                }
             }
             else if (card.EffectId == AcupointSealRules.EffectId)
             {
                 foreach (var coord in Coordinates)
                     if (AcupointSealRules.IsLegalTarget(state, PlayerId.AI, PlayerId.Player, coord))
-                        actions.Add(new AiAction(90, new CastScriptedSpellCommand(card.CardId, PlayerId.Player, coord, runtimeId)));
+                    {
+                        var enemy = state.PlayerBoard.GetOccupant(coord);
+                        var prio = 90 + (useSmartPruning ? EnemyTargetPriorityBonus(state.PlayerBoard, enemy) : 0);
+                        if (useSmartPruning && enemy != null && AiPositionEvaluator.IsTileUnderActiveHazard(state, PlayerId.Player, coord))
+                            prio += 3;
+                        actions.Add(new AiAction(prio, new CastScriptedSpellCommand(card.CardId, PlayerId.Player, coord, runtimeId)));
+                    }
             }
             else if (card.EffectId == FormlessPoisionRules.EffectId)
             {
                 foreach (var coord in Coordinates)
                     if (FormlessPoisionRules.IsLegalTarget(state, PlayerId.AI, PlayerId.Player, coord))
-                        actions.Add(new AiAction(92, new CastScriptedSpellCommand(card.CardId, PlayerId.Player, coord, runtimeId)));
+                    {
+                        var prio = 92 + (useSmartPruning ? EnemyTargetPriorityBonus(state.PlayerBoard, state.PlayerBoard.GetOccupant(coord)) : 0);
+                        actions.Add(new AiAction(prio, new CastScriptedSpellCommand(card.CardId, PlayerId.Player, coord, runtimeId)));
+                    }
             }
             else if (card.EffectId == KillingStarRules.EffectId)
             {
-                // Granting is ATK-neutral at cast time; only own Units benefit from later HP loss.
+                // Granting is ATK-neutral at cast time; prioritize high-HP / lifesteal / multi-hit Units.
                 foreach (var coord in Coordinates)
                     if (KillingStarRules.IsLegalTarget(state, PlayerId.AI, PlayerId.AI, coord) &&
                         state.AIBoard.GetOccupant(coord).Kind == OccupantKind.Unit)
-                        actions.Add(new AiAction(70, new CastScriptedSpellCommand(card.CardId, PlayerId.AI, coord, runtimeId)));
+                    {
+                        var prio = useSmartPruning ? 76 + AllyBuffPriorityBonus(state.AIBoard.GetOccupant(coord), card.EffectId) : 70;
+                        actions.Add(new AiAction(prio, new CastScriptedSpellCommand(card.CardId, PlayerId.AI, coord, runtimeId)));
+                    }
             }
             else if (card.EffectId == StalactiteMilkRules.EffectId)
             {
@@ -333,19 +722,28 @@ namespace Project333.Runtime.Application.Services
             {
                 foreach (var coord in Coordinates)
                     if (BioEnhancerRules.IsLegalTarget(state, PlayerId.AI, PlayerId.AI, coord))
-                        actions.Add(new AiAction(85, new CastScriptedSpellCommand(card.CardId, PlayerId.AI, coord, runtimeId)));
+                    {
+                        var prio = 85 + (useSmartPruning ? AllyBuffPriorityBonus(state.AIBoard.GetOccupant(coord), card.EffectId) : 0);
+                        actions.Add(new AiAction(prio, new CastScriptedSpellCommand(card.CardId, PlayerId.AI, coord, runtimeId)));
+                    }
             }
             else if (card.EffectId == LifeInjectorRules.EffectId)
             {
                 foreach (var coord in Coordinates)
                     if (LifeInjectorRules.IsLegalTarget(state, PlayerId.AI, PlayerId.AI, coord))
-                        actions.Add(new AiAction(85, new CastScriptedSpellCommand(card.CardId, PlayerId.AI, coord, runtimeId)));
+                    {
+                        var prio = 85 + (useSmartPruning ? AllyBuffPriorityBonus(state.AIBoard.GetOccupant(coord), card.EffectId) : 0);
+                        actions.Add(new AiAction(prio, new CastScriptedSpellCommand(card.CardId, PlayerId.AI, coord, runtimeId)));
+                    }
             }
             else if (card.EffectId == NanoMachineRules.EffectId)
             {
                 foreach (var coord in Coordinates)
                     if (NanoMachineRules.IsLegalTarget(state, PlayerId.AI, PlayerId.AI, coord))
-                        actions.Add(new AiAction(80, new CastScriptedSpellCommand(card.CardId, PlayerId.AI, coord, runtimeId)));
+                    {
+                        var prio = 80 + (useSmartPruning ? AllyBuffPriorityBonus(state.AIBoard.GetOccupant(coord), card.EffectId) : 0);
+                        actions.Add(new AiAction(prio, new CastScriptedSpellCommand(card.CardId, PlayerId.AI, coord, runtimeId)));
+                    }
             }
             else if (card.EffectId == HPPotionRules.EffectId || card.EffectId == FastingPillRules.EffectId)
             {
@@ -363,41 +761,261 @@ namespace Project333.Runtime.Application.Services
                 // Life Steal only helps the AI's own Units/Master; the simulator scores the position.
                 foreach (var coord in Coordinates)
                     if (StarAbsorbingTomeRules.IsLegalTarget(state, PlayerId.AI, PlayerId.AI, coord))
-                        actions.Add(new AiAction(70, new CastScriptedSpellCommand(card.CardId, PlayerId.AI, coord, runtimeId)));
+                    {
+                        var prio = 70 + (useSmartPruning ? AllyBuffPriorityBonus(state.AIBoard.GetOccupant(coord), card.EffectId) : 0);
+                        actions.Add(new AiAction(prio, new CastScriptedSpellCommand(card.CardId, PlayerId.AI, coord, runtimeId)));
+                    }
             }
             else if (card.EffectId == JetpackRules.EffectId)
             {
                 // Flying only helps the AI's own Units; the simulator scores the resulting position.
                 foreach (var coord in Coordinates)
                     if (JetpackRules.IsLegalTarget(state, PlayerId.AI, PlayerId.AI, coord))
-                        actions.Add(new AiAction(70, new CastScriptedSpellCommand(card.CardId, PlayerId.AI, coord, runtimeId)));
+                    {
+                        var prio = 70 + (useSmartPruning ? AllyBuffPriorityBonus(state.AIBoard.GetOccupant(coord), card.EffectId) : 0);
+                        actions.Add(new AiAction(prio, new CastScriptedSpellCommand(card.CardId, PlayerId.AI, coord, runtimeId)));
+                    }
+            }
+            else if (card.EffectId == ManaPotionRules.EffectId)
+            {
+                if (useSmartPruning && !HasMagicDamageOpportunity(state, card.Cost, cards)) return;
+                actions.Add(new AiAction(useSmartPruning ? 96 : 80, new CastScriptedSpellCommand(card.CardId, runtimeId)));
+            }
+            else if (card.EffectId == FlashbangRules.EffectId)
+            {
+                var hasHidden = false;
+                var hasActiveEnemy = false;
+                var hasHeavyCounter = false;
+                foreach (var enemy in state.PlayerBoard.EnumerateOccupants())
+                {
+                    if (enemy == null || !enemy.IsAlive || enemy.IsSealbound) continue;
+                    if (enemy.IsHiding) hasHidden = true;
+                    if (!enemy.CannotAttack) hasActiveEnemy = true;
+                    if (!enemy.CannotCounterattack && enemy.Attack >= 15) hasHeavyCounter = true;
+                }
+                if (useSmartPruning && !hasHidden && !hasActiveEnemy) return;
+                var hasReadyAiAttacker = false;
+                foreach (var ally in state.AIBoard.EnumerateOccupants())
+                {
+                    if (ally != null && ally.IsAlive && !ally.CannotAttack && !ally.HasSummoningSickness &&
+                        ally.RemainingAttacksThisTurn > 0 && ally.Attack > 0)
+                    {
+                        hasReadyAiAttacker = true;
+                        break;
+                    }
+                }
+                var flashPrio = useSmartPruning && (hasHidden || (hasReadyAiAttacker && hasHeavyCounter)) ? 106 : 84;
+                actions.Add(new AiAction(flashPrio, new CastScriptedSpellCommand(card.CardId, runtimeId)));
+            }
+            else if (card.EffectId == ClosedDoorTrainingRules.EffectId)
+            {
+                // Let AI Master get its free attack before self-sealing under Closed Door Training.
+                var masterCanStillAttack = !state.AI.Master.CannotAttack && state.AI.Master.RemainingAttacksThisTurn > 0;
+                var prio = useSmartPruning ? (masterCanStillAttack ? 64 : 88) : 80;
+                actions.Add(new AiAction(prio, new CastScriptedSpellCommand(card.CardId, runtimeId)));
+            }
+            else if (card.EffectId == PowerBankRules.EffectId ||
+                     card.EffectId == ManaStoneRules.EffectId ||
+                     card.EffectId == ManaStoneBundleRules.EffectId ||
+                     card.EffectId == RandomBoxRules.EffectId ||
+                     card.EffectId == JarOfGreedRules.EffectId)
+            {
+                var isDraw = card.EffectId == JarOfGreedRules.EffectId || card.EffectId == RandomBoxRules.EffectId;
+                var prio = useSmartPruning && (hasUnaffordableHandCard || (isDraw && state.AI.Hand.Count < state.AI.MaxHandSize))
+                    ? 102
+                    : 80;
+                if (useSmartPruning && isTemporaryReplicate) prio += 4;
+                actions.Add(new AiAction(prio, new CastScriptedSpellCommand(card.CardId, runtimeId)));
             }
             else
-                actions.Add(new AiAction(80, new CastScriptedSpellCommand(card.CardId, runtimeId)));
+                actions.Add(new AiAction(80 + (useSmartPruning && isTemporaryReplicate ? 4 : 0), new CastScriptedSpellCommand(card.CardId, runtimeId)));
         }
 
-        private static void AddFusion(List<AiAction> actions, BattleState state, string cardId, string runtimeId, bool begin)
+        private static bool HasSciencePowerDemand(BattleState state, Dictionary<string, CardDefinition> cards)
         {
-            var robots = new List<TileCoord>();
-            foreach (var coord in Coordinates)
-                if (RobotFusionRules.IsEligibleRobot(state.AIBoard.GetOccupant(coord))) robots.Add(coord);
-            // Ordered pairs cover equal-upkeep survivor choices; whole groups cover larger fusions without factorial search.
-            foreach (var first in robots)
+            var res = state.AI.Resources;
+            var boardUpkeep = 0;
+            foreach (var occ in state.AIBoard.EnumerateOccupants())
             {
-                foreach (var second in robots)
-                    if (first != second) Add(new[] { first, second });
-                if (robots.Count > 2)
+                if (occ == null || !occ.IsAlive || occ.IsSealbound) continue;
+                var upkeep = occ is UnitState u ? u.SciencePowerUpkeep : occ is BuildingState b ? b.SciencePowerUpkeep : 0;
+                if (upkeep > 0 && !PowerSatelliteRules.IsUpkeepExempt(state.AIBoard, occ))
+                    boardUpkeep += upkeep;
+            }
+            if (boardUpkeep > 0 && res.Power < boardUpkeep + 2) return true;
+
+            var maxSciencePowerCost = 0;
+            foreach (var hc in state.AI.Hand.Cards)
+            {
+                if (!cards.TryGetValue(hc.CardId, out var def) || def.Cost == null) continue;
+                if (def.Cost.Power > maxSciencePowerCost) maxSciencePowerCost = def.Cost.Power;
+            }
+            return maxSciencePowerCost > 0 && res.Power < maxSciencePowerCost + boardUpkeep;
+        }
+
+        private static bool HasUnaffordableCardInHand(BattleState state, Dictionary<string, CardDefinition> cards)
+        {
+            foreach (var hc in state.AI.Hand.Cards)
+            {
+                if (!cards.TryGetValue(hc.CardId, out var def) || def.Cost == null) continue;
+                if (!state.AI.Resources.CanAfford(def.Cost)) return true;
+            }
+            return false;
+        }
+
+        private bool HasMagicDamageOpportunity(BattleState state, ResourceSet extraCost) =>
+            HasMagicDamageOpportunity(state, extraCost, _cards);
+
+        private static bool HasMagicDamageOpportunity(BattleState state, ResourceSet extraCost, Dictionary<string, CardDefinition> cards)
+        {
+            foreach (var occ in state.AIBoard.EnumerateOccupants())
+            {
+                if (occ == null || !occ.IsAlive || occ.IsSealbound) continue;
+                if (occ.CardId == "RedDragon" && !occ.EffectsSuppressed) return true;
+                if (occ.DamageType == DamageType.Magic && !occ.HasSummoningSickness && !occ.CannotAttack &&
+                    occ.RemainingAttacksThisTurn > 0 && occ.Attack > 0 && ManaCannonRules.CanPayAttackCost(state, occ))
+                    return true;
+            }
+            foreach (var hand in state.AI.Hand.Cards)
+            {
+                if (!cards.TryGetValue(hand.CardId, out var def)) continue;
+                var isMagicSpell = (def is DamageSpellCardDefinition dmg && dmg.DamageType == DamageType.Magic) ||
+                    (def is ScriptedSpellCardDefinition scr && scr.Damage > 0 && scr.DamageType == DamageType.Magic);
+                if (!isMagicSpell) continue;
+                var combined = new ResourceSet(
+                    extraCost.Mana + def.Cost.Mana,
+                    extraCost.Qi + def.Cost.Qi,
+                    extraCost.Power + def.Cost.Power,
+                    extraCost.Gold + def.Cost.Gold);
+                if (state.AI.Resources.CanAfford(combined)) return true;
+            }
+            return false;
+        }
+
+        private static int AllyBuffPriorityBonus(OccupantState ally, string effectId)
+        {
+            if (ally == null || !ally.IsAlive) return 0;
+            var bonus = 0;
+            var hits = Math.Max(1, ally.EffectiveHitsPerAttack);
+            if (effectId == BioEnhancerRules.EffectId)
+            {
+                // ATK buffs multiply massively on multi-hitters (Cerberus 3x, A-212/A-413 2x) and high-impact carriers.
+                if (hits >= 3) bonus += 7;
+                else if (hits >= 2) bonus += 5;
+                if (ally.CardId == "Hero" || ally.HasLifeSteal || ally.HasActiveFlying || ally.HasActivePiercing) bonus += 2;
+                if (!ally.HasSummoningSickness && !ally.CannotAttack && ally.RemainingAttacksThisTurn > 0) bonus += 1;
+                if (ally.Attack <= 0) bonus -= 4;
+            }
+            else if (effectId == LifeInjectorRules.EffectId || effectId == NanoMachineRules.EffectId)
+            {
+                if (ally.HasBerserker || ally.CardId == "Hero" || ally.CardId == OrcWarchiefRules.CardId ||
+                    ally.CardId == "RedDragon" || ally.CardId == "BlueDragon" || ally.CardId == "GreenDragon")
+                    bonus += 5;
+                else if (AiPositionEvaluator.IsResourceProducer(ally) || hits >= 2 || ally.Attack >= 25)
+                    bonus += 3;
+            }
+            else if (effectId == StarAbsorbingTomeRules.EffectId)
+            {
+                var power = ally.Attack * hits;
+                if (power >= 45 || ally.CardId == "Hero") bonus += 6;
+                else if (power >= 25) bonus += 3;
+            }
+            else if (effectId == JetpackRules.EffectId)
+            {
+                if (ally.AttackType == AttackType.Melee && ally.Attack * hits >= 25) bonus += 6;
+                else if (ally.AttackType == AttackType.Melee && ally.Attack > 0) bonus += 3;
+            }
+            else if (effectId == KillingStarRules.EffectId)
+            {
+                if (ally.HasLifeSteal || HeroRules.IsHero(ally) || hits >= 2) bonus += 5;
+                if (ally.CurrentHp >= 45) bonus += 4;
+                else if (ally.CurrentHp >= 25) bonus += 2;
+                else if (ally.CurrentHp <= 10) bonus -= 3;
+            }
+            return Math.Max(-4, Math.Min(8, bonus));
+        }
+
+        private static int EnemyTargetPriorityBonus(BoardState enemyBoard, OccupantState enemy)
+        {
+            if (enemy == null || !enemy.IsAlive) return 0;
+            var bonus = 0;
+            if (enemy.CardId == "RedDragon" || enemy.CardId == "BlueDragon" || enemy.CardId == "GreenDragon" ||
+                enemy.CardId == "Hero" || enemy.CardId == "DemonKing" || enemy.CardId == OrcWarchiefRules.CardId)
+                bonus += 6;
+            else if (!enemy.EffectsSuppressed && enemy.CardId == FlyingEyesRules.CardId)
+                bonus += 5;
+            else if (enemy.CardId == OrcChieftainRules.CardId || enemy.CardId == GaebangChiefRules.CardId ||
+                     enemy.CardId == MurimGrandStrategistRules.CardId || enemy.CardId == PhoenixRules.CardId ||
+                     (!enemy.EffectsSuppressed &&
+                      (enemy.CardId == FlyingEyeRules.CardId || enemy.CardId == ScoutDroneRules.CardId ||
+                       enemy.CardId == InnRules.CardId)) ||
+                     AiPositionEvaluator.IsResourceProducer(enemy) ||
+                     AiPositionEvaluator.IsActivePowerSatelliteWithUpkeepAlly(enemyBoard, enemy))
+                bonus += 4;
+            else if (enemy.CardId == WerewolfRules.CardId)
+            {
+                var pack = 0;
+                foreach (var o in enemyBoard.EnumerateOccupants())
+                    if (o != null && o.IsAlive && o.CardId == WerewolfRules.CardId) pack++;
+                bonus += pack >= 2 ? 3 : 1;
+            }
+            else if (enemy.Attack * Math.Max(1, enemy.EffectiveHitsPerAttack) >= 30)
+                bonus += 3;
+            else if (enemy.Attack >= 15)
+                bonus += 1;
+            return Math.Min(6, bonus);
+        }
+
+        private static int AreaColumnScore(BoardState enemyBoard, int startCol, int width)
+        {
+            var score = 0;
+            for (var col = startCol; col < startCol + width && col < BoardState.ColumnCount; col++)
+            {
+                for (var row = 0; row < BoardState.RowCount; row++)
                 {
-                    var all = new List<TileCoord> { first };
-                    foreach (var other in robots) if (other != first) all.Add(other);
-                    Add(all);
+                    var occ = enemyBoard.GetOccupant(new TileCoord(col, row));
+                    if (occ == null || !occ.IsAlive || !occ.CanBeAffected) continue;
+                    var isDrawEngine = !occ.EffectsSuppressed &&
+                        (occ.CardId == FlyingEyesRules.CardId || occ.CardId == FlyingEyeRules.CardId ||
+                         occ.CardId == ScoutDroneRules.CardId);
+                    score += occ is MasterState ? 2 : (AiPositionEvaluator.IsResourceProducer(occ) || isDrawEngine || occ.Attack >= 20 ? 2 : 1);
+                    if (!occ.CanMove || occ.CannotMoveDueToState) score += 2;
                 }
             }
-            void Add(IReadOnlyList<TileCoord> coordinates)
+            return Math.Min(10, score);
+        }
+
+        private static int AreaRowScore(BoardState enemyBoard, int row)
+        {
+            var score = 0;
+            for (var col = 0; col < BoardState.ColumnCount; col++)
             {
-                var finish = new CastScriptedSpellCommand(cardId, coordinates);
-                actions.Add(begin ? new AiAction(85, new CastScriptedSpellCommand(cardId, runtimeId), finish) : new AiAction(85, finish));
+                var occ = enemyBoard.GetOccupant(new TileCoord(col, row));
+                if (occ == null || !occ.IsAlive || !occ.CanBeAffected) continue;
+                score += occ is MasterState ? 2 : 1;
+                if (!occ.CanMove || occ.CannotMoveDueToState) score += 2;
             }
+            return Math.Min(10, score);
+        }
+
+        private static bool HasActiveDestructionInColumn(BoardState board, int column)
+        {
+            for (var row = 0; row < BoardState.RowCount; row++)
+            {
+                var occ = board.GetOccupant(new TileCoord(column, row));
+                if (OccupantDestructionService.HasActiveDestructionEffect(occ)) return true;
+            }
+            return false;
+        }
+
+        private static bool HasActiveDestructionInRow(BoardState board, int row)
+        {
+            for (var col = 0; col < BoardState.ColumnCount; col++)
+            {
+                var occ = board.GetOccupant(new TileCoord(col, row));
+                if (OccupantDestructionService.HasActiveDestructionEffect(occ)) return true;
+            }
+            return false;
         }
     }
 }

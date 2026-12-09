@@ -31,7 +31,7 @@ namespace Project333.Tests.EditMode
             Assert.That(record.DisplayName, Is.EqualTo("공중전함"));
             Assert.That(record.DefinitionType, Is.EqualTo(JsonCardDefinitionKind.Unit));
             Assert.That(record.Affiliation, Is.EqualTo(CardAffiliation.ScienceCivilization));
-            Assert.That(record.Rarity, Is.EqualTo(CardRarity.Uncommon));
+            Assert.That(record.Rarity, Is.EqualTo(CardRarity.Unique));
             Assert.That(record.IncludeInDraft, Is.True);
             Assert.That(record.IncludeInRewards, Is.True);
             Assert.That(record.Cost.Power, Is.EqualTo(10));
@@ -39,7 +39,7 @@ namespace Project333.Tests.EditMode
             Assert.That(record.Cost.Qi, Is.EqualTo(0));
             Assert.That(record.Cost.Gold, Is.EqualTo(0));
             Assert.That(record.Attack, Is.EqualTo(100));
-            Assert.That(record.Health, Is.EqualTo(60));
+            Assert.That(record.Health, Is.EqualTo(90));
             Assert.That(record.AttackType, Is.EqualTo(AttackType.Ranged));
             Assert.That(record.DamageType, Is.EqualTo(DamageType.Physical));
             Assert.That(record.PhysicalDefense, Is.EqualTo(0));
@@ -56,12 +56,13 @@ namespace Project333.Tests.EditMode
 
             var asset = AssetDatabase.LoadAssetAtPath<UnitCardDefinitionAsset>(AssetPath);
             Assert.That(asset, Is.Not.Null);
+            Assert.That(asset.Rarity, Is.EqualTo(CardRarity.Unique));
             var native = asset.ToDefinition() as UnitCardDefinition;
             Assert.That(native, Is.Not.Null);
             Assert.That(native.DisplayName, Is.EqualTo("공중전함"));
             Assert.That(native.Cost.Power, Is.EqualTo(10));
             Assert.That(native.Attack, Is.EqualTo(100));
-            Assert.That(native.Health, Is.EqualTo(60));
+            Assert.That(native.Health, Is.EqualTo(90));
             Assert.That(native.AttackType, Is.EqualTo(AttackType.Ranged));
             Assert.That(native.DamageType, Is.EqualTo(DamageType.Physical));
             Assert.That(native.HasFlying, Is.True);
@@ -78,7 +79,7 @@ namespace Project333.Tests.EditMode
         public void StandardUpgradeSchedule_MatchesConfirmedLevels1To3()
         {
             var expectedAttack = 100;
-            var expectedHp = 60;
+            var expectedHp = 90;
             for (var level = 1; level <= CardUpgradeRules.MaxLevel; level++)
             {
                 if (level == 3)
@@ -91,11 +92,11 @@ namespace Project333.Tests.EditMode
                 }
 
                 Assert.That(CardLevelStatRules.ApplyAttackBonus(CardId, 100, level), Is.EqualTo(expectedAttack), $"Lv.{level} ATK");
-                Assert.That(CardLevelStatRules.ApplyHpBonus(CardId, 60, level), Is.EqualTo(expectedHp), $"Lv.{level} HP");
+                Assert.That(CardLevelStatRules.ApplyHpBonus(CardId, 90, level), Is.EqualTo(expectedHp), $"Lv.{level} HP");
             }
 
             Assert.That(expectedAttack, Is.EqualTo(103));
-            Assert.That(expectedHp, Is.EqualTo(66));
+            Assert.That(expectedHp, Is.EqualTo(96));
         }
 
         [Test]
@@ -114,7 +115,7 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void ScienceUpkeepThree_DrainsWhenInsufficientPowerAndGold_AndIsEligibleForEmpAndRobotFusion()
+        public void ScienceUpkeepThree_DrainsWhenInsufficientPowerAndGold_AndIsEligibleForEmp()
         {
             var jsonPath = Path.Combine(Application.dataPath, "Project333/Resources/Project333/Data/cards.json");
             var provider = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(jsonPath)).CreateProvider();
@@ -136,7 +137,7 @@ namespace Project333.Tests.EditMode
                 hasFlying: definition.HasFlying);
 
             Assert.That(EmpRules.IsAffectedTarget(unit), Is.True);
-            Assert.That(RobotFusionRules.IsEligibleRobot(unit), Is.True);
+            Assert.That(unit.HasRace(UnitRace.Robot), Is.True);
 
             var state = new BattleSetupService().CreateInitialState(new BattleSetupRequest(
                 Enumerable.Range(0, 20).Select(i => $"P-{i}").ToArray(),

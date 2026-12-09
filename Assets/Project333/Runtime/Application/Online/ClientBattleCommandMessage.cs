@@ -37,8 +37,6 @@ namespace Project333.Runtime.Application.Online
 
         public TileCoordDto TargetCoord { get; set; }
 
-        public List<TileCoordDto> SelectedTargetCoords { get; set; } = new List<TileCoordDto>();
-
         public List<string> SelectedCardIds { get; set; } = new List<string>();
     }
 }

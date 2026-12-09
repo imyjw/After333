@@ -164,12 +164,7 @@ internal static class ActiveEffectChecks
                 TargetCoord = new TileCoordDto { Column = 1, Row = 0 }
             };
 
-            // Reject when Power 1 is missing
-            try { session.ApplyCommand(command); throw new Exception("GigaFactory accepted without power."); }
-            catch (InvalidOperationException ex) { if (ex.Message != "자원이 부족합니다.") throw; }
-
-            // Reject when no allied Robot is on board
-            resources.Add(new Project333.Runtime.Domain.Resources.ResourceSet(0, 0, 2, 0));
+            // 2026-12-07: free active. With zero resources the only rejection is a missing allied Robot.
             try { session.ApplyCommand(command); throw new Exception("GigaFactory accepted without robot."); }
             catch (InvalidOperationException ex) { if (ex.Message != GigaFactoryRules.MissingRobotFailureMessage) throw; }
 
@@ -179,7 +174,7 @@ internal static class ActiveEffectChecks
             state.GetBoard(owner).Place(robot.Position, robot);
             var handCountBefore = state.GetPlayer(owner).Hand.Count;
             session.ApplyCommand(command);
-            if (resources.Power != 1 || state.GetPlayer(owner).Hand.Count != handCountBefore + 1 ||
+            if (resources.Power != 0 || resources.Gold != 0 || state.GetPlayer(owner).Hand.Count != handCountBefore + 1 ||
                 !state.GetPlayer(owner).Hand.Contains("A-112"))
                 throw new Exception($"GigaFactory copy failed on seat {owner}: power={resources.Power}, hand={state.GetPlayer(owner).Hand.Count}");
 
@@ -187,6 +182,6 @@ internal static class ActiveEffectChecks
             try { session.ApplyCommand(command); throw new Exception("Duplicate GigaFactory activation accepted."); }
             catch (InvalidOperationException) { }
         }
-        Console.WriteLine("PASS GigaFactory active copy: both seats, power/robot precondition rejections, targeted copy to hand, duplicate rejection.");
+        Console.WriteLine("PASS GigaFactory active copy: both seats, free (no Power spend), robot precondition rejection, targeted copy to hand, duplicate rejection.");
     }
 }

@@ -14,10 +14,10 @@ namespace Project333.Tests.EditMode
 {
     public sealed class AiMovementHazardTests
     {
-        [TestCase(25, 100, false)]
-        [TestCase(100, 25, false)]
-        [TestCase(26, 100, true)]
-        [TestCase(100, 26, true)]
+        [TestCase(BiochemicalBombRules.BaseDamage, 100, false)]
+        [TestCase(100, BiochemicalBombRules.BaseDamage, false)]
+        [TestCase(BiochemicalBombRules.BaseDamage + 1, 100, true)]
+        [TestCase(100, BiochemicalBombRules.BaseDamage + 1, true)]
         public void NewCover_IsCreditedOnlyWhenGuardAndProducerSurviveRealBombDamage(
             int guardHp, int producerHp, bool survives)
         {
@@ -30,8 +30,8 @@ namespace Project333.Tests.EditMode
 
             Assert.That(Score(state, move), Is.EqualTo(46));
             Assert.That(ScoreBeforeTurnStart(state, move, projected), Is.EqualTo(survives ? 46 : -4));
-            Assert.That(projected.AIBoard.GetOccupant(move.To) != null, Is.EqualTo(guardHp > 25));
-            Assert.That(projected.AIBoard.GetOccupant(producer.Position) != null, Is.EqualTo(producerHp > 25));
+            Assert.That(projected.AIBoard.GetOccupant(move.To) != null, Is.EqualTo(guardHp > BiochemicalBombRules.BaseDamage));
+            Assert.That(projected.AIBoard.GetOccupant(producer.Position) != null, Is.EqualTo(producerHp > BiochemicalBombRules.BaseDamage));
         }
 
         [Test]
@@ -39,7 +39,7 @@ namespace Project333.Tests.EditMode
         {
             var state = State();
             Unit(state, "producer", 0, 1, 100, producer: true);
-            var guard = Unit(state, "demon", 4, 0, 25, cardId: DemonKingRules.CardId);
+            var guard = Unit(state, "demon", 4, 0, BiochemicalBombRules.BaseDamage, cardId: DemonKingRules.CardId);
             AddBomb(state);
             var move = new MoveOccupantCommand(guard.Position, new TileCoord(0, 0));
             var projected = Project(state, move);

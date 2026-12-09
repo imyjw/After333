@@ -8,6 +8,7 @@ using Project333.Runtime.Application.Online;
 using Project333.Runtime.Application.Services;
 using Project333.Runtime.Application.Tutorial;
 using Project333.Runtime.Domain.Battle;
+using Project333.Runtime.Domain.Cards;
 using Project333.Runtime.Infrastructure.Data;
 using Project333.Runtime.Presentation.Battle;
 using Project333.Runtime.Presentation.Hand;
@@ -43,7 +44,7 @@ namespace Project333.Tests.EditMode
             Assert.That(CardStatDisplay.TryGetSpellBadge(provider.GetRequired("RPG"), 0, 0, out var rpg, out _), Is.True);
             Assert.That(rpg, Is.EqualTo(40));
             Assert.That(CardStatDisplay.TryGetSpellBadge(provider.GetRequired("BiochemicalBomb"), 0, 20, out var bio, out var bioAmplified), Is.True);
-            Assert.That(bio, Is.EqualTo(25));
+            Assert.That(bio, Is.EqualTo(BiochemicalBombRules.BaseDamage), "follows the card rule (20 since 2026-12-07)");
             Assert.That(bioAmplified, Is.False, "fixed damage ignores SpellPower");
             Assert.That(CardStatDisplay.TryGetSpellBadge(provider.GetRequired("Firewall"), 0, 10, out var firewall, out var firewallAmplified), Is.True);
             Assert.That(firewall, Is.EqualTo(25));

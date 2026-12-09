@@ -47,7 +47,7 @@ namespace Project333.Tests.EditMode
 
         [TestCase("Firewall", "firewall", 33, DamageType.Magic, 47)]
         [TestCase("TimedBomb", "timed_bomb", 33, DamageType.Physical, 42)]
-        [TestCase("BiochemicalBomb", "biochemical_bomb", 25, DamageType.Fixed, 34)]
+        [TestCase("BiochemicalBomb", "biochemical_bomb", 20, DamageType.Fixed, 29)]
         public void PersistentDamage_IsPerTriggerNotDurationTotal(string id, string effect,
             int damage, DamageType type, int expected)
         {
@@ -129,15 +129,6 @@ namespace Project333.Tests.EditMode
             var unit = new UnitCardDefinition("power-consumer", "Power consumer", new ResourceSet(),
                 AttackType.Melee, 10, 20, true, true, 2);
             Assert.That(CardStatDisplay.GetEffectText(unit, text, 13), Is.EqualTo(text));
-        }
-
-        [Test]
-        public void RobotFusion_RemoteLegacyReferenceUsesNewNameOnly()
-        {
-            var definition = new ScriptedSpellCardDefinition(RobotFusionRules.CardId, "로봇 합체",
-                new ResourceSet(), RobotFusionRules.EffectId);
-            Assert.That(CardStatDisplay.GetEffectText(definition, "전력 유지비가 가장 높은 로봇이 남는다.", 0),
-                Is.EqualTo("전력 소모가 가장 높은 로봇이 남는다."));
         }
 
         [Test]

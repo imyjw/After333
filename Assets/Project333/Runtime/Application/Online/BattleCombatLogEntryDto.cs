@@ -33,7 +33,7 @@ namespace Project333.Runtime.Application.Online
         TurnTimedOut = 22,
         TurnStarted = 23,
         BattleEnded = 24,
-        RobotFusion = 25,
+        // 25: retired (former RobotFusion, card removed 2026-12-08). Do not reuse.
         CardGenerated = 26,
         SealboundApplied = 27,
         SealboundReleased = 28,
@@ -102,6 +102,10 @@ namespace Project333.Runtime.Application.Online
         public bool SourceDamagePrevented { get; set; }
 
         public bool TargetDamagePrevented { get; set; }
+
+        // 2026-12-08: the target's damage was stopped by Invincible (shown as "무적" instead of "방어").
+        // Only meaningful with TargetDamagePrevented; false on older records, which keep "방어".
+        public bool TargetInvinciblePrevented { get; set; }
 
         // Optional: old recorded matches remain readable without fabricating historical stats.
 #nullable enable

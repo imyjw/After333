@@ -1,6 +1,6 @@
 # Owned Cards Pixel Layout
 
-The collection uses the same teal/gold button artwork as GameStart. The pixel layout implementation preserved card rules, upgrade costs, account requests, pagination and the six-column/two-row list. Current upgrade prices were separately revised on 2026-10-01, with target Lv.2 adjusted from 5/5 to 6/6 on 2026-10-02; see the [target-level cost table](meta_rules.md#card-upgrade-costs). The list/detail requirements and green upgrade border use the shared cost rule.
+The collection uses the same teal/gold button artwork as GameStart. The pixel layout implementation preserved card rules, upgrade costs, account requests, pagination and the six-column/two-row list. Current upgrade prices (max Lv.3 since 2026-12-01) are 3/33/333 copies and account Resource Gold for target Lv.1/2/3; see the [target-level cost table](meta_rules.md#card-upgrade-costs). The list/detail requirements and green upgrade border use the shared cost rule.
 
 ## Apply
 

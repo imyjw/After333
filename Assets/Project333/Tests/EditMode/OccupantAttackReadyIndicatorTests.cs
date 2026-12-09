@@ -122,14 +122,19 @@ namespace Project333.Tests.EditMode
 
         private static void AssertCenteredStatGroup(RectTransform bar, float expectedCenter)
         {
+            // 2026-12-08: attack icon/value on the left, heart/HP on the right.
             var heart = bar.Find("HeartIcon").GetComponent<RectTransform>();
+            var attackIcon = bar.Find("AttackTypeIcon").GetComponent<RectTransform>();
             var hp = bar.Find("HpText").GetComponent<TMP_Text>();
             var attack = bar.Find("AttackText").GetComponent<TMP_Text>();
             Assert.That(hp.alignment, Is.EqualTo(TextAlignmentOptions.Center));
             Assert.That(attack.alignment, Is.EqualTo(TextAlignmentOptions.Center));
-            var left = heart.anchoredPosition.x - heart.rect.width * heart.localScale.x * 0.5f;
-            var right = attack.rectTransform.anchoredPosition.x +
-                attack.rectTransform.rect.width * attack.rectTransform.localScale.x * 0.5f;
+            Assert.That(attackIcon.anchoredPosition.x, Is.LessThan(attack.rectTransform.anchoredPosition.x));
+            Assert.That(attack.rectTransform.anchoredPosition.x, Is.LessThan(heart.anchoredPosition.x));
+            Assert.That(heart.anchoredPosition.x, Is.LessThan(hp.rectTransform.anchoredPosition.x));
+            var left = attackIcon.anchoredPosition.x - attackIcon.rect.width * attackIcon.localScale.x * 0.5f;
+            var right = hp.rectTransform.anchoredPosition.x +
+                hp.rectTransform.rect.width * hp.rectTransform.localScale.x * 0.5f;
             Assert.That((left + right) * 0.5f, Is.EqualTo(expectedCenter).Within(0.01f),
                 "Both icon/value pairs must be centered together in the space left of the fixed 16px dot lane.");
             Assert.That(left, Is.GreaterThanOrEqualTo(bar.rect.xMin + 3.9f));

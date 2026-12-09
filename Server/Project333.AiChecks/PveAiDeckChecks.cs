@@ -13,18 +13,15 @@ internal static class PveAiDeckChecks
         var catalog = PveAiDeckCatalog.Default;
         var path = Path.Combine(AppContext.BaseDirectory, "Data", PveAiDeckCatalog.FileName);
         var json = File.ReadAllText(path);
-        Check(catalog.Decks.Count == 10, "Ten decks required.");
-        var expected = new Dictionary<string, int>
-        {
-            ["Legendary"] = 1, ["Unique"] = 5, ["Rare"] = 9, ["Uncommon"] = 11, ["Common"] = 7
-        };
+        Check(catalog.Decks.Count == 42 && catalog.Decks.Count >= PveAiDeckCatalog.MinimumDeckCount,
+            $"Expected 42 fixed decks (>= {PveAiDeckCatalog.MinimumDeckCount}), found {catalog.Decks.Count}.");
         var definitions = database.Cards.ToDictionary(card => card.Id);
         var provider = PrototypeCardDefinitions.LoadCardDefinitionProvider();
         for (var index = 0; index < catalog.Decks.Count; index++)
         {
             var selected = catalog.SelectDeck(count =>
             {
-                Check(count == 10, "Selector must receive all ten decks.");
+                Check(count == catalog.Decks.Count, "Selector must receive all catalog decks.");
                 return index;
             });
             Check(ReferenceEquals(selected, catalog.Decks[index]), "Wrong selected deck.");
@@ -34,9 +31,8 @@ internal static class PveAiDeckChecks
                 Check(definitions[group.Key].IncludeInDraft, "Unreleased card included.");
                 Check(group.Count() <= 3, "Copy cap exceeded.");
             }
-            foreach (var pair in expected)
-                Check(selected.CardIds.Count(id => definitions[id].Rarity.ToString() == pair.Key) == pair.Value,
-                    $"Wrong rarity quota: {selected.Id}/{pair.Key}.");
+            Check(selected.CardIds.Count(id => definitions[id].Rarity.ToString() == "Legendary") <= 1,
+                $"Too many Legendary cards: {selected.Id}.");
 
             // Run each real fixed deck through setup and a legal AI command, not just JSON validation.
             var flow = PrototypeCardDefinitions.CreateBattleFlowController(provider);
@@ -57,7 +53,11 @@ internal static class PveAiDeckChecks
         ExpectInvalid(() => catalog.SelectDeck(count => count));
 
         Reject(root => root["schemaVersion"] = 2);
-        Reject(root => root["decks"]!.AsArray().RemoveAt(9));
+        Reject(root =>
+        {
+            var arr = root["decks"]!.AsArray();
+            while (arr.Count >= PveAiDeckCatalog.MinimumDeckCount) arr.RemoveAt(arr.Count - 1);
+        });
         Reject(root => root["decks"]![1]!["id"] = root["decks"]![0]!["id"]!.GetValue<string>());
         Reject(root => root["decks"]![1]!["cards"] = root["decks"]![0]!["cards"]!.DeepClone());
         Reject(root => root["decks"]![0]!["cards"]![0]!["cardId"] = "missing-card");
@@ -67,18 +67,25 @@ internal static class PveAiDeckChecks
         Reject(root => root["decks"]![0]!["cards"]![1]!["count"] = 0);
         Reject(root => root["decks"]![0]!["cards"]![1]!["count"] =
             root["decks"]![0]!["cards"]![1]!["count"]!.GetValue<int>() == 1 ? 2 : 1);
-        Reject(root =>
+        // 2026-12-07: rarity quotas were removed, so a 33-card deck with a different rarity mix is valid.
+        Accept(root =>
         {
             var entries = root["decks"]![0]!["cards"]!.AsArray();
-            var common = entries.First(entry =>
-                definitions[entry!["cardId"]!.GetValue<string>()].Rarity.ToString() == "Common")!;
             var unique = entries.First(entry =>
                 definitions[entry!["cardId"]!.GetValue<string>()].Rarity.ToString() == "Unique" &&
                 entry["count"]!.GetValue<int>() < 3)!;
             unique["count"] = unique["count"]!.GetValue<int>() + 1;
-            var commonCount = common["count"]!.GetValue<int>() - 1;
-            if (commonCount == 0) entries.Remove(common);
-            else common["count"] = commonCount;
+            RemoveOneCommon(entries);
+        });
+        // A second, different Legendary still breaks the one-Legendary deck rule.
+        Reject(root =>
+        {
+            var entries = root["decks"]![0]!["cards"]!.AsArray();
+            var present = entries.Select(entry => entry!["cardId"]!.GetValue<string>()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var extra = definitions.Values.First(card => card.IncludeInDraft &&
+                card.Rarity.ToString() == "Legendary" && !present.Contains(card.Id));
+            entries.Add(new JsonObject { ["cardId"] = extra.Id, ["count"] = 1 });
+            RemoveOneCommon(entries);
         });
         Reject(root => root["decks"]![0]!["cards"]!.AsArray().Add(
             root["decks"]![0]!["cards"]![1]!.DeepClone()));
@@ -111,13 +118,30 @@ internal static class PveAiDeckChecks
         Check(!message.Contains("AI deck:"), "AI deck selected for PvP.");
         Check(Signature(Flow(pvp).CurrentBattleState!.AI) == Signature(opponent.PlayerDeckCardIds),
             "PvP opponent deck replaced.");
-        Console.WriteLine("PASS: 10 fixed decks, quotas/copy caps, all selector indexes, 14 invalid inputs, 10 legal AI decisions, PvE selection/no restart, PvP deck preservation.");
+        Console.WriteLine($"PASS: {catalog.Decks.Count} fixed decks, Legendary/copy caps (no rarity quotas), all selector indexes, 14 invalid inputs + 1 free-rarity deck accepted, {catalog.Decks.Count} legal AI decisions, PvE selection/no restart, PvP deck preservation.");
 
         void Reject(Action<JsonNode> mutate)
         {
             var root = JsonNode.Parse(json)!;
             mutate(root);
             ExpectInvalid(() => PveAiDeckCatalog.FromJson(root.ToJsonString(), database));
+        }
+
+        void Accept(Action<JsonNode> mutate)
+        {
+            var root = JsonNode.Parse(json)!;
+            mutate(root);
+            var accepted = PveAiDeckCatalog.FromJson(root.ToJsonString(), database);
+            Check(accepted.Decks[0].CardIds.Count == 33, "Free-rarity deck lost cards.");
+        }
+
+        void RemoveOneCommon(JsonArray entries)
+        {
+            var common = entries.First(entry =>
+                definitions[entry!["cardId"]!.GetValue<string>()].Rarity.ToString() == "Common")!;
+            var commonCount = common["count"]!.GetValue<int>() - 1;
+            if (commonCount == 0) entries.Remove(common);
+            else common["count"] = commonCount;
         }
     }
 

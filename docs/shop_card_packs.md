@@ -19,7 +19,7 @@
 | 유니크 | 9% |
 | 레전더리 | 3% |
 
-카드 후보는 런 종료 랜덤 카드 보상과 같은 `RewardCardEligibility` 필터를 사용한다. 마스터는 제외하고, `includeInRewards` 및 강화 가능 정책과 사용자 확정 `TrapReturn` 예외를 적용한다. 현재 보상 대상 집계와 플래그는 [메타 규칙](meta_rules.md#rewards)과 [카드 목록](card_catalog.md)을 따른다. 드래프트에 등장한다는 이유만으로 카드팩 대상이 되지는 않는다.
+카드 후보는 런 종료 랜덤 카드 보상과 같은 `RewardCardEligibility` 필터를 사용한다. 마스터는 제외하고, `includeInRewards` 및 강화 가능 정책을 적용한다(2026-11-23 `TrapReturn` 예외 제거). 현재 보상 대상 집계와 플래그는 [메타 규칙](meta_rules.md#rewards)과 [카드 목록](card_catalog.md)을 따른다. 드래프트에 등장한다는 이유만으로 카드팩 대상이 되지는 않는다.
 
 카드팩은 위 고정 확률을 보장하기 위해 다섯 희귀도 모두에 보상 가능 카드가 있어야 한다. 어느 희귀도 후보가 비었거나 후보 ID가 중복되는 등 풀 구성이 유효하지 않으면 `card_pack_pool_unavailable`로 차감 전에 구매를 거절한다. 기존 런 보상의 빈 희귀도 정규화 규칙을 카드팩에 적용하지 않는다.
 

@@ -312,7 +312,7 @@ namespace Project333.Runtime.Application.Accounts
 
             if (webRequest.result != UnityWebRequest.Result.Success)
             {
-                throw new InvalidOperationException(BuildErrorMessage(webRequest));
+                throw AccountHttpException.FromRequest(webRequest, BuildErrorMessage(webRequest));
             }
         }
 

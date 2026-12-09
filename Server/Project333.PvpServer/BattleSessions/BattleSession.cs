@@ -41,6 +41,7 @@ public sealed partial class BattleSession
     private BattleFlowController? _battleFlowController;
     private ICardDefinitionProvider? _cardDefinitionProvider;
     private ICardUpgradeLevelProvider _cardDisplayUpgradeLevels = ZeroCardUpgradeLevelProvider.Instance;
+    private readonly Dictionary<string, int> _aiCardUpgradeLevels = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<BattleCardDrawEvent> _pendingCombatLogCardDrawEvents = new();
     private AiDecisionService? _aiDecisionService;
     private bool _aiPlanning;
@@ -318,25 +319,34 @@ public sealed partial class BattleSession
             }
 
             _cardDefinitionProvider = PrototypeCardDefinitions.LoadCardDefinitionProvider();
-            var cardUpgradeLevelProvider = CreateCardUpgradeLevelProvider();
-            _cardDisplayUpgradeLevels = cardUpgradeLevelProvider;
-            _aiDecisionService = UseServerAiOpponent
-                ? new AiDecisionService(_cardDefinitionProvider, cardUpgradeLevelProvider)
-                : null;
-            _battleFlowController = PrototypeCardDefinitions.CreateBattleFlowController(
-                _cardDefinitionProvider,
-                cardUpgradeLevelProvider);
             var playerDeckCardIds = ResolvePlayerDeckCardIds();
             var selectedAiDeck = UseServerAiOpponent ? PveAiDeckCatalog.Default.SelectDeck() : null;
             var opponentDeckCardIds = UseServerAiOpponent
                 ? selectedAiDeck!.CardIds
                 : ResolveOpponentDeckCardIds();
+            ConfigureServerAiUpgradeLevelsLocked(playerDeckCardIds, opponentDeckCardIds);
+            var cardUpgradeLevelProvider = CreateCardUpgradeLevelProvider();
+            _cardDisplayUpgradeLevels = cardUpgradeLevelProvider;
+            _aiDecisionService = UseServerAiOpponent
+                ? new AiDecisionService(
+                    _cardDefinitionProvider,
+                    new TargetingService(),
+                    cardUpgradeLevelProvider,
+                    AiConcurrencyGate.ResolveAdaptiveOptions(0))
+                : null;
+            _battleFlowController = PrototypeCardDefinitions.CreateBattleFlowController(
+                _cardDefinitionProvider,
+                cardUpgradeLevelProvider);
             var firstPlayerId = _firstPlayerSelector.SelectFirstPlayer();
             _battleFlowController.StartBattle(new BattleSetupRequest(
                 playerDeckCardIds: playerDeckCardIds,
                 aiDeckCardIds: opponentDeckCardIds,
                 firstPlayerId: firstPlayerId,
-                aiMulliganEnabled: !UseServerAiOpponent));
+                aiMulliganEnabled: true));
+            if (UseServerAiOpponent)
+            {
+                ExecuteServerAiOpeningMulliganLocked(firstPlayerId == PlayerId.AI);
+            }
 
             _combatLogRecords.Clear();
             _combatLogSequence = 0;
@@ -416,7 +426,10 @@ public sealed partial class BattleSession
             IBattleCommand command;
             try
             {
-                command = forceEndTurn ? new EndTurnCommand() : planner.GetNextCommand(observation);
+                command = forceEndTurn
+                    ? new EndTurnCommand()
+                    : AiConcurrencyGate.RunWithAdaptiveBudget(adaptiveOptions =>
+                        planner.GetNextCommand(observation, adaptiveOptions));
             }
             catch (Exception ex) when (ex is InvalidOperationException || ex is ArgumentException)
             {
@@ -572,16 +585,9 @@ public sealed partial class BattleSession
                     var cardSpellDamage = CaptureCardSpellDamage(command.CardId, actorRuntimeId);
                     var beforeSnapshot = CaptureBattleSnapshot(_battleFlowController.CurrentBattleState);
                     var resourceEventCountBefore = _battleFlowController.CurrentBattleState?.ResourceChangeEvents.Count ?? 0;
-                    var selectedTargetCoords = ToTileCoords(command.SelectedTargetCoords);
-                    var hasMultipleTargets = selectedTargetCoords.Count > 0;
                     _battleFlowController.ExecuteCommand(
                         actorRuntimeId,
-                        hasMultipleTargets
-                            ? new CastScriptedSpellCommand(
-                                command.CardId,
-                                selectedTargetCoords,
-                                command.HandCardRuntimeId)
-                            : command.HasTarget
+                        command.HasTarget
                             ? new CastScriptedSpellCommand(
                                 command.CardId,
                                 ToRuntimePlayerId(command.TargetOwnerId),
@@ -591,33 +597,18 @@ public sealed partial class BattleSession
                                 command.CardId,
                                 command.HandCardRuntimeId));
                     var afterSnapshot = CaptureBattleSnapshot(_battleFlowController.CurrentBattleState);
-                    if (hasMultipleTargets)
-                    {
-                        AppendRobotFusionEvents(
-                            battleEvents,
-                            beforeSnapshot,
-                            afterSnapshot,
+                    battleEvents.Add(command.HasTarget
+                        ? CreateSpellCastEvent(command, SumDamageValuePopupEvents(), cardSpellDamage)
+                        : CreateSpellCastEvent(
+                            command.CardId,
                             command.ActorId,
-                            selectedTargetCoords);
-                    }
-                    else
-                    {
-                        battleEvents.Add(command.HasTarget
-                            ? CreateSpellCastEvent(command, SumDamageValuePopupEvents(), cardSpellDamage)
-                            : CreateSpellCastEvent(
-                                command.CardId,
-                                command.ActorId,
-                                cardSpellDamage,
-                                ResolveUntargetedSpellEffectToken(command.CardId, actorRuntimeId, resourceEventCountBefore)));
-                        AppendMovedOccupantEvents(battleEvents, beforeSnapshot, afterSnapshot);
-                    }
+                            cardSpellDamage,
+                            ResolveUntargetedSpellEffectToken(command.CardId, actorRuntimeId, resourceEventCountBefore)));
+                    AppendMovedOccupantEvents(battleEvents, beforeSnapshot, afterSnapshot);
 
                     AppendValuePopupEvents(battleEvents, command.ActorId);
-                    if (!hasMultipleTargets)
-                    {
-                        AppendRemovedOccupantEvents(battleEvents, beforeSnapshot, afterSnapshot,
-                            suppressPendingRevival: command.CardId == EarthquakeRules.CardId || command.CardId == MeteorRules.CardId || command.CardId == FireSpearRules.CardId);
-                    }
+                    AppendRemovedOccupantEvents(battleEvents, beforeSnapshot, afterSnapshot,
+                        suppressPendingRevival: command.CardId == EarthquakeRules.CardId || command.CardId == MeteorRules.CardId || command.CardId == FireSpearRules.CardId);
 
                     AppendBattleEndedEventIfNeeded(battleEvents);
                     break;
@@ -799,7 +790,8 @@ public sealed partial class BattleSession
                     pair.Value.AccountId, pair.Value.RunId, pair.Value.DeckId,
                     pair.Value.DeckCardIds.ToArray(),
                     new Dictionary<string, int>(pair.Value.CardUpgradeLevels))).ToArray(),
-                _resultId, _resultEndedReason, AiChallengeAttemptId, _serverAiHumanOnlineSeat.ToString());
+                _resultId, _resultEndedReason, AiChallengeAttemptId, _serverAiHumanOnlineSeat.ToString(),
+                _aiCardUpgradeLevels.Count > 0 ? new Dictionary<string, int>(_aiCardUpgradeLevels) : null);
         }
     }
 
@@ -824,6 +816,15 @@ public sealed partial class BattleSession
                 humanSeat is OnlineBattleSeatId.PlayerA or OnlineBattleSeatId.PlayerB)
                 _serverAiHumanOnlineSeat = humanSeat;
             RestoreSeatMetadata(snapshot);
+            _aiCardUpgradeLevels.Clear();
+            if (snapshot.AiCardUpgradeLevels != null)
+            {
+                foreach (var pair in snapshot.AiCardUpgradeLevels)
+                {
+                    if (!string.IsNullOrWhiteSpace(pair.Key) && pair.Value > 0)
+                        _aiCardUpgradeLevels[pair.Key] = pair.Value;
+                }
+            }
             // Legacy active snapshots use a stable server-derived ID on repeated recovery.
             // Already-ended legacy snapshots have no receipt history; do not replay them.
             if (snapshot.ResultId == Guid.Empty && snapshot.IsBattleEnded)
@@ -834,7 +835,11 @@ public sealed partial class BattleSession
             _cardDefinitionProvider = PrototypeCardDefinitions.LoadCardDefinitionProvider();
             var cardUpgradeLevelProvider = CreateCardUpgradeLevelProvider();
             _aiDecisionService = UseServerAiOpponent
-                ? new AiDecisionService(_cardDefinitionProvider, cardUpgradeLevelProvider)
+                ? new AiDecisionService(
+                    _cardDefinitionProvider,
+                    new TargetingService(),
+                    cardUpgradeLevelProvider,
+                    AiConcurrencyGate.ResolveAdaptiveOptions(0))
                 : null;
             _cardDisplayUpgradeLevels = cardUpgradeLevelProvider;
             _battleFlowController = PrototypeCardDefinitions.CreateBattleFlowController(
@@ -1813,16 +1818,7 @@ public sealed partial class BattleSession
                 var resourceEventCountBefore = _battleFlowController.CurrentBattleState?.ResourceChangeEvents.Count ?? 0;
                 _battleFlowController.ExecuteCommand(actorId, castScriptedSpellCommand);
                 var afterSnapshot = CaptureBattleSnapshot(_battleFlowController.CurrentBattleState);
-                if (castScriptedSpellCommand.HasMultipleTargets)
-                {
-                    AppendRobotFusionEvents(
-                        battleEvents,
-                        beforeSnapshot,
-                        afterSnapshot,
-                        actorDto,
-                        castScriptedSpellCommand.TargetCoords);
-                }
-                else if (castScriptedSpellCommand.HasTarget)
+                if (castScriptedSpellCommand.HasTarget)
                 {
                     battleEvents.Add(CreateSpellCastEvent(
                         castScriptedSpellCommand.CardId,
@@ -1840,20 +1836,14 @@ public sealed partial class BattleSession
                         ResolveUntargetedSpellEffectToken(castScriptedSpellCommand.CardId, actorId, resourceEventCountBefore)));
                 }
 
-                if (!castScriptedSpellCommand.HasMultipleTargets)
-                {
-                    AppendMovedOccupantEvents(battleEvents, beforeSnapshot, afterSnapshot);
-                }
+                AppendMovedOccupantEvents(battleEvents, beforeSnapshot, afterSnapshot);
 
                 AppendValuePopupEvents(battleEvents, actorDto);
-                if (!castScriptedSpellCommand.HasMultipleTargets)
-                {
-                    AppendRemovedOccupantEvents(
-                        battleEvents,
-                        beforeSnapshot,
-                        afterSnapshot,
-                        suppressPendingRevival: castScriptedSpellCommand.CardId == EarthquakeRules.CardId || castScriptedSpellCommand.CardId == MeteorRules.CardId || castScriptedSpellCommand.CardId == FireSpearRules.CardId);
-                }
+                AppendRemovedOccupantEvents(
+                    battleEvents,
+                    beforeSnapshot,
+                    afterSnapshot,
+                    suppressPendingRevival: castScriptedSpellCommand.CardId == EarthquakeRules.CardId || castScriptedSpellCommand.CardId == MeteorRules.CardId || castScriptedSpellCommand.CardId == FireSpearRules.CardId);
 
                 AppendBattleEndedEventIfNeeded(battleEvents);
                 break;
@@ -2052,22 +2042,6 @@ public sealed partial class BattleSession
         }
 
         return new TileCoord(coord.Column, coord.Row);
-    }
-
-    private static IReadOnlyList<TileCoord> ToTileCoords(IReadOnlyList<ServerTileCoordDto>? coords)
-    {
-        if (coords == null || coords.Count == 0)
-        {
-            return Array.Empty<TileCoord>();
-        }
-
-        var result = new List<TileCoord>(coords.Count);
-        for (var index = 0; index < coords.Count; index += 1)
-        {
-            result.Add(ToTileCoord(coords[index], $"selected target #{index + 1}"));
-        }
-
-        return result;
     }
 
     private int? CaptureCardSpellDamage(string? cardId, PlayerId ownerId)
@@ -2618,77 +2592,6 @@ public sealed partial class BattleSession
         }
     }
 
-    private static void AppendRobotFusionEvents(
-        List<BattleEventDto> battleEvents,
-        ServerBattleSnapshot beforeSnapshot,
-        ServerBattleSnapshot afterSnapshot,
-        PlayerIdDto actorId,
-        IReadOnlyList<TileCoord> selectedCoords)
-    {
-        if (battleEvents == null || beforeSnapshot == null || afterSnapshot == null ||
-            selectedCoords == null || selectedCoords.Count < RobotFusionRules.MinimumRobotCount)
-        {
-            return;
-        }
-
-        var runtimeOwnerId = ToRuntimePlayerId(actorId);
-        var selectedBefore = selectedCoords
-            .Select(coord => beforeSnapshot.FindByCoord(runtimeOwnerId, coord))
-            .Where(occupant => occupant != null)
-            .ToList();
-        var survivorBefore = selectedBefore.FirstOrDefault(occupant =>
-            afterSnapshot.FindByRuntimeId(occupant!.RuntimeId) != null);
-        if (survivorBefore == null)
-        {
-            return;
-        }
-
-        var survivorAfter = afterSnapshot.FindByRuntimeId(survivorBefore.RuntimeId);
-        if (survivorAfter == null)
-        {
-            return;
-        }
-
-        battleEvents.Add(new BattleEventDto
-        {
-            EventType = BattleEventType.RobotFusionResolved,
-            SourceOwnerId = actorId,
-            TargetOwnerId = actorId,
-            TargetCoord = ToServerTileCoord(survivorAfter.Coord),
-            RuntimeId = survivorAfter.RuntimeId,
-            CardId = RobotFusionRules.CardId,
-            SourceCardId = RobotFusionRules.CardId,
-            TargetRuntimeId = survivorAfter.RuntimeId,
-            TargetCardId = survivorAfter.CardId,
-            AttackBonus = Math.Max(0, survivorAfter.BaseAttack - survivorBefore.BaseAttack),
-            HpBonus = Math.Max(0, survivorAfter.MaxHp - survivorBefore.MaxHp),
-            Message = $"RobotFusionResolved survivor={survivorAfter.CardId}"
-        });
-
-        foreach (var absorbed in selectedBefore)
-        {
-            if (absorbed == null || string.Equals(absorbed.RuntimeId, survivorAfter.RuntimeId, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            battleEvents.Add(new BattleEventDto
-            {
-                EventType = BattleEventType.OccupantAbsorbed,
-                SourceOwnerId = actorId,
-                TargetOwnerId = actorId,
-                TargetCoord = ToServerTileCoord(absorbed.Coord),
-                RuntimeId = absorbed.RuntimeId,
-                CardId = absorbed.CardId,
-                SourceRuntimeId = survivorAfter.RuntimeId,
-                SourceCardId = RobotFusionRules.CardId,
-                TargetRuntimeId = absorbed.RuntimeId,
-                TargetCardId = absorbed.CardId,
-                Message = $"OccupantAbsorbed {absorbed.CardId}"
-            });
-        }
-    }
-
     private void AppendBattleEndedEventIfNeeded(List<BattleEventDto> battleEvents)
     {
         var battleState = _battleFlowController?.CurrentBattleState;
@@ -2901,11 +2804,6 @@ public sealed partial class BattleSession
                 .Where(effect => effect != null)
                 .Select(CreatePersistentEffectSnapshot)
                 .ToList(),
-            battleState.PendingRobotFusion == null
-                ? null
-                : new BattleSessionPendingRobotFusionSnapshot(
-                    battleState.PendingRobotFusion.OwnerId.ToString(),
-                    battleState.PendingRobotFusion.CardId),
             battleState.Result.IsDraw,
             CreateArmedTrapSnapshots(battleState));
     }
@@ -3108,14 +3006,6 @@ public sealed partial class BattleSession
                 effectSnapshot.IsExpired,
                 effectSnapshot.RemainingTriggers);
             battleState.PersistentEffects.Add(effect);
-        }
-
-        if (snapshot.PendingRobotFusion != null &&
-            !string.IsNullOrWhiteSpace(snapshot.PendingRobotFusion.CardId))
-        {
-            battleState.RestorePendingRobotFusion(
-                ParseRuntimePlayerId(snapshot.PendingRobotFusion.OwnerId, PlayerId.Player),
-                snapshot.PendingRobotFusion.CardId);
         }
 
         if (snapshot.IsDraw)
@@ -3571,6 +3461,7 @@ public sealed partial class BattleSession
             TargetRemoved = record.TargetRemoved,
             SourceDamagePrevented = record.SourceDamagePrevented,
             TargetDamagePrevented = record.TargetDamagePrevented,
+            TargetInvinciblePrevented = record.TargetInvinciblePrevented,
             SourcePreview = record.SourcePreview?.Clone(),
             TargetPreview = record.TargetPreview?.Clone(),
             TargetPreviews = record.TargetPreviews == null
@@ -3666,24 +3557,6 @@ public sealed partial class BattleSession
             candidate?.EventType == BattleEventType.TurnStarted);
         var timerExpiredEvent = battleEvents.FirstOrDefault(candidate =>
             candidate?.EventType == BattleEventType.TurnTimerExpired);
-        var robotFusionEvent = battleEvents.FirstOrDefault(candidate =>
-            candidate?.EventType == BattleEventType.RobotFusionResolved);
-
-        if (robotFusionEvent != null)
-        {
-            AppendCombatLogRecord(new BattleCombatLogEntryDto
-            {
-                EntryType = BattleCombatLogEntryType.RobotFusion,
-                SourceOwnerId = ToRuntimePlayerId(robotFusionEvent.SourceOwnerId),
-                TargetOwnerId = ToRuntimePlayerId(robotFusionEvent.TargetOwnerId),
-                SourceCardId = RobotFusionRules.CardId,
-                TargetCardId = robotFusionEvent.TargetCardId ?? string.Empty,
-                TargetCoord = CloneTileCoord(robotFusionEvent.TargetCoord),
-                AttackBonus = Math.Max(0, robotFusionEvent.AttackBonus),
-                HpBonus = Math.Max(0, robotFusionEvent.HpBonus)
-            });
-        }
-
         if (attackEvent != null)
         {
             AppendAttackCombatLogs(attackEvent, battleEvents, beforeSnapshot);
@@ -4252,6 +4125,11 @@ public sealed partial class BattleSession
             TargetRemoved = IsRemoved(battleEvents, declaredTarget.RuntimeId),
             SourceDamagePrevented = counterHits.Count == 0,
             TargetDamagePrevented = targetHits.Count == 0,
+            // "무적" only when the declared target's normal-attack damage was actually stopped by Invincible.
+            TargetInvinciblePrevented = targetHits.Count == 0 && battleEvents.Any(candidate =>
+                candidate?.EventType == BattleEventType.InvinciblePrevented &&
+                candidate.ValueCause == BattleValueChangeCause.NormalAttack &&
+                string.Equals(candidate.TargetRuntimeId, declaredTarget.RuntimeId, StringComparison.Ordinal)),
             SourcePreview = attacker.Preview?.WithOutcome(counterHits.Sum(hit => hit.Amount),
                 IsRemoved(battleEvents, attacker.RuntimeId) || counterHits.Any(hit => hit.HpAfter <= 0)),
             TargetPreview = declaredTarget.Preview?.WithOutcome(targetHits.Sum(hit => hit.Amount),
@@ -4541,9 +4419,7 @@ public sealed partial class BattleSession
         var matchingEvents = battleEvents
             .Where(candidate => candidate != null &&
                                 predicate(candidate) &&
-                                (candidate.EventType == BattleEventType.DamageApplied ||
-                                 candidate.EventType == BattleEventType.HealingApplied) &&
-                                candidate.Amount > 0 &&
+                                IsLoggableValueChange(candidate) &&
                                 candidate.ValueCause != BattleValueChangeCause.NormalAttack &&
                                 candidate.ValueCause != BattleValueChangeCause.Counterattack)
             .ToList();
@@ -4552,9 +4428,10 @@ public sealed partial class BattleSession
             return;
         }
 
+        // Blocked and Invincible packets share their damage group so batch previews list every target hit.
         foreach (var group in matchingEvents.GroupBy(candidate => new
                  {
-                     candidate!.EventType,
+                     IsHealing = candidate!.EventType == BattleEventType.HealingApplied,
                      candidate.ValueCause,
                      SourceOwnerId = ToRuntimePlayerId(candidate.SourceOwnerId),
                      SourceCardId = candidate.SourceCardId ?? string.Empty,
@@ -4573,7 +4450,8 @@ public sealed partial class BattleSession
 
             foreach (var battleEvent in groupEvents)
             {
-                if (battleEvent.EventType == BattleEventType.DamageApplied)
+                if (battleEvent.EventType == BattleEventType.DamageApplied ||
+                    battleEvent.EventType == BattleEventType.InvinciblePrevented)
                 {
                     AppendDamageCombatLog(battleEvent, beforeSnapshot, battleEvents, sourcePreview, batchTargets);
                 }
@@ -4582,6 +4460,24 @@ public sealed partial class BattleSession
                     AppendHealingCombatLog(battleEvent, beforeSnapshot, battleEvents, sourcePreview, batchTargets);
                 }
             }
+        }
+    }
+
+    // User decision 2026-12-08: spell/effect damage stays in the combat log even when it removed no HP —
+    // blocked by defence/Sealbound (grey "0" popup) or stopped by Invincible. Zero healing is still omitted,
+    // and an Endure packet at HP 1 is covered by its own EndureTriggered line.
+    private static bool IsLoggableValueChange(BattleEventDto candidate)
+    {
+        switch (candidate.EventType)
+        {
+            case BattleEventType.HealingApplied:
+                return candidate.Amount > 0;
+            case BattleEventType.DamageApplied:
+                return candidate.Amount > 0 || candidate.IsBlocked;
+            case BattleEventType.InvinciblePrevented:
+                return true;
+            default:
+                return false;
         }
     }
 
@@ -4603,7 +4499,8 @@ public sealed partial class BattleSession
         BattleCombatLogCardSnapshotDto? sourcePreview = null,
         IReadOnlyList<BattleCombatLogCardSnapshotDto>? batchTargetPreviews = null)
     {
-        if ((battleEvent.Amount <= 0 && !battleEvent.IsBlocked) ||
+        var isInvinciblePrevented = battleEvent.EventType == BattleEventType.InvinciblePrevented;
+        if ((battleEvent.Amount <= 0 && !battleEvent.IsBlocked && !isInvinciblePrevented) ||
             battleEvent.ValueCause == BattleValueChangeCause.NormalAttack ||
             battleEvent.ValueCause == BattleValueChangeCause.Counterattack)
         {
@@ -4614,7 +4511,8 @@ public sealed partial class BattleSession
         var targetOwnerId = ToRuntimePlayerId(battleEvent.TargetOwnerId);
         var target = beforeSnapshot?.FindByRuntimeId(battleEvent.TargetRuntimeId);
         var targetCardId = target?.CardId ?? battleEvent.TargetCardId;
-        var killed = IsKilledByEffectDamage(battleEvent, allEvents, targetOwnerId);
+        // A zero-damage packet (blocked or Invincible) never kills, even if another packet removed the target.
+        var killed = battleEvent.Amount > 0 && IsKilledByEffectDamage(battleEvent, allEvents, targetOwnerId);
         var singleTargetPreview = BuildSingleEventTargetPreview(battleEvent, allEvents, beforeSnapshot);
         var resolvedSourcePreview = sourcePreview?.Clone() ?? CreateEffectSourcePreview(
             sourceOwnerId,
@@ -4645,6 +4543,9 @@ public sealed partial class BattleSession
                 Math.Max(0, battleEvent.HpAfter)
             },
             TargetRemoved = killed,
+            // Invincible = prevented + "무적"; a blocked hit = HP unchanged with amount 0 (badge "0").
+            TargetDamagePrevented = isInvinciblePrevented,
+            TargetInvinciblePrevented = isInvinciblePrevented,
             SourcePreview = resolvedSourcePreview,
             TargetPreview = singleTargetPreview,
             TargetPreviews = resolvedTargetPreviews,
@@ -4808,7 +4709,7 @@ public sealed partial class BattleSession
             return preview.WithOutcome(0, false);
         }
 
-        var killed = IsKilledByEffectDamage(battleEvent, allEvents, targetOwnerId);
+        var killed = battleEvent.Amount > 0 && IsKilledByEffectDamage(battleEvent, allEvents, targetOwnerId);
         return preview.WithOutcome(Math.Max(0, battleEvent.Amount), killed);
     }
 
@@ -5711,11 +5612,13 @@ public sealed partial class BattleSession
     private sealed class BattleSeatMetadata
     {
         public BattleSeatMetadata(string accountId, string runId, string deckId,
-            IEnumerable<string> deckCardIds, IEnumerable<KeyValuePair<string, int>> cardUpgradeLevels, string reconnectIdentityKey)
+            IEnumerable<string> deckCardIds, IEnumerable<KeyValuePair<string, int>> cardUpgradeLevels,
+            string reconnectIdentityKey, int runWins = 0)
         {
             AccountId = (accountId ?? string.Empty).Trim();
             RunId = (runId ?? string.Empty).Trim();
             DeckId = (deckId ?? string.Empty).Trim();
+            RunWins = Math.Max(0, runWins);
             ReconnectIdentityKey = reconnectIdentityKey ?? string.Empty;
             DeckCardIds = Array.AsReadOnly(deckCardIds.ToArray());
             CardUpgradeLevels = new System.Collections.ObjectModel.ReadOnlyDictionary<string, int>(
@@ -5725,6 +5628,7 @@ public sealed partial class BattleSession
         public string AccountId { get; }
         public string RunId { get; }
         public string DeckId { get; }
+        public int RunWins { get; }
         public string ReconnectIdentityKey { get; }
         public IReadOnlyList<string> DeckCardIds { get; }
         public IReadOnlyDictionary<string, int> CardUpgradeLevels { get; }
@@ -5777,6 +5681,66 @@ public sealed partial class BattleSession
         return ResolveDeckCardIds(PlayerIdDto.AI, "ai");
     }
 
+    private void ConfigureServerAiUpgradeLevelsLocked(
+        IReadOnlyList<string> playerDeckCardIds,
+        IReadOnlyList<string> opponentDeckCardIds)
+    {
+        _aiCardUpgradeLevels.Clear();
+        if (!UseServerAiOpponent || _cardDefinitionProvider == null)
+        {
+            return;
+        }
+
+        _seatMetadata.TryGetValue(PlayerIdDto.Player, out var humanSeat);
+        var playerRunWins = humanSeat?.RunWins ?? 0;
+        var playerUpgrades = humanSeat?.CardUpgradeLevels;
+        var targetLevel = AiUpgradeLevelPolicy.ResolveTargetLevel(
+            isGoldDungeon: AiChallengeAttemptId.HasValue,
+            playerRunWins: playerRunWins,
+            playerDeckCardIds: playerDeckCardIds,
+            playerCardUpgradeLevels: playerUpgrades,
+            cardDefinitionProvider: _cardDefinitionProvider);
+
+        var levels = AiUpgradeLevelPolicy.BuildAiCardUpgradeLevels(
+            opponentDeckCardIds,
+            _cardDefinitionProvider,
+            targetLevel);
+        foreach (var pair in levels)
+        {
+            _aiCardUpgradeLevels[pair.Key] = pair.Value;
+        }
+    }
+
+    private void ExecuteServerAiOpeningMulliganLocked(bool aiIsFirstPlayer)
+    {
+        if (_battleFlowController?.CurrentBattleState == null || _cardDefinitionProvider == null)
+        {
+            return;
+        }
+
+        var state = _battleFlowController.CurrentBattleState;
+        if (state.Phase != PhaseType.Mulligan || state.AI.HasUsedMulligan)
+        {
+            return;
+        }
+
+        var policy = new AiMulliganPolicy();
+        var replaceCardIds = policy.SelectCardsToReplace(
+            state.AI.Hand.CardIds,
+            aiIsFirstPlayer,
+            _cardDefinitionProvider,
+            state.AI.Deck.CardIds,
+            AiNeuralValueModel.TryGetDefault());
+        if (replaceCardIds.Count > 0)
+        {
+            _battleFlowController.ApplyMulligan(PlayerId.AI, replaceCardIds, new SystemDeckShuffler());
+        }
+        else
+        {
+            _battleFlowController.PassMulligan(PlayerId.AI);
+        }
+    }
+
     private ICardUpgradeLevelProvider CreateCardUpgradeLevelProvider()
     {
         var provider = new InMemoryCardUpgradeLevelProvider();
@@ -5786,6 +5750,14 @@ public sealed partial class BattleSession
             foreach (var upgrade in pair.Value.CardUpgradeLevels)
             {
                 provider.SetUpgradeLevel(ownerId, upgrade.Key, upgrade.Value);
+            }
+        }
+
+        if (UseServerAiOpponent)
+        {
+            foreach (var upgrade in _aiCardUpgradeLevels)
+            {
+                provider.SetUpgradeLevel(PlayerId.AI, upgrade.Key, upgrade.Value);
             }
         }
 
@@ -5857,7 +5829,8 @@ public sealed partial class BattleSession
 
         _seatMetadata[connection.AssignedSeatId] = new BattleSeatMetadata(
             connection.AccountId, connection.RunId, connection.DeckId,
-            connection.PlayerDeckCardIds, connection.CardUpgradeLevels, GetReconnectIdentityKey(connection));
+            connection.PlayerDeckCardIds, connection.CardUpgradeLevels, GetReconnectIdentityKey(connection),
+            connection.RunWins);
     }
 
     private BattleSessionConnectionSnapshot CreateConnectionSnapshot(BattleClientConnection connection)
@@ -5924,7 +5897,8 @@ public sealed record BattleSessionPersistenceSnapshot(
     Guid ResultId = default,
     string ResultEndedReason = "normal",
     Guid? AiChallengeAttemptId = null,
-    string ServerAiHumanOnlineSeat = "PlayerA");
+    string ServerAiHumanOnlineSeat = "PlayerA",
+    IReadOnlyDictionary<string, int>? AiCardUpgradeLevels = null);
 
 public sealed record BattleSessionParticipantSnapshot(
     string RuntimeSeatId,
@@ -5961,13 +5935,8 @@ public sealed record BattleSessionDomainSnapshot(
     BattleSessionBoardSnapshot PlayerBoard,
     BattleSessionBoardSnapshot AIBoard,
     IReadOnlyList<BattleSessionPersistentEffectSnapshot> PersistentEffects,
-    BattleSessionPendingRobotFusionSnapshot? PendingRobotFusion = null,
     bool IsDraw = false,
     IReadOnlyList<BattleSessionArmedTrapSnapshot>? ArmedTraps = null);
-
-public sealed record BattleSessionPendingRobotFusionSnapshot(
-    string OwnerId,
-    string CardId);
 
 public sealed record BattleSessionPlayerSnapshot(
     string PlayerId,

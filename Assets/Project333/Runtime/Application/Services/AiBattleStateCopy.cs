@@ -46,8 +46,6 @@ namespace Project333.Runtime.Application.Services
             result.AI.RestoreHiddenTrapCount(source.AI.HiddenTrapCount);
             result.RestoreRuntimeState(source.TurnNumber, source.ActivePlayerId, source.Phase);
             result.Counters.Restore(source.Counters.ActionSequence);
-            if (source.PendingRobotFusion != null)
-                result.RestorePendingRobotFusion(source.PendingRobotFusion.OwnerId, source.PendingRobotFusion.CardId);
             if (source.Result.IsDraw) result.EndBattleAsDraw();
             else if (source.Result.HasWinner) result.EndBattle(source.Result.Winner);
             return result;
@@ -90,7 +88,7 @@ namespace Project333.Runtime.Application.Services
             var key = new StringBuilder();
             key.Append(state.TurnNumber).Append('/').Append(state.ActivePlayerId).Append('/').Append(state.Phase)
                 .Append('/').Append(state.Result.HasResult).Append('/').Append(state.Result.Winner)
-                .Append('/').Append(state.Result.IsDraw).Append('/').Append(state.PendingRobotFusion?.CardId);
+                .Append('/').Append(state.Result.IsDraw);
             foreach (var id in new[] { PlayerId.AI, PlayerId.Player })
             {
                 var player = state.GetPlayer(id);

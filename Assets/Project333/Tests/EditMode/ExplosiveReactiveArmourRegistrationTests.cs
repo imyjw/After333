@@ -45,8 +45,8 @@ namespace Project333.Tests.EditMode
             var database = Database();
             var validation = CardDatabaseValidator.Validate(database);
             Assert.That(validation.IsValid, Is.True, string.Join(Environment.NewLine, validation.Errors));
-            Assert.That(database.Cards.Count, Is.EqualTo(118));
-            Assert.That(database.Cards.Select(card => card.Id).Distinct().Count(), Is.EqualTo(118));
+            Assert.That(database.Cards.Count, Is.EqualTo(119));
+            Assert.That(database.Cards.Select(card => card.Id).Distinct().Count(), Is.EqualTo(119));
             Assert.That(database.Cards.Count(card => card.DefinitionType == JsonCardDefinitionKind.TrapSpell), Is.EqualTo(7));
             var record = ArmourRecord(database);
             Assert.That(record.DisplayName, Is.EqualTo(ExplosiveReactiveArmourCardRules.DisplayName));
@@ -143,9 +143,9 @@ namespace Project333.Tests.EditMode
         {
             var catalog = AssetDatabase.LoadAssetAtPath<CardDefinitionCatalogAsset>(CatalogPath);
             Assert.That(catalog, Is.Not.Null);
-            Assert.That(catalog.Cards.Count, Is.EqualTo(115));
+            Assert.That(catalog.Cards.Count, Is.EqualTo(116));
             Assert.That(catalog.Cards.All(card => card != null), Is.True);
-            Assert.That(catalog.Cards.Select(card => card.CardId).Distinct().Count(), Is.EqualTo(115));
+            Assert.That(catalog.Cards.Select(card => card.CardId).Distinct().Count(), Is.EqualTo(116));
             Assert.That(catalog.Cards.Count(card => card.HasTrap), Is.EqualTo(7));
             Assert.That(catalog.Cards[50].CardId, Is.EqualTo(ExplosiveReactiveArmourCardRules.CardId));
             Assert.That(catalog.Cards[49].CardId, Is.EqualTo(TrapMirrorFieldCardRules.CardId));

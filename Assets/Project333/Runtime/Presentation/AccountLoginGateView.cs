@@ -1,34 +1,35 @@
-﻿using System;
+using System;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
 
 namespace Project333.Runtime.Presentation.Startup
 {
+    // Start-screen login gate. Since 2026-12-09 the app signs in with Google only:
+    // the Game ID / password / display-name fields and the login/register buttons were
+    // removed (user decision; server /auth/register and /auth/login stay for test tools).
     [DisallowMultipleComponent]
     public sealed class AccountLoginGateView : MonoBehaviour
     {
         // Above tutorial/gifts/wallet, while the settings gear and menu remain at 30000.
         public const int SortingOrder = 29995;
+        public const string DefaultStatus = "Google 계정으로 로그인해주세요.";
+        private const int GoogleOnlyLayoutVersion = 2;
+        private static readonly string[] ObsoleteControlNames =
+        {
+            "GameIdInput", "PasswordInput", "DisplayNameInput", "LoginButton", "RegisterButton",
+            "GuestButton", "CloseButton"
+        };
+
         private Canvas _canvas;
         private readonly Vector3[] _screenCorners = new Vector3[4];
+        [SerializeField, HideInInspector] private int _layoutVersion;
         [SerializeField] private Image _backdrop;
         [SerializeField] private RectTransform _panel;
         [SerializeField] private Text _titleText;
         [SerializeField] private Text _statusText;
-        [SerializeField] private InputField _gameIdInput;
-        [SerializeField] private InputField _passwordInput;
-        [SerializeField] private InputField _displayNameInput;
-        [SerializeField] private Button _loginButton;
-        [SerializeField] private Text _loginButtonLabel;
-        [SerializeField] private Button _registerButton;
-        [SerializeField] private Text _registerButtonLabel;
         [SerializeField] private Button _googleButton;
         [SerializeField] private Text _googleButtonLabel;
-
-        public string GameId => _gameIdInput == null ? string.Empty : _gameIdInput.text.Trim();
-        public string Password => _passwordInput == null ? string.Empty : _passwordInput.text;
-        public string DisplayName => _displayNameInput == null ? string.Empty : _displayNameInput.text.Trim();
 
         public void EnsureEditableHierarchy()
         {
@@ -88,7 +89,7 @@ namespace Project333.Runtime.Presentation.Startup
                 _titleText,
                 "TitleText",
                 _panel,
-                new Vector2(0f, -52f),
+                new Vector2(0f, -56f),
                 new Vector2(660f, 54f),
                 34,
                 FontStyle.Bold,
@@ -97,54 +98,55 @@ namespace Project333.Runtime.Presentation.Startup
                 _statusText,
                 "StatusText",
                 _panel,
-                new Vector2(0f, -108f),
-                new Vector2(660f, 52f),
-                21,
+                new Vector2(0f, -122f),
+                new Vector2(660f, 92f),
+                22,
                 FontStyle.Normal,
-                "로그인 방법을 선택해주세요.");
+                DefaultStatus);
+            foreach (var name in ObsoleteControlNames)
+            {
+                RemoveObsoleteControl(name);
+            }
 
-            _gameIdInput = ResolveOrCreateInput(
-                _gameIdInput,
-                "GameIdInput",
-                "Game ID",
-                new Vector2(0f, -178f),
-                InputField.ContentType.Standard);
-            _passwordInput = ResolveOrCreateInput(
-                _passwordInput,
-                "PasswordInput",
-                "비밀번호",
-                new Vector2(0f, -246f),
-                InputField.ContentType.Password);
-            _displayNameInput = ResolveOrCreateInput(
-                _displayNameInput,
-                "DisplayNameInput",
-                "표시 이름 (회원가입 시 선택)",
-                new Vector2(0f, -314f),
-                InputField.ContentType.Standard);
-
-            _loginButton = ResolveOrCreateButton(
-                _loginButton,
-                "LoginButton",
-                "로그인",
-                new Vector2(-167f, -394f),
-                new Vector2(316f, 62f),
-                out _loginButtonLabel);
-            _registerButton = ResolveOrCreateButton(
-                _registerButton,
-                "RegisterButton",
-                "회원가입",
-                new Vector2(167f, -394f),
-                new Vector2(316f, 62f),
-                out _registerButtonLabel);
-            RemoveObsoleteControl("GuestButton");
-            RemoveObsoleteControl("CloseButton");
             _googleButton = ResolveOrCreateButton(
                 _googleButton,
                 "GoogleButton",
                 "Google로 로그인",
-                new Vector2(0f, -470f),
-                new Vector2(650f, 62f),
+                new Vector2(0f, -248f),
+                new Vector2(650f, 76f),
                 out _googleButtonLabel);
+            ApplyGoogleOnlyLayoutOnce();
+        }
+
+        // Existing scenes were laid out for the Game ID form (panel 660 high). Shrink once
+        // to title + status + Google button; later Inspector edits are kept.
+        private void ApplyGoogleOnlyLayoutOnce()
+        {
+            if (_layoutVersion >= GoogleOnlyLayoutVersion) return;
+            Place(_panel, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, 380f));
+            Place(_titleText != null ? _titleText.rectTransform : null, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -56f), new Vector2(660f, 54f));
+            Place(_statusText != null ? _statusText.rectTransform : null, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -122f), new Vector2(660f, 92f));
+            Place(_googleButton != null ? (RectTransform)_googleButton.transform : null, new Vector2(0.5f, 1f),
+                new Vector2(0.5f, 1f), new Vector2(0f, -248f), new Vector2(650f, 76f));
+            if (_statusText != null)
+            {
+                _statusText.fontSize = 22;
+                _statusText.verticalOverflow = VerticalWrapMode.Truncate;
+            }
+
+            _layoutVersion = GoogleOnlyLayoutVersion;
+        }
+
+        private static void Place(RectTransform rect, Vector2 anchor, Vector2 pivot, Vector2 position, Vector2 size)
+        {
+            if (rect == null) return;
+            rect.anchorMin = anchor;
+            rect.anchorMax = anchor;
+            rect.pivot = pivot;
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
         }
 
         private void OnEnable() => ApplyBackdropLayout();
@@ -183,13 +185,8 @@ namespace Project333.Runtime.Presentation.Startup
             if (rect.anchoredPosition != position) rect.anchoredPosition = position;
         }
 
-        public void Bind(
-            UnityAction loginAction,
-            UnityAction registerAction,
-            UnityAction googleAction)
+        public void Bind(UnityAction googleAction)
         {
-            BindButton(_loginButton, loginAction);
-            BindButton(_registerButton, registerAction);
             BindButton(_googleButton, googleAction);
         }
 
@@ -201,34 +198,24 @@ namespace Project333.Runtime.Presentation.Startup
             }
         }
 
-        public void SetState(bool busy, string status, bool googleAvailable)
+        public void SetState(bool busy, string status, bool googleAvailable) =>
+            SetState(busy, status, googleAvailable, "Google 로그인 준비 중");
+
+        // googleUnavailableLabel says why Google is off (e.g. waiting for the server), 2026-12-08.
+        public void SetState(bool busy, string status, bool googleAvailable, string googleUnavailableLabel)
         {
             if (_statusText != null)
             {
-                _statusText.text = string.IsNullOrWhiteSpace(status)
-                    ? "로그인 방법을 선택해주세요."
-                    : status;
+                _statusText.text = string.IsNullOrWhiteSpace(status) ? DefaultStatus : status;
             }
 
-            SetInteractable(_loginButton, !busy);
-            SetInteractable(_registerButton, !busy);
             SetInteractable(_googleButton, !busy && googleAvailable);
-
-            if (_loginButtonLabel != null)
-            {
-                _loginButtonLabel.text = busy ? "처리 중" : "로그인";
-            }
-
-            if (_registerButtonLabel != null)
-            {
-                _registerButtonLabel.text = busy ? "처리 중" : "회원가입";
-            }
 
             if (_googleButtonLabel != null)
             {
                 _googleButtonLabel.text = googleAvailable
                     ? busy ? "처리 중" : "Google로 로그인"
-                    : "Google 로그인 준비 중";
+                    : string.IsNullOrWhiteSpace(googleUnavailableLabel) ? "Google 로그인 준비 중" : googleUnavailableLabel;
             }
         }
 
@@ -250,7 +237,7 @@ namespace Project333.Runtime.Presentation.Startup
             current.anchorMin = new Vector2(0.5f, 0.5f);
             current.anchorMax = new Vector2(0.5f, 0.5f);
             current.pivot = new Vector2(0.5f, 0.5f);
-            current.sizeDelta = new Vector2(760f, 580f);
+            current.sizeDelta = new Vector2(760f, 380f);
             current.anchoredPosition = Vector2.zero;
             panelObject.GetComponent<Image>().color = new Color(0.025f, 0.05f, 0.075f, 0.98f);
             return current;
@@ -278,58 +265,6 @@ namespace Project333.Runtime.Presentation.Startup
             {
                 DestroyImmediate(obsoleteTransform.gameObject);
             }
-        }
-
-        private InputField ResolveOrCreateInput(
-            InputField current,
-            string objectName,
-            string placeholder,
-            Vector2 position,
-            InputField.ContentType contentType)
-        {
-            if (current == null && _panel.Find(objectName) is RectTransform found)
-            {
-                current = found.GetComponent<InputField>();
-            }
-
-            if (current != null)
-            {
-                current.contentType = contentType;
-                return current;
-            }
-
-            var inputObject = new GameObject(objectName, typeof(RectTransform), typeof(Image), typeof(InputField));
-            var inputRect = inputObject.GetComponent<RectTransform>();
-            inputRect.SetParent(_panel, false);
-            inputRect.anchorMin = new Vector2(0.5f, 1f);
-            inputRect.anchorMax = new Vector2(0.5f, 1f);
-            inputRect.pivot = new Vector2(0.5f, 1f);
-            inputRect.sizeDelta = new Vector2(650f, 56f);
-            inputRect.anchoredPosition = position;
-            inputObject.GetComponent<Image>().color = new Color(0.94f, 0.96f, 0.98f, 1f);
-
-            current = inputObject.GetComponent<InputField>();
-            var inputText = CreateTextChild(
-                "Text",
-                inputRect,
-                string.Empty,
-                22,
-                new Color(0.04f, 0.06f, 0.08f, 1f),
-                TextAnchor.MiddleLeft);
-            var placeholderText = CreateTextChild(
-                "Placeholder",
-                inputRect,
-                placeholder,
-                22,
-                new Color(0.25f, 0.3f, 0.36f, 0.72f),
-                TextAnchor.MiddleLeft);
-            current.textComponent = inputText;
-            current.placeholder = placeholderText;
-            current.targetGraphic = inputObject.GetComponent<Image>();
-            current.contentType = contentType;
-            current.lineType = InputField.LineType.SingleLine;
-            current.ForceLabelUpdate();
-            return current;
         }
 
         private Button ResolveOrCreateButton(
@@ -493,8 +428,16 @@ namespace Project333.Runtime.Presentation.Startup
             }
         }
 
+        private static Font _cachedRuntimeFont;
+
+        // Shared instance so newly created labels do not each embed their own OS font copy.
         private static Font ResolveRuntimeFont()
         {
+            if (_cachedRuntimeFont != null)
+            {
+                return _cachedRuntimeFont;
+            }
+
             try
             {
                 var font = Font.CreateDynamicFontFromOSFont(
@@ -502,14 +445,14 @@ namespace Project333.Runtime.Presentation.Startup
                     32);
                 if (font != null)
                 {
-                    return font;
+                    return _cachedRuntimeFont = font;
                 }
             }
             catch
             {
             }
 
-            return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            return _cachedRuntimeFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         }
     }
 }

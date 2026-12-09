@@ -2,6 +2,10 @@
 
 **2026-10-20 운영 기록 갱신:** 서울 Lightsail + Caddy + PostgreSQL18로 이전했고 공개 주소는 `https://api.after333.com`, 운영DB는 `project333_live`다. 사용자 전환 결과에서 migration24개/latest`0024_elf_elder_card_id`를 확인했다. 아래 과거 날짜의 노트북/Tunnel·DB버전·미배포 문구는 당시 기록이다. 현재 실행·백업 절차는 [Lightsail 운영](lightsail_operations.md), 확인 범위와 남은 시험은 [현재 상태](current_project_status.md)를 우선한다. 오늘 원격 재확인을 수행하지 않았다.
 
+## App sign-in is Google only (2026-12-09, `CC-20261209-01`)
+
+By user decision the client no longer offers Game ID registration or login: the login gate shows only the title, a status line and `Google로 로그인`. The Game ID inputs, login/register buttons, the client `RegisterGameIdAsync`/`LoginGameIdAsync` calls and their DTOs were removed. Existing Game ID-only accounts can no longer be opened from the app (accepted by the user; no link/migration was added). The server keeps `/auth/register` and `/auth/login` for RunAuthorityChecks, LoadChecks and the PowerShell test scripts; `GameIdRegistrationRules.cs` stays linked into the server. Adding other SNS providers is still a pending decision (new login provider).
+
 ## Current public authentication boundary (2026-10-01)
 
 Current routes support Game ID registration/login, Google login, saved-session refresh and device logout. Guest creation/resume and public account-link endpoints are not exposed. Legacy link helper methods and serialized button fields are implementation history, not a supported setup path. The start-scene settings menu provides confirmed logout and the mandatory login gate.

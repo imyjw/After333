@@ -66,13 +66,6 @@ namespace Project333.Runtime.Application.Online
             ApplyTurnState(projectedState, view);
             ApplyPersistentEffects(projectedState, view);
             ApplyArmedTraps(projectedState, view);
-            if (view.HasPendingRobotFusion && !string.IsNullOrWhiteSpace(view.PendingRobotFusionCardId))
-            {
-                projectedState.RestorePendingRobotFusion(
-                    ToLocalOwnerId(view, view.PendingRobotFusionOwnerId),
-                    view.PendingRobotFusionCardId);
-            }
-
             if (view.IsEnded && view.IsDraw)
             {
                 projectedState.EndBattleAsDraw();

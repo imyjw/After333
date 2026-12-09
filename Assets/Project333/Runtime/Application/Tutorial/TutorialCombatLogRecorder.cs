@@ -189,7 +189,8 @@ namespace Project333.Runtime.Application.Tutorial
                     SourceHpHistory = counters.Count == 0 ? new List<int>() : History(counters, attacker.CurrentHp),
                     TargetHpHistory = History(hits, target.CurrentHp), HasCounterattack = counters.Count > 0,
                     SourceRemoved = Removed(after, attacker.RuntimeId), TargetRemoved = Removed(after, target.RuntimeId),
-                    SourceDamagePrevented = counters.Any(v => v.IsInvinciblePrevented), TargetDamagePrevented = hits.Any(v => v.IsInvinciblePrevented) });
+                    SourceDamagePrevented = counters.Any(v => v.IsInvinciblePrevented), TargetDamagePrevented = hits.Any(v => v.IsInvinciblePrevented),
+                    TargetInvinciblePrevented = hits.Any(v => v.IsInvinciblePrevented) });
             }
             // The lesson's targeted damage spell uses the normal SpellCast + damage records.
             foreach (var spell in values.Where(v => (v.Cause == BattleValueChangeCause.Spell || (!turnStarted && v.Cause == BattleValueChangeCause.Firewall)) && !string.IsNullOrEmpty(v.SourceCardId))
@@ -229,7 +230,9 @@ namespace Project333.Runtime.Application.Tutorial
                     TargetPreviews = targetPreview != null ? new List<BattleCombatLogCardSnapshotDto> { targetPreview.Clone() } : new List<BattleCombatLogCardSnapshotDto>()
                 });
             }
-            var nonAttackValues = values.Where(v => v.Cause != BattleValueChangeCause.NormalAttack && v.Cause != BattleValueChangeCause.Counterattack && v.Amount > 0).ToList();
+            // 2026-12-08: blocked "0" and Invincible effect damage are logged like the server does; zero healing is not.
+            var nonAttackValues = values.Where(v => v.Cause != BattleValueChangeCause.NormalAttack && v.Cause != BattleValueChangeCause.Counterattack &&
+                (v.IsHealing ? v.Amount > 0 : BattleValuePopupRecorder.IsLoggedDamagePacket(v))).ToList();
             foreach (var batch in nonAttackValues.GroupBy(v => new { v.IsHealing, v.Cause, v.SourceOwnerId, SourceCardId = v.SourceCardId ?? string.Empty, SourceRuntimeId = v.SourceRuntimeId ?? string.Empty }))
             {
                 var groupList = batch.ToList();
@@ -252,8 +255,9 @@ namespace Project333.Runtime.Application.Tutorial
                         DamageType = value.DamageType,
                         ValueCause = value.Cause,
                         TargetHpHistory = new List<int> { value.HpBefore, value.HpAfter },
-                        TargetRemoved = Removed(after, value.RuntimeId),
+                        TargetRemoved = value.Amount > 0 && Removed(after, value.RuntimeId),
                         TargetDamagePrevented = value.IsInvinciblePrevented,
+                        TargetInvinciblePrevented = value.IsInvinciblePrevented,
                         TriggerIndex = value.TriggerIndex,
                         TriggerCount = value.TriggerCount,
                         SourcePreview = sourcePreview?.Clone(),
@@ -421,7 +425,8 @@ namespace Project333.Runtime.Application.Tutorial
             if (v.HpBefore > 0) preview.Hp = v.HpBefore;
             if (v.IsHealing) return preview.WithHealOutcome(Math.Max(0, v.Amount));
             if (v.IsInvinciblePrevented) return preview.WithOutcome(0, false);
-            var died = Removed(after, v.RuntimeId) || v.HpAfter <= 0;
+            // A blocked "0" packet never kills, even if another packet removed the target.
+            var died = v.Amount > 0 && (Removed(after, v.RuntimeId) || v.HpAfter <= 0);
             if (after.TryGetValue(v.RuntimeId, out var rem) && rem.IsDemonKingRevivalPending) died = false;
             return preview.WithOutcome(Math.Max(0, v.Amount), died);
         }

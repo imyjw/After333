@@ -212,7 +212,7 @@ static class PveReconnectChecks
     static string BattleState(BattleStateViewDto s) => JsonSerializer.Serialize(new {
         s.MatchId, s.ViewerId, s.ViewerOnlineSeatId, s.TurnNumber, s.ActivePlayerId, s.Phase,
         s.TurnTimerVersion, s.TurnTimerDeadlineUnixTimeMilliseconds, s.IsEnded, s.Player, s.Opponent,
-        s.Occupants, s.PersistentEffects, s.HasPendingRobotFusion, s.PendingRobotFusionOwnerId, s.PendingRobotFusionCardId
+        s.Occupants, s.PersistentEffects
     }, Json);
     static async Task<(int Wins, int Losses, string Wallet)> Scores(NpgsqlConnection db, TestAccount a, CancellationToken ct)
     {

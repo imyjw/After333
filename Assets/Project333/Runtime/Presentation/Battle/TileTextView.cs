@@ -861,6 +861,21 @@ namespace Project333.Runtime.Presentation.Battle
         }
 
         /// <summary>
+        /// Plays PowerSatellite's turn-start Transmit clip non-blockingly and returns to Idle when finished.
+        /// Any player or combat action (Run/Attack/BeAttacked/Death/Idle) cancels it immediately.
+        /// </summary>
+        public void PlayTransmitAnimation()
+        {
+            if (!isActiveAndEnabled || _isDeathPresentation || ShouldPauseFrozenBody() ||
+                string.IsNullOrEmpty(_lastVisualRuntimeId))
+            {
+                return;
+            }
+
+            PlayOneShotThenIdle(PowerSatelliteRules.TransmitAnimationStateName, PowerSatelliteRules.TransmitAnimationDurationSeconds);
+        }
+
+        /// <summary>
         /// Plays PowerPlant's Active clip once on activation (non-blocking), then returns to Idle.
         /// Shares Scan's one-shot handling: any other action cancels it immediately.
         /// </summary>
@@ -4070,15 +4085,16 @@ namespace Project333.Runtime.Presentation.Battle
             var cursor = -indicatorLane * 0.5f - groupWidth * fitScale * 0.5f;
             var iconWidth = _occupantStatIconSize.x * fitScale;
             var textHeight = Mathf.Max(22f, _occupantStatBarSize.y - 4f);
-            ApplyStatIconLayout(_occupantStatHeartImage, new Vector2(cursor + iconWidth * 0.5f, 0f), fitScale);
-            cursor += iconWidth + iconTextGap * fitScale;
-            ApplyStatTextLayout(_occupantStatHpText, new Vector2(cursor + hpWidth * fitScale * 0.5f, 0f),
-                new Vector2(hpWidth, textHeight), fitScale);
-            cursor += (hpWidth + pairGap) * fitScale;
+            // User request 2026-12-08: attack icon/value on the left, heart/HP on the right.
             ApplyStatIconLayout(_occupantStatAttackTypeImage, new Vector2(cursor + iconWidth * 0.5f, 0f), fitScale);
             cursor += iconWidth + iconTextGap * fitScale;
             ApplyStatTextLayout(_occupantStatAttackText, new Vector2(cursor + attackWidth * fitScale * 0.5f, 0f),
                 new Vector2(attackWidth, textHeight), fitScale);
+            cursor += (attackWidth + pairGap) * fitScale;
+            ApplyStatIconLayout(_occupantStatHeartImage, new Vector2(cursor + iconWidth * 0.5f, 0f), fitScale);
+            cursor += iconWidth + iconTextGap * fitScale;
+            ApplyStatTextLayout(_occupantStatHpText, new Vector2(cursor + hpWidth * fitScale * 0.5f, 0f),
+                new Vector2(hpWidth, textHeight), fitScale);
             if (_attackReadyIndicator != null)
             {
                 var dot = _attackReadyIndicator.rectTransform;

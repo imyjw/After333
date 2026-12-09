@@ -31,7 +31,9 @@ namespace Project333.Runtime.Application.Services
         }
 
         // User decision 2026-12-04: fixed-count multi-trigger spells must record a combat-log tick
-        // even when 0 damage popups were logged for that trigger (e.g. empty target zone or fully blocked).
+        // even when no damage line was logged for that trigger (e.g. empty target zone).
+        // 2026-12-08: blocked "0" and Invincible packets now get their own numbered damage lines,
+        // so they count as logged; an Endure packet at HP 1 (no HP lost) still does not.
         public static void RecordTriggerFallbackIfNoDamageLogged(
             BattleState battleState,
             int startIndex,
@@ -55,7 +57,7 @@ namespace Project333.Runtime.Application.Services
                 for (var index = Math.Max(0, startIndex); index < end; index++)
                 {
                     var popup = battleState.ValuePopupEvents[index];
-                    if (popup != null && !popup.IsHealing && !popup.IsInvinciblePrevented && popup.Amount > 0)
+                    if (IsLoggedDamagePacket(popup))
                     {
                         return;
                     }
@@ -69,6 +71,11 @@ namespace Project333.Runtime.Application.Services
                 totalTriggers,
                 isTurnEnd));
         }
+
+        // Damage packets that produce a combat-log damage line (server BattleSession and tutorial recorder).
+        public static bool IsLoggedDamagePacket(BattleValuePopupEvent? popup) =>
+            popup != null && !popup.IsHealing &&
+            (popup.Amount > 0 || popup.IsBlocked || popup.IsInvinciblePrevented);
 
         public static void RecordDamage(
             BattleState battleState,

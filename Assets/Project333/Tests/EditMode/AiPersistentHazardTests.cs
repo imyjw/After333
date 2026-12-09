@@ -23,7 +23,7 @@ namespace Project333.Tests.EditMode
             var state = State();
             AddBomb(state);
             var card = new BuildingCardDefinition("fragile-producer", "Producer", new ResourceSet(0, 0, 0, 1),
-                canAttack: false, attack: 0, health: 25, turnStartResourceGain: new ResourceSet(0, 0, 0, 3));
+                canAttack: false, attack: 0, health: BiochemicalBombRules.BaseDamage, turnStartResourceGain: new ResourceSet(0, 0, 0, 3));
             var provider = GiveCard(state, card);
 
             Assert.That(Planner(provider).GetNextCommand(state), Is.TypeOf<EndTurnCommand>());
@@ -35,10 +35,10 @@ namespace Project333.Tests.EditMode
             Assert.That(state.AI.Resources.Gold, Is.Zero);
         }
 
-        [TestCase(25, false, 1)]
-        [TestCase(26, true, 1)]
-        [TestCase(25, false, 3)]
-        [TestCase(26, true, 3)]
+        [TestCase(BiochemicalBombRules.BaseDamage, false, 1)]
+        [TestCase(BiochemicalBombRules.BaseDamage + 1, true, 1)]
+        [TestCase(BiochemicalBombRules.BaseDamage, false, 3)]
+        [TestCase(BiochemicalBombRules.BaseDamage + 1, true, 3)]
         public void BiochemicalBomb_HighAttackSummonUsesActualSurvivalAtExactDamageBoundary(int hp, bool shouldSummon, int maxDepth)
         {
             var state = State();
@@ -70,7 +70,7 @@ namespace Project333.Tests.EditMode
         {
             var state = State(leaveSafeTile: true);
             AddBomb(state);
-            var provider = GiveCard(state, Card("safe-placement", 25));
+            var provider = GiveCard(state, Card("safe-placement", BiochemicalBombRules.BaseDamage));
 
             var command = Planner(provider).GetNextCommand(state);
 
@@ -78,7 +78,7 @@ namespace Project333.Tests.EditMode
             Assert.That(((PlayUnitCardCommand)command).TargetCoord, Is.EqualTo(SafeTile));
             Execute(state, provider, command);
             ResolveNextTurn(state);
-            Assert.That(state.AIBoard.GetOccupant(SafeTile).CurrentHp, Is.EqualTo(25));
+            Assert.That(state.AIBoard.GetOccupant(SafeTile).CurrentHp, Is.EqualTo(BiochemicalBombRules.BaseDamage));
         }
 
         [Test]
@@ -133,14 +133,14 @@ namespace Project333.Tests.EditMode
         {
             var state = State();
             AddBomb(state).Expire();
-            var provider = GiveCard(state, Card("expired-hazard", 25));
+            var provider = GiveCard(state, Card("expired-hazard", BiochemicalBombRules.BaseDamage));
 
             var command = Planner(provider).GetNextCommand(state);
 
             Assert.That(command, Is.TypeOf<PlayUnitCardCommand>());
             Execute(state, provider, command);
             ResolveNextTurn(state);
-            Assert.That(state.AIBoard.GetOccupant(HazardTile).CurrentHp, Is.EqualTo(25));
+            Assert.That(state.AIBoard.GetOccupant(HazardTile).CurrentHp, Is.EqualTo(BiochemicalBombRules.BaseDamage));
         }
 
         [Test]
@@ -149,7 +149,7 @@ namespace Project333.Tests.EditMode
             var state = State();
             AddBomb(state);
             state.Player.Master.CurrentHp = 20;
-            var provider = GiveCard(state, Card("rush-finisher", 25, rush: true));
+            var provider = GiveCard(state, Card("rush-finisher", BiochemicalBombRules.BaseDamage, rush: true));
             var planner = Planner(provider, maxDepth: 3);
 
             var summon = planner.GetNextCommand(state);
@@ -177,7 +177,7 @@ namespace Project333.Tests.EditMode
                 canAttack: false, attack: 0, maxHp: 200, turnStartResourceGain: new ResourceSet(0, 0, 0, 1));
             state.AIBoard.Place(HazardTile, producer);
             var card = new UnitCardDefinition("doomed-guard", "Guard", new ResourceSet(0, 0, 0, 1),
-                AttackType.Melee, 3, 25, canMove: true, isScience: false, sciencePowerUpkeep: 0);
+                AttackType.Melee, 3, BiochemicalBombRules.BaseDamage, canMove: true, isScience: false, sciencePowerUpkeep: 0);
             var provider = GiveCard(state, card);
 
             var command = Planner(provider, maxDepth: 3).GetNextCommand(state);
@@ -189,7 +189,7 @@ namespace Project333.Tests.EditMode
             ResolveNextTurn(state);
             Assert.That(state.AIBoard.GetOccupant(guardDestination), Is.Null);
             Assert.That(state.AIBoard.GetOccupant(HazardTile), Is.SameAs(producer));
-            Assert.That(producer.CurrentHp, Is.EqualTo(175));
+            Assert.That(producer.CurrentHp, Is.EqualTo(200 - BiochemicalBombRules.BaseDamage));
         }
 
         [Test]
@@ -197,7 +197,7 @@ namespace Project333.Tests.EditMode
         {
             var state = State();
             AddBomb(state);
-            var provider = GiveCard(state, Card("endure-survivor", 25, endure: true));
+            var provider = GiveCard(state, Card("endure-survivor", BiochemicalBombRules.BaseDamage, endure: true));
 
             var command = Planner(provider, maxDepth: 3).GetNextCommand(state);
 
@@ -217,7 +217,7 @@ namespace Project333.Tests.EditMode
         {
             var state = State();
             AddBomb(state);
-            var card = Card("invincible-target", 25, invincible: duration);
+            var card = Card("invincible-target", BiochemicalBombRules.BaseDamage, invincible: duration);
             var provider = GiveCard(state, card);
             var command = Planner(provider, maxDepth: 3).GetNextCommand(state);
 
@@ -234,7 +234,7 @@ namespace Project333.Tests.EditMode
 
             ResolveNextTurn(state);
             if (shouldSummon)
-                Assert.That(state.AIBoard.GetOccupant(HazardTile).CurrentHp, Is.EqualTo(25));
+                Assert.That(state.AIBoard.GetOccupant(HazardTile).CurrentHp, Is.EqualTo(BiochemicalBombRules.BaseDamage));
             else
                 Assert.That(state.AIBoard.GetOccupant(HazardTile), Is.Null);
         }
@@ -270,7 +270,7 @@ namespace Project333.Tests.EditMode
         {
             var state = State();
             var effect = AddBomb(state);
-            var provider = GiveCard(state, Card("unchanged", 25));
+            var provider = GiveCard(state, Card("unchanged", BiochemicalBombRules.BaseDamage));
             var before = AiBattleStateCopy.PositionKey(state);
             var occupants = state.AIBoard.EnumerateOccupants().ToArray();
             var hp = occupants.Select(unit => unit.CurrentHp).ToArray();

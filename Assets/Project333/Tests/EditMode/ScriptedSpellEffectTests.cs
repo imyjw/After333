@@ -637,7 +637,7 @@ namespace Project333.Tests.EditMode
             var effect = battleState.PersistentEffects[0];
             Assert.That(effect.TargetStartColumn, Is.EqualTo(BiochemicalBombRules.RightAreaStartColumn));
             Assert.That(effect.RemainingTriggers, Is.EqualTo(BiochemicalBombRules.TriggerCount));
-            Assert.That(effect.EffectDamage, Is.EqualTo(34));
+            Assert.That(effect.EffectDamage, Is.EqualTo(29)); // base 20 + Lv.3 +9
             Assert.That(effect.EffectDamageType, Is.EqualTo(DamageType.Fixed));
             Assert.That(battleState.Player.Hand.Contains(BiochemicalBombRules.CardId), Is.False);
             Assert.That(battleState.Player.Discard.CardIds, Does.Contain(BiochemicalBombRules.CardId));
@@ -704,7 +704,7 @@ namespace Project333.Tests.EditMode
             battleState.StartNextTurn(PlayerId.AI);
             turnStartService.ResolveTurnStart(battleState);
             Assert.That(outsideTarget.CurrentHp, Is.EqualTo(250));
-            Assert.That(insideTarget.CurrentHp, Is.EqualTo(225));
+            Assert.That(insideTarget.CurrentHp, Is.EqualTo(250 - BiochemicalBombRules.BaseDamage));
 
             var laterTarget = CreateUnit("later-target", new TileCoord(4, 0), maxHp: 250);
             battleState.AIBoard.Place(laterTarget.Position, laterTarget);
@@ -716,8 +716,8 @@ namespace Project333.Tests.EditMode
             }
 
             Assert.That(outsideTarget.CurrentHp, Is.EqualTo(250));
-            Assert.That(insideTarget.CurrentHp, Is.EqualTo(150));
-            Assert.That(laterTarget.CurrentHp, Is.EqualTo(175));
+            Assert.That(insideTarget.CurrentHp, Is.EqualTo(250 - 4 * BiochemicalBombRules.BaseDamage));
+            Assert.That(laterTarget.CurrentHp, Is.EqualTo(250 - 3 * BiochemicalBombRules.BaseDamage));
             Assert.That(battleState.PersistentEffects[0].RemainingTriggers, Is.Zero);
             Assert.That(battleState.PersistentEffects[0].IsExpired, Is.True);
         }

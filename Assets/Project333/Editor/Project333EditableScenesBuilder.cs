@@ -103,7 +103,6 @@ namespace Project333.Editor
                     battle.MaterializePersistentBattleUiForEditor();
                     Find<HandPresenter>(scene)?.MaterializePersistentHandUiForEditor();
                     Find<BattleBootstrapper>(scene)?.MaterializePersistentBattleUiForEditor();
-                    Find<BattlePlayerInputController>(scene)?.MaterializeRobotFusionSelectionUiForEditor();
                     var resources = Find<ResourceBarTextView>(scene);
                     resources?.EnsureEditableResourceIconRows();
                     resources?.SetResourceSummary("Turn — / —", "M:0 Q:0 P:0 G:0", "M:0 Q:0 P:0 G:0");

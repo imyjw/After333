@@ -34,7 +34,7 @@ namespace Project333.Tests.EditMode
             var unit=Unit();
             unit.ApplyCombatStatBuff("Hero",attackBonus:33);
             unit.ApplyCombatStatBuff("Hero",maxHpBonus:33);
-            unit.ApplyCombatStatBuff("RobotFusion",attackBonus:5,maxHpBonus:7);
+            unit.ApplyCombatStatBuff("BioEnhancer",attackBonus:5,maxHpBonus:7);
             unit.CurrentHp-=20;
             Assert.That(unit.CombatStatBuffs.Count,Is.EqualTo(2));
             var hero=unit.CombatStatBuffs.Single(b=>b.SourceCardId=="Hero");
@@ -47,11 +47,11 @@ namespace Project333.Tests.EditMode
         public void Erasure_RemovesOldRecords_AllowsNewBuffs_PreservesUpgradeBaseline()
         {
             var unit=Unit(); // original 33/50 includes whatever level was used at summon.
-            unit.ApplyCombatStatBuff("RobotFusion",attackBonus:20,maxHpBonus:10);
+            unit.ApplyCombatStatBuff("BioEnhancer",attackBonus:20,maxHpBonus:10);
             unit.ApplyErasure();
             Assert.That(unit.CombatStatBuffs,Is.Empty);
             Assert.That(unit.BaseAttack,Is.EqualTo(33));Assert.That(unit.MaxHp,Is.EqualTo(50));
-            unit.ApplyCombatStatBuff("RobotFusion",attackBonus:3,maxHpBonus:4);
+            unit.ApplyCombatStatBuff("BioEnhancer",attackBonus:3,maxHpBonus:4);
             Assert.That(unit.CombatStatBuffs.Single().AttackBonus,Is.EqualTo(3));
             Assert.That(unit.MaxHp,Is.EqualTo(54));
             unit.IsDrained=true; // Erasure blocks Drained, not the subsequent buff.
@@ -70,11 +70,11 @@ namespace Project333.Tests.EditMode
         public void OwnershipProjectionCloneAndRestore_DoNotReapplyOrLoseBonuses(PlayerId viewer)
         {
             var state=State();var unit=Unit();
-            unit.ApplyCombatStatBuff("RobotFusion",attackBonus:7,maxHpBonus:11);
+            unit.ApplyCombatStatBuff("BioEnhancer",attackBonus:7,maxHpBonus:11);
             unit.TransferOwnership(PlayerId.AI);state.AIBoard.Place(unit.Position,unit);
             var clone=AiBattleStateCopy.Create(state);
             var cloned=clone.AIBoard.GetOccupant(unit.Position);
-            cloned.ApplyCombatStatBuff("RobotFusion",attackBonus:5);
+            cloned.ApplyCombatStatBuff("BioEnhancer",attackBonus:5);
             Assert.That(unit.CombatStatBuffs.Single().AttackBonus,Is.EqualTo(7));
             var view=new BattleStateViewFactory().CreateForPlayer(state,"buffs",viewer);
             var projected=BattleStateViewProjector.CreateLocalPerspectiveState(view);
@@ -96,18 +96,6 @@ namespace Project333.Tests.EditMode
             var buff=hero.CombatStatBuffs.Single();
             Assert.That(buff.SourceCardId,Is.EqualTo("Hero"));
             Assert.That(buff.AttackBonus+buff.MaxHpBonus,Is.EqualTo(33));
-        }
-
-        [Test]
-        public void Fusion_RecordsAbsorbedCurrentStatsInsteadOfOriginalMaximum()
-        {
-            var state=State();var survivor=Unit("A-111");var material=Unit("A-111",1);
-            material.CurrentHp=7;material.IncreaseBaseAttack(2);
-            state.PlayerBoard.Place(survivor.Position,survivor);state.PlayerBoard.Place(material.Position,material);
-            RobotFusionRules.Resolve(state,PlayerId.Player,new[]{survivor.Position,material.Position});
-            var buff=survivor.CombatStatBuffs.Single();
-            Assert.That(buff.SourceCardId,Is.EqualTo("RobotFusion"));
-            Assert.That(buff.AttackBonus,Is.EqualTo(35));Assert.That(buff.MaxHpBonus,Is.EqualTo(7));
         }
 
         [TestCase(PlayerId.Player)]
@@ -141,7 +129,7 @@ namespace Project333.Tests.EditMode
         public void DemonRevival_ReplacesOldModifiers_AndErasureDoesNotInferFromRevivalCount()
         {
             var king=Unit("DemonKing");
-            king.ApplyCombatStatBuff("RobotFusion",attackBonus:20,maxHpBonus:20);
+            king.ApplyCombatStatBuff("BioEnhancer",attackBonus:20,maxHpBonus:20);
             Assert.That(king.TryEnterDemonKingRevivalSeal(PlayerId.Player,1),Is.True);
             for(var i=2;i<=4;i++)king.ResolveDemonKingRevivalTurnStart(PlayerId.Player,i);
             var buff=king.CombatStatBuffs.Single();

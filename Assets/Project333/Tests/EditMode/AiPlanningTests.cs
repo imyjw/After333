@@ -174,37 +174,6 @@ namespace Project333.Tests.EditMode
             Assert.That(((CastScriptedSpellCommand)command).HasTarget, Is.True);
         }
 
-        [TestCase(false)]
-        [TestCase(true)]
-        public void Planning_RobotFusionCompletesPaidSelectionThenAttacks(bool eraseMaterial)
-        {
-            var state = State();
-            var survivor = Unit(state, PlayerId.AI, new TileCoord(0,0), 3, 15, AttackType.Ranged, robot:true, upkeep:2);
-            var material = Unit(state, PlayerId.AI, new TileCoord(0,1), 30, 15, robot:true, upkeep:1);
-            if (eraseMaterial) material.ApplyErasure();
-            material.HasSummoningSickness = true;
-            material.RemainingAttacksThisTurn = 0;
-            state.Player.Master.CurrentHp = 33;
-            state.AI.Resources.Add(new ResourceSet(0,0,3,0));
-            state.AI.Hand.Add("RobotFusion");
-            var provider = new InMemoryCardDefinitionProvider(new CardDefinition[] {
-                new ScriptedSpellCardDefinition("RobotFusion", "Fusion", new ResourceSet(0,0,3,0), RobotFusionRules.EffectId)
-            });
-            var planner = Planner(provider);
-            var begin = planner.GetNextCommand(state);
-            Assert.That(begin, Is.TypeOf<CastScriptedSpellCommand>());
-            Execute(state, provider, begin);
-            Assert.That(state.PendingRobotFusion, Is.Not.Null);
-            var finish = planner.GetNextCommand(state);
-            Assert.That(finish, Is.TypeOf<CastScriptedSpellCommand>());
-            Assert.That(((CastScriptedSpellCommand)finish).HasMultipleTargets, Is.True);
-            Execute(state, provider, finish);
-            Assert.That(state.PendingRobotFusion, Is.Null);
-            Assert.That(survivor.Attack, Is.EqualTo(33));
-            Execute(state, provider, planner.GetNextCommand(state));
-            Assert.That(state.Result.Winner, Is.EqualTo(PlayerId.AI));
-        }
-
         [Test]
         public void Move_RescuesMasterByMovingBehindExistingBlocker()
         {

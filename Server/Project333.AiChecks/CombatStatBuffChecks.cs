@@ -20,7 +20,7 @@ internal static class CombatStatBuffChecks
             var target=new UnitState("buff-target","Hero",owner,new TileCoord(0,0),AttackType.Melee,39,42,true,false,0);
             state.GetBoard(owner).Place(target.Position,target);
             target.ApplyCombatStatBuff("Hero",attackBonus:33,maxHpBonus:33);
-            target.ApplyCombatStatBuff("RobotFusion",attackBonus:4,maxHpBonus:7);
+            target.ApplyCombatStatBuff("BioEnhancer",attackBonus:4,maxHpBonus:7);
             var session=new BattleSession("stat-buff-offline",false);
             var capture=typeof(BattleSession).GetMethod("CreateDomainSnapshot",BindingFlags.NonPublic|BindingFlags.Instance)!;
             var restore=typeof(BattleSession).GetMethod("RestoreBattleState",BindingFlags.NonPublic|BindingFlags.Static)!;
@@ -31,7 +31,7 @@ internal static class CombatStatBuffChecks
             var unit=restored.GetBoard(owner).GetOccupant(target.Position)!;
             if(unit.BaseAttack!=76||unit.MaxHp!=82||unit.OriginalAttack!=39||unit.CombatStatBuffs.Count!=2)
                 throw new Exception("Stat buff JSON restore lost stats, provenance or level baseline.");
-            if(unit.CombatStatBuffs.Single(b=>b.SourceCardId=="RobotFusion").MaxHpBonus!=7)
+            if(unit.CombatStatBuffs.Single(b=>b.SourceCardId=="BioEnhancer").MaxHpBonus!=7)
                 throw new Exception("Stat buff source split was lost.");
             var key=AiBattleStateCopy.PositionKey(restored);
             var clone=AiBattleStateCopy.Create(restored);

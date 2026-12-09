@@ -18,57 +18,6 @@ namespace Project333.Runtime.Application.Accounts
                 ? "http://127.0.0.1:7333"
                 : baseUrl.TrimEnd('/');
         }
-
-        public async Task<GameIdAuthResponse> RegisterGameIdAsync(
-            string gameId,
-            string password,
-            string displayName,
-            string clientVersion,
-            CancellationToken cancellationToken)
-        {
-            var request = new GameIdAuthRequest
-            {
-                GameId = gameId,
-                Password = password,
-                DisplayName = displayName,
-                ClientVersion = clientVersion
-            };
-            var response = await PostJsonAsync<GameIdAuthRequest, GameIdAuthResponse>(
-                "/auth/register",
-                request,
-                cancellationToken);
-            if (response == null || string.IsNullOrWhiteSpace(response.ResolvedSessionToken))
-            {
-                throw new InvalidOperationException("Register response did not include a session token.");
-            }
-
-            return response;
-        }
-
-        public async Task<GameIdAuthResponse> LoginGameIdAsync(
-            string gameId,
-            string password,
-            string clientVersion,
-            CancellationToken cancellationToken)
-        {
-            var request = new GameIdAuthRequest
-            {
-                GameId = gameId,
-                Password = password,
-                ClientVersion = clientVersion
-            };
-            var response = await PostJsonAsync<GameIdAuthRequest, GameIdAuthResponse>(
-                "/auth/login",
-                request,
-                cancellationToken);
-            if (response == null || string.IsNullOrWhiteSpace(response.ResolvedSessionToken))
-            {
-                throw new InvalidOperationException("Login response did not include a session token.");
-            }
-
-            return response;
-        }
-
         public async Task<GoogleAuthResponse> AuthenticateGoogleAsync(
             string idToken,
             string clientVersion,
@@ -313,7 +262,8 @@ namespace Project333.Runtime.Application.Accounts
             if (webRequest.result != UnityWebRequest.Result.Success)
             {
                 var body = webRequest.downloadHandler?.text;
-                throw new InvalidOperationException(
+                throw AccountHttpException.FromRequest(
+                    webRequest,
                     string.IsNullOrWhiteSpace(body)
                         ? $"HTTP request failed: {webRequest.responseCode} {webRequest.error}"
                         : $"HTTP request failed: {webRequest.responseCode} {webRequest.error} {body}");
@@ -335,39 +285,6 @@ namespace Project333.Runtime.Application.Accounts
             }
 
             return response;
-        }
-    }
-
-    [Serializable]
-    public sealed class GameIdAuthRequest
-    {
-        public string gameId;
-        public string password;
-        public string displayName;
-        public string clientVersion;
-
-        public string GameId
-        {
-            get => gameId;
-            set => gameId = value;
-        }
-
-        public string Password
-        {
-            get => password;
-            set => password = value;
-        }
-
-        public string DisplayName
-        {
-            get => displayName;
-            set => displayName = value;
-        }
-
-        public string ClientVersion
-        {
-            get => clientVersion;
-            set => clientVersion = value;
         }
     }
 
@@ -461,25 +378,6 @@ namespace Project333.Runtime.Application.Accounts
             get => refreshToken;
             set => refreshToken = value;
         }
-    }
-
-    [Serializable]
-    public sealed class GameIdAuthResponse
-    {
-        public string SessionToken;
-        public string RefreshToken;
-        public AuthAccountDto Account;
-        public WalletDto Wallet;
-
-        public string sessionToken;
-        public string refreshToken;
-        public AuthAccountDto account;
-        public WalletDto wallet;
-
-        public string ResolvedSessionToken => string.IsNullOrWhiteSpace(SessionToken) ? sessionToken : SessionToken;
-        public string ResolvedRefreshToken => string.IsNullOrWhiteSpace(RefreshToken) ? refreshToken : RefreshToken;
-        public AuthAccountDto ResolvedAccount => Account ?? account;
-        public WalletDto ResolvedWallet => Wallet ?? wallet;
     }
 
     [Serializable]
@@ -587,6 +485,7 @@ namespace Project333.Runtime.Application.Accounts
         public ServerPvpStatusDto PvP;
         public ServerClientCompatibilityDto ClientCompatibility;
         public ServerAuthenticationStatusDto Authentication;
+        public ServerNoticeDto Notice;
 
         public string name;
         public string status;
@@ -601,6 +500,7 @@ namespace Project333.Runtime.Application.Accounts
         public ServerPvpStatusDto pvp;
         public ServerClientCompatibilityDto clientCompatibility;
         public ServerAuthenticationStatusDto authentication;
+        public ServerNoticeDto notice;
 
         public string ResolvedStatus => string.IsNullOrWhiteSpace(Status) ? status : Status;
         public string ResolvedPublicUrl => string.IsNullOrWhiteSpace(PublicUrl) ? publicUrl : PublicUrl;
@@ -610,6 +510,24 @@ namespace Project333.Runtime.Application.Accounts
         public ServerPvpStatusDto ResolvedPvP => PvP ?? pvp;
         public ServerClientCompatibilityDto ResolvedClientCompatibility => ClientCompatibility ?? clientCompatibility;
         public ServerAuthenticationStatusDto ResolvedAuthentication => Authentication ?? authentication;
+        // JsonUtility materializes an empty object for an absent field: check the message.
+        public ServerNoticeDto ResolvedNotice =>
+            !string.IsNullOrWhiteSpace(Notice?.ResolvedMessage) ? Notice :
+            !string.IsNullOrWhiteSpace(notice?.ResolvedMessage) ? notice : null;
+    }
+
+    // Operator notice from /server/status (2026-12-08). Plain text only.
+    [Serializable]
+    public sealed class ServerNoticeDto
+    {
+        public string Message;
+        public string EndsAtUtc;
+
+        public string message;
+        public string endsAtUtc;
+
+        public string ResolvedMessage => string.IsNullOrWhiteSpace(Message) ? message : Message;
+        public string ResolvedEndsAtUtc => string.IsNullOrWhiteSpace(EndsAtUtc) ? endsAtUtc : EndsAtUtc;
     }
 
     [Serializable]

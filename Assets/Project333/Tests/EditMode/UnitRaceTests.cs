@@ -138,7 +138,7 @@ namespace Project333.Tests.EditMode
             var copied = (UnitState)AiBattleStateCopy.Create(state).PlayerBoard.GetOccupant(unit.Position);
             Assert.That(copied.Races, Is.EqualTo(unit.Races));
             Assert.That(copied.IsErasure, Is.True);
-            Assert.That(RobotFusionRules.IsEligibleRobot(copied), Is.True);
+            Assert.That(copied.HasRace(UnitRace.Robot), Is.True);
         }
 
         [TestCase(PlayerId.Player)]
@@ -157,7 +157,7 @@ namespace Project333.Tests.EditMode
             var restored = (UnitState)projected.PlayerBoard.GetOccupant(unit.Position);
             Assert.That(restored.Races, Is.EqualTo(unit.Races));
             Assert.That(restored.IsErasure, Is.True);
-            Assert.That(RobotFusionRules.IsEligibleRobot(restored), Is.True);
+            Assert.That(restored.HasRace(UnitRace.Robot), Is.True);
         }
 
         [TestCase(false)]
@@ -174,24 +174,6 @@ namespace Project333.Tests.EditMode
             var restored = (UnitState)BattleStateViewProjector.CreateLocalPerspectiveState(view)
                 .PlayerBoard.GetOccupant(unit.Position);
             Assert.That(restored.HasRace(UnitRace.Robot), Is.EqualTo(!explicitEmptyRaces));
-        }
-
-        [Test]
-        public void Fusion_AcceptsErasedRobotAndRetainsOnlySurvivorRaces()
-        {
-            var state = State();
-            var survivor = Unit(new[] { UnitRace.Robot });
-            var donor = new UnitState("donor", "donor", PlayerId.Player, new TileCoord(1, 0),
-                AttackType.Melee, 2, 4, true, true, 0, races: new[] { UnitRace.Robot, UnitRace.Human });
-            survivor.ApplyErasure();
-            donor.IsDrained = true;
-            state.PlayerBoard.Place(survivor.Position, survivor);
-            state.PlayerBoard.Place(donor.Position, donor);
-            RobotFusionRules.Resolve(state, PlayerId.Player, new[] { survivor.Position, donor.Position });
-            Assert.That(state.PlayerBoard.GetOccupant(donor.Position), Is.Null);
-            Assert.That(survivor.Races, Is.EqualTo(new[] { UnitRace.Robot }));
-            Assert.That(survivor.Attack, Is.EqualTo(5));
-            Assert.That(survivor.CurrentHp, Is.EqualTo(10));
         }
 
         [TestCase(JsonCardDefinitionKind.Building)]

@@ -109,7 +109,7 @@ namespace Project333.Tests.EditMode
         }
 
         [TestCase("gold")][TestCase("erasure")][TestCase("drained")][TestCase("sealed")]
-        [TestCase("dead")][TestCase("enemy-turn")][TestCase("phase")][TestCase("pending-fusion")]
+        [TestCase("dead")][TestCase("enemy-turn")][TestCase("phase")]
         public void InvalidActivation_DoesNotSpendOrMarkUsed(string reason)
         {
             var state = State(); var plant = Plant(state);
@@ -122,7 +122,6 @@ namespace Project333.Tests.EditMode
                 case "dead": plant.CurrentHp = 0; break;
                 case "enemy-turn": state.RestoreRuntimeState(2,PlayerId.AI,PhaseType.Main); break;
                 case "phase": state.RestoreRuntimeState(3, PlayerId.Player, PhaseType.TurnStart); break;
-                case "pending-fusion": state.BeginRobotFusion(PlayerId.Player,"RobotFusion"); break;
             }
             var gold = state.Player.Resources.Gold;
             Assert.Throws<InvalidOperationException>(() => Activate(state,plant));

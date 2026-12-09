@@ -29,10 +29,10 @@ namespace Project333.Tests.EditMode
             var database = Database();
             var validation = CardDatabaseValidator.ValidateJson(json);
             Assert.That(validation.IsValid, Is.True, string.Join(Environment.NewLine, validation.Errors));
-            Assert.That(database.Cards.Count, Is.EqualTo(118));
-            Assert.That(database.Cards.Select(card => card.Id).Distinct().Count(), Is.EqualTo(118));
+            Assert.That(database.Cards.Count, Is.EqualTo(119));
+            Assert.That(database.Cards.Select(card => card.Id).Distinct().Count(), Is.EqualTo(119));
             var definitions = database.ToDefinitions();
-            Assert.That(definitions.Count, Is.EqualTo(118));
+            Assert.That(definitions.Count, Is.EqualTo(119));
             Assert.That(definitions.Count(definition => definition.HasTrap), Is.EqualTo(7));
             // 2026-12-03: ReboundingQi and IllusionArray joined the five original released traps.
             Assert.That(definitions.Where(definition => definition.HasTrap).Select(definition => definition.CardId),
@@ -178,9 +178,9 @@ namespace Project333.Tests.EditMode
         {
             var catalog = AssetDatabase.LoadAssetAtPath<CardDefinitionCatalogAsset>(CatalogPath);
             Assert.That(catalog, Is.Not.Null);
-            Assert.That(catalog.Cards.Count, Is.EqualTo(115));
+            Assert.That(catalog.Cards.Count, Is.EqualTo(116));
             Assert.That(catalog.Cards.All(card => card != null), Is.True);
-            Assert.That(catalog.Cards.Select(card => card.CardId).Distinct().Count(), Is.EqualTo(115));
+            Assert.That(catalog.Cards.Select(card => card.CardId).Distinct().Count(), Is.EqualTo(116));
             Assert.That(catalog.Cards.Count(card => card.HasTrap), Is.EqualTo(7));
             Assert.That(catalog.Cards[48].CardId, Is.EqualTo(TrapReturnCardRules.CardId));
             Assert.That(catalog.Cards.Single(card => card.CardId == TrapReturnCardRules.CardId),

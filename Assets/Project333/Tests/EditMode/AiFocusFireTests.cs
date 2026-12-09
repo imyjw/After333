@@ -163,7 +163,7 @@ namespace Project333.Tests.EditMode
                     break;
                 case "buff-source":
                     healthy.ApplyCombatStatBuff("Hero", attackBonus: 1);
-                    wounded.ApplyCombatStatBuff("RobotFusion", attackBonus: 1);
+                    wounded.ApplyCombatStatBuff("BioEnhancer", attackBonus: 1);
                     break;
             }
 

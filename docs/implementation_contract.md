@@ -55,8 +55,8 @@ User requirement confirmed 2026-09-12:
 - Do not assign a default schedule based on card type, rarity, attack capability, similarity to another card, or existing shared-code fallback. Unit/building classification does not authorize automatic standard or HP-only growth.
 - The user may supply grouped levels or explicitly select an existing schedule for that card, provided all levels are unambiguous. Reuse an already supplied answer; do not ask for the same confirmation again.
 - If any required level or changed stat is unclear, keep that part unimplemented and ask for the missing information. Unrelated card work can continue.
-- Record the accepted schedule in docs/meta_rules.md and the card documentation; verify per-level gains, Lv.13 totals and actual summoned/spell values. Existing cards change only when the user requests that change.
-- Current explicit corrections: Cerberus gets HP +1 at Lv.1–12 and ATK +1 only at Lv.13; ManaPond gets HP +1 at every level Lv.1–13 and never ATK.
+- Record the accepted schedule in docs/meta_rules.md and the card documentation; verify per-level gains, Lv.3 totals and actual summoned/spell values. Existing cards change only when the user requests that change.
+- Current explicit corrections (max Lv.3, 2026-12-01): Cerberus gets HP +3 at Lv.1–2 and ATK +1 at Lv.3; ManaPond gets HP +3 at every level Lv.1–3 and never ATK.
 
 ## Product Naming
 

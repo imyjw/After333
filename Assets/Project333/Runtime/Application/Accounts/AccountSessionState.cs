@@ -146,36 +146,6 @@ namespace Project333.Runtime.Application.Accounts
 
             PlayerPrefs.Save();
         }
-
-        public static void ApplyGameIdAuthResponse(GameIdAuthResponse response)
-        {
-            if (response == null)
-            {
-                return;
-            }
-
-            WasSessionReplaced = false;
-
-            var account = response.ResolvedAccount;
-            var wallet = response.ResolvedWallet;
-
-            SessionToken = response.ResolvedSessionToken ?? string.Empty;
-            RefreshToken = response.ResolvedRefreshToken ?? string.Empty;
-            AccountId = account?.ResolvedId ?? string.Empty;
-            DisplayName = account?.ResolvedDisplayName ?? string.Empty;
-            AccountKind = account?.ResolvedAccountKind ?? string.Empty;
-            ResourceGold = wallet?.ResolvedResourceGold ?? 0;
-            Tickets = wallet?.ResolvedTickets ?? 0;
-            ClearActiveRunState();
-            ClearLatestRunState();
-
-            AccountCredentialStore.SetString(ScopedKey(SessionTokenKey), SessionToken);
-            AccountCredentialStore.SetString(ScopedKey(RefreshTokenKey), RefreshToken);
-            PlayerPrefs.SetString(ScopedKey(AccountKindKey), AccountKind);
-            SetAutomaticGoogleSignInSuppressed(true);
-            PlayerPrefs.Save();
-        }
-
         public static void ApplyGoogleAuthResponse(GoogleAuthResponse response)
         {
             if (response == null)

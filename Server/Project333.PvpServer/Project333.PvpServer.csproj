@@ -52,6 +52,7 @@
     <Compile Include="..\..\Assets\Project333\Runtime\Infrastructure\Data\SummonTrapCardRules.cs" Link="Shared\Infrastructure\Data\SummonTrapCardRules.cs" />
     <Compile Include="..\..\Assets\Project333\Runtime\Infrastructure\Data\UnitCardDefinition.cs" Link="Shared\Infrastructure\Data\UnitCardDefinition.cs" />
     <Content Include="..\..\Assets\Project333\Resources\Project333\Data\cards.json" Link="Data\cards.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\Assets\Project333\Resources\Project333\Data\ai_value_model.json" Link="Data\ai_value_model.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('..\..\Assets\Project333\Resources\Project333\Data\ai_value_model.json')" />
     <Content Update="Data\pve_ai_decks.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Persistence\Migrations\*.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

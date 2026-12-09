@@ -11,7 +11,7 @@ namespace Project333.Runtime.Application.Services
             if (definition == null) return false;
             if (definition.HasTrap || definition is PersistentResourceSpellCardDefinition) return true;
             return definition is ScriptedSpellCardDefinition spell &&
-                spell.EffectId != RobotFusionRules.EffectId && !RequiresBoardTarget(spell);
+                !RequiresBoardTarget(spell);
         }
 
         public static bool RequiresBoardTarget(ScriptedSpellCardDefinition spell)

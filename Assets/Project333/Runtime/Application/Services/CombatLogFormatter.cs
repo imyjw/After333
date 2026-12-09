@@ -62,7 +62,7 @@ namespace Project333.Runtime.Application.Services
             // R-320 (2026-11-30/12-06): the repair is its own heal line and the active is free,
             // so the activation line stays bare; listing "체력 20 회복" here showed the heal twice.
             if (cardId == GigaFactoryRules.CardId)
-                return $"{activation}: 전력 {GigaFactoryRules.ActivePowerCost} 소모, 선택한 기계 종족 카드 획득";
+                return $"{activation}: 선택한 기계 종족 카드 획득"; // free since 2026-12-07
             return activation;
         }
 

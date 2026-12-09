@@ -73,12 +73,10 @@ namespace Project333.Editor
                 var battleScreenPresenter = FindSceneComponent<BattleScreenPresenter>(scene);
                 var handPresenter = FindSceneComponent<HandPresenter>(scene);
                 var battleBootstrapper = FindSceneComponent<BattleBootstrapper>(scene);
-                var battlePlayerInputController = FindSceneComponent<BattlePlayerInputController>(scene);
 
                 battleScreenPresenter?.MaterializePersistentBattleUiForEditor();
                 handPresenter?.MaterializePersistentHandUiForEditor();
                 battleBootstrapper?.MaterializePersistentBattleUiForEditor();
-                battlePlayerInputController?.MaterializeRobotFusionSelectionUiForEditor();
 
                 EditorSceneManager.MarkSceneDirty(scene);
             }
@@ -98,8 +96,7 @@ namespace Project333.Editor
                    FindSceneGameObject(scene, "OnlineErrorToastCanvas") != null &&
                    FindSceneGameObject(scene, "OnlineTurnTimerCanvas") != null &&
                    FindSceneGameObject(scene, "PvpMatchmakingOverlayCanvas") != null &&
-                   FindSceneGameObject(scene, "BattleSceneBackgroundCanvas") != null &&
-                   FindSceneGameObject(scene, "RobotFusionSelectionCanvas") != null;
+                   FindSceneGameObject(scene, "BattleSceneBackgroundCanvas") != null;
         }
 
         private static GameObject FindSceneGameObject(Scene scene, string objectName)

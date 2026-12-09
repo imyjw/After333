@@ -108,19 +108,19 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void ActiveCopy_RequiresPowerOneAndAlliedRobot_RejectsWhenMissing()
+        public void ActiveCopy_IsFreeButRequiresAlliedRobot_RejectsWhenMissing()
         {
+            // 2026-12-07: the active costs nothing, so it is tested with zero resources throughout.
             var state = CreateMainPhaseState(PlayerId.Player, power: 0, gold: 0);
             var factory = new BuildingState("giga", GigaFactoryRules.CardId, PlayerId.Player, new TileCoord(0, 1), false, 0, 20);
             state.PlayerBoard.Place(factory.Position, factory);
 
-            // Button is still offered so clicking it rejects cleanly with failure reason
+            // Button is still offered so clicking it rejects cleanly with failure reason (no Robot, not resources)
             Assert.That(ActiveEffectService.CanOfferActivation(state, PlayerId.Player, factory.Position), Is.True);
             Assert.That(ActiveEffectService.CanActivate(state, PlayerId.Player, factory.Position), Is.False);
-            Assert.That(ActiveEffectService.GetCostFailureMessage(state, PlayerId.Player, factory.Position), Is.EqualTo("자원이 부족합니다."));
+            Assert.That(ActiveEffectService.GetCostFailureMessage(state, PlayerId.Player, factory.Position),
+                Is.EqualTo(GigaFactoryRules.MissingRobotFailureMessage));
 
-            // With Power 1 but no allied Robot unit -> rejected with missing robot message
-            state.Player.Resources.Add(new ResourceSet(0, 0, 1, 0));
             // Human unit on player board & enemy robot on AI board do NOT satisfy the precondition
             state.PlayerBoard.Place(new TileCoord(1, 0), new UnitState("human", "Gwangma", PlayerId.Player, new TileCoord(1, 0),
                 AttackType.Melee, 10, 30, true, false, 0, races: new[] { UnitRace.Human }));
@@ -138,11 +138,15 @@ namespace Project333.Tests.EditMode
             state.PlayerBoard.Place(sealedBot.Position, sealedBot);
             Assert.That(ActiveEffectService.CanActivate(state, PlayerId.Player, factory.Position), Is.False);
 
-            // Unsealing enables activation; Gold 1 substitutes for Power 1
+            // Unsealing enables activation with no Power or Gold; activation spends nothing
             sealedBot.ResolveSealboundOwnerTurnStart();
-            state.Player.Resources.Spend(state.Player.Resources.Clone());
-            state.Player.Resources.Add(new ResourceSet(0, 0, 0, 1));
+            Assert.That(ActiveEffectService.GetCostFailureMessage(state, PlayerId.Player, factory.Position), Is.Empty);
             Assert.That(ActiveEffectService.CanActivate(state, PlayerId.Player, factory.Position), Is.True);
+            var resourceEventsBefore = state.ResourceChangeEvents.Count;
+            ActiveEffectService.Activate(state, PlayerId.Player, factory.Position, factory.RuntimeId, true, sealedBot.Position);
+            Assert.That(state.Player.Resources.Power, Is.EqualTo(0));
+            Assert.That(state.Player.Resources.Gold, Is.EqualTo(0));
+            Assert.That(state.ResourceChangeEvents.Count, Is.EqualTo(resourceEventsBefore));
         }
 
         [Test]
@@ -174,7 +178,7 @@ namespace Project333.Tests.EditMode
             var handCountBefore = state.Player.Hand.Count;
             flow.ExecuteCommand(PlayerId.Player, new ActivateEffectCommand(factory.Position, factory.RuntimeId, a112OnBoard.Position));
 
-            Assert.That(state.Player.Resources.Power, Is.EqualTo(4));
+            Assert.That(state.Player.Resources.Power, Is.EqualTo(5)); // free active (2026-12-07)
             Assert.That(state.Player.Hand.Count, Is.EqualTo(handCountBefore + 1));
             var copiedCard = state.Player.Hand.Cards[state.Player.Hand.Count - 1];
             Assert.That(copiedCard.CardId, Is.EqualTo("A-112"));
@@ -250,17 +254,12 @@ namespace Project333.Tests.EditMode
                 var factory = new BuildingState("giga-ui", GigaFactoryRules.CardId, PlayerId.Player, factoryTile.Coord, false, 0, 20);
                 state.PlayerBoard.Place(factory.Position, factory);
 
-                // Click GigaFactory -> Active button appears; clicking without power rejects and stays out of target mode
+                // Click GigaFactory -> Active button appears; with no resources (free active, 2026-12-07)
+                // and no Robot, clicking rejects with the missing robot message and stays out of target mode
                 factoryTile.NotifyClicked();
                 var button = factoryTile.GetComponentInChildren<Button>(true);
                 Assert.That(button, Is.Not.Null);
                 Assert.That(button.gameObject.activeSelf, Is.True);
-                button.onClick.Invoke();
-                Assert.That(controller.IsActiveEffectTargetSelectionMode, Is.False);
-                Assert.That(controller.InteractionStatus, Is.EqualTo("자원이 부족합니다."));
-
-                // Give Power 1, still no Robot -> rejects with missing robot message
-                state.Player.Resources.Add(new ResourceSet(0, 0, 1, 0));
                 button.onClick.Invoke();
                 Assert.That(controller.IsActiveEffectTargetSelectionMode, Is.False);
                 Assert.That(controller.InteractionStatus, Is.EqualTo(GigaFactoryRules.MissingRobotFailureMessage));
