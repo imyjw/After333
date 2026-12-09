@@ -20,8 +20,13 @@ internal static class AiOverhaulBenchmarkChecks
     private static readonly PropertyInfo FalloutPlayerProp = typeof(OccupantState).GetProperty(nameof(OccupantState.FalloutPlayerStacks))!;
     private static readonly PropertyInfo FalloutAiProp = typeof(OccupantState).GetProperty(nameof(OccupantState.FalloutAiStacks))!;
 
-    public static void Run(int totalPairs = 60)
+    // Fair benchmark defaults: 6 full rounds over the 42 fixed decks = 252 duplicate pairs = 504 games.
+    public const int DefaultFairPairs = 252;
+    public const int DefaultModernPairs = 12;
+
+    public static void Run(string[]? args = null)
     {
+        args ??= Array.Empty<string>();
         var provider = PrototypeCardDefinitions.LoadCardDefinitionProvider();
         VerifyServerModeScalingAndMulligan(provider);
         VerifyConcurrencyGateTiers();
@@ -30,16 +35,97 @@ internal static class AiOverhaulBenchmarkChecks
             "Trained Phase-2 neural model (Data/ai_value_model.json) must load cleanly.");
         Console.WriteLine($"PASS: Phase-2 Neural Model loaded (gen={model!.Generation}, games={model.TrainedGames}, samples={model.TrainedSamples}, valMSE={model.ValidationLoss:F4}, valAcc={model.ValidationAccuracy * 100f:F1}%).");
 
+        var pairs = GetIntArg(args, "--pairs", DefaultFairPairs);
+        var modernPairs = GetIntArg(args, "--modern-pairs", DefaultModernPairs);
+        var arm = GetStringArg(args, "--arm", "all");
         var phase2Opts = AiSearchOptions.CreatePhaseTwoNeural(model);
-        var phase1Opts = new AiSearchOptions();
-        var legacyOpts = AiSearchOptions.CreateLegacyThreeBeam();
 
-        RunHeadToHeadBenchmark(provider, totalPairs, "PHASE-2 NEURAL vs LEGACY 3-BEAM", phase2Opts, true, legacyOpts, false);
-        RunHeadToHeadBenchmark(provider, totalPairs, "PHASE-2 NEURAL vs PHASE-1 HEURISTIC", phase2Opts, true, phase1Opts, true);
+        if (arm is "all" or "legacy")
+        {
+            // Same engine, legacy option set. This is not the 25d0208c build: shared rules/generator/movement
+            // changes made since then apply to both sides.
+            RunHeadToHeadBenchmark(provider, pairs, modernPairs,
+                $"GEN {model.Generation} (heuristic mulligan, production default) vs LEGACY 3-BEAM CONFIG (current engine, no mulligan)",
+                phase2Opts, BenchMulligan.Heuristic, AiSearchOptions.CreateLegacyThreeBeam(), BenchMulligan.None);
+        }
+
+        // CC-20261209-04 search fixes, measured one at a time against the previous step (same Gen model).
+        var fixSteps = new (string Arm, string Label, int OnCount)[]
+        {
+            ("fix-emergency", "emergency protection move evaluated early in 2-Ply", 1),
+            ("fix-reexpose", "+ block master re-exposure after a retreat", 2),
+            ("fix-turncap", "+ turn search cap after lethal solver, budget-proportional", 3)
+        };
+        for (var s = 0; s < fixSteps.Length; s++)
+        {
+            if (arm != fixSteps[s].Arm && arm != "fixes-steps") continue;
+            RunHeadToHeadBenchmark(provider, pairs, modernPairs,
+                $"GEN {model.Generation} FIX STEP {s + 1}: {fixSteps[s].Label} vs previous step",
+                WithSearchFixes(model, fixSteps[s].OnCount), BenchMulligan.Heuristic,
+                WithSearchFixes(model, fixSteps[s].OnCount - 1), BenchMulligan.Heuristic);
+        }
+        if (arm == "before-after")
+        {
+            // Direct before/after: production config after CC-20261209-04 (search fixes on, heuristic mulligan)
+            // against the configuration it replaced (no search fixes, learned mulligan).
+            RunHeadToHeadBenchmark(provider, pairs, modernPairs,
+                $"GEN {model.Generation} AFTER (fixes on, heuristic mulligan) vs BEFORE (fixes off, learned mulligan)",
+                WithSearchFixes(model, 3), BenchMulligan.Heuristic,
+                WithSearchFixes(model, 0), BenchMulligan.Learned);
+        }
+        if (arm == "fixes")
+        {
+            RunHeadToHeadBenchmark(provider, pairs, modernPairs,
+                $"GEN {model.Generation} ALL SEARCH FIXES vs NONE",
+                WithSearchFixes(model, 3), BenchMulligan.Heuristic,
+                WithSearchFixes(model, 0), BenchMulligan.Heuristic);
+        }
+
+        if (arm is "all" or "equal")
+        {
+            // Equal-compute control: identical search budget/2-Ply/lethal/cache, neural value/reply/policy off,
+            // heuristic mulligan. Isolates the whole neural package from the larger search budget.
+            RunHeadToHeadBenchmark(provider, pairs, modernPairs,
+                $"GEN {model.Generation} (heuristic mulligan, production default) vs EQUAL-COMPUTE HEURISTIC (same budget, neural off)",
+                phase2Opts, BenchMulligan.Heuristic, CreateEqualComputeHeuristic(model), BenchMulligan.Heuristic);
+        }
     }
 
-    public static void RunMulliganAbBenchmark(int pairs = 100)
+    /// <summary>Gen Phase-2 options with the first <paramref name="enabledCount"/> search fixes on.</summary>
+    internal static AiSearchOptions WithSearchFixes(AiNeuralValueModel model, int enabledCount)
     {
+        var opts = AiSearchOptions.CreatePhaseTwoNeural(model);
+        opts.PrioritizeEmergencyReplyCandidate = enabledCount >= 1;
+        opts.BlockMasterReexposure = enabledCount >= 2;
+        opts.TurnSearchCapAfterLethal = enabledCount >= 3;
+        return opts;
+    }
+
+    /// <summary>
+    /// Phase-2 search configuration with every neural input disabled (value, reply value, policy ordering).
+    /// </summary>
+    internal static AiSearchOptions CreateEqualComputeHeuristic(AiNeuralValueModel? model)
+    {
+        var opts = AiSearchOptions.CreatePhaseTwoNeural(model);
+        opts.NeuralValueWeight = 0.0;
+        opts.NeuralReplyValueWeight = 0.0;
+        opts.UseNeuralPolicyOrdering = false;
+        opts.UseDynamicPhaseNeuralBlend = false;
+        opts.NeuralModel = null;
+        return opts;
+    }
+
+    /// <summary>
+    /// Learned vs heuristic mulligan with the same Gen value/policy search on both sides.
+    /// Duplicate format: each pair fixes decks, shuffles, seats and first player; the learned mulligan is used
+    /// by the AI seat in one game and by the Player seat in the other. Pairs where neither seat's learned choice
+    /// differs from the heuristic choice are identical matchups (expected score exactly 0.5) and are skipped.
+    /// Pre-registered decision rule (user, 2026-12-09): keep the learned mulligan only if the 95% CI lower bound
+    /// of the learned score over divergent pairs is above 50%; otherwise default back to the heuristic.
+    /// </summary>
+    public static void RunMulliganAbBenchmark(string[]? args = null)
+    {
+        args ??= Array.Empty<string>();
         var provider = PrototypeCardDefinitions.LoadCardDefinitionProvider();
         var model = AiNeuralValueModel.TryGetDefault();
         Require(model != null && model.Generation >= 1,
@@ -47,118 +133,74 @@ internal static class AiOverhaulBenchmarkChecks
         Require(model!.HasMulliganHead,
             $"Loaded model Gen {model.Generation} does not contain a trained Mulligan Head (HasMulliganHead == false).");
 
+        var pairs = GetIntArg(args, "--pairs", DefaultFairPairs);
         var opts = AiSearchOptions.CreatePhaseTwoNeural(model);
         var fixedDecks = PveAiDeckCatalog.Default.Decks;
+        var schedule = BuildFairDeckSchedule(fixedDecks.Count, pairs, 440000, 37);
         var wall = Stopwatch.StartNew();
 
-        var totalWins = 0;
-        var totalLosses = 0;
-        var totalDraws = 0;
-        var diffGames = 0;
-        var diffWins = 0;
-        var diffLosses = 0;
+        var pairScores = new ConcurrentBag<double>();
+        var skippedIdentical = 0;
         var learnedReplaceSum = 0;
         var heuristicReplaceSum = 0;
+        var seatsCompared = 0;
+        var gameWins = 0;
+        var gameLosses = 0;
+        var gameDraws = 0;
+        var unfinished = 0;
 
-        var jobs = new List<(int DeckA, int DeckB, int Seed, bool LearnedIsAi, bool FirstIsAi)>(pairs * 2);
-        for (var p = 0; p < pairs; p++)
+        Parallel.ForEach(schedule, new ParallelOptions { MaxDegreeOfParallelism = BenchmarkWorkers }, pair =>
         {
-            var deckA = p % fixedDecks.Count;
-            var deckB = (p * 7 + 5) % fixedDecks.Count;
-            if (deckB == deckA) deckB = (deckB + 1) % fixedDecks.Count;
-            var seed = 440000 + p * 37;
-            var firstIsAi = (p % 2) == 0;
-            jobs.Add((deckA, deckB, seed, true, firstIsAi));
-            jobs.Add((deckA, deckB, seed, false, firstIsAi));
-        }
+            var deckA = fixedDecks[pair.DeckA].CardIds;
+            var deckB = fixedDecks[pair.DeckB].CardIds;
 
-        Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(4, Environment.ProcessorCount - 1) }, job =>
-        {
-            var shA = ShuffleCopy(fixedDecks[job.DeckA].CardIds, new Random(job.Seed));
-            var shB = ShuffleCopy(fixedDecks[job.DeckB].CardIds, new Random(job.Seed + 17));
-            var playerDeck = job.LearnedIsAi ? shA : shB;
-            var aiDeck = job.LearnedIsAi ? shB : shA;
-            var firstPlayer = job.FirstIsAi ? PlayerId.AI : PlayerId.Player;
+            // Preview the four opening choices once (same shuffles as the games below).
+            var probe = StartDuplicateBattle(provider, deckA, deckB, pair.Seed, pair.FirstIsAi, pair.UpgradeLevel, out _);
+            var policy = new AiMulliganPolicy();
+            var firstPlayer = pair.FirstIsAi ? PlayerId.AI : PlayerId.Player;
+            var aiLearned = ResolveMulligan(policy, BenchMulligan.Learned, probe, PlayerId.AI, firstPlayer, provider, model);
+            var aiHeur = ResolveMulligan(policy, BenchMulligan.Heuristic, probe, PlayerId.AI, firstPlayer, provider, model);
+            var plLearned = ResolveMulligan(policy, BenchMulligan.Learned, probe, PlayerId.Player, firstPlayer, provider, model);
+            var plHeur = ResolveMulligan(policy, BenchMulligan.Heuristic, probe, PlayerId.Player, firstPlayer, provider, model);
+            Interlocked.Add(ref learnedReplaceSum, aiLearned.Count + plLearned.Count);
+            Interlocked.Add(ref heuristicReplaceSum, aiHeur.Count + plHeur.Count);
+            Interlocked.Add(ref seatsCompared, 2);
 
-            var flow = PrototypeCardDefinitions.CreateBattleFlowController(provider);
-            flow.StartBattle(new BattleSetupRequest(playerDeck, aiDeck, firstPlayer, aiMulliganEnabled: true));
-            var state = flow.CurrentBattleState!;
-
-            var mulligan = new AiMulliganPolicy();
-            var aiIsLearned = job.LearnedIsAi;
-
-            var aiLearnedRep = mulligan.SelectCardsToReplace(state.AI.Hand.CardIds, firstPlayer == PlayerId.AI, provider, state.AI.Deck.CardIds, model);
-            var aiHeurRep = mulligan.SelectCardsToReplace(state.AI.Hand.CardIds, firstPlayer == PlayerId.AI, provider);
-            var plLearnedRep = mulligan.SelectCardsToReplace(state.Player.Hand.CardIds, firstPlayer == PlayerId.Player, provider, state.Player.Deck.CardIds, model);
-            var plHeurRep = mulligan.SelectCardsToReplace(state.Player.Hand.CardIds, firstPlayer == PlayerId.Player, provider);
-
-            var aiRep = aiIsLearned ? aiLearnedRep : aiHeurRep;
-            var plRep = aiIsLearned ? plHeurRep : plLearnedRep;
-
-            var learnedSeatRep = aiIsLearned ? aiLearnedRep : plLearnedRep;
-            var learnedSeatHeur = aiIsLearned ? aiHeurRep : plHeurRep;
-            var differed = !SameMultiset(learnedSeatRep, learnedSeatHeur);
-            Interlocked.Add(ref learnedReplaceSum, learnedSeatRep.Count);
-            Interlocked.Add(ref heuristicReplaceSum, learnedSeatHeur.Count);
-
-            if (aiRep.Count > 0) flow.ApplyMulligan(PlayerId.AI, aiRep, new SystemDeckShuffler(new Random(job.Seed + 101)));
-            else flow.PassMulligan(PlayerId.AI);
-            if (plRep.Count > 0) flow.ApplyMulligan(PlayerId.Player, plRep, new SystemDeckShuffler(new Random(job.Seed + 202)));
-            else flow.PassMulligan(PlayerId.Player);
-            if (state.Phase == PhaseType.Mulligan) state.SetPhase(PhaseType.TurnStart);
-
-            var targeting = new TargetingService();
-            var aiPlanner = new AiDecisionService(provider, targeting, ZeroCardUpgradeLevelProvider.Instance, opts);
-            var plPlanner = new AiDecisionService(provider, targeting, ZeroCardUpgradeLevelProvider.Instance, opts);
-
-            var safety = 0;
-            while (!state.IsEnded && state.TurnNumber <= 50 && ++safety < 1600)
+            if (SameMultiset(aiLearned, aiHeur) && SameMultiset(plLearned, plHeur))
             {
-                if (state.Phase == PhaseType.TurnStart) { flow.ResolveTurnStart(); continue; }
-                if (state.Phase != PhaseType.Main) break;
-                var actor = state.ActivePlayerId;
-                if (actor == PlayerId.AI)
-                {
-                    flow.ExecuteCommand(PlayerId.AI, aiPlanner.GetNextCommand(state));
-                }
-                else
-                {
-                    var mirrored = SwapPerspective(state);
-                    flow.ExecuteCommand(PlayerId.Player, SwapCommand(plPlanner.GetNextCommand(mirrored)));
-                }
+                Interlocked.Increment(ref skippedIdentical);
+                return;
             }
 
-            var learnedSeat = job.LearnedIsAi ? PlayerId.AI : PlayerId.Player;
-            var outcome = 0;
-            if (state.IsEnded && state.Result.HasWinner && !state.Result.IsDraw)
-                outcome = state.Result.Winner == learnedSeat ? 1 : -1;
-            else
+            var points = 0.0;
+            foreach (var learnedIsAi in new[] { true, false })
             {
-                var diff = state.GetPlayer(learnedSeat).Master.CurrentHp - state.GetOpponent(learnedSeat).Master.CurrentHp;
-                outcome = diff > 0 ? 1 : diff < 0 ? -1 : 0;
+                var res = PlaySingleGame(provider, deckA, deckB, false, pair.Seed, learnedIsAi, pair.FirstIsAi, pair.UpgradeLevel,
+                    opts, BenchMulligan.Learned, opts, BenchMulligan.Heuristic, pair.PairIndex);
+                points += res.Outcome > 0 ? 1.0 : res.Outcome == 0 ? 0.5 : 0.0;
+                if (res.Outcome > 0) Interlocked.Increment(ref gameWins);
+                else if (res.Outcome < 0) Interlocked.Increment(ref gameLosses);
+                else Interlocked.Increment(ref gameDraws);
+                if (res.Unfinished) Interlocked.Increment(ref unfinished);
             }
 
-            if (outcome > 0) Interlocked.Increment(ref totalWins);
-            else if (outcome < 0) Interlocked.Increment(ref totalLosses);
-            else Interlocked.Increment(ref totalDraws);
-
-            if (differed)
-            {
-                Interlocked.Increment(ref diffGames);
-                if (outcome > 0) Interlocked.Increment(ref diffWins);
-                else if (outcome < 0) Interlocked.Increment(ref diffLosses);
-            }
+            pairScores.Add(points / 2.0);
         });
 
         wall.Stop();
-        var total = Math.Max(1, totalWins + totalLosses + totalDraws);
-        var wr = 100.0 * totalWins / Math.Max(1, totalWins + totalLosses);
-        var diffWr = diffWins + diffLosses > 0 ? 100.0 * diffWins / (diffWins + diffLosses) : 50.0;
+        var scores = pairScores.ToArray();
+        var (mean, low, high) = PairScoreInterval(scores);
+        var divergentShare = scores.Length / (double)Math.Max(1, schedule.Count);
+        var keepLearned = scores.Length >= 2 && low > 0.5;
         Console.WriteLine("==========================================================================================");
-        Console.WriteLine($"ISOLATED MULLIGAN A/B (Gen {model.Generation} Learned Mulligan vs Heuristic Mulligan, same Value/Policy)");
-        Console.WriteLine($"  OVERALL ({total} mirrored games, wall={wall.Elapsed.TotalSeconds:F1}s): {totalWins}W - {totalLosses}L - {totalDraws}D (WinRate = {wr:F1}%)");
-        Console.WriteLine($"  DIVERGENT HANDS ({diffGames}/{total} = {100.0 * diffGames / total:F1}%): {diffWins}W - {diffLosses}L (WinRate = {diffWr:F1}%)");
-        Console.WriteLine($"  AVG REPLACED: Learned={learnedReplaceSum / (double)total:F2} cards vs Heuristic={heuristicReplaceSum / (double)total:F2} cards | mulValAcc={model.MulliganValidationAccuracy * 100f:F1}%");
+        Console.WriteLine($"ISOLATED MULLIGAN A/B — duplicate format (Gen {model.Generation} learned vs heuristic mulligan, same Value/Policy search)");
+        Console.WriteLine($"  Schedule : {schedule.Count} pairs over {fixedDecks.Count} decks, Lv.1~3 symmetric, wall={wall.Elapsed.TotalSeconds:F1}s");
+        Console.WriteLine($"  Divergent: {scores.Length}/{schedule.Count} pairs ({100.0 * divergentShare:F1}%) played; {skippedIdentical} identical pairs skipped (score 0.5 by construction)");
+        Console.WriteLine($"  Games    : learned {gameWins}W - {gameLosses}L - {gameDraws}D (unfinished counted as draws: {unfinished})");
+        Console.WriteLine($"  Score    : learned {100.0 * mean:F1}% over divergent pairs (95% CI {100.0 * low:F1}% ~ {100.0 * high:F1}%)");
+        Console.WriteLine($"  Overall  : implied effect over all openings {100.0 * (0.5 + (mean - 0.5) * divergentShare):F1}%");
+        Console.WriteLine($"  Replaced : learned {learnedReplaceSum / (double)Math.Max(1, seatsCompared):F2} vs heuristic {heuristicReplaceSum / (double)Math.Max(1, seatsCompared):F2} cards per opening | mulValAcc={model.MulliganValidationAccuracy * 100f:F1}%");
+        Console.WriteLine($"  DECISION : {(keepLearned ? "KEEP learned mulligan (CI lower bound > 50%)" : "REVERT to heuristic mulligan (no significant advantage)")}");
         Console.WriteLine("==========================================================================================");
     }
 
@@ -211,24 +253,22 @@ internal static class AiOverhaulBenchmarkChecks
 
         Parallel.ForEach(schedule, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(4, Environment.ProcessorCount - 1) }, m =>
         {
+            // Same agent on both sides; the deck pair swaps seats between the two games. The "new" agent always
+            // controls DeckB here, so Outcome == 1 => DeckB won, Outcome == -1 => DeckA won.
             var res = PlaySingleGame(
                 provider,
-                decks[m.DeckA].CardIds,
-                decks[m.DeckB].CardIds,
+                playerSeatDeck: m.AIsAiSeat ? decks[m.DeckA].CardIds : decks[m.DeckB].CardIds,
+                aiSeatDeck: m.AIsAiSeat ? decks[m.DeckB].CardIds : decks[m.DeckA].CardIds,
                 isModernDeck: false,
                 seed: m.Seed,
                 newIsAiSeat: m.AIsAiSeat,
                 firstIsAi: m.FirstIsAi,
+                upgradeLevel: 0,
                 newOptions: opts,
-                useNewMulligan: true,
+                newMulligan: BenchMulligan.Learned,
                 baselineOptions: opts,
-                baselineUseMulligan: true);
-
-            // In PlaySingleGame: playerDeck = newIsAiSeat ? deckA : deckB; aiDeck = newIsAiSeat ? deckB : deckA.
-            // Wait: Outcome == 1 means the side using `newOptions` (newIsAiSeat ? AI : Player) won, which is ALWAYS deckB!
-            // Verify: when newIsAiSeat=true -> aiDeck=deckB, newWon=(Winner==AI) => deckB won!
-            //         when newIsAiSeat=false -> playerDeck=deckB, newWon=(Winner==Player) => deckB won!
-            // Therefore Outcome == 1 => DeckB won, Outcome == -1 => DeckA won!
+                baselineMulligan: BenchMulligan.Learned,
+                pairIndex: m.Seed);
             if (res.Outcome == -1)
             {
                 Interlocked.Increment(ref wins[m.DeckA]);
@@ -1243,7 +1283,8 @@ internal static class AiOverhaulBenchmarkChecks
         };
         foreach (var (label, opts, mulligan) in configs)
         {
-            RunHeadToHeadBenchmark(provider, totalPairs, label, opts, mulligan, AiSearchOptions.CreateLegacyThreeBeam(), false);
+            RunHeadToHeadBenchmark(provider, totalPairs, 0, label, opts, mulligan ? BenchMulligan.Heuristic : BenchMulligan.None,
+                AiSearchOptions.CreateLegacyThreeBeam(), BenchMulligan.None);
         }
     }
 
@@ -1324,69 +1365,59 @@ internal static class AiOverhaulBenchmarkChecks
 
     private static void RunHeadToHeadBenchmark(
         ICardDefinitionProvider provider,
-        int totalPairs,
+        int catalogPairs,
+        int modernPairs,
         string label,
         AiSearchOptions newOptions,
-        bool useNewMulligan,
+        BenchMulligan newMulligan,
         AiSearchOptions baselineOptions,
-        bool baselineUseMulligan)
+        BenchMulligan baselineMulligan)
     {
-        var catalog = PveAiDeckCatalog.Default;
-        var existingDecks = catalog.Decks.Select(d => (Name: d.Id, Cards: (IReadOnlyList<string>)d.CardIds, IsModern: false)).ToList();
+        var catalogDecks = PveAiDeckCatalog.Default.Decks;
         var modernDecks = BuildModernArchetypeDecks(provider);
+        var jobs = new List<(FairPair Pair, IReadOnlyList<string> PlayerSeatDeck, IReadOnlyList<string> AiSeatDeck, bool IsModern, bool NewIsAiSeat)>();
 
-        var matchups = new List<(int PairIndex, (string Name, IReadOnlyList<string> Cards, bool IsModern) DeckA,
-            (string Name, IReadOnlyList<string> Cards, bool IsModern) DeckB, int Seed, bool NewStartsAsAiSeat, bool FirstIsAi)>();
-
-        var existingPairCount = (totalPairs * 3) / 5; // 60% existing 10 decks, 40% modern 113-card archetype decks
-        var modernPairCount = totalPairs - existingPairCount;
-
-        for (var i = 0; i < existingPairCount; i++)
+        // Duplicate format: both games of a pair share decks, shuffles, seats, first player and upgrade level;
+        // only the agents swap sides. Every full round of 42 pairs uses each fixed deck once per seat.
+        foreach (var pair in BuildFairDeckSchedule(catalogDecks.Count, catalogPairs, 5000, 37))
         {
-            var deckA = existingDecks[i % existingDecks.Count];
-            var deckB = existingDecks[(i * 3 + 1) % existingDecks.Count];
-            var seed = 5000 + i * 37;
-            var firstIsAi = (i % 2) == 0;
-            matchups.Add((i, deckA, deckB, seed, true, firstIsAi));
-            matchups.Add((i, deckA, deckB, seed, false, firstIsAi));
+            jobs.Add((pair, catalogDecks[pair.DeckA].CardIds, catalogDecks[pair.DeckB].CardIds, false, true));
+            jobs.Add((pair, catalogDecks[pair.DeckA].CardIds, catalogDecks[pair.DeckB].CardIds, false, false));
         }
 
-        for (var i = 0; i < modernPairCount; i++)
+        var modernCombos = new[] { (0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3) };
+        for (var m = 0; m < modernPairs; m++)
         {
-            var deckA = modernDecks[i % modernDecks.Count];
-            var deckB = modernDecks[(i + 1) % modernDecks.Count];
-            var seed = 9000 + i * 53;
-            var firstIsAi = (i % 2) == 0;
-            var pairIdx = existingPairCount + i;
-            matchups.Add((pairIdx, deckA, deckB, seed, true, firstIsAi));
-            matchups.Add((pairIdx, deckA, deckB, seed, false, firstIsAi));
+            var (a, b) = modernCombos[m % modernCombos.Length];
+            var mix = m + m / modernCombos.Length;
+            var pair = new FairPair(catalogPairs + m, a, b, 9000 + m * 53, (mix % 2) == 0, 1 + (mix % 3));
+            jobs.Add((pair, modernDecks[a].Cards, modernDecks[b].Cards, true, true));
+            jobs.Add((pair, modernDecks[a].Cards, modernDecks[b].Cards, true, false));
         }
 
         var results = new ConcurrentBag<GameBenchmarkResult>();
         var wall = Stopwatch.StartNew();
-
-        Parallel.ForEach(matchups, new ParallelOptions { MaxDegreeOfParallelism = 4 }, m =>
+        Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = BenchmarkWorkers }, j =>
         {
-            results.Add(PlaySingleGame(provider, m.DeckA.Cards, m.DeckB.Cards, m.DeckA.IsModern, m.Seed, m.NewStartsAsAiSeat, m.FirstIsAi, newOptions, useNewMulligan, baselineOptions, baselineUseMulligan));
+            results.Add(PlaySingleGame(provider, j.PlayerSeatDeck, j.AiSeatDeck, j.IsModern, j.Pair.Seed, j.NewIsAiSeat,
+                j.Pair.FirstIsAi, j.Pair.UpgradeLevel, newOptions, newMulligan, baselineOptions, baselineMulligan, j.Pair.PairIndex));
         });
-
         wall.Stop();
+
         var all = results.ToArray();
-        var newWins = all.Count(r => r.Outcome == 1);
-        var legacyWins = all.Count(r => r.Outcome == -1);
-        var draws = all.Count(r => r.Outcome == 0);
-        var decisive = newWins + legacyWins;
-        var winRate = decisive > 0 ? (100.0 * newWins / decisive) : 0.0;
+        var catalog = all.Where(r => !r.IsModernDeck).ToArray();
+        var modern = all.Where(r => r.IsModernDeck).ToArray();
 
-        var existAll = all.Where(r => !r.IsModernDeck).ToArray();
-        var existNewW = existAll.Count(r => r.Outcome == 1);
-        var existLegW = existAll.Count(r => r.Outcome == -1);
-        var existDraws = existAll.Count(r => r.Outcome == 0);
-
-        var modAll = all.Where(r => r.IsModernDeck).ToArray();
-        var modNewW = modAll.Count(r => r.Outcome == 1);
-        var modLegW = modAll.Count(r => r.Outcome == -1);
-        var modDraws = modAll.Count(r => r.Outcome == 0);
+        Console.WriteLine("======================================================================");
+        Console.WriteLine($"HEAD-TO-HEAD [{label}]");
+        Console.WriteLine($"  Format   : duplicate pairs (deck/seat/first/shuffle fixed per pair, agents swapped), Lv.1~3 symmetric, unfinished = draw, workers={BenchmarkWorkers}, wall={wall.Elapsed.TotalSeconds:F1}s");
+        PrintCohort("CATALOG", catalog, catalogDecks.Count);
+        foreach (var level in new[] { 1, 2, 3 })
+        {
+            var subset = catalog.Where(r => r.UpgradeLevel == level).ToArray();
+            if (subset.Length > 0) PrintCohort($"  Lv.{level}", subset, 0);
+        }
+        if (modern.Length > 0) PrintCohort("MODERN", modern, modernDecks.Count);
 
         var newMs = all.SelectMany(r => r.NewDecisionMs).OrderBy(x => x).ToArray();
         var legMs = all.SelectMany(r => r.LegacyDecisionMs).OrderBy(x => x).ToArray();
@@ -1394,67 +1425,62 @@ internal static class AiOverhaulBenchmarkChecks
         var legTurnMs = all.SelectMany(r => r.LegacyTurnMs).ToArray();
         var cacheHits = all.Sum(r => r.NewCacheHits);
         var lethalHits = all.Sum(r => r.NewLethalHits);
+        var newCapHits = all.Sum(r => r.NewTurnCapHits);
+        var baseCapHits = all.Sum(r => r.BaselineTurnCapHits);
+        Console.WriteLine($"  CANDIDATE: {newMs.Length} decisions | median={Percentile(newMs, 0.50):F2}ms | p95={Percentile(newMs, 0.95):F2}ms | avg/dec={SafeAverage(newMs):F2}ms | avg/turn={SafeAverage(newTurnMs):F2}ms | cacheHits={cacheHits} ({100.0 * cacheHits / Math.Max(1, newMs.Length):F1}%) | lethalSolver={lethalHits} | turnCapHits={newCapHits}");
+        Console.WriteLine($"  BASELINE : {legMs.Length} decisions | median={Percentile(legMs, 0.50):F2}ms | p95={Percentile(legMs, 0.95):F2}ms | avg/dec={SafeAverage(legMs):F2}ms | avg/turn={SafeAverage(legTurnMs):F2}ms | turnCapHits={baseCapHits}");
+        Console.WriteLine($"  SAFETY   : 0 illegal commands, 0 state mutations, avg turns/game={(all.Length > 0 ? all.Average(r => r.Turns) : 0):F1}, unfinished={all.Count(r => r.Unfinished)}");
+        Console.WriteLine("======================================================================");
+    }
 
-        Console.WriteLine("======================================================================");
-        Console.WriteLine($"HEAD-TO-HEAD [{label}] ({all.Length} games = {totalPairs} mirrored pairs, wall={wall.Elapsed.TotalSeconds:F1}s)");
-        Console.WriteLine($"  OVERALL  : Candidate AI {newWins}W - {legacyWins}L - {draws}D  (WinRate = {winRate:F1}%)");
-        Console.WriteLine($"  CATALOG  : Candidate AI {existNewW}W - {existLegW}L - {existDraws}D  (WinRate = {(existNewW + existLegW > 0 ? 100.0 * existNewW / (existNewW + existLegW) : 0):F1}%)");
-        Console.WriteLine($"  MODERN   : Candidate AI {modNewW}W - {modLegW}L - {modDraws}D  (WinRate = {(modNewW + modLegW > 0 ? 100.0 * modNewW / (modNewW + modLegW) : 0):F1}%)");
-        Console.WriteLine($"  CANDIDATE: {newMs.Length} decisions | median={Percentile(newMs, 0.50):F2}ms | p95={Percentile(newMs, 0.95):F2}ms | avg/dec={newMs.Average():F2}ms | avg/turn={newTurnMs.Average():F2}ms | cacheHits={cacheHits} ({100.0 * cacheHits / Math.Max(1, newMs.Length):F1}%) | lethalSolver={lethalHits}");
-        Console.WriteLine($"  BASELINE : {legMs.Length} decisions | median={Percentile(legMs, 0.50):F2}ms | p95={Percentile(legMs, 0.95):F2}ms | avg/dec={legMs.Average():F2}ms | avg/turn={legTurnMs.Average():F2}ms");
-        Console.WriteLine($"  SAFETY   : 0 illegal commands, 0 state mutations, avg turns/game={all.Average(r => r.Turns):F1}");
-        Console.WriteLine("======================================================================");
+    private static void PrintCohort(string name, IReadOnlyList<GameBenchmarkResult> games, int deckCount)
+    {
+        var wins = games.Count(r => r.Outcome == 1);
+        var losses = games.Count(r => r.Outcome == -1);
+        var draws = games.Count(r => r.Outcome == 0);
+        var decisiveRate = wins + losses > 0 ? 100.0 * wins / (wins + losses) : 50.0;
+        var pairScores = games
+            .GroupBy(r => r.PairIndex)
+            .Select(g => g.Sum(r => r.Outcome > 0 ? 1.0 : r.Outcome == 0 ? 0.5 : 0.0) / g.Count())
+            .ToArray();
+        var (mean, low, high) = PairScoreInterval(pairScores);
+        var decks = deckCount > 0 ? $", {deckCount} decks" : string.Empty;
+        Console.WriteLine($"  {name,-8}: Candidate {wins}W - {losses}L - {draws}D | score {100.0 * mean:F1}% (95% CI {100.0 * low:F1}~{100.0 * high:F1}%, {pairScores.Length} pairs{decks}) | decisive-only {decisiveRate:F1}%");
     }
 
     private static GameBenchmarkResult PlaySingleGame(
         ICardDefinitionProvider provider,
-        IReadOnlyList<string> deckA,
-        IReadOnlyList<string> deckB,
+        IReadOnlyList<string> playerSeatDeck,
+        IReadOnlyList<string> aiSeatDeck,
         bool isModernDeck,
         int seed,
         bool newIsAiSeat,
         bool firstIsAi,
+        int upgradeLevel,
         AiSearchOptions newOptions,
-        bool useNewMulligan,
+        BenchMulligan newMulligan,
         AiSearchOptions baselineOptions,
-        bool baselineUseMulligan)
+        BenchMulligan baselineMulligan,
+        int pairIndex)
     {
-        var shuffledA = ShuffleCopy(deckA, new Random(seed));
-        var shuffledB = ShuffleCopy(deckB, new Random(seed + 17));
-        var playerDeck = newIsAiSeat ? shuffledA : shuffledB;
-        var aiDeck = newIsAiSeat ? shuffledB : shuffledA;
+        // The deck/seat/first-player setup never depends on which agent plays which side.
+        var state = StartDuplicateBattle(provider, playerSeatDeck, aiSeatDeck, seed, firstIsAi, upgradeLevel, out var flow, out var upgrades);
         var firstPlayer = firstIsAi ? PlayerId.AI : PlayerId.Player;
 
-        var flow = PrototypeCardDefinitions.CreateBattleFlowController(provider);
-        flow.StartBattle(new BattleSetupRequest(playerDeck, aiDeck, firstPlayer, aiMulliganEnabled: true));
-        var state = flow.CurrentBattleState!;
-
         var mulliganPolicy = new AiMulliganPolicy();
-        var aiUseMulligan = newIsAiSeat ? useNewMulligan : baselineUseMulligan;
-        var playerUseMulligan = newIsAiSeat ? baselineUseMulligan : useNewMulligan;
-        var aiModelM = newIsAiSeat ? newOptions.NeuralModel : baselineOptions.NeuralModel;
-        var playerModelM = newIsAiSeat ? baselineOptions.NeuralModel : newOptions.NeuralModel;
-
-        var aiReplace = aiUseMulligan
-            ? mulliganPolicy.SelectCardsToReplace(state.AI.Hand.CardIds, firstPlayer == PlayerId.AI, provider, state.AI.Deck.CardIds, aiModelM)
-            : Array.Empty<string>();
+        var aiReplace = ResolveMulligan(mulliganPolicy, newIsAiSeat ? newMulligan : baselineMulligan, state, PlayerId.AI, firstPlayer, provider,
+            newIsAiSeat ? newOptions.NeuralModel : baselineOptions.NeuralModel);
+        var playerReplace = ResolveMulligan(mulliganPolicy, newIsAiSeat ? baselineMulligan : newMulligan, state, PlayerId.Player, firstPlayer, provider,
+            newIsAiSeat ? baselineOptions.NeuralModel : newOptions.NeuralModel);
         if (aiReplace.Count > 0) flow.ApplyMulligan(PlayerId.AI, aiReplace, new SystemDeckShuffler(new Random(seed + 101)));
         else flow.PassMulligan(PlayerId.AI);
-
-        var playerReplace = playerUseMulligan
-            ? mulliganPolicy.SelectCardsToReplace(state.Player.Hand.CardIds, firstPlayer == PlayerId.Player, provider, state.Player.Deck.CardIds, playerModelM)
-            : Array.Empty<string>();
         if (playerReplace.Count > 0) flow.ApplyMulligan(PlayerId.Player, playerReplace, new SystemDeckShuffler(new Random(seed + 202)));
         else flow.PassMulligan(PlayerId.Player);
 
         if (state.Phase == PhaseType.Mulligan) state.SetPhase(PhaseType.TurnStart);
 
-        var legacyOptions = baselineOptions;
-
-        var aiPlanner = new AiDecisionService(provider, new TargetingService(), ZeroCardUpgradeLevelProvider.Instance,
-            newIsAiSeat ? newOptions : legacyOptions);
-        var playerPlanner = new AiDecisionService(provider, new TargetingService(), ZeroCardUpgradeLevelProvider.Instance,
-            newIsAiSeat ? legacyOptions : newOptions);
+        var aiPlanner = new AiDecisionService(provider, new TargetingService(), upgrades, newIsAiSeat ? newOptions : baselineOptions);
+        var playerPlanner = new AiDecisionService(provider, new TargetingService(), upgrades, newIsAiSeat ? baselineOptions : newOptions);
 
         var newDecisionMs = new List<double>();
         var legacyDecisionMs = new List<double>();
@@ -1462,6 +1488,8 @@ internal static class AiOverhaulBenchmarkChecks
         var legacyTurnMs = new List<double>();
         var newCacheHits = 0;
         var newLethalHits = 0;
+        var newCapHits = 0;
+        var baseCapHits = 0;
         double currentTurnAccum = 0;
         var currentTurnActor = state.ActivePlayerId;
 
@@ -1512,10 +1540,12 @@ internal static class AiOverhaulBenchmarkChecks
                 newDecisionMs.Add(elapsed);
                 if (planner.LastUsedCachedPlan) newCacheHits++;
                 if (planner.LastFoundDedicatedLethal) newLethalHits++;
+                if (planner.LastHitTurnSearchCap) newCapHits++;
             }
             else
             {
                 legacyDecisionMs.Add(elapsed);
+                if (planner.LastHitTurnSearchCap) baseCapHits++;
             }
 
             flow.ExecuteCommand(actor, command);
@@ -1528,22 +1558,144 @@ internal static class AiOverhaulBenchmarkChecks
             }
         }
 
-        int outcome = 0;
+        // Game rules only: a decisive result counts, anything else (rule draw or turn cap) is a draw.
+        var outcome = 0;
         if (state.IsEnded && !state.Result.IsDraw && state.Result.HasWinner)
         {
             var newWon = (state.Result.Winner == PlayerId.AI) == newIsAiSeat;
             outcome = newWon ? 1 : -1;
         }
-        else if (!state.IsEnded)
-        {
-            // Tiebreak very long games only if master HP diverges dramatically; otherwise draw.
-            var newHp = newIsAiSeat ? state.AI.Master.CurrentHp : state.Player.Master.CurrentHp;
-            var legHp = newIsAiSeat ? state.Player.Master.CurrentHp : state.AI.Master.CurrentHp;
-            if (newHp > legHp + 40) outcome = 1;
-            else if (legHp > newHp + 40) outcome = -1;
-        }
 
-        return new GameBenchmarkResult(outcome, isModernDeck, state.TurnNumber, newDecisionMs, legacyDecisionMs, newTurnMs, legacyTurnMs, newCacheHits, newLethalHits);
+        return new GameBenchmarkResult(outcome, isModernDeck, state.TurnNumber, newDecisionMs, legacyDecisionMs, newTurnMs, legacyTurnMs,
+            newCacheHits, newLethalHits, pairIndex, upgradeLevel, !state.IsEnded, newCapHits, baseCapHits);
+    }
+
+    internal enum BenchMulligan
+    {
+        None,
+        Heuristic,
+        Learned
+    }
+
+    internal readonly record struct FairPair(int PairIndex, int DeckA, int DeckB, int Seed, bool FirstIsAi, int UpgradeLevel);
+
+    // Each offset maps i -> i+offset (a bijection), so a full round of N pairs uses every deck exactly once in the
+    // Player seat (DeckA) and once in the AI seat (DeckB). Offsets are ordered to cross themes early.
+    private static readonly int[] FairDeckOffsets = { 13, 5, 19, 11, 17, 7, 3, 9, 15, 1, 21, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20 };
+
+    internal static List<FairPair> BuildFairDeckSchedule(int deckCount, int pairs, int seedBase, int seedStride)
+    {
+        Require(deckCount >= 2, "Fair schedule needs at least two decks.");
+        var list = new List<FairPair>(Math.Max(0, pairs));
+        for (var k = 0; k < pairs; k++)
+        {
+            var round = k / deckCount;
+            var i = k % deckCount;
+            var offset = FairDeckOffsets[round % FairDeckOffsets.Length] % deckCount;
+            if (offset == 0) offset = 1;
+            var mix = i + round;
+            list.Add(new FairPair(k, i, (i + offset) % deckCount, seedBase + k * seedStride, (mix % 2) == 0, 1 + (mix % 3)));
+        }
+        return list;
+    }
+
+    private static BattleState StartDuplicateBattle(
+        ICardDefinitionProvider provider,
+        IReadOnlyList<string> playerSeatDeck,
+        IReadOnlyList<string> aiSeatDeck,
+        int seed,
+        bool firstIsAi,
+        int upgradeLevel,
+        out BattleFlowController flow)
+    {
+        return StartDuplicateBattle(provider, playerSeatDeck, aiSeatDeck, seed, firstIsAi, upgradeLevel, out flow, out _);
+    }
+
+    private static BattleState StartDuplicateBattle(
+        ICardDefinitionProvider provider,
+        IReadOnlyList<string> playerSeatDeck,
+        IReadOnlyList<string> aiSeatDeck,
+        int seed,
+        bool firstIsAi,
+        int upgradeLevel,
+        out BattleFlowController flow,
+        out ICardUpgradeLevelProvider upgrades)
+    {
+        var shuffledPlayer = ShuffleCopy(playerSeatDeck, new Random(seed));
+        var shuffledAi = ShuffleCopy(aiSeatDeck, new Random(seed + 17));
+        upgrades = BuildSymmetricUpgrades(shuffledPlayer, shuffledAi, provider, upgradeLevel);
+        flow = PrototypeCardDefinitions.CreateBattleFlowController(provider, upgrades);
+        flow.StartBattle(new BattleSetupRequest(shuffledPlayer, shuffledAi, firstIsAi ? PlayerId.AI : PlayerId.Player, aiMulliganEnabled: true));
+        return flow.CurrentBattleState!;
+    }
+
+    private static ICardUpgradeLevelProvider BuildSymmetricUpgrades(
+        IReadOnlyList<string> playerSeatDeck,
+        IReadOnlyList<string> aiSeatDeck,
+        ICardDefinitionProvider provider,
+        int level)
+    {
+        if (level <= 0) return ZeroCardUpgradeLevelProvider.Instance;
+        // Same level for every card of either deck under both seats: the mirrored Player-seat planner looks its
+        // own cards up as PlayerId.AI, so a seat-keyed table would silently drop that side to Lv.0 in search.
+        var up = new InMemoryCardUpgradeLevelProvider();
+        foreach (var deck in new[] { playerSeatDeck, aiSeatDeck })
+        {
+            foreach (var pair in AiUpgradeLevelPolicy.BuildAiCardUpgradeLevels(deck, provider, level))
+            {
+                up.SetUpgradeLevel(PlayerId.Player, pair.Key, pair.Value);
+                up.SetUpgradeLevel(PlayerId.AI, pair.Key, pair.Value);
+            }
+        }
+        return up;
+    }
+
+    private static IReadOnlyList<string> ResolveMulligan(
+        AiMulliganPolicy policy,
+        BenchMulligan mode,
+        BattleState state,
+        PlayerId seat,
+        PlayerId firstPlayer,
+        ICardDefinitionProvider provider,
+        AiNeuralValueModel? model)
+    {
+        var player = state.GetPlayer(seat);
+        return mode switch
+        {
+            BenchMulligan.Learned => policy.SelectCardsToReplace(player.Hand.CardIds, firstPlayer == seat, provider, player.Deck.CardIds, model),
+            BenchMulligan.Heuristic => policy.SelectCardsToReplace(player.Hand.CardIds, firstPlayer == seat, provider),
+            _ => Array.Empty<string>()
+        };
+    }
+
+    private static (double Mean, double Low, double High) PairScoreInterval(IReadOnlyList<double> pairScores)
+    {
+        var n = pairScores.Count;
+        if (n == 0) return (0.5, 0.0, 1.0);
+        var mean = pairScores.Average();
+        if (n < 2) return (mean, 0.0, 1.0);
+        var variance = pairScores.Sum(s => (s - mean) * (s - mean)) / (n - 1);
+        var half = 1.96 * Math.Sqrt(variance / n);
+        return (mean, mean - half, mean + half);
+    }
+
+    private static int BenchmarkWorkers =>
+        int.TryParse(Environment.GetEnvironmentVariable("PROJECT333_BENCH_WORKERS"), out var w) && w > 0
+            ? w
+            : Math.Clamp(Environment.ProcessorCount / 2, 2, 6);
+
+    private static double SafeAverage(IReadOnlyCollection<double> values) => values.Count == 0 ? 0.0 : values.Average();
+
+    private static int GetIntArg(string[] args, string name, int fallback)
+    {
+        var index = Array.IndexOf(args, name);
+        return index >= 0 && index + 1 < args.Length && int.TryParse(args[index + 1], out var value) ? value : fallback;
+    }
+
+    private static string GetStringArg(string[] args, string name, string fallback)
+    {
+        var index = Array.IndexOf(args, name);
+        return index >= 0 && index + 1 < args.Length ? args[index + 1] : fallback;
     }
 
     private static List<(string Name, IReadOnlyList<string> Cards, bool IsModern)> BuildModernArchetypeDecks(ICardDefinitionProvider provider)
@@ -1751,7 +1903,12 @@ internal static class AiOverhaulBenchmarkChecks
         List<double> NewTurnMs,
         List<double> LegacyTurnMs,
         int NewCacheHits,
-        int NewLethalHits);
+        int NewLethalHits,
+        int PairIndex,
+        int UpgradeLevel,
+        bool Unfinished,
+        int NewTurnCapHits,
+        int BaselineTurnCapHits);
 
     private sealed class DummyOpenSocket : WebSocket
     {

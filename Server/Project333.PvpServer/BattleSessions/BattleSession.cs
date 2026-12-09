@@ -5724,13 +5724,13 @@ public sealed partial class BattleSession
             return;
         }
 
+        // Heuristic mulligan by default (user decision 2026-12-09, CC-20261209-04): the learned mulligan head
+        // showed no significant advantage in the fair duplicate A/B (50.2%, 95% CI 47.8~52.6%, 751 pairs).
         var policy = new AiMulliganPolicy();
         var replaceCardIds = policy.SelectCardsToReplace(
             state.AI.Hand.CardIds,
             aiIsFirstPlayer,
-            _cardDefinitionProvider,
-            state.AI.Deck.CardIds,
-            AiNeuralValueModel.TryGetDefault());
+            _cardDefinitionProvider);
         if (replaceCardIds.Count > 0)
         {
             _battleFlowController.ApplyMulligan(PlayerId.AI, replaceCardIds, new SystemDeckShuffler());

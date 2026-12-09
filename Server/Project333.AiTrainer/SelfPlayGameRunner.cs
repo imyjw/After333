@@ -44,6 +44,8 @@ internal static class SelfPlayGameRunner
     private static readonly FieldInfo ActivePlayerField = typeof(OccupantState).GetField("_currentActivePlayerId", Hidden)!;
     private static readonly PropertyInfo FalloutPlayerProp = typeof(OccupantState).GetProperty(nameof(OccupantState.FalloutPlayerStacks))!;
     private static readonly PropertyInfo FalloutAiProp = typeof(OccupantState).GetProperty(nameof(OccupantState.FalloutAiStacks))!;
+    // Same offsets as AiOverhaulBenchmarkChecks.FairDeckOffsets: each round pairs deck i with deck i+offset.
+    private static readonly int[] ArenaDeckOffsets = { 13, 5, 19, 11, 17, 7, 3, 9, 15, 1, 21, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20 };
 
     public static SelfPlayBatch GenerateGames(
         ICardDefinitionProvider provider,
@@ -77,6 +79,9 @@ internal static class SelfPlayGameRunner
             IReadOnlyList<string> deckACards;
             IReadOnlyList<string> deckBCards;
             var slot20 = gameIdx % 20;
+            // Which seat gets the fixed deck must not follow gameIdx parity: the league buckets below pick the
+            // non-champion seat by parity, which used to hand the champion the drafted/real deck every time.
+            var fixedDeckInPlayerSeat = ((gameIdx / 20) % 2) == 0;
             var hasRealPlayerDecks = draftPool != null && draftPool.HasPlayerDecks;
             var fixedCutoff = hasRealPlayerDecks ? 11 : (draftPool != null ? 14 : 20);
             var simDraftCutoff = hasRealPlayerDecks ? 16 : 20;
@@ -93,7 +98,7 @@ internal static class SelfPlayGameRunner
                 var fixedDeck = decks[gameIdx % decks.Count].CardIds;
                 var draftRng = new Random(unchecked((seed + 1337) * 73856093 ^ (gameIdx * 19349663)));
                 var simDraft = draftPool.BuildSimulatedDraftDeck(gameIdx, draftRng, out _);
-                if ((gameIdx % 2) == 0) { deckACards = fixedDeck; deckBCards = simDraft; }
+                if (fixedDeckInPlayerSeat) { deckACards = fixedDeck; deckBCards = simDraft; }
                 else { deckACards = simDraft; deckBCards = fixedDeck; }
                 Interlocked.Increment(ref simDraftGames);
             }
@@ -101,7 +106,7 @@ internal static class SelfPlayGameRunner
             {
                 var fixedDeck = decks[gameIdx % decks.Count].CardIds;
                 var playerDeck = draftPool.SamplePlayerDeck(rng);
-                if ((gameIdx % 2) == 0) { deckACards = fixedDeck; deckBCards = playerDeck; }
+                if (fixedDeckInPlayerSeat) { deckACards = fixedDeck; deckBCards = playerDeck; }
                 else { deckACards = playerDeck; deckBCards = fixedDeck; }
                 Interlocked.Increment(ref playerDraftGames);
             }
@@ -429,13 +434,20 @@ internal static class SelfPlayGameRunner
         int upgradeLevel = 1)
     {
         var wall = Stopwatch.StartNew();
+        // Duplicate format over all decks: a full round of decks.Count pairs uses every deck once in each seat
+        // (offset i -> i+k is a bijection). Both games of a pair share decks, shuffles, seats and first player;
+        // only the candidate/baseline agents swap sides. Use multiples of decks.Count for full coverage.
         var matchups = new List<(IReadOnlyList<string> DeckA, IReadOnlyList<string> DeckB, int Seed, bool CandIsAi, bool FirstIsAi)>(pairs * 2);
         for (var i = 0; i < pairs; i++)
         {
-            var deckA = decks[(i * 5) % decks.Count].CardIds;
-            var deckB = decks[(i * 7 + 3) % decks.Count].CardIds;
+            var round = i / decks.Count;
+            var slot = i % decks.Count;
+            var offset = ArenaDeckOffsets[round % ArenaDeckOffsets.Length] % decks.Count;
+            if (offset == 0) offset = 1;
+            var deckA = decks[slot].CardIds;
+            var deckB = decks[(slot + offset) % decks.Count].CardIds;
             var seed = baseSeed + i * 73;
-            var firstIsAi = (i % 2) == 0;
+            var firstIsAi = ((slot + round) % 2) == 0;
             matchups.Add((deckA, deckB, seed, true, firstIsAi));
             matchups.Add((deckA, deckB, seed, false, firstIsAi));
         }
@@ -480,10 +492,10 @@ internal static class SelfPlayGameRunner
         AiSearchOptions baseOpts,
         bool baseMulligan)
     {
-        var shuffledA = ShuffleCopy(deckA, new Random(seed));
-        var shuffledB = ShuffleCopy(deckB, new Random(seed + 17));
-        var playerDeck = candIsAiSeat ? shuffledA : shuffledB;
-        var aiDeck = candIsAiSeat ? shuffledB : shuffledA;
+        // Deck A always sits in the Player seat and deck B in the AI seat; only the agents swap between the two
+        // games of a pair, so neither agent is tied to one deck.
+        var playerDeck = ShuffleCopy(deckA, new Random(seed));
+        var aiDeck = ShuffleCopy(deckB, new Random(seed + 17));
         var firstPlayer = firstIsAi ? PlayerId.AI : PlayerId.Player;
 
         var upgrades = BuildSymmetricUpgrades(playerDeck, aiDeck, provider, upgradeLevel);
@@ -548,17 +560,11 @@ internal static class SelfPlayGameRunner
             }
         }
 
+        // Game rules only: unfinished games (turn cap) are draws, no master-HP tiebreak.
         int outcome = 0;
         if (state.IsEnded && !state.Result.IsDraw && state.Result.HasWinner)
         {
             outcome = ((state.Result.Winner == PlayerId.AI) == candIsAiSeat) ? 1 : -1;
-        }
-        else if (!state.IsEnded)
-        {
-            var cHp = candIsAiSeat ? state.AI.Master.CurrentHp : state.Player.Master.CurrentHp;
-            var bHp = candIsAiSeat ? state.Player.Master.CurrentHp : state.AI.Master.CurrentHp;
-            if (cHp > bHp + 40) outcome = 1;
-            else if (bHp > cHp + 40) outcome = -1;
         }
 
         return (outcome, candTurns, baseTurns);
@@ -619,10 +625,17 @@ internal static class SelfPlayGameRunner
     {
         var up = new InMemoryCardUpgradeLevelProvider();
         if (level <= 0) return up;
-        foreach (var pair in AiUpgradeLevelPolicy.BuildAiCardUpgradeLevels(deckP, provider, level))
-            up.SetUpgradeLevel(PlayerId.Player, pair.Key, pair.Value);
-        foreach (var pair in AiUpgradeLevelPolicy.BuildAiCardUpgradeLevels(deckA, provider, level))
-            up.SetUpgradeLevel(PlayerId.AI, pair.Key, pair.Value);
+        // Same level for every card of either deck under both seats: the Player-seat planner searches a
+        // perspective-swapped copy where its own cards belong to PlayerId.AI, so a seat-keyed table would
+        // silently simulate that side at Lv.0 while the real game uses the target level.
+        foreach (var deck in new[] { deckP, deckA })
+        {
+            foreach (var pair in AiUpgradeLevelPolicy.BuildAiCardUpgradeLevels(deck, provider, level))
+            {
+                up.SetUpgradeLevel(PlayerId.Player, pair.Key, pair.Value);
+                up.SetUpgradeLevel(PlayerId.AI, pair.Key, pair.Value);
+            }
+        }
         return up;
     }
 

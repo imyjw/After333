@@ -303,10 +303,43 @@ namespace Project333.Runtime.Application.Services
             }
 
             var boardScore = _evaluator.EvaluateForPlanning(state, ownMasterExposureHp);
-            var ownMasterDelta = _evaluator.EvaluateOwnMasterHpChangeUsingBand(
-                ownMasterExposureHp, baselineOwnMasterHp, state.AI.Master.CurrentHp);
+            var ownMasterDelta = state.AI.Master.CurrentHp < baselineOwnMasterHp
+                ? EvaluatePiecewiseOwnMasterReplyLoss(baselineOwnMasterHp, state.AI.Master.CurrentHp)
+                : _evaluator.EvaluateOwnMasterHpChangeUsingBand(
+                    ownMasterExposureHp, baselineOwnMasterHp, state.AI.Master.CurrentHp);
             var enemyMasterDelta = _evaluator.EvaluateEnemyMasterHpChange(baselineEnemyMasterHp, state.Player.Master.CurrentHp);
             return boardScore + ownMasterDelta + enemyMasterDelta;
+        }
+
+        // Exact piecewise integration of the existing Master HP bands (0.8 / 0.84 / 1.2 / 3.0) for opponent-turn damage.
+        // Identical to single-band pricing within any band, while accurately pricing band-crossing hits (e.g. 100 -> 10 HP)
+        // so the 2-Ply adversary correctly recognizes near-lethal Master attacks over trading into a regular unit.
+        private static double EvaluatePiecewiseOwnMasterReplyLoss(int beforeHp, int afterHp)
+        {
+            var cur = Math.Max(0, beforeHp);
+            var after = Math.Max(0, afterHp);
+            if (after >= cur) return 0;
+            double loss = 0;
+            if (cur > 250)
+            {
+                var d = cur - Math.Max(after, 250);
+                if (d > 0) { loss += d * 0.8; cur -= d; }
+            }
+            if (cur > 150)
+            {
+                var d = cur - Math.Max(after, 150);
+                if (d > 0) { loss += d * 0.84; cur -= d; }
+            }
+            if (cur > 80)
+            {
+                var d = cur - Math.Max(after, 80);
+                if (d > 0) { loss += d * 1.2; cur -= d; }
+            }
+            if (cur > after)
+            {
+                loss += (cur - after) * 3.0;
+            }
+            return -loss;
         }
 
         private static void SortOpponentActions(BattleState state, List<AiAction> actions)

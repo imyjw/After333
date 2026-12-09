@@ -1,6 +1,6 @@
 ﻿# After333 — 공통 진행 현황
 
-갱신: **2026-12-08 KST**, 담당: Antigravity. 소스 기준 `main` / HEAD `25d0208c`(2026-12-06 체크포인트 및 R-320 업데이트) + 이후 미커밋 변경(`AG-20261206-01`, `CC-20261206-03`, `CC-20261207-01~06`, `AG-20261207-01~06`, `AG-20261208-01~09`, `CC-20261208-01~02`). 이 파일은 Codex·Antigravity·Claude Code의 현재 상태 요약이며 이전 대화나 실서비스 전수 검증을 대신하지 않는다. 공통 작업 규칙은 [AGENTS.md](AGENTS.md)(Claude Code는 [CLAUDE.md](CLAUDE.md) 경유). 새 에이전트 첫 사용은 [최근 개발 인계](docs/antigravity_handoff.md) → [협업 절차](docs/agent_collaboration.md)를 읽는다.
+갱신: **2026-12-09 KST**, 담당: Claude Code. 소스 기준 `main` / HEAD `806a3eaa`(2026-12-09 AI 개편 Gen 29 커밋) + AI 측정·탐색 개선 커밋(`AG-20261209-02`, `CC-20261209-04`). 이 파일은 Codex·Antigravity·Claude Code의 현재 상태 요약이며 이전 대화나 실서비스 전수 검증을 대신하지 않는다. 공통 작업 규칙은 [AGENTS.md](AGENTS.md)(Claude Code는 [CLAUDE.md](CLAUDE.md) 경유). 새 에이전트 첫 사용은 [최근 개발 인계](docs/antigravity_handoff.md) → [협업 절차](docs/agent_collaboration.md)를 읽는다.
 
 ## 진행 중 작업 예약
 
@@ -9,6 +9,55 @@
 | 작업 ID | 담당 | 목표 / 완료 조건 | 파일 범위 | branch / checkout | 상태·다음 행동 |
 |---|---|---|---|---|---|
 | (현재 등록된 활성 작업 없음) | - | - | - | - | - |
+
+## 2026-12-09 — AI 측정 도구 정상화 · 공정 기준 수치 · 멀리건 휴리스틱 복귀 · 탐색 수정 3건 (`CC-20261209-04`)
+
+- **요청**: 직전 비평·Antigravity 재검토에서 합의한 AI 측정 정상화와 개선을 단계별로 구현·검증. 사용자 확정 결정 2건(응수 층 마스터 HP 구간 적분 정식 예외, 학습형 멀리건 사전 판정 규칙)을 문서에 반영.
+- **1단계 — 측정 도구 (`AiOverhaulBenchmarkChecks.cs`, `SelfPlayGameRunner.cs`, 두 `Program.cs`)**:
+  - 벤치마크·트레이너 아레나·멀리건 A/B를 듀플리케이트 쌍(덱·셔플·좌석·선공·강화 레벨 고정, AI만 교대)과 42덱 균등 순회로 바꿨다. 이전에는 후보가 항상 deckB였고 14덱/6덱만 쓰였다.
+  - 강화 Lv.1~3 대칭 혼합(미러 좌석 탐색기의 Lv.0 시뮬레이션 버그 포함 수정), 미완료 = 무승부(HP 차 40 판정 제거), 쌍 단위 95% 신뢰구간, 동일 연산량 비교군, 리그 덱 방향 짝홀 교란 제거. 트레이너 `--arena-pairs` 기본 42.
+  - **공정 기준 수치(Gen 29, 1,008판)**: vs Legacy 3-Beam 설정 **71.4%**(CI 68.6~74.2%), vs 동일 연산량 휴리스틱 **63.4%**(CI 60.6~66.3%, 신경망 묶음 순기여 약 +13%p).
+  - **멀리건 A/B(840쌍, 분기 751쌍 1,502판)**: 학습형 **50.2%**(CI 47.8~52.6%) → 사전 기준 미달, `BattleSession.cs` 서버 AI 기본값을 휴리스틱 멀리건으로 되돌림.
+- **2단계 — 정합성·동시성**: `AiNeuralValueModel.TryGetDefault` 경쟁 상태, `AiConcurrencyGate` 실제 대기 수 기준 부하 단계(실행 중 제외), `ConstrainWith` 응수 가중치·임계값 상한(중부하 0.35 실제 적용), `AiNeuralModelTests` 비마스킹 원본 상태 무누출 테스트 2건.
+- **3단계 — 탐색 수정 (`AiDecisionService.cs`, 항목별 앞 단계 대비 1,008판)**: ① 위기 시 보호 이동 2-Ply 앞쪽 평가 52.6%(CI 49.6~55.5%), ② 후퇴한 마스터 재노출 차단 51.0%(CI 48.1~53.9%), ③ 턴 상한을 킬각 솔버 뒤로·예산 비례 50.0%(CI 47.1~52.9%). 사전 기준(유의미한 악화 시 되돌림)으로 모두 채택. `AiSearchOptions` 스위치(기본 켜짐)로 남기고 Legacy 설정은 꺼서 고정.
+- **최종**: 최종 vs 이전 직접 비교 **50.5%**(CI 47.6~53.4%) — 측정 가능한 강도 변화 없음(정합성 수정·단순화, 효과는 검출 한계 아래). vs Legacy 68.3%(CI 65.5~71.1%), vs 동일 연산량 63.2%(CI 60.5~65.8%).
+- **문서**: [PvE AI](docs/pve_ai.md) 같은 작업 ID 절(측정 방식·전체 수치·남은 과제), [대화 결정](docs/conversation_decisions.md)에 사용자 결정 2건, [최근 인계](docs/antigravity_handoff.md).
+- **검증**: .NET 8 Release 빌드 `PvpServer`·`AiChecks`·`AiTrainer` 오류 0(기존 nullable 경고만). `AiChecks --opening-gold-only`·`--pve-ai-decks-only` PASS, 벤치마크 전 구간 불법 명령·상태 오염 0. 격리 Unity EditMode(`C:\After333Validation`, 바뀐 `Assets` 4개 파일 동기화) AI 전체 + `SkyBattleshipTests` + `PowerSatelliteTests` **430/430 PASS**(`editmode_cc20261209_04.xml`, 신규 5건 포함, `AiOwnMasterHpBandTests`·`AiPhaseOneOverhaulTests` 긴급 보호 회귀 통과). Play 화면·실기기 미확인. `git diff --check` 경고 0.
+- **미수행/남은 과제**: `Gate.Wait()` 비동기화, 첫 수당 대표 리프 구조 개선, `DiverseBeam` 일반화·원거리/비행/관통 긴급 판정·`BigFinisherReadinessValue` 강화 반영, 동적 페이즈 블렌드 제거(기본 꺼짐이라 보류). 커밋·운영 배포·재학습 없음.
+- **다음 행동**: 사용자 확인 후 커밋/푸시 및 Lightsail 운영 재배포 여부 결정(멀리건 기본값 변경은 서버 배포 후 적용). (예약 해제.)
+
+## 2026-12-09 — 골드던전 실전 분석(`Tank` vs `20HP 오크 대족장` · 전열 `100HP 마스터`) 및 AI 긴급 마스터 보호·2-Ply 응수 구간 보정 (`AG-20261209-02`)
+
+- **요청(사용자 실전 제보)**: 방금 진행한 골드던전(`challenge-ab565146e73d4452a51ad00cbaef4f7d`, `pve-theme-machine-07`, 11:29~11:36 KST) 전투 기록 확인 + 탱크로 1회 타격해 체력 20이 된 오크 대족장 앞에서 전열 ~100 HP AI 마스터가 피하지도 않고 탱크가 플레이어 마스터를 친 원인 분석 및 개선.
+- **전투 기록 및 원인 분석**:
+  - **서버 기록 범위**: 골드던전은 `match_id = 'challenge-<hex>'`(text)를 사용하고 `pvp_battle_snapshots` / `pvp_battle_command_log`는 `uuid` 매치 전용이라 턴별 보드 스냅샷은 DB에 미보존. 대신 `ai_challenge_attempts` 결과(`completed`, `won=t`, `normal`)와 `journalctl` 이벤트 타임라인(AI 덱 `pve-theme-machine-07`, AI 선공, 최종 2턴 행동 순서)으로 확인.
+  - **원인 ① `오크 대족장` 불굴(`Endure`) + 물리방어 10**: 기본 70 HP·물방 10·불굴(`hasEndure=true`)이라 탱크(60) 1회 타격 후 20 HP 시점에 **불굴이 미발동 상태**. 탱크 단독 2타로는 처치가 불가능(1 HP 생존·공격력 90 유지)하며, `pve-theme-machine-07`의 10 ATK 물리 유닛(`A-212`/`A-413`/`ScoutDrone`/`ElfLongbowScout`)과 마스터(3 ATK)는 물방 10에 피해 0이라 후속 처치 수단이 없으면 탱크 단독 제거가 불가. (불굴 소모 상태이거나 2타 처치 수단이 있으면 처치함. 단, 손패가 5장 이상 풍부할 때 `DiverseBeam`이 모든 공격을 단일 버킷 `"AttackCommand"`로 묶어 2타 불굴 처치의 1타가 Depth 1에서 밀리는 현상 확인.)
+  - **원인 ② `AiMovementPolicy` 긴급 마스터 보호 이동 원천 차단**: `IsWounded(Master)`는 30%(≤99 HP) 기준이라 100 HP에서 비활성; `MasterFrontBlockDelta`는 마스터 뒤에 생산자/원거리가 있으면 무조건 `return 0`, 앞열 방패도 `Unit && ProtectionValue == 0 && HP >= 20`만 허용해 건물(`PowerPlant`)·원거리(`Tank`/`A-413`)·<20 HP 유닛 뒤로 대피하거나 `Master↔Tank` 스왑 후보 자체를 생성하지 못함(80 HP 확정 킬각에서도 후보 0건 재현).
+  - **원인 ③ `AiOpponentReplyEvaluator.ScoreForAi` 단일 구간 과소평가**: `100→10 HP`(90 피해)를 시점 구간 `1.2` 단일 가중치(`-108`)로만 계산해 `80 HP` 미만 치명 구간(`3.0`)을 반영하지 못함 → 상대 응수기가 `AI 마스터 100→10 HP (-108)`보다 `Tank 처치 (-162)`를 더 큰 위협으로 오판.
+  - **원인 ④ 같은 턴 탐색 트리 재이동 오염**: Depth 1에서 마스터가 안전 후열 `(3,1)`로 피한 뒤 Depth 2에서 `(0,0)` 전열로 다시 나가며 1-Ply 커버 점수로 `bestByFirstAction["mov:..."]`의 안전 후보를 치사 경로로 덮어쓰는 버그 적출.
+- **변경(소스 완료 · 격리 검증 완료 · 커밋/운영 미배포)**:
+  - `AiMovementPolicy.cs`, `AiActionGenerator.cs`: `ComputeExposedGroundMeleeMasterThreat` / `IsMasterSurvivalEmergency` / `IsEmergencyMasterProtectionMove` 추가(노출된 지상 근접 위협 `≥20`으로 마스터가 `80 HP` 미만으로 떨어질 위기 시, 건물·원거리·저체력 방패·후열 생산자 해제 포함 모든 합법 마스터 보호 이동/스왑을 우선순위 `95`로 허용); 일반 전열 후퇴에도 건물 방패 허용.
+  - `AiOpponentReplyEvaluator.cs`: `ScoreForAi`의 상대 턴 아군 마스터 피해를 기존 4구간(`0.8/0.84/1.2/3.0`) 구간별 적분(`EvaluatePiecewiseOwnMasterReplyLoss`)으로 정확화(`AiOwnMasterHpBandTests` 불변성 100% 보존).
+  - `AiDecisionService.cs`: ① 마스터 생존 위기 시 `RerankWithOpponentBoardReply` Top-K에 긴급 마스터 보호 이동 1슬롯 보장 + `DiverseBeam` `"Move:MasterSave"` 분리, ② 불굴/미부활 피닉스 대상 공격에 `"Attack:Endure"` 빔 슬롯 분리, ③ `Expand`에 같은 턴 빈 타일 이중 이동 차단(`MovedToCoordInSearchPath`) 추가.
+  - `AiPhaseOneOverhaulTests.cs`: 회귀 테스트 2건(`EmergencyMasterProtection_RetreatsOrSwapsBehindBuildingRangedOrChumpBlocker_WhenThreatenedBelow80Hp`, `DiverseAttackBeam_FindsTwoHitEndureKillOnOrcWarchiefEvenWithFivePlayableCardsInHand`) 추가.
+- **검증**:
+  - **재현 프로브 10/10 PASS** (`1A~1E`, `LETHAL-1/3/4`, `NEAR-LETHAL-6`, `BUSY-HAND` 5장 손패 2타 불굴 처치).
+  - **격리 Unity EditMode (`C:\After333Validation`, `editmode_ag20261209_02e.xml`)**: AI 전체(`AiOwnMasterHpBandTests`·`AiMovementPolicyTests`·`AiProducerProtectionTests`·`AiTrapTests`·`AiNeuralModelTests`·신규 2건 포함) + `SkyBattleshipTests` + `PowerSatelliteTests` **425/425 PASS** (`Failed=0`).
+  - **.NET 8 Release 빌드 & 오프라인 검증**: `PvpServer`·`AiChecks` 오류 0, `git diff --check` 경고 0, `--opening-gold-only`·`--pve-ai-decks-only` PASS; `--ai-benchmark-only` (240판, 불법 0) vs 구 3-Beam **68.3%**(82W-38L, median `0.18ms`) / vs Phase-1 **65.0%**(78W-42L, +0.8%p); `--replay-losses` (156판) Suite A **67.5%** · Suite B **62.5%** · Suite C **60.0%** · **Suite D `36.1%` (13W-23L, +8.3%p)**; `--loss-audit` Cohort 1 **72.5%**(87W-33L, `budgetEx 1.6%`).
+- **다음 행동**: 사용자 확인 후 커밋/푸시 및 Lightsail 운영 서버 재배포 진행 여부(및 원할 경우 골드던전 스냅샷 저장 확장 여부) 결정. (예약 해제.)
+
+## 2026-12-09 — 커밋·푸시(`806a3eaa`) · 격리 DB 검사 · Lightsail 운영 서버 재배포 (`Lightsail_20261209_104727`, AG-20261209-01)
+
+- **요청(사용자 확정)**: 격리 DB 통합 검사(`RunIsolatedRunAuthorityChecks.ps1`) → `main` 커밋·푸시 → 서울 Lightsail(`3.39.162.215`) 운영 서버 재배포 진행.
+- **검증 및 커밋·푸시**:
+  - `RunIsolatedRunAuthorityChecks.ps1` (임시 PostgreSQL 18 `15439` + 루프백 `17339`, 운영 DB 무접촉): **132개 검사 · 34개 진행 전투 · 6개 WebSocket 전투 · 38개 진행 결과 + 실제 프로세스 강제 종료·재시작 복구 전원 PASS**.
+  - `main` 커밋·푸시: `806a3eaa` (`25d0208c..806a3eaa`, 259개 파일, AI Gen 29 + 수정 42덱 + 발전 위성/공중전함/생화학폭탄/로봇 합체 삭제 + 전투기록/시작화면/Google 전용 로그인 포함; 100MB 초과 로컬 TMP 폰트 2종 및 `__pycache__` 제외).
+- **운영 배포 (`2026-12-09 10:48 KST`, 운영 배포 완료 · 클라이언트 재빌드 필요)**:
+  - 백업 확인: `After333-Encrypted-DB-Backup` 최근 실행 `2026-12-08 21:00 KST` (`LastTaskResult=0`).
+  - 릴리스 전환: `/opt/after333/releases/Lightsail_20261209_104727` (`root:after333`, `750/640`) → `/opt/after333/current`, `after333.service` 재시작(직전 릴리스 `Lightsail_20261205_012915` 롤백용 보존).
+  - 기동 로그 확인: 마이그레이션 `0027`까지 적용 유지(신규 마이그레이션 없음), `cards.json` 검증 통과(`cards=118`), `42 fixed decks validated`, **`neural Value/Policy model loaded (gen=29, games=46000, valAcc=77.7%)`** (학습형 멀리건 헤드 포함), 미완료 1경기 무승패 정리.
+  - 공개 엔드포인트 검증(`TestServerEndpoint.ps1`): `https://api.after333.com/health` `Ok`, `/server/status` `Ok (db=Ok, cards=118, deployment=Ok, reconnectGrace=70)`, `wss://api.after333.com/battle` WebSocket 연결 **PASS**.
+- **다음 행동**: 사용자가 Unity에서 클라이언트(Android/Windows)를 재빌드해 카드 변경(`cards.json`)·UI 변경을 동기화. (예약 없음.)
 
 ## 2026-12-08 — 3단계 AI 고도화 패키지 F — 학습형 신경망 멀리건 헤드(`48→48→1`) · Gen 28 포렌식 전술 3건 · Gen 29 승격 (AG-20261208-15)
 

@@ -275,10 +275,11 @@ namespace Project333.Runtime.Application.Services
                     if (occupant != null && (!occupant.CanMove || !occupant.IsAlive || occupant.CannotMoveDueToState)) continue;
                     var move = new MoveOccupantCommand(source, target);
                     var escapesHazard = AiMovementPolicy.IsHazardEscapeCandidate(state, move);
-                    if (AiMovementPolicy.ScoreUsingCardCosts(state, move, _protectionPolicy) <= 0 && !escapesHazard) continue;
-                    // Inspect threatened occupants before ordinary plays exhaust the search budget.
+                    var emergencyMasterSave = AiMovementPolicy.IsEmergencyMasterProtectionMove(state, move);
+                    if (AiMovementPolicy.ScoreUsingCardCosts(state, move, _protectionPolicy) <= 0 && !escapesHazard && !emergencyMasterSave) continue;
+                    // Inspect threatened occupants and emergency Master-protection moves before ordinary plays exhaust the search budget.
                     var movePriority = escapesHazard ? 96
-                        : state.AI.Master.CurrentHp < 40 ? 95
+                        : (emergencyMasterSave || state.AI.Master.CurrentHp < 40) ? 95
                         : AiMovementPolicy.GainsTacticalPositioning(state, move) ? 65
                         : 20;
                     actions.Add(new AiAction(movePriority, move));

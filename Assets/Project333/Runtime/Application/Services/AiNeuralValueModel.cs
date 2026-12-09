@@ -23,8 +23,10 @@ namespace Project333.Runtime.Application.Services
         public const string DefaultFileName = "ai_value_model.json";
 
         private static readonly object DefaultLock = new object();
-        private static AiNeuralValueModel? _defaultModel;
-        private static bool _defaultLoadAttempted;
+        // Read without the lock on the fast path: the flag is published (volatile write) only after the model
+        // reference is assigned, so a reader that sees the flag also sees the loaded model.
+        private static volatile AiNeuralValueModel? _defaultModel;
+        private static volatile bool _defaultLoadAttempted;
 
         public int SchemaVersion { get; }
         public int Generation { get; }
@@ -175,10 +177,11 @@ namespace Project333.Runtime.Application.Services
             lock (DefaultLock)
             {
                 if (_defaultLoadAttempted) return _defaultModel;
-                _defaultLoadAttempted = true;
                 var candidatePath = Path.Combine(AppContext.BaseDirectory, "Data", DefaultFileName);
-                _defaultModel = TryLoadFromFile(candidatePath);
-                return _defaultModel;
+                var loaded = TryLoadFromFile(candidatePath);
+                _defaultModel = loaded;
+                _defaultLoadAttempted = true;
+                return loaded;
             }
         }
 

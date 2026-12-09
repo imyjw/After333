@@ -1277,5 +1277,238 @@ namespace Project333.Tests.EditMode
             Assert.That(holdScore - noLethalScore, Is.GreaterThan(45.0),
                 "Holding 8 Gold with RedDragon(10) for guaranteed next-turn lethal against 20-HP Master must strongly outweigh normal play.");
         }
+
+        [Test]
+        public void EmergencyMasterProtection_RetreatsOrSwapsBehindBuildingRangedOrChumpBlocker_WhenThreatenedBelow80Hp()
+        {
+            var provider = LoadRealProvider();
+            var options = AiSearchOptions.CreatePhaseTwoNeural(model: null);
+            options.MaxMilliseconds = 10000;
+            options.MaxSimulations = 4000;
+
+            void PlaceOrcThreat(BattleState s, bool endureUsed = false)
+            {
+                var orc = new UnitState("pl-orc", OrcWarchiefRules.CardId, PlayerId.Player, new TileCoord(2, 0),
+                    AttackType.Melee, 90, 70, canMove: true, isScience: false, sciencePowerUpkeep: 0,
+                    physicalDefense: 10, magicDefense: 10, hasEndure: true, races: new[] { UnitRace.Orc });
+                orc.CurrentHp = 20;
+                orc.EndureUsed = endureUsed;
+                orc.HasSummoningSickness = false;
+                orc.RemainingAttacksThisTurn = 1;
+                s.PlayerBoard.Place(orc.Position, orc);
+            }
+
+            void RunAiTurn(BattleState s)
+            {
+                var planner = new AiDecisionService(provider, new TargetingService(), ZeroCardUpgradeLevelProvider.Instance, options);
+                for (var step = 0; step < 8 && !s.IsEnded && s.ActivePlayerId == PlayerId.AI; step++)
+                {
+                    var cmd = planner.GetNextCommand(s);
+                    Execute(s, provider, cmd);
+                    if (cmd is EndTurnCommand) break;
+                }
+            }
+
+            // 1. Master 100 HP at front (2,0) with Rear PowerPlant (2,1) and Front Building (3,0) -> retreats behind Front Building.
+            var s1 = CreateCleanMainState();
+            s1.AI.Master.CurrentHp = 100;
+            s1.AIBoard.Move(new TileCoord(2, 1), new TileCoord(2, 0));
+            s1.Player.Master.CurrentHp = 180;
+            s1.AIBoard.Place(new TileCoord(2, 1), new BuildingState("ai-rear-pp", PowerPlantRules.CardId, PlayerId.AI,
+                new TileCoord(2, 1), false, 0, 40, new ResourceSet(0, 0, 1, 0)));
+            s1.AIBoard.Place(new TileCoord(3, 0), new BuildingState("ai-front-pp", PowerPlantRules.CardId, PlayerId.AI,
+                new TileCoord(3, 0), false, 0, 40, new ResourceSet(0, 0, 1, 0)));
+            var tank1 = new UnitState("ai-tank", "Tank", PlayerId.AI, new TileCoord(0, 1),
+                AttackType.Ranged, 60, 60, true, true, 2, physicalDefense: 10);
+            tank1.HasSummoningSickness = false;
+            tank1.RemainingAttacksThisTurn = 1;
+            s1.AIBoard.Place(tank1.Position, tank1);
+            s1.AI.Resources.Add(new ResourceSet(0, 0, 4, 0));
+            PlaceOrcThreat(s1, endureUsed: false);
+
+            RunAiTurn(s1);
+            Assert.That(s1.AI.Master.Position.Row, Is.EqualTo(1),
+                "100-HP front-row Master facing 90-ATK Endure OrcWarchief must retreat to back row even if a rear producer was behind Master.");
+            var guard1 = s1.AIBoard.GetOccupant(new TileCoord(s1.AI.Master.Position.Column, 0));
+            Assert.That(guard1 != null && !guard1.DoesNotBlockFrontRow, Is.True,
+                "Retreated Master must end behind a live front-row blocker.");
+
+            // 2. Master 100 HP at front (2,0) with Tank behind it at (2,1) -> 2-Ply near-lethal penalty makes AI swap Tank in front of Master.
+            var s2 = CreateCleanMainState();
+            s2.AI.Master.CurrentHp = 100;
+            s2.AIBoard.Move(new TileCoord(2, 1), new TileCoord(2, 0));
+            s2.Player.Master.CurrentHp = 180;
+            var tank2 = new UnitState("ai-tank2", "Tank", PlayerId.AI, new TileCoord(2, 1),
+                AttackType.Ranged, 60, 60, true, true, 2, physicalDefense: 10);
+            tank2.HasSummoningSickness = false;
+            tank2.RemainingAttacksThisTurn = 1;
+            s2.AIBoard.Place(tank2.Position, tank2);
+            s2.AI.Resources.Add(new ResourceSet(0, 0, 4, 0));
+            PlaceOrcThreat(s2, endureUsed: false);
+
+            RunAiTurn(s2);
+            Assert.That(s2.AI.Master.Position, Is.EqualTo(new TileCoord(2, 1)),
+                "100-HP front-row Master facing 90-ATK OrcWarchief must swap behind Tank rather than dropping to 10 HP.");
+            Assert.That(s2.AIBoard.GetOccupant(new TileCoord(2, 0))?.CardId, Is.EqualTo("Tank"));
+
+            // 3. Master 80 HP at back (2,1) with Front Ranged Tank (0,0) -> slides Tank to (2,0) to prevent lethal.
+            var s3 = CreateCleanMainState();
+            s3.AI.Master.CurrentHp = 80;
+            s3.Player.Master.CurrentHp = 180;
+            var tank3 = new UnitState("ai-tank3", "Tank", PlayerId.AI, new TileCoord(0, 0),
+                AttackType.Ranged, 60, 60, true, true, 2, physicalDefense: 10);
+            tank3.HasSummoningSickness = false;
+            tank3.RemainingAttacksThisTurn = 1;
+            s3.AIBoard.Place(tank3.Position, tank3);
+            s3.AI.Resources.Add(new ResourceSet(0, 0, 4, 0));
+            PlaceOrcThreat(s3, endureUsed: false);
+
+            RunAiTurn(s3);
+            Assert.That(s3.AI.Master.Position.Row, Is.EqualTo(1),
+                "80-HP back-row Master must stay/end in back row.");
+            Assert.That(s3.AIBoard.GetOccupant(new TileCoord(s3.AI.Master.Position.Column, 0))?.CardId, Is.EqualTo("Tank"),
+                "80-HP back-row Master facing lethal 90-ATK ground melee must end behind Tank (either sliding Tank to (2,0) or moving Master to (0,1)).");
+        }
+
+        [Test]
+        public void DiverseAttackBeam_FindsTwoHitEndureKillOnOrcWarchiefEvenWithFivePlayableCardsInHand()
+        {
+            var provider = LoadRealProvider();
+            var options = AiSearchOptions.CreatePhaseTwoNeural(model: null);
+            options.MaxMilliseconds = 10000;
+            options.MaxSimulations = 1600;
+
+            var state = CreateCleanMainState();
+            state.AI.Master.CurrentHp = 100;
+            state.AIBoard.Move(new TileCoord(2, 1), new TileCoord(2, 0));
+            state.Player.Master.CurrentHp = 220;
+
+            var tank = new UnitState("ai-tank", "Tank", PlayerId.AI, new TileCoord(0, 1),
+                AttackType.Ranged, 60, 60, true, true, 2, physicalDefense: 10);
+            tank.HasSummoningSickness = false;
+            tank.RemainingAttacksThisTurn = 1;
+            state.AIBoard.Place(tank.Position, tank);
+
+            var a301 = new UnitState("ai-a301", "A-301", PlayerId.AI, new TileCoord(1, 1),
+                AttackType.Ranged, 30, 3, true, true, 1);
+            a301.HasSummoningSickness = false;
+            a301.RemainingAttacksThisTurn = 1;
+            state.AIBoard.Place(a301.Position, a301);
+
+            var orc = new UnitState("pl-orc", OrcWarchiefRules.CardId, PlayerId.Player, new TileCoord(2, 0),
+                AttackType.Melee, 90, 70, canMove: true, isScience: false, sciencePowerUpkeep: 0,
+                physicalDefense: 10, magicDefense: 10, hasEndure: true, races: new[] { UnitRace.Orc });
+            orc.CurrentHp = 20;
+            orc.EndureUsed = false;
+            orc.HasSummoningSickness = false;
+            orc.RemainingAttacksThisTurn = 1;
+            state.PlayerBoard.Place(orc.Position, orc);
+
+            state.AI.Resources.Add(new ResourceSet(10, 10, 10, 10));
+            state.AI.Hand.Add("Unicorn");
+            state.AI.Hand.Add("HuashanElder");
+            state.AI.Hand.Add("A-212");
+            state.AI.Hand.Add("ManaPond");
+            state.AI.Hand.Add("PowerPlant");
+
+            var planner = new AiDecisionService(provider, new TargetingService(), ZeroCardUpgradeLevelProvider.Instance, options);
+            for (var step = 0; step < 8 && !state.IsEnded && state.ActivePlayerId == PlayerId.AI; step++)
+            {
+                var cmd = planner.GetNextCommand(state);
+                Execute(state, provider, cmd);
+                if (cmd is EndTurnCommand) break;
+            }
+
+            var remainingOrc = state.PlayerBoard.GetOccupant(new TileCoord(2, 0));
+            Assert.That(remainingOrc, Is.Null,
+                "With Tank(60) + A-301(30) and 5 diverse hand cards, AI must still find the 2-hit Endure kill on 20-HP OrcWarchief.");
+        }
+
+        [Test]
+        public void ConstrainWith_LoadCapLowersReplyWeightAndNeverTightensBlunderThreshold()
+        {
+            // CC-20261209-04: the Moderate load tier documents OpponentReplyWeight 0.35, but the cap used to
+            // pass the default 0.40 through unchanged.
+            var constrain = typeof(AiSearchOptions).GetMethod("ConstrainWith",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.That(constrain, Is.Not.Null);
+            var normal = AiSearchOptions.CreatePhaseTwoNeural(model: null);
+            var moderateCap = new AiSearchOptions
+            {
+                MaxDepth = 4, BeamWidth = 5, MaxSimulations = 800, MaxMilliseconds = 80,
+                OpponentReplyTopK = 3, OpponentReplyWeight = 0.35, OpponentReplyBlunderThreshold = 25.0,
+                NeuralValueWeight = 130.0, NeuralReplyValueWeight = 50.0, UseNeuralPolicyOrdering = true
+            };
+            var effective = (AiSearchOptions)constrain.Invoke(normal, new object[] { moderateCap });
+            Assert.That(effective.OpponentReplyWeight, Is.EqualTo(0.35).Within(1e-9));
+            Assert.That(effective.OpponentReplyBlunderThreshold, Is.EqualTo(25.0).Within(1e-9));
+
+            moderateCap.OpponentReplyBlunderThreshold = 40.0;
+            moderateCap.OpponentReplyWeight = 0.9;
+            effective = (AiSearchOptions)constrain.Invoke(normal, new object[] { moderateCap });
+            Assert.That(effective.OpponentReplyWeight, Is.EqualTo(0.40).Within(1e-9), "A cap must never raise the blunder weight.");
+            Assert.That(effective.OpponentReplyBlunderThreshold, Is.EqualTo(40.0).Within(1e-9), "A cap may only make the guard more tolerant.");
+        }
+
+        [Test]
+        public void TurnSearchCap_IsBudgetProportional_AndStillPlaysGuaranteedLethalAfterTheCap()
+        {
+            var resolve = typeof(AiDecisionService).GetMethod("ResolveTurnSearchCapMilliseconds",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            Assert.That(resolve, Is.Not.Null);
+            var normal = AiSearchOptions.CreatePhaseTwoNeural(model: null);
+            Assert.That((double)resolve.Invoke(null, new object[] { normal }), Is.EqualTo(650.0).Within(0.01));
+            normal.MaxMilliseconds = 80;
+            Assert.That((double)resolve.Invoke(null, new object[] { normal }), Is.EqualTo(80 * 650.0 / 140.0).Within(0.01));
+            normal.TurnSearchCapAfterLethal = false;
+            Assert.That((double)resolve.Invoke(null, new object[] { normal }), Is.EqualTo(650.0).Within(0.01), "Legacy switch keeps the fixed 650 ms cap.");
+
+            IBattleCommand DecideAfterLongTurn(bool capAfterLethal)
+            {
+                var provider = LoadRealProvider();
+                var state = CreateCleanMainState();
+                state.Player.Master.CurrentHp = 15;
+                var attacker = new UnitState("ai-kill", "OrcWarrior", PlayerId.AI, new TileCoord(0, 0),
+                    AttackType.Melee, 20, 40, true, false, 0);
+                attacker.HasSummoningSickness = false;
+                attacker.RemainingAttacksThisTurn = 1;
+                state.AIBoard.Place(attacker.Position, attacker);
+                var options = AiSearchOptions.CreatePhaseTwoNeural(model: null);
+                options.TurnSearchCapAfterLethal = capAfterLethal;
+                var planner = new AiDecisionService(provider, new TargetingService(), ZeroCardUpgradeLevelProvider.Instance, options);
+                var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                typeof(AiDecisionService).GetField("_turn", flags).SetValue(planner, state.TurnNumber);
+                typeof(AiDecisionService).GetField("_turnSearchMilliseconds", flags).SetValue(planner, 5000.0);
+                var command = planner.GetNextCommand(state);
+                Assert.That(planner.LastHitTurnSearchCap, Is.EqualTo(!capAfterLethal),
+                    "Only the legacy ordering should stop before the lethal check.");
+                return command;
+            }
+
+            var fixedOrder = DecideAfterLongTurn(capAfterLethal: true);
+            Assert.That(fixedOrder, Is.TypeOf<AttackCommand>(), "A spent turn budget must not skip a guaranteed lethal.");
+            Assert.That(((AttackCommand)fixedOrder).TargetCoord, Is.EqualTo(new TileCoord(2, 1)));
+            Assert.That(DecideAfterLongTurn(capAfterLethal: false), Is.TypeOf<EndTurnCommand>(),
+                "Legacy ordering ended the turn before the lethal solver ran.");
+        }
+
+        [Test]
+        public void MasterReexposureGuard_DetectsDirectAndSwapMovesOntoTheFrontRow()
+        {
+            var movesMasterToFront = typeof(AiDecisionService).GetMethod("MovesMasterToFrontRow",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            Assert.That(movesMasterToFront, Is.Not.Null);
+            var state = CreateCleanMainState();
+            var master = state.AI.Master.Position;
+            Assert.That(master, Is.EqualTo(new TileCoord(2, 1)));
+            bool Check(TileCoord from, TileCoord to) =>
+                (bool)movesMasterToFront.Invoke(null, new object[] { state, new MoveOccupantCommand(from, to) });
+
+            Assert.That(Check(master, new TileCoord(2, 0)), Is.True, "Master stepping forward.");
+            Assert.That(Check(new TileCoord(2, 0), master), Is.True, "Front-row occupant swapping into the master's tile.");
+            Assert.That(Check(master, new TileCoord(3, 1)), Is.False, "Sideways rear-row move keeps the master safe.");
+            Assert.That(Check(new TileCoord(3, 1), master), Is.False, "Rear-row swap keeps the master on the rear row.");
+            Assert.That(Check(new TileCoord(0, 1), new TileCoord(0, 0)), Is.False, "Moves not involving the master are ignored.");
+        }
     }
 }

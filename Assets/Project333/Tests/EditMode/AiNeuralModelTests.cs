@@ -121,6 +121,121 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
+        public void FeatureExtractor_OnRawUnmaskedState_IgnoresHiddenOpponentHandDeckAndTrapIdentity()
+        {
+            // The masked test above cannot fail on extractor reads of hidden zones, because masking already
+            // removed them. Feed the raw states directly so the extractor itself must ignore hidden identities.
+            var provider = LoadRealProvider();
+            var targeting = new TargetingService();
+            var stateA = CreateCleanMainState();
+            stateA.AI.Resources.Add(new ResourceSet(3, 2, 1, 5));
+            stateA.AI.Hand.Add("Goblin");
+            stateA.Player.Hand.Add("RedDragon");
+            stateA.Player.Hand.Add("Meteor");
+            stateA.ArmedTraps.Add(new ArmedTrapState("opp-trap", PlayerId.Player, "SummonTrap",
+                TrapTriggerType.EnemyUnitSummoned, TrapEffectType.DamageSummonedUnitPhysical,
+                new ResourceSet(0, 0, 2, 0), 1, 0, false, 30));
+
+            var stateB = AiBattleStateCopy.Create(stateA);
+            stateB.Player.Hand.Remove("RedDragon");
+            stateB.Player.Hand.Remove("Meteor");
+            stateB.Player.Hand.Add("Skeleton");
+            stateB.Player.Hand.Add("Zombie");
+            foreach (var deck in new[] { stateB.Player.Deck, stateB.AI.Deck })
+            {
+                var count = deck.Count;
+                while (deck.TryDraw(out _)) { }
+                for (var i = 0; i < count; i++) deck.AddToTop(i % 2 == 0 ? "OrcWarchief" : "Nuclear");
+            }
+            stateB.ArmedTraps.Clear();
+            stateB.ArmedTraps.Add(new ArmedTrapState("opp-trap", PlayerId.Player, TrapMirrorFieldCardRules.CardId,
+                TrapTriggerType.EnemyUnitAttacksUnit, TrapEffectType.ReflectAttackerAttackAsMagic,
+                new ResourceSet(2, 0, 0, 0), 1));
+
+            var fA = new float[AiStateFeatureExtractor.FeatureCount];
+            var fB = new float[AiStateFeatureExtractor.FeatureCount];
+            AiStateFeatureExtractor.Extract(stateA, provider, targeting, fA);
+            AiStateFeatureExtractor.Extract(stateB, provider, targeting, fB);
+            for (var i = 0; i < fA.Length; i++)
+            {
+                Assert.That(fB[i], Is.EqualTo(fA[i]).Within(0.000001f),
+                    $"Raw-state feature {i} read hidden opponent hand/deck/trap identity.");
+            }
+
+            var aA = new float[AiStateFeatureExtractor.ActionFeatureCount];
+            var aB = new float[AiStateFeatureExtractor.ActionFeatureCount];
+            var playCmd = new PlayUnitCardCommand("Goblin", new TileCoord(0, 0), stateA.AI.Hand.Cards[0].RuntimeId);
+            AiStateFeatureExtractor.ExtractActionFeatures(stateA, playCmd, provider, aA);
+            AiStateFeatureExtractor.ExtractActionFeatures(stateB, playCmd, provider, aB);
+            for (var i = 0; i < aA.Length; i++)
+            {
+                Assert.That(aB[i], Is.EqualTo(aA[i]).Within(0.000001f),
+                    $"Raw-state action feature {i} read hidden opponent hand/deck/trap identity.");
+            }
+        }
+
+        [Test]
+        public void PhaseTwoNeuralDecision_IgnoresHiddenOpponentHandDeckAndTrapIdentity()
+        {
+            // End-to-end with neural value, reply value and policy ordering enabled (AiPlanningTests covers the
+            // legacy option set only). Simulation-bounded budget keeps both searches deterministic.
+            var provider = LoadRealProvider();
+            var model = CreateSyntheticModel();
+            var state = CreateCleanMainState();
+            state.AI.Resources.Add(new ResourceSet(0, 0, 0, 6));
+            state.AI.Hand.Add("Goblin");
+            var attacker = new UnitState("ai-a", "OrcWarrior", PlayerId.AI, new TileCoord(1, 0),
+                AttackType.Melee, 20, 40, true, false, 0);
+            attacker.HasSummoningSickness = false;
+            attacker.RemainingAttacksThisTurn = 1;
+            state.AIBoard.Place(attacker.Position, attacker);
+            var defender = new UnitState("pl-d", "OrcWarrior", PlayerId.Player, new TileCoord(3, 0),
+                AttackType.Melee, 15, 25, true, false, 0);
+            state.PlayerBoard.Place(defender.Position, defender);
+            state.Player.Hand.Add("Meteor");
+            state.ArmedTraps.Add(new ArmedTrapState("opp-trap", PlayerId.Player, "SummonTrap",
+                TrapTriggerType.EnemyUnitSummoned, TrapEffectType.DamageSummonedUnitPhysical,
+                new ResourceSet(0, 0, 2, 0), 1, 0, false, 30));
+
+            var other = AiBattleStateCopy.Create(state);
+            other.Player.Hand.Remove("Meteor");
+            other.Player.Hand.Add("Goblin");
+            foreach (var deck in new[] { other.Player.Deck, other.AI.Deck })
+            {
+                var count = deck.Count;
+                while (deck.TryDraw(out _)) { }
+                for (var i = 0; i < count; i++) deck.AddToTop("Nuclear");
+            }
+            other.ArmedTraps.Clear();
+            other.ArmedTraps.Add(new ArmedTrapState("opp-trap", PlayerId.Player, TrapMirrorFieldCardRules.CardId,
+                TrapTriggerType.EnemyUnitAttacksUnit, TrapEffectType.ReflectAttackerAttackAsMagic,
+                new ResourceSet(2, 0, 0, 0), 1));
+
+            AiDecisionService NewPlanner()
+            {
+                var opts = AiSearchOptions.CreatePhaseTwoNeural(model);
+                opts.MaxSimulations = 400;
+                opts.MaxMilliseconds = 20000;
+                return new AiDecisionService(provider, new TargetingService(), ZeroCardUpgradeLevelProvider.Instance, opts);
+            }
+
+            var first = NewPlanner().GetNextCommand(state);
+            var second = NewPlanner().GetNextCommand(other);
+            Assert.That(DescribeCommand(second), Is.EqualTo(DescribeCommand(first)),
+                "Hidden opponent hand/deck/trap identity changed the Phase-2 neural decision.");
+        }
+
+        private static string DescribeCommand(IBattleCommand command) => command switch
+        {
+            AttackCommand a => $"A:{a.AttackerCoord}->{a.TargetCoord}",
+            PlayUnitCardCommand u => $"U:{u.CardId}@{u.TargetCoord}",
+            PlayBuildingCardCommand b => $"B:{b.CardId}@{b.TargetCoord}",
+            MoveOccupantCommand m => $"M:{m.From}->{m.To}",
+            CastDamageSpellCommand d => $"D:{d.CardId}->{d.TargetOwnerId}:{d.TargetCoord}",
+            _ => command.GetType().Name
+        };
+
+        [Test]
         public void NeuralValueModel_JsonRoundTrip_PreservesMetadataAndPredictions()
         {
             var original = CreateSyntheticModel();

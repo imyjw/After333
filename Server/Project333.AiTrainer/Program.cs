@@ -10,7 +10,7 @@ using Project333.Runtime.Application.Services;
 
 int generations = GetIntArg(args, "--generations", 3);
 int gamesPerGen = GetIntArg(args, "--games-per-gen", 1200);
-int arenaPairs = GetIntArg(args, "--arena-pairs", 40);
+int arenaPairs = GetIntArg(args, "--arena-pairs", 42); // one full duplicate round over the 42 fixed decks
 int workers = GetIntArg(args, "--workers", Math.Max(2, Environment.ProcessorCount - 1));
 string outputPath = GetStringArg(args, "--output",
     Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..",

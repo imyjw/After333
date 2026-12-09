@@ -33,6 +33,12 @@ namespace Project333.Runtime.Application.Services
         public double ExplorationNoise { get; set; } = 0.0;
         public int ExplorationSeed { get; set; } = 0;
 
+        // CC-20261209-04 search fixes, default on. Switches exist only so the offline benchmark can measure
+        // each fix head-to-head against the previous behaviour in one process.
+        public bool PrioritizeEmergencyReplyCandidate { get; set; } = true;
+        public bool BlockMasterReexposure { get; set; } = true;
+        public bool TurnSearchCapAfterLethal { get; set; } = true;
+
         /// <summary>
         /// Phase-2 Neural Hybrid configuration combining tactical search with the Self-Play Value/Policy MLP.
         /// Gracefully falls back to Phase-1 heuristic if no model file is loaded.
@@ -86,7 +92,11 @@ namespace Project333.Runtime.Application.Services
                 OpponentReplyWeight = 0.0,
                 NeuralValueWeight = 0.0,
                 NeuralReplyValueWeight = 0.0,
-                UseNeuralPolicyOrdering = false
+                UseNeuralPolicyOrdering = false,
+                // Keep the legacy baseline on the pre-CC-20261209-04 search behaviour.
+                PrioritizeEmergencyReplyCandidate = false,
+                BlockMasterReexposure = false,
+                TurnSearchCapAfterLethal = false
             };
         }
 
@@ -105,15 +115,19 @@ namespace Project333.Runtime.Application.Services
                 EnableTurnPlanCache = EnableTurnPlanCache && validatedCap.EnableTurnPlanCache,
                 UseSingleSampleForDeterministic = UseSingleSampleForDeterministic && validatedCap.UseSingleSampleForDeterministic,
                 UseEnhancedEvaluation = UseEnhancedEvaluation && validatedCap.UseEnhancedEvaluation,
-                OpponentReplyBlunderThreshold = OpponentReplyBlunderThreshold,
-                OpponentReplyWeight = OpponentReplyWeight,
+                // A load cap may only make the blunder guard lighter: smaller weight, larger (more tolerant) threshold.
+                OpponentReplyBlunderThreshold = Math.Max(OpponentReplyBlunderThreshold, validatedCap.OpponentReplyBlunderThreshold),
+                OpponentReplyWeight = Math.Min(OpponentReplyWeight, validatedCap.OpponentReplyWeight),
                 NeuralValueWeight = Math.Min(NeuralValueWeight, validatedCap.NeuralValueWeight),
                 NeuralReplyValueWeight = Math.Min(NeuralReplyValueWeight, validatedCap.NeuralReplyValueWeight),
                 UseNeuralPolicyOrdering = UseNeuralPolicyOrdering && validatedCap.UseNeuralPolicyOrdering,
                 UseDynamicPhaseNeuralBlend = UseDynamicPhaseNeuralBlend && validatedCap.UseDynamicPhaseNeuralBlend,
                 NeuralModel = NeuralModel ?? validatedCap.NeuralModel,
                 ExplorationNoise = ExplorationNoise,
-                ExplorationSeed = ExplorationSeed
+                ExplorationSeed = ExplorationSeed,
+                PrioritizeEmergencyReplyCandidate = PrioritizeEmergencyReplyCandidate,
+                BlockMasterReexposure = BlockMasterReexposure,
+                TurnSearchCapAfterLethal = TurnSearchCapAfterLethal
             };
         }
 
@@ -141,7 +155,10 @@ namespace Project333.Runtime.Application.Services
                 UseDynamicPhaseNeuralBlend = UseDynamicPhaseNeuralBlend,
                 NeuralModel = NeuralModel,
                 ExplorationNoise = Math.Max(0.0, ExplorationNoise),
-                ExplorationSeed = ExplorationSeed
+                ExplorationSeed = ExplorationSeed,
+                PrioritizeEmergencyReplyCandidate = PrioritizeEmergencyReplyCandidate,
+                BlockMasterReexposure = BlockMasterReexposure,
+                TurnSearchCapAfterLethal = TurnSearchCapAfterLethal
             };
         }
     }
@@ -188,6 +205,18 @@ namespace Project333.Runtime.Application.Services
         public bool LastBudgetExhausted { get; private set; }
         public bool LastUsedCachedPlan { get; private set; }
         public bool LastFoundDedicatedLethal { get; private set; }
+        /// <summary>True when the per-turn search time cap ended this decision (EndTurn or hazard escape only).</summary>
+        public bool LastHitTurnSearchCap { get; private set; }
+
+        // Per-turn wall-clock cap expressed as a multiple of the per-decision budget (650 ms at the 140 ms
+        // normal tier), so lighter load tiers also spend proportionally less CPU per turn.
+        private const double TurnSearchCapDecisionMultiple = 650.0 / 140.0;
+        private const double LegacyTurnSearchCapMilliseconds = 650.0;
+
+        internal static double ResolveTurnSearchCapMilliseconds(AiSearchOptions options) =>
+            options.TurnSearchCapAfterLethal
+                ? Math.Max(options.MaxMilliseconds, options.MaxMilliseconds * TurnSearchCapDecisionMultiple)
+                : LegacyTurnSearchCapMilliseconds;
 
         public AiDecisionService(ICardDefinitionProvider provider) : this(provider, new TargetingService(), ZeroCardUpgradeLevelProvider.Instance) { }
         public AiDecisionService(ICardDefinitionProvider provider, ICardUpgradeLevelProvider levels) : this(provider, new TargetingService(), levels) { }
@@ -240,6 +269,7 @@ namespace Project333.Runtime.Application.Services
             LastBudgetExhausted = false;
             LastUsedCachedPlan = false;
             LastFoundDedicatedLethal = false;
+            LastHitTurnSearchCap = false;
             try
             {
                 if (_turn != battleState.TurnNumber)
@@ -292,8 +322,10 @@ namespace Project333.Runtime.Application.Services
                     Depth = 0,
                     MasterExposureHp = observation.AI.Master.CurrentHp
                 };
-                if (_turnSearchMilliseconds >= 650)
+                var turnSearchCapMs = ResolveTurnSearchCapMilliseconds(_activeOptions);
+                if (!_activeOptions.TurnSearchCapAfterLethal && _turnSearchMilliseconds >= turnSearchCapMs)
                 {
+                    LastHitTurnSearchCap = true;
                     ClearCachedPlan();
                     return RequiredHazardEscape(root, watch) ?? new EndTurnCommand();
                 }
@@ -318,6 +350,14 @@ namespace Project333.Runtime.Application.Services
                         }
                         return lethalLine[0];
                     }
+                }
+
+                // The cheap lethal check above still runs after a long turn; only the full search is skipped.
+                if (_activeOptions.TurnSearchCapAfterLethal && _turnSearchMilliseconds >= turnSearchCapMs)
+                {
+                    LastHitTurnSearchCap = true;
+                    ClearCachedPlan();
+                    return RequiredHazardEscape(root, watch) ?? new EndTurnCommand();
                 }
 
                 var end = new AiAction(-1, new EndTurnCommand());
@@ -411,7 +451,7 @@ namespace Project333.Runtime.Application.Services
                         while (j >= 0 && IsPreferred(item, next[j])) { next[j + 1] = next[j]; j--; }
                         next[j + 1] = item;
                     }
-                    frontier = DiverseBeam(next, depth);
+                    frontier = DiverseBeam(next, depth, observation);
                 }
 
                 // Phase 2: 2-Ply Adversarial Opponent Board Reply on the Top-K distinct first-action plans.
@@ -419,7 +459,8 @@ namespace Project333.Runtime.Application.Services
                     LastSimulationCount < _activeOptions.MaxSimulations &&
                     watch.Elapsed.TotalMilliseconds < _activeOptions.MaxMilliseconds)
                 {
-                    best = RerankWithOpponentBoardReply(bestByFirstAction, candidateKeysInOrder, best, root.MasterExposureHp, watch);
+                    best = RerankWithOpponentBoardReply(bestByFirstAction, candidateKeysInOrder, best, root.MasterExposureHp,
+                        observation, AiMovementPolicy.IsMasterSurvivalEmergency(observation), watch);
                 }
 
                 // Offline Self-Play exploration only (disabled in production where ExplorationNoise == 0).
@@ -466,6 +507,8 @@ namespace Project333.Runtime.Application.Services
             List<string> candidateKeysInOrder,
             Node currentBest,
             int ownMasterExposureHp,
+            BattleState rootObservation,
+            bool ensureMasterDefenseMove,
             Stopwatch watch)
         {
             // Preserve deterministic insertion order and stable-sort so ties never scramble
@@ -509,10 +552,52 @@ namespace Project333.Runtime.Application.Services
                 }
             }
             var targetCount = _activeOptions.OpponentReplyTopK + (endTurnAdded && !(currentBest.First is EndTurnCommand) ? 1 : 0);
+            // In a master survival emergency, evaluate the best protection move right after currentBest/EndTurn,
+            // while reply budget is fresh: appended last, it was the first candidate cut when the budget ran out.
+            Node? earlyEmergency = null;
+            if (ensureMasterDefenseMove && _activeOptions.PrioritizeEmergencyReplyCandidate &&
+                !IsEmergencyProtectionCandidate(currentBest, rootObservation) &&
+                !(topK.Count > 1 && IsEmergencyProtectionCandidate(topK[1], rootObservation)))
+            {
+                for (var i = 0; i < pool.Count; i++)
+                {
+                    if (ReferenceEquals(pool[i], currentBest) || !IsEmergencyProtectionCandidate(pool[i], rootObservation)) continue;
+                    earlyEmergency = pool[i];
+                    topK.Add(earlyEmergency);
+                    targetCount++;
+                    break;
+                }
+            }
             for (var i = 0; i < pool.Count && topK.Count < targetCount; i++)
             {
-                if (ReferenceEquals(pool[i], currentBest) || pool[i].First is EndTurnCommand) continue;
+                if (ReferenceEquals(pool[i], currentBest) || ReferenceEquals(pool[i], earlyEmergency) ||
+                    pool[i].First is EndTurnCommand) continue;
                 topK.Add(pool[i]);
+            }
+            if (ensureMasterDefenseMove && !_activeOptions.PrioritizeEmergencyReplyCandidate)
+            {
+                var hasEmergencyMoveInTopK = false;
+                for (var i = 0; i < topK.Count; i++)
+                {
+                    if (topK[i].First is MoveOccupantCommand move &&
+                        AiMovementPolicy.IsEmergencyMasterProtectionMove(rootObservation, move))
+                    {
+                        hasEmergencyMoveInTopK = true;
+                        break;
+                    }
+                }
+                if (!hasEmergencyMoveInTopK)
+                {
+                    for (var i = 0; i < pool.Count; i++)
+                    {
+                        if (pool[i].First is MoveOccupantCommand move &&
+                            AiMovementPolicy.IsEmergencyMasterProtectionMove(rootObservation, move))
+                        {
+                            topK.Add(pool[i]);
+                            break;
+                        }
+                    }
+                }
             }
 
             // Only apply 2-Ply reply adjustment if opponent actually has visible attackers or end-turn threats.
@@ -600,6 +685,31 @@ namespace Project333.Runtime.Application.Services
             for (var i = 0; i < parent.Path.Count; i++)
             {
                 if (parent.Path[i] is PlayUnitCardCommand play && play.TargetCoord.Equals(coord))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool IsEmergencyProtectionCandidate(Node node, BattleState rootObservation) =>
+            node.First is MoveOccupantCommand move && AiMovementPolicy.IsEmergencyMasterProtectionMove(rootObservation, move);
+
+        // True when the move puts the AI master on the front row: the master moves itself forward,
+        // or a front-row occupant swaps into the master's tile.
+        private static bool MovesMasterToFrontRow(BattleState state, MoveOccupantCommand move)
+        {
+            var masterPosition = state.AI.Master.Position;
+            if (move.From.Equals(masterPosition)) return move.To.Row == 0;
+            return move.To.Equals(masterPosition) && move.From.Row == 0;
+        }
+
+        private static bool MovedToCoordInSearchPath(Node parent, TileCoord coord)
+        {
+            if (parent.Path == null) return false;
+            for (var i = 0; i < parent.Path.Count; i++)
+            {
+                if (parent.Path[i] is MoveOccupantCommand prevMove && prevMove.To.Equals(coord))
                 {
                     return true;
                 }
@@ -889,6 +999,14 @@ namespace Project333.Runtime.Application.Services
             if (action.Commands.Length == 1 &&
                 action.Commands[0] is MoveOccupantCommand sameTurnMove)
             {
+                // 4) stepping the master back to the front row (directly or through a swap) after it retreated
+                //    earlier on the same path: that leaf would represent the retreat's first action with the
+                //    exposure the retreat removed.
+                if (_activeOptions.BlockMasterReexposure && parent.MasterRetreatedFromFront &&
+                    MovesMasterToFrontRow(parent.States[0], sameTurnMove))
+                {
+                    return null;
+                }
                 if (AiMovementPolicy.IsAiTileHazard(parent.States[0], sameTurnMove.To) &&
                     MovedOutOfHazardToCoordInSearchPath(parent, sameTurnMove.From))
                 {
@@ -896,7 +1014,8 @@ namespace Project333.Runtime.Application.Services
                 }
                 if (parent.States[0].AIBoard.GetOccupant(sameTurnMove.To) == null)
                 {
-                    if (WasSummonedInSearchPath(parent, sameTurnMove.From))
+                    if (WasSummonedInSearchPath(parent, sameTurnMove.From) ||
+                        MovedToCoordInSearchPath(parent, sameTurnMove.From))
                     {
                         return null;
                     }
@@ -928,7 +1047,8 @@ namespace Project333.Runtime.Application.Services
                 Focus = parent.Focus,
                 ProtectionFocus = parent.ProtectionFocus,
                 MasterExposureHp = parent.MasterExposureHp,
-                IsDeterministicPath = parent.IsDeterministicPath && !isRandomAction
+                IsDeterministicPath = parent.IsDeterministicPath && !isRandomAction,
+                MasterRetreatedFromFront = parent.MasterRetreatedFromFront
             };
 
             if (_activeOptions.EnableTurnPlanCache || parent.Depth == 0 || parent.Path != null)
@@ -1024,7 +1144,9 @@ namespace Project333.Runtime.Application.Services
                                 projected, survivalForecast.AIBoard, _protectionPolicy);
                         // Escape has no flat bonus: keep movement/cover costs and compare resolved board value.
                         // Known-producer cover is already in state value; retain its -4 move cost.
-                        if (!escapeOnly && _protectionPolicy.CreateFocus(parent.States[sample], protectionMove) == null)
+                        if (!escapeOnly &&
+                            (_protectionPolicy.CreateFocus(parent.States[sample], protectionMove) == null ||
+                             AiMovementPolicy.IsEmergencyMasterProtectionMove(parent.States[sample], protectionMove)))
                             movementScore = Math.Max(0, movementScore);
                     }
                     // Only actual path changes are carried to children. A projected end turn
@@ -1059,6 +1181,12 @@ namespace Project333.Runtime.Application.Services
                 }
                 total += score;
                 worst = Math.Min(worst, score);
+            }
+
+            if (!node.MasterRetreatedFromFront && action.Commands[0] is MoveOccupantCommand &&
+                parent.States[0].AI.Master.Position.Row == 0 && node.States[0].AI.Master.Position.Row == 1)
+            {
+                node.MasterRetreatedFromFront = true;
             }
 
             if (singleSample)
@@ -1153,16 +1281,17 @@ namespace Project333.Runtime.Application.Services
         private bool HasBudget(Stopwatch watch, int simLimit, double timeLimit) =>
             _ignoreBudget || (LastSimulationCount < simLimit && watch.Elapsed.TotalMilliseconds < timeLimit);
 
-        private List<Node> DiverseBeam(List<Node> sorted, int depth)
+        private List<Node> DiverseBeam(List<Node> sorted, int depth, BattleState rootObservation)
         {
             var result = new List<Node>();
             var groups = new HashSet<string>();
+            var enemyMasterPos = rootObservation.Player.Master.Position;
             foreach (var node in sorted)
             {
-                var firstGroup = CommandGroupKey(node.First);
+                var firstGroup = CommandGroupKey(node.First, rootObservation, enemyMasterPos);
                 var group = depth <= 1
                     ? firstGroup
-                    : firstGroup + ">" + CommandGroupKey(node.Last);
+                    : firstGroup + ">" + CommandGroupKey(node.Last, rootObservation, enemyMasterPos);
                 if (groups.Add(group)) result.Add(node);
                 if (result.Count >= _activeOptions.BeamWidth) return result;
             }
@@ -1174,10 +1303,23 @@ namespace Project333.Runtime.Application.Services
             return result;
         }
 
-        private static string CommandGroupKey(IBattleCommand? cmd)
+        private static string CommandGroupKey(IBattleCommand? cmd, BattleState rootObservation, TileCoord enemyMasterPos)
         {
             if (cmd == null) return "none";
-            return cmd is IHandCardCommand hand ? "card:" + hand.CardId : cmd.GetType().Name;
+            if (cmd is IHandCardCommand hand) return "card:" + hand.CardId;
+            if (cmd is AttackCommand atk)
+            {
+                var target = rootObservation.PlayerBoard.GetOccupant(atk.TargetCoord);
+                if (target != null && (target.CanTriggerEndure ||
+                    (target.CardId == PhoenixRules.CardId && !target.ReviveUsed && !target.EffectsSuppressed)))
+                {
+                    return "Attack:Endure";
+                }
+                return "AttackCommand";
+            }
+            if (cmd is MoveOccupantCommand move && AiMovementPolicy.IsEmergencyMasterProtectionMove(rootObservation, move))
+                return "Move:MasterSave";
+            return cmd.GetType().Name;
         }
 
         private sealed class Node
@@ -1197,6 +1339,8 @@ namespace Project333.Runtime.Application.Services
             public double Score;
             public AttackFocus? Focus;
             public AiProducerProtectionFocus? ProtectionFocus;
+            // Set once the master stepped from the front row to the rear row earlier on this search path.
+            public bool MasterRetreatedFromFront;
         }
     }
 }

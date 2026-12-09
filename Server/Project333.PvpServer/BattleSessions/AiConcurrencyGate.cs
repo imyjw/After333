@@ -12,25 +12,39 @@ public static class AiConcurrencyGate
     private static readonly int MaxConcurrentSearches = Math.Clamp(Environment.ProcessorCount, 2, 4);
     private static readonly SemaphoreSlim Gate = new(MaxConcurrentSearches, MaxConcurrentSearches);
     private static int _queuedCount;
+    private static int _runningCount;
 
+    /// <summary>Searches currently waiting for a slot or running.</summary>
     public static int CurrentQueuedCount => Volatile.Read(ref _queuedCount);
 
+    /// <summary>Searches currently holding a slot.</summary>
+    public static int CurrentRunningCount => Volatile.Read(ref _runningCount);
+
+    // Note: Gate.Wait() blocks the calling thread-pool thread while all slots are busy. The callers
+    // (BattleSession server AI turn) are synchronous today; converting them to WaitAsync is left as follow-up.
     public static T RunWithAdaptiveBudget<T>(Func<AiSearchOptions, T> action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        var queued = Interlocked.Increment(ref _queuedCount);
+        Interlocked.Increment(ref _queuedCount);
         Gate.Wait();
+        Interlocked.Increment(ref _runningCount);
         try
         {
-            var options = ResolveAdaptiveOptions(queued - 1);
+            // Budget tier follows the searches that are still waiting at the moment this one gets its slot.
+            // Running searches are excluded: a free slot means no contention, whatever ran before.
+            var options = ResolveAdaptiveOptions(CountWaiting(Volatile.Read(ref _queuedCount), Volatile.Read(ref _runningCount)));
             return action(options);
         }
         finally
         {
-            Gate.Release();
+            Interlocked.Decrement(ref _runningCount);
             Interlocked.Decrement(ref _queuedCount);
+            Gate.Release();
         }
     }
+
+    /// <summary>Searches waiting for a slot, given the total in the gate and those holding a slot.</summary>
+    public static int CountWaiting(int queuedOrRunning, int running) => Math.Max(0, queuedOrRunning - running);
 
     public static AiSearchOptions ResolveAdaptiveOptions(int waitingAhead)
     {

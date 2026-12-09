@@ -206,8 +206,16 @@ namespace Project333.Runtime.Application.Services
             var r320Delta = R320AlignmentDelta(state, board, moving, swapped, move);
             if (r320Delta != 0 && (!knownProducerCreditInState || r320Delta < 0))
                 score += r320Delta;
+            var isEmergencyMasterSave = IsEmergencyMasterProtectionMove(state, move);
             if (!knownProducerCreditInState)
                 score += MasterFrontBlockDelta(state, board, moving, swapped, move);
+            if (isEmergencyMasterSave)
+            {
+                // When AI Master faces fatal/critical (<80 HP) ground-melee damage, never let legacy
+                // rear-cover penalties block generating or exploring the life-saving retreat/block move.
+                // Real cover trade-offs remain evaluated in AiPositionEvaluator + 2-Ply opponent reply.
+                return !knownProducerCreditInState ? System.Math.Max(score, 20.0) : System.Math.Max(0.0, score);
+            }
             // Expensive new production cannot justify stealing an established protector.
             // A genuine hazard escape can still be simulated with these retained penalties.
             return policy != null && movedExistingCover ? System.Math.Min(0, score) : score;
@@ -319,6 +327,54 @@ namespace Project333.Runtime.Application.Services
             return partner.MaxHp >= 25 ? 10.0 : 0;
         }
 
+        internal static int ComputeExposedGroundMeleeMasterThreat(BattleState state)
+        {
+            var master = state.AI.Master;
+            if (!master.IsAlive) return 0;
+            var board = state.AIBoard;
+            if (master.Position.Row == 1 && Blocks(board.GetOccupant(new TileCoord(master.Position.Column, 0))))
+                return 0;
+            var total = 0;
+            foreach (var enemy in state.PlayerBoard.EnumerateOccupants())
+            {
+                if (enemy == null || !enemy.IsAlive || enemy.CannotAttack || enemy.AttackType != AttackType.Melee ||
+                    enemy.HasActiveFlying || enemy.HasActivePiercing || enemy.IsUnderHuanShu || enemy.Attack <= 0)
+                    continue;
+                var raw = SpellPowerRules.ApplyCurrent(state, PlayerId.Player, enemy.Attack, enemy.DamageType);
+                var perHit = DamageResolutionRules.ResolveIncomingDamage(
+                    master, raw, enemy.DamageType, false, enemy.IsHiding);
+                if (perHit <= 0) continue;
+                total += perHit * System.Math.Max(1, enemy.EffectiveHitsPerAttack) *
+                    System.Math.Min(2, enemy.EffectiveMaxAttacksPerTurn);
+            }
+            return total;
+        }
+
+        internal static bool IsMasterSurvivalEmergency(BattleState state)
+        {
+            var threat = ComputeExposedGroundMeleeMasterThreat(state);
+            return threat >= 20 && state.AI.Master.CurrentHp - threat < 80;
+        }
+
+        internal static bool IsEmergencyMasterProtectionMove(BattleState state, MoveOccupantCommand move)
+        {
+            if (!IsMasterSurvivalEmergency(state)) return false;
+            var board = state.AIBoard;
+            var moving = board.GetOccupant(move.From);
+            if (moving == null || !moving.IsAlive || !moving.CanMove || moving.CannotMoveDueToState || move.From == move.To)
+                return false;
+            var swapped = board.GetOccupant(move.To);
+            if (swapped != null && (!swapped.IsAlive || !swapped.CanMove || swapped.CannotMoveDueToState))
+                return false;
+            var master = state.AI.Master;
+            var afterMasterPos = ReferenceEquals(moving, master) ? move.To
+                : ReferenceEquals(swapped, master) ? move.From : master.Position;
+            if (afterMasterPos.Row != 1 || IsAiTileHazard(state, afterMasterPos)) return false;
+            var frontCoord = new TileCoord(afterMasterPos.Column, 0);
+            var afterFront = frontCoord == move.From ? swapped : frontCoord == move.To ? moving : board.GetOccupant(frontCoord);
+            return Blocks(afterFront);
+        }
+
         private static double MasterFrontBlockDelta(BattleState state, BoardState board, OccupantState moving, OccupantState? swapped, MoveOccupantCommand move)
         {
             var master = state.AI.Master;
@@ -352,8 +408,8 @@ namespace Project333.Runtime.Application.Services
             }
 
             // Case 2: Master stepped into the front row earlier and is no longer protecting a valuable rear ally.
-            // Allow retreating Master into a safe back-row slot behind an existing healthy front-row blocker,
-            // or swapping front-row Master with a healthy non-producer unit directly behind it.
+            // Allow retreating Master into a safe back-row slot behind an existing healthy front-row blocker
+            // (unit or building), or swapping front-row Master with a healthy non-producer unit directly behind it.
             if (master.Position.Row == 0)
             {
                 var rearBehindMaster = board.GetOccupant(new TileCoord(master.Position.Column, 1));
@@ -364,7 +420,8 @@ namespace Project333.Runtime.Application.Services
                     !IsAiTileHazard(state, move.To))
                 {
                     var guard = board.GetOccupant(new TileCoord(move.To.Column, 0));
-                    if (guard != null && !ReferenceEquals(guard, master) && guard.Kind == OccupantKind.Unit &&
+                    if (guard != null && !ReferenceEquals(guard, master) &&
+                        (guard.Kind == OccupantKind.Unit || guard.Kind == OccupantKind.Building) &&
                         Blocks(guard) && ProtectionValue(guard) == 0 && guard.CurrentHp >= 20)
                     {
                         return 14.0;
