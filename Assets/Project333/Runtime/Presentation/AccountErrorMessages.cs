@@ -8,7 +8,11 @@ namespace Project333.Runtime.Presentation
     {
         Google,
         RunStart,
-        Restore
+        Restore,
+        Consent,
+        AccountDeletion,
+        Nickname,
+        DeckBuilding
     }
 
     // Player-facing Korean text for account/run request failures. Raw HTTP status,
@@ -71,6 +75,32 @@ namespace Project333.Runtime.Presentation
                     return "이미 진행 중인 런이 있습니다. 잠시 후 다시 시도해주세요.";
                 case "db_not_configured":
                     return ServerUnavailable;
+                case "invalid_consent":
+                    return "약관 버전이 바뀌었습니다. 내용을 확인하고 다시 동의해주세요.";
+                case "battle_in_progress":
+                    return "진행 중인 전투가 끝난 뒤 다시 시도해주세요.";
+                case "invalid_confirmation":
+                    return "계정 삭제 확인이 완료되지 않았습니다. 다시 시도해주세요.";
+                case "invalid_nickname":
+                    return "닉네임은 2~10자 한글·영문·숫자로 입력해주세요. (띄어쓰기·특수문자 불가)";
+                case "nickname_not_allowed":
+                    return "사용할 수 없는 단어가 들어 있습니다. 다른 닉네임을 입력해주세요.";
+                case "nickname_unchanged":
+                    return "현재 닉네임과 같습니다.";
+                case "nickname_change_cooldown":
+                    return "닉네임은 30일에 한 번 바꿀 수 있습니다.";
+                case "nickname_required":
+                    return "게임을 시작하려면 닉네임을 정해주세요.";
+                case "stale_draft_pick_index":
+                case "stale_draft_picks":
+                case "card_not_in_draft_offer":
+                case "invalid_draft_pick_index":
+                    return "덱 빌딩 상태가 바뀌었습니다. 화면을 다시 불러와주세요.";
+                case "run_not_found":
+                case "run_not_drafting":
+                    return "진행 중인 덱 빌딩이 없습니다. 시작 화면으로 돌아가주세요.";
+                case "run_abandon_failed":
+                    return "이미 끝난 런이라 포기할 수 없습니다.";
                 default:
                     return null;
             }
@@ -84,6 +114,14 @@ namespace Project333.Runtime.Presentation
                     return "Google 로그인을 완료하지 못했습니다. 다시 시도해주세요.";
                 case AccountErrorContext.RunStart:
                     return "새 게임을 시작하지 못했습니다. 잠시 후 다시 시도해주세요.";
+                case AccountErrorContext.Consent:
+                    return "약관 동의를 저장하지 못했습니다. 잠시 후 다시 시도해주세요.";
+                case AccountErrorContext.AccountDeletion:
+                    return "계정을 삭제하지 못했습니다. 잠시 후 다시 시도해주세요.";
+                case AccountErrorContext.Nickname:
+                    return "닉네임을 저장하지 못했습니다. 잠시 후 다시 시도해주세요.";
+                case AccountErrorContext.DeckBuilding:
+                    return "덱 빌딩 정보를 처리하지 못했습니다. 잠시 후 다시 시도해주세요.";
                 default:
                     return AccountLoadFailed;
             }

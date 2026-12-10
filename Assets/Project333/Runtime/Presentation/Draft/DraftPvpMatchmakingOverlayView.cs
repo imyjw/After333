@@ -288,6 +288,8 @@ namespace Project333.Runtime.Presentation.Draft
 
         private static Font ResolveKoreanFont()
         {
+            // Shared NeoDunggeunmo UI font (2026-12-10) instead of a new OS font each time.
+            if (NoticeTheme.Font != null) return NoticeTheme.Font;
             try
             {
                 var font = Font.CreateDynamicFontFromOSFont(

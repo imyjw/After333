@@ -243,7 +243,7 @@ namespace Project333.Tests.EditMode
                     Assert.That(CellValue(model, "피해량 (고정)"), Is.EqualTo((100 + 3 * level).ToString()));
                     Assert.That(model.EffectText, Does.Contain("고정 데미지 " + (100 + 3 * level) + "을 입힌다."));
                     Assert.That(model.EffectText, Does.Contain("사용 당시 상대 전장에 있는 유닛(마스터 포함)에 영구 낙진 +1중첩.").And.Contain("중첩당 고정 피해 10."));
-                    Assert.That(CellValue(model, "비용"), Is.EqualTo("전력 13"));
+                    Assert.That(CellValue(model, "비용"), Is.EqualTo("전력 15")); // cards.json cost (2026-12-02: 13 → 15)
                     Assert.That(model.EffectText, Does.Not.Contain("999").And.Not.Contain("효과 (기본 수치)"));
                 }
             }

@@ -4349,8 +4349,12 @@ MonoBehaviour:
   _surrenderButtonLabel: {fileID: 534687836}
   _settingsButton: {fileID: 286200551}
   _settingsButtonLabel: {fileID: 291958075}
+  _nicknameButton: {fileID: 0}
+  _nicknameButtonLabel: {fileID: 0}
   _logoutButton: {fileID: 685043139}
   _logoutButtonLabel: {fileID: 1480974754}
+  _deleteAccountButton: {fileID: 0}
+  _deleteAccountButtonLabel: {fileID: 0}
   _quitButton: {fileID: 1892087932}
   _quitButtonLabel: {fileID: 1892549859}
   _audioPanel: {fileID: 2105781840}

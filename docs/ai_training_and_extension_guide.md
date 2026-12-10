@@ -33,7 +33,7 @@ flowchart TD
 | **킬각 탐색** | `Assets/Project333/Runtime/Application/Services/AiLethalSolver.cs` | Depth 8 반복심화 확정 킬(직공·마법·파괴 연쇄·`CryoGrenade`/`EMP` 전열 무력화·`Flashbang`·자원 램프·손패 `RedDragon`) |
 | **2-Ply 상대 응수** | `Assets/Project333/Runtime/Application/Services/AiOpponentReplyEvaluator.cs` | 폭 2 미니 빔 공개 보드 응수, 합동 점사 킬각 탐지, 불굴/불사조 2타 셋업, 상대 `BlueDragon` 조준 이동 예측 |
 | **시뮬레이터·은닉** | `Assets/Project333/Runtime/Application/Services/AiBattleSimulation.cs`, `AiBattleStateCopy.cs` | 공통 전투 규칙 독립 복사본 실행, 확정 행동 1-샘플 고속화, 상대 비공개 영역 마스킹, `PositionKey` |
-| **멀리건·강화 정책** | `Assets/Project333/Runtime/Application/Services/AiMulliganPolicy.cs`, `AiUpgradeLevelPolicy.cs` | 오프닝 5장 교체(커브·콤보·전력·필러/생산자 균형), 골드 던전 Lv.1 고정 / 일반 전투 Lv.1~3 유동 |
+| **멀리건·강화 정책** | `Assets/Project333/Runtime/Application/Services/AiMulliganPolicy.cs`, `AiUpgradeLevelPolicy.cs` | 오프닝 5장 교체(커브·콤보·전력·필러/생산자 균형), 골드 던전 플레이어 덱 평균 강화 레벨 내림(Lv.0~3) / 일반 전투 플레이어 덱 평균 + 5승마다 +0.125(최대 +0.75) 목표 평균을 Lv.0~3 비율 분배 |
 | **신경망 특징·추론** | `Assets/Project333/Runtime/Application/Services/AiStateFeatureExtractor.cs`, `AiNeuralValueModel.cs` | 무할당 `184`차원 상태·`44`차원 상황 조건부 행동 특징, 순수 C# 9.0 Residual+LeakyReLU 추론기(`88/112/136/176/184`·`16/28/44` 하위호환) |
 | **학습된 모델 자산** | `Assets/Project333/Resources/Project333/Data/ai_value_model.json` | 클라이언트(Unity Resources) + 서버(`Data/ai_value_model.json` 빌드 자동 복사) 공용 모델(현 **Gen 29**, 393.8 KB, `184/44/48`차원) |
 | **서버 동시성·덱** | `Server/Project333.PvpServer/BattleSessions/AiConcurrencyGate.cs`, `Data/pve_ai_decks.json` | 부하별 3단계 예산(Normal `140ms/160/65`, Moderate `80ms/130/50`, Peak `45ms/95/0`), 고정 42덱 |

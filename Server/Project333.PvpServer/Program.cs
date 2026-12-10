@@ -184,6 +184,7 @@ app.MapGet("/server/status", async (
         Database = databaseStatus,
         Cards = cardDatabaseStatus,
         Notice = serverNoticeProvider.GetActiveNotice(DateTimeOffset.UtcNow)?.ToStatusDto(),
+        Legal = guestAuthService.LegalDocuments.ToStatusDto(),
         Deployment = GetDeploymentStatus(
             builder.Configuration,
             app.Environment,
@@ -373,6 +374,7 @@ app.MapPost("/ai-challenge/start", async (HttpContext context) =>
             context.Request.Body, jsonOptions, context.RequestAborted);
         if (request == null)
             return AuthErrorResult("invalid_request", "A challenge start request is required.", StatusCodes.Status400BadRequest);
+        await guestAuthService.EnsureNicknameChosenAsync(account.Account.Id, context.RequestAborted);
         var accountId = account.Account.Id.ToString("D");
         using var admission = await sessionManager.AcquireAccountJoinAsync(accountId, context.RequestAborted);
         var existing = sessionManager.FindConnectedPvpSession(accountId);
@@ -789,6 +791,121 @@ app.MapPost("/auth/logout", async (
     {
         return AuthErrorResult(ex.Code, ex.Message, StatusCodes.Status401Unauthorized);
     }
+});
+
+// 2026-12-09 (CC-20261209-02): terms/privacy consent and in-app account deletion.
+app.MapGet("/account/consent", async (HttpContext context, GuestAuthService authentication) =>
+{
+    if (!authentication.IsDatabaseConfigured)
+        return AuthErrorResult("db_not_configured", "Account APIs require PostgreSQL.", StatusCodes.Status503ServiceUnavailable);
+    try
+    {
+        var status = await authentication.GetConsentStatusAsync(
+            context.Request.Headers.Authorization.ToString(),
+            context.RequestAborted);
+        return Results.Json(status, jsonOptions);
+    }
+    catch (AuthServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex)); }
+});
+
+app.MapPost("/account/consent", async (HttpContext context, GuestAuthService authentication, AuditLogService auditLogService) =>
+{
+    if (!authentication.IsDatabaseConfigured)
+        return AuthErrorResult("db_not_configured", "Account APIs require PostgreSQL.", StatusCodes.Status503ServiceUnavailable);
+    ConsentRequest? request;
+    try
+    {
+        request = await JsonSerializer.DeserializeAsync<ConsentRequest>(context.Request.Body, jsonOptions, context.RequestAborted);
+    }
+    catch (JsonException ex) { return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest); }
+
+    try
+    {
+        var status = await authentication.RecordConsentAsync(
+            context.Request.Headers.Authorization.ToString(),
+            request,
+            context.RequestAborted);
+        await auditLogService.LogAsync(
+            "account.consent.recorded",
+            new { status.AcceptedTermsVersion, status.AcceptedPrivacyVersion, remoteEndpoint = ResolveRemoteEndpoint(context) },
+            CancellationToken.None);
+        return Results.Json(status, jsonOptions);
+    }
+    catch (AuthServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex)); }
+});
+
+// 2026-12-10 (CC-20261210-01): nickname (required before playing) and permanent player code.
+app.MapGet("/account/profile", async (HttpContext context, GuestAuthService authentication) =>
+{
+    if (!authentication.IsDatabaseConfigured)
+        return AuthErrorResult("db_not_configured", "Account APIs require PostgreSQL.", StatusCodes.Status503ServiceUnavailable);
+    try
+    {
+        var profile = await authentication.GetAccountProfileAsync(
+            context.Request.Headers.Authorization.ToString(),
+            context.RequestAborted);
+        return Results.Json(profile, jsonOptions);
+    }
+    catch (AuthServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex)); }
+});
+
+app.MapPost("/account/nickname", async (HttpContext context, GuestAuthService authentication, AuditLogService auditLogService) =>
+{
+    if (!authentication.IsDatabaseConfigured)
+        return AuthErrorResult("db_not_configured", "Account APIs require PostgreSQL.", StatusCodes.Status503ServiceUnavailable);
+    NicknameRequest? request;
+    try
+    {
+        request = await JsonSerializer.DeserializeAsync<NicknameRequest>(context.Request.Body, jsonOptions, context.RequestAborted);
+    }
+    catch (JsonException ex) { return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest); }
+
+    try
+    {
+        var result = await authentication.SetNicknameAsync(
+            context.Request.Headers.Authorization.ToString(),
+            request,
+            context.RequestAborted);
+        await auditLogService.LogAsync(
+            "account.nickname.changed",
+            new
+            {
+                result.Profile.PlayerCode,
+                previousNickname = result.WasRequired ? string.Empty : result.PreviousNickname,
+                nickname = result.Profile.Nickname,
+                firstChoice = result.WasRequired,
+                remoteEndpoint = ResolveRemoteEndpoint(context)
+            },
+            CancellationToken.None);
+        return Results.Json(result.Profile, jsonOptions);
+    }
+    catch (AuthServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex)); }
+});
+
+app.MapPost("/account/delete", async (HttpContext context, GuestAuthService authentication, AuditLogService auditLogService) =>
+{
+    if (!authentication.IsDatabaseConfigured)
+        return AuthErrorResult("db_not_configured", "Account APIs require PostgreSQL.", StatusCodes.Status503ServiceUnavailable);
+    AccountDeletionRequest? request;
+    try
+    {
+        request = await JsonSerializer.DeserializeAsync<AccountDeletionRequest>(context.Request.Body, jsonOptions, context.RequestAborted);
+    }
+    catch (JsonException ex) { return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest); }
+
+    try
+    {
+        var response = await authentication.DeleteAccountAsync(
+            context.Request.Headers.Authorization.ToString(),
+            request,
+            context.RequestAborted);
+        await auditLogService.LogAsync(
+            "account.deleted",
+            new { remoteEndpoint = ResolveRemoteEndpoint(context) },
+            CancellationToken.None);
+        return Results.Json(response, jsonOptions);
+    }
+    catch (AuthServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex)); }
 });
 
 app.MapGet("/me", async (
@@ -1235,11 +1352,16 @@ app.MapPost("/runs/start", async (
         var account = await guestAuthService.GetCurrentAccountAsync(
             context.Request.Headers.Authorization.ToString(),
             context.RequestAborted);
+        await guestAuthService.EnsureNicknameChosenAsync(account.Account.Id, context.RequestAborted);
         var response = await runStartService.StartDraftRunAsync(
             account,
             request,
             context.RequestAborted);
         return Results.Json(response, jsonOptions);
+    }
+    catch (AuthServiceException ex) when (ex.Code == "nickname_required")
+    {
+        return AuthErrorResult(ex.Code, ex.Message, StatusCodes.Status409Conflict);
     }
     catch (AuthServiceException ex)
     {
@@ -3056,6 +3178,14 @@ static int AuthStatusCode(AuthServiceException exception)
         "google_desktop_client_mismatch" => StatusCodes.Status400BadRequest,
         "invalid_google_desktop_code_request" => StatusCodes.Status400BadRequest,
         "google_token_verification_unavailable" => StatusCodes.Status503ServiceUnavailable,
+        "invalid_consent" => StatusCodes.Status400BadRequest,
+        "invalid_confirmation" => StatusCodes.Status400BadRequest,
+        "battle_in_progress" => StatusCodes.Status409Conflict,
+        "invalid_nickname" => StatusCodes.Status400BadRequest,
+        "nickname_not_allowed" => StatusCodes.Status400BadRequest,
+        "nickname_unchanged" => StatusCodes.Status400BadRequest,
+        "nickname_change_cooldown" => StatusCodes.Status409Conflict,
+        "nickname_required" => StatusCodes.Status409Conflict,
         _ => StatusCodes.Status401Unauthorized
     };
 }

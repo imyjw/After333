@@ -13,7 +13,7 @@ public sealed record GiftSendRequest(
     DateTimeOffset? ExpiresAtUtc,
     string Reason);
 
-public sealed record GiftAccountDto(Guid AccountId, string DisplayName, string AccountStatus, bool IsBanned);
+public sealed record GiftAccountDto(Guid AccountId, string DisplayName, string AccountStatus, bool IsBanned, string PlayerCode = "");
 
 public sealed record GiftSendResult(
     Guid GiftId,

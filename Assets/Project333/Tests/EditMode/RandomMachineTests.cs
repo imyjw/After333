@@ -132,6 +132,32 @@ namespace Project333.Tests.EditMode
             Assert.That(validation.Errors.Any(error => error.Contains(RandomMachineRules.CardId)), Is.True);
         }
 
+        // 2026-12-09: every card whose effect text says 생산 shows the 생산 tooltip in the long-press window,
+        // including RandomMachine whose gain is scripted instead of TurnStartResourceGain.
+        [Test]
+        public void LongPressTooltip_ShowsProductionForRandomMachineAndEveryProductionCard()
+        {
+            var database = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(JsonPath));
+            var provider = database.CreateProvider();
+
+            var randomMachine = provider.GetRequired(RandomMachineRules.CardId);
+            Assert.That(OccupantSpecialEffectTooltipCatalog.Build(randomMachine).Select(t => t.Title),
+                Does.Contain(ProductionRules.Title));
+
+            var productionCards = database.Cards
+                .Where(card => (card.EffectText ?? string.Empty).Contains(ProductionRules.Title) ||
+                               (card.SpecialEffectText ?? string.Empty).Contains(ProductionRules.Title))
+                .Select(card => card.Id)
+                .ToArray();
+            Assert.That(productionCards, Does.Contain(RandomMachineRules.CardId));
+            foreach (var cardId in productionCards)
+            {
+                var titles = OccupantSpecialEffectTooltipCatalog.Build(provider.GetRequired(cardId)).Select(t => t.Title).ToArray();
+                Assert.That(titles.Count(title => title == ProductionRules.Title), Is.EqualTo(1),
+                    $"{cardId} long-press tooltip must show 생산 exactly once.");
+            }
+        }
+
         [Test]
         public void TurnStartProbabilityDistributionProduces33Mana33Qi34PowerAndEmitsWinCues()
         {

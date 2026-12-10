@@ -24,6 +24,13 @@ namespace Project333.Runtime.Application.Services
         private readonly ICardDefinitionProvider _provider;
         private readonly TargetingService _targeting = new TargetingService();
 
+        /// <summary>
+        /// CC-20261209-05: remember the deepest remaining depth each state was searched with, so a shorter path
+        /// reaching a state first met deep in the tree is searched again; and when the opponent has hidden traps,
+        /// lead a pure-attack lethal line with its weakest attacker so a trap cancels the least important hit.
+        /// </summary>
+        public bool DepthAwareVisited { get; set; }
+
         public AiLethalSolver(
             ICardDefinitionProvider provider,
             AiActionGenerator generator,
@@ -67,14 +74,16 @@ namespace Project333.Runtime.Application.Services
 
                 var depthCap = IterativeDepthCaps[step];
                 path.Clear();
-                var visited = new HashSet<string>();
+                var visited = new Dictionary<string, int>();
                 if (Search(rootState, 0, depthCap, path, visited, watch, simLimit, timeLimit, ref simulationCounter))
                 {
                     // Verify deterministic lethal on a second RNG seed so random effects (e.g. HuanShu)
                     // are never mistaken for guaranteed lethal.
                     if (simulationCounter + path.Count <= simLimit && VerifyGuaranteed(rootState, path, ref simulationCounter))
                     {
-                        return path;
+                        return DepthAwareVisited
+                            ? LeadWithWeakestAttackerAgainstHiddenTraps(rootState, path, simLimit, ref simulationCounter)
+                            : path;
                     }
                 }
             }
@@ -215,7 +224,7 @@ namespace Project333.Runtime.Application.Services
             int depth,
             int depthCap,
             List<IBattleCommand> path,
-            HashSet<string> visited,
+            Dictionary<string, int> visited,
             Stopwatch watch,
             int simLimit,
             double timeLimit,
@@ -227,7 +236,14 @@ namespace Project333.Runtime.Application.Services
             }
 
             var key = AiBattleStateCopy.PositionKey(state);
-            if (!visited.Add(key)) return false;
+            var remaining = depthCap - depth;
+            if (visited.TryGetValue(key, out var searchedRemaining))
+            {
+                // Legacy behaviour skips every revisit; the depth-aware rule only skips revisits that have no
+                // more remaining depth than the earlier visit, so a shorter path can still finish the line.
+                if (!DepthAwareVisited || searchedRemaining >= remaining) return false;
+            }
+            visited[key] = remaining;
 
             var candidates = CollectLethalCandidates(state);
             for (var i = 0; i < candidates.Count; i++)
@@ -286,13 +302,53 @@ namespace Project333.Runtime.Application.Services
             return false;
         }
 
-        private bool VerifyGuaranteed(BattleState rootState, List<IBattleCommand> path, ref int simulationCounter)
+        // A pure-attack lethal line (optionally closed by EndTurn) is reordered to lead with the weakest non-master
+        // attacker when the opponent holds hidden traps. The reordered line is used only if it still wins on both
+        // RNG seeds; any other line, or a failed check, keeps the solver's original order.
+        private List<IBattleCommand> LeadWithWeakestAttackerAgainstHiddenTraps(
+            BattleState rootState, List<IBattleCommand> path, int simLimit, ref int simulationCounter)
+        {
+            if (rootState.Player.HiddenTrapCount <= 0 || path.Count < 2) return path;
+            var attackCount = path.Count;
+            if (path[attackCount - 1] is EndTurnCommand) attackCount--;
+            if (attackCount < 2) return path;
+            var strength = new int[attackCount];
+            for (var i = 0; i < attackCount; i++)
+            {
+                if (path[i] is not AttackCommand attack) return path;
+                var attacker = rootState.AIBoard.GetOccupant(attack.AttackerCoord);
+                if (attacker == null) return path;
+                strength[i] = attacker is MasterState
+                    ? int.MaxValue
+                    : Math.Max(0, attacker.Attack) * Math.Max(1, attacker.EffectiveHitsPerAttack);
+            }
+
+            var weakest = 0;
+            for (var i = 1; i < attackCount; i++)
+            {
+                if (strength[i] < strength[weakest]) weakest = i;
+            }
+            if (weakest == 0 || strength[weakest] >= strength[0]) return path;
+
+            var reordered = new List<IBattleCommand>(path.Count) { path[weakest] };
+            for (var i = 0; i < path.Count; i++)
+            {
+                if (i != weakest) reordered.Add(path[i]);
+            }
+            if (simulationCounter + reordered.Count * 2 > simLimit) return path;
+            return VerifyGuaranteed(rootState, reordered, ref simulationCounter, 0) &&
+                   VerifyGuaranteed(rootState, reordered, ref simulationCounter, 1)
+                ? reordered
+                : path;
+        }
+
+        private bool VerifyGuaranteed(BattleState rootState, List<IBattleCommand> path, ref int simulationCounter, int sample = 1)
         {
             var current = rootState;
             for (var i = 0; i < path.Count; i++)
             {
                 simulationCounter++;
-                var next = _simulation.Apply(current, new AiAction(0, path[i]), 1);
+                var next = _simulation.Apply(current, new AiAction(0, path[i]), sample);
                 if (next == null) return false;
                 current = next;
                 if (current.IsEnded)

@@ -991,6 +991,41 @@ namespace Project333.Runtime.Presentation.Online
             }
         }
 
+        /// <summary>
+        /// When <paramref name="envelope"/> queued local draw flights, shows only the hand/deck of the
+        /// StateView queued right after it. Only the immediately following StateView is used so no
+        /// later event batch leaks early; the full state is still applied after the animations.
+        /// </summary>
+        private bool TryPresentFollowingDrawHandPreview(OnlineBattleEnvelope envelope)
+        {
+            if (TutorialRuntimeIsolation.IsActive || envelope == null ||
+                envelope.MessageType != OnlineBattleMessageType.BattleEvents ||
+                _battleBootstrapper == null || !_battleBootstrapper.IsOnlineDrawHandPreviewPending ||
+                _presentationMessages.Count == 0)
+            {
+                return false;
+            }
+
+            var next = _presentationMessages.Peek();
+            if (next == null || next.MessageType != OnlineBattleMessageType.StateView || next.StateView == null)
+            {
+                return false;
+            }
+
+            BattleState followingState;
+            try
+            {
+                followingState = BattleStateViewProjector.CreateLocalPerspectiveState(next.StateView);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[After333 Online Test:{_playerToken}/{FormatLocalSeatLabel()}] Failed to project draw hand preview: {ex.Message}");
+                return false;
+            }
+
+            return _battleBootstrapper.TryPresentOnlineDrawHandPreview(followingState);
+        }
+
         private IEnumerator ProcessPresentationQueue()
         {
             while (_presentationMessages.Count > 0)
@@ -1026,9 +1061,21 @@ namespace Project333.Runtime.Presentation.Online
                 }
 
                 var durationSeconds = HandleEnvelope(envelope);
+                var drawPreviewAllowed = !followingStatePresented;
+                if (drawPreviewAllowed) TryPresentFollowingDrawHandPreview(envelope);
                 if (durationSeconds > 0f)
                 {
-                    yield return new WaitForSecondsRealtime(durationSeconds);
+                    var waitUntil = Time.unscaledTime + durationSeconds;
+                    // The following StateView is normally queued already. If it lands mid-animation,
+                    // poll so draw flights still start then instead of after the board animations.
+                    while (drawPreviewAllowed && _battleBootstrapper != null &&
+                        _battleBootstrapper.IsOnlineDrawHandPreviewPending && Time.unscaledTime < waitUntil)
+                    {
+                        yield return null;
+                        TryPresentFollowingDrawHandPreview(envelope);
+                    }
+                    var remainingSeconds = waitUntil - Time.unscaledTime;
+                    if (remainingSeconds > 0f) yield return new WaitForSecondsRealtime(remainingSeconds);
                     while (TutorialRuntimeIsolation.IsActive) yield return null;
                 }
 
@@ -1038,6 +1085,7 @@ namespace Project333.Runtime.Presentation.Online
                 {
                     yield return null;
                     while (TutorialRuntimeIsolation.IsActive) yield return null;
+                    if (drawPreviewAllowed) TryPresentFollowingDrawHandPreview(envelope);
                 }
 
                 var pauseSeconds = envelope.MessageType == OnlineBattleMessageType.BattleEvents

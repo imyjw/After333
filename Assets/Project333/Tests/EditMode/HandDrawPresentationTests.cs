@@ -125,6 +125,59 @@ namespace Project333.Tests.EditMode
             }
         }
 
+        [UnityTest] public IEnumerator OnlineDrawStartsFromFollowingStateHandWithoutWaitingForBoardAnimations()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+            yield return new EnterPlayMode();
+            Assert.That(Application.isPlaying,Is.True);
+            using(var f=new Fixture())
+            {
+                // e.g. GaebangBranch's end-turn draw arriving together with RedDragon's flames.
+                var deck=Enumerable.Repeat("Goblin",33).ToArray();
+                var battle=new BattleSetupService().CreateInitialState(new BattleSetupRequest(deck,deck,PlayerId.Player));
+                battle.SetPhase(PhaseType.Main);
+                var factory=new BattleStateViewFactory();
+                var beforeView=factory.CreateForPlayer(battle,"draw-preview",PlayerId.Player);
+                BattleDrawService.DrawCards(battle.Player,battle,1);
+                var afterView=factory.CreateForPlayer(battle,"draw-preview",PlayerId.Player);
+                var before=BattleStateViewProjector.CreateLocalPerspectiveState(beforeView);
+                var after=BattleStateViewProjector.CreateLocalPerspectiveState(afterView);
+                Assert.That(after.Player.Hand.Count,Is.EqualTo(before.Player.Hand.Count+1));
+
+                typeof(HandPresenter).GetProperty("PreviewBattleState").GetSetMethod(true).Invoke(f.Hand,new object[]{before});
+                f.Hand.Present(before.Player.Hand); yield return null;
+                Assert.That(f.Flights(),Is.Empty);
+
+                var connection=f.Driver.AddComponent<OnlineBattleConnectionTester>();
+                Set(connection,"_battleBootstrapper",f.Boot); Set(connection,"_localPlayerId",PlayerId.Player);
+                Set(connection,"_currentProjectedBattleState",before);
+                var messages=(Queue<OnlineBattleEnvelope>)connection.GetType().GetField("_presentationMessages",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(connection);
+                var events=new List<BattleEventDto>{new BattleEventDto{EventType=BattleEventType.CardDrawn,SourceOwnerId=PlayerId.Player,Amount=1}};
+                var eventsEnvelope=new OnlineBattleEnvelope{MessageType=OnlineBattleMessageType.BattleEvents,BattleEvents=events};
+
+                f.Boot.PlayOnlineBattleEventAnimations(events);
+                Assert.That(f.Boot.IsOnlineDrawHandPreviewPending,Is.True);
+                Assert.That(Call(connection,"TryPresentFollowingDrawHandPreview",eventsEnvelope),Is.False,"No following StateView yet.");
+                messages.Enqueue(new OnlineBattleEnvelope{MessageType=OnlineBattleMessageType.BattleEvents,BattleEvents=new List<BattleEventDto>()});
+                Assert.That(Call(connection,"TryPresentFollowingDrawHandPreview",eventsEnvelope),Is.False,"A later event batch must not leak its state early.");
+                messages.Clear();
+
+                messages.Enqueue(new OnlineBattleEnvelope{MessageType=OnlineBattleMessageType.StateView,StateView=afterView});
+                Assert.That(Call(connection,"TryPresentFollowingDrawHandPreview",eventsEnvelope),Is.True);
+                yield return null;
+                Assert.That(f.Flights().Length,Is.EqualTo(1),"The draw flight starts while the board animations would still be playing.");
+                Assert.That(messages.Count,Is.EqualTo(1),"The full StateView stays queued behind the board animations.");
+                Assert.That(connection.CurrentProjectedBattleState,Is.SameAs(before),"Only the hand is previewed; the board state is not advanced.");
+                Assert.That(f.Boot.IsOnlineDrawHandPreviewPending,Is.False);
+                Assert.That(Call(connection,"TryPresentFollowingDrawHandPreview",eventsEnvelope),Is.False);
+
+                // The deferred full state later presents the same hand without replaying the draw.
+                var flight=f.Flights().Single();
+                f.Hand.Present(after.Player.Hand); yield return null;
+                Assert.That(f.Flights().Single(),Is.SameAs(flight));
+            }
+        }
+
         [UnityTest] public IEnumerator LocalGatewayDrawEventsAnimateOnlyNewOwnDraws()
         {
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);

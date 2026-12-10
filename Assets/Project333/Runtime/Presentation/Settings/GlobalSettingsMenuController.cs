@@ -49,8 +49,12 @@ namespace Project333.Runtime.Presentation.Settings
         [SerializeField] private Text _surrenderButtonLabel;
         [SerializeField] private Button _settingsButton;
         [SerializeField] private Text _settingsButtonLabel;
+        [SerializeField] private Button _nicknameButton;
+        [SerializeField] private Text _nicknameButtonLabel;
         [SerializeField] private Button _logoutButton;
         [SerializeField] private Text _logoutButtonLabel;
+        [SerializeField] private Button _deleteAccountButton;
+        [SerializeField] private Text _deleteAccountButtonLabel;
         [SerializeField] private Button _quitButton;
         [SerializeField] private Text _quitButtonLabel;
 
@@ -280,6 +284,14 @@ namespace Project333.Runtime.Presentation.Settings
                         return;
                     }
 
+                    // Then the account profile window (2026-12-10).
+                    var startController = FindSceneComponent<GameStartSceneController>(gameObject.scene);
+                    if (startController != null && startController.IsAccountProfileOpen)
+                    {
+                        startController.CloseAccountProfile();
+                        return;
+                    }
+
                     OpenMenu();
                     return;
 
@@ -503,6 +515,28 @@ namespace Project333.Runtime.Presentation.Settings
                 new Color(0.34f, 0.17f, 0.08f, 1f),
                 out _logoutButtonLabel);
             ConfigureLabel(_logoutButtonLabel, "로그아웃", 28);
+            // Start scene only, signed in with a chosen nickname (2026-12-10, CC-20261210-01).
+            _nicknameButton = ResolveOrCreateStackButton(
+                _nicknameButton,
+                "NicknameButton",
+                stack,
+                new Color(0.05f, 0.3f, 0.4f, 1f),
+                out _nicknameButtonLabel);
+            ConfigureLabel(_nicknameButtonLabel, "닉네임 변경", 28);
+            if (_nicknameButton != null && _logoutButton != null &&
+                _nicknameButton.transform.parent == _logoutButton.transform.parent &&
+                _nicknameButton.transform.GetSiblingIndex() != _logoutButton.transform.GetSiblingIndex() - 1)
+            {
+                _nicknameButton.transform.SetSiblingIndex(_logoutButton.transform.GetSiblingIndex());
+            }
+            // Start scene only, signed in: Google Play account deletion requirement (2026-12-09).
+            _deleteAccountButton = ResolveOrCreateStackButton(
+                _deleteAccountButton,
+                "DeleteAccountButton",
+                stack,
+                new Color(0.4f, 0.06f, 0.05f, 1f),
+                out _deleteAccountButtonLabel);
+            ConfigureLabel(_deleteAccountButtonLabel, "계정 삭제", 28);
             _quitButton = ResolveOrCreateStackButton(
                 _quitButton,
                 "QuitButton",
@@ -565,6 +599,7 @@ namespace Project333.Runtime.Presentation.Settings
             }
 
             ApplyRedActionButtonStyle(_abandonRunButton);
+            ApplyRedActionButtonStyle(_deleteAccountButton);
         }
 
         private static void ApplyRedActionButtonStyle(Button button)
@@ -908,7 +943,9 @@ namespace Project333.Runtime.Presentation.Settings
             BindButton(_backdropButton, CloseMenu);
             BindButton(_closeButton, CloseMenu);
             BindButton(_settingsButton, OpenAudioSettings);
+            BindButton(_nicknameButton, RequestChangeNickname);
             BindButton(_logoutButton, RequestLogout);
+            BindButton(_deleteAccountButton, RequestDeleteAccount);
             BindButton(_quitButton, RequestQuit);
             BindButton(_abandonRunButton, RequestAbandonRun);
             BindButton(_surrenderButton, RequestSurrender);
@@ -946,7 +983,9 @@ namespace Project333.Runtime.Presentation.Settings
 
         private void RefreshContextButtons()
         {
-            var isDraftScene = string.Equals(_sceneName, "Draft_VSlice", StringComparison.Ordinal);
+            // Draft and (since 2026-12-10, CC-20261210-04) DeckBuilding: both run DraftSceneController.
+            var isDraftScene = string.Equals(_sceneName, "Draft_VSlice", StringComparison.Ordinal) ||
+                               string.Equals(_sceneName, "DeckBuilding_VSlice", StringComparison.Ordinal);
             var draftController = isDraftScene
                 ? FindSceneComponent<DraftSceneController>(gameObject.scene)
                 : null;
@@ -977,6 +1016,48 @@ namespace Project333.Runtime.Presentation.Settings
             if (_logoutButton != null)
             {
                 _logoutButton.interactable = canShowLogout && gameStartController.CanLogoutAccount;
+            }
+
+            SetActive(_deleteAccountButton == null ? null : _deleteAccountButton.transform as RectTransform, canShowLogout);
+            if (_deleteAccountButton != null)
+            {
+                _deleteAccountButton.interactable = canShowLogout && gameStartController.CanDeleteAccount;
+            }
+
+            var canShowNickname = canShowLogout && gameStartController.IsNicknameChosen;
+            SetActive(_nicknameButton == null ? null : _nicknameButton.transform as RectTransform, canShowNickname);
+            if (_nicknameButton != null)
+            {
+                _nicknameButton.interactable = canShowNickname && gameStartController.CanOpenNicknameChange;
+            }
+
+            FitMainButtonStackSpacing();
+        }
+
+        // Five start-screen buttons (설정·닉네임 변경·로그아웃·계정 삭제·게임 종료) must stay above the
+        // build label: with more than four visible, buttons get 62px and 12px gaps instead of 72/18.
+        private void FitMainButtonStackSpacing()
+        {
+            var stackButton = _quitButton != null ? _quitButton : _settingsButton;
+            if (stackButton == null || !(stackButton.transform.parent is RectTransform stack)) return;
+            var layout = stack.GetComponent<VerticalLayoutGroup>();
+            if (layout == null) return;
+            var visible = 0;
+            for (var i = 0; i < stack.childCount; i++)
+            {
+                if (stack.GetChild(i).gameObject.activeSelf) visible++;
+            }
+
+            var compact = visible > 4;
+            var spacing = compact ? 12f : 18f;
+            var height = compact ? 62f : 72f;
+            if (!Mathf.Approximately(layout.spacing, spacing)) layout.spacing = spacing;
+            for (var i = 0; i < stack.childCount; i++)
+            {
+                var element = stack.GetChild(i).GetComponent<LayoutElement>();
+                if (element == null) continue;
+                if (!Mathf.Approximately(element.preferredHeight, height)) element.preferredHeight = height;
+                if (!Mathf.Approximately(element.minHeight, height)) element.minHeight = height;
             }
         }
 
@@ -1183,6 +1264,67 @@ namespace Project333.Runtime.Presentation.Settings
                     CloseMenu();
                     controller?.LogoutAccountFromSettingsMenu();
                 });
+        }
+
+        // Opens the start screen's nickname window in change mode, or explains why it cannot open
+        // (30-day cooldown). Shows the current nickname and permanent player code either way.
+        private void RequestChangeNickname()
+        {
+            if (IsTutorialPracticeMode) return;
+            var gameStartController = FindSceneComponent<GameStartSceneController>(gameObject.scene);
+            if (gameStartController == null || !gameStartController.IsAccountLoggedIn)
+            {
+                ShowNotice("닉네임 변경", "현재 로그인된 계정이 없습니다.");
+                return;
+            }
+
+            var blockedMessage = gameStartController.OpenNicknameChangeFromSettingsMenu();
+            if (!string.IsNullOrWhiteSpace(blockedMessage))
+            {
+                ShowNotice("닉네임 변경", blockedMessage);
+                return;
+            }
+
+            CloseMenu();
+        }
+
+        // Two confirmations, then immediate deletion on the server (user decision 2026-12-09).
+        private void RequestDeleteAccount()
+        {
+            if (IsTutorialPracticeMode) return;
+            var gameStartController = FindSceneComponent<GameStartSceneController>(gameObject.scene);
+            if (gameStartController == null || !gameStartController.IsAccountLoggedIn)
+            {
+                ShowNotice("계정 삭제", "현재 로그인된 계정이 없습니다.");
+                return;
+            }
+
+            if (!gameStartController.CanDeleteAccount)
+            {
+                ShowNotice("계정 삭제", "현재 계정 작업이 끝난 뒤 다시 시도해주세요.");
+                return;
+            }
+
+            ShowConfirmation(
+                "계정 삭제",
+                "계정을 삭제하면 보유 카드·골드·티켓·진행 중인 런과\nGoogle 계정 연결이 모두 삭제되며 되돌릴 수 없습니다.",
+                "계속",
+                () => ShowConfirmation(
+                    "정말 삭제할까요?",
+                    "삭제한 계정은 복구할 수 없습니다.\n같은 Google 계정으로 다시 로그인하면 새 계정으로 시작합니다.",
+                    "계정 삭제",
+                    DeleteAccountConfirmed));
+        }
+
+        private async void DeleteAccountConfirmed()
+        {
+            var controller = FindSceneComponent<GameStartSceneController>(gameObject.scene);
+            if (controller == null) return;
+            ShowNotice("계정 삭제", "계정을 삭제하는 중입니다.");
+            var message = await controller.DeleteAccountFromSettingsMenuAsync();
+            if (this == null || string.IsNullOrWhiteSpace(message)) return;
+            ShowNotice("계정 삭제", message);
+            RefreshContextButtons();
         }
 
         private void RequestQuit()

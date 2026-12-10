@@ -1,0 +1,171 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Npgsql;
+using Project333.PvpServer.Auth;
+using Project333.PvpServer.Gifts;
+using Project333.PvpServer.Persistence.Db;
+using Project333.Runtime.Application.Accounts;
+
+// 2026-12-10 (CC-20261210-01): required nickname, permanent player code, 30-day change cooldown,
+// operator reset and the PROJECT333_REQUIRE_NICKNAME run-start backstop.
+static class AccountNicknameChecks
+{
+    static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+    const string Password = "Synthetic_Only_333!";
+
+    public static async Task Run(HttpClient http, NpgsqlConnection db, IConfiguration configuration,
+        Action<string> pass, CancellationToken ct)
+    {
+        Require(await Scalar<bool>(db, "select exists(select 1 from schema_migrations where version='0029_account_nicknames');", ct),
+            "Migration 0029 must be applied.");
+        var service = new GuestAuthService(new DbConnectionFactory(configuration), new AuthTokenService(),
+            new GoogleIdentityTokenValidator(configuration), configuration);
+
+        var a = await Register(service, ct);
+        var b = await Register(service, ct);
+        var profileA = await service.GetAccountProfileAsync(Bearer(a.SessionToken), ct);
+        var profileB = await service.GetAccountProfileAsync(Bearer(b.SessionToken), ct);
+        Require(profileA.NicknameRequired && profileA.Nickname == "" && profileA.NicknameChangeAvailableAtUtc == "" &&
+                !profileA.NicknameEnforced && profileA.NicknameChangeCooldownDays == NicknameRules.ChangeCooldownDays,
+            "A new account must choose a nickname; enforcement is off by default.");
+        Require(NicknameRules.IsValidPlayerCode(profileA.PlayerCode) && NicknameRules.IsValidPlayerCode(profileB.PlayerCode) &&
+                profileA.PlayerCode != profileB.PlayerCode,
+            "Every account gets its own 8-character player code without confusable characters.");
+        using (var request = new HttpRequestMessage(HttpMethod.Get, "/account/profile"))
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", a.SessionToken);
+            using var response = await http.SendAsync(request, ct);
+            var body = await response.Content.ReadFromJsonAsync<AccountProfileResponse>(Json, ct);
+            Require(response.StatusCode == HttpStatusCode.OK && body?.PlayerCode == profileA.PlayerCode && body.NicknameRequired,
+                "GET /account/profile reports the player code and the missing nickname.");
+        }
+        pass("new accounts start without a nickname and with a unique permanent player code; GET /account/profile reports it");
+
+        foreach (var (nickname, code) in new[]
+                 {
+                     ("a", NicknameRules.InvalidNicknameCode),
+                     ("가나다라마바사아자차카", NicknameRules.InvalidNicknameCode),
+                     ("닉 네임", NicknameRules.InvalidNicknameCode),
+                     ("닉네임!", NicknameRules.InvalidNicknameCode),
+                     ("ㅋㅋㅋ", NicknameRules.InvalidNicknameCode),
+                     ("운영자1", NicknameRules.NotAllowedCode),
+                     ("Fu1ck", NicknameRules.NotAllowedCode),
+                     ("GM", NicknameRules.NotAllowedCode),
+                 })
+        {
+            await Expect(code, () => service.SetNicknameAsync(Bearer(a.SessionToken), new(nickname), ct));
+        }
+        await Expect(NicknameRules.InvalidNicknameCode, () => service.SetNicknameAsync(Bearer(a.SessionToken), null, ct));
+        Require(await Scalar<bool>(db, $"select nickname_set_at is null from accounts where id='{a.Account.Id}';", ct),
+            "Rejected nicknames store nothing.");
+        using (var request = new HttpRequestMessage(HttpMethod.Post, "/account/nickname") { Content = JsonContent.Create(new { Nickname = "닉 네임" }) })
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", a.SessionToken);
+            using var response = await http.SendAsync(request, ct);
+            Require(response.StatusCode == HttpStatusCode.BadRequest && (await response.Content.ReadAsStringAsync(ct)).Contains("invalid_nickname"),
+                "POST /account/nickname rejects an invalid nickname with 400.");
+        }
+        pass("length (2-10), characters (Korean syllables/English/digits) and blocked words are enforced by the server");
+
+        using (var request = new HttpRequestMessage(HttpMethod.Post, "/account/nickname") { Content = JsonContent.Create(new { Nickname = "  용사A1  " }) })
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", a.SessionToken);
+            using var response = await http.SendAsync(request, ct);
+            var body = await response.Content.ReadFromJsonAsync<AccountProfileResponse>(Json, ct);
+            Require(response.StatusCode == HttpStatusCode.OK && body is { NicknameRequired: false, Nickname: "용사A1" } &&
+                    DateTimeOffset.TryParse(body.NicknameChangeAvailableAtUtc, out var availableAt) &&
+                    availableAt > DateTimeOffset.UtcNow.AddDays(29) && availableAt < DateTimeOffset.UtcNow.AddDays(31),
+                "Choosing a nickname over HTTP stores it trimmed and starts the 30-day change cooldown.");
+        }
+        var sameNameB = await service.SetNicknameAsync(Bearer(b.SessionToken), new("용사A1"), ct);
+        Require(sameNameB.WasRequired && sameNameB.Profile.Nickname == "용사A1" && sameNameB.Profile.PlayerCode == profileB.PlayerCode,
+            "Two accounts may share a nickname; their player codes still differ.");
+        Require(await Scalar<string>(db, $"select display_name from accounts where id='{a.Account.Id}';", ct) == "용사A1",
+            "The nickname is stored as the account display name.");
+        var current = await service.GetCurrentAccountAsync(Bearer(a.SessionToken), ct);
+        Require(current.Account.DisplayName == "용사A1", "The account DTO shows the nickname.");
+        pass("a valid nickname is stored as display_name, duplicates are allowed, and the cooldown end is reported");
+
+        await Expect("nickname_unchanged", () => service.SetNicknameAsync(Bearer(a.SessionToken), new("용사A1"), ct));
+        await Expect("nickname_change_cooldown", () => service.SetNicknameAsync(Bearer(a.SessionToken), new("새이름"), ct));
+        await Execute(db, "update accounts set nickname_changed_at = now() - interval '31 days' where id = @id;", ct, ("id", a.Account.Id));
+        Require((await service.GetAccountProfileAsync(Bearer(a.SessionToken), ct)).NicknameChangeAvailableAtUtc == "",
+            "After 30 days the profile reports the change as available.");
+        var changed = await service.SetNicknameAsync(Bearer(a.SessionToken), new("새이름"), ct);
+        Require(!changed.WasRequired && changed.PreviousNickname == "용사A1" && changed.Profile.Nickname == "새이름" &&
+                changed.Profile.NicknameChangeAvailableAtUtc != "",
+            "A change after the cooldown succeeds and starts a new cooldown.");
+        pass("the same nickname is refused, a change inside 30 days is refused, and a change after 30 days succeeds");
+
+        // Operator reset (docs/account_nickname.md): the account must choose again, ignoring the cooldown.
+        await Execute(db, $"update accounts set nickname_set_at = null, display_name = '{NicknameRules.Placeholder}' where player_code = @code;", ct,
+            ("code", profileA.PlayerCode));
+        var reset = await service.GetAccountProfileAsync(Bearer(a.SessionToken), ct);
+        Require(reset.NicknameRequired && reset.Nickname == "" && reset.NicknameChangeAvailableAtUtc == "",
+            "An operator reset asks for a new nickname.");
+        var rechosen = await service.SetNicknameAsync(Bearer(a.SessionToken), new("다시정함"), ct);
+        Require(rechosen.WasRequired && rechosen.Profile.Nickname == "다시정함", "A reset nickname can be chosen again at once.");
+        pass("an operator reset by player code makes the account choose again without waiting for the cooldown");
+
+        var enforcedConfiguration = new ConfigurationBuilder()
+            .AddConfiguration(configuration)
+            .AddInMemoryCollection(new Dictionary<string, string?> { [GuestAuthService.NicknameEnforcementSetting] = "true" })
+            .Build();
+        var enforced = new GuestAuthService(new DbConnectionFactory(enforcedConfiguration), new AuthTokenService(),
+            new GoogleIdentityTokenValidator(enforcedConfiguration), enforcedConfiguration);
+        var c = await Register(service, ct);
+        await service.EnsureNicknameChosenAsync(c.Account.Id, ct);
+        await Expect("nickname_required", () => enforced.EnsureNicknameChosenAsync(c.Account.Id, ct));
+        await enforced.EnsureNicknameChosenAsync(a.Account.Id, ct);
+        Require((await enforced.GetAccountProfileAsync(Bearer(c.SessionToken), ct)).NicknameEnforced,
+            "The profile reports when the server enforces nicknames.");
+        pass("with PROJECT333_REQUIRE_NICKNAME the server refuses run starts for accounts without a nickname; off by default");
+
+        var gifts = new GiftInboxService(new DbConnectionFactory(configuration));
+        var found = await gifts.FindAccountsAsync("#" + profileB.PlayerCode.ToLowerInvariant(), 10, ct);
+        Require(found.Count == 1 && found[0].AccountId == b.Account.Id && found[0].PlayerCode == profileB.PlayerCode,
+            "The gift tool finds an account by its player code.");
+        pass("the operator gift tool finds accounts by player code (with or without #) and shows it");
+    }
+
+    static Task<GameIdAuthResponse> Register(GuestAuthService service, CancellationToken ct) =>
+        service.RegisterGameIdAsync(new("nick." + Guid.NewGuid().ToString("N")[..12], Password, "Nickname fixture", "0.1.0-dev"),
+            Context(), ct);
+
+    static DefaultHttpContext Context()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Headers.UserAgent = "Account-nickname-fixture";
+        context.Connection.RemoteIpAddress = IPAddress.Loopback;
+        return context;
+    }
+
+    static string Bearer(string token) => "Bearer " + token;
+
+    static async Task Expect(string code, Func<Task> operation)
+    {
+        try { await operation(); }
+        catch (AuthServiceException ex) when (ex.Code == code) { return; }
+        catch (AuthServiceException ex) { throw new InvalidOperationException($"Expected auth error {code}, got {ex.Code}."); }
+        throw new InvalidOperationException("Expected auth error " + code + ".");
+    }
+
+    static async Task<T> Scalar<T>(NpgsqlConnection db, string sql, CancellationToken ct)
+    {
+        await using var command = new NpgsqlCommand(sql, db);
+        return (T)(await command.ExecuteScalarAsync(ct))!;
+    }
+
+    static async Task Execute(NpgsqlConnection db, string sql, CancellationToken ct, params (string Name, object Value)[] parameters)
+    {
+        await using var command = new NpgsqlCommand(sql, db);
+        foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value);
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    static void Require(bool value, string message) { if (!value) throw new InvalidOperationException(message); }
+}

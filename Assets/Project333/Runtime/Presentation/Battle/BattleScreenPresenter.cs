@@ -262,6 +262,25 @@ namespace Project333.Runtime.Presentation.Battle
 
         public void QueueCardDrawAnimations(int count) => _handPresenter?.QueueCardDraws(count);
 
+        /// <summary>
+        /// Presents only the local hand and deck of a later authoritative state so queued draw
+        /// flights start immediately instead of waiting for board presentations (e.g. RedDragon's
+        /// end-turn flames). The board, resources and opponent stay on the current state until
+        /// the full state is presented; that later Present sees the drawn cards as already known.
+        /// </summary>
+        public bool PresentPlayerHandPreview(BattleState battleState)
+        {
+            if (battleState == null || _handPresenter == null) return false;
+            var current = _handPresenter.PreviewBattleState;
+            // Mulligan handoff has its own overlay and first-draw bookkeeping.
+            if (current == null || current.Phase == PhaseType.Mulligan || battleState.Phase == PhaseType.Mulligan) return false;
+            _handPresenter.ConfigureDeckDrawSource(_playerDeckPresenter, _mulliganOverlayPresenter);
+            _handPresenter.Present(battleState.Player.Hand,
+                Project333.Runtime.Application.Services.SpellPowerRules.GetTotal(battleState, PlayerId.Player));
+            _playerDeckPresenter?.Present(battleState.Player.Deck);
+            return true;
+        }
+
         public void QueueTemporaryReplicateExpiry() => _handPresenter?.QueueTemporaryReplicateExpiry();
         public void CancelTemporaryReplicateExpiry() => _handPresenter?.CancelTemporaryReplicateExpiry();
 

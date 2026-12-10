@@ -140,7 +140,7 @@ See [pve_ai_decks.md](./pve_ai_decks.md) for all ten lists and maintenance rules
 
 ## Deck List Card Preview
 
-- In both Draft and DeckBuilding, hold a card entry in the player's deck list for 0.4 seconds to show its card artwork at the center of the screen.
+- In both Draft and DeckBuilding, hold a card entry in the player's deck list for 0.4 seconds to show its card artwork at the center of the screen. Deck lists are sorted from low to high total cost (2026-12-10; previously high cost first).
 - The preview uses the battle card artwork and the account's current upgrade level for displayed stats. Shared card tooltips show the card's actual abilities/effects at the sides; runtime buffs/debuffs below and field influences above are shown only when that preview has the corresponding battle state, so a draft card does not invent battle-only statuses.
 - Releasing the mouse button or touch hides the preview immediately. Leaving the entry, scrolling/dragging, hiding the list, or switching away from the app cancels the hold.
 - A quick tap does not open a preview. Deck summaries, section headings, and empty space are not card entries.

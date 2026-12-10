@@ -29,6 +29,13 @@ namespace Project333.Runtime.Application.Services
         private readonly TargetingService _targeting;
         private readonly AiProducerProtectionPolicy _protectionPolicy;
         private readonly bool _useSmartPruning;
+
+        /// <summary>
+        /// CC-20261209-08: also emit two-command actions [disable spell, melee attack on a defender it disables] so the
+        /// search scores the pair as one step instead of pruning the disable spell before the attack is ever tried.
+        /// </summary>
+        public bool GenerateCounterDisableCombos { get; set; }
+
         public AiActionGenerator(ICardDefinitionProvider provider, TargetingService targeting)
             : this(provider, targeting, new AiProducerProtectionPolicy(provider), true) { }
         internal AiActionGenerator(ICardDefinitionProvider provider, TargetingService targeting,
@@ -285,6 +292,7 @@ namespace Project333.Runtime.Application.Services
                     actions.Add(new AiAction(movePriority, move));
                 }
             }
+            if (GenerateCounterDisableCombos) AddCounterDisableCombos(state, actions);
             actions.Add(new AiAction(-1, new EndTurnCommand()));
             // Stable ordering is part of reproducibility; never sort on generated runtime GUIDs.
             var indexed = new List<KeyValuePair<int, AiAction>>();
@@ -295,6 +303,82 @@ namespace Project333.Runtime.Application.Services
             PrioritizeTacticalTargets(state, actions);
             _protectionPolicy.OrderProtectionMoves(state, actions);
             return actions;
+        }
+
+        // A melee attack is answered by a simultaneous counter from a melee defender that can still counter. When a
+        // stun/freeze/drain spell in hand would switch that counter off, pair the spell with the attack: a hidden
+        // Assassin / Master Assassin then kills, survives and re-hides; any melee attacker avoids the return damage.
+        private void AddCounterDisableCombos(BattleState state, List<AiAction> actions)
+        {
+            var disables = new List<AiAction>();
+            var attacks = new List<AiAction>();
+            foreach (var action in actions)
+            {
+                if (action.Commands.Length != 1) continue;
+                if (action.Commands[0] is AttackCommand) attacks.Add(action);
+                else if (action.Commands[0] is CastScriptedSpellCommand spell && IsCounterDisableSpell(spell.CardId)) disables.Add(action);
+            }
+            if (disables.Count == 0 || attacks.Count == 0) return;
+            var combos = new List<AiAction>();
+            foreach (var attackAction in attacks)
+            {
+                var attack = (AttackCommand)attackAction.Commands[0];
+                var attacker = state.AIBoard.GetOccupant(attack.AttackerCoord);
+                var defender = state.PlayerBoard.GetOccupant(attack.TargetCoord);
+                if (attacker == null || defender == null || !attacker.IsAlive || !defender.IsAlive ||
+                    attacker.AttackType != AttackType.Melee || attacker.IsUnderHuanShu || HeroRules.IsHero(attacker) ||
+                    defender.AttackType != AttackType.Melee || defender.Attack <= 0 || defender.CannotCounterattack) continue;
+                var counter = EstimateCounterDamage(state, defender, attacker);
+                var rehides = attacker.IsHiding && !attacker.EffectsSuppressed &&
+                    (AssassinRules.IsAssassin(attacker) || MasterAssassinRules.IsMasterAssassin(attacker));
+                if (counter <= 0 || (counter < attacker.CurrentHp && counter < 15 && !rehides)) continue;
+                foreach (var disableAction in disables)
+                {
+                    var spell = (CastScriptedSpellCommand)disableAction.Commands[0];
+                    if (!DisablesCounterOf(state, spell, defender)) continue;
+                    combos.Add(new AiAction(Math.Max(disableAction.Priority, attackAction.Priority) + 4, spell, attack)
+                    {
+                        HandIndex = disableAction.HandIndex
+                    });
+                }
+            }
+            actions.AddRange(combos);
+        }
+
+        private bool IsCounterDisableSpell(string cardId)
+        {
+            if (!_cards.TryGetValue(cardId, out var definition) || !(definition is ScriptedSpellCardDefinition scripted)) return false;
+            return scripted.EffectId == AcupointSealRules.EffectId || scripted.EffectId == CryoGrenadeRules.EffectId ||
+                   scripted.EffectId == FlashbangRules.EffectId || scripted.EffectId == EmpRules.EffectId;
+        }
+
+        private bool DisablesCounterOf(BattleState state, CastScriptedSpellCommand spell, OccupantState defender)
+        {
+            if (!_cards.TryGetValue(spell.CardId, out var definition) || !(definition is ScriptedSpellCardDefinition scripted)) return false;
+            if (defender.IsSealbound || defender.IsInvincible && scripted.EffectId == EmpRules.EffectId) return false;
+            switch (scripted.EffectId)
+            {
+                case AcupointSealRules.EffectId:
+                    return spell.HasTarget && spell.TargetOwnerId == PlayerId.Player && spell.TargetCoord.Equals(defender.Position);
+                case CryoGrenadeRules.EffectId:
+                    return spell.HasTarget && spell.TargetOwnerId == PlayerId.Player &&
+                           CryoGrenadeRules.ContainsColumn(spell.TargetCoord.Column, defender.Position.Column);
+                case FlashbangRules.EffectId:
+                    return true;
+                case EmpRules.EffectId:
+                    return defender is UnitState unit && (unit.IsScience || unit.SciencePowerUpkeep > 0);
+                default:
+                    return false;
+            }
+        }
+
+        private static int EstimateCounterDamage(BattleState state, OccupantState defender, OccupantState attacker)
+        {
+            var raw = SpellPowerRules.ApplyCurrent(state, defender.OwnerId, defender.Attack, defender.DamageType);
+            var perHit = DamageResolutionRules.ResolveIncomingDamage(attacker, raw, defender.DamageType,
+                DamageResolutionRules.ShouldHalveForFlying(defender, attacker), false,
+                DamageResolutionRules.GetTargetDamageMultiplier(defender, attacker));
+            return perHit * Math.Max(1, defender.EffectiveHitsPerAttack);
         }
 
         private static void PrioritizeTacticalTargets(BattleState state, List<AiAction> actions)

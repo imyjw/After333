@@ -19,7 +19,46 @@ public sealed record LinkGameIdRequest(
 
 public sealed record GoogleAuthRequest(
     string? IdToken,
-    string? ClientVersion);
+    string? ClientVersion,
+    ConsentRequest? Consent = null);
+
+// 2026-12-09 (CC-20261209-02): terms / privacy agreement and "aged 14 or over" confirmation.
+public sealed record ConsentRequest(
+    string? TermsVersion,
+    string? PrivacyVersion,
+    bool AgeConfirmed,
+    string? ClientVersion = null);
+
+public sealed record ConsentStatusResponse(
+    string RequiredTermsVersion,
+    string RequiredPrivacyVersion,
+    string AcceptedTermsVersion,
+    string AcceptedPrivacyVersion,
+    bool AgeConfirmed,
+    string AgreedAtUtc,
+    bool IsCurrent,
+    string TermsUrl,
+    string PrivacyUrl,
+    string AccountDeletionUrl);
+
+// The client sends the fixed word "DELETE" after the two in-app confirmations.
+public sealed record AccountDeletionRequest(
+    string? Confirmation);
+
+public sealed record AccountDeletionResponse(
+    bool Deleted);
+
+// 2026-12-10 (CC-20261210-01): nickname (accounts.display_name) and the permanent player code.
+public sealed record NicknameRequest(
+    string? Nickname);
+
+public sealed record AccountProfileResponse(
+    string Nickname,
+    bool NicknameRequired,
+    string PlayerCode,
+    string NicknameChangeAvailableAtUtc,
+    int NicknameChangeCooldownDays,
+    bool NicknameEnforced);
 
 public sealed record GoogleDesktopCodeExchangeRequest(
     string? ClientId,

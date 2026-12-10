@@ -78,6 +78,18 @@ if (args.SequenceEqual(new[] { "--single-login-only" }))
     Console.WriteLine($"PASS: {passCount} single-login regression groups completed; fresh isolated database and loopback HTTP/WebSockets only.");
     return;
 }
+if (args.SequenceEqual(new[] { "--account-legal-only" }))
+{
+    await AccountLegalChecks.Run(http, db, configuration, Pass, ct);
+    Console.WriteLine($"PASS: {passCount} account consent/deletion regression groups completed in the fresh isolated database.");
+    return;
+}
+if (args.SequenceEqual(new[] { "--account-nickname-only" }))
+{
+    await AccountNicknameChecks.Run(http, db, configuration, Pass, ct);
+    Console.WriteLine($"PASS: {passCount} account nickname regression groups completed in the fresh isolated database.");
+    return;
+}
 await AiChallengeChecks.Run(db, configuration, Pass, ct);
 if (args.SequenceEqual(new[] { "--gold-dungeon-only" }))
 {
@@ -88,6 +100,8 @@ var fallbackFixtures = new[] { await DraftAccount("fallback-first"), await Draft
     await DraftAccount("fallback-human"), await DraftAccount("fallback-network") };
 await AiFallbackChecks.Run(db, configuration, fallbackFixtures[0], fallbackFixtures[1], fallbackFixtures[2], Pass, ct);
 await AiFallbackChecks.CheckNetwork(db, fallbackFixtures[3], Pass, ct);
+await AccountLegalChecks.Run(http, db, configuration, Pass, ct);
+await AccountNicknameChecks.Run(http, db, configuration, Pass, ct);
 await SavedDraftOfferChecks.Run(http, db, configuration, Pass, ct);
 await RunStartAtomicityChecks.Run(http, db, configuration, Pass, ct);
 await RunRewardReplayChecks.Run(db, configuration, Pass, ct);

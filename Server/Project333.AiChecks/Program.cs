@@ -35,6 +35,11 @@ if (args.Contains("--orc-berserker-only")) { OrcBerserkerChecks.Run(); return; }
 if (args.Contains("--meteor-only")) { MeteorChecks.Run(); return; }
 if (args.Contains("--earthquake-only")) { EarthquakeChecks.Run(); return; }
 if (args.Contains("--timed-bomb-only")) { TimedBombChecks.Run(); return; }
+if (args.Contains("--trap-inference-only")) { TrapInferenceChecks.Run(); return; }
+if (args.Contains("--counter-disable-only")) { CounterDisableChecks.Run(); return; }
+if (args.Contains("--producer-safety-only")) { ProducerSafetyChecks.Run(); return; }
+if (args.Contains("--placement-spread-only")) { PlacementSpreadChecks.Run(); return; }
+if (args.Contains("--producer-guard-only")) { ProducerGuardChecks.Run(); return; }
 if (args.Contains("--active-effects-only")) { ActiveEffectChecks.Run(); return; }
 if (args.Contains("--unit-races-only")) { UnitRaceChecks.Run(); return; }
 if (args.Contains("--status-tooltips-only")) { CombatStatBuffChecks.Run(); return; }

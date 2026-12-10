@@ -63,13 +63,8 @@ namespace Project333.Tests.EditMode
             _panel.gameObject.SetActive(true);
             var stack = (RectTransform)_panel.Find("MainButtonStack");
             var buttons = stack.GetComponentsInChildren<Button>(true);
-            Assert.That(buttons.Length, Is.EqualTo(5));
-            foreach (var button in buttons)
-            {
-                button.gameObject.SetActive(!string.Equals(button.name, "AbandonRunButton", System.StringComparison.Ordinal));
-            }
-            Canvas.ForceUpdateCanvases();
-            LayoutRebuilder.ForceRebuildLayoutImmediate(stack);
+            // 포기·게임 항복·설정·닉네임 변경·로그아웃·계정 삭제·게임 종료 (CC-20261209-02 / CC-20261210-01).
+            Assert.That(buttons.Length, Is.EqualTo(7));
 
             Assert.That(label.text.Split('\n').Length, Is.EqualTo(3));
             Assert.That(label.preferredHeight, Is.GreaterThan(0f));
@@ -82,18 +77,24 @@ namespace Project333.Tests.EditMode
             Assert.That(labelBounds.xMax, Is.LessThanOrEqualTo(_panel.rect.xMax));
             Assert.That(labelBounds.yMin, Is.GreaterThanOrEqualTo(_panel.rect.yMin));
             Assert.That(labelBounds.yMax, Is.LessThanOrEqualTo(_panel.rect.yMax));
+
+            // Each scene's real button set (RefreshContextButtons) must leave the build label clear.
+            AssertButtonsAboveLabel(stack, buttons, labelBounds, "Battle", "SurrenderButton", "SettingsButton", "QuitButton");
+            AssertButtonsAboveLabel(stack, buttons, labelBounds, "Draft", "AbandonRunButton", "SettingsButton", "QuitButton");
+            AssertButtonsAboveLabel(stack, buttons, labelBounds, "GameStart",
+                "SettingsButton", "NicknameButton", "LogoutButton", "DeleteAccountButton", "QuitButton");
+        }
+
+        private void AssertButtonsAboveLabel(RectTransform stack, Button[] buttons, Rect labelBounds, string sceneName, params string[] visibleNames)
+        {
             foreach (var button in buttons)
             {
-                if (!button.gameObject.activeSelf) continue;
-                var buttonBounds = BoundsIn(_panel, (RectTransform)button.transform);
-                Assert.That(labelBounds.yMax, Is.LessThan(buttonBounds.yMin),
-                    "Build identity must sit below " + button.name + " even with all Battle menu buttons visible.");
+                button.gameObject.SetActive(System.Array.IndexOf(visibleNames, button.name) >= 0);
             }
 
-            foreach (var button in buttons)
-            {
-                button.gameObject.SetActive(!string.Equals(button.name, "SurrenderButton", System.StringComparison.Ordinal));
-            }
+            typeof(GlobalSettingsMenuController)
+                .GetMethod("FitMainButtonStackSpacing", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(_controller, null);
             Canvas.ForceUpdateCanvases();
             LayoutRebuilder.ForceRebuildLayoutImmediate(stack);
             foreach (var button in buttons)
@@ -101,7 +102,8 @@ namespace Project333.Tests.EditMode
                 if (!button.gameObject.activeSelf) continue;
                 var buttonBounds = BoundsIn(_panel, (RectTransform)button.transform);
                 Assert.That(labelBounds.yMax, Is.LessThan(buttonBounds.yMin),
-                    "Build identity must sit below " + button.name + " even with all Draft menu buttons visible.");
+                    "Build identity must sit below " + button.name + " with the " + sceneName + " menu buttons visible.");
+                Assert.That(buttonBounds.height, Is.GreaterThanOrEqualTo(60f), button.name + " stays easy to tap.");
             }
         }
 

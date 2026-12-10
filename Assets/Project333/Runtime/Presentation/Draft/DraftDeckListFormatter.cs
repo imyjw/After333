@@ -204,33 +204,34 @@ namespace Project333.Runtime.Presentation.Draft
             });
         }
 
+        // Low cost first (user 2026-12-10, CC-20261210-04; previously high cost first).
         private static int CompareEntries(DeckListEntry left, DeckListEntry right)
         {
-            var compare = CompareDescending(GetTotalCost(left.Cost), GetTotalCost(right.Cost));
+            var compare = GetTotalCost(left.Cost).CompareTo(GetTotalCost(right.Cost));
             if (compare != 0)
             {
                 return compare;
             }
 
-            compare = CompareDescending(left.Cost.Gold, right.Cost.Gold);
+            compare = left.Cost.Gold.CompareTo(right.Cost.Gold);
             if (compare != 0)
             {
                 return compare;
             }
 
-            compare = CompareDescending(left.Cost.Mana, right.Cost.Mana);
+            compare = left.Cost.Mana.CompareTo(right.Cost.Mana);
             if (compare != 0)
             {
                 return compare;
             }
 
-            compare = CompareDescending(left.Cost.Qi, right.Cost.Qi);
+            compare = left.Cost.Qi.CompareTo(right.Cost.Qi);
             if (compare != 0)
             {
                 return compare;
             }
 
-            compare = CompareDescending(left.Cost.Power, right.Cost.Power);
+            compare = left.Cost.Power.CompareTo(right.Cost.Power);
             if (compare != 0)
             {
                 return compare;
@@ -291,11 +292,6 @@ namespace Project333.Runtime.Presentation.Draft
                 default:
                     return "C";
             }
-        }
-
-        private static int CompareDescending(int left, int right)
-        {
-            return right.CompareTo(left);
         }
     }
 }

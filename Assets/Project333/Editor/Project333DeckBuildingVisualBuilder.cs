@@ -14,7 +14,8 @@ namespace Project333.Editor
     {
         private const string ScenePath = "Assets/DeckBuilding_VSlice.unity";
         private const string ButtonPath = "Assets/Project333/Resources/Project333/StartScene/PixelMenuButton.png";
-        private const string FontPath = "Assets/TextMesh Pro/Fonts/Noto_Sans_KR/static/NotoSansKR-Bold.ttf";
+        // NeoDunggeunmo for the whole screen (user 2026-12-10, CC-20261210-04; was Noto Sans KR).
+        private const string FontPath = "Assets/Project333/Resources/Project333/UI/NeoDunggeunmoPro-Regular.ttf";
         private static readonly Color Ink = new Color(0.026f, 0.063f, 0.073f, 1f);
         private static readonly Color Panel = new Color(0.045f, 0.105f, 0.115f, 1f);
         private static readonly Color Gold = new Color(0.78f, 0.59f, 0.29f, 1f);
@@ -76,9 +77,8 @@ namespace Project333.Editor
                 var header = Box(root, "DeckBuildingHeader", Panel, 0f, 0.86f, 1f, 1f);
                 header.transform.SetAsFirstSibling();
                 Box(header.rectTransform, "GoldRule", Gold, 0.02f, 0f, 0.98f, 0.012f);
-                Box(root, "BottomRule", new Color(0.22f, 0.31f, 0.30f), 0.02f, 0.09f, 0.98f, 0.092f);
-                Label(root, "DeckBuildingFooter", "카드 한 장을 선택해 덱을 완성하세요.", font, 22, Muted,
-                    0.04f, 0.025f, 0.75f, 0.075f);
+                // BottomRule and DeckBuildingFooter were removed (2026-12-10): the guide text is the header
+                // line under the title, and the band below the cards shows each card's upgrade stars.
 
                 var title = Ref<Text>(serialized, "_titleText");
                 title.transform.SetParent(root, false);

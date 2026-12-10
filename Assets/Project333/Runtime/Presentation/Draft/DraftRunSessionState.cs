@@ -63,6 +63,10 @@ namespace Project333.Runtime.Presentation.Draft
         private static DateTimeOffset PendingPveReconnectDeadlineUtc;
         private static string LastConsumedPveReconnectMatchId = string.Empty;
         private static DateTimeOffset LastConsumedPveReconnectDeadlineUtc;
+        private static string s_ownerAccountId = string.Empty;
+
+        // 2026-12-10 (CC-20261210-03): the record, deck and run ids above belong to one signed-in account.
+        public static string OwnerAccountId => s_ownerAccountId;
 
         public static bool HasDraftedDeckReady => DraftedDeckCardIds.Count == 33 || CompletedDraftDeckCardIds.Count == 33;
 
@@ -106,6 +110,28 @@ namespace Project333.Runtime.Presentation.Draft
         public static void ResetSessionState()
         {
             ResetForNewDraft();
+            s_ownerAccountId = string.Empty;
+        }
+
+        // Call wherever an account is known before this state is read or written (login, Draft scene entry,
+        // battle/run launch from the start screen). A different account, or no account after one, discards the
+        // previous account's local run record so it can never be shown as or compared with another account's run.
+        public static bool EnsureAccountScope(string accountId)
+        {
+            var normalized = accountId?.Trim() ?? string.Empty;
+            if (string.Equals(s_ownerAccountId, normalized, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            var discarded = s_ownerAccountId.Length > 0;
+            if (discarded)
+            {
+                ResetForNewDraft();
+            }
+
+            s_ownerAccountId = normalized;
+            return discarded;
         }
 
         public static void SetDraftDeck(IReadOnlyList<string> draftedDeckCardIds)

@@ -48,8 +48,12 @@ namespace Project333.Runtime.Presentation.Battle
                 Add(entries, "액티브", "소환물의 액티브 버튼을 눌러 액티브 효과를 발동시킬 수 있다.");
             if (occupant.HasLegacy) Add(entries, "유산", LegacyRules.TooltipDescription);
             if (occupant.HasRevive && !occupant.ReviveUsed) Add(entries, "소생", ReviveRules.TooltipDescription);
+            // 랜덤 머신 (2026-12-09): its random mana/qi/power gain is scripted (no TurnStartResourceGain),
+            // but it is still a 생산 card, so it shows the shared 생산 tooltip too.
             if ((occupant.Kind == OccupantKind.Unit || occupant.Kind == OccupantKind.Building) &&
-                ProductionRules.HasProduction(occupant.TurnStartResourceGain))
+                (ProductionRules.HasProduction(occupant.TurnStartResourceGain) ||
+                 (occupant.Kind == OccupantKind.Building &&
+                  string.Equals(occupant.CardId, RandomMachineRules.CardId, StringComparison.Ordinal))))
                 Add(entries, ProductionRules.Title, ProductionRules.TooltipDescription);
             var powerUpkeep = GetPowerUpkeep(occupant);
             if (powerUpkeep > 0)

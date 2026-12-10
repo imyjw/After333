@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using Project333.PvpServer.BattleSessions;
 using Project333.PvpServer.Messages;
+using Project333.Runtime.Application.Commands;
 using Project333.Runtime.Application.Services;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Domain.Board;
@@ -26,6 +27,7 @@ internal static class TimedBombChecks
             CheckMixedAreaEffects(provider, owner, true);
             CheckLethalStopsLaterBomb(provider, owner);
         }
+        CheckAiAvoidsDoomedSummons(provider);
         Console.WriteLine("PASS TimedBomb: both casters, 3-2-1-0 global turn starts, stored upgrade damage, exact wire counts/caster/identity, multiple-bomb/mixed-fallout-area damage order, lethal stop, full JSON/both views and no transient replay.");
     }
 
@@ -183,5 +185,112 @@ internal static class TimedBombChecks
     private static BattleFlowController GetFlow(BattleSession session) =>
         (BattleFlowController)typeof(BattleSession).GetField("_battleFlowController", PrivateInstance)!.GetValue(session)!;
     private static PlayerIdDto ToDto(PlayerId owner) => owner == PlayerId.Player ? PlayerIdDto.Player : PlayerIdDto.AI;
+    // CC-20261209-06: the AI must not spend its turn summoning what the opponent's Timed Bomb destroys before the
+    // AI acts again, unless the summon is needed now (blocking a visible board lethal).
+    private static void CheckAiAvoidsDoomedSummons(ICardDefinitionProvider provider)
+    {
+        var model = AiNeuralValueModel.TryGetDefault();
+        IBattleCommand Decide(BattleState state, bool discount)
+        {
+            var options = AiSearchOptions.CreatePhaseTwoNeural(model);
+            options.DiscountTimedBombDoomedOccupants = discount;
+            return new AiDecisionService(provider, new TargetingService(), ZeroCardUpgradeLevelProvider.Instance, options)
+                .GetNextCommand(AiBattleStateCopy.Create(state, hidePrivateZones: true));
+        }
+        static string Describe(IBattleCommand c) => c switch
+        {
+            PlayBuildingCardCommand b => $"building {b.CardId}@{b.TargetCoord.Column},{b.TargetCoord.Row}",
+            PlayUnitCardCommand u => $"unit {u.CardId}@{u.TargetCoord.Column},{u.TargetCoord.Row}",
+            CastDamageSpellCommand d => $"spell {d.CardId}->{d.TargetCoord.Column},{d.TargetCoord.Row}",
+            _ => c.GetType().Name
+        };
+
+        // 1. The reported case: the opponent just cast a bomb (2 turn starts left during the AI turn) and the AI
+        //    holds Merchant Caravan (20 HP building). The caravan dies before its first Gold production.
+        var caravan = CreateDoomedSummonState(bombTriggersLeft: 2);
+        caravan.AI.Hand.Add("MerchantCaravan");
+        caravan.AI.Resources.Add(new ResourceSet(0, 5, 0, 0));
+        var withDiscount = Decide(caravan, true);
+        var withoutDiscount = Decide(caravan, false);
+        Require(!(withDiscount is PlayBuildingCardCommand b1 && b1.CardId == "MerchantCaravan"),
+            "AI summoned Merchant Caravan into an opponent Timed Bomb that destroys it before it produces: " + Describe(withDiscount));
+        Console.WriteLine($"  TimedBomb AI: caravan into a 2-left bomb -> {Describe(withDiscount)} (discount off: {Describe(withoutDiscount)})");
+
+        // 2. A summon that survives the blast (Emei Abbot, 50 HP) is still preferred over the doomed caravan.
+        var sturdy = CreateDoomedSummonState(bombTriggersLeft: 2);
+        sturdy.AI.Hand.Add("MerchantCaravan");
+        sturdy.AI.Hand.Add("EmeiAbbot");
+        sturdy.AI.Resources.Add(new ResourceSet(0, 5, 0, 0));
+        var sturdyChoice = Decide(sturdy, true);
+        Require(!(sturdyChoice is PlayBuildingCardCommand b2 && b2.CardId == "MerchantCaravan"),
+            "AI chose the doomed caravan over a summon that survives the bomb: " + Describe(sturdyChoice));
+        Console.WriteLine($"  TimedBomb AI: caravan or Emei Abbot -> {Describe(sturdyChoice)}");
+
+        // 3. A spell with real value now is used instead of the doomed caravan.
+        var spell = CreateDoomedSummonState(bombTriggersLeft: 2);
+        spell.AI.Hand.Add("MerchantCaravan");
+        spell.AI.Hand.Add("RPG");
+        spell.AI.Resources.Add(new ResourceSet(0, 5, 4, 0));
+        var archer = new UnitState("enemy-archer", "ElfLongbowScout", PlayerId.Player, new TileCoord(1, 1), AttackType.Ranged, 20, 40, true, false, 0);
+        spell.PlayerBoard.Place(archer.Position, archer);
+        var spellChoice = Decide(spell, true);
+        Require(!(spellChoice is PlayBuildingCardCommand b3 && b3.CardId == "MerchantCaravan"),
+            "AI spent its turn on the doomed caravan instead of the useful spell: " + Describe(spellChoice));
+        Console.WriteLine($"  TimedBomb AI: caravan or RPG on a 40 HP archer -> {Describe(spellChoice)}");
+
+        // 5. Opposite direction: the AI's own bomb lands at the opponent's next turn start (1 left during the AI turn), so
+        //    the opponent's 20 HP unit dies before it can act. The planner's projected state already resolves that blast
+        //    (CC-20261209-07 measured an extra evaluator discount at 46.9% and dropped it), so RPG is not spent on it.
+        var own = CreateDoomedSummonState(bombTriggersLeft: 3);
+        own.PersistentEffects.Clear();
+        own.PersistentEffects.Add(new PersistentEffectState(
+            TimedBombRules.CardId, PlayerId.AI, TimedBombRules.EffectId,
+            7, "Detonates at the third turn start after it is cast.", new ResourceSet(),
+            remainingTriggers: 1, effectDamage: TimedBombRules.BaseDamage,
+            effectDamageType: DamageType.Physical, totalTriggers: TimedBombRules.TurnStartsUntilDetonation));
+        own.AI.Hand.Add("RPG");
+        own.AI.Resources.Add(new ResourceSet(0, 0, 4, 0));
+        var doomedEnemy = new UnitState("enemy-doomed", "Goblin", PlayerId.Player, new TileCoord(1, 1), AttackType.Ranged, 10, 20, true, false, 0);
+        own.PlayerBoard.Place(doomedEnemy.Position, doomedEnemy);
+        var ownChoice = Decide(own, true);
+        Require(!(ownChoice is CastDamageSpellCommand rpg && rpg.TargetCoord == doomedEnemy.Position),
+            "AI spent RPG on an opponent unit its own Timed Bomb destroys before that unit can act: " + Describe(ownChoice));
+        Console.WriteLine($"  TimedBomb AI: own bomb dooms the target -> {Describe(ownChoice)}");
+
+        // 4. Needed summon: a doomed blocker still saves the master from a visible board lethal this turn.
+        var guard = CreateDoomedSummonState(bombTriggersLeft: 2);
+        guard.AI.Master.CurrentHp = 25;
+        guard.AI.Hand.Add("Goblin");
+        guard.AI.Resources.Add(new ResourceSet(0, 0, 0, 5));
+        var brute = new UnitState("enemy-brute", "Orge", PlayerId.Player, new TileCoord(1, 0), AttackType.Melee, 30, 100, false, false, 0);
+        brute.HasSummoningSickness = false;
+        brute.RemainingAttacksThisTurn = 1;
+        guard.PlayerBoard.Place(brute.Position, brute);
+        var guardChoice = Decide(guard, true);
+        Require(guardChoice is PlayUnitCardCommand g && g.TargetCoord == new TileCoord(2, 0),
+            "A doomed blocker must still be summoned in front of the master against a visible board lethal: " + Describe(guardChoice));
+        Console.WriteLine($"  TimedBomb AI: lethal guard under a bomb -> {Describe(guardChoice)}");
+    }
+
+    private static BattleState CreateDoomedSummonState(int bombTriggersLeft)
+    {
+        var deck = Enumerable.Repeat("Goblin", 20).ToArray();
+        var state = new BattleSetupService().CreateInitialState(new BattleSetupRequest(deck, deck, PlayerId.AI));
+        state.SetPhase(PhaseType.Main);
+        foreach (var player in new[] { state.Player, state.AI })
+        {
+            foreach (var id in player.Hand.CardIds.ToArray()) player.Hand.Remove(id);
+            player.Resources.Spend(player.Resources.Clone());
+            player.Master.RemainingAttacksThisTurn = 0;
+        }
+        state.RestoreRuntimeState(9, PlayerId.AI, PhaseType.Main);
+        state.PersistentEffects.Add(new PersistentEffectState(
+            TimedBombRules.CardId, PlayerId.Player, TimedBombRules.EffectId,
+            8, "Detonates at the third turn start after it is cast.", new ResourceSet(),
+            remainingTriggers: bombTriggersLeft, effectDamage: TimedBombRules.BaseDamage,
+            effectDamageType: DamageType.Physical, totalTriggers: TimedBombRules.TurnStartsUntilDetonation));
+        return state;
+    }
+
     private static void Require(bool condition, string message) { if (!condition) throw new Exception(message); }
 }

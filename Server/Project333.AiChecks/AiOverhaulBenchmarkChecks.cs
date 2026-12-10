@@ -44,9 +44,16 @@ internal static class AiOverhaulBenchmarkChecks
         {
             // Same engine, legacy option set. This is not the 25d0208c build: shared rules/generator/movement
             // changes made since then apply to both sides.
+            // --s2-mask selects the stage-2 switches of the candidate; without it the production defaults are used.
+            var legacyArmMask = GetStringArg(args, "--s2-mask", "production");
+            var legacyArmCandidate = legacyArmMask == "production" ? phase2Opts : WithStageTwoFixes(model, legacyArmMask);
+            // --legacy-mulligan learned: same candidate with the learned mulligan head (diagnostic only).
+            var legacyArmMulligan = GetStringArg(args, "--legacy-mulligan", "heuristic") == "learned"
+                ? BenchMulligan.Learned
+                : BenchMulligan.Heuristic;
             RunHeadToHeadBenchmark(provider, pairs, modernPairs,
-                $"GEN {model.Generation} (heuristic mulligan, production default) vs LEGACY 3-BEAM CONFIG (current engine, no mulligan)",
-                phase2Opts, BenchMulligan.Heuristic, AiSearchOptions.CreateLegacyThreeBeam(), BenchMulligan.None);
+                $"GEN {model.Generation} ({legacyArmMulligan.ToString().ToLowerInvariant()} mulligan, stage-2 {legacyArmMask}) vs LEGACY 3-BEAM CONFIG (current engine, no mulligan)",
+                legacyArmCandidate, legacyArmMulligan, AiSearchOptions.CreateLegacyThreeBeam(), BenchMulligan.None);
         }
 
         // CC-20261209-04 search fixes, measured one at a time against the previous step (same Gen model).
@@ -81,6 +88,91 @@ internal static class AiOverhaulBenchmarkChecks
                 WithSearchFixes(model, 0), BenchMulligan.Heuristic);
         }
 
+        // CC-20261209-05 stage-2 fixes, one at a time: candidate = base mask + one item, baseline = base mask.
+        // Mask order: 1 depth-aware lethal solver, 2 deep beam classification, 3 reply safe leaf, 4 low-HP hand threat.
+        if (arm == "s2-step")
+        {
+            var baseMask = GetStringArg(args, "--s2-base", "0000");
+            var add = GetIntArg(args, "--s2-add", 1);
+            Require(baseMask.Length == 4 && add >= 1 && add <= 4 && baseMask[add - 1] == '0',
+                "--s2-base must be a 4-char 0/1 mask and --s2-add an item (1..4) that is off in it.");
+            var candidateMask = baseMask.Substring(0, add - 1) + "1" + baseMask.Substring(add);
+            RunHeadToHeadBenchmark(provider, pairs, modernPairs,
+                $"GEN {model.Generation} STAGE-2 ITEM {add} ({StageTwoLabel(add)}): mask {candidateMask} vs {baseMask}",
+                WithStageTwoFixes(model, candidateMask), BenchMulligan.Heuristic,
+                WithStageTwoFixes(model, baseMask), BenchMulligan.Heuristic);
+        }
+        if (arm == "s2-compare")
+        {
+            var candidateMask = GetStringArg(args, "--s2-candidate", "1111");
+            var baseMask = GetStringArg(args, "--s2-base", "0000");
+            RunHeadToHeadBenchmark(provider, pairs, modernPairs,
+                $"GEN {model.Generation} STAGE-2 mask {candidateMask} vs {baseMask}",
+                WithStageTwoFixes(model, candidateMask), BenchMulligan.Heuristic,
+                WithStageTwoFixes(model, baseMask), BenchMulligan.Heuristic);
+        }
+
+        // CC-20261209-06: Timed Bomb doomed-occupant discount on (production) vs off, everything else production.
+        if (arm == "bomb")
+        {
+            var withoutDiscount = AiSearchOptions.CreatePhaseTwoNeural(model);
+            withoutDiscount.DiscountTimedBombDoomedOccupants = false;
+            RunHeadToHeadBenchmark(provider, pairs, modernPairs,
+                $"GEN {model.Generation} TIMED BOMB DOOMED-OCCUPANT DISCOUNT on vs off (production otherwise)",
+                phase2Opts, BenchMulligan.Heuristic, withoutDiscount, BenchMulligan.Heuristic);
+        }
+
+        // CC-20261209-07: hidden-trap inference on (production) vs off.
+        if (arm == "traps")
+        {
+            var withoutTrapInference = AiSearchOptions.CreatePhaseTwoNeural(model);
+            withoutTrapInference.InferHiddenTrapRisk = false;
+            RunHeadToHeadBenchmark(provider, pairs, modernPairs,
+                $"GEN {model.Generation} HIDDEN TRAP INFERENCE on vs off (production otherwise)",
+                phase2Opts, BenchMulligan.Heuristic, withoutTrapInference, BenchMulligan.Heuristic);
+        }
+
+        // CC-20261209-08: counter-disable combos / hidden re-hiding assassin value, each on (production) vs off.
+        if (arm == "combos" || arm == "assassin")
+        {
+            var without = AiSearchOptions.CreatePhaseTwoNeural(model);
+            if (arm == "combos") without.CounterDisableMeleeCombos = false;
+            else without.ValueHiddenRehidingAssassins = false;
+            RunHeadToHeadBenchmark(provider, pairs, modernPairs,
+                $"GEN {model.Generation} {(arm == "combos" ? "COUNTER-DISABLE MELEE COMBOS" : "HIDDEN RE-HIDING ASSASSIN VALUE")} on vs off (production otherwise)",
+                phase2Opts, BenchMulligan.Heuristic, without, BenchMulligan.Heuristic);
+        }
+
+        // CC-20261210-06: exposed fresh producer discount on (production) vs off.
+        if (arm == "producers")
+        {
+            var withoutProducerSafety = AiSearchOptions.CreatePhaseTwoNeural(model);
+            withoutProducerSafety.DiscountExposedFreshProducers = false;
+            RunHeadToHeadBenchmark(provider, pairs, modernPairs,
+                $"GEN {model.Generation} EXPOSED FRESH PRODUCER DISCOUNT on vs off (production otherwise)",
+                phase2Opts, BenchMulligan.Heuristic, withoutProducerSafety, BenchMulligan.Heuristic);
+        }
+
+        // CC-20261210-07: enemy Piercing awareness on (production) vs off.
+        if (arm == "piercing")
+        {
+            var without = AiSearchOptions.CreatePhaseTwoNeural(model);
+            without.AccountForEnemyPiercing = false;
+            RunHeadToHeadBenchmark(provider, pairs, modernPairs,
+                $"GEN {model.Generation} ENEMY PIERCING AWARENESS on vs off (production otherwise)",
+                phase2Opts, BenchMulligan.Heuristic, without, BenchMulligan.Heuristic);
+        }
+
+        // CC-20261210-08: output-based producer protection on (production) vs off.
+        if (arm == "guard")
+        {
+            var withoutPriority = AiSearchOptions.CreatePhaseTwoNeural(model);
+            withoutPriority.PrioritizeProducersByOutput = false;
+            RunHeadToHeadBenchmark(provider, pairs, modernPairs,
+                $"GEN {model.Generation} PRODUCER PROTECTION BY OUTPUT on vs off (production otherwise)",
+                phase2Opts, BenchMulligan.Heuristic, withoutPriority, BenchMulligan.Heuristic);
+        }
+
         if (arm is "all" or "equal")
         {
             // Equal-compute control: identical search budget/2-Ply/lethal/cache, neural value/reply/policy off,
@@ -98,8 +190,43 @@ internal static class AiOverhaulBenchmarkChecks
         opts.PrioritizeEmergencyReplyCandidate = enabledCount >= 1;
         opts.BlockMasterReexposure = enabledCount >= 2;
         opts.TurnSearchCapAfterLethal = enabledCount >= 3;
+        // Historical CC-20261209-04 arms keep the later stage-2 switches off.
+        opts.DepthAwareLethalSolver = false;
+        opts.ClassifyDeepBeamByParentState = false;
+        opts.DiscountTimedBombDoomedOccupants = false;
+        opts.InferHiddenTrapRisk = false;
+        opts.CounterDisableMeleeCombos = false;
+        opts.ValueHiddenRehidingAssassins = false;
+        opts.DiscountExposedFreshProducers = false;
+        opts.AccountForEnemyPiercing = false;
+        opts.PrioritizeProducersByOutput = false;
         return opts;
     }
+
+    /// <summary>
+    /// CC-20261209-04 fixes on, stage-2 switches from a 4-char 0/1 mask (items 1..4). Items 3 (2-Ply safe second
+    /// leaf, 49.9%) and 4 (low-HP hand-burst penalty, 47.0%) were removed after measurement; keep them at '0'.
+    /// </summary>
+    internal static AiSearchOptions WithStageTwoFixes(AiNeuralValueModel model, string mask)
+    {
+        Require(mask.Length == 4 && mask[2] == '0' && mask[3] == '0',
+            "Stage-2 mask must have 4 characters with the removed items 3 and 4 at '0'.");
+        var opts = WithSearchFixes(model, 3);
+        opts.DepthAwareLethalSolver = mask[0] == '1';
+        opts.ClassifyDeepBeamByParentState = mask[1] == '1';
+        // Later production switches stay at their defaults here; arm "bomb" toggles the Timed Bomb discount.
+        opts.DiscountTimedBombDoomedOccupants = true;
+        return opts;
+    }
+
+    private static string StageTwoLabel(int item) => item switch
+    {
+        1 => "depth-aware lethal solver + hidden-trap probe order",
+        2 => "deep beam classification on the parent board",
+        3 => "2-Ply safe second leaf per first action (removed after measurement)",
+        4 => "low-HP master hand-burst soft penalty (removed after measurement)",
+        _ => "unknown"
+    };
 
     /// <summary>
     /// Phase-2 search configuration with every neural input disabled (value, reply value, policy ordering).
@@ -1429,6 +1556,9 @@ internal static class AiOverhaulBenchmarkChecks
         var baseCapHits = all.Sum(r => r.BaselineTurnCapHits);
         Console.WriteLine($"  CANDIDATE: {newMs.Length} decisions | median={Percentile(newMs, 0.50):F2}ms | p95={Percentile(newMs, 0.95):F2}ms | avg/dec={SafeAverage(newMs):F2}ms | avg/turn={SafeAverage(newTurnMs):F2}ms | cacheHits={cacheHits} ({100.0 * cacheHits / Math.Max(1, newMs.Length):F1}%) | lethalSolver={lethalHits} | turnCapHits={newCapHits}");
         Console.WriteLine($"  BASELINE : {legMs.Length} decisions | median={Percentile(legMs, 0.50):F2}ms | p95={Percentile(legMs, 0.95):F2}ms | avg/dec={SafeAverage(legMs):F2}ms | avg/turn={SafeAverage(legTurnMs):F2}ms | turnCapHits={baseCapHits}");
+        var newSearchedTotal = all.Sum(r => r.NewSearchedDecisions);
+        var baseSearchedTotal = all.Sum(r => r.BaselineSearchedDecisions);
+        Console.WriteLine($"  SEARCH   : candidate sims/searched-dec={(double)all.Sum(r => r.NewSimulations) / Math.Max(1, newSearchedTotal):F1} ({newSearchedTotal} searched) | baseline sims/searched-dec={(double)all.Sum(r => r.BaselineSimulations) / Math.Max(1, baseSearchedTotal):F1} ({baseSearchedTotal} searched) | candidate replyCandidatesSkipped={all.Sum(r => r.NewReplySkipped)}");
         Console.WriteLine($"  SAFETY   : 0 illegal commands, 0 state mutations, avg turns/game={(all.Length > 0 ? all.Average(r => r.Turns) : 0):F1}, unfinished={all.Count(r => r.Unfinished)}");
         Console.WriteLine("======================================================================");
     }
@@ -1489,6 +1619,10 @@ internal static class AiOverhaulBenchmarkChecks
         var newCacheHits = 0;
         var newLethalHits = 0;
         var newCapHits = 0;
+        long newSims = 0, baseSims = 0;
+        var newSearched = 0;
+        var baseSearched = 0;
+        var newReplySkipped = 0;
         var baseCapHits = 0;
         double currentTurnAccum = 0;
         var currentTurnActor = state.ActivePlayerId;
@@ -1538,6 +1672,12 @@ internal static class AiOverhaulBenchmarkChecks
             if (actorIsNew)
             {
                 newDecisionMs.Add(elapsed);
+                if (!planner.LastUsedCachedPlan)
+                {
+                    newSims += planner.LastSimulationCount;
+                    newSearched++;
+                }
+                newReplySkipped += planner.LastReplyCandidatesSkipped;
                 if (planner.LastUsedCachedPlan) newCacheHits++;
                 if (planner.LastFoundDedicatedLethal) newLethalHits++;
                 if (planner.LastHitTurnSearchCap) newCapHits++;
@@ -1545,6 +1685,11 @@ internal static class AiOverhaulBenchmarkChecks
             else
             {
                 legacyDecisionMs.Add(elapsed);
+                if (!planner.LastUsedCachedPlan)
+                {
+                    baseSims += planner.LastSimulationCount;
+                    baseSearched++;
+                }
                 if (planner.LastHitTurnSearchCap) baseCapHits++;
             }
 
@@ -1567,7 +1712,8 @@ internal static class AiOverhaulBenchmarkChecks
         }
 
         return new GameBenchmarkResult(outcome, isModernDeck, state.TurnNumber, newDecisionMs, legacyDecisionMs, newTurnMs, legacyTurnMs,
-            newCacheHits, newLethalHits, pairIndex, upgradeLevel, !state.IsEnded, newCapHits, baseCapHits);
+            newCacheHits, newLethalHits, pairIndex, upgradeLevel, !state.IsEnded, newCapHits, baseCapHits,
+            newSims, newSearched, baseSims, baseSearched, newReplySkipped);
     }
 
     internal enum BenchMulligan
@@ -1908,7 +2054,12 @@ internal static class AiOverhaulBenchmarkChecks
         int UpgradeLevel,
         bool Unfinished,
         int NewTurnCapHits,
-        int BaselineTurnCapHits);
+        int BaselineTurnCapHits,
+        long NewSimulations = 0,
+        int NewSearchedDecisions = 0,
+        long BaselineSimulations = 0,
+        int BaselineSearchedDecisions = 0,
+        int NewReplySkipped = 0);
 
     private sealed class DummyOpenSocket : WebSocket
     {

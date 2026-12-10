@@ -33,11 +33,12 @@ public sealed class GiftInboxService
         limit = Math.Clamp(limit, 1, 100);
         await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken);
         const string sql = """
-            select id, display_name, account_status, is_banned
+            select id, display_name, account_status, is_banned, player_code
             from accounts
             where account_status <> 'deleted'
               and (@search = '' or strpos(lower(display_name), lower(@search)) > 0
-                   or strpos(id::text, lower(@search)) > 0)
+                   or strpos(id::text, lower(@search)) > 0
+                   or player_code = upper(ltrim(@search, '#')))
             order by display_name, id limit @limit;
             """;
         await using var command = new NpgsqlCommand(sql, connection);
@@ -72,7 +73,7 @@ public sealed class GiftInboxService
         var count = (long)(await countCommand.ExecuteScalarAsync(cancellationToken))!;
         EnsureAllTargetsExist(request, count);
         const string accountsSql = """
-            select id, display_name, account_status, is_banned from accounts
+            select id, display_name, account_status, is_banned, player_code from accounts
             where account_status <> 'deleted' and (@allAccounts or id = any(@accountIds))
             order by display_name, id limit 100;
             """;
@@ -380,7 +381,7 @@ public sealed class GiftInboxService
         NpgsqlTransaction transaction, Guid id, CancellationToken cancellationToken)
     {
         const string sql = """
-            select a.id, a.display_name, a.account_status, a.is_banned
+            select a.id, a.display_name, a.account_status, a.is_banned, a.player_code
             from gift_inbox i join accounts a on a.id = i.account_id
             where i.gift_id = @id order by a.display_name, a.id limit 100;
             """;
@@ -394,7 +395,8 @@ public sealed class GiftInboxService
         var result = new List<GiftAccountDto>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
-            result.Add(new GiftAccountDto(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetBoolean(3)));
+            result.Add(new GiftAccountDto(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetBoolean(3),
+                reader.FieldCount > 4 && !reader.IsDBNull(4) ? reader.GetString(4) : string.Empty));
         return result;
     }
 

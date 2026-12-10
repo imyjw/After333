@@ -156,10 +156,12 @@ namespace Project333.Runtime.Application.Services
             if (moving == null || move.From == move.To) return -MoveCost;
             double score = -MoveCost;
             var movedExistingCover = false;
+            double producerCoverDelta = 0;
             foreach (var target in board.EnumerateOccupants())
             {
-                var value = policy == null ? ProtectionValue(target) : policy.ProtectionValue(target);
+                var value = policy == null ? ProtectionValue(target) : policy.ProtectionValue(target, state);
                 if (value <= 0) continue;
+                var knownProducer = policy != null && policy.TryGetProducerCost(target, out _);
                 var beforeCover = Cover(board, target.Position);
                 var afterPosition = ReferenceEquals(target, moving) ? move.To :
                     ReferenceEquals(target, swapped) ? move.From : target.Position;
@@ -169,10 +171,11 @@ namespace Project333.Runtime.Application.Services
                 // Reward new cover only, never exchanging one safe slot for another.
                 if (beforeCover == null && afterCover != null && ProtectionValue(afterCover) == 0)
                 {
-                    var coverValue = policy == null ? value : policy.CoverValue(target, afterCover);
+                    var coverValue = policy == null ? value : policy.CoverValue(target, afterCover, state);
                     var gain = projectedBoard == null ? coverValue :
                         SurvivingProtectionValue(target, afterPosition, afterCover, projectedBoard, coverValue,
-                            futureTargetBoard, policy);
+                            futureTargetBoard, policy, state);
+                    if (knownProducer) producerCoverDelta += gain;
                     // The evaluator carries known-producer cover as a state value exactly once.
                     // Keep legacy bonuses for all other roles and missing metadata.
                     if (!knownProducerCreditInState || policy == null || !policy.TryGetProducerCost(target, out _))
@@ -180,7 +183,14 @@ namespace Project333.Runtime.Application.Services
                 }
                 if (beforeCover != null && afterCover == null)
                 {
-                    score -= value * 2;
+                    if (knownProducer && policy!.PrioritizeByOutput)
+                    {
+                        // Output ranking: lose exactly the value the new cover gains elsewhere is weighed against; the
+                        // evaluator carries producer cover as state value during planning, so only gate candidates here.
+                        producerCoverDelta -= value;
+                        if (!knownProducerCreditInState) score -= value;
+                    }
+                    else score -= value * 2;
                     movedExistingCover = true;
                 }
                 // Count both occupants of a swap: moving the rear card can pull its guard out too.
@@ -206,6 +216,9 @@ namespace Project333.Runtime.Application.Services
             var r320Delta = R320AlignmentDelta(state, board, moving, swapped, move);
             if (r320Delta != 0 && (!knownProducerCreditInState || r320Delta < 0))
                 score += r320Delta;
+            // The evaluator carries Piercing exposure as state value during planning; here it only gates candidates.
+            if (!knownProducerCreditInState && policy != null && policy.PiercingAwareness)
+                score += PiercingEscapeDelta(state, board, moving, swapped, move);
             var isEmergencyMasterSave = IsEmergencyMasterProtectionMove(state, move);
             if (!knownProducerCreditInState)
                 score += MasterFrontBlockDelta(state, board, moving, swapped, move);
@@ -218,7 +231,9 @@ namespace Project333.Runtime.Application.Services
             }
             // Expensive new production cannot justify stealing an established protector.
             // A genuine hazard escape can still be simulated with these retained penalties.
-            return policy != null && movedExistingCover ? System.Math.Min(0, score) : score;
+            // Under the output ranking a guard may move from a lesser producer to a greater one.
+            var upgradesProducerCover = policy != null && policy.PrioritizeByOutput && producerCoverDelta > 0;
+            return policy != null && movedExistingCover && !upgradesProducerCover ? System.Math.Min(0, score) : score;
 
             OccupantState? At(TileCoord coord) => coord == move.From ? swapped :
                 coord == move.To ? moving : board.GetOccupant(coord);
@@ -325,6 +340,65 @@ namespace Project333.Runtime.Application.Services
             if (partner.CurrentHp < partner.MaxHp)
                 return canUseThisTurn ? 22.0 : 12.0;
             return partner.MaxHp >= 25 ? 10.0 : 0;
+        }
+
+        internal static double PiercingEscapeDelta(BattleState state, BoardState board, OccupantState moving,
+            OccupantState? swapped, MoveOccupantCommand move)
+        {
+            var anyPiercer = false;
+            foreach (var enemy in state.PlayerBoard.EnumerateOccupants())
+            {
+                if (enemy != null && enemy.HasActivePiercing && AiPositionEvaluator.EnemyCanAttackNextTurn(state, enemy))
+                {
+                    anyPiercer = true;
+                    break;
+                }
+            }
+            if (!anyPiercer) return 0;
+            OccupantState? After(TileCoord coord) =>
+                coord == move.From ? swapped : coord == move.To ? moving : board.GetOccupant(coord);
+            var delta = PiercedDoomValue(state, board.GetOccupant) - PiercedDoomValue(state, After);
+            return delta > 0 ? System.Math.Min(30, delta * 0.5) : delta < 0 ? System.Math.Max(-30, delta * 0.5) : 0;
+        }
+
+        // Value of non-master AI occupants an enemy Piercing attack would kill through the other row of their column.
+        private static double PiercedDoomValue(BattleState state, System.Func<TileCoord, OccupantState?> at)
+        {
+            double total = 0;
+            for (var column = 0; column < BoardState.ColumnCount; column++)
+            {
+                var frontCoord = new TileCoord(column, 0);
+                var rearCoord = new TileCoord(column, 1);
+                var front = at(frontCoord);
+                var rear = at(rearCoord);
+                if (front == null || rear == null || !front.IsAlive || !rear.IsAlive) continue;
+                total += DoomedThroughPiercing(state, at, front, frontCoord, rear) + DoomedThroughPiercing(state, at, rear, rearCoord, front);
+            }
+            return total;
+        }
+
+        private static double DoomedThroughPiercing(BattleState state, System.Func<TileCoord, OccupantState?> at,
+            OccupantState attacked, TileCoord attackedCoord, OccupantState pierced)
+        {
+            if (pierced is MasterState || pierced.IsSealbound || pierced.IsInvincible || pierced.CanTriggerEndure ||
+                attacked.IsHiding || attacked.IsSealbound) return 0;
+            foreach (var enemy in state.PlayerBoard.EnumerateOccupants())
+            {
+                if (enemy == null || !enemy.HasActivePiercing || !AiPositionEvaluator.EnemyCanAttackNextTurn(state, enemy)) continue;
+                var reaches = enemy.AttackType == AttackType.Ranged || enemy.HasActiveFlying || attackedCoord.Row == 0;
+                if (!reaches)
+                {
+                    var guard = at(new TileCoord(attackedCoord.Column, 0));
+                    reaches = guard == null || !guard.IsAlive || guard.DoesNotBlockFrontRow;
+                }
+                if (!reaches) continue;
+                var raw = SpellPowerRules.ApplyCurrent(state, PlayerId.Player, enemy.Attack, enemy.DamageType);
+                var damage = DamageResolutionRules.ResolveIncomingDamage(pierced, raw, enemy.DamageType,
+                    DamageResolutionRules.ShouldHalveForFlying(enemy, pierced), false) *
+                    System.Math.Max(1, enemy.EffectiveHitsPerAttack) * System.Math.Min(2, System.Math.Max(1, enemy.EffectiveMaxAttacksPerTurn));
+                if (damage >= pierced.CurrentHp) return AiPositionEvaluator.QuickOccupantValue(pierced);
+            }
+            return 0;
         }
 
         internal static int ComputeExposedGroundMeleeMasterThreat(BattleState state)
@@ -484,7 +558,7 @@ namespace Project333.Runtime.Application.Services
 
         private static double SurvivingProtectionValue(OccupantState target, TileCoord afterPosition,
             OccupantState guard, BoardState projectedBoard, double originalValue, BoardState? futureTargetBoard,
-            AiProducerProtectionPolicy? policy = null)
+            AiProducerProtectionPolicy? policy = null, BattleState? state = null)
         {
             var projectedTarget = projectedBoard.GetOccupant(afterPosition);
             var projectedGuard = projectedBoard.GetOccupant(new TileCoord(afterPosition.Column, 0));
@@ -499,7 +573,7 @@ namespace Project333.Runtime.Application.Services
             }
             // Recheck the protected role too: a dead, sealed, or no-longer-wounded target earns no bonus.
             return System.Math.Min(originalValue, policy == null ? ProtectionValue(projectedTarget) :
-                policy.CoverValue(projectedTarget, projectedGuard));
+                policy.CoverValue(projectedTarget, projectedGuard, state));
         }
 
         private static OccupantState? Cover(BoardState board, TileCoord rear)

@@ -1,6 +1,6 @@
 ﻿# After333 — 공통 진행 현황
 
-갱신: **2026-12-09 KST**, 담당: Claude Code. 소스 기준 `main` / HEAD `806a3eaa`(2026-12-09 AI 개편 Gen 29 커밋) + AI 측정·탐색 개선 커밋(`AG-20261209-02`, `CC-20261209-04`). 이 파일은 Codex·Antigravity·Claude Code의 현재 상태 요약이며 이전 대화나 실서비스 전수 검증을 대신하지 않는다. 공통 작업 규칙은 [AGENTS.md](AGENTS.md)(Claude Code는 [CLAUDE.md](CLAUDE.md) 경유). 새 에이전트 첫 사용은 [최근 개발 인계](docs/antigravity_handoff.md) → [협업 절차](docs/agent_collaboration.md)를 읽는다.
+갱신: **2026-12-09 KST**, 담당: Claude Code. 소스 기준 `main` / HEAD `806a3eaa`(2026-12-09 AI 개편 Gen 29 커밋) + `d139c0ff`(AI 측정·탐색 개선, `AG-20261209-02`·`CC-20261209-04`, 푸시 완료) + 이후 미커밋 변경(`CC-20261209-02~03`, `CC-20261209-05~08`, `CC-20261210-01~10`). 운영: `Lightsail_20261209_174501`. 이 파일은 Codex·Antigravity·Claude Code의 현재 상태 요약이며 이전 대화나 실서비스 전수 검증을 대신하지 않는다. 공통 작업 규칙은 [AGENTS.md](AGENTS.md)(Claude Code는 [CLAUDE.md](CLAUDE.md) 경유). 새 에이전트 첫 사용은 [최근 개발 인계](docs/antigravity_handoff.md) → [협업 절차](docs/agent_collaboration.md)를 읽는다.
 
 ## 진행 중 작업 예약
 
@@ -9,6 +9,176 @@
 | 작업 ID | 담당 | 목표 / 완료 조건 | 파일 범위 | branch / checkout | 상태·다음 행동 |
 |---|---|---|---|---|---|
 | (현재 등록된 활성 작업 없음) | - | - | - | - | - |
+
+## 2026-12-10 — 일반 전투 AI 전환 강화 레벨: 플레이어 수준 비율 분배 + 5승 단위 보정 (`CC-20261210-10`)
+
+- **사용자 결정**: 목표 평균 = 플레이어 덱의 강화 가능 카드 평균 강화 레벨 + 런 승수 5승마다 +0.125(0~4승 +0 … 30승 이상 +0.75), Lv.0~3 제한. AI 강화 가능 카드를 내림/올림 레벨로 나눠 장수 기준 평균을 목표에 맞춘다(비율 분배). 위 레벨 카드는 전투마다 무작위. 2026-12-06 규칙(65%/35% 혼합, Lv.1~3 단일 레벨) 대체.
+- **변경**: `AiUpgradeLevelPolicy`에 `ResolveNormalBattleTargetAverage`·`BuildProportionalAiCardUpgradeLevels` 추가, `ResolveTargetLevel` → `ResolveGoldDungeonLevel`(골드 던전 동작 `CC-20261210-05` 그대로). `BattleSession.ConfigureServerAiUpgradeLevelsLocked`가 모드별로 호출(일반 전투는 `Random.Shared`). 정해진 표는 기존 전투 스냅샷 `AiCardUpgradeLevels`로 재접속·복구 시 유지. `AiChecks`·`AiTrainer`의 고정 레벨 `BuildAiCardUpgradeLevels` 사용은 불변. 테스트: 목표 평균 구간 경계(4/5/14/29/30/32/99승·Lv.3 상한), 비율 분배(정수 목표 전부 같은 레벨, 소수 목표 6종×시드 20개에서 내림/올림 레벨만 사용·평균 오차 2장/33 이내, 초보 0~4승 Lv.0, 시드별 분배 다양성). 문서 `battle_modes.md`, `pve_ai.md`, `pve_ai_decks.md`, `ai_training_and_extension_guide.md`, `conversation_decisions.md`.
+- **검증**: 서버·AiChecks·AiTrainer Release 빌드 오류 0. 격리 Unity EditMode `AiPhaseOneOverhaulTests` 43/43 PASS(`C:\After333Validation\TestResults\cc1010_normal_level.xml`, 새 `UpgradeLevelPolicy_NormalBattleSplitsAiLevelsToMatchTargetAverage` 포함). 격리 DB 통합 검사·실제 AI 전환 전투·운영 배포 미실시.
+- **다음 행동**: 서버 배포 시 적용(클라이언트 재빌드 불필요). 커밋·배포 여부 사용자 결정. (예약 해제.)
+
+## 2026-12-10 — 골드 던전 AI 강화 레벨을 플레이어 덱 강화 수준에 맞춤 (`CC-20261210-05`)
+
+- **사용자 결정**: 골드 던전 AI의 강화 가능 카드는 Lv.1 고정 대신 플레이어 덱의 강화 가능 카드 평균 강화 레벨을 **내림**한 값(Lv.0~3)을 쓴다. AI는 플레이어 평균보다 높지 않고, 강화하지 않은 플레이어는 Lv.0 AI를 만난다(초보자 체감 보호). 런 승수 미반영. 일반 전투의 20초 AI 전환은 기존 Lv.1~3 유동 규칙 유지, 사용자가 별도 방식으로 개편 예정.
+- **변경**: `AiUpgradeLevelPolicy.ResolveTargetLevel`의 골드 던전 분기(`GoldDungeonLevel` 상수 → `GoldDungeonMinLevel = 0`). 서버 `BattleSession.ConfigureServerAiUpgradeLevelsLocked`는 이미 플레이어 덱·카드별 강화 레벨을 넘기고 있어 변경 없음. 테스트 `AiPhaseOneOverhaulTests.UpgradeLevelPolicy_GoldDungeonFloorsPlayerDeckAverage_…`(Lv.0/1/2/3·혼합 덱 0.52→0, 1.55→1, 2.52→2·런 승수 무시·Lv.0 시 AI 강화 없음). 문서 `battle_modes.md`, `pve_ai.md`, `pve_ai_decks.md`, `ai_training_and_extension_guide.md`, `conversation_decisions.md`.
+- **검증**: 서버 Release 빌드 오류 0. 격리 Unity EditMode `AiPhaseOneOverhaulTests` 43/43 PASS(`C:\After333Validation\TestResults\cc1005_gold_level.xml`). 격리 DB 통합 검사·실제 골드 던전 전투·운영 배포는 미실시.
+- **다음 행동**: 서버 배포 시 적용(클라이언트 재빌드 불필요). 커밋·배포 여부 사용자 결정. 일반 전투 AI 레벨 방식은 사용자 결정 대기. (예약 해제.)
+
+## 2026-12-10 — 덱 빌딩 화면 개선 · 씬 진입 로딩 가림막 (`CC-20261210-04`)
+
+- **요청(사용자)**: 덱 빌딩 추천 1·2·5·6·8·9·10 진행. 2번은 모든 씬, 6번은 강화 레벨만 카드 아래 별로(BottomRule·DeckBuildingFooter 제거, 안내 문구는 헤더로), 9번은 전부 NeoDunggeunmo.
+- **1 한국어·오류**: 오버레이 제목 `전설 카드 1장을 고르세요`/`카드 1장을 고르세요`, 헤더 줄 안내 문구, `현재 덱 (N/33)`, 빈 덱·오류 제목 한국어. 서버 오류는 `AccountErrorMessages`(`AccountErrorContext.DeckBuilding`, 드래프트 코드 매핑)로만 표시하고 원문(`ex.Message`)은 화면에 내지 않음.
+- **2 로딩 가림**: 덱 빌딩은 진입 즉시 오버레이 `ShowLoading()`("덱 정보를 불러오는 중..."), 고를 것이 없으면 안내 문구로 교체. 공용 `Presentation/SceneLoadingCover.cs`(정렬 29980 — 설정 톱니 30000은 사용 가능, 20초 안전 해제, 런타임 전용): 상점 첫 계정 로딩, 보유 카드 첫 로딩, 드래프트 씬 계정 새로고침, 서버 AI 전투 첫 상태 전(오류 토스트·첫 상태에서 해제). 제외: 시작 화면(12-08 '연결 중 안내창 없음' 결정), 튜토리얼(서버 로딩 없음), PvP 전투(기존 매칭·재접속 오버레이).
+- **5 덱 요약**: 덱 패널 제목 아래 `유닛·건물·마법`, `판타지·무림·과학·중립`, 총 비용 곡선(0~6, 7+) 막대. 목록 영역을 그만큼 줄임. 런타임 생성(씬 저장 안 함).
+- **6 강화 별**: 제시 카드 아래 중앙에 강화 레벨만큼 별(Lv.0 없음, 최대 3). 강화 불가 카드는 없음. 별은 코드로 그린 16×16 픽셀 별(새 이미지 없음), 런타임 생성. `BottomRule`·`DeckBuildingFooter`는 `ApplyDeckBuildingLayoutV2`가 제거.
+- **8 정렬**: `DraftDeckListFormatter` 낮은 총 비용부터(덱 빌딩·드래프트·보유 카드 현재 덱 목록 공통).
+- **9 글꼴**: 덱 빌딩 씬의 모든 Text를 NeoDunggeunmo로(카드 ATK/HP 숫자 포함). `DraftSceneController`·매칭 오버레이의 PC 글꼴 생성은 NeoDunggeunmo로 대체(드래프트 씬의 런타임 생성 글자도 같이 바뀜). 레이아웃 도구(`Project333DeckBuildingVisualBuilder`)도 Noto→NeoDunggeunmo, 하단 띠·문구 생성 제거.
+- **10 포기**: 설정 메뉴 `포기`를 덱 빌딩 씬에서도 표시(서버는 drafting 런 포기를 이미 허용). 포기 성공 시 덱 빌딩 화면을 닫고 보상 상자 흐름(정렬 3350)으로.
+- **씬 파일**: `ApplyDeckBuildingLayoutV2`는 Play에서 매번, 편집 모드에서는 씬을 열 때(OnValidate→delayCall) 적용하고 실제로 바뀐 경우에만 dirty 표시(자동 저장 없음). 사용자가 Unity에서 덱 빌딩 씬을 열어 저장하면 제거·글꼴 변경과 내장 PC 글꼴 사본 정리가 파일에 반영된다.
+- **검증**: 격리 Unity EditMode 28개 클래스 348개 중 344 PASS → 실패 4건 중 3건은 덱 목록 정렬 테스트 데이터(높은 비용 우선 가정)를 새 순서에 맞게 고친 뒤 재실행 46/46 PASS(`cc0410_list.xml`, 새 `DeckBuildingImprovementTests` 포함). 남은 1건 `OwnedCardsPresentationTests.NuclearDetail…`(기대 `전력 13`)은 12-02 뉴클리어 비용 변경(13→15) 후 갱신되지 않은 기존 테스트라 사용자 승인으로 기대값을 `전력 15`로 고쳤고 해당 클래스 40/40 PASS(`cc0410_nuclear.xml`). 서버 변경 없음. Play 화면·실기기·씬 저장 결과는 미확인.
+
+## 2026-12-10 — 계정 전환 후 이전 계정 런 전적이 드래프트에 보이는 버그 (`CC-20261210-03`)
+
+- **증상(사용자 휴대폰)**: B계정(5승 2패 런)에서 로그아웃 → A계정 로그인 → 드래프트 씬에 "5 Wins 2 Losses" 표시 → 포기 후 1승 3패.
+- **원인**: 드래프트/덱빌딩 씬이 그리는 전적·덱·런ID는 정적 `DraftRunSessionState`에 있는데, 로그아웃·Google 로그인 때 초기화되지 않았다(`AccountSessionState`는 초기화됨). 드래프트 진입 시 ① 첫 그리기에서 `ReconcileLocalRunRecordFromAccountState`가 로컬 런ID(B)와 서버 런ID(A)가 달라 반영을 건너뛰었고, ② `/me` 후 `IsServerRunRecordBehindLocal`이 A의 서버 전적(1승)을 B의 로컬 전적(5승 2패)보다 "뒤처졌다"고 보고 "서버 결과 동기화 대기"로 B 전적을 계속 표시했다.
+- **포기 대상 확인**: 클라이언트는 `AccountSessionState.ActiveRunId`(A의 `/me` 결과)를 보냈고, 서버 `RunStartService.AbandonRunAsync`는 `draft_runs.id = @runId and account_id = @accountId`로 잠그고 갱신하므로 다른 계정 런은 바꿀 수 없다(없으면 `run_not_found`). 1승 3패는 A계정 런에 포기가 적용된 결과다. B 런은 변경되지 않았다. 서버 수정 없음.
+- **수정**: `DraftRunSessionState`에 소유 계정(`OwnerAccountId`)과 `EnsureAccountScope(accountId)`를 추가했다. 다른 계정이거나 로그아웃 상태가 되면 로컬 런 상태를 폐기한다. `ResetSessionState`는 소유자도 지운다. 호출 위치: 드래프트 씬 Awake, Google 수동/자동 로그인 직후, 시작 화면 전투 재접속·런 시작 직전. 로그아웃·계정 삭제·서버 주소 변경 시에는 `ResetSessionState`를 부른다. 추가 방어: 드래프트 `/me` 동기화에서 로컬 런ID가 서버 활성 런ID와 다르면 로컬 기록을 버린 뒤 비교한다(`ShouldDiscardLocalRunRecord`). 수정 파일: `DraftRunSessionState.cs`, `DraftSceneController.cs`, `GameStartSceneController.cs`, `GameStartSceneController.Legal.cs`, 새 `Tests/EditMode/AccountSwitchRunStateTests.cs`(+`.meta`).
+- **검증**: 격리 Unity EditMode 14개 클래스 **152/152 PASS**(`C:\After333Validation\TestResults\cc0310_account_switch.xml`, 새 `AccountSwitchRunStateTests` 6개 포함). `git diff --check` 이상 없음. 클라이언트 전용이라 서버 빌드는 하지 않았다. Play 화면·실기기 계정 전환 재현은 미확인. 커밋·배포 없음.
+- **다음 행동**: 사용자가 클라이언트를 재빌드해 휴대폰에서 B→A 전환 시 A 전적만 보이는지 확인. (예약 해제.)
+
+## 2026-12-10 — 시작 화면 프로필 창 · 미사용 TMP 폰트 Resources 밖으로 (`CC-20261210-02`)
+
+- **요청(사용자)**: 시작 화면 추천 1·2번 진행. 계정 패널을 누르면 프로필 창, 플레이어 코드 오른쪽 복사 아이콘을 누르면 코드 복사.
+- **1. 빌드 용량**: 참조 0인 TMP 폰트 에셋 `NeoDunggeunmoPro-Regular.asset`(139.6MB, 8192×8192 정적 아틀라스, 미커밋 사용자 파일)을 `Resources/Project333/UI/` → `Assets/Project333/Art/Fonts/`로 `.meta`와 함께 이동(GUID 유지, 삭제 아님). Resources 파일은 참조와 무관하게 빌드에 포함되므로 APK에서 빠진다. 화면 글꼴은 같은 폴더의 `.ttf`(`NoticeTheme.Font`)라 영향 없음.
+- **2. 프로필 창**: `Presentation/AccountProfileView.cs`(런타임 생성 전용·씬 저장 변화 없음, 정렬 29992) — 닉네임, `#플레이어 코드` + 오른쪽 복사 아이콘(코드로 그린 16×16 픽셀 아이콘, 새 이미지 없음), 현재 런, 안내/`플레이어 코드를 복사했습니다.`. X·바깥 탭·Android 뒤로가기(선물함 다음 순서)로 닫힘. `GameStartSceneController.Profile.cs`: 계정 패널을 런타임에 버튼으로 만들고, 로그인·약관·닉네임이 끝난 뒤에만 열림, 로그아웃 등에서 자동 닫힘. 코드가 아직 없으면 `확인 중`·복사 아이콘 숨김. 복사 값은 화면 표기 그대로 `#ABCD2345`(선물 도구는 `#` 있어도 검색).
+- **검증**: 격리 Unity EditMode 14개 클래스 151/151 PASS(`C:\After333Validation\TestResults\cc0210_profile.xml`, 새 `GameStartProfileTests` 5개). 첫 실행에서 `GameStartNicknameTests.Submit_RejectedByServer…` 1건이 실패 — 테스트가 컨트롤러를 추가할 때 예약되는 편집 모드 전용 씬 갱신(`EditorApplication.delayCall`)이 닉네임 창을 숨겨 오류 문구가 초기화된 것(Play·실기기 경로 아님). 두 비동기 테스트가 그 갱신을 먼저 흘려보내도록 고친 뒤 통과. Play 화면·실기기 클립보드·APK 크기 실측은 미확인. 서버 변경 없음.
+
+## 2026-12-10 — 닉네임 필수 · 고유 플레이어 코드 (`CC-20261210-01`)
+
+- **요청·결정(사용자)**: 첫 로그인 직후(기존 유저도 전부) 닉네임을 정해야 게임 시작. 중복 허용 + 닉네임과 별도인 고유 플레이어 코드, 2~10자 한글·영문·숫자, 30일에 한 번 무료 변경, 서버 차단은 새 앱 배포 후 켬, 표시는 시작 화면 계정 패널·로그인 완료 문구·설정 메뉴까지(전투 화면 상대 닉네임은 2차).
+- **서버**: `0029_account_nicknames.sql`(`nickname_set_at`·`nickname_changed_at`·`player_code` unique+자동 발급 함수, 기존 계정 코드 발급, 미설정 계정 `display_name`→`모험가`로 예전 Google 이름 제거). 새 Google 계정도 `모험가`로 생성. `GET /account/profile`, `POST /account/nickname`(오류 `invalid_nickname`/`nickname_not_allowed`/`nickname_unchanged`/`nickname_change_cooldown`/`nickname_required`, 감사 `account.nickname.changed`). `PROJECT333_REQUIRE_NICKNAME=true`면 `/runs/start`·`/ai-challenge/start` 거부(기본 꺼짐). 선물 도구 플레이어 코드 검색·표시. 규칙은 공용 `NicknameRules.cs`(서버 링크).
+- **앱**: `NicknameSetupView`(필수/변경 모드, 규칙 즉시 검사, 한 번 더 확인, 추천 닉네임, 키보드 위로 이동), `GameStartSceneController.Nickname.cs`(프로필 확인·메뉴 차단·저장·설정 변경 30일 안내), 계정 패널 `닉네임 #CODE`, 설정 메뉴 `닉네임 변경`(시작 화면 버튼 5개면 높이 62·간격 12), 오류 문구. 처리방침 웹 문구에 닉네임·플레이어 코드 추가(아직 게시 전이라 버전 유지).
+- **기존 테스트 수정**: `ClientBuildSettingsLabelTests`가 메뉴 버튼 5개를 가정했다(CC-20261209-02 계정 삭제 버튼 추가 때부터 불일치). 실제 장면별 버튼 조합(전투/드래프트/시작 화면 5개)으로 빌드 표시와 겹치지 않는지 검사하도록 바꿨다.
+- **검증**: 서버·선물 도구 빌드 오류 0. 격리 DB `-AccountNicknameOnly` 7개 그룹 PASS. 기존 계정이 있는 임시 DB에 0001~0029 적용 확인(실명→`모험가`, 탈퇴 유지, 코드 유일·형식, 새 행 자동 발급). 격리 Unity EditMode(`C:\After333Validation`) 14개 클래스 167/167 PASS(`TestResults/cc0210_nickname.xml`, 새 `NicknameRulesTests` 27·`GameStartNicknameTests` 8 포함). 전체 격리 DB 회귀 143 checks + 서버 재시작 복구 PASS. 실제 Google 로그인·실기기·Play 화면·운영 배포 미확인.
+- **다음**: 서버 배포(마이그레이션 0029 자동 적용) → 사용자 Unity에서 GameStart 씬 저장(닉네임 창·설정 버튼 생성) → 앱 빌드·배포 → 그 뒤 `PROJECT333_REQUIRE_NICKNAME=true`. 처리방침 문구를 고쳤으므로 웹 게시는 이 버전으로.
+
+## 2026-12-09 — 랜덤 머신 롱프레스 `생산` 툴팁 (`CC-20261209-07`)
+
+- **요청**: 랜덤 머신 롱프레스 창 특수효과 툴팁에 `생산` 표시, 같은 누락이 있는 다른 생산 카드도 수정.
+- **원인**: `OccupantSpecialEffectTooltipCatalog`는 `turnStartResourceGain`이 있을 때만 `생산`을 붙인다. 랜덤 머신은 마나/기/전력 무작위 획득을 `RandomMachineRules`/`TurnStartService` 스크립트로 처리해 그 필드가 비어 있다.
+- **대조**: `cards.json`에서 효과 문구에 `생산`이 있는 10종(만년설삼·폐관수련·상단·객잔·원자력 발전소·금광 채굴꾼·마나의 샘·마나 위버·초소형 발전기·랜덤 머신) 중 누락은 랜덤 머신뿐. 폐관수련은 기존 전용 연결, 나머지는 `turnStartResourceGain`으로 이미 표시.
+- **수정**: `OccupantSpecialEffectTooltipCatalog.Build`에서 랜덤 머신 건물이면 `생산` 추가(전장 롱프레스 `TileTextView`와 손패·덱 미리보기 `DeckCardPreviewOverlay` 모두 이 경로). 테스트 `RandomMachineTests.LongPressTooltip_ShowsProductionForRandomMachineAndEveryProductionCard`(효과 문구에 `생산`이 있는 모든 카드가 `생산`을 정확히 1번 표시). 문서 `card_details.md`(랜덤 머신 툴팁 행), `card_authoring_checklist.md`, `conversation_decisions.md`.
+- **검증**: 격리 Unity EditMode(`C:\After333Validation`, 바꾼 2개 파일 복사) `RandomMachineTests`·`OccupantSpecialEffectTooltipCatalogTests`·`CardPreviewDetailsTests`·`ClosedDoorTrainingTests` 55/55 PASS(`TestResults/randommachine_production.xml`, 새 테스트 포함). 서버 컴파일 오류 0. Play 화면 롱프레스·실기기 미확인.
+
+## 2026-12-09 — 온라인 드로우 연출이 다른 연출을 기다리지 않고 즉시 재생 (`CC-20261209-06`)
+
+- **증상(사용자 보고)**: 레드 드래곤과 개방 분타를 둔 채 턴 종료 시 개방 분타 드로우 효과음은 바로 나오지만, 드로우 카드 비행 연출은 레드 드래곤 불태우기 애니메이션이 끝난 뒤에 재생됨.
+- **원인**: 온라인 표시 큐(`OnlineBattleConnectionTester.ProcessPresentationQueue`)는 BattleEvents 묶음의 연출 시간만큼 기다린 뒤 다음 StateView를 적용한다. 드로우 효과음은 `QueueCardDrawSounds`로 즉시 재생되지만, 카드 비행(`HandPresenter.PlanCardDraws`)은 새 손패가 Present될 때만 시작되므로 같은 묶음의 보드 연출(레드 드래곤 등)이 끝날 때까지 밀렸다. 턴 시작 드로우 등 다른 드로우도 같은 경로였다.
+- **수정**: BattleEvents 묶음에 내 `CardDrawn`이 있으면 `BattleBootstrapper.IsOnlineDrawHandPreviewPending`을 켠다. 큐가 바로 다음에 대기 중인 StateView에서 **손패·내 덱만** 먼저 표시한다(`BattleScreenPresenter.PresentPlayerHandPreview`, `OnlineBattleConnectionTester.TryPresentFollowingDrawHandPreview`). 보드·자원·상대 상태와 `_currentProjectedBattleState`는 기존대로 연출 뒤에 적용된다. 바로 다음 메시지가 StateView일 때만 사용해 이후 이벤트 묶음 결과가 미리 새지 않게 했다. 멀리건 전후에는 미리보기를 하지 않는다. StateView가 연출 도중 도착하면 프레임마다 확인해 그때 시작한다. 그 외에는 기존 `WaitForSecondsRealtime` 대기를 유지한다. 나중의 전체 Present는 같은 카드를 이미 아는 카드로 보고 다시 날리지 않는다. 로컬 게이트웨이 경로는 원래 즉시 Present하므로 변경 없다.
+- **테스트**: `HandDrawPresentationTests.OnlineDrawStartsFromFollowingStateHandWithoutWaitingForBoardAnimations` 추가(다음 StateView 없음/이벤트 묶음이면 미리보기 안 함, StateView면 즉시 비행 시작, StateView는 큐에 남고 투영 상태 불변, 전체 Present 때 재생 반복 없음).
+- **검증**: 격리 Unity EditMode `HandDrawPresentationTests`·`MeteorOnlineQueueTests`·`AiActionPacingTests`·`TutorialOnlineSessionIsolationTests`·`RedDragonEndTurnFlamesPresentationTests` 67/67 PASS(`C:\After333Validation\TestResults\cc06_draw_preview.xml`). 서버 소스는 변경 없음. 실제 온라인 전투 화면(Play)·실기기 미확인. (예약 해제.)
+
+## 2026-12-10 — 광역 카드 대비 분산 배치 롤백 · AI 작업 ID 재번호 (`CC-20261210-09`)
+
+- **요청**: `CC-20261210-07`의 "광역 카드(백린 수류탄·생화학 폭탄·빙결 수류탄 등)에 대비해, 인접 이득이 없으면 멀리 떨어뜨려 배치" 개선을 롤백. AI가 그렇게까지 행동하지 않는 편이 좋다는 사용자 판단.
+- **변경**: 스위치 `SpreadAgainstAreaCards`, 평가 `AreaClusterPenalty`(광역 모양별 초과 가치 감점), 생성기의 먼 빈 타일 소환 후보(`OfferSpreadPlacementTiles`)를 코드에서 제거하고 기존 `PublicAoESpreadPenalty`로 되돌렸다. 같은 작업의 **상대 관통 인식(`AccountForEnemyPiercing`)은 유지**. 벤치마크 `--arm spread`, `--placement-spread-only`의 분산 장면, EditMode `AreaCardSpread_...` 테스트도 제거.
+- **작업 ID 재번호**: 다른 세션이 같은 날 `CC-20261210-01~05`를 닉네임·프로필·계정 전환·덱 빌딩·골드 던전 작업에 써서, 이 세션의 AI 작업을 겹치지 않게 바꿨다 — 생산 소환물 안전 배치 `CC-20261210-01` → **`-06`**, 관통 인식·분산 배치 `-02` → **`-07`**, 생산 소환물 보호 우선순위 `-03` → **`-08`**(PROGRESS·인계·`pve_ai.md`·대화 결정·코드 주석의 이 세션 부분만 수정, 다른 세션 기록은 그대로).
+- **검증**: .NET 8 Release `PvpServer`·`AiChecks`·`AiTrainer` 오류 0. AiChecks 회귀 8종 PASS(관통 장면 그대로: 마스터가 (3,1)로 이동). 격리 EditMode AI·`SkyBattleshipTests`·`PowerSatelliteTests` **440/440 PASS**(`TestResults/cc1004_ai.xml`). `git diff --check` 경고 0. 롤백이라 공정 측정은 다시 하지 않았다(스위치를 끈 기존 동작과 같음).
+- **다음 행동**: AI 개선 `CC-20261209-05~08`, `CC-20261210-06~09` 커밋·배포 여부 사용자 결정. (예약 없음.)
+
+## 2026-12-10 — AI 생산 소환물 보호 우선순위: 생산량·필요 자원·체력, 원자력 발전소 상황 판단 (`CC-20261210-08`)
+
+- **요청(사용자 실전 제보)**: AI 마스터가 객잔(기 2, 생산 기 1) 앞을 지키던 중 상단(기 5, 생산 골드 3)을 추가로 소환했는데(둘 다 체력 23) 마스터가 상단 앞으로 옮기지 않았다. 여러 생산 소환물이 있으면 턴당 생산이 큰 것 → 골드나 손패에 필요한 고유 자원을 생산하는 것 → 체력이 낮은 것 순으로 지키고, 원자력 발전소처럼 파괴 시 효과가 있는 카드는 상황에 따라 판단.
+- **원인 (`AiChecks --producer-guard-only` 재현)**: 보호 우선순위는 카드 비용 순위라 평가 자체는 상단을 더 높게 봤다. 하지만 이동 후보 판정(`AiMovementPolicy.ScoreCore`)이 "기존 보호자를 빼는 이동은 점수 0 이하로 고정"(비싼 생산물이라도 보호자를 빼앗지 않는다는 규칙)하고, 보호가 풀리는 생산물에 가치의 2배를 감점해, 마스터가 상단 앞으로 가는 이동은 탐색 후보에도 오르지 않았다.
+- **수정 (`AiProducerProtectionPolicy.ProducerPriority`, 스위치 `PrioritizeProducersByOutput` 기본 켜짐·Legacy 끔)**:
+  - 우선순위 = 턴당 생산 가치(골드 4·마나/기 3·전력 2, 주문력 0.1배) + 골드 생산 또는 손패 카드가 쓰는 고유 자원 생산 시 1.5 + 체력 30 미만일수록 최대 1.5 + 마지막 동점 처리로 카드 비용(최대 0.4). 보호 가치 = 60 + 8 × 우선순위(기존 60 + 10 × 비용 순위 대체), 보호 초점·이동 정렬도 같은 기준.
+  - 파괴 시 효과(원자력 발전소 유산: 전장 전체 물리 30)는 폭발이 상대 전장에 주는 손해 − AI 전장(자기 제외)에 주는 손해의 1/10을 우선순위에서 뺀다: 상대가 더 크게 다치면 지키지 않고, AI가 더 다치면 더 지킨다.
+  - 이동 후보 판정: 생산물 보호가 풀리는 감점을 가치 1배로 맞추고, 더 높은 우선순위 생산물로 보호를 옮기는 이동은 점수 상한(0)을 적용하지 않는다. 계획 점수에서는 생산물 보호 변화를 평가 쪽이 한 번만 반영한다.
+- **확인**: 객잔·상단 → 마스터가 (1,0)에서 (3,0)으로 이동해 상단 보호(스위치 끄면 객잔 유지). 원자력 발전소, 폭발이 체력 30 적 3기를 쓸고 AI는 마스터·객잔뿐 → 발전소를 지키러 가지 않음. 원자력 발전소, 폭발이 AI 소형 유닛 3기를 주로 해침 → 마스터가 발전소 보호로 이동.
+- **공정 측정 (504쌍 1,008판, 켬 vs 끔)**: **49.1%** (CI 46.3~52.0%), 턴당 50.4 vs 47.9ms → 악화 없음 + 행동 개선 확인으로 채택.
+- **파일**: `Assets/Project333/Runtime/Application/Services/{AiProducerProtectionPolicy,AiMovementPolicy,AiPositionEvaluator,AiDecisionService}.cs`, `Assets/Project333/Tests/EditMode/AiPhaseOneOverhaulTests.cs`(신규 1건), `Server/Project333.AiChecks/{ProducerGuardChecks(신규),AiOverhaulBenchmarkChecks,Program}.cs`(`--producer-guard-only`, `--arm guard`), `docs/pve_ai.md`.
+- **검증**: .NET 8 Release `PvpServer`·`AiChecks`·`AiTrainer` 오류 0. AiChecks 회귀 8종 PASS. `git diff --check` 경고 0. 격리 EditMode: 첫 전체 실행에서 기존 2026-10-01 규칙 테스트 3건(`AiProducerProtectionTests`: 출력이 같은 생산물을 인쇄 비용으로 구분)이 실패 → 카드 비용을 마지막 동점 처리로 남겨 해결, AI·`SkyBattleshipTests`·`PowerSatelliteTests` **441/441 PASS**(`TestResults/cc1003_ai.xml`). 전체 스위트의 그 밖의 새 실패는 다른 세션의 랜덤 머신 툴팁 변경 1개뿐(이번 작업과 무관). 사용자 결정은 [대화 결정](docs/conversation_decisions.md) 2026-12-10 절에 기록(2026-10-01 결정 대체). 실기기·운영 미확인.
+- **다음 행동**: `CC-20261209-05~08`, `CC-20261210-06~08` 커밋·배포 여부 사용자 결정. (예약 없음.)
+
+## 2026-12-10 — AI 상대 관통 인식 · 광역 카드 대비 분산 배치 (`CC-20261210-07`, 분산 배치는 `CC-20261210-09`에서 롤백)
+
+- **요청(사용자 실전 제보)**: 상대 유니콘(관통)이 있는데 AI 마스터 뒤에 체력 3 화산파 1대제자를 둔 채 턴 종료 → 유니콘이 마스터를 치면 관통으로 제자 사망. 관통을 의식해 다른 열로 떨어뜨리거나 제자로 공격해야 했다. 또 백린 수류탄·생화학 폭탄·빙결 수류탄 등 광역 카드를 고려해, 인접이 이득인 경우(발전 위성 등)가 아니면 최대한 떨어뜨려 배치.
+- **원인 (`AiChecks --placement-spread-only` 재현)**: ① 평가에 상대 관통 인식이 없고 2-Ply 응수 감점(0.40배)만 있었다. ② 이동 후보는 이동 정책 점수가 양수일 때만 만들어져, "관통 줄에서 벗어나는 이동"은 후보에도 오르지 않았다. ③ 빈 타일이 5칸 이상이면 소환 후보 타일을 특별 타일 + 정해진 순서(중앙 우선)의 첫 전열·후열 1칸씩으로 줄여, 먼 타일(0열·4열)이 후보에 없었다. 기존 광역 분산 감점(`PublicAoESpreadPenalty`)은 4장 이상 몰릴 때만 약하게 작동했다.
+- **수정 (스위치 기본 켜짐·Legacy 끔)**:
+  - `AccountForEnemyPiercing`: 평가(`AiPositionEvaluator.EnemyPiercingExposurePenalty`)가 같은 열 두 칸을 모두 쓴 AI 열마다, 다음 턴 공격 가능한 상대 관통 공격자가 한쪽을 정상 공격할 수 있으면 반대쪽이 받는 관통 피해의 손해(처치면 유닛 가치, 아니면 HP 가치, 마스터는 피해×0.8)의 60%를 뺀다. 이동 정책(`AiMovementPolicy.PiercingEscapeDelta`)은 관통 처치를 없애는 이동에 양수 점수를 줘 후보로 만든다(계획 점수에는 넣지 않아 평가와 중복 없음).
+  - `SpreadAgainstAreaCards`: 평가(`AreaClusterPenalty`)가 상대가 낼 수 있는 광역 카드(2×2 빙결·백린, 4×2 생화학, 5×1 파이어월, 열 파이어스피어)마다 가장 아프게 놓았을 때 가장 비싼 한 장을 넘어서 맞는 가치를 가볍게 감점(상대 손패 수·공개 문명 신호 반영, 기존 감점 대체). 생성기는 기존 후보에 더해 AI 소환물에서 가장 먼 빈 전열·후열 타일을 소환 후보로 낸다. 엄호·발전 위성·R-320 같은 인접 이득은 별도 가치로 그대로 남는다.
+- **확인**: 유니콘 장면 → 마스터가 (2,0)에서 (3,1)로 물러나 제자와 다른 열(끄면 그대로 턴 종료). 광역 장면(상대 전력 3·손패 3) → 소환 두 장을 2열·0열에 배치(끄면 1열·2열).
+- **공정 측정 (각 504쌍 1,008판, 켬 vs 끔)**: 관통 인식 **51.6%** (CI 48.6~54.6%), 광역 분산 **51.0%** (CI 48.1~53.9%) → 둘 다 채택. 측정 당시 양쪽 모두 턴 시간이 평소보다 길었다(다른 작업 부하 추정), 켬/끔 차이는 3~5%.
+- **파일**: `Assets/Project333/Runtime/Application/Services/{AiPositionEvaluator,AiMovementPolicy,AiActionGenerator,AiProducerProtectionPolicy,AiDecisionService}.cs`, `Assets/Project333/Tests/EditMode/AiPhaseOneOverhaulTests.cs`(신규 2건), `Server/Project333.AiChecks/{PlacementSpreadChecks(신규),AiOverhaulBenchmarkChecks,Program}.cs`(`--placement-spread-only`, `--arm piercing|spread`), `docs/pve_ai.md`.
+- **검증**: .NET 8 Release `PvpServer`·`AiChecks`·`AiTrainer` 오류 0. AiChecks 회귀 7종 PASS. `git diff --check` 경고 0. 격리 EditMode AI·`SkyBattleshipTests`·`PowerSatelliteTests` **440/440 PASS**(신규 관통·분산 테스트 포함). 첫 실행은 `AiPositionEvaluator.cs`의 `using System.Collections.Generic` 누락으로 Unity 컴파일이 실패해 수정 후 재실행. 전체 4,754개 중 33개 실패: 기존 31개 + 다른 세션의 랜덤 머신 툴팁 변경 1개 + 시간 의존 연출 테스트(`TimedBombPresentationTests`·`TrapPresentationTests`) 일시 실패 — 이 연출 테스트들은 AI 자동 턴을 끈 채 돌고, 단독 재실행에서 통과(`TimedBombPresentationTests` 16/16 두 번)해 이번 작업과 무관. 실기기·운영 미확인.
+- **다음 행동**: `CC-20261209-05~08`, `CC-20261210-06~07` 커밋·배포 여부 사용자 결정. (예약 없음.)
+
+## 2026-12-10 — AI 생산 소환물 안전 배치: 상대가 생산 전에 부술 수 있으면 소환하지 않음 (`CC-20261210-06`)
+
+- **요청(사용자 실전 제보)**: 상대 엘프 장로(원거리 30·관통)가 있는데도 AI가 마나의 샘만 소환하고 턴을 넘겨, 상대가 바로 부숴 생산 한 번 없이 손해. 막을 수 없는 원거리 등으로 생산 전에 파괴될 생산 소환물은 소환하지 말고 다른 행동이나 턴 종료.
+- **원인 (`AiChecks --producer-safety-only` 재현)**: AI는 마나의 샘을 (1,1)에 소환하고 마스터를 (1,0)으로 옮겨 "막은" 뒤 턴 종료했다. 평가 함수가 새 생산 소환물의 소재·생산 가치와 전열 엄호 가치를 그대로 두었고(엄호는 근접만 막음, 원거리·관통은 못 막음), 2-Ply 응수 감점(0.40배)이 그 가치보다 작았다.
+- **수정 (`AiPositionEvaluator.CanBeDestroyedBeforeItProduces`, 스위치 `DiscountExposedFreshProducers` 기본 켜짐·Legacy 끔)**: 이번 턴 소환한(`WasSummonedThisTurn`, 아직 생산 전) AI 생산 소환물이, 상대가 다음 턴에 공격할 수 있는 공개 공격자들의 합산 피해(공용 표적 규칙·쉴더·방어력, 앞 유닛을 통한 관통 포함)로 파괴되면 소재·생산·엄호 가치를 0으로 본다. AI 턴 상태에서는 이번 턴 끝에 풀리는 기절·빙결은 풀린 것으로 본다. 이미 생산한 기존 생산 소환물은 대상이 아니다.
+- **확인**: 엘프 장로 대기 → 마나의 샘을 소환하지 않고 턴 종료(스위치 끄면 소환). AI가 엘프 장로를 먼저 처치할 수 있으면 → 처치 후 마나의 샘 소환. 원거리 10짜리만 있으면(상단 체력 20) → 상단 정상 소환.
+- **공정 측정 (504쌍 1,008판, 켬 vs 끔)**: **49.7%** (CI 46.7~52.6%), 턴당 38.7 vs 37.3ms → 악화 없음 + 행동 개선 확인으로 채택.
+- **파일**: `Assets/Project333/Runtime/Application/Services/{AiPositionEvaluator,AiDecisionService}.cs`, `Assets/Project333/Tests/EditMode/AiPhaseOneOverhaulTests.cs`(신규 1건), `Server/Project333.AiChecks/{ProducerSafetyChecks(신규),AiOverhaulBenchmarkChecks,Program}.cs`(`--producer-safety-only`, `--arm producers`), `docs/pve_ai.md`.
+- **검증**: .NET 8 Release `PvpServer`·`AiChecks`·`AiTrainer` 오류 0. `--producer-safety-only`·`--counter-disable-only`·`--trap-inference-only`·`--timed-bomb-only`·`--opening-gold-only`·`--pve-ai-decks-only` PASS. `git diff --check` 경고 0. 격리 EditMode AI·`SkyBattleshipTests`·`PowerSatelliteTests` **438/438 PASS**(신규 생산 소환물 테스트 포함). 전체 4,737개 중 31개 실패이며, 이전 AI 코드 기준에 없던 실패는 다른 세션의 랜덤 머신 툴팁 변경 1개뿐이라 이번 작업과 무관(`TestResults/editmode_cc20261210_01.xml`). 실기기·운영 미확인.
+- **남은 관찰**: 확인 장면에서 생산 소환물을 소환한 뒤 마스터를 전열로 옮겨 막는 습관이 보인다(근접 위협이 없어도). 이번 범위 밖이라 그대로 두었다.
+- **다음 행동**: `CC-20261209-05~08`, `CC-20261210-06` 커밋·배포 여부 사용자 결정. (예약 없음.)
+
+## 2026-12-10 — AI 반격 불가 → 근접 공격 조합 · 은신 살수 재은신 전략 (`CC-20261209-08`)
+
+- **요청**: 살수·살문주처럼 은신 상태에서 강한 근접 피해를 주지만 체력이 낮은 유닛은 점혈·빙결 수류탄 등으로 상대 유닛을 반격 불가로 만든 뒤 공격해 처치하고 다시 은신하도록, 그리고 일반 근접 유닛도 반격 불가로 만든 뒤 공격하도록 AI 개선.
+- **규칙 확인**: 근접 공격의 마지막 타격과 반격은 동시에 처리된다(`AttackService.ApplyFinalMeleeHitWithCounterattack`). 그래서 살수(25/10)가 공격력 10 이상 근접 유닛을 처치해도 반격에 같이 죽는다. 반격 불가 상태는 기절·빙결·방전·봉인·폐관수련(`OccupantState.CannotCounterattack`), 해당 카드는 점혈(기 1)·빙결 수류탄(전력 1)·섬광탄(전력 1)·EMP(과학 유닛 방전).
+- **원인 (`AiChecks --counter-disable-only`로 재현)**: 단순한 국면에서는 이미 "점혈 → 살수 처치 → 재은신"을 했지만, 손패가 많은 턴에서는 실패했다. ① 다양성 빔이 같은 카드를 한 묶음으로 보고 즉시 점수가 높은 "적 트롤 기절"만 남겨, "오우거 기절 → 처치" 2수 조합이 탐색되지 않았다. ② 은신한 살수의 가치가 은신 보너스 4점뿐이라, 살수를 반격에 내주고 점혈을 다른 데 쓰는 수와 비슷하게 평가됐다.
+- **수정 (스위치 기본 켜짐·Legacy 끔)**:
+  - `CounterDisableMeleeCombos` (`AiActionGenerator.AddCounterDisableCombos`): 반격 가능한 근접 수비수를 공격하는 근접 공격마다, 그 수비수의 반격을 끄는 손패 주문과 짝지은 두 명령 행동 [주문, 공격]을 추가한다. 반격 피해가 공격자 체력 이상이거나 15 이상이거나 공격자가 은신 살수일 때만. 탐색은 두 수를 한 번에 평가한다.
+  - `ValueHiddenRehidingAssassins` (`AiPositionEvaluator`): 은신 중인 살수·살문주에 공격력(치명타의 절반)만큼 지속 위협 가치를 더한다.
+- **확인**: 단순 국면 4종(살수·살문주 × 점혈·빙결 수류탄) 모두 처치·생존·재은신. 바쁜 턴(손패 6장, 적 전원 근접)에서 살수·살문주 모두 "점혈 → 처치 → 재은신"(두 스위치 모두 끄면 반격에 사망, 하나만 켜도 해결). 일반 근접(트롤 40/40 vs 오우거 40/40, 바쁜 턴): 조합 켬 → 오우거 기절 후 처치·생존, 조합 끔 → 점혈을 적 트롤에 쓰고 처치 실패.
+- **공정 측정 (각 504쌍 1,008판, 켬 vs 끔)**: 조합 **49.7%** (CI 46.8~52.6%), 은신 살수 가치 **51.1%** (CI 48.3~54.0%), 턴당 시간 차이 없음. 둘 다 유의미한 악화가 없고 위 확인에서 행동 개선이 나타나 채택했다(요청 기능은 "행동 개선 확인 + 유의미한 악화 없음"이면 채택, CC-07의 자기 시한폭탄 할인은 행동 변화가 없고 악화 신호가 있어 제외한 것과 같은 기준).
+- **파일**: `Assets/Project333/Runtime/Application/Services/{AiActionGenerator,AiPositionEvaluator,AiDecisionService}.cs`, `Assets/Project333/Tests/EditMode/AiPhaseOneOverhaulTests.cs`(신규 2건), `Server/Project333.AiChecks/{CounterDisableChecks(신규),AiOverhaulBenchmarkChecks,Program}.cs`(`--counter-disable-only`, `--arm combos|assassin`), `docs/pve_ai.md`.
+- **검증**: .NET 8 Release `PvpServer`·`AiChecks`·`AiTrainer` 오류 0. `--counter-disable-only`·`--trap-inference-only`·`--timed-bomb-only`·`--opening-gold-only`·`--pve-ai-decks-only` PASS. `git diff --check` 경고 0. 격리 EditMode AI·`SkyBattleshipTests`·`PowerSatelliteTests` **437/437 PASS**(신규 살수·살문주 바쁜 턴 테스트 포함). 전체 4,696개 중 32개 실패는 기존 31개 + 다른 세션의 랜덤 머신 툴팁 변경 1개로 이번 작업과 무관(`TestResults/editmode_cc20261209_08.xml`). 실기기·운영 미확인.
+- **다음 행동**: `CC-20261209-05~08` 커밋·배포 여부 사용자 결정. (예약 없음.)
+
+## 2026-12-09 — AI 숨은 트랩 추론으로 공격·소환 순서 조정 · 자기 시한폭탄 반대 방향 할인은 측정 후 제외 (`CC-20261209-07`)
+
+- **요청**: ① AI 자신의 시한폭탄으로 파괴될 상대 소환물 가치 할인(CC-06의 반대 방향). ② 상대가 트랩을 깔았을 때 상대 자원으로 발동 가능한 트랩을 추론하고, 트랩이 발동해도 괜찮은 유닛으로 먼저 공격·소환해 확인한 뒤 원래 강한 유닛으로 공격.
+- **② 트랩 추론 (`AiDecisionService.cs`의 `AiTrapRiskModel`, 스위치 `InferHiddenTrapRisk` 기본 켜짐·Legacy 끔)**:
+  - 후보: 출시 트랩 7종(리턴·미러 필드·반탄강기·반응 장갑·아이언 돔·서먼 트랩·진법) 중 상대 현재 자원으로 발동 비용을 낼 수 있는 것(골드가 부족분 대체). 공개 문명 신호가 없는 문명 트랩은 가중치 0.5, 숨은 트랩 수 k로 각 트랩의 존재 확률 1−(1−p)^k.
+  - 기억: AI가 어떤 후보의 발동 조건에 맞는 공격·소환을 했는데 숨은 트랩 수가 그대로면 그 후보들을 "없음"으로 기록(`RuledOutTrapCardIds`). 상대가 새 트랩을 깔면(숨은 수 증가) 초기화.
+  - 탐색: 경로에서 각 후보에 처음 걸리는 행동에 존재 확률 × (효과 손해 + 취소된 공격 가치 − 상대가 내는 발동 비용 − 트랩 카드 7점)을 뺀다. 트랩에 잃는 유닛 손해는 카드 비용 + 보드 가치의 25%.
+  - 확인 (`AiChecks --trap-inference-only`, 실제 규칙으로 트랩까지 처리): 사용자 예시(상대 전력 2·골드 2, 실제 트랩 반응 장갑) → **스켈레톤 아처 → 탱크 → 골렘(반응 장갑 발동·파괴) → 마스터**. 아처 공격 뒤 아이언 돔·미러 필드·반탄강기를 후보에서 제외. 추론을 끄면 탱크부터 공격. 실제 트랩이 아이언 돔이면 아처가 맞고 탱크는 안전. 서먼 트랩만 가능하면 피해를 버티는 트롤(60 HP, 물리 방어 10)을 고블린보다 먼저 소환.
+  - 공정 측정 (504쌍 1,008판, 켬 vs 끔): **50.8%** (CI 47.8~53.8%), 턴당 시간 +3% → 채택.
+- **① 자기 시한폭탄 반대 방향 할인**: 구현 후 측정 **46.9%** (CI 43.8~50.1%), 확인 시나리오에서도 선택 변화 없음(켜고 끄고 모두 RPG를 아끼고 턴 종료) → 코드 제외. AI 자신의 폭탄은 상대 턴 시작에 터지므로 탐색의 예측 상태(AI 턴 종료 → 상대 턴 시작)가 이미 폭발을 반영한다. 원하는 행동(자기 폭탄으로 죽을 유닛에 자원 쓰지 않기)은 회귀 검사로 남김(`--timed-bomb-only` 5번).
+- **파일**: `Assets/Project333/Runtime/Application/Services/{AiDecisionService,AiPositionEvaluator}.cs`, `Assets/Project333/Tests/EditMode/AiPhaseOneOverhaulTests.cs`(신규 1건), `Server/Project333.AiChecks/{TrapInferenceChecks(신규),TimedBombChecks,AiOverhaulBenchmarkChecks,Program}.cs`(`--trap-inference-only`, `--arm traps`), `docs/pve_ai.md`.
+- **검증**: .NET 8 Release `PvpServer`·`AiChecks`·`AiTrainer` 오류 0. `--trap-inference-only`·`--timed-bomb-only`·`--opening-gold-only`·`--pve-ai-decks-only`·`--nuclear-only` PASS. `git diff --check` 경고 0. 격리 EditMode AI·`SkyBattleshipTests`·`PowerSatelliteTests` **435/435 PASS**(신규 트랩 추론 테스트 포함, CC-05 원격 측정 테스트는 킬각 솔버 시간 예산에 덜 민감하게 수정). 전체 4,694개 중 32개 실패는 기존 31개 + 다른 세션의 랜덤 머신 툴팁 변경 1개로, 이번 작업과 무관(`TestResults/editmode_cc20261209_07b.xml`). 실기기·운영 미확인.
+- **한계**: 트랩 업그레이드 레벨은 모르므로 기본 수치로 계산. 한 행동에 여러 트랩이 겹칠 때의 설치 순서, 걸린 뒤 다른 숨은 트랩의 확률 변화는 근사. 리턴·진법은 상대 자원이 부족하면 후보에서 빠진다.
+- **다음 행동**: `CC-20261209-05~07` 커밋·배포 여부 사용자 결정. (예약 없음.)
+
+## 2026-12-09 — AI 시한폭탄 회피: 폭발 전 파괴될 소환물 가치 0 처리 (`CC-20261209-06`)
+
+- **요청(사용자 실전 제보)**: 상대가 시한폭탄을 쓰고 턴을 넘긴 직후 AI가 상단(`MerchantCaravan`, 체력 20 생산 건물)을 소환해 폭발로 바로 파괴됨. 필요한 경우가 아니면 소환 대신 주문 사용·자원 보존·턴 종료하도록 개선.
+- **원인**: 시한폭탄은 매 턴 시작마다 1씩 줄어 시전 후 세 번째 턴 시작(= AI의 다음 턴 시작)에 터지고, 턴 시작 생산보다 먼저 처리되어 상단은 골드를 한 번도 만들지 못한다. 그런데 평가 함수는 ① 파괴될 소환물의 소재·생산 가치를 그대로 두고 손실로 체력×0.65+18(상단 31점)만 뺐고, ② 그 생산 건물을 마스터가 전열에서 막아 주는 엄호 가치도 남겼다. 그래서 "상단 소환 → 마스터 전열 이동" 경로가 +74점으로 가장 좋게 나왔다(마스터까지 노출되는 이중 손해).
+- **수정 (`AiPositionEvaluator.cs`, 스위치 `AiSearchOptions.DiscountTimedBombDoomedOccupants` 기본 켜짐·Legacy 끔)**: 상대 시한폭탄이 AI가 다시 행동하기 전에 터지면(AI 턴 중 남은 횟수 ≤ 2, 상대 턴 중 ≤ 1) 그 피해로 확실히 파괴되는 AI 비마스터 소환물(불굴·부활·무적·봉인 제외)은 소재·생산 가치와 엄호 가치를 0으로 본다. 기존 폭발 손실 가산은 같은 대상에 이중으로 매기지 않는다. 폭발 전까지의 가치(상대 턴 동안의 방어, 속공 공격, 소환 효과, 보드 킬 방어)는 응수 평가·노출 계산에 그대로 남는다.
+- **확인 (`AiChecks --timed-bomb-only`, 실제 Gen 29 설정)**: ① 손패 상단만 → 턴 종료(스위치 끄면 상단 소환). ② 상단 + 아미장문(체력 50) → 아미장문 소환. ③ 상단 + RPG, 체력 40 적 궁수 → RPG 사용. ④ AI 마스터 25 HP·보드 킬 위기 → 파괴될 고블린이라도 마스터 앞 (2,0)에 소환.
+- **공정 측정 (켬 vs 끔, 504쌍 1,008판)**: **51.2%** (95% CI 48.3~54.1%), 턴당 시간 동일(40.8 vs 40.3ms) → 악화 없음, 채택. 시한폭탄은 일부 덱에만 있어 전체 승률 효과는 작다.
+- **파일**: `Assets/Project333/Runtime/Application/Services/{AiPositionEvaluator,AiDecisionService}.cs`, `Assets/Project333/Tests/EditMode/AiPhaseOneOverhaulTests.cs`(신규 1건), `Server/Project333.AiChecks/{TimedBombChecks,AiOverhaulBenchmarkChecks}.cs`(`--arm bomb`), `docs/pve_ai.md`.
+- **검증**: .NET 8 Release `PvpServer`·`AiChecks`·`AiTrainer` 오류 0. `--timed-bomb-only`·`--opening-gold-only`·`--pve-ai-decks-only`·`--nuclear-only` PASS. `git diff --check` 경고 0. 격리 EditMode AI·`SkyBattleshipTests`·`PowerSatelliteTests` **434/434 PASS**(신규 포함). 전체 4,693개 중 32개 실패: 31개는 이전 AI 코드 기준과 같은 기존 실패, 1개(`ProductionTests.EveryProducingSummon_IsCoveredAndNonProducersHaveNoTooltip`, 랜덤 머신 툴팁)는 다른 세션이 검증 사본에 넣은 `OccupantSpecialEffectTooltipCatalog.cs`·`RandomMachineTests.cs` 변경 때문으로 이번 작업과 무관. 실기기·운영 미확인.
+- **다음 행동**: `CC-20261209-05`와 함께 커밋·배포 여부 사용자 결정. (예약 없음.)
+
+## 2026-12-09 — AI 운영 탐색 계측 · `PositionKey` 재사용 · 킬각/빔 버그 수정 2건 채택 · 신규 전술 2건 측정 후 제거 (`CC-20261209-05`)
+
+- **요청**: AI 추가 개선 분석 → Antigravity 재검토 후 합의한 1단계(동작 변화 없는 관측·최적화) + 2단계(항목별 1,008판 공정 측정 후 선별 채택). 골드 던전 기록 저장·차기 재학습은 제외(보류 유지). 커밋·배포 없음.
+- **1단계**:
+  - 운영 AI 탐색 1줄 로그: `AiSearchTelemetry`(`AiDecisionService.Telemetry`) + `BattleSession.LogServerAiTelemetryOnce`(서버 AI 전투 종료 시 `[ai-telemetry] match=… deck=… result=… turns=… decisions/searched/cached, sims(avg/max), depth(avg), ms(avg/p95/max), budgetMs(avg), budgetEx, turnCap, lethal, replyRuns, replySkipped`). 계정·토큰·카드 목록 없음.
+  - `PositionKey` 1회 계산(`AiDecisionService` 탐색 루프 노드당 3회 → 1회, 결정적 노드 재사용). `BattleSession` 낡은 결과 판정 문자열은 그대로.
+  - 측정(vs Legacy, 1,008판, 같은 날 연속): 이전 빌드 `d139c0ff` 67.0%(CI 64.0~69.9%) → 1단계 빌드 67.6%(CI 64.7~70.4%) 무회귀. 후보 결정 평균 13.53→**12.37ms(−8.6%)**, p95 67.49→**60.33ms(−10.6%)**, 턴당 55.58→**51.59ms(−7.2%)**. 탐색 결정당 시뮬레이션 약 140회(상한 1,600, 예산 140ms보다 훨씬 적음).
+- **2단계 (각 1,008판, 앞 단계 대비, 사전 등록 기준)**: ① 킬각 솔버 깊이 인식 방문 기록 + 숨은 트랩 시 가장 약한 공격자 선두(`AiLethalSolver.cs`) **49.2%**(CI 46.2~52.2%) 채택. ② `DiverseBeam` 깊은 수를 실제 직전 보드로 분류 **52.1%**(CI 49.1~55.2%) 채택. ③ 2-Ply 첫 수당 안전 리프 추가 **49.9%**(CI 47.1~52.7%) → 기준(점수 ≥ 50%) 미달로 코드 제거. ④ 저체력 마스터 손패 위협 완만 페널티 → ③ 뺀 기준 **47.0%**(CI 44.0~50.0%, Lv.3 42.0%)로 코드 제거. ③④ 구현은 저장소 밖 공유 노트에 보관.
+- **최종**: 최종(①② 반영) vs 2단계 전 **49.7%**(CI 46.7~52.6%) — 측정 가능한 강도 변화 없음. vs Legacy **65.8%**(CI 63.0~68.6%).
+- **진단(사용자 판단 필요)**: 같은 최종 빌드에서 멀리건만 학습형으로 바꾸면 vs Legacy **71.2%**(CI 68.5~74.0%), 휴리스틱 65.8%보다 약 5.4%p 높음(p≈0.007). Gen 29끼리 단독 A/B는 50.2%로 동등 → 상대에 따라 효과가 다르다. 운영 기본값은 휴리스틱 유지(사용자 사전 결정), 재검토 여부는 사용자 결정.
+- **파일**: `Assets/Project333/Runtime/Application/Services/{AiDecisionService,AiLethalSolver}.cs`, `Assets/Project333/Tests/EditMode/AiPhaseOneOverhaulTests.cs`(신규 3건), `Server/Project333.AiChecks/AiOverhaulBenchmarkChecks.cs`(`s2-step`·`s2-compare`·`--s2-mask`·`--legacy-mulligan`, `SEARCH` 출력), `Server/Project333.PvpServer/BattleSessions/BattleSession.cs`(종료 로그), `docs/pve_ai.md`. `AiPositionEvaluator.cs`는 ④ 제거로 원래대로.
+- **검증**: .NET 8 Release `PvpServer`·`AiChecks`·`AiTrainer` 오류 0(기존 nullable 경고만). `--opening-gold-only`·`--pve-ai-decks-only` PASS. 모든 측정 불법 명령 0·상태 오염 0. `git diff --check` 경고 0. 격리 Unity EditMode(`C:\After333Validation`): AI·`SkyBattleshipTests`·`PowerSatelliteTests` **433/433 PASS**(신규 3건·`AiOwnMasterHpBandTests` 포함). 전체 스위트는 4,690개 중 31개 실패인데, 같은 사본에서 이전 AI 코드(`d139c0ff`)로 돌린 전체 스위트(4,687개)도 **같은 31개가 실패**해 이번 변경과 무관한 기존 실패다(카드 수 119→118 기대값, 연출·튜토리얼·Firewall 주문력, `SpellPowerTests.AiKillSpellPrediction`은 단독 실행 시 통과하는 순서 의존 실패). 결과 `TestResults/editmode_cc20261209_05b.xml`, 비교 `editmode_cc05_oldcode_full.xml`. 실기기·운영 로그 출력은 미확인(배포 전).
+- **문서**: [PvE AI](docs/pve_ai.md) 같은 작업 ID 절.
+- **다음 행동**: 사용자 확인 후 커밋·배포 여부 결정. 배포 후 `[ai-telemetry]` 로그를 모아 운영 탐색 예산(2 vCPU) 판단. 학습형 멀리건 재검토 여부 결정. (예약 해제.)
 
 ## 2026-12-09 — AI 측정 도구 정상화 · 공정 기준 수치 · 멀리건 휴리스틱 복귀 · 탐색 수정 3건 (`CC-20261209-04`)
 
@@ -24,7 +194,20 @@
 - **문서**: [PvE AI](docs/pve_ai.md) 같은 작업 ID 절(측정 방식·전체 수치·남은 과제), [대화 결정](docs/conversation_decisions.md)에 사용자 결정 2건, [최근 인계](docs/antigravity_handoff.md).
 - **검증**: .NET 8 Release 빌드 `PvpServer`·`AiChecks`·`AiTrainer` 오류 0(기존 nullable 경고만). `AiChecks --opening-gold-only`·`--pve-ai-decks-only` PASS, 벤치마크 전 구간 불법 명령·상태 오염 0. 격리 Unity EditMode(`C:\After333Validation`, 바뀐 `Assets` 4개 파일 동기화) AI 전체 + `SkyBattleshipTests` + `PowerSatelliteTests` **430/430 PASS**(`editmode_cc20261209_04.xml`, 신규 5건 포함, `AiOwnMasterHpBandTests`·`AiPhaseOneOverhaulTests` 긴급 보호 회귀 통과). Play 화면·실기기 미확인. `git diff --check` 경고 0.
 - **미수행/남은 과제**: `Gate.Wait()` 비동기화, 첫 수당 대표 리프 구조 개선, `DiverseBeam` 일반화·원거리/비행/관통 긴급 판정·`BigFinisherReadinessValue` 강화 반영, 동적 페이즈 블렌드 제거(기본 꺼짐이라 보류). 커밋·운영 배포·재학습 없음.
-- **다음 행동**: 사용자 확인 후 커밋/푸시 및 Lightsail 운영 재배포 여부 결정(멀리건 기본값 변경은 서버 배포 후 적용). (예약 해제.)
+- **커밋·운영 배포 (`2026-12-09 17:47 KST`, 사용자 요청 '커밋·배포 진행')**: AI 파일만 커밋 `d139c0ff`(17개 파일, `AG-20261209-02`+`CC-20261209-04`, 공유 문서는 해당 항목만, `main` 푸시 완료(`806a3eaa..d139c0ff`)). 약관·계정(`CC-20261209-02`)·`CC-20261209-03` 문서·폰트·`__pycache__`·`Web/`은 미커밋으로 남김. 배포 빌드는 작업 트리 기준(이미 운영 중인 `CC-20261209-02` 포함, 새 마이그레이션 없음): 서버 측 백업 `Live_20261209T084513Z_zUQIPk`(215 MB, 전체 읽기 OK) → `Lightsail_20261209_174501` 빌드 → 같은 빌드로 격리 DB 검사 **136개 + 실제 재시작 복구 PASS** → `/opt/after333/current` 전환·`after333.service` 재시작(직전 `Lightsail_20261209_121920` 롤백용 보존). 기동 로그: 마이그레이션 `0028`까지 적용 유지, `cards.json` 검증 통과, 42 고정 덱, 신경망 gen 29 로드, 예외 0건. 공개 검증 `TestServerEndpoint.ps1` PASS(health Ok, status Ok db=Ok cards=118, WSS 연결), `Legal` 유지. 학습형 멀리건 → 휴리스틱 복귀는 이 배포부터 운영 적용. 클라이언트 변경 없음(앱 재빌드 불필요, AI 코드는 서버에서만 실행).
+- **다음 행동**: `CC-20261209-02` 파일 커밋 여부는 별도 결정. (예약 해제.)
+
+## 2026-12-09 — 운영 서버 자동 보안 업데이트로 골드 던전 취소 · 재발 방지 설정 (`CC-20261209-03`)
+
+- **원인 (운영 로그로 확정):** 15:01 KST `unattended-upgrades`가 `libc6`·`libicu78`·커널 등을 갱신했다. 15:02:57에 `needrestart`가 `after333.service`를 재시작해 진행 중이던 골드 던전이 무승패 취소됐다(서버 종료 처리는 규칙대로 동작). 같은 런으로 15:10에 재도전한 기록이 있다.
+- **적용 (사용자가 Lightsail 브라우저 SSH에서 실행, 게임 서버 재시작 없음):**
+  - `needrestart`가 `after333.service`를 자동 재시작하지 않도록 예외를 추가했다.
+  - `apt-daily-upgrade.timer`를 매일 19:00 UTC(KST 04:00~04:20)로 옮겼다.
+  - 상세 내용은 [docs/lightsail_operations.md](docs/lightsail_operations.md)의 "우분투 자동 보안 업데이트와 게임 서버"에 있다.
+- **검증:** 타이머 NEXT가 19:18 UTC로 나왔고, 설정 파일 내용을 확인했다.
+- **다음 행동:**
+  - 새 라이브러리는 다음 배포나 수동 재시작 때 반영된다.
+  - 커널 적용을 위해 재부팅하면 `after333.service`를 수동으로 시작해야 한다(부팅 시 자동 시작은 보류 상태).
 
 ## 2026-12-09 — 골드던전 실전 분석(`Tank` vs `20HP 오크 대족장` · 전열 `100HP 마스터`) 및 AI 긴급 마스터 보호·2-Ply 응수 구간 보정 (`AG-20261209-02`)
 
@@ -44,7 +227,7 @@
   - **재현 프로브 10/10 PASS** (`1A~1E`, `LETHAL-1/3/4`, `NEAR-LETHAL-6`, `BUSY-HAND` 5장 손패 2타 불굴 처치).
   - **격리 Unity EditMode (`C:\After333Validation`, `editmode_ag20261209_02e.xml`)**: AI 전체(`AiOwnMasterHpBandTests`·`AiMovementPolicyTests`·`AiProducerProtectionTests`·`AiTrapTests`·`AiNeuralModelTests`·신규 2건 포함) + `SkyBattleshipTests` + `PowerSatelliteTests` **425/425 PASS** (`Failed=0`).
   - **.NET 8 Release 빌드 & 오프라인 검증**: `PvpServer`·`AiChecks` 오류 0, `git diff --check` 경고 0, `--opening-gold-only`·`--pve-ai-decks-only` PASS; `--ai-benchmark-only` (240판, 불법 0) vs 구 3-Beam **68.3%**(82W-38L, median `0.18ms`) / vs Phase-1 **65.0%**(78W-42L, +0.8%p); `--replay-losses` (156판) Suite A **67.5%** · Suite B **62.5%** · Suite C **60.0%** · **Suite D `36.1%` (13W-23L, +8.3%p)**; `--loss-audit` Cohort 1 **72.5%**(87W-33L, `budgetEx 1.6%`).
-- **다음 행동**: 사용자 확인 후 커밋/푸시 및 Lightsail 운영 서버 재배포 진행 여부(및 원할 경우 골드던전 스냅샷 저장 확장 여부) 결정. (예약 해제.)
+- **다음 행동**: 커밋 `d139c0ff`·운영 배포 `Lightsail_20261209_174501`로 반영 완료(`CC-20261209-04` 항목 참고). 골드던전 스냅샷 저장 확장 여부는 사용자 결정. (예약 해제.)
 
 ## 2026-12-09 — 커밋·푸시(`806a3eaa`) · 격리 DB 검사 · Lightsail 운영 서버 재배포 (`Lightsail_20261209_104727`, AG-20261209-01)
 
@@ -79,6 +262,16 @@
   - **`--deck-balance-only` (42덱 504판, `69.8s`, 불법 명령 0건)**: **기계 `38.9% → 40.3%`**, **`StdDev 14.3% → 13.0%`**, `25% 미만 0개`.
   - **`--real-meta-audit` (336판, 동세대 양측 vs 실유저 18덱)**: **`32.7%` (110W-226L, 역대 최고, 50%+ 12덱, `mixed-07`/`mixed-08` 각 `75.0%`)**.
 - **다음 행동**: 사용자 확인 후 ① 격리 DB 통합 검사(`RunIsolatedRunAuthorityChecks.ps1`) → 커밋/푸시 및 Lightsail 운영 배포 준비, 또는 ② 기계/야수 하위권 덱 추가 보강 여부 결정. (예약 해제.)
+
+## 2026-12-09 — 로그인 창 약관·만 14세 동의(서버 기록), 계정 삭제, 약관·방침 웹 페이지 초안 · 운영 서버 배포 (CC-20261209-02)
+
+- **사용자 결정**: 높음·중간 항목 모두 진행. 웹 페이지 Cloudflare Pages(after333.com), 본문은 초안 후 사용자 검토, 링크는 웹 페이지 열기, 만 14세 확인 포함, 동의 기록은 처음부터 서버, 계정 삭제는 확인 후 즉시. 상세·운영 절차: [약관·계정 삭제](docs/legal_consent_and_account_deletion.md).
+- **서버**: 마이그레이션 `0028_account_consents_and_deletion.sql`(`account_consents`, `accounts.deleted_at`), `Auth/LegalDocumentSettings.cs`(버전·주소 환경변수), `Auth/GuestAuthService.AccountLegal.cs`(동의 조회/기록, Google 로그인 시 동의 동시 기록, 계정 삭제: 진행 중 전투 거부·지갑/카드/카드팩 ledger 후 비움·런 abandoned·Google 연결/세션 삭제·익명화), `Program.cs`(`GET/POST /account/consent`, `POST /account/delete`, `/server/status`의 `Legal`, 오류 코드 상태값), `AuthDtos.cs`. 격리 검사 `RunAuthorityChecks/AccountLegalChecks.cs` + `-AccountLegalOnly`.
+- **앱**: `AccountLoginGateView` 재설계(동의·만 14세 체크, 링크 글자, 흰색 Google 버튼·공식 G 로고 자리, 약관 동의 모드, 픽셀 패널, 배경 덜 가림, 오류 색), `GameStartSceneController.Legal.cs`(동의 확인·저장·계정 삭제), 자동 Google 로그인은 기기 동의 후에만, `LegalDocuments`/`LocalConsentStore`, `GuestAuthClient`(동의·삭제 API, `/auth/google` 동의 전달), 설정 메뉴 `계정 삭제`(확인 2회), `AccountErrorMessages`(동의·삭제 오류).
+- **웹**: `Web/after333.com/`(약관·개인정보 처리방침·계정 삭제 안내 초안, 공통 CSS, `_headers`). **자리표시자([운영자 이름]·[문의 이메일]·[시행일] 등) 교체와 사용자 검토 후 게시**.
+- **검증**: 서버 Release 빌드 오류 0. 격리 DB `RunIsolatedRunAuthorityChecks.ps1 -AccountLegalOnly` **4개 그룹 PASS**(동의 버전·만 14세 검증, 상태 HTTP, 전투 중 삭제 거부, 삭제 익명화·ledger·토큰 무효화). 격리 Unity EditMode 13개 클래스 **175/175 PASS**(`TestResults/cc1209b_legal.xml`, 신규 `GameStartLegalConsentTests` 7개). 새 경고 없음.
+- **운영 배포 (`2026-12-09 12:21 KST`, `Lightsail_20261209_121920`, 사용자 요청 '서버 배포 진행')**: 배포 전 서버 측 검증 덤프 백업 `/home/ubuntu/after333-db-backups/Live_20261209T031807Z_M0mS5F`(214 MB, 전체 읽기 OK, 외부 사본은 21시 예약 백업) · 같은 릴리스 빌드로 전체 격리 DB 검사 **136개 + 실제 재시작 복구 PASS** → `/opt/after333/releases/Lightsail_20261209_121920`(`root:after333`, `750/640`) → `/opt/after333/current`, `after333.service` 재시작(직전 `Lightsail_20261209_104727` 롤백용 보존). 기동 로그: **마이그레이션 `0028_account_consents_and_deletion` 적용**, `cards.json` 검증 통과, 42 고정 덱, 신경망 gen 29 로드. 공개 검증: `TestServerEndpoint.ps1` PASS(health Ok, status Ok db=Ok cards=118, WSS 연결), `/server/status`의 `Legal`(버전 2026-12-09·after333.com 주소) 확인, `GET /account/consent` 무토큰 401, `POST /account/delete` 확인 단어 없음 400. 웹 페이지는 아직 미게시(링크 주소는 게시 전까지 열리지 않음), 앱 재빌드 필요.
+- **남은 일(사용자)**: Google 공식 G 로고 파일 넣기, 웹 본문 검토·자리표시자 교체·Cloudflare Pages 게시, 앱 빌드, Unity에서 시작 씬 저장(로그인 창 구조 반영). 실기기 미확인.
 
 ## 2026-12-09 — 앱 로그인 Google 전용: Game ID 가입·로그인 제거 (CC-20261209-01)
 

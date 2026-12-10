@@ -18,9 +18,18 @@ namespace Project333.Runtime.Application.Accounts
                 ? "http://127.0.0.1:7333"
                 : baseUrl.TrimEnd('/');
         }
+        public Task<GoogleAuthResponse> AuthenticateGoogleAsync(
+            string idToken,
+            string clientVersion,
+            CancellationToken cancellationToken) =>
+            AuthenticateGoogleAsync(idToken, clientVersion, null, cancellationToken);
+
+        // consent: the login gate's terms/privacy/age agreement, stored by the server in the
+        // same sign-in transaction (2026-12-09). Null when signing in without the gate.
         public async Task<GoogleAuthResponse> AuthenticateGoogleAsync(
             string idToken,
             string clientVersion,
+            ConsentRequestDto consent,
             CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(idToken))
@@ -31,7 +40,8 @@ namespace Project333.Runtime.Application.Accounts
             var request = new GoogleAuthRequest
             {
                 IdToken = idToken,
-                ClientVersion = clientVersion
+                ClientVersion = clientVersion,
+                consent = consent
             };
             var response = await PostJsonAsync<GoogleAuthRequest, GoogleAuthResponse>(
                 "/auth/google",
@@ -125,6 +135,82 @@ namespace Project333.Runtime.Application.Accounts
             return await PostJsonAsync<LogoutAuthRequest, LogoutAuthResponse>(
                 "/auth/logout",
                 request,
+                sessionToken,
+                cancellationToken);
+        }
+
+        public async Task<ConsentStatusResponse> GetConsentStatusAsync(
+            string sessionToken,
+            CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(sessionToken))
+            {
+                throw new InvalidOperationException("Server session token is missing.");
+            }
+
+            return await GetJsonAsync<ConsentStatusResponse>("/account/consent", sessionToken, cancellationToken);
+        }
+
+        public async Task<ConsentStatusResponse> RecordConsentAsync(
+            string sessionToken,
+            ConsentRequestDto consent,
+            CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(sessionToken))
+            {
+                throw new InvalidOperationException("Server session token is missing.");
+            }
+
+            return await PostJsonAsync<ConsentRequestDto, ConsentStatusResponse>(
+                "/account/consent",
+                consent,
+                sessionToken,
+                cancellationToken);
+        }
+
+        // 2026-12-10 (CC-20261210-01): nickname and permanent player code.
+        public async Task<AccountProfileResponse> GetAccountProfileAsync(
+            string sessionToken,
+            CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(sessionToken))
+            {
+                throw new InvalidOperationException("Server session token is missing.");
+            }
+
+            return await GetJsonAsync<AccountProfileResponse>("/account/profile", sessionToken, cancellationToken);
+        }
+
+        public async Task<AccountProfileResponse> SetNicknameAsync(
+            string sessionToken,
+            string nickname,
+            CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(sessionToken))
+            {
+                throw new InvalidOperationException("Server session token is missing.");
+            }
+
+            return await PostJsonAsync<NicknameRequestDto, AccountProfileResponse>(
+                "/account/nickname",
+                new NicknameRequestDto { nickname = nickname },
+                sessionToken,
+                cancellationToken);
+        }
+
+        // Deletes the signed-in account at once (user decision 2026-12-09). Not reversible.
+        public async Task<AccountDeletionResponse> DeleteAccountAsync(
+            string sessionToken,
+            CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(sessionToken))
+            {
+                throw new InvalidOperationException("Server session token is missing.");
+            }
+
+            return await PostJsonAsync<AccountDeletionRequestDto, AccountDeletionResponse>(
+                "/account/delete",
+                new AccountDeletionRequestDto { confirmation = AccountDeletionRequestDto.ConfirmationWord },
                 sessionToken,
                 cancellationToken);
         }
@@ -293,6 +379,7 @@ namespace Project333.Runtime.Application.Accounts
     {
         public string idToken;
         public string clientVersion;
+        public ConsentRequestDto consent;
 
         public string IdToken
         {
@@ -486,6 +573,7 @@ namespace Project333.Runtime.Application.Accounts
         public ServerClientCompatibilityDto ClientCompatibility;
         public ServerAuthenticationStatusDto Authentication;
         public ServerNoticeDto Notice;
+        public ServerLegalDto Legal;
 
         public string name;
         public string status;
@@ -501,6 +589,7 @@ namespace Project333.Runtime.Application.Accounts
         public ServerClientCompatibilityDto clientCompatibility;
         public ServerAuthenticationStatusDto authentication;
         public ServerNoticeDto notice;
+        public ServerLegalDto legal;
 
         public string ResolvedStatus => string.IsNullOrWhiteSpace(Status) ? status : Status;
         public string ResolvedPublicUrl => string.IsNullOrWhiteSpace(PublicUrl) ? publicUrl : PublicUrl;
@@ -511,9 +600,121 @@ namespace Project333.Runtime.Application.Accounts
         public ServerClientCompatibilityDto ResolvedClientCompatibility => ClientCompatibility ?? clientCompatibility;
         public ServerAuthenticationStatusDto ResolvedAuthentication => Authentication ?? authentication;
         // JsonUtility materializes an empty object for an absent field: check the message.
+        public ServerLegalDto ResolvedLegal =>
+            !string.IsNullOrWhiteSpace(Legal?.ResolvedTermsVersion) ? Legal :
+            !string.IsNullOrWhiteSpace(legal?.ResolvedTermsVersion) ? legal : null;
         public ServerNoticeDto ResolvedNotice =>
             !string.IsNullOrWhiteSpace(Notice?.ResolvedMessage) ? Notice :
             !string.IsNullOrWhiteSpace(notice?.ResolvedMessage) ? notice : null;
+    }
+
+    // Terms / privacy versions and public page addresses from /server/status (2026-12-09).
+    [Serializable]
+    public sealed class ServerLegalDto
+    {
+        public string TermsVersion;
+        public string PrivacyVersion;
+        public string TermsUrl;
+        public string PrivacyUrl;
+        public string AccountDeletionUrl;
+
+        public string termsVersion;
+        public string privacyVersion;
+        public string termsUrl;
+        public string privacyUrl;
+        public string accountDeletionUrl;
+
+        public string ResolvedTermsVersion => string.IsNullOrWhiteSpace(TermsVersion) ? termsVersion : TermsVersion;
+        public string ResolvedPrivacyVersion => string.IsNullOrWhiteSpace(PrivacyVersion) ? privacyVersion : PrivacyVersion;
+        public string ResolvedTermsUrl => string.IsNullOrWhiteSpace(TermsUrl) ? termsUrl : TermsUrl;
+        public string ResolvedPrivacyUrl => string.IsNullOrWhiteSpace(PrivacyUrl) ? privacyUrl : PrivacyUrl;
+        public string ResolvedAccountDeletionUrl =>
+            string.IsNullOrWhiteSpace(AccountDeletionUrl) ? accountDeletionUrl : AccountDeletionUrl;
+    }
+
+    [Serializable]
+    public sealed class ConsentRequestDto
+    {
+        public string termsVersion;
+        public string privacyVersion;
+        public bool ageConfirmed;
+        public string clientVersion;
+    }
+
+    [Serializable]
+    public sealed class ConsentStatusResponse
+    {
+        public string RequiredTermsVersion;
+        public string RequiredPrivacyVersion;
+        public string AcceptedTermsVersion;
+        public string AcceptedPrivacyVersion;
+        public bool AgeConfirmed;
+        public string AgreedAtUtc;
+        public bool IsCurrent;
+        public string TermsUrl;
+        public string PrivacyUrl;
+        public string AccountDeletionUrl;
+
+        public string requiredTermsVersion;
+        public string requiredPrivacyVersion;
+        public string acceptedTermsVersion;
+        public string acceptedPrivacyVersion;
+        public bool ageConfirmed;
+        public string agreedAtUtc;
+        public bool isCurrent;
+
+        public bool ResolvedIsCurrent => IsCurrent || isCurrent;
+        public string ResolvedRequiredTermsVersion =>
+            string.IsNullOrWhiteSpace(RequiredTermsVersion) ? requiredTermsVersion : RequiredTermsVersion;
+        public string ResolvedRequiredPrivacyVersion =>
+            string.IsNullOrWhiteSpace(RequiredPrivacyVersion) ? requiredPrivacyVersion : RequiredPrivacyVersion;
+    }
+
+    [Serializable]
+    public sealed class NicknameRequestDto
+    {
+        public string nickname;
+    }
+
+    [Serializable]
+    public sealed class AccountProfileResponse
+    {
+        public string Nickname;
+        public bool NicknameRequired;
+        public string PlayerCode;
+        public string NicknameChangeAvailableAtUtc;
+        public int NicknameChangeCooldownDays;
+        public bool NicknameEnforced;
+
+        public string nickname;
+        public bool nicknameRequired;
+        public string playerCode;
+        public string nicknameChangeAvailableAtUtc;
+        public int nicknameChangeCooldownDays;
+
+        public string ResolvedNickname => string.IsNullOrWhiteSpace(Nickname) ? nickname ?? string.Empty : Nickname;
+        public bool ResolvedNicknameRequired => NicknameRequired || nicknameRequired;
+        public string ResolvedPlayerCode => string.IsNullOrWhiteSpace(PlayerCode) ? playerCode ?? string.Empty : PlayerCode;
+        public string ResolvedNicknameChangeAvailableAtUtc =>
+            string.IsNullOrWhiteSpace(NicknameChangeAvailableAtUtc)
+                ? nicknameChangeAvailableAtUtc ?? string.Empty
+                : NicknameChangeAvailableAtUtc;
+    }
+
+    [Serializable]
+    public sealed class AccountDeletionRequestDto
+    {
+        public const string ConfirmationWord = "DELETE";
+        public string confirmation;
+    }
+
+    [Serializable]
+    public sealed class AccountDeletionResponse
+    {
+        public bool Deleted;
+        public bool deleted;
+
+        public bool ResolvedDeleted => Deleted || deleted;
     }
 
     // Operator notice from /server/status (2026-12-08). Plain text only.

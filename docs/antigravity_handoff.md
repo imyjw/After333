@@ -12,7 +12,66 @@
 
 Unity **6000.3.12f1**, uGUI, 서버 ASP.NET Core/.NET8, PostgreSQL18, HTTP/WSS 서버 권위 구조는 그대로다. 새 도구가 `AGENTS.md`를 자동으로 읽었다고 가정하지 말고 읽은 파일과 적용할 규칙을 첫 응답에서 확인한다.
 
-## 2026-12-09 AI 측정 도구 정상화 · 공정 기준 수치 · 멀리건 휴리스틱 복귀 · 탐색 수정 3건 (`CC-20261209-04`, 소스 완료·격리 검증 완료·커밋 시점 운영 미배포)
+## 2026-12-10 덱 빌딩 화면 개선 · 씬 진입 로딩 가림막 (`CC-20261210-04`, 소스 완료·격리 검증·미커밋)
+
+- 덱 빌딩: 한국어 문구·오류(`AccountErrorContext.DeckBuilding`), 진입 시 오버레이 로딩 상태(`DraftOverlayPresenter.ShowLoading`), `BottomRule`·`DeckBuildingFooter` 제거 + 안내 문구는 헤더 상태 줄, 제시 카드 아래 강화 별(런타임·저장 안 함), 덱 패널 구성 요약(런타임), 덱 목록 낮은 비용 순, 씬 전체 NeoDunggeunmo, 설정 `포기` 표시. 레이아웃 변경은 `DraftOverlayPresenter.DeckBuilding.cs`의 `ApplyDeckBuildingLayoutV2`가 Play와 편집 모드(씬을 열 때) 모두 적용하고, 편집 모드에서는 바뀐 경우에만 씬을 dirty로 표시한다(자동 저장 없음).
+- 공용 `Presentation/SceneLoadingCover.cs`(정렬 29980, 20초 안전 해제): 상점·보유 카드 첫 로딩, 드래프트 씬 계정 새로고침, 서버 AI 전투 첫 상태 전. 시작 화면은 12-08 결정으로 제외, 튜토리얼은 서버 로딩 없음, PvP는 기존 매칭 오버레이 사용.
+
+## 2026-12-10 시작 화면 프로필 창 · 미사용 TMP 폰트 이동 (`CC-20261210-02`, 소스 완료·격리 검증 완료·미커밋)
+
+- 계정 패널 탭 → 프로필 창(닉네임, `#플레이어 코드` + 오른쪽 복사 아이콘, 현재 런). `AccountProfileView.cs`·`GameStartSceneController.Profile.cs`, 뒤로가기는 `GlobalSettingsMenuController`. 런타임 생성이라 씬 변화 없음.
+- 참조 없는 139.6MB TMP 폰트 에셋을 `Resources/Project333/UI/` → `Art/Fonts/`로 이동(GUID 유지). Resources에 20MB 넘는 `.asset`이 다시 생기면 `GameStartProfileTests.Resources_HoldNoOversizedFontAtlas`가 실패한다.
+
+## 2026-12-10 닉네임 필수 · 고유 플레이어 코드 (`CC-20261210-01`, 소스 완료·격리 검증 완료·미커밋/미배포)
+
+- 동작: 로그인 → 약관 동의 → 닉네임 창(필수, 닫기 없음) → 메인. 기존 계정도 다음 접속 때 정한다. 중복 허용, 2~10자 한글·영문·숫자, 금칙어 차단, 설정 메뉴 `닉네임 변경`은 30일에 한 번. 계정 패널 `닉네임 #CODE`. 전투 화면 상대 닉네임은 2차 보류.
+- 수정 위치: 규칙 `Application/Accounts/NicknameRules.cs`(서버 링크), 서버 `0029_account_nicknames.sql`·`Auth/GuestAuthService.Nickname.cs`·`Program.cs`(`GET /account/profile`, `POST /account/nickname`, 런/골드 던전 시작 차단은 `PROJECT333_REQUIRE_NICKNAME`, 기본 꺼짐)·선물 도구 코드 검색, 앱 `NicknameSetupView.cs`·`GameStartSceneController.Nickname.cs`·설정 메뉴·`AccountErrorMessages`, 처리방침 웹 문구.
+- 주의: 마이그레이션이 미설정 계정의 `display_name`을 `모험가`로 바꾼다(예전 Google 이름 제거). 서버 차단은 새 앱 배포 뒤에 켠다. 상세: [닉네임](account_nickname.md).
+
+## 2026-12-10 광역 카드 대비 분산 배치 롤백 · AI 작업 ID 재번호 (`CC-20261210-09`, 소스 완료·격리 검증 완료·미커밋/미배포)
+
+- 사용자 요청으로 `CC-20261210-07`의 광역 분산 배치(`SpreadAgainstAreaCards`, `AreaClusterPenalty`, 먼 빈 타일 소환 후보)를 제거하고 기존 `PublicAoESpreadPenalty`로 복귀. 상대 관통 인식은 유지. AI 테스트 440/440.
+- 같은 날 다른 세션이 `CC-20261210-01~05`를 써서 이 세션의 AI 작업을 `-06`(생산 소환물 안전 배치)·`-07`(관통 인식)·`-08`(생산 소환물 보호 우선순위)로 재번호했다.
+
+## 2026-12-10 AI 생산 소환물 보호 우선순위 (`CC-20261210-08`, 소스 완료·격리 검증 완료·미커밋/미배포)
+
+- 보호 우선순위를 카드 비용 순위에서 턴당 생산 가치 → 골드/손패 필요 자원 → 낮은 체력 순으로 바꾸고(`PrioritizeProducersByOutput`), 원자력 발전소 같은 파괴 시 폭발은 상대·AI 손해 차이로 지킬지 정한다. 더 중요한 생산물로 보호자를 옮기는 이동을 막던 상한을 이 경우만 풀었다.
+- 객잔 → 상단 보호 이동 재현·해결. 공정 측정 49.1%(악화 없음). 상세: [PvE AI](pve_ai.md), [PROGRESS](../PROGRESS.md).
+
+## 2026-12-10 AI 상대 관통 인식 · 광역 카드 대비 분산 배치 (`CC-20261210-07`, 분산 배치는 `CC-20261210-09`에서 롤백, 소스 완료·격리 검증 완료·미커밋/미배포)
+
+- 같은 열 두 칸 중 한쪽이 상대 관통 공격을 받으면 반대쪽이 죽는 손해를 평가에 넣고, 그 위험을 없애는 이동을 후보로 만든다(`AccountForEnemyPiercing`). 상대가 낼 수 있는 광역 카드 범위에 여러 소환물이 몰리면 가볍게 감점하고, 가장 먼 빈 타일을 소환 후보로 낸다(`SpreadAgainstAreaCards`).
+- 유니콘 장면: 마스터가 물러나 제자와 다른 열. 광역 장면: 소환 두 장 간격 2열. 공정 측정 51.6%·51.0%. 상세: [PvE AI](pve_ai.md), [PROGRESS](../PROGRESS.md).
+
+## 2026-12-10 AI 생산 소환물 안전 배치 (`CC-20261210-06`, 소스 완료·격리 검증 완료·미커밋/미배포)
+
+- 이번 턴 소환한 생산 소환물(아직 생산 전)이 상대 공개 공격자들의 다음 턴 피해로 파괴되면 소재·생산·엄호 가치를 0으로 본다(`DiscountExposedFreshProducers`). 엘프 장로 앞 마나의 샘 소환 → 턴 종료로 바뀌고, 위협을 먼저 없앨 수 있으면 처치 후 소환한다.
+- 공정 측정 49.7%(악화 없음). 상세: [PvE AI](pve_ai.md), [PROGRESS](../PROGRESS.md).
+
+## 2026-12-10 AI 반격 불가 → 근접 공격 조합 · 은신 살수 (`CC-20261209-08`, 소스 완료·격리 검증 완료·미커밋/미배포)
+
+- 근접 공격과 반격은 동시 처리라 살수가 처치해도 반격에 같이 죽을 수 있다. 행동 생성기가 [반격 불가 주문(점혈·빙결 수류탄·섬광탄·EMP), 그 대상 근접 공격] 두 명령 행동을 추가하고(`CounterDisableMeleeCombos`), 평가가 은신 중인 살수·살문주에 공격력만큼 가치를 더한다(`ValueHiddenRehidingAssassins`).
+- 바쁜 턴에서도 "점혈 → 처치 → 재은신", 일반 근접도 "기절 → 처치·생존". 공정 측정 49.7%·51.1%(악화 없음). 상세: [PvE AI](pve_ai.md), [PROGRESS](../PROGRESS.md).
+
+## 2026-12-09 AI 숨은 트랩 추론 (`CC-20261209-07`, 소스 완료·격리 검증 완료·미커밋/미배포)
+
+- 상대 숨은 트랩을 공개 자원(발동 가능 비용)·문명 신호로 추론하고, 발동 조건에 맞는 행동이 무사히 지나가면 그 후보를 지운다(`AiTrapRiskModel`, 스위치 `InferHiddenTrapRisk`). 탐색은 각 후보에 처음 걸리는 행동에 기대 손해를 매겨, 잃어도 되는 유닛으로 먼저 확인하고 강한 유닛은 그 뒤에 쓴다(공격·소환 모두).
+- 사용자 예시 재현: 아처 → 탱크 → 골렘(반응 장갑 소모). 공정 측정 50.8%(악화 없음). 자기 시한폭탄 반대 방향 할인은 46.9%·효과 없음으로 제외. 상세: [PvE AI](pve_ai.md), [PROGRESS](../PROGRESS.md).
+
+## 2026-12-09 AI 시한폭탄 회피 (`CC-20261209-06`, 소스 완료·격리 검증 완료·미커밋/미배포)
+
+- 상대 시한폭탄이 AI가 다시 행동하기 전에 터지면, 그 피해로 확실히 파괴될 AI 소환물은 소재·생산·엄호 가치를 0으로 본다(`AiPositionEvaluator`, 스위치 `DiscountTimedBombDoomedOccupants`). 상단 소환 → 마스터 전열 엄호로 이어지던 실전 실수를 막고, 살아남는 소환물·쓸모 있는 주문·보드 킬 방어 소환은 그대로 고른다.
+- 공정 측정 51.2%(CI 48.3~54.1%, 악화 없음). 확인 시나리오는 `AiChecks --timed-bomb-only`. 상세: [PvE AI](pve_ai.md), [PROGRESS](../PROGRESS.md).
+
+## 2026-12-09 AI 운영 탐색 계측 · `PositionKey` 재사용 · 킬각/빔 버그 수정 2건 (`CC-20261209-05`, 소스 완료·격리 검증 완료·미커밋/미배포)
+
+- **운영 계측**: 서버 AI 전투가 끝나면 `[ai-telemetry]` 한 줄(결정 수·캐시·시뮬레이션·깊이·결정 시간 avg/p95/max·예산 소진·턴 상한·킬각·미평가 응수 후보)을 남긴다(`AiSearchTelemetry`, `BattleSession.LogServerAiTelemetryOnce`). 배포 후 2 vCPU 운영에서 탐색 예산이 실제로 묶이는지 이 로그로 판단한다.
+- **속도**: `PositionKey` 노드당 3회 → 1회. 후보 결정 평균 −8.6%, p95 −10.6%, 승률 무회귀(67.0% → 67.6% vs Legacy).
+- **채택(스위치 기본 켜짐, Legacy 설정은 끔)**: `DepthAwareLethalSolver`(킬각 솔버 재방문 깊이 버그 + 숨은 트랩 시 약한 공격자 선두) 49.2%, `ClassifyDeepBeamByParentState`(`DiverseBeam` 깊은 수 직전 보드 분류) 52.1%.
+- **측정 후 제거**: 2-Ply 안전 리프(49.9%), 저체력 손패 위협 페널티(47.0%). 구현은 공유 노트에 보관.
+- **최종**: vs 2단계 전 49.7%(변화 없음), vs Legacy 65.8%. 학습형 멀리건으로 바꾸면 vs Legacy 71.2%(+5.4%p, Gen 29 단독 A/B는 50.2%) → 재검토는 사용자 결정. 상세: [PvE AI](pve_ai.md), [PROGRESS](../PROGRESS.md).
+
+## 2026-12-09 AI 측정 도구 정상화 · 공정 기준 수치 · 멀리건 휴리스틱 복귀 · 탐색 수정 3건 (`CC-20261209-04`, 소스 완료·격리 검증 완료·커밋 `d139c0ff`(푸시 완료)·**운영 배포 완료 `Lightsail_20261209_174501`(17:47 KST)**)
 
 - **측정 도구**: 벤치마크·트레이너 아레나·멀리건 A/B를 듀플리케이트 쌍(덱·셔플·좌석·선공·강화 레벨 고정, AI만 교대)과 42덱 균등 순회로 바꿨다. 강화 Lv.1~3 대칭 혼합, 미완료 = 무승부(HP 차 40 판정 제거), 쌍 단위 95% 신뢰구간, 동일 연산량 비교군 추가. 리그 덱 방향의 짝홀 교란과 미러 좌석 탐색기의 Lv.0 시뮬레이션도 고쳤다. 상세: [PvE AI](pve_ai.md)의 같은 작업 ID 절.
 - **공정 기준 수치 (Gen 29, 1,008판)**: vs Legacy 3-Beam 설정 71.4%(CI 68.6~74.2%), vs 동일 연산량 휴리스틱 63.4%(CI 60.6~66.3%).
@@ -21,11 +80,18 @@ Unity **6000.3.12f1**, uGUI, 서버 ASP.NET Core/.NET8, PostgreSQL18, HTTP/WSS �
 - **탐색 수정 3건 (`AiDecisionService.cs`, 각 스위치 기본 켜짐)**: ① 위기 시 마스터 보호 이동을 2-Ply 응수 평가 앞쪽에 배치(52.6%), ② 후퇴한 마스터의 같은 경로 내 전열 재노출 차단(51.0%), ③ 턴 누적 상한을 킬각 솔버 뒤로 옮기고 결정 예산에 비례(50.0%). 모두 앞 단계 대비 악화 없음으로 채택. 최종 vs 이전 직접 비교 50.5%(CI 47.6~53.4%): 측정 가능한 강도 변화 없음(정합성 수정·단순화).
 - **사용자 결정 반영**: 2-Ply 응수 층의 마스터 HP 구간 적분은 정식 예외(행동 평가는 단일 구간 유지), [대화 결정](conversation_decisions.md)에 기록.
 
-## 2026-12-09 골드던전 실전 포렌식 및 AI 긴급 마스터 보호·2-Ply 구간 보정 (`AG-20261209-02`, 소스 완료·격리 검증 완료·커밋 시점 운영 미배포)
+## 2026-12-09 골드던전 실전 포렌식 및 AI 긴급 마스터 보호·2-Ply 구간 보정 (`AG-20261209-02`, 소스 완료·격리 검증 완료·커밋 `d139c0ff`(푸시 완료)·**운영 배포 완료 `Lightsail_20261209_174501`**)
 
 - **실전 제보 분석 (`challenge-ab565146e73d4452a51ad00cbaef4f7d`, `pve-theme-machine-07`)**: 골드던전은 `challenge-<hex>` 문자열 ID를 사용해 `uuid` 전용인 `pvp_battle_snapshots`/`pvp_battle_command_log`에는 보드 스냅샷이 남지 않으며 `ai_challenge_attempts`와 `journalctl` 이벤트 로그로 확인. `오크 대족장`(70 HP, 물방 10, 불굴)이 탱크(60) 1타로 20 HP가 된 상태에서 불굴이 살아 있어 단독 2타 처치가 불가했고, 동시에 전열 100 HP 마스터 대피 이동이 `AiMovementPolicy`(후열 생산자 잠금·건물/원거리/<20 HP 방패 거부)·`AiOpponentReplyEvaluator`(80 HP 경계 넘는 피해를 단일 1.2 구간으로 과소평가)·`AiDecisionService`(탐색 내 마스터 이중 이동 오염 및 불굴 2타 빔 밀림)로 인해 차단된 것을 재현·수정했다.
 - **수정 파일**: `AiMovementPolicy.cs` (`IsMasterSurvivalEmergency` / `IsEmergencyMasterProtectionMove` + 건물 방패 허용), `AiActionGenerator.cs` (긴급 마스터 보호 이동 우선순위 95), `AiOpponentReplyEvaluator.cs` (`EvaluatePiecewiseOwnMasterReplyLoss` 구간별 적분), `AiDecisionService.cs` (위기 시 Top-K 보호 이동 슬롯·`"Move:MasterSave"`·`"Attack:Endure"` 빔 버킷·`MovedToCoordInSearchPath` 이중 이동 차단), `AiPhaseOneOverhaulTests.cs` (신규 회귀 테스트 2건).
 - **검증**: 격리 Unity EditMode **425/425 PASS** (`editmode_ag20261209_02e.xml`), 서버 Release 빌드 오류 0, `git diff --check` 경고 0, `--ai-benchmark-only` vs 구 3-Beam 68.3% / vs Phase-1 65.0%, `--replay-losses` Suite D 36.1%(+8.3%p), `--loss-audit` Cohort 1 72.5%.
+
+## 2026-12-09 약관·만 14세 동의 서버 기록, 계정 삭제, 웹 페이지 초안 (`CC-20261209-02`, 소스 완료·격리 검증 완료·**운영 배포 완료 `Lightsail_20261209_121920`(12:21 KST, 마이그레이션 0028)**·웹 미게시·앱 재빌드 필요)
+
+- 로그인 창 동의(약관·개인정보 처리방침 링크 → after333.com, 만 14세)는 필수이고 `/auth/google`에 함께 보내 서버 `account_consents`에 기록한다. 기존 계정·버전 상승 시 같은 창의 약관 동의 모드가 메뉴를 막는다(구서버 404는 무시). 자동 Google 로그인은 기기 동의 뒤에만.
+- 설정 메뉴 `계정 삭제` → `POST /account/delete`(확인 단어 `DELETE`, 진행 중 전투 거부, 즉시 익명화·ledger 기록). 성공 후 자동 Google 로그인 억제.
+- 새 마이그레이션 `0028`. 약관 버전·주소는 `PROJECT333_TERMS_VERSION` 등 환경변수. 웹 페이지 초안 `Web/after333.com/`(Cloudflare Pages 게시 예정, 자리표시자 교체 필요). 상세: `docs/legal_consent_and_account_deletion.md`.
+- 검증: 격리 DB `-AccountLegalOnly` 4개 그룹 PASS, EditMode 175/175 PASS. 배포 전 전체 격리 DB 136개+재시작 복구 PASS, 서버 측 사전 덤프 `Live_20261209T031807Z_M0mS5F`, 공개 엔드포인트·`Legal`·새 API 응답 확인. 직전 릴리스 `Lightsail_20261209_104727` 롤백용 보존.
 
 ## 2026-12-09 앱 로그인 Google 전용 (`CC-20261209-01`, 소스 완료·격리 검증 완료·실기기 미확인)
 

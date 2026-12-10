@@ -45,6 +45,8 @@ public sealed partial class BattleSession
     private readonly List<BattleCardDrawEvent> _pendingCombatLogCardDrawEvents = new();
     private AiDecisionService? _aiDecisionService;
     private bool _aiPlanning;
+    private string? _serverAiDeckId;
+    private bool _aiTelemetryLogged;
     private Guid _resultId = Guid.NewGuid();
     private string _resultEndedReason = "normal";
     private BattleResult? _finalResult;
@@ -361,7 +363,10 @@ public sealed partial class BattleSession
             var opponentLabel = UseServerAiOpponent ? "server AI" : "human player";
             var metadataSummary = FormatSeatMetadataSummary();
             if (selectedAiDeck != null)
+            {
+                _serverAiDeckId = selectedAiDeck.Id;
                 metadataSummary += $"AI deck: {selectedAiDeck.Id}. ";
+            }
             message = $"Battle started in match {MatchId}. Opponent is {opponentLabel}. PlayerA deck cards: {playerDeckCardIds.Count}. Opponent deck cards: {opponentDeckCardIds.Count}. {metadataSummary}Random first player: {FormatRuntimeSeat(firstPlayerId)}.";
             return true;
         }
@@ -1276,11 +1281,25 @@ public sealed partial class BattleSession
 
     private void CaptureResultIfEnded()
     {
+        LogServerAiTelemetryOnce();
         if (_resultQueued || _resultOutbox == null) return;
         var result = GetFinalResult();
         if (result == null) return;
         _resultOutbox.Capture(result);
         _resultQueued = true;
+    }
+
+    // One summary line per finished server AI battle: search counts and timings only (no account, deck card or token data).
+    private void LogServerAiTelemetryOnce()
+    {
+        if (_aiTelemetryLogged || _aiDecisionService == null) return;
+        var state = _battleFlowController?.CurrentBattleState;
+        if (state?.Result == null || !state.Result.HasResult) return;
+        _aiTelemetryLogged = true;
+        var outcome = state.Result.IsDraw ? "draw" : state.Result.Winner == PlayerId.AI ? "ai-win" : "ai-loss";
+        Console.WriteLine(
+            $"[ai-telemetry] match={MatchId} deck={_serverAiDeckId ?? "restored"} result={outcome} turns={state.TurnNumber} " +
+            _aiDecisionService.Telemetry.FormatSummary());
     }
 
     public Task PersistResultAsync(CancellationToken cancellationToken)
@@ -5694,17 +5713,34 @@ public sealed partial class BattleSession
         _seatMetadata.TryGetValue(PlayerIdDto.Player, out var humanSeat);
         var playerRunWins = humanSeat?.RunWins ?? 0;
         var playerUpgrades = humanSeat?.CardUpgradeLevels;
-        var targetLevel = AiUpgradeLevelPolicy.ResolveTargetLevel(
-            isGoldDungeon: AiChallengeAttemptId.HasValue,
-            playerRunWins: playerRunWins,
-            playerDeckCardIds: playerDeckCardIds,
-            playerCardUpgradeLevels: playerUpgrades,
-            cardDefinitionProvider: _cardDefinitionProvider);
-
-        var levels = AiUpgradeLevelPolicy.BuildAiCardUpgradeLevels(
-            opponentDeckCardIds,
-            _cardDefinitionProvider,
-            targetLevel);
+        Dictionary<string, int> levels;
+        if (AiChallengeAttemptId.HasValue)
+        {
+            // Gold dungeon: floor of the player's deck average, Lv.0..Lv.3 (CC-20261210-05).
+            var goldDungeonLevel = AiUpgradeLevelPolicy.ResolveGoldDungeonLevel(
+                playerDeckCardIds,
+                playerUpgrades,
+                _cardDefinitionProvider);
+            levels = AiUpgradeLevelPolicy.BuildAiCardUpgradeLevels(
+                opponentDeckCardIds,
+                _cardDefinitionProvider,
+                goldDungeonLevel);
+        }
+        else
+        {
+            // Normal battle AI fallback: player's deck average + 0.125 per 5 run wins, split proportionally
+            // (CC-20261210-10). The chosen split is persisted in snapshots, so reconnect/restore keep it.
+            var targetAverage = AiUpgradeLevelPolicy.ResolveNormalBattleTargetAverage(
+                playerRunWins,
+                playerDeckCardIds,
+                playerUpgrades,
+                _cardDefinitionProvider);
+            levels = AiUpgradeLevelPolicy.BuildProportionalAiCardUpgradeLevels(
+                opponentDeckCardIds,
+                _cardDefinitionProvider,
+                targetAverage,
+                Random.Shared);
+        }
         foreach (var pair in levels)
         {
             _aiCardUpgradeLevels[pair.Key] = pair.Value;

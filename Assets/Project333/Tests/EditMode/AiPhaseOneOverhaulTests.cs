@@ -66,28 +66,108 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void UpgradeLevelPolicy_GoldDungeonIsAlwaysLevelOne_NormalBattleScalesWithWinsAndDeck()
+        public void UpgradeLevelPolicy_GoldDungeonFloorsPlayerDeckAverage_NormalBattleScalesWithWinsAndDeck()
         {
             var provider = LoadRealProvider();
             var deck = Enumerable.Repeat("Goblin", 33).ToArray();
             var lv0 = new Dictionary<string, int>();
+            var lv1 = new Dictionary<string, int> { ["Goblin"] = 1 };
             var lv2 = new Dictionary<string, int> { ["Goblin"] = 2 };
             var lv3 = new Dictionary<string, int> { ["Goblin"] = 3 };
 
-            // Gold dungeon is strictly Lv.1 regardless of player run wins or player deck level.
-            Assert.That(AiUpgradeLevelPolicy.ResolveTargetLevel(true, 0, deck, lv0, provider), Is.EqualTo(1));
-            Assert.That(AiUpgradeLevelPolicy.ResolveTargetLevel(true, 30, deck, lv3, provider), Is.EqualTo(1));
+            // Gold dungeon (CC-20261210-05): floor of the player's upgradeable-card average, Lv.0..Lv.3.
+            // Run wins are ignored, and an un-upgraded player faces an un-upgraded AI.
+            Assert.That(AiUpgradeLevelPolicy.ResolveGoldDungeonLevel(deck, lv0, provider), Is.EqualTo(0));
+            Assert.That(AiUpgradeLevelPolicy.ResolveGoldDungeonLevel(deck, lv1, provider), Is.EqualTo(1));
+            Assert.That(AiUpgradeLevelPolicy.ResolveGoldDungeonLevel(deck, lv2, provider), Is.EqualTo(2));
+            Assert.That(AiUpgradeLevelPolicy.ResolveGoldDungeonLevel(deck, lv3, provider), Is.EqualTo(3));
 
-            // Normal battle dynamically scales Lv.1..Lv.3 with player wins + player deck upgrade average.
-            Assert.That(AiUpgradeLevelPolicy.ResolveTargetLevel(false, 0, deck, lv0, provider), Is.EqualTo(1));
-            Assert.That(AiUpgradeLevelPolicy.ResolveTargetLevel(false, 10, deck, lv2, provider), Is.EqualTo(2));
-            Assert.That(AiUpgradeLevelPolicy.ResolveTargetLevel(false, 25, deck, lv3, provider), Is.EqualTo(3));
+            // Mixed deck: 17 Goblin + 16 Cerberus (both upgradeable). The AI never exceeds the average.
+            var mixedDeck = Enumerable.Repeat("Goblin", 17).Concat(Enumerable.Repeat("Cerberus", 16)).ToArray();
+            var fewUpgrades = new Dictionary<string, int> { ["Goblin"] = 1 }; // avg 17/33 = 0.52
+            var mostlyHigh = new Dictionary<string, int> { ["Goblin"] = 3 }; // avg 51/33 = 1.55
+            var nearMax = new Dictionary<string, int> { ["Goblin"] = 3, ["Cerberus"] = 2 }; // avg 83/33 = 2.52
+            Assert.That(AiUpgradeLevelPolicy.ResolveGoldDungeonLevel(mixedDeck, fewUpgrades, provider), Is.EqualTo(0));
+            Assert.That(AiUpgradeLevelPolicy.ResolveGoldDungeonLevel(mixedDeck, mostlyHigh, provider), Is.EqualTo(1));
+            Assert.That(AiUpgradeLevelPolicy.ResolveGoldDungeonLevel(mixedDeck, nearMax, provider), Is.EqualTo(2));
+
+            // Lv.0 target leaves every AI card un-upgraded.
+            Assert.That(AiUpgradeLevelPolicy.BuildAiCardUpgradeLevels(deck, provider, 0), Is.Empty);
+
+            // Normal battle target average (CC-20261210-10): player's average + 0.125 per 5 run wins, max +0.75, Lv.0..3.
+            Assert.That(AiUpgradeLevelPolicy.ResolveNormalBattleTargetAverage(0, deck, lv0, provider), Is.EqualTo(0.0).Within(1e-9));
+            Assert.That(AiUpgradeLevelPolicy.ResolveNormalBattleTargetAverage(4, deck, lv0, provider), Is.EqualTo(0.0).Within(1e-9));
+            Assert.That(AiUpgradeLevelPolicy.ResolveNormalBattleTargetAverage(5, deck, lv0, provider), Is.EqualTo(0.125).Within(1e-9));
+            Assert.That(AiUpgradeLevelPolicy.ResolveNormalBattleTargetAverage(14, deck, lv1, provider), Is.EqualTo(1.25).Within(1e-9));
+            Assert.That(AiUpgradeLevelPolicy.ResolveNormalBattleTargetAverage(29, deck, lv2, provider), Is.EqualTo(2.625).Within(1e-9));
+            Assert.That(AiUpgradeLevelPolicy.ResolveNormalBattleTargetAverage(30, deck, lv0, provider), Is.EqualTo(0.75).Within(1e-9));
+            Assert.That(AiUpgradeLevelPolicy.ResolveNormalBattleTargetAverage(32, deck, lv1, provider), Is.EqualTo(1.75).Within(1e-9));
+            Assert.That(AiUpgradeLevelPolicy.ResolveNormalBattleTargetAverage(99, deck, lv1, provider), Is.EqualTo(1.75).Within(1e-9));
+            Assert.That(AiUpgradeLevelPolicy.ResolveNormalBattleTargetAverage(30, deck, lv3, provider), Is.EqualTo(3.0).Within(1e-9));
 
             // Non-upgradeable cards remain excluded (Lv.0), while upgradeable cards get targetLevel.
             var aiDeck = new[] { "Goblin", "PowerPlant", "ManaStone" };
             var built = AiUpgradeLevelPolicy.BuildAiCardUpgradeLevels(aiDeck, provider, 2);
             Assert.That(built["Goblin"], Is.EqualTo(2));
             Assert.That(built.ContainsKey("ManaStone"), Is.EqualTo(CardUpgradeRules.IsCardUpgradeable(provider.GetRequired("ManaStone"))));
+        }
+
+        [Test]
+        public void UpgradeLevelPolicy_NormalBattleSplitsAiLevelsToMatchTargetAverage()
+        {
+            var provider = LoadRealProvider();
+            // 11 distinct upgradeable cards x 3 copies = 33 cards.
+            var upgradeableIds = provider.GetAll()
+                .Where(CardUpgradeRules.IsCardUpgradeable)
+                .Select(def => def.CardId)
+                .OrderBy(id => id, StringComparer.Ordinal)
+                .Take(11)
+                .ToArray();
+            Assert.That(upgradeableIds.Length, Is.EqualTo(11));
+            var aiDeck = upgradeableIds.SelectMany(id => Enumerable.Repeat(id, 3)).ToArray();
+
+            double CopyWeightedAverage(Dictionary<string, int> levels) =>
+                aiDeck.Average(id => levels.TryGetValue(id, out var lv) ? lv : 0);
+
+            // Integer targets: every upgradeable card at that level (Lv.0 entries omitted).
+            Assert.That(AiUpgradeLevelPolicy.BuildProportionalAiCardUpgradeLevels(aiDeck, provider, 0.0, new System.Random(1)), Is.Empty);
+            var allTwo = AiUpgradeLevelPolicy.BuildProportionalAiCardUpgradeLevels(aiDeck, provider, 2.0, new System.Random(1));
+            Assert.That(upgradeableIds.All(id => allTwo[id] == 2), Is.True);
+            var allThree = AiUpgradeLevelPolicy.BuildProportionalAiCardUpgradeLevels(aiDeck, provider, 3.0, new System.Random(1));
+            Assert.That(upgradeableIds.All(id => allThree[id] == 3), Is.True);
+
+            // Fractional targets: only floor/ceil levels are used and the copy-weighted average stays
+            // within two copies (of 33) of the target, for several random seeds.
+            foreach (var target in new[] { 0.125, 0.5, 0.75, 1.25, 1.5, 2.625 })
+            {
+                for (var seed = 0; seed < 20; seed++)
+                {
+                    var levels = AiUpgradeLevelPolicy.BuildProportionalAiCardUpgradeLevels(
+                        aiDeck, provider, target, new System.Random(seed));
+                    var floor = (int)Math.Floor(target);
+                    Assert.That(upgradeableIds.All(id =>
+                    {
+                        var lv = levels.TryGetValue(id, out var v) ? v : 0;
+                        return lv == floor || lv == floor + 1;
+                    }), Is.True, $"target {target} seed {seed}: only Lv.{floor}/Lv.{floor + 1} expected");
+                    Assert.That(CopyWeightedAverage(levels), Is.EqualTo(target).Within(2.0 / 33.0 + 1e-9),
+                        $"target {target} seed {seed}");
+                }
+            }
+
+            // Beginner protection: an un-upgraded player at 0-4 wins faces an un-upgraded AI.
+            var beginnerTarget = AiUpgradeLevelPolicy.ResolveNormalBattleTargetAverage(
+                3, Enumerable.Repeat("Goblin", 33).ToArray(), new Dictionary<string, int>(), provider);
+            Assert.That(AiUpgradeLevelPolicy.BuildProportionalAiCardUpgradeLevels(aiDeck, provider, beginnerTarget, new System.Random(7)), Is.Empty);
+
+            // Random choice of which IDs go up varies by seed (not always the same cards).
+            var distinctSplits = Enumerable.Range(0, 20)
+                .Select(seed => string.Join(",", AiUpgradeLevelPolicy
+                    .BuildProportionalAiCardUpgradeLevels(aiDeck, provider, 1.5, new System.Random(seed))
+                    .Where(pair => pair.Value == 2).Select(pair => pair.Key).OrderBy(k => k, StringComparer.Ordinal)))
+                .Distinct()
+                .Count();
+            Assert.That(distinctSplits, Is.GreaterThan(1));
         }
 
         [Test]
@@ -1509,6 +1589,447 @@ namespace Project333.Tests.EditMode
             Assert.That(Check(master, new TileCoord(3, 1)), Is.False, "Sideways rear-row move keeps the master safe.");
             Assert.That(Check(new TileCoord(3, 1), master), Is.False, "Rear-row swap keeps the master on the rear row.");
             Assert.That(Check(new TileCoord(0, 1), new TileCoord(0, 0)), Is.False, "Moves not involving the master are ignored.");
+        }
+
+        // ---- CC-20261209-05 ----
+
+        private const System.Reflection.BindingFlags HiddenMember =
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+
+        private static UnitState ReadyUnit(string id, string cardId, PlayerId owner, TileCoord at, AttackType type, int attack, int hp)
+        {
+            var unit = new UnitState(id, cardId, owner, at, type, attack, hp, true, false, 0);
+            unit.HasSummoningSickness = false;
+            unit.RemainingAttacksThisTurn = 1;
+            return unit;
+        }
+
+        [Test]
+        public void SearchTelemetry_CountsSearchedAndCachedDecisionsInOneSummaryLine()
+        {
+            // One planner per server battle accumulates the counts printed once when the battle ends.
+            var provider = LoadRealProvider();
+            var state = CreateCleanMainState();
+            state.Player.Master.CurrentHp = 36;
+            var blocker = new UnitState("enemy-blocker", "Goblin", PlayerId.Player, new TileCoord(2, 0),
+                AttackType.Melee, 0, 20, false, false, 0);
+            state.PlayerBoard.Place(blocker.Position, blocker);
+            for (var col = 0; col < 5; col++)
+            {
+                var unit = ReadyUnit($"ai-{col}", "Goblin", PlayerId.AI, new TileCoord(col, 0), AttackType.Melee, 12, 30);
+                state.AIBoard.Place(unit.Position, unit);
+            }
+
+            var planner = new AiDecisionService(provider);
+            var decisions = 0;
+            var cached = 0;
+            var lethal = 0;
+            while (!state.IsEnded && decisions < 8)
+            {
+                Execute(state, provider, planner.GetNextCommand(state));
+                decisions++;
+                // The lethal solver runs on a wall-clock budget, so count what each decision actually did.
+                if (planner.LastUsedCachedPlan) cached++;
+                if (planner.LastFoundDedicatedLethal) lethal++;
+            }
+
+            Assert.That(state.IsEnded, Is.True);
+            Assert.That(cached, Is.GreaterThan(0), "Follow-up steps of the lethal line replay the cached plan.");
+            var telemetry = planner.Telemetry;
+            Assert.That(telemetry.Decisions, Is.EqualTo(decisions));
+            Assert.That(telemetry.CachedPlanDecisions, Is.EqualTo(cached));
+            Assert.That(telemetry.TotalSimulations, Is.GreaterThan(0));
+            var summary = telemetry.FormatSummary();
+            StringAssert.Contains($"decisions={decisions} searched={decisions - cached} cached={cached}", summary);
+            StringAssert.Contains($"lethal={lethal}", summary);
+            Assert.That(summary.Contains("\n"), Is.False, "The server prints the summary as a single log line.");
+        }
+
+        [Test]
+        public void LethalSolver_DepthAwareRevisit_AndHiddenTrapProbeLeadsWithWeakestAttacker()
+        {
+            var provider = LoadRealProvider();
+            var state = CreateCleanMainState();
+            state.Player.Master.CurrentHp = 45; // needs both attackers: 40 + 10
+            var strong = ReadyUnit("ai-strong", "OrcWarrior", PlayerId.AI, new TileCoord(0, 0), AttackType.Melee, 40, 60);
+            var weak = ReadyUnit("ai-weak", "Goblin", PlayerId.AI, new TileCoord(1, 0), AttackType.Melee, 10, 20);
+            state.AIBoard.Place(strong.Position, strong);
+            state.AIBoard.Place(weak.Position, weak);
+
+            var planner = new AiDecisionService(provider);
+            var solver = typeof(AiDecisionService).GetField("_lethalSolver", HiddenMember).GetValue(planner);
+            var solverType = solver.GetType();
+            var depthAware = solverType.GetProperty("DepthAwareVisited");
+            var search = solverType.GetMethod("Search", HiddenMember);
+
+            bool SearchAfterDeeperVisit(bool aware, out List<IBattleCommand> found)
+            {
+                depthAware.SetValue(solver, aware);
+                found = new List<IBattleCommand>();
+                // The root was already searched with one action of depth left, as when first met deep in the tree.
+                var visited = new Dictionary<string, int> { [AiBattleStateCopy.PositionKey(state)] = 1 };
+                var args = new object[] { state, 0, 2, found, visited, System.Diagnostics.Stopwatch.StartNew(), 10000, 1e9, 0 };
+                return (bool)search.Invoke(solver, args);
+            }
+
+            Assert.That(SearchAfterDeeperVisit(false, out _), Is.False, "The legacy visited set skips every revisit.");
+            Assert.That(SearchAfterDeeperVisit(true, out var line), Is.True,
+                "A revisit with more remaining depth than the earlier visit is searched again.");
+            Assert.That(line.Count, Is.EqualTo(2));
+
+            var lead = solverType.GetMethod("LeadWithWeakestAttackerAgainstHiddenTraps", HiddenMember);
+            var masterCoord = state.Player.Master.Position;
+            var strongFirst = new List<IBattleCommand>
+            {
+                new AttackCommand(strong.Position, masterCoord),
+                new AttackCommand(weak.Position, masterCoord)
+            };
+            List<IBattleCommand> Lead() => (List<IBattleCommand>)lead.Invoke(solver, new object[] { state, strongFirst, 10000, 0 });
+
+            Assert.That(Lead(), Is.SameAs(strongFirst), "Without hidden traps the solver's order is kept.");
+            state.Player.RestoreHiddenTrapCount(1);
+            var probed = Lead();
+            Assert.That(((AttackCommand)probed[0]).AttackerCoord, Is.EqualTo(weak.Position),
+                "A hidden trap should meet the weakest attacker first.");
+            Assert.That(((AttackCommand)probed[1]).AttackerCoord, Is.EqualTo(strong.Position));
+        }
+
+        [Test]
+        public void DiverseBeam_ClassifiesDeepLastCommandOnTheBoardItWasIssuedOn()
+        {
+            var provider = LoadRealProvider();
+            var target = new TileCoord(1, 0);
+            // Root board: an unrevived Phoenix (endure-like target). Later on the path it has been replaced.
+            var root = CreateCleanMainState();
+            root.PlayerBoard.Place(target, new UnitState("enemy-phoenix", PhoenixRules.CardId, PlayerId.Player, target,
+                AttackType.Melee, 30, 20, true, false, 0));
+            var later = CreateCleanMainState();
+            later.PlayerBoard.Place(target, new UnitState("enemy-goblin", "Goblin", PlayerId.Player, target,
+                AttackType.Melee, 10, 20, true, false, 0));
+
+            var nodeType = typeof(AiDecisionService).GetNestedType("Node", System.Reflection.BindingFlags.NonPublic);
+            object MakeNode(BattleState lastParent)
+            {
+                var node = Activator.CreateInstance(nodeType, true);
+                nodeType.GetField("First").SetValue(node, new MoveOccupantCommand(new TileCoord(0, 1), new TileCoord(1, 1)));
+                nodeType.GetField("Last").SetValue(node, new AttackCommand(new TileCoord(0, 0), target));
+                nodeType.GetField("LastParentState").SetValue(node, lastParent);
+                return node;
+            }
+
+            List<object> Beam(bool classifyOnParent)
+            {
+                var options = AiSearchOptions.CreatePhaseTwoNeural(model: null);
+                options.BeamWidth = 2;
+                options.ClassifyDeepBeamByParentState = classifyOnParent;
+                var planner = new AiDecisionService(provider, new TargetingService(), ZeroCardUpgradeLevelProvider.Instance, options);
+                var sorted = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(nodeType));
+                sorted.Add(MakeNode(root));
+                sorted.Add(MakeNode(root));
+                sorted.Add(MakeNode(later));
+                var beam = (System.Collections.IList)typeof(AiDecisionService).GetMethod("DiverseBeam", HiddenMember)
+                    .Invoke(planner, new object[] { sorted, 2, root });
+                return beam.Cast<object>().Select(n => (object)nodeType.GetField("LastParentState").GetValue(n)).ToList();
+            }
+
+            Assert.That(Beam(true), Is.EqualTo(new object[] { root, later }),
+                "The attack on the replaced target is a different group, so it keeps a beam slot.");
+            Assert.That(Beam(false), Is.EqualTo(new object[] { root, root }),
+                "Legacy root-board classification merges both attacks into the endure group.");
+        }
+
+        // ---- CC-20261209-06 ----
+
+        [Test]
+        public void TimedBomb_AiDoesNotSummonWhatTheBombDestroysBeforeItActsAgain_UnlessItBlocksLethal()
+        {
+            var provider = LoadRealProvider();
+            BattleState BombState()
+            {
+                // The opponent cast Timed Bomb last turn: two turn starts left during this AI turn, so it detonates
+                // at the AI's next turn start, before turn-start production.
+                var state = CreateCleanMainState();
+                state.RestoreRuntimeState(9, PlayerId.AI, PhaseType.Main);
+                state.PersistentEffects.Add(new PersistentEffectState(
+                    TimedBombRules.CardId, PlayerId.Player, TimedBombRules.EffectId,
+                    8, "Detonates at the third turn start after it is cast.", new ResourceSet(),
+                    remainingTriggers: 2, effectDamage: TimedBombRules.BaseDamage,
+                    effectDamageType: DamageType.Physical, totalTriggers: TimedBombRules.TurnStartsUntilDetonation));
+                return state;
+            }
+            IBattleCommand Decide(BattleState state, bool discount)
+            {
+                var options = AiSearchOptions.CreatePhaseTwoNeural(model: null);
+                options.DiscountTimedBombDoomedOccupants = discount;
+                return new AiDecisionService(provider, new TargetingService(), ZeroCardUpgradeLevelProvider.Instance, options)
+                    .GetNextCommand(state);
+            }
+            bool IsCaravan(IBattleCommand command) =>
+                command is PlayBuildingCardCommand building && building.CardId == "MerchantCaravan";
+
+            var caravan = BombState();
+            caravan.AI.Hand.Add("MerchantCaravan");
+            caravan.AI.Resources.Add(new ResourceSet(0, 5, 0, 0));
+            Assert.That(IsCaravan(Decide(caravan, discount: true)), Is.False,
+                "Merchant Caravan (20 HP) dies to the bomb before its first Gold production.");
+            Assert.That(IsCaravan(Decide(caravan, discount: false)), Is.True,
+                "Without the discount the planner reproduces the reported summon (and covers the doomed producer).");
+
+            var sturdy = BombState();
+            sturdy.AI.Hand.Add("MerchantCaravan");
+            sturdy.AI.Hand.Add("EmeiAbbot");
+            sturdy.AI.Resources.Add(new ResourceSet(0, 5, 0, 0));
+            var sturdyChoice = Decide(sturdy, discount: true);
+            Assert.That(sturdyChoice, Is.TypeOf<PlayUnitCardCommand>());
+            Assert.That(((PlayUnitCardCommand)sturdyChoice).CardId, Is.EqualTo("EmeiAbbot"),
+                "A 50 HP summon survives the 33 damage blast and keeps its value.");
+
+            var guard = BombState();
+            guard.AI.Master.CurrentHp = 25;
+            guard.AI.Hand.Add("Goblin");
+            guard.AI.Resources.Add(new ResourceSet(0, 0, 0, 5));
+            guard.PlayerBoard.Place(new TileCoord(1, 0),
+                ReadyUnit("enemy-brute", "Orge", PlayerId.Player, new TileCoord(1, 0), AttackType.Melee, 30, 100));
+            var guardChoice = Decide(guard, discount: true);
+            Assert.That(guardChoice, Is.TypeOf<PlayUnitCardCommand>());
+            Assert.That(((PlayUnitCardCommand)guardChoice).TargetCoord, Is.EqualTo(new TileCoord(2, 0)),
+                "A doomed blocker is still worth summoning when it stops a visible board lethal this turn.");
+        }
+
+        // ---- CC-20261209-07 ----
+
+        [Test]
+        public void HiddenTrapInference_ProbesWithTheExpendableArcher_RulesOutTraps_ThenAttacksWithTheTank()
+        {
+            // Opponent ended its turn with Power 2 + Gold 2 and one hidden trap (really Reactive Armour). Payable
+            // candidates: Iron Dome, Reactive Armour, Mirror Field, Rebounding Qi, Summon Trap.
+            var provider = LoadRealProvider();
+            var state = CreateCleanMainState();
+            state.RestoreRuntimeState(12, PlayerId.AI, PhaseType.Main);
+            state.Player.Hand.Add("Goblin");
+            state.Player.Resources.Add(new ResourceSet(0, 0, 2, 2));
+            var armour = (TrapSpellCardDefinition)provider.GetRequired("ExplosiveReactiveArmour");
+            state.ArmedTraps.Add(new ArmedTrapState("player-armour", PlayerId.Player, armour.CardId,
+                armour.TriggerType, armour.EffectType, armour.ActivationCost, 11, 0, false, armour.Damage));
+            var tank = new UnitState("ai-tank", "Tank", PlayerId.AI, new TileCoord(0, 1), AttackType.Ranged, 60, 60, true, true, 2,
+                physicalDefense: 10);
+            var archer = new UnitState("ai-archer", "SkeletonArcher", PlayerId.AI, new TileCoord(1, 1), AttackType.Ranged, 10, 3, true, false, 0);
+            var golem = new UnitState("ai-golem", "Golem", PlayerId.AI, new TileCoord(1, 0), AttackType.Melee, 20, 20, true, false, 0,
+                physicalDefense: 3);
+            foreach (var unit in new[] { tank, archer, golem })
+            {
+                unit.HasSummoningSickness = false;
+                unit.RemainingAttacksThisTurn = 1;
+                state.AIBoard.Place(unit.Position, unit);
+            }
+
+            var planner = new AiDecisionService(provider, new TargetingService(), ZeroCardUpgradeLevelProvider.Instance,
+                AiSearchOptions.CreatePhaseTwoNeural(model: null));
+            var attackers = new List<string>();
+            var ruledOutBeforeTank = new List<string>();
+            for (var step = 0; step < 6 && !state.IsEnded && state.ActivePlayerId == PlayerId.AI; step++)
+            {
+                var command = planner.GetNextCommand(state);
+                if (!(command is AttackCommand attack)) break;
+                var attacker = state.AIBoard.GetOccupant(attack.AttackerCoord);
+                if (attacker.CardId == "Tank") ruledOutBeforeTank.AddRange(planner.RuledOutTrapCardIds);
+                attackers.Add(attacker.CardId);
+                Execute(state, provider, command);
+            }
+
+            Assert.That(attackers.FirstOrDefault(), Is.EqualTo("SkeletonArcher"),
+                "Iron Dome / Mirror Field / Rebounding Qi would cripple the Tank, so the 1-mana Archer probes first.");
+            Assert.That(attackers, Does.Contain("Tank"));
+            Assert.That(ruledOutBeforeTank, Is.SupersetOf(new[] { "IronDome", "TrapMirrorField", "ReboundingQi" }),
+                "The Archer's master attack did not set the trap off, so those three are ruled out before the Tank attacks.");
+            Assert.That(state.AIBoard.GetOccupant(tank.Position)?.RuntimeId, Is.EqualTo("ai-tank"), "The Tank survives the turn.");
+            Assert.That(state.GetArmedTrapCount(PlayerId.Player), Is.EqualTo(0),
+                "The cheap Golem takes the remaining melee risk and spends the Reactive Armour.");
+        }
+
+        // ---- CC-20261209-08 ----
+
+        [TestCase("Assassin", 25, 10)]
+        [TestCase("MasterAssassin", 35, 20)]
+        public void HiddenAssassin_StunsTheMeleeDefenderFirst_KillsAndHidesAgain_OnABusyTurn(string assassinId, int attack, int hp)
+        {
+            // Every enemy is melee, so an Assassin kill trades into the simultaneous counter unless it is disabled first.
+            // Five other playable cards compete for the search beam.
+            var provider = LoadRealProvider();
+            var state = CreateCleanMainState();
+            state.RestoreRuntimeState(12, PlayerId.AI, PhaseType.Main);
+            state.Player.Hand.Add("Goblin");
+            var assassin = new UnitState("ai-assassin", assassinId, PlayerId.AI, new TileCoord(1, 0), AttackType.Melee, attack, hp,
+                true, false, 0, hasHiding: true);
+            assassin.HasSummoningSickness = false;
+            assassin.RemainingAttacksThisTurn = 1;
+            state.AIBoard.Place(assassin.Position, assassin);
+            state.AIBoard.Place(new TileCoord(3, 0), ReadyUnit("ai-guard", "OrcWarrior", PlayerId.AI, new TileCoord(3, 0), AttackType.Melee, 20, 40));
+            state.PlayerBoard.Place(new TileCoord(1, 0), new UnitState("enemy-ogre", "Orge", PlayerId.Player, new TileCoord(1, 0),
+                AttackType.Melee, 30, attack * 2, true, false, 0));
+            state.PlayerBoard.Place(new TileCoord(3, 0), new UnitState("enemy-troll", "Troll", PlayerId.Player, new TileCoord(3, 0),
+                AttackType.Melee, 40, 60, true, false, 0, physicalDefense: 10));
+            state.PlayerBoard.Place(new TileCoord(0, 0), new UnitState("enemy-brawler", "OrcWarrior", PlayerId.Player, new TileCoord(0, 0),
+                AttackType.Melee, 20, attack * 2 - 10, true, false, 0));
+            foreach (var card in new[] { "AcupointSeal", "Goblin", "Orge", "OrcWarrior", "ManaPotion", "Frost" }) state.AI.Hand.Add(card);
+            state.AI.Resources.Add(new ResourceSet(9, 1, 0, 3));
+
+            var planner = new AiDecisionService(provider, new TargetingService(), ZeroCardUpgradeLevelProvider.Instance,
+                AiSearchOptions.CreatePhaseTwoNeural(model: null));
+            var stunnedBeforeAssassinAttack = false;
+            for (var step = 0; step < 10 && !state.IsEnded && state.ActivePlayerId == PlayerId.AI; step++)
+            {
+                var command = planner.GetNextCommand(state);
+                if (command is EndTurnCommand) break;
+                if (command is AttackCommand attackCommand &&
+                    state.AIBoard.GetOccupant(attackCommand.AttackerCoord)?.RuntimeId == "ai-assassin")
+                {
+                    var defender = state.PlayerBoard.GetOccupant(attackCommand.TargetCoord);
+                    stunnedBeforeAssassinAttack = defender != null && defender.CannotCounterattack;
+                }
+                Execute(state, provider, command);
+            }
+
+            var survivor = state.AIBoard.EnumerateOccupants().FirstOrDefault(o => o.RuntimeId == "ai-assassin");
+            Assert.That(stunnedBeforeAssassinAttack, Is.True, "The defender must be unable to counter when the Assassin strikes.");
+            Assert.That(survivor, Is.Not.Null, "The Assassin survives its kill.");
+            Assert.That(survivor.IsHiding, Is.True, "A kill hides the Assassin again.");
+            Assert.That(state.PlayerBoard.EnumerateOccupants().Count(o => o.Kind == OccupantKind.Unit && o.IsAlive), Is.LessThan(3),
+                "One of the melee enemies is gone.");
+        }
+
+        // ---- CC-20261210-06 ----
+
+        [Test]
+        public void FreshProducer_IsNotPlacedIntoAReadyRangedKiller_ButIsPlacedOnceTheKillerIsRemoved()
+        {
+            // Elf Elder (30 ranged) destroys a 20 HP Mana Spring before its first turn-start production.
+            var provider = LoadRealProvider();
+            BattleState Setup(bool aiCanKillElder)
+            {
+                var state = CreateCleanMainState();
+                state.RestoreRuntimeState(10, PlayerId.AI, PhaseType.Main);
+                state.Player.Hand.Add("Goblin");
+                state.PlayerBoard.Place(new TileCoord(3, 1), new UnitState("enemy-elder", "ElfElder", PlayerId.Player, new TileCoord(3, 1),
+                    AttackType.Ranged, 30, 25, true, false, 0));
+                if (aiCanKillElder)
+                    state.AIBoard.Place(new TileCoord(0, 1), ReadyUnit("ai-shooter", "ElfElder", PlayerId.AI, new TileCoord(0, 1), AttackType.Ranged, 30, 25));
+                state.AI.Hand.Add("ManaPond");
+                state.AI.Resources.Add(new ResourceSet(6, 0, 0, 0));
+                return state;
+            }
+            List<IBattleCommand> PlayTurn(BattleState state, bool discount)
+            {
+                var options = AiSearchOptions.CreatePhaseTwoNeural(model: null);
+                options.DiscountExposedFreshProducers = discount;
+                var planner = new AiDecisionService(provider, new TargetingService(), ZeroCardUpgradeLevelProvider.Instance, options);
+                var commands = new List<IBattleCommand>();
+                for (var step = 0; step < 6 && !state.IsEnded && state.ActivePlayerId == PlayerId.AI; step++)
+                {
+                    var command = planner.GetNextCommand(state);
+                    if (command is EndTurnCommand) break;
+                    commands.Add(command);
+                    Execute(state, provider, command);
+                }
+                return commands;
+            }
+            bool PlacesManaPond(List<IBattleCommand> commands) =>
+                commands.Any(c => c is PlayBuildingCardCommand building && building.CardId == "ManaPond");
+
+            Assert.That(PlacesManaPond(PlayTurn(Setup(aiCanKillElder: false), discount: true)), Is.False,
+                "The Mana Spring would die to the Elf Elder before producing anything.");
+            Assert.That(PlacesManaPond(PlayTurn(Setup(aiCanKillElder: false), discount: false)), Is.True,
+                "Without the discount the planner reproduces the reported placement.");
+
+            var cleared = Setup(aiCanKillElder: true);
+            var clearedTurn = PlayTurn(cleared, discount: true);
+            Assert.That(PlacesManaPond(clearedTurn), Is.True, "Once the AI removes the Elf Elder the producer is safe to place.");
+            Assert.That(cleared.PlayerBoard.EnumerateOccupants().Any(o => o.RuntimeId == "enemy-elder" && o.IsAlive), Is.False);
+        }
+
+        // ---- CC-20261210-07 ----
+
+        [Test]
+        public void EnemyPiercing_FragileUnitDoesNotStayInTheAttackedMastersColumn()
+        {
+            // AI master on the front row with a 3 HP Huashan disciple right behind it; a ready enemy Unicorn pierces.
+            var provider = LoadRealProvider();
+            BattleState Setup()
+            {
+                var state = CreateCleanMainState();
+                state.RestoreRuntimeState(10, PlayerId.AI, PhaseType.Main);
+                state.Player.Hand.Add("Goblin");
+                state.AIBoard.Move(new TileCoord(2, 1), new TileCoord(2, 0));
+                var disciple = new UnitState("ai-disciple", "Huashan_1st_Disciple", PlayerId.AI, new TileCoord(2, 1), AttackType.Melee,
+                    20, 3, true, false, 0, hasPiercing: true);
+                disciple.HasSummoningSickness = false;
+                disciple.RemainingAttacksThisTurn = 1;
+                state.AIBoard.Place(disciple.Position, disciple);
+                state.PlayerBoard.Place(new TileCoord(1, 0), new UnitState("enemy-unicorn", "Unicorn", PlayerId.Player, new TileCoord(1, 0),
+                    AttackType.Melee, 20, 30, true, false, 0, hasPiercing: true));
+                return state;
+            }
+            bool LeavesDiscipleExposed(bool feature)
+            {
+                var state = Setup();
+                var options = AiSearchOptions.CreatePhaseTwoNeural(model: null);
+                options.AccountForEnemyPiercing = feature;
+                var planner = new AiDecisionService(provider, new TargetingService(), ZeroCardUpgradeLevelProvider.Instance, options);
+                var attacked = false;
+                for (var step = 0; step < 6 && !state.IsEnded && state.ActivePlayerId == PlayerId.AI; step++)
+                {
+                    var command = planner.GetNextCommand(state);
+                    if (command is EndTurnCommand) break;
+                    if (command is AttackCommand attack && state.AIBoard.GetOccupant(attack.AttackerCoord)?.RuntimeId == "ai-disciple")
+                        attacked = true;
+                    Execute(state, provider, command);
+                }
+                var disciple = state.AIBoard.EnumerateOccupants().FirstOrDefault(o => o.RuntimeId == "ai-disciple");
+                return disciple != null && !attacked && disciple.Position.Column == state.AI.Master.Position.Column;
+            }
+
+            Assert.That(LeavesDiscipleExposed(feature: true), Is.False,
+                "The Unicorn's attack on the master would pierce into the 3 HP disciple behind it.");
+            Assert.That(LeavesDiscipleExposed(feature: false), Is.True, "Without the awareness the planner reproduces the reported end turn.");
+        }
+
+        // ---- CC-20261210-08 ----
+
+        [Test]
+        public void ProducerGuard_MasterMovesFromTheInnToTheGold3Caravan()
+        {
+            // The master guards the Inn (Qi 1, cost 2); the Caravan (Gold 3, cost 5) stands behind an empty front tile.
+            var provider = LoadRealProvider();
+            string GuardedProducer(bool feature)
+            {
+                var state = CreateCleanMainState();
+                state.RestoreRuntimeState(12, PlayerId.AI, PhaseType.Main);
+                state.Player.Hand.Add("Goblin");
+                state.AIBoard.Move(new TileCoord(2, 1), new TileCoord(1, 0));
+                state.AIBoard.Place(new TileCoord(1, 1), new BuildingState("ai-inn", "Inn", PlayerId.AI, new TileCoord(1, 1), canAttack: false,
+                    attack: 0, maxHp: 23, turnStartResourceGain: new ResourceSet(0, 1, 0, 0), damageType: DamageType.None));
+                state.AIBoard.Place(new TileCoord(3, 1), new BuildingState("ai-caravan", "MerchantCaravan", PlayerId.AI, new TileCoord(3, 1),
+                    canAttack: false, attack: 0, maxHp: 23, turnStartResourceGain: new ResourceSet(0, 0, 0, 3), damageType: DamageType.None));
+                foreach (var column in new[] { 1, 3 })
+                    state.PlayerBoard.Place(new TileCoord(column, 0), new UnitState($"enemy-{column}", "Orge", PlayerId.Player,
+                        new TileCoord(column, 0), AttackType.Melee, 30, 50, true, false, 0));
+                var options = AiSearchOptions.CreatePhaseTwoNeural(model: null);
+                options.PrioritizeProducersByOutput = feature;
+                var planner = new AiDecisionService(provider, new TargetingService(), ZeroCardUpgradeLevelProvider.Instance, options);
+                for (var step = 0; step < 6 && !state.IsEnded && state.ActivePlayerId == PlayerId.AI; step++)
+                {
+                    var command = planner.GetNextCommand(state);
+                    if (command is EndTurnCommand) break;
+                    Execute(state, provider, command);
+                }
+                var master = state.AI.Master.Position;
+                return master.Row == 0 ? state.AIBoard.GetOccupant(new TileCoord(master.Column, 1))?.CardId ?? "none" : "none";
+            }
+
+            Assert.That(GuardedProducer(feature: true), Is.EqualTo("MerchantCaravan"),
+                "Gold 3 per turn outweighs Qi 1: the master should guard the Caravan.");
+            Assert.That(GuardedProducer(feature: false), Is.EqualTo("Inn"),
+                "Without the output ranking an established guard never moves (the reported behaviour).");
         }
     }
 }

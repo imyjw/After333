@@ -201,7 +201,7 @@ namespace Project333.Runtime.Presentation.Startup
         private string ResolvedClientVersion =>
             Project333.Runtime.Presentation.Project333ClientBuildInfo.ResolveClientVersion(_clientVersion);
 
-        private bool IsAccountAuthBusy => _isGoogleAuthBusy || _isLoggingOut;
+        private bool IsAccountAuthBusy => _isGoogleAuthBusy || _isLoggingOut || _isRecordingConsent || _isDeletingAccount || _isSavingNickname;
 
         private bool HasPendingRunRewardPresentation =>
             _useServerAccount &&
@@ -255,6 +255,7 @@ namespace Project333.Runtime.Presentation.Startup
             AutoAssignOwnedCardsButton();
             AutoAssignReconnectPvpButton();
             AutoAssignAccountLoginGate();
+            AutoAssignNicknameSetupView();
             AutoAssignServerSettingsPanel();
             RemoveLegacyAccountManagementPanels();
             EnsureAccountInfoPanel();
@@ -262,6 +263,7 @@ namespace Project333.Runtime.Presentation.Startup
             EnsureOwnedCardsButton();
             EnsureReconnectPvpButton();
             EnsureAccountLoginGate();
+            EnsureNicknameSetupView();
             EnsureServerSettingsPanel();
             EnsureBackgroundSprite();
             EnsureStartButtonSprite();
@@ -333,6 +335,7 @@ namespace Project333.Runtime.Presentation.Startup
             CancelGoogleAuth();
             CancelLogout();
             CancelRunStart();
+            DestroyAccountProfileView();
         }
 
         private void OnValidate()
@@ -357,6 +360,7 @@ namespace Project333.Runtime.Presentation.Startup
             // Conditional overlays stay editable in the hierarchy but do not
             // cover the default menu preview. Runtime RefreshUi chooses visibility.
             _accountLoginGate?.SetVisible(false);
+            _nicknameSetupView?.SetVisible(false);
         }
 
         private void QueueEditorStartUiRefresh()
@@ -395,6 +399,7 @@ namespace Project333.Runtime.Presentation.Startup
             AutoAssignOwnedCardsButton();
             AutoAssignReconnectPvpButton();
             AutoAssignAccountLoginGate();
+            AutoAssignNicknameSetupView();
             AutoAssignServerSettingsPanel();
             RemoveLegacyAccountManagementPanels();
             if (!UnityEngine.Application.isPlaying)
@@ -404,6 +409,7 @@ namespace Project333.Runtime.Presentation.Startup
                 EnsureOwnedCardsButton();
                 EnsureReconnectPvpButton();
                 EnsureAccountLoginGate();
+                EnsureNicknameSetupView();
                 EnsureServerSettingsPanel();
             }
 
@@ -522,6 +528,14 @@ namespace Project333.Runtime.Presentation.Startup
         public async void LoginGoogleFromUi()
         {
             if (IsTutorialPracticeMode) return;
+            // The gate's terms/privacy and age boxes come first (2026-12-09).
+            if (_accountLoginGate != null && !_accountLoginGate.HasRequiredConsent)
+            {
+                SetErrorStatus(ConsentMissingStatus);
+                RefreshUi();
+                return;
+            }
+
             await RunGoogleAuthActionAsync();
         }
 
@@ -557,8 +571,12 @@ namespace Project333.Runtime.Presentation.Startup
             finally
             {
                 AccountSessionState.ClearSavedSession();
+                // The next account must not inherit this account's local run record (CC-20261210-03).
+                DraftRunSessionState.ResetSessionState();
                 ClearPvpReconnectStatus();
                 ClearServerUnreachable();
+                _consentRequired = false;
+                ResetNicknameState();
                 _authFailed = false;
                 _isLoggingOut = false;
                 CancelLogout();
@@ -632,13 +650,21 @@ namespace Project333.Runtime.Presentation.Startup
                     AccountServerUrl);
                 var idToken = await tokenProvider.AcquireIdTokenAsync(_googleAuthCancellation.Token);
                 var client = new GuestAuthClient(AccountServerUrl);
+                var consent = _accountLoginGate != null && _accountLoginGate.HasRequiredConsent
+                    ? LegalDocuments.CreateCurrentConsent(ResolvedClientVersion)
+                    : null;
                 var response = await client.AuthenticateGoogleAsync(
                     idToken,
                     ResolvedClientVersion,
+                    consent,
                     _googleAuthCancellation.Token);
                 AccountSessionState.ApplyGoogleAuthResponse(response);
+                DraftRunSessionState.EnsureAccountScope(AccountSessionState.AccountId);
+                if (consent != null) LocalConsentStore.RememberCurrent();
                 await RefreshServerAccountStateAsync(_googleAuthCancellation.Token);
-                SetStatus($"Google 로그인 완료: {AccountSessionState.DisplayName}");
+                SetStatus(_nicknameRequired
+                    ? "Google 로그인 완료. " + NicknameRequiredStatus
+                    : $"Google 로그인 완료: {AccountSessionState.DisplayName}");
 
                 _authFailed = false;
                 Debug.Log($"After333 Google login succeeded: account={AccountSessionState.AccountId}, displayName={AccountSessionState.DisplayName}, kind={AccountSessionState.AccountKind}");
@@ -649,7 +675,7 @@ namespace Project333.Runtime.Presentation.Startup
             catch (Exception ex)
             {
                 Debug.LogWarning($"After333 Google login failed: {ex.Message}");
-                SetStatus(AccountErrorMessages.Describe(ex, AccountErrorContext.Google));
+                SetErrorStatus(AccountErrorMessages.Describe(ex, AccountErrorContext.Google));
             }
             finally
             {
@@ -765,6 +791,7 @@ namespace Project333.Runtime.Presentation.Startup
             }
 
             DraftRunSessionState.ConfigureSceneNames(_draftSceneName, _battleSceneName);
+            DraftRunSessionState.EnsureAccountScope(AccountSessionState.AccountId);
             if (_pendingAiChallengeReservation)
                 DraftRunSessionState.QueueAiChallengeBattleStart(
                     _battleReconnectStatus.ResolvedMatchId, _battleReconnectStatus.ResolvedAiChallengeAttemptId);
@@ -897,6 +924,7 @@ namespace Project333.Runtime.Presentation.Startup
                     AccountSessionState.IsAuthenticated &&
                     !_isAuthenticating &&
                     !_serverUnreachable &&
+                    !IsAccountSetupPending &&
                     !IsAccountAuthBusy &&
                     !_isStartingRun;
             }
@@ -913,6 +941,7 @@ namespace Project333.Runtime.Presentation.Startup
                     AccountSessionState.IsAuthenticated &&
                     !_isAuthenticating &&
                     !_serverUnreachable &&
+                    !IsAccountSetupPending &&
                     !IsAccountAuthBusy &&
                     !_isStartingRun;
             }
@@ -946,6 +975,8 @@ namespace Project333.Runtime.Presentation.Startup
             }
 
             RefreshAccountLoginGateUi();
+            RefreshNicknameSetupUi();
+            RefreshAccountProfileUi();
             RefreshStartConnectionOverlay();
             RefreshStartNoticeBanner();
             RefreshDevelopmentSmokePanel();
@@ -1095,6 +1126,8 @@ namespace Project333.Runtime.Presentation.Startup
             CancelRunStart();
             ClearPvpReconnectStatus();
             ClearServerUnreachable();
+            _consentRequired = false;
+            ResetNicknameState();
             // Clear presentation state even if cancellation already disposed its source.
             _isAuthenticating = false;
             _isLoggingOut = false;
@@ -1183,7 +1216,9 @@ namespace Project333.Runtime.Presentation.Startup
                 AccountSessionState.IsAutomaticGoogleSignInSuppressed,
                 hadSavedLogin,
                 AccountSessionState.IsAutomaticGoogleSignInEnabled);
-            if (!shouldAttempt)
+            // Automatic sign-in could create an account before any agreement: only after this
+            // device has agreed to the current terms (2026-12-09).
+            if (!shouldAttempt || !LocalConsentStore.HasCurrentConsent)
             {
                 return false;
             }
@@ -1208,6 +1243,7 @@ namespace Project333.Runtime.Presentation.Startup
                     ResolvedClientVersion,
                     cancellationToken);
                 AccountSessionState.ApplyGoogleAuthResponse(response);
+                DraftRunSessionState.EnsureAccountScope(AccountSessionState.AccountId);
 
                 try
                 {
@@ -1343,6 +1379,7 @@ namespace Project333.Runtime.Presentation.Startup
                     "pve",
                     _runStartCancellation.Token);
                 AccountSessionState.ApplyStartRunResponse(response);
+                DraftRunSessionState.EnsureAccountScope(AccountSessionState.AccountId);
                 DraftRunSessionState.ResetForNewDraft();
                 Debug.Log($"After333 server draft run started: run={AccountSessionState.ActiveRunId}, mode={AccountSessionState.ActiveRunMode}, tickets={AccountSessionState.Tickets}");
                 SetStatus("서버 런 생성 완료. 드래프트로 이동합니다.");
@@ -1742,9 +1779,12 @@ namespace Project333.Runtime.Presentation.Startup
 
                 if (AccountSessionState.IsAuthenticated)
                 {
-                    var displayName = string.IsNullOrWhiteSpace(AccountSessionState.DisplayName)
-                        ? "계정"
-                        : AccountSessionState.DisplayName;
+                    if (_nicknameRequired && !_consentRequired)
+                    {
+                        return NicknameRequiredStatus;
+                    }
+
+                    var displayName = BuildAccountDisplayName();
                     if (AccountSessionState.HasResumableRun)
                     {
                         return BuildResumeStatusText(displayName);
@@ -1817,10 +1857,7 @@ namespace Project333.Runtime.Presentation.Startup
                 return "로그인이 필요합니다.";
             }
 
-            var displayName = string.IsNullOrWhiteSpace(AccountSessionState.DisplayName)
-                ? "계정"
-                : AccountSessionState.DisplayName;
-            return $"{displayName}\n{BuildRunSummaryText()}";
+            return $"{BuildAccountPanelNameLine()}\n{BuildRunSummaryText()}";
         }
 
         private string BuildRunSummaryText()
@@ -1981,6 +2018,7 @@ namespace Project333.Runtime.Presentation.Startup
                    !_isStartingRun &&
                    !_authFailed &&
                    !_serverUnreachable &&
+                   !IsAccountSetupPending &&
                    AccountSessionState.IsAuthenticated &&
                    (AccountSessionState.HasResumableRun ||
                      AccountSessionState.HasUnclaimedLatestRunRewards || HasPendingRunRewardPresentation ||
@@ -1996,7 +2034,8 @@ namespace Project333.Runtime.Presentation.Startup
                    !IsAccountAuthBusy &&
                    !_isStartingRun &&
                    !_authFailed &&
-                   !_serverUnreachable;
+                   !_serverUnreachable &&
+                   !IsAccountSetupPending;
         }
         private void RefreshGoogleAuthPanelUi()
         {
@@ -2173,6 +2212,7 @@ namespace Project333.Runtime.Presentation.Startup
                 ClearPvpReconnectStatus();
                 ClearServerUnreachable();
                 AccountSessionState.ClearSavedSession();
+                DraftRunSessionState.ResetSessionState();
                 AccountSessionState.BindServerEndpoint(newUrl);
                 _serverStatus = null;
                 _serverStatusError = string.Empty;
@@ -2335,6 +2375,8 @@ namespace Project333.Runtime.Presentation.Startup
                 cancellationToken);
             AccountSessionState.ApplyMeResponse(response);
             await RefreshPvpReconnectStatusAsync(client, cancellationToken);
+            await RefreshConsentRequirementAsync(client, cancellationToken);
+            await RefreshNicknameRequirementAsync(client, cancellationToken);
         }
 
         private async Task RefreshPvpReconnectStatusAsync(
@@ -2421,7 +2463,8 @@ namespace Project333.Runtime.Presentation.Startup
 
         private void SetStatus(string status)
         {
-            if (!AccountSessionState.IsAuthenticated)
+            _accountLoginGateStatusIsError = false;
+            if (!AccountSessionState.IsAuthenticated || _consentRequired)
             {
                 _accountLoginGateStatus = status ?? string.Empty;
             }
@@ -2538,7 +2581,7 @@ namespace Project333.Runtime.Presentation.Startup
             _accountInfoText.color = _accountInfoTextColor;
             _accountInfoText.horizontalOverflow = HorizontalWrapMode.Wrap;
             _accountInfoText.verticalOverflow = VerticalWrapMode.Overflow;
-            _accountInfoText.supportRichText = false;
+            _accountInfoText.supportRichText = true; // small player code (BuildAccountPanelNameLine)
             _accountInfoText.raycastTarget = false;
 
             if (_accountInfoTextNeedsDefaultLayout)
@@ -2722,7 +2765,7 @@ namespace Project333.Runtime.Presentation.Startup
                 return;
             }
 
-            _accountLoginGate.Bind(LoginGoogleFromUi);
+            _accountLoginGate.Bind(LoginGoogleFromUi, ContinueConsentFromGate, OpenTermsFromUi, OpenPrivacyFromUi);
         }
 
         private void RefreshAccountLoginGateUi()
@@ -2734,11 +2777,24 @@ namespace Project333.Runtime.Presentation.Startup
 
             var isRestoringSavedLogin = _isAuthenticating;
             // The connection overlay replaces the gate while a saved login waits for the server.
-            var visible =
-                _useServerAccount &&
-                !AccountSessionState.IsAuthenticated &&
-                !isRestoringSavedLogin &&
-                !ShouldShowConnectionOverlay;
+            var consentOnly = _useServerAccount && _consentRequired && AccountSessionState.IsAuthenticated;
+            var visible = consentOnly ||
+                (_useServerAccount &&
+                 !AccountSessionState.IsAuthenticated &&
+                 !isRestoringSavedLogin &&
+                 !ShouldShowConnectionOverlay);
+            _accountLoginGate.SetConsentOnlyMode(consentOnly);
+            if (!visible)
+            {
+                _consentPrefillApplied = false;
+            }
+            else if (!_consentPrefillApplied)
+            {
+                // Boxes this device already agreed to stay ticked; a raised version asks again.
+                var agreed = LocalConsentStore.HasCurrentConsent;
+                _accountLoginGate.SetConsentChecked(agreed, agreed);
+                _consentPrefillApplied = true;
+            }
             var googleProviderKind = GoogleIdTokenProviderFactory.CurrentPlatformKind;
             var googleAvailable =
                 googleProviderKind != GoogleIdTokenProviderKind.Unsupported &&
@@ -2751,6 +2807,7 @@ namespace Project333.Runtime.Presentation.Startup
             _accountLoginGate.SetState(
                 _isAuthenticating || IsAccountAuthBusy,
                 _accountLoginGateStatus,
+                _accountLoginGateStatusIsError || _serverUnreachable,
                 googleAvailable,
                 _serverUnreachable ? "서버 연결 대기 중" : "Google 로그인 준비 중");
             _accountLoginGate.SetVisible(visible);

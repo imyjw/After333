@@ -14,7 +14,7 @@
 | 전투 판정 | `battle_rules.md`, `implementation_contract.md`의 Battle Gateway Contract / 관련 Battle Invariants / Golden Tests v1 |
 | AI | `pve_ai.md`, `pve_ai_decks.md`, `ai_training_and_extension_guide.md`, contract의 AI Behavior |
 | 카드·강화 | `card_authoring_checklist.md`, `meta_rules.md`, 해당 `card_catalog.md` / `card_details.md`, `unit_races.md` |
-| 온라인·계정 | `battle_modes.md`, `online_pvp_prototype.md`, `single_device_login.md`, `google_auth_setup.md` |
+| 온라인·계정 | `battle_modes.md`, `online_pvp_prototype.md`, `single_device_login.md`, `google_auth_setup.md`, `account_nickname.md` |
 | 구매·보상·선물·광고 | 해당 `account_operation_retries.md`, `shop_card_packs.md`, `gift_inbox.md`, `rewarded_ads.md` |
 | 튜토리얼·UI·음향 | 해당 `tutorial_implementation.md` / `tutorial_script_ko.md`, `editable_scene_layouts.md`, `audio_settings.md` / `background_music.md` |
 | 애니메이션·스프라이트 제작 | `unit_animation_authoring.md`, `pixel_art_style_guide.md`(새 그림 필수), 해당 카드 presentation 문서 |

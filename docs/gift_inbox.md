@@ -72,11 +72,11 @@ $env:PROJECT333_DB_CONNECTION = 'Host=127.0.0.1;Port=15432;Database=project333_l
 # 최근 계정 목록 조회 (최대 100개)
 & $giftTool -UseEnvironmentDatabase -Mode Accounts
 
-# 표시 이름 또는 계정 ID 일부로 검색
+# 닉네임, 계정 ID 일부 또는 플레이어 코드로 검색
 & $giftTool -UseEnvironmentDatabase -Mode Accounts -Search '표시 이름'
 ```
 
-출력 결과에서 지급 대상의 `AccountId`(UUID)와 `DisplayName`을 확인한다.
+출력 결과에서 지급 대상의 `AccountId`(UUID)와 `DisplayName`(닉네임), `PlayerCode`를 확인한다. 닉네임은 중복될 수 있으므로 유저가 알려준 플레이어 코드(`#ABCD2345`, `#` 생략 가능)로 검색하는 것이 가장 정확하다(2026-12-10).
 
 #### 4단계: 선물 준비 (`-Mode Prepare -UseEnvironmentDatabase`)
 

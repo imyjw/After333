@@ -15,7 +15,7 @@
 
 | 씬 | Play 전에 준비하는 UI |
 | --- | --- |
-| `Assets/DeckBuilding_VSlice.unity` | 카드 선택 3슬롯, ATK/HP 텍스트 틀, 덱 목록·스크롤·뒤로 버튼, 지갑·설정 |
+| `Assets/DeckBuilding_VSlice.unity` | 카드 선택 3슬롯(아래 강화 별은 런타임 생성), ATK/HP 텍스트 틀, 헤더(제목·안내 줄), 덱 목록·요약(런타임)·스크롤·뒤로 버튼, 지갑·설정. 2026-12-10: `BottomRule`·`DeckBuildingFooter` 제거, 글꼴 NeoDunggeunmo — 씬을 열면 자동 반영되고 사용자가 저장한다 |
 | `Assets/Draft_VSlice.unity` | 덱 목록, 골드 던전·전투 버튼, 보상·매칭 안내 UI, 지갑·설정 |
 | `Assets/GameStart_VSlice.unity` | 현재 시작 화면, 튜토리얼·선물함·지갑·설정, 로그인 UI 구조 |
 | `Assets/OwnedCards_VSlice.unity` | 카드 슬롯(2026-12-02부터 5×2 사용, 저장된 12칸 중 11~12번째는 실행 중 숨김), 문명 탭·필터(HeaderPanel 안)·현재 런 덱 패널(Play/materialize 시 생성; `PageText`는 숨기고 `StatusText`는 OwnedCardsPanel 안으로 이동), 페이지 버튼, 카드 상세 창 구조(2026-12-02 가로형 개편 이후 새 요소는 Play·materialize 시 생성), 지갑·설정 |

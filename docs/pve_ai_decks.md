@@ -6,7 +6,7 @@
 
 - 사용자 확정으로 [docs/pve_ai_deck_drafts.md](pve_ai_deck_drafts.md)에 정리된 **42개 테마·잡덱**(오크 6 · 주문력 6 · 기계 9 · 야수 6 · 무림 6 · 잡덱 9, 총 1,386장, 고유 카드 114종)을 기존 10개 덱 대신 `Server/Project333.PvpServer/Data/pve_ai_decks.json`에 전면 반영했다(`docs/pve_ai_deck_drafts.json` 동일 동기화).
 - 검증 규칙(`PveAiDeckCatalog`, 2026-12-07 희귀도별 장수 제한 폐지 이후): 최소 10덱 이상(현재 42덱), 덱당 33장, 전설 최대 1장, 같은 비전설 최대 3장, `includeInDraft` 카드만 허용, 덱 ID·구성 중복 금지.
-- 새 온라인 PvE 전투마다 42개 덱 중 하나를 균등 확률(`1/42`)로 선택하며, 전투 시작 시 오프닝 멀리건(`AiMulliganPolicy`) 및 모드별 AI 카드 강화(골드 던전 Lv.1 고정 / 일반 전투 AI 전환 Lv.1~3 유동)를 적용한다.
+- 새 온라인 PvE 전투마다 42개 덱 중 하나를 균등 확률(`1/42`)로 선택하며, 전투 시작 시 오프닝 멀리건(`AiMulliganPolicy`) 및 모드별 AI 카드 강화(골드 던전 플레이어 덱 평균 강화 레벨 내림 Lv.0~3 / 일반 전투 AI 전환 플레이어 덱 평균 + 5승마다 +0.125(최대 +0.75) 목표 평균을 Lv.0~3 비율 분배)를 적용한다.
 - 전체 42개 덱 상세 목록: [pve_ai_deck_drafts.md](pve_ai_deck_drafts.md).
 - 검증(2026-12-07, 격리 검증 완료·운영 미배포): 서버 Release 빌드 오류 0, `Project333.AiChecks --pve-ai-decks-only` PASS(42덱 전체 선택·33장·전설/복사 제한·14개 오류 입력 거부·자유 희귀도 허용·42개 합법적 AI 첫 행동·PvE/PvP 격리), `--ai-benchmark-only` 100판 대칭 벤치마크 PASS(불법 명령·상태 오염 0건, 턴당 평균 25.90ms). 온라인 반영 시 서버 재배포 필요(DB 마이그레이션 불필요).
 - **42덱 자가대국 승률 밸런스 진단 및 사용자 확정 7덱 최종 반영 (2026-12-07, `AG-20261207-03~05`, `Project333.AiChecks --deck-balance-only`)**:

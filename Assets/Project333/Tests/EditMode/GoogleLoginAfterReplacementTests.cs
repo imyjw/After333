@@ -93,7 +93,7 @@ namespace Project333.Tests.EditMode
             yield return WaitFor(() => GoogleButton.interactable, 3f);
             Assert.That(GoogleButton.interactable, Is.True,
                 "Canceled account restore must not leave Google readiness unknown forever.");
-            Assert.That(GoogleLabel.text, Is.EqualTo("Google로 로그인"));
+            Assert.That(GoogleLabel.text, Is.EqualTo(AccountLoginGateView.GoogleButtonText));
             Assert.That(server.RequestCount, Is.EqualTo(2), "A fresh public readiness request must replace the canceled one.");
             AssertNoAuthentication(server);
             Assert.That(Get(_start, "_accountLoginGateStatus"), Is.EqualTo(AccountSessionState.SessionReplacedMessage));
@@ -108,7 +108,7 @@ namespace Project333.Tests.EditMode
             _start.HandleSessionReplacementFromServer();
             yield return null;
             Assert.That(GoogleButton.interactable, Is.True);
-            Assert.That(GoogleLabel.text, Is.EqualTo("Google로 로그인"));
+            Assert.That(GoogleLabel.text, Is.EqualTo(AccountLoginGateView.GoogleButtonText));
             Assert.That(server.RequestCount, Is.Zero);
             AssertNoAuthentication(server);
         }

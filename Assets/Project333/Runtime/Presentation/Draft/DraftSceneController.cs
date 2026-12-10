@@ -292,6 +292,8 @@ namespace Project333.Runtime.Presentation.Draft
         {
             if (TryInitializeTutorialPractice()) return;
             DraftRunSessionState.ConfigureSceneNames(_draftSceneName, _battleSceneName);
+            // Never draw a previous account's local record before this account's /me arrives (CC-20261210-03).
+            DraftRunSessionState.EnsureAccountScope(AccountSessionState.AccountId);
             DraftRunSessionState.RestoreCurrentDraftDeckFromCompletedDeckIfNeeded();
             EnsureReturnToStartButton();
             EnsureBattleModeButtons();
@@ -306,7 +308,20 @@ namespace Project333.Runtime.Presentation.Draft
         private async void Start()
         {
             if (IsTutorialPracticeMode) return;
-            await RefreshServerAccountStateAsync();
+            // Cover the screen with the deck-building view's loading state until the server answers,
+            // instead of showing the controller's development panel (2026-12-10, CC-20261210-04).
+            var showsDeckBuildingLoading = IsDeckBuildingScene() && _draftOverlayPresenter != null;
+            if (showsDeckBuildingLoading) _draftOverlayPresenter.ShowLoading();
+            else SceneLoadingCover.Show(this, "런 정보를 불러오는 중");
+            try
+            {
+                await RefreshServerAccountStateAsync();
+            }
+            finally
+            {
+                if (this != null && !showsDeckBuildingLoading) SceneLoadingCover.Hide(this);
+            }
+
             if (this == null)
             {
                 return;
@@ -325,6 +340,18 @@ namespace Project333.Runtime.Presentation.Draft
                     BeginDraftFromUi();
                 }
             }
+            else if (showsDeckBuildingLoading && _draftOverlayPresenter.IsShowingLoading)
+            {
+                // Nothing to pick here (finished deck, ended run or signed out): say so instead of loading forever.
+                _draftOverlayPresenter.ShowValidationMessage(BuildDeckBuildingUnavailableMessage());
+            }
+        }
+
+        private static string BuildDeckBuildingUnavailableMessage()
+        {
+            if (!AccountSessionState.IsAuthenticated) return "로그인 정보를 확인할 수 없습니다. 시작 화면으로 돌아가주세요.";
+            if (DraftRunSessionState.HasDraftedDeckReady) return "덱이 이미 완성되었습니다. 시작 화면에서 이어서 진행해주세요.";
+            return "진행 중인 덱 빌딩이 없습니다. 시작 화면으로 돌아가주세요.";
         }
 
         private void Update()
@@ -461,6 +488,7 @@ namespace Project333.Runtime.Presentation.Draft
             if (!CanBeginDraftInThisScene())
             {
                 SetStatus("Return to the start screen to begin a new server run.");
+                if (IsDeckBuildingScene()) _draftOverlayPresenter?.ShowValidationMessage(BuildDeckBuildingUnavailableMessage());
                 RefreshStaticUi();
                 return;
             }
@@ -468,6 +496,7 @@ namespace Project333.Runtime.Presentation.Draft
             if (IsRunEndedForUi())
             {
                 SetStatus(BuildRunCompleteStatusText());
+                if (IsDeckBuildingScene()) _draftOverlayPresenter?.ShowValidationMessage("이 런은 이미 끝났습니다. 시작 화면으로 돌아가주세요.");
                 RefreshStaticUi();
                 return;
             }
@@ -599,7 +628,7 @@ namespace Project333.Runtime.Presentation.Draft
             catch (Exception ex)
             {
                 SetStatus(ex.Message);
-                _draftOverlayPresenter?.ShowValidationMessage(ex.Message);
+                _draftOverlayPresenter?.ShowValidationMessage(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
             }
         }
 
@@ -1198,6 +1227,13 @@ namespace Project333.Runtime.Presentation.Draft
                 var wins = response.ResolvedRun?.ResolvedWins ?? AccountSessionState.LatestRunWins;
                 var losses = response.ResolvedRun?.ResolvedLosses ?? AccountSessionState.LatestRunLosses;
                 DraftRunSessionState.ApplyServerRunRecord(wins, losses);
+                if (IsDeckBuildingScene())
+                {
+                    // Abandoned mid deck building (2026-12-10): stop offering cards; the reward box opens on top.
+                    _draftSessionService = null;
+                    _draftOverlayPresenter?.Hide();
+                }
+
                 RefreshStaticUi();
                 ClaimRewardsFromUi();
             }
@@ -1209,7 +1245,7 @@ namespace Project333.Runtime.Presentation.Draft
                 Debug.LogWarning($"After333 abandon run failed: {ex.Message}");
                 if (this != null && isActiveAndEnabled)
                 {
-                    SetStatus($"런 포기 처리에 실패했습니다: {ex.Message}");
+                    SetStatus("런 포기 처리에 실패했습니다. " + AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
                     RefreshStaticUi();
                 }
             }
@@ -2248,8 +2284,8 @@ namespace Project333.Runtime.Presentation.Draft
             catch (Exception ex)
             {
                 Debug.LogWarning($"After333 authoritative draft load failed: {ex.Message}");
-                SetStatus($"Server draft load failed: {ex.Message}");
-                _draftOverlayPresenter?.ShowValidationMessage(ex.Message);
+                SetStatus(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
+                _draftOverlayPresenter?.ShowValidationMessage(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
                 return false;
             }
             finally
@@ -2332,8 +2368,8 @@ namespace Project333.Runtime.Presentation.Draft
                 var restored = await TryRestoreAuthoritativeDraftStateAfterPickFailureAsync();
                 if (!restored && this != null)
                 {
-                    SetStatus($"Server draft pick failed: {ex.Message}");
-                    _draftOverlayPresenter?.ShowValidationMessage(ex.Message);
+                    SetStatus(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
+                    _draftOverlayPresenter?.ShowValidationMessage(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
                 }
             }
             finally
@@ -2525,11 +2561,18 @@ namespace Project333.Runtime.Presentation.Draft
                     return;
                 }
 
+                var localRunIdBeforeSync = DraftRunSessionState.ServerRunId;
+                AccountSessionState.ApplyMeResponse(response);
+                if (ShouldDiscardLocalRunRecord(localRunIdBeforeSync, AccountSessionState.ActiveRunId))
+                {
+                    // A local record of another run is never "ahead" of this run's server record.
+                    DraftRunSessionState.ResetForNewDraft();
+                }
+
                 var localWinsBeforeSync = DraftRunSessionState.Wins;
                 var localLossesBeforeSync = DraftRunSessionState.Losses;
                 var localRunEndedBeforeSync = DraftRunSessionState.HasRunEnded;
                 var localDeckCountBeforeSync = ResolveVisibleDeckCardIds()?.Count ?? 0;
-                AccountSessionState.ApplyMeResponse(response);
 
                 if (!string.IsNullOrWhiteSpace(AccountSessionState.ActiveRunId))
                 {
@@ -2810,6 +2853,13 @@ namespace Project333.Runtime.Presentation.Draft
             _reconnectRemainingSeconds = 0;
             _reconnectDeadlineRealtime = 0f;
             _lastPresentedReconnectRemainingSeconds = -1;
+        }
+
+        public static bool ShouldDiscardLocalRunRecord(string localRunId, string serverActiveRunId)
+        {
+            return !string.IsNullOrWhiteSpace(localRunId) &&
+                   !string.IsNullOrWhiteSpace(serverActiveRunId) &&
+                   !string.Equals(localRunId.Trim(), serverActiveRunId.Trim(), StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool IsServerRunRecordBehindLocal(
@@ -4010,11 +4060,13 @@ namespace Project333.Runtime.Presentation.Draft
 
         private static Font ResolveRuntimeFont()
         {
-            return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            // NeoDunggeunmo UI font (user 2026-12-10); the built-in font only if it is missing.
+            return NoticeTheme.Font != null ? NoticeTheme.Font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         }
 
         private static Font ResolveKoreanRuntimeFont()
         {
+            if (NoticeTheme.Font != null) return NoticeTheme.Font;
             if (s_runtimeKoreanFont != null)
             {
                 return s_runtimeKoreanFont;

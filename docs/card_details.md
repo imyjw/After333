@@ -5641,6 +5641,7 @@ CardId는 사용자 변경(2026-10-09)에 따라 공백 없는 `ElfElder`로 통
 | 효과 문구 | `생산:마나3 또는 기3 또는 전력3` |
 | 확률·판정 | 소유자 턴 시작 시 살아 있고 효과 미억제(망각·방전·봉인 제외)면 마나 33% (`0..32`), 기 33% (`33..65`), 전력 34% (`66..99`) 확률로 해당 자원 3 생산(`BattleResourceChangeEvent` 및 `BattleAreaSpellEffectEvent` 토큰 `random_machine:mana|qi|power` 기록) |
 | 연출 | `Assets/Building/RandomMachine/RandomMachine.controller` (`Idle`, `BeAttacked`, `Death`, `Win_Mana`, `Win_Qi`, `Win_Power`). 턴 시작 당첨 시 해당 `Win_*` 애니메이션(1.0초) 재생 완료 후 자원 반영 및 `Idle` 복귀 |
+| 특수효과 툴팁 | `생산` (내 턴 시작 시, 자원을 획득한다.). 획득 자원이 `turnStartResourceGain`이 아니라 `RandomMachineRules` 스크립트라 2026-12-09부터 `OccupantSpecialEffectTooltipCatalog`가 CardId로 따로 표시 |
 | 덱 빌딩 / 랜덤 보상 | On / On |
 | 강화 | 가능, Lv.1–3 매 레벨 HP +3 (Lv.3: ATK 0 / HP 29) |
 | 아트 / 자산 | `CardArtwork/RandomMachine.png`, `StarterTen/Cards/RandomMachine.asset`, `Assets/Building/RandomMachine/` |

@@ -185,7 +185,9 @@ namespace Project333.Runtime.Presentation.Startup
 
         private void ApplyServerNotice(ServerStatusResponse status)
         {
-            if (status != null) StartNoticeCache.Apply(status.ResolvedNotice);
+            if (status == null) return;
+            StartNoticeCache.Apply(status.ResolvedNotice);
+            LegalDocuments.ApplyServerStatus(status);
         }
 
         private void EnsureStartNoticeBanner()

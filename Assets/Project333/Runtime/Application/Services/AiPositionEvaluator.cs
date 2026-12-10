@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using Project333.Runtime.Application.Commands;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Domain.Board;
@@ -20,6 +21,35 @@ namespace Project333.Runtime.Application.Services
         private readonly AiProducerProtectionPolicy? _protectionPolicy;
         private readonly bool _useEnhancedEvaluation;
         private readonly ICardDefinitionProvider? _provider;
+
+        /// <summary>
+        /// CC-20261209-06: an AI occupant that an opponent Timed Bomb destroys before the AI acts again (the bomb
+        /// resolves before turn-start production) keeps no material value; only what it does before the blast
+        /// (blocking during the opponent's turn, a rush attack, an on-summon effect) still counts.
+        /// </summary>
+        public bool DiscountTimedBombDoomedOccupants { get; set; }
+
+        /// <summary>
+        /// CC-20261209-08: a hidden Assassin / Master Assassin cannot be targeted and hides again after each kill, so while
+        /// hidden it carries half of its critical strike as standing threat. Keeping it hidden (disable the counter, kill,
+        /// re-hide) is then worth more than trading it into a counterattack.
+        /// </summary>
+        public bool ValueHiddenRehidingAssassins { get; set; }
+
+        /// <summary>
+        /// CC-20261210-06: a resource producer summoned this turn has not produced yet. If the opponent's visible attackers
+        /// that can legally reach it on their next turn deal at least its HP, it keeps no material, production or cover
+        /// value: placing it only pays its cost unless the threat is removed first.
+        /// </summary>
+        public bool DiscountExposedFreshProducers { get; set; }
+
+        /// <summary>
+        /// CC-20261210-07: a ready enemy Piercing attacker that can hit one occupant of an AI column also hits the other
+        /// row of that column; charge the expected loss of that second occupant (60%; damage value for the master).
+        /// </summary>
+        public bool AccountForEnemyPiercing { get; set; }
+
+
         public AiPositionEvaluator() : this(null, true, null) { }
         internal AiPositionEvaluator(AiProducerProtectionPolicy? policy) : this(policy, true, null) { }
         internal AiPositionEvaluator(AiProducerProtectionPolicy? policy, bool useEnhancedEvaluation)
@@ -272,6 +302,7 @@ namespace Project333.Runtime.Application.Services
                 {
                     value += BigFinisherReadinessValue(state, player, board);
                     value -= PublicAoESpreadPenalty(state, board);
+                    if (AccountForEnemyPiercing) value -= EnemyPiercingExposurePenalty(state, board);
                     value -= PublicCivilizationHandThreatPenalty(state, board);
                 }
             }
@@ -297,6 +328,7 @@ namespace Project333.Runtime.Application.Services
                     rampGainScale *= Math.Max(0.45, 1.0 - (oppVisibleBoardAttack - 50) / 140.0);
             }
             foreach (var card in player.Hand.Cards) value += card.IsTemporaryReplicate ? 3 : 7;
+            var aiBombDoomDamage = owner == PlayerId.AI ? TimedBombDoomDamageOnAi(state) : 0;
             foreach (var unit in board.EnumerateOccupants())
             {
                 if (!unit.IsAlive && !unit.IsDemonKingRevivalPending) continue;
@@ -325,6 +357,9 @@ namespace Project333.Runtime.Application.Services
                     material += unit.HasActiveShielder ? 7 : 0;
                     material += unit.HasActiveFlying ? 6 : 0;
                     material += unit.IsHiding ? 4 : 0;
+                    if (ValueHiddenRehidingAssassins && unit.IsHiding &&
+                        (AssassinRules.IsAssassin(unit) || MasterAssassinRules.IsMasterAssassin(unit)))
+                        material += Math.Max(0, unit.Attack) * Math.Max(1, unit.EffectiveHitsPerAttack);
                     material += unit.HasActivePiercing ? 6 : 0;
                     material += unit.IsInvincible ? 12 : 0;
                     material += unit.EffectiveSpellPower * 4;
@@ -348,10 +383,16 @@ namespace Project333.Runtime.Application.Services
                     material -= Math.Min(material * 0.5, (double)unit.FalloutStacks * NuclearRules.FalloutDamage);
                 material += PlasmaShieldProtectionValue(state, unit);
                 material += ManaShieldProtectionValue(state, unit);
+                // Doomed before its next turn: no future material, and keeping it covered is worth nothing.
+                var doomedByTimedBomb = (aiBombDoomDamage > 0 && IsDoomedByTimedBomb(unit, aiBombDoomDamage)) ||
+                    (DiscountExposedFreshProducers && owner == PlayerId.AI && unit.WasSummonedThisTurn &&
+                     IsResourceProducer(unit) && CanBeDestroyedBeforeItProduces(state, unit));
+                if (doomedByTimedBomb) material = 0;
                 value += material;
-                var cover = owner == PlayerId.AI && projectedAiBoard != null
-                    ? BackRowProtectionValue(projectedAiBoard.GetOccupant(unit.Position), projectedAiBoard)
-                    : BackRowProtectionValue(unit, board);
+                var cover = doomedByTimedBomb ? 0
+                    : owner == PlayerId.AI && projectedAiBoard != null
+                    ? BackRowProtectionValue(projectedAiBoard.GetOccupant(unit.Position), projectedAiBoard, projected ?? state)
+                    : BackRowProtectionValue(unit, board, state);
                 if (rampGainScale < 0.999 && IsResourceProducer(unit))
                     cover *= (0.45 + 0.55 * rampGainScale);
                 value += cover;
@@ -411,7 +452,8 @@ namespace Project333.Runtime.Application.Services
             }
             if (_useEnhancedEvaluation)
             {
-                value += EvaluateTimedBombChainPressure(state, owner, projectedAiBoard, ownMasterExposureHp);
+                value += EvaluateTimedBombChainPressure(state, owner, projectedAiBoard, ownMasterExposureHp,
+                    owner == PlayerId.Player ? TimedBombDoomDamageOnAi(state) : 0);
             }
             // Use the resolved board for threat geometry: a doomed guard cannot protect the master.
             var threatState = projected ?? state;
@@ -579,7 +621,7 @@ namespace Project333.Runtime.Application.Services
                 unit.Attack > 0 && unit.EffectiveMaxAttacksPerTurn > 0;
         }
 
-        private double BackRowProtectionValue(OccupantState? unit, BoardState board)
+        private double BackRowProtectionValue(OccupantState? unit, BoardState board, BattleState? state = null)
         {
             if (unit == null || !unit.IsAlive || unit.IsSealbound || unit.Position.Row != 1) return 0;
             var producer = IsResourceProducer(unit);
@@ -590,7 +632,7 @@ namespace Project333.Runtime.Application.Services
             if (front == null || !front.IsAlive || front.DoesNotBlockFrontRow) return rearValue;
             if (unit.OwnerId == PlayerId.AI && _protectionPolicy != null &&
                 _protectionPolicy.TryGetProducerCost(unit, out _))
-                return rearValue + _protectionPolicy.CoverValue(unit, front);
+                return rearValue + _protectionPolicy.CoverValue(unit, front, state);
             // This is ground-melee cover, not immunity to ranged/Flying/Piercing attacks.
             var coverValue = producer ? (unit.Kind == OccupantKind.Building ? 24 : 20) :
                 ranged ? 12 : wounded ? 8 : unit.Kind == OccupantKind.Master ? 3 : 1;
@@ -1068,11 +1110,134 @@ namespace Project333.Runtime.Application.Services
             return totalDmg;
         }
 
+        // Total opponent Timed Bomb damage landing on the AI board before the AI acts again. Each bomb detonates at
+        // its RemainingTriggers-th upcoming turn start; the AI's next turn start is the 2nd upcoming one during the
+        // AI's own turn and the 1st during the opponent's. Zero unless the doomed-occupant discount is on.
+        // (CC-20261209-07 measured the same discount for opponent occupants the AI's own bomb destroys at 46.9% and dropped
+        // it: that blast lands at the opponent's turn start, which the planner's projected state already resolves.)
+        internal int TimedBombDoomDamageOnAi(BattleState state)
+        {
+            if (!DiscountTimedBombDoomedOccupants || !_useEnhancedEvaluation || state.IsEnded) return 0;
+            var limit = state.ActivePlayerId == PlayerId.AI ? 2 : 1;
+            var total = 0;
+            foreach (var effect in state.PersistentEffects)
+            {
+                if (effect == null || effect.IsExpired || effect.OwnerId != PlayerId.Player || effect.EffectDamage <= 0 ||
+                    effect.RemainingTriggers <= 0 || effect.RemainingTriggers > limit ||
+                    !string.Equals(effect.EffectId, TimedBombRules.EffectId, StringComparison.Ordinal)) continue;
+                total += SpellPowerRules.ApplyCurrent(state, PlayerId.Player, effect.EffectDamage, effect.EffectDamageType);
+            }
+            return total;
+        }
+
+        // Total damage the opponent's visible attackers can put on this AI occupant during their next turn: direct normal
+        // attacks it can legally target (shared targeting, Shielder, defenses) plus Piercing through the unit in front.
+        internal bool CanBeDestroyedBeforeItProduces(BattleState state, OccupantState producer)
+        {
+            if (!producer.IsAlive || producer.IsInvincible || producer.IsSealbound || producer.CanTriggerEndure) return false;
+            var opponentActive = state.ActivePlayerId == PlayerId.Player;
+            var front = producer.Position.Row == 1
+                ? state.AIBoard.GetOccupant(new TileCoord(producer.Position.Column, 0))
+                : null;
+            var total = 0;
+            foreach (var enemy in state.PlayerBoard.EnumerateOccupants())
+            {
+                if (enemy == null || !enemy.IsAlive || enemy.Attack <= 0 || enemy.IsUnderHuanShu) continue;
+                if (enemy is BuildingState building && !building.CanAttackAsBuilding) continue;
+                // During the opponent's turn use its real state; from the AI's turn, statuses ending at this turn's end lapse.
+                var ready = opponentActive
+                    ? !enemy.CannotAttack
+                    : !enemy.IsSealbound && !enemy.IsDrained && enemy.StunTurnEndsRemaining <= 1 &&
+                      enemy.FreezeTurnEndsRemaining <= 1 && enemy.ClosedDoorTurnEndsRemaining <= 1;
+                if (!ready) continue;
+                var direct = _targeting.CanTarget(state, PlayerId.Player, enemy.Position, producer.Position) &&
+                    !ShielderService.ResolveForNormalAttack(state.AIBoard, producer.Position, enemy).IsProtected;
+                var pierces = !direct && enemy.HasActivePiercing && front != null && front.IsAlive &&
+                    _targeting.CanTarget(state, PlayerId.Player, enemy.Position, front.Position);
+                if (!direct && !pierces) continue;
+                var raw = SpellPowerRules.ApplyCurrent(state, PlayerId.Player, enemy.Attack, enemy.DamageType);
+                var perHit = DamageResolutionRules.ResolveIncomingDamage(producer, raw, enemy.DamageType,
+                    direct && DamageResolutionRules.ShouldHalveForFlying(enemy, producer), direct && enemy.IsHiding,
+                    direct ? DamageResolutionRules.GetTargetDamageMultiplier(enemy, producer) : 1);
+                total += perHit * Math.Max(1, enemy.EffectiveHitsPerAttack) * Math.Min(2, Math.Max(1, enemy.EffectiveMaxAttacksPerTurn));
+                if (total >= producer.CurrentHp) return true;
+            }
+            return false;
+        }
+
+        // From the AI's turn, statuses that lapse at this turn's end do not stop the opponent's next attacks.
+        internal static bool EnemyCanAttackNextTurn(BattleState state, OccupantState enemy)
+        {
+            if (enemy == null || !enemy.IsAlive || enemy.Attack <= 0 || enemy.IsUnderHuanShu) return false;
+            if (enemy is BuildingState building && !building.CanAttackAsBuilding) return false;
+            return state.ActivePlayerId == PlayerId.Player
+                ? !enemy.CannotAttack
+                : !enemy.IsSealbound && !enemy.IsDrained && enemy.StunTurnEndsRemaining <= 1 &&
+                  enemy.FreezeTurnEndsRemaining <= 1 && enemy.ClosedDoorTurnEndsRemaining <= 1;
+        }
+
+        internal static double QuickOccupantValue(OccupantState occupant)
+        {
+            if (occupant is MasterState) return 25;
+            var value = 12 + Math.Max(0, occupant.Attack) * 1.35 * Math.Max(1, occupant.EffectiveHitsPerAttack) *
+                Math.Min(2, Math.Max(1, occupant.EffectiveMaxAttacksPerTurn)) + Math.Max(0, occupant.CurrentHp) * 0.55;
+            if (IsResourceProducer(occupant)) value += ProducerSurvivalValue;
+            else if (IsRangedThreat(occupant)) value += RangedSurvivalValue;
+            return value;
+        }
+
+        internal double EnemyPiercingExposurePenalty(BattleState state, BoardState aiBoard)
+        {
+            double penalty = 0;
+            for (var column = 0; column < BoardState.ColumnCount; column++)
+            {
+                var front = aiBoard.GetOccupant(new TileCoord(column, 0));
+                var rear = aiBoard.GetOccupant(new TileCoord(column, 1));
+                if (front == null || rear == null || !front.IsAlive || !rear.IsAlive) continue;
+                // An attack on either row pierces into the other one.
+                penalty += PiercedLoss(state, front, rear) + PiercedLoss(state, rear, front);
+            }
+            return penalty * 0.6;
+        }
+
+        private double PiercedLoss(BattleState state, OccupantState attacked, OccupantState pierced)
+        {
+            if (pierced.IsSealbound || pierced.IsInvincible) return 0;
+            double worst = 0;
+            foreach (var enemy in state.PlayerBoard.EnumerateOccupants())
+            {
+                if (enemy == null || !enemy.HasActivePiercing || !EnemyCanAttackNextTurn(state, enemy) ||
+                    !_targeting.CanTarget(state, PlayerId.Player, enemy.Position, attacked.Position)) continue;
+                var raw = SpellPowerRules.ApplyCurrent(state, PlayerId.Player, enemy.Attack, enemy.DamageType);
+                var damage = DamageResolutionRules.ResolveIncomingDamage(pierced, raw, enemy.DamageType,
+                    DamageResolutionRules.ShouldHalveForFlying(enemy, pierced), false) *
+                    Math.Max(1, enemy.EffectiveHitsPerAttack) * Math.Min(2, Math.Max(1, enemy.EffectiveMaxAttacksPerTurn));
+                if (damage <= 0) continue;
+                double loss;
+                if (pierced is MasterState) loss = damage * 0.8;
+                else if (damage >= pierced.CurrentHp && !pierced.CanTriggerEndure) loss = QuickOccupantValue(pierced);
+                else loss = damage * 0.55;
+                worst = Math.Max(worst, loss);
+            }
+            return worst;
+        }
+
+        // Same doom test as the wave loss below: a non-master occupant the blast kills outright.
+        internal static bool IsDoomedByTimedBomb(OccupantState target, int physicalDamage)
+        {
+            if (target == null || target is MasterState || !target.IsAlive || !target.CanBeAffected || target.IsInvincible ||
+                target.IsSealbound || target.IsDemonKingRevivalPending || target.CanTriggerEndure) return false;
+            if (!target.EffectsSuppressed &&
+                (DemonKingRules.IsDemonKing(target) || (target.CardId == PhoenixRules.CardId && !target.ReviveUsed))) return false;
+            return DamageResolutionRules.ResolveIncomingDamage(target, physicalDamage, DamageType.Physical) >= target.CurrentHp;
+        }
+
         private static double EvaluateTimedBombChainPressure(
             BattleState state,
             PlayerId casterOwner,
             BoardState? projectedAiBoard,
-            int ownMasterExposureHp)
+            int ownMasterExposureHp,
+            int victimDoomDamage = 0)
         {
             var imminentDmg = 0;
             var soonDmg = 0;
@@ -1096,12 +1261,12 @@ namespace Project333.Runtime.Application.Services
 
             if (imminentDmg > 0)
             {
-                total += ScoreTimedBombWave(victimBoard, casterBoard, victimOwner, casterOwner, imminentDmg, 1.0, projectedAiBoard, ownMasterExposureHp);
+                total += ScoreTimedBombWave(victimBoard, casterBoard, victimOwner, casterOwner, imminentDmg, 1.0, projectedAiBoard, ownMasterExposureHp, victimDoomDamage);
             }
             if (soonDmg > 0)
             {
-                total += ScoreTimedBombWave(victimBoard, casterBoard, victimOwner, casterOwner, imminentDmg + soonDmg, 0.45, projectedAiBoard, ownMasterExposureHp)
-                    - (imminentDmg > 0 ? ScoreTimedBombWave(victimBoard, casterBoard, victimOwner, casterOwner, imminentDmg, 0.45, projectedAiBoard, ownMasterExposureHp) : 0.0);
+                total += ScoreTimedBombWave(victimBoard, casterBoard, victimOwner, casterOwner, imminentDmg + soonDmg, 0.45, projectedAiBoard, ownMasterExposureHp, victimDoomDamage)
+                    - (imminentDmg > 0 ? ScoreTimedBombWave(victimBoard, casterBoard, victimOwner, casterOwner, imminentDmg, 0.45, projectedAiBoard, ownMasterExposureHp, victimDoomDamage) : 0.0);
             }
             if (distantDmg > 0)
             {
@@ -1125,7 +1290,8 @@ namespace Project333.Runtime.Application.Services
             int waveBombPhysicalDmg,
             double urgencyScale,
             BoardState? projectedAiBoard,
-            int ownMasterExposureHp)
+            int ownMasterExposureHp,
+            int victimDoomDamage = 0)
         {
             // Simulate deterministic NuclearPowerPlant destruction chains triggered by this wave.
             var victimTotalDmg = waveBombPhysicalDmg;
@@ -1174,7 +1340,7 @@ namespace Project333.Runtime.Application.Services
                 casterCollateralDmg += addedChain;
             }
 
-            var victimLoss = ScoreBoardWaveLoss(victimBoard, victimOwner, victimTotalDmg, victimTotalDmg > waveBombPhysicalDmg, projectedAiBoard, ownMasterExposureHp);
+            var victimLoss = ScoreBoardWaveLoss(victimBoard, victimOwner, victimTotalDmg, victimTotalDmg > waveBombPhysicalDmg, projectedAiBoard, ownMasterExposureHp, victimDoomDamage);
             var casterLoss = casterCollateralDmg > 0
                 ? ScoreBoardWaveLoss(casterBoard, casterOwner, casterCollateralDmg, true, projectedAiBoard, ownMasterExposureHp)
                 : 0.0;
@@ -1187,7 +1353,8 @@ namespace Project333.Runtime.Application.Services
             int totalPhysicalDmg,
             bool includesNuclearChain,
             BoardState? projectedAiBoard,
-            int ownMasterExposureHp)
+            int ownMasterExposureHp,
+            int victimDoomDamage = 0)
         {
             double loss = 0.0;
             foreach (var target in targetBoard.EnumerateOccupants())
@@ -1195,6 +1362,8 @@ namespace Project333.Runtime.Application.Services
                 if (target == null || !target.CanBeAffected || !target.IsAlive || target.IsInvincible || target.IsSealbound || target.IsDemonKingRevivalPending)
                     continue;
                 if (targetOwner == PlayerId.AI && !RemainsOnBoard(target, projectedAiBoard)) continue;
+                // Its whole material value is already removed on the AI side; do not charge the loss twice.
+                if (victimDoomDamage > 0 && IsDoomedByTimedBomb(target, victimDoomDamage)) continue;
                 var resolved = DamageResolutionRules.ResolveIncomingDamage(target, totalPhysicalDmg, DamageType.Physical);
                 if (resolved <= 0) continue;
                 if (target is MasterState)

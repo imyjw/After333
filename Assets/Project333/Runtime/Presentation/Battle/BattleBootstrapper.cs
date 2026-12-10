@@ -1207,6 +1207,7 @@ namespace Project333.Runtime.Presentation.Battle
 
         public void ShowOnlineErrorToast(string message)
         {
+            SceneLoadingCover.Hide(this);
             ShowOnlineToast(message, _onlineErrorToastPanelColor);
         }
 
@@ -2112,8 +2113,25 @@ namespace Project333.Runtime.Presentation.Battle
             _opponentPlayedCardRevealCanvasGroup.gameObject.SetActive(false);
         }
 
+        private bool _onlineDrawHandPreviewPending;
+
+        /// <summary>True after an online event batch queued local draw flights that have not been shown yet.</summary>
+        public bool IsOnlineDrawHandPreviewPending => _onlineDrawHandPreviewPending;
+
+        /// <summary>
+        /// Shows the drawn cards from the batch's following authoritative state right away, while the
+        /// rest of that state stays deferred behind the batch's board animations.
+        /// </summary>
+        public bool TryPresentOnlineDrawHandPreview(BattleState followingState)
+        {
+            if (!_onlineDrawHandPreviewPending || followingState == null || _battleScreenPresenter == null) return false;
+            _onlineDrawHandPreviewPending = false;
+            return _battleScreenPresenter.PresentPlayerHandPreview(followingState);
+        }
+
         public float PlayOnlineBattleEventAnimations(IReadOnlyList<BattleEventDto> battleEvents)
         {
+            _onlineDrawHandPreviewPending = false;
             if (battleEvents == null || battleEvents.Count == 0)
             {
                 return 0f;
@@ -2170,6 +2188,8 @@ namespace Project333.Runtime.Presentation.Battle
 
             _battleScreenPresenter?.QueueCardDrawAnimations(cardDrawCount);
             _battleScreenPresenter?.QueueCardDrawSounds(cardDrawCount);
+            // Draw flights should start with their sound, not after this batch's board animations.
+            _onlineDrawHandPreviewPending = cardDrawCount > 0;
             // A swap contains two OccupantMoved events, but is one audible action.
             // This remains independent of the optional visual movement animation.
             if (hasAcceptedUnitMove) _battleScreenPresenter?.PlayUnitMoveSound();
@@ -2611,6 +2631,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             _onlineConnectionTester = onlineConnectionTester;
             _sendPlayerActionsToOnlineGateway = true;
+            SceneLoadingCover.Hide(this);
             DeferOrApplyOnlineCombatLogEntries(onlineConnectionTester.CombatLogEntries);
             RefreshPresenter();
         }
@@ -2745,6 +2766,8 @@ namespace Project333.Runtime.Presentation.Battle
             _lastInteractionStatus = "Connecting to server AI battle.";
             Debug.Log($"[After333 Battle Launch] {BuildOnlineLaunchTrace("PVE", matchId, _runtimePlayerDeckCardIdsOverride)}");
             AddCombatLogEntry($"Connecting to server AI battle: {matchId} ({FormatShortRunDeckTrace()})");
+            // Cover the empty board until the first server state (2026-12-10, CC-20261210-04).
+            SceneLoadingCover.Show(this, "전투를 준비하는 중");
             tester.ConnectForServerAiBattle(
                 OnlineServerUrl,
                 matchId,

@@ -1,20 +1,32 @@
-using System;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
 
 namespace Project333.Runtime.Presentation.Startup
 {
-    // Start-screen login gate. Since 2026-12-09 the app signs in with Google only:
-    // the Game ID / password / display-name fields and the login/register buttons were
-    // removed (user decision; server /auth/register and /auth/login stay for test tools).
+    // Start-screen login gate.
+    // - 2026-12-09 (CC-20261209-01): Google sign-in only (Game ID form removed; server keeps
+    //   /auth/register and /auth/login for test tools).
+    // - 2026-12-09 (CC-20261209-02): terms of service + privacy policy agreement with tappable
+    //   link words, "aged 14 or over" confirmation, Google-style button, consent-only mode for an
+    //   already signed-in account that has not agreed to the current versions, pixel panel style.
     [DisallowMultipleComponent]
     public sealed class AccountLoginGateView : MonoBehaviour
     {
         // Above tutorial/gifts/wallet, while the settings gear and menu remain at 30000.
         public const int SortingOrder = 29995;
-        public const string DefaultStatus = "Google 계정으로 로그인해주세요.";
-        private const int GoogleOnlyLayoutVersion = 2;
+        public const string DefaultStatus = "약관에 동의한 뒤 Google 계정으로 로그인해주세요.";
+        public const string ConsentOnlyStatus = "서비스를 계속 이용하려면 약관 동의가 필요합니다.";
+        public const string GoogleButtonText = "Google 계정으로 로그인";
+        public const string ContinueButtonText = "동의하고 계속하기";
+        public const string GoogleLogoResourcePath = "Project333/UI/GoogleG";
+        private const int ConsentLayoutVersion = 3;
+        private const float DotIntervalSeconds = 0.4f;
+        private static readonly Color LinkColor = new Color(0.55f, 0.85f, 1f, 1f);
+        private static readonly Color BodyTextColor = new Color(0.93f, 0.95f, 0.98f, 1f);
+        private static readonly Color InfoStatusColor = new Color(0.74f, 0.79f, 0.86f, 1f);
+        private static readonly Color ErrorStatusColor = new Color(1f, 0.52f, 0.46f, 1f);
+        private static readonly Color CheckColor = new Color(1f, 0.82f, 0.36f, 1f);
         private static readonly string[] ObsoleteControlNames =
         {
             "GameIdInput", "PasswordInput", "DisplayNameInput", "LoginButton", "RegisterButton",
@@ -30,6 +42,21 @@ namespace Project333.Runtime.Presentation.Startup
         [SerializeField] private Text _statusText;
         [SerializeField] private Button _googleButton;
         [SerializeField] private Text _googleButtonLabel;
+        [SerializeField] private Image _googleLogo;
+        [SerializeField] private Button _continueButton;
+        [SerializeField] private Text _continueButtonLabel;
+        [SerializeField] private Toggle _termsToggle;
+        [SerializeField] private Toggle _ageToggle;
+        [SerializeField] private Button _termsLink;
+        [SerializeField] private Button _privacyLink;
+
+        private bool _consentOnly;
+        private bool _busy;
+        private int _dotCount;
+        private float _nextDotAt;
+
+        public bool HasRequiredConsent => _termsToggle != null && _termsToggle.isOn && _ageToggle != null && _ageToggle.isOn;
+        public bool IsConsentOnlyMode => _consentOnly;
 
         public void EnsureEditableHierarchy()
         {
@@ -79,79 +106,43 @@ namespace Project333.Runtime.Presentation.Startup
                 Vector2.one,
                 Vector2.zero,
                 Vector2.zero,
-                new Color(0.005f, 0.012f, 0.02f, 0.9f));
+                new Color(0.005f, 0.012f, 0.02f, 0.55f));
             _backdrop.raycastTarget = true;
             _backdrop.transform.SetAsFirstSibling();
             ApplyBackdropLayout();
 
             _panel = ResolveOrCreatePanel(_panel);
-            _titleText = ResolveOrCreateText(
-                _titleText,
-                "TitleText",
-                _panel,
-                new Vector2(0f, -56f),
-                new Vector2(660f, 54f),
-                34,
-                FontStyle.Bold,
-                "After333 로그인");
-            _statusText = ResolveOrCreateText(
-                _statusText,
-                "StatusText",
-                _panel,
-                new Vector2(0f, -122f),
-                new Vector2(660f, 92f),
-                22,
-                FontStyle.Normal,
-                DefaultStatus);
+            _titleText = ResolveOrCreateText(_titleText, "TitleText", _panel, new Vector2(0f, -26f), new Vector2(780f, 52f), 32, "로그인");
             foreach (var name in ObsoleteControlNames)
             {
                 RemoveObsoleteControl(name);
             }
 
-            _googleButton = ResolveOrCreateButton(
-                _googleButton,
-                "GoogleButton",
-                "Google로 로그인",
-                new Vector2(0f, -248f),
-                new Vector2(650f, 76f),
-                out _googleButtonLabel);
-            ApplyGoogleOnlyLayoutOnce();
-        }
-
-        // Existing scenes were laid out for the Game ID form (panel 660 high). Shrink once
-        // to title + status + Google button; later Inspector edits are kept.
-        private void ApplyGoogleOnlyLayoutOnce()
-        {
-            if (_layoutVersion >= GoogleOnlyLayoutVersion) return;
-            Place(_panel, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, 380f));
-            Place(_titleText != null ? _titleText.rectTransform : null, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -56f), new Vector2(660f, 54f));
-            Place(_statusText != null ? _statusText.rectTransform : null, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -122f), new Vector2(660f, 92f));
-            Place(_googleButton != null ? (RectTransform)_googleButton.transform : null, new Vector2(0.5f, 1f),
-                new Vector2(0.5f, 1f), new Vector2(0f, -248f), new Vector2(650f, 76f));
-            if (_statusText != null)
-            {
-                _statusText.fontSize = 22;
-                _statusText.verticalOverflow = VerticalWrapMode.Truncate;
-            }
-
-            _layoutVersion = GoogleOnlyLayoutVersion;
-        }
-
-        private static void Place(RectTransform rect, Vector2 anchor, Vector2 pivot, Vector2 position, Vector2 size)
-        {
-            if (rect == null) return;
-            rect.anchorMin = anchor;
-            rect.anchorMax = anchor;
-            rect.pivot = pivot;
-            rect.anchoredPosition = position;
-            rect.sizeDelta = size;
+            EnsureConsentRows();
+            _googleButton = ResolveOrCreateButton(_googleButton, "GoogleButton", GoogleButtonText,
+                new Vector2(0f, -250f), new Vector2(560f, 80f), out _googleButtonLabel);
+            _googleLogo = EnsureGoogleLogo();
+            _continueButton = ResolveOrCreateButton(_continueButton, "ContinueButton", ContinueButtonText,
+                new Vector2(0f, -250f), new Vector2(560f, 80f), out _continueButtonLabel);
+            _statusText = ResolveOrCreateText(_statusText, "StatusText", _panel, new Vector2(0f, -346f), new Vector2(780f, 64f), 22, DefaultStatus);
+            ApplyConsentLayoutOnce();
+            ApplyStyle();
+            ApplyMode();
         }
 
         private void OnEnable() => ApplyBackdropLayout();
         private void OnRectTransformDimensionsChange() => ApplyBackdropLayout();
-        private void LateUpdate() => ApplyBackdropLayout();
+
+        private void LateUpdate()
+        {
+            ApplyBackdropLayout();
+            if (_busy && Time.unscaledTime >= _nextDotAt)
+            {
+                _dotCount = (_dotCount + 1) % 4;
+                _nextDotAt = Time.unscaledTime + DotIntervalSeconds;
+                ApplyBusyLabel();
+            }
+        }
 
         private void ApplyBackdropLayout()
         {
@@ -185,9 +176,12 @@ namespace Project333.Runtime.Presentation.Startup
             if (rect.anchoredPosition != position) rect.anchoredPosition = position;
         }
 
-        public void Bind(UnityAction googleAction)
+        public void Bind(UnityAction googleAction, UnityAction continueAction, UnityAction openTerms, UnityAction openPrivacy)
         {
             BindButton(_googleButton, googleAction);
+            BindButton(_continueButton, continueAction);
+            BindButton(_termsLink, openTerms);
+            BindButton(_privacyLink, openPrivacy);
         }
 
         public void SetVisible(bool visible)
@@ -198,25 +192,352 @@ namespace Project333.Runtime.Presentation.Startup
             }
         }
 
-        public void SetState(bool busy, string status, bool googleAvailable) =>
-            SetState(busy, status, googleAvailable, "Google 로그인 준비 중");
-
-        // googleUnavailableLabel says why Google is off (e.g. waiting for the server), 2026-12-08.
-        public void SetState(bool busy, string status, bool googleAvailable, string googleUnavailableLabel)
+        // Pre-ticks both boxes when this device already agreed to the current versions.
+        public void SetConsentChecked(bool termsAgreed, bool ageConfirmed)
         {
+            if (_termsToggle != null) _termsToggle.SetIsOnWithoutNotify(termsAgreed);
+            if (_ageToggle != null) _ageToggle.SetIsOnWithoutNotify(ageConfirmed);
+            ApplyActionReadiness();
+        }
+
+        public void SetConsentOnlyMode(bool consentOnly)
+        {
+            if (_consentOnly == consentOnly) return;
+            _consentOnly = consentOnly;
+            ApplyMode();
+        }
+
+        public void SetState(bool busy, string status, bool googleAvailable) =>
+            SetState(busy, status, false, googleAvailable, "Google 로그인 준비 중");
+
+        public void SetState(bool busy, string status, bool googleAvailable, string googleUnavailableLabel) =>
+            SetState(busy, status, false, googleAvailable, googleUnavailableLabel);
+
+        // statusIsError shows the line in the error colour; googleUnavailableLabel says why Google is off.
+        public void SetState(bool busy, string status, bool statusIsError, bool googleAvailable, string googleUnavailableLabel)
+        {
+            _busy = busy;
             if (_statusText != null)
             {
-                _statusText.text = string.IsNullOrWhiteSpace(status) ? DefaultStatus : status;
+                _statusText.text = string.IsNullOrWhiteSpace(status)
+                    ? _consentOnly ? ConsentOnlyStatus : DefaultStatus
+                    : status;
+                _statusText.color = statusIsError ? ErrorStatusColor : InfoStatusColor;
             }
 
+            // Kept tappable without consent so a tap can explain what is missing.
             SetInteractable(_googleButton, !busy && googleAvailable);
+            SetInteractable(_continueButton, !busy);
+            if (_googleButtonLabel != null && !busy)
+            {
+                _googleButtonLabel.text = googleAvailable
+                    ? GoogleButtonText
+                    : string.IsNullOrWhiteSpace(googleUnavailableLabel) ? "Google 로그인 준비 중" : googleUnavailableLabel;
+            }
+
+            if (_continueButtonLabel != null && !busy) _continueButtonLabel.text = ContinueButtonText;
+            if (busy) ApplyBusyLabel();
+            ApplyActionReadiness();
+        }
+
+        private void ApplyBusyLabel()
+        {
+            var dots = new string('.', _dotCount);
+            if (_googleButtonLabel != null) _googleButtonLabel.text = "로그인 중" + dots;
+            if (_continueButtonLabel != null) _continueButtonLabel.text = "처리 중" + dots;
+        }
+
+        // The action button looks dimmed until both required boxes are ticked.
+        private void ApplyActionReadiness()
+        {
+            var ready = HasRequiredConsent;
+            SetGroupAlpha(_googleButton, ready ? 1f : 0.55f);
+            SetGroupAlpha(_continueButton, ready ? 1f : 0.55f);
+        }
+
+        private static void SetGroupAlpha(Button button, float alpha)
+        {
+            if (button == null) return;
+            var group = button.GetComponent<CanvasGroup>();
+            if (group == null) group = button.gameObject.AddComponent<CanvasGroup>();
+            group.alpha = alpha;
+        }
+
+        private void ApplyMode()
+        {
+            if (_titleText != null) _titleText.text = _consentOnly ? "약관 동의" : "로그인";
+            if (_googleButton != null) _googleButton.gameObject.SetActive(!_consentOnly);
+            if (_continueButton != null) _continueButton.gameObject.SetActive(_consentOnly);
+        }
+
+        private void EnsureConsentRows()
+        {
+            var termsRow = ResolveOrCreateRow("TermsRow", -96f);
+            _termsToggle = ResolveOrCreateToggle(_termsToggle, termsRow);
+            _termsLink = ResolveOrCreateLink(_termsLink, termsRow, "TermsLink", "이용 약관");
+            ResolveOrCreateRowText(termsRow, "TermsJoin", " 및 ");
+            _privacyLink = ResolveOrCreateLink(_privacyLink, termsRow, "PrivacyLink", "개인정보 처리방침");
+            ResolveOrCreateRowText(termsRow, "TermsSuffix", "에 동의합니다. (필수)");
+            BindRowToggle(termsRow, _termsToggle);
+
+            var ageRow = ResolveOrCreateRow("AgeRow", -160f);
+            _ageToggle = ResolveOrCreateToggle(_ageToggle, ageRow);
+            ResolveOrCreateRowText(ageRow, "AgeLabel", "만 14세 이상입니다. (필수)");
+            BindRowToggle(ageRow, _ageToggle);
+
+            _termsToggle.onValueChanged.RemoveListener(OnConsentToggleChanged);
+            _termsToggle.onValueChanged.AddListener(OnConsentToggleChanged);
+            _ageToggle.onValueChanged.RemoveListener(OnConsentToggleChanged);
+            _ageToggle.onValueChanged.AddListener(OnConsentToggleChanged);
+        }
+
+        private void OnConsentToggleChanged(bool _) => ApplyActionReadiness();
+
+        private RectTransform ResolveOrCreateRow(string name, float y)
+        {
+            var row = _panel.Find(name) as RectTransform;
+            if (row == null)
+            {
+                row = (RectTransform)new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(HorizontalLayoutGroup)).transform;
+                row.SetParent(_panel, false);
+                row.anchorMin = row.anchorMax = new Vector2(0.5f, 1f);
+                row.pivot = new Vector2(0.5f, 1f);
+                row.anchoredPosition = new Vector2(0f, y);
+                row.sizeDelta = new Vector2(780f, 56f);
+            }
+
+            // The whole row toggles its box (larger touch target); link words sit above it.
+            var image = row.GetComponent<Image>();
+            image.color = new Color(1f, 1f, 1f, 0f);
+            image.raycastTarget = true;
+            var layout = row.GetComponent<HorizontalLayoutGroup>();
+            layout.childAlignment = TextAnchor.MiddleLeft;
+            layout.spacing = 4f;
+            layout.padding = new RectOffset(8, 8, 0, 0);
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = true;
+            return row;
+        }
+
+        private static void BindRowToggle(RectTransform row, Toggle toggle)
+        {
+            var button = row.GetComponent<Button>();
+            button.transition = Selectable.Transition.None;
+            button.onClick.RemoveAllListeners();
+            button.onClick.AddListener(() => { if (toggle != null) toggle.isOn = !toggle.isOn; });
+        }
+
+        private Toggle ResolveOrCreateToggle(Toggle current, RectTransform row)
+        {
+            if (current == null && row.Find("Toggle") is RectTransform found) current = found.GetComponent<Toggle>();
+            if (current != null) return current;
+
+            var go = new GameObject("Toggle", typeof(RectTransform), typeof(LayoutElement), typeof(Toggle));
+            var rect = (RectTransform)go.transform;
+            rect.SetParent(row, false);
+            var element = go.GetComponent<LayoutElement>();
+            element.minWidth = element.preferredWidth = 52f;
+            element.flexibleWidth = 0f;
+
+            var box = new GameObject("Box", typeof(RectTransform), typeof(Image), typeof(Outline));
+            var boxRect = (RectTransform)box.transform;
+            boxRect.SetParent(rect, false);
+            boxRect.anchorMin = boxRect.anchorMax = new Vector2(0.5f, 0.5f);
+            boxRect.sizeDelta = new Vector2(36f, 36f);
+            var boxImage = box.GetComponent<Image>();
+            boxImage.color = new Color(0.05f, 0.07f, 0.1f, 1f);
+            var outline = box.GetComponent<Outline>();
+            outline.effectColor = new Color(0.75f, 0.8f, 0.88f, 1f);
+            outline.effectDistance = new Vector2(2f, -2f);
+
+            // Pixel style: a solid square instead of a glyph that a font might not have.
+            var check = new GameObject("Check", typeof(RectTransform), typeof(Image));
+            var checkRect = (RectTransform)check.transform;
+            checkRect.SetParent(boxRect, false);
+            checkRect.anchorMin = checkRect.anchorMax = new Vector2(0.5f, 0.5f);
+            checkRect.sizeDelta = new Vector2(20f, 20f);
+            var checkImage = check.GetComponent<Image>();
+            checkImage.color = CheckColor;
+            checkImage.raycastTarget = false;
+
+            var toggle = go.GetComponent<Toggle>();
+            toggle.targetGraphic = boxImage;
+            toggle.graphic = checkImage;
+            toggle.isOn = false;
+            return toggle;
+        }
+
+        private Button ResolveOrCreateLink(Button current, RectTransform row, string name, string label)
+        {
+            if (current == null && row.Find(name) is RectTransform found) current = found.GetComponent<Button>();
+            if (current == null)
+            {
+                var go = new GameObject(name, typeof(RectTransform), typeof(Text), typeof(Button));
+                go.transform.SetParent(row, false);
+                var underline = new GameObject("Underline", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+                var lineRect = (RectTransform)underline.transform;
+                lineRect.SetParent(go.transform, false);
+                lineRect.anchorMin = new Vector2(0f, 0.5f);
+                lineRect.anchorMax = new Vector2(1f, 0.5f);
+                lineRect.pivot = new Vector2(0.5f, 1f);
+                lineRect.anchoredPosition = new Vector2(0f, -14f);
+                lineRect.sizeDelta = new Vector2(0f, 2f);
+                underline.GetComponent<LayoutElement>().ignoreLayout = true;
+                var lineImage = underline.GetComponent<Image>();
+                lineImage.color = LinkColor;
+                lineImage.raycastTarget = false;
+                current = go.GetComponent<Button>();
+            }
+
+            var text = current.GetComponent<Text>();
+            StyleRowText(text, label, LinkColor);
+            text.raycastTarget = true;
+            current.targetGraphic = text;
+            current.transition = Selectable.Transition.ColorTint;
+            return current;
+        }
+
+        private Text ResolveOrCreateRowText(RectTransform row, string name, string value)
+        {
+            var text = row.Find(name)?.GetComponent<Text>();
+            if (text == null)
+            {
+                var go = new GameObject(name, typeof(RectTransform), typeof(Text));
+                go.transform.SetParent(row, false);
+                text = go.GetComponent<Text>();
+            }
+
+            StyleRowText(text, value, BodyTextColor);
+            text.raycastTarget = false;
+            return text;
+        }
+
+        private static void StyleRowText(Text text, string value, Color color)
+        {
+            text.font = ResolveUiFont();
+            text.fontSize = 24;
+            text.color = color;
+            text.alignment = TextAnchor.MiddleLeft;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.supportRichText = false;
+            text.text = value;
+        }
+
+        private Image EnsureGoogleLogo()
+        {
+            if (_googleButton == null) return null;
+            var logo = _googleLogo;
+            if (logo == null && _googleButton.transform.Find("GoogleLogo") is RectTransform found) logo = found.GetComponent<Image>();
+            if (logo == null)
+            {
+                var go = new GameObject("GoogleLogo", typeof(RectTransform), typeof(Image));
+                var rect = (RectTransform)go.transform;
+                rect.SetParent(_googleButton.transform, false);
+                rect.anchorMin = rect.anchorMax = new Vector2(0f, 0.5f);
+                rect.pivot = new Vector2(0f, 0.5f);
+                rect.anchoredPosition = new Vector2(24f, 0f);
+                rect.sizeDelta = new Vector2(36f, 36f);
+                logo = go.GetComponent<Image>();
+                logo.preserveAspect = true;
+                logo.raycastTarget = false;
+            }
+
+            // Official Google "G" mark (see docs). Without the file the button shows text only.
+            if (logo.sprite == null) logo.sprite = Resources.Load<Sprite>(GoogleLogoResourcePath);
+            logo.enabled = logo.sprite != null;
+            return logo;
+        }
+
+        // Existing scenes were laid out for older forms. Arrange once; later Inspector edits stay.
+        private void ApplyConsentLayoutOnce()
+        {
+            if (_layoutVersion >= ConsentLayoutVersion) return;
+            // Below the logo baked into the start background.
+            Place(_panel, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -170f), new Vector2(860f, 430f));
+            Place(_titleText != null ? _titleText.rectTransform : null, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -26f), new Vector2(780f, 52f));
+            Place(_googleButton != null ? (RectTransform)_googleButton.transform : null, new Vector2(0.5f, 1f),
+                new Vector2(0.5f, 1f), new Vector2(0f, -250f), new Vector2(560f, 80f));
+            Place(_continueButton != null ? (RectTransform)_continueButton.transform : null, new Vector2(0.5f, 1f),
+                new Vector2(0.5f, 1f), new Vector2(0f, -250f), new Vector2(560f, 80f));
+            Place(_statusText != null ? _statusText.rectTransform : null, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -346f), new Vector2(780f, 64f));
+            if (_backdrop != null) _backdrop.color = new Color(0.005f, 0.012f, 0.02f, 0.55f);
+            _layoutVersion = ConsentLayoutVersion;
+        }
+
+        private void ApplyStyle()
+        {
+            if (_panel != null)
+            {
+                var panelImage = _panel.GetComponent<Image>();
+                if (panelImage != null) NoticeTheme.Panel(panelImage, true);
+            }
+
+            if (_titleText != null)
+            {
+                _titleText.font = ResolveUiFont();
+                _titleText.fontSize = 32;
+                _titleText.color = new Color(1f, 0.9f, 0.62f, 1f);
+                _titleText.alignment = TextAnchor.MiddleCenter;
+            }
+
+            if (_statusText != null)
+            {
+                _statusText.font = ResolveUiFont();
+                _statusText.fontSize = 22;
+                _statusText.alignment = TextAnchor.MiddleCenter;
+                _statusText.horizontalOverflow = HorizontalWrapMode.Wrap;
+                _statusText.verticalOverflow = VerticalWrapMode.Truncate;
+            }
+
+            // Google sign-in branding: white button, dark text, official "G" on the left.
+            if (_googleButton != null)
+            {
+                var image = _googleButton.GetComponent<Image>();
+                image.sprite = null;
+                image.color = Color.white;
+                var outline = _googleButton.GetComponent<Outline>();
+                if (outline == null) outline = _googleButton.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color(0.45f, 0.47f, 0.5f, 1f);
+                outline.effectDistance = new Vector2(1f, -1f);
+                var colors = _googleButton.colors;
+                colors.normalColor = Color.white;
+                colors.highlightedColor = new Color(0.96f, 0.96f, 0.96f, 1f);
+                colors.pressedColor = new Color(0.88f, 0.88f, 0.88f, 1f);
+                colors.disabledColor = new Color(0.8f, 0.8f, 0.8f, 0.7f);
+                _googleButton.colors = colors;
+            }
 
             if (_googleButtonLabel != null)
             {
-                _googleButtonLabel.text = googleAvailable
-                    ? busy ? "처리 중" : "Google로 로그인"
-                    : string.IsNullOrWhiteSpace(googleUnavailableLabel) ? "Google 로그인 준비 중" : googleUnavailableLabel;
+                _googleButtonLabel.font = ResolveRuntimeFont();
+                _googleButtonLabel.fontSize = 26;
+                _googleButtonLabel.fontStyle = FontStyle.Normal;
+                _googleButtonLabel.color = new Color(0.12f, 0.12f, 0.12f, 1f);
+                _googleButtonLabel.alignment = TextAnchor.MiddleCenter;
+                var labelRect = _googleButtonLabel.rectTransform;
+                labelRect.offsetMin = new Vector2(_googleLogo != null && _googleLogo.enabled ? 72f : 18f, 4f);
+                labelRect.offsetMax = new Vector2(-18f, -4f);
             }
+
+            if (_continueButton != null)
+            {
+                NoticeTheme.Button(_continueButton);
+            }
+        }
+
+        private static void Place(RectTransform rect, Vector2 anchor, Vector2 pivot, Vector2 position, Vector2 size)
+        {
+            if (rect == null) return;
+            rect.anchorMin = anchor;
+            rect.anchorMax = anchor;
+            rect.pivot = pivot;
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
         }
 
         private RectTransform ResolveOrCreatePanel(RectTransform current)
@@ -237,8 +558,8 @@ namespace Project333.Runtime.Presentation.Startup
             current.anchorMin = new Vector2(0.5f, 0.5f);
             current.anchorMax = new Vector2(0.5f, 0.5f);
             current.pivot = new Vector2(0.5f, 0.5f);
-            current.sizeDelta = new Vector2(760f, 380f);
-            current.anchoredPosition = Vector2.zero;
+            current.sizeDelta = new Vector2(860f, 430f);
+            current.anchoredPosition = new Vector2(0f, -170f);
             panelObject.GetComponent<Image>().color = new Color(0.025f, 0.05f, 0.075f, 0.98f);
             return current;
         }
@@ -282,7 +603,9 @@ namespace Project333.Runtime.Presentation.Startup
 
             if (current != null)
             {
-                labelText = current.GetComponentInChildren<Text>(true);
+                var labelTransform = current.transform.Find("Label");
+                labelText = labelTransform != null ? labelTransform.GetComponent<Text>() : null;
+                if (labelText == null) labelText = current.GetComponentInChildren<Text>(true);
                 return current;
             }
 
@@ -348,7 +671,6 @@ namespace Project333.Runtime.Presentation.Startup
             Vector2 position,
             Vector2 size,
             int fontSize,
-            FontStyle fontStyle,
             string value)
         {
             if (current == null && parent.Find(objectName) is RectTransform found)
@@ -370,9 +692,8 @@ namespace Project333.Runtime.Presentation.Startup
             rect.sizeDelta = size;
             rect.anchoredPosition = position;
             current = textObject.GetComponent<Text>();
-            current.font = ResolveRuntimeFont();
+            current.font = ResolveUiFont();
             current.fontSize = fontSize;
-            current.fontStyle = fontStyle;
             current.color = Color.white;
             current.alignment = TextAnchor.MiddleCenter;
             current.horizontalOverflow = HorizontalWrapMode.Wrap;
@@ -398,7 +719,7 @@ namespace Project333.Runtime.Presentation.Startup
             rect.offsetMin = new Vector2(18f, 4f);
             rect.offsetMax = new Vector2(-18f, -4f);
             var text = textObject.GetComponent<Text>();
-            text.font = ResolveRuntimeFont();
+            text.font = ResolveUiFont();
             text.fontSize = fontSize;
             text.color = color;
             text.alignment = alignment;
@@ -427,6 +748,9 @@ namespace Project333.Runtime.Presentation.Startup
                 button.interactable = interactable;
             }
         }
+
+        // Pixel UI font shared with notices; the OS font is the fallback.
+        private static Font ResolveUiFont() => NoticeTheme.Font != null ? NoticeTheme.Font : ResolveRuntimeFont();
 
         private static Font _cachedRuntimeFont;
 

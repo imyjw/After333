@@ -58,15 +58,13 @@ namespace Project333.Tests.EditMode
             foreach (var name in new[] { "GameIdInput", "PasswordInput", "DisplayNameInput", "LoginButton", "RegisterButton" })
                 Assert.That(panel.transform.Find(name), Is.Null, name + " must be removed.");
             Assert.That(go.GetComponentsInChildren<InputField>(true), Is.Empty);
-            var buttons = go.GetComponentsInChildren<Button>(true);
-            Assert.That(buttons.Length, Is.EqualTo(1));
-            Assert.That(buttons[0].name, Is.EqualTo("GoogleButton"));
-            Assert.That(((RectTransform)panel.transform).sizeDelta, Is.EqualTo(new Vector2(760f, 380f)), "Compact layout applied once.");
+            var google = panel.transform.Find("GoogleButton").GetComponent<Button>();
+            Assert.That(((RectTransform)panel.transform).sizeDelta, Is.EqualTo(new Vector2(860f, 430f)), "Consent layout applied once.");
 
             gate.SetState(false, null, true);
             Assert.That(Field<Text>(gate, "_statusText").text, Is.EqualTo(AccountLoginGateView.DefaultStatus));
-            Assert.That(Field<Text>(gate, "_googleButtonLabel").text, Is.EqualTo("Google로 로그인"));
-            Assert.That(buttons[0].interactable, Is.True);
+            Assert.That(Field<Text>(gate, "_googleButtonLabel").text, Is.EqualTo(AccountLoginGateView.GoogleButtonText));
+            Assert.That(google.interactable, Is.True);
 
             ((RectTransform)panel.transform).sizeDelta = new Vector2(800f, 400f);
             gate.EnsureEditableHierarchy();

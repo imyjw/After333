@@ -20,7 +20,7 @@
 현재 바로 재사용 가능한 대표 효과:
 
 - 단일 대상 피해 마법: `definitionType: "DamageSpell"`, `damage`, `damageType`
-- 턴 시작 자원 생산: `turnStartResourceGain`
+- 턴 시작 자원 생산: `turnStartResourceGain`. 생산량을 스크립트로 정하는 카드(예: 랜덤 머신)는 `OccupantSpecialEffectTooltipCatalog`에 `생산` 툴팁을 따로 연결한다(2026-12-09).
 - 전력 소모: `sciencePowerUpkeep`, `specialEffectText: "전력 소모:n"`
 - 버서커: `hasBerserker: true`, `specialEffectText`에 `Berserker`
 - 엔듀어: `hasEndure: true`, `specialEffectText`에 `불굴`(2026-12-02부터 한글 표기, `Endure`도 검증 통과)

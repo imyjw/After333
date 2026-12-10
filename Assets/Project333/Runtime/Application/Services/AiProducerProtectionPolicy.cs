@@ -5,6 +5,7 @@ using Project333.Runtime.Application.Commands;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Domain.Board;
 using Project333.Runtime.Domain.Cards;
+using Project333.Runtime.Domain.Resources;
 using Project333.Runtime.Infrastructure.Data;
 
 namespace Project333.Runtime.Application.Services
@@ -14,12 +15,26 @@ namespace Project333.Runtime.Application.Services
     {
         private readonly Dictionary<string, long> _costs = new Dictionary<string, long>(StringComparer.Ordinal);
         private readonly Dictionary<long, int> _ranks = new Dictionary<long, int>();
+        private readonly Dictionary<string, CardDefinition> _definitions = new Dictionary<string, CardDefinition>(StringComparer.Ordinal);
+
+        /// <summary>CC-20261210-07: let moves that take a unit out of an enemy Piercing kill become search candidates.</summary>
+        internal bool PiercingAwareness { get; set; }
+
+        /// <summary>
+        /// CC-20261210-08: rank producers by what losing them costs instead of printed cost: per-turn output first, then
+        /// Gold or a civilization resource the AI hand needs, then lower HP, printed cost only as the last tie-break; a
+        /// destruction-effect producer (Nuclear Power Plant blast) drops in priority when its blast would hurt the
+        /// opponent more than the AI, and rises otherwise.
+        /// Also lets a guard move from a lesser producer to a greater one.
+        /// </summary>
+        internal bool PrioritizeByOutput { get; set; }
 
         internal AiProducerProtectionPolicy(ICardDefinitionProvider provider)
         {
             var costs = new SortedSet<long>();
             foreach (var card in provider.GetAll())
             {
+                if (card != null) _definitions[card.CardId] = card;
                 if (card == null || (card.CardType != CardType.Unit && card.CardType != CardType.Building)) continue;
                 var cost = card.Cost;
                 if (cost == null || cost.Mana < 0 || cost.Qi < 0 || cost.Power < 0 || cost.Gold < 0) continue;
@@ -38,20 +53,81 @@ namespace Project333.Runtime.Application.Services
                 AiPositionEvaluator.IsResourceProducer(target) && _costs.TryGetValue(target.CardId, out cost);
         }
 
-        internal double ProtectionValue(OccupantState? target)
+        internal double ProtectionValue(OccupantState? target, BattleState? state = null)
         {
-            return TryGetProducerCost(target, out var cost) ? 60 + 10 * _ranks[cost] :
-                AiMovementPolicy.ProtectionValue(target);
+            if (!TryGetProducerCost(target, out var cost)) return AiMovementPolicy.ProtectionValue(target);
+            return PrioritizeByOutput && state != null ? 60 + 8 * ProducerPriority(target!, state) : 60 + 10 * _ranks[cost];
         }
 
-        internal double CoverValue(OccupantState target, OccupantState guard)
+        internal double CoverValue(OccupantState target, OccupantState guard, BattleState? state = null)
         {
-            var value = ProtectionValue(target);
+            var value = ProtectionValue(target, state);
             if (!TryGetProducerCost(target, out var cost)) return value;
-            var rank = _ranks[cost];
+            var rank = PrioritizeByOutput && state != null ? (int)Math.Round(ProducerPriority(target, state)) : _ranks[cost];
             // Less than one cost step: HP quality cannot reverse printed-cost priority.
             // Multiplying increasing cost and current-HP factors pairs stronger tanks with dearer producers.
             return value + 8.0 * (rank + 1) / (rank + 2) * TankHp(guard) / (TankHp(guard) + 30.0);
+        }
+
+        // Ordering key for focus/move ordering: priority (scaled) under the output ranking, printed cost otherwise.
+        private long PriorityKey(OccupantState target, long cost, BattleState state) =>
+            PrioritizeByOutput ? (long)Math.Round(ProducerPriority(target, state) * 100) : cost;
+
+        /// <summary>Protection priority of an AI producer (higher = guard it first). See <see cref="PrioritizeByOutput"/>.</summary>
+        internal double ProducerPriority(OccupantState producer, BattleState state)
+        {
+            var gain = producer.TurnStartResourceGain;
+            // 1. Per-turn output in the evaluator's resource weights (Gold covers any shortfall, so it weighs most).
+            var priority = gain == null ? 0.0 : gain.Gold * 4.0 + gain.Mana * 3.0 + gain.Qi * 3.0 + gain.Power * 2.0;
+            priority += Math.Max(0, producer.EffectiveSpellPower) * 0.1;
+            // 2. Gold, or a civilization resource a card in hand still needs.
+            if (gain != null)
+            {
+                if (gain.Gold > 0) priority += 1.5;
+                else if (HandNeeds(state, gain)) priority += 1.5;
+            }
+            // 3. Fragile producers a little first (up to +1.5 below 30 HP).
+            priority += (30 - Math.Min(30, Math.Max(0, producer.CurrentHp))) * 0.05;
+            // 4. Last tie-break, printed cost (the 2026-10-01 rule), too small to reverse any step above (max +0.4).
+            if (_costs.TryGetValue(producer.CardId, out var printedCost)) priority += 0.04 * Math.Min(10, printedCost);
+            // A destruction effect makes its loss situational.
+            if (OccupantDestructionService.HasActiveDestructionEffect(producer))
+                priority -= BlastNetForAi(state, producer) / 10.0;
+            return Math.Max(0, priority);
+        }
+
+        private bool HandNeeds(BattleState state, ResourceSet gain)
+        {
+            foreach (var card in state.AI.Hand.Cards)
+            {
+                if (card == null || !_definitions.TryGetValue(card.CardId, out var definition) || definition.Cost == null) continue;
+                var cost = definition.Cost;
+                if ((gain.Mana > 0 && cost.Mana > 0) || (gain.Qi > 0 && cost.Qi > 0) || (gain.Power > 0 && cost.Power > 0)) return true;
+            }
+            return false;
+        }
+
+        // Positive when the blast of this producer's destruction hurts the opponent's board more than the AI's.
+        internal static double BlastNetForAi(BattleState state, OccupantState producer)
+        {
+            var amount = LegacyRules.GetAmount(producer.CardId);
+            if (amount <= 0) return 0;
+            return BoardBlastLoss(state.PlayerBoard, amount, null) - BoardBlastLoss(state.AIBoard, amount, producer);
+        }
+
+        private static double BoardBlastLoss(BoardState board, int amount, OccupantState? exclude)
+        {
+            double loss = 0;
+            foreach (var occupant in board.EnumerateOccupants())
+            {
+                if (occupant == null || ReferenceEquals(occupant, exclude) || !occupant.IsAlive || occupant.IsInvincible || occupant.IsSealbound) continue;
+                var damage = DamageResolutionRules.ResolveIncomingDamage(occupant, amount, DamageType.Physical);
+                if (damage <= 0) continue;
+                if (occupant is MasterState) loss += damage * 0.8;
+                else if (damage >= occupant.CurrentHp && !occupant.CanTriggerEndure) loss += AiPositionEvaluator.QuickOccupantValue(occupant);
+                else loss += damage * 0.55;
+            }
+            return loss;
         }
 
         internal static int TankHp(OccupantState guard) =>
@@ -77,8 +153,9 @@ namespace Project333.Runtime.Application.Services
                 if (guard == null || !guard.IsAlive || guard.DoesNotBlockFrontRow ||
                     AiMovementPolicy.ProtectionValue(guard) > 0) continue;
                 var hp = TankHp(guard);
-                if (best == null || cost > best.Cost || (cost == best.Cost && hp > best.GuardHp))
-                    best = new AiProducerProtectionFocus(cost, hp, target.RuntimeId, guard.RuntimeId, position);
+                var key = PriorityKey(target, cost, state);
+                if (best == null || key > best.Cost || (key == best.Cost && hp > best.GuardHp))
+                    best = new AiProducerProtectionFocus(key, hp, target.RuntimeId, guard.RuntimeId, position);
             }
             return best;
         }

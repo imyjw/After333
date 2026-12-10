@@ -53,8 +53,8 @@ namespace Project333.Tests.EditMode
         public void SortedGroupedRows_ResolveTheDisplayedCardRatherThanInputOrder()
         {
             Configure(new[] { "cheap", "expensive", "cheap" });
-            Assert.That(_text.text.IndexOf("Zulu", StringComparison.Ordinal),
-                Is.LessThan(_text.text.IndexOf("Alpha", StringComparison.Ordinal)));
+            Assert.That(_text.text.IndexOf("Alpha", StringComparison.Ordinal),
+                Is.LessThan(_text.text.IndexOf("Zulu", StringComparison.Ordinal)), "Low cost first (2026-12-10).");
             Assert.That(_text.text, Does.Contain("2x Alpha"));
             AssertPressedCardAt("Zulu", "expensive");
             AssertPressedCardAt("Alpha", "cheap");
@@ -296,7 +296,7 @@ namespace Project333.Tests.EditMode
             for (var i = 0; i < 16; i++)
             {
                 var id = "row" + i.ToString("00");
-                AddCard(id, "Name" + i.ToString("00"), 16 - i);
+                AddCard(id, "Name" + i.ToString("00"), i + 1); // low cost first (2026-12-10): row00 on top
                 ids.Add(id);
             }
             Configure(ids);
@@ -473,7 +473,7 @@ namespace Project333.Tests.EditMode
         [Test]
         public void NameCostColumns_WrappedNamesHaveEnoughHeightAndDoNotOverlapCostColumn()
         {
-            AddCard("long", "Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliet Kilo Lima", 5);
+            AddCard("long", "Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliet Kilo Lima", 0); // cheaper than "cheap": first row
             _text.rectTransform.sizeDelta = new Vector2(230, 2000);
             ConfigureColumns(new[] { "cheap", "long" });
             var view = _text.GetComponent<DeckListColumnsView>();
@@ -528,7 +528,7 @@ namespace Project333.Tests.EditMode
         {
             var scroll = CreateScrollView();
             var ids = new List<string>();
-            for (var i = 0; i < 20; i++) { AddCard("row" + i, "Row " + i, i); ids.Add("row" + i); }
+            for (var i = 0; i < 20; i++) { AddCard("row" + i, "Row " + i, 20 - i); ids.Add("row" + i); } // row0 costliest: last, clipped
             ConfigureColumns(ids);
             Relay.TryGetCardLocalBounds("row0", out var hidden);
             Relay.OnPointerDown(Pointer(ScreenPoint(_text, hidden.center)));

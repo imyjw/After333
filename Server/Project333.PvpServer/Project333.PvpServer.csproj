@@ -10,6 +10,7 @@
     <Compile Include="..\..\Assets\Project333\Runtime\Domain\**\*.cs" Link="Shared\Domain\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\..\Assets\Project333\Runtime\Application\Commands\**\*.cs" Link="Shared\Application\Commands\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\..\Assets\Project333\Runtime\Application\Accounts\GameIdRegistrationRules.cs" Link="Shared\Application\Accounts\GameIdRegistrationRules.cs" />
+    <Compile Include="..\..\Assets\Project333\Runtime\Application\Accounts\NicknameRules.cs" Link="Shared\Application\Accounts\NicknameRules.cs" />
     <Compile Include="..\..\Assets\Project333\Runtime\Application\Services\**\*.cs" Link="Shared\Application\Services\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Remove="..\..\Assets\Project333\Runtime\Application\Services\Draft*.cs" />
     <Compile Include="..\..\Assets\Project333\Runtime\Application\Gateways\IBattleGateway.cs" Link="Shared\Application\Gateways\IBattleGateway.cs" />

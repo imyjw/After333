@@ -67,6 +67,31 @@ namespace Project333.Runtime.Application.Accounts
 
         public static string AccountId { get; private set; } = string.Empty;
         public static string DisplayName { get; private set; } = string.Empty;
+        private static string _playerCode = string.Empty;
+        private static string _playerCodeAccountId = string.Empty;
+
+        // 2026-12-10 (CC-20261210-01): permanent public code of the signed-in account (empty until
+        // /account/profile answers for this account).
+        public static string PlayerCode =>
+            !string.IsNullOrEmpty(AccountId) && string.Equals(_playerCodeAccountId, AccountId, StringComparison.Ordinal)
+                ? _playerCode
+                : string.Empty;
+
+        public static void ApplyAccountProfile(AccountProfileResponse profile)
+        {
+            if (profile == null || string.IsNullOrEmpty(AccountId))
+            {
+                return;
+            }
+
+            _playerCode = profile.ResolvedPlayerCode ?? string.Empty;
+            _playerCodeAccountId = AccountId;
+            var nickname = profile.ResolvedNickname;
+            if (!profile.ResolvedNicknameRequired && !string.IsNullOrWhiteSpace(nickname))
+            {
+                DisplayName = nickname;
+            }
+        }
         public static string AccountKind { get; private set; } = string.Empty;
         public static string SessionToken { get; private set; } = string.Empty;
         public static string RefreshToken { get; private set; } = string.Empty;
@@ -766,6 +791,8 @@ namespace Project333.Runtime.Application.Accounts
             WasSessionReplaced = false;
             AccountId = string.Empty;
             DisplayName = string.Empty;
+            _playerCode = string.Empty;
+            _playerCodeAccountId = string.Empty;
             AccountKind = string.Empty;
             SessionToken = string.Empty;
             RefreshToken = string.Empty;

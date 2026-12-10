@@ -7,6 +7,8 @@ using Project333.Runtime.Application.Commands;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Domain.Board;
 using Project333.Runtime.Domain.Cards;
+using Project333.Runtime.Domain.Effects;
+using Project333.Runtime.Domain.Resources;
 using Project333.Runtime.Infrastructure.Data;
 
 namespace Project333.Runtime.Application.Services
@@ -38,6 +40,23 @@ namespace Project333.Runtime.Application.Services
         public bool PrioritizeEmergencyReplyCandidate { get; set; } = true;
         public bool BlockMasterReexposure { get; set; } = true;
         public bool TurnSearchCapAfterLethal { get; set; } = true;
+
+        // CC-20261209-05 search/evaluation fixes, default on; same benchmark-only switch pattern as above.
+        public bool DepthAwareLethalSolver { get; set; } = true;
+        public bool ClassifyDeepBeamByParentState { get; set; } = true;
+        // CC-20261209-06: occupants an opponent Timed Bomb destroys before the AI acts again keep no material value.
+        public bool DiscountTimedBombDoomedOccupants { get; set; } = true;
+        // CC-20261209-07: infer the opponent's hidden traps from public resources and lead with expendable attackers/summons.
+        public bool InferHiddenTrapRisk { get; set; } = true;
+        // CC-20261209-08: pair counter-disabling spells with the melee attack they make safe; value hidden re-hiding assassins.
+        public bool CounterDisableMeleeCombos { get; set; } = true;
+        public bool ValueHiddenRehidingAssassins { get; set; } = true;
+        // CC-20261210-06: a freshly summoned producer a visible enemy can destroy before it produces keeps no value.
+        public bool DiscountExposedFreshProducers { get; set; } = true;
+        // CC-20261210-07: enemy Piercing awareness (the area-card spread from the same task was rolled back on request).
+        public bool AccountForEnemyPiercing { get; set; } = true;
+        // CC-20261210-08: guard producers by output / needed resource / HP; destruction-effect producers situationally.
+        public bool PrioritizeProducersByOutput { get; set; } = true;
 
         /// <summary>
         /// Phase-2 Neural Hybrid configuration combining tactical search with the Self-Play Value/Policy MLP.
@@ -96,7 +115,16 @@ namespace Project333.Runtime.Application.Services
                 // Keep the legacy baseline on the pre-CC-20261209-04 search behaviour.
                 PrioritizeEmergencyReplyCandidate = false,
                 BlockMasterReexposure = false,
-                TurnSearchCapAfterLethal = false
+                TurnSearchCapAfterLethal = false,
+                DepthAwareLethalSolver = false,
+                ClassifyDeepBeamByParentState = false,
+                DiscountTimedBombDoomedOccupants = false,
+                InferHiddenTrapRisk = false,
+                CounterDisableMeleeCombos = false,
+                ValueHiddenRehidingAssassins = false,
+                DiscountExposedFreshProducers = false,
+                AccountForEnemyPiercing = false,
+                PrioritizeProducersByOutput = false
             };
         }
 
@@ -127,7 +155,16 @@ namespace Project333.Runtime.Application.Services
                 ExplorationSeed = ExplorationSeed,
                 PrioritizeEmergencyReplyCandidate = PrioritizeEmergencyReplyCandidate,
                 BlockMasterReexposure = BlockMasterReexposure,
-                TurnSearchCapAfterLethal = TurnSearchCapAfterLethal
+                TurnSearchCapAfterLethal = TurnSearchCapAfterLethal,
+                DepthAwareLethalSolver = DepthAwareLethalSolver,
+                ClassifyDeepBeamByParentState = ClassifyDeepBeamByParentState,
+                DiscountTimedBombDoomedOccupants = DiscountTimedBombDoomedOccupants,
+                InferHiddenTrapRisk = InferHiddenTrapRisk,
+                CounterDisableMeleeCombos = CounterDisableMeleeCombos,
+                ValueHiddenRehidingAssassins = ValueHiddenRehidingAssassins,
+                DiscountExposedFreshProducers = DiscountExposedFreshProducers,
+                AccountForEnemyPiercing = AccountForEnemyPiercing,
+                PrioritizeProducersByOutput = PrioritizeProducersByOutput
             };
         }
 
@@ -158,8 +195,339 @@ namespace Project333.Runtime.Application.Services
                 ExplorationSeed = ExplorationSeed,
                 PrioritizeEmergencyReplyCandidate = PrioritizeEmergencyReplyCandidate,
                 BlockMasterReexposure = BlockMasterReexposure,
-                TurnSearchCapAfterLethal = TurnSearchCapAfterLethal
+                TurnSearchCapAfterLethal = TurnSearchCapAfterLethal,
+                DepthAwareLethalSolver = DepthAwareLethalSolver,
+                ClassifyDeepBeamByParentState = ClassifyDeepBeamByParentState,
+                DiscountTimedBombDoomedOccupants = DiscountTimedBombDoomedOccupants,
+                InferHiddenTrapRisk = InferHiddenTrapRisk,
+                CounterDisableMeleeCombos = CounterDisableMeleeCombos,
+                ValueHiddenRehidingAssassins = ValueHiddenRehidingAssassins,
+                DiscountExposedFreshProducers = DiscountExposedFreshProducers,
+                AccountForEnemyPiercing = AccountForEnemyPiercing,
+                PrioritizeProducersByOutput = PrioritizeProducersByOutput
             };
+        }
+    }
+
+    /// <summary>
+    /// Cumulative search statistics of one planner, for a one-line operational summary per server AI battle.
+    /// Holds counts and timings only (no battle state, cards or account data). Thread-safe.
+    /// </summary>
+    public sealed class AiSearchTelemetry
+    {
+        private readonly object _sync = new object();
+        private readonly List<double> _searchMilliseconds = new List<double>();
+        private int _decisions;
+        private int _cachedPlanDecisions;
+        private int _budgetExhausted;
+        private int _turnCapHits;
+        private int _lethalFound;
+        private int _replyRuns;
+        private int _replyCandidatesSkipped;
+        private int _maxSimulations;
+        private long _totalSimulations;
+        private long _completedDepthSum;
+        private double _budgetMillisecondsSum;
+
+        public int Decisions { get { lock (_sync) return _decisions; } }
+        public int CachedPlanDecisions { get { lock (_sync) return _cachedPlanDecisions; } }
+        public int BudgetExhausted { get { lock (_sync) return _budgetExhausted; } }
+        public int TurnCapHits { get { lock (_sync) return _turnCapHits; } }
+        public int ReplyRuns { get { lock (_sync) return _replyRuns; } }
+        public int ReplyCandidatesSkipped { get { lock (_sync) return _replyCandidatesSkipped; } }
+        public int MaxSimulations { get { lock (_sync) return _maxSimulations; } }
+        public long TotalSimulations { get { lock (_sync) return _totalSimulations; } }
+
+        internal void Record(int simulations, int completedDepth, double elapsedMilliseconds, int budgetMilliseconds,
+            bool usedCachedPlan, bool budgetExhausted, bool hitTurnCap, bool foundLethal, bool replyRan, int replySkipped)
+        {
+            lock (_sync)
+            {
+                _decisions++;
+                if (usedCachedPlan)
+                {
+                    _cachedPlanDecisions++;
+                    return;
+                }
+                _totalSimulations += Math.Max(0, simulations);
+                _maxSimulations = Math.Max(_maxSimulations, simulations);
+                _completedDepthSum += Math.Max(0, completedDepth);
+                _budgetMillisecondsSum += budgetMilliseconds;
+                _searchMilliseconds.Add(elapsedMilliseconds);
+                if (budgetExhausted) _budgetExhausted++;
+                if (hitTurnCap) _turnCapHits++;
+                if (foundLethal) _lethalFound++;
+                if (replyRan) _replyRuns++;
+                _replyCandidatesSkipped += Math.Max(0, replySkipped);
+            }
+        }
+
+        /// <summary>Averages cover searched (non-cached) decisions; times are wall-clock milliseconds.</summary>
+        public string FormatSummary()
+        {
+            lock (_sync)
+            {
+                var searched = _searchMilliseconds.Count;
+                var sorted = _searchMilliseconds.ToArray();
+                Array.Sort(sorted);
+                double avgMs = 0, maxMs = 0;
+                for (var i = 0; i < sorted.Length; i++) avgMs += sorted[i];
+                if (searched > 0)
+                {
+                    avgMs /= searched;
+                    maxMs = sorted[searched - 1];
+                }
+                var p95 = searched == 0 ? 0 : sorted[Math.Min(searched - 1, (int)Math.Ceiling(searched * 0.95) - 1)];
+                var div = Math.Max(1, searched);
+                return string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "decisions={0} searched={1} cached={2} sims(avg/max)={3:F0}/{4} depth(avg)={5:F2} " +
+                    "ms(avg/p95/max)={6:F1}/{7:F1}/{8:F1} budgetMs(avg)={9:F0} budgetEx={10} turnCap={11} lethal={12} " +
+                    "replyRuns={13} replySkipped={14}",
+                    _decisions, searched, _cachedPlanDecisions, (double)_totalSimulations / div, _maxSimulations,
+                    (double)_completedDepthSum / div, avgMs, p95, maxMs, _budgetMillisecondsSum / div,
+                    _budgetExhausted, _turnCapHits, _lethalFound, _replyRuns, _replyCandidatesSkipped);
+            }
+        }
+    }
+
+    /// <summary>
+    /// CC-20261209-07: public-information model of the opponent's hidden traps. Candidates are the released trap
+    /// definitions the opponent can pay for right now (Gold covers any shortfall), weighted by its public civilization
+    /// signals and minus the types already ruled out this game. The search charges, for each candidate, the first action
+    /// on a path that would set it off: presence probability x (effect loss + cancelled attack value - activation cost
+    /// the opponent pays). Cheap or expendable probes therefore lead, and the risky action follows once the trap fired
+    /// or was ruled out.
+    /// </summary>
+    internal sealed class AiTrapRiskModel
+    {
+        internal sealed class Candidate
+        {
+            public string CardId = string.Empty;
+            public TrapTriggerType Trigger;
+            public TrapEffectType Effect;
+            public ResourceSet Cost = new ResourceSet();
+            public int Amount;
+            public double Presence;
+            public int Bit;
+        }
+
+        private const double UnsignalledCivilizationWeight = 0.5;
+        // A fired trap is a spent opponent card (the evaluator values a hand card at 7).
+        private const double SpentTrapCardValue = 7.0;
+        // A unit lost to a trap costs its replacement (card cost) plus a quarter of its board value; the trap is gone too.
+        private const double LostBoardValueShare = 0.25;
+        private readonly ICardDefinitionProvider _provider;
+        private readonly List<TrapSpellCardDefinition> _definitions = new List<TrapSpellCardDefinition>();
+        private readonly Dictionary<string, double> _cardCostValues = new Dictionary<string, double>(StringComparer.Ordinal);
+
+        public AiTrapRiskModel(ICardDefinitionProvider provider)
+        {
+            _provider = provider;
+            foreach (var definition in provider.GetAll())
+            {
+                if (definition is TrapSpellCardDefinition trap && trap.IncludeInDraft &&
+                    trap.TriggerType != TrapTriggerType.None && trap.EffectType != TrapEffectType.None)
+                    _definitions.Add(trap);
+            }
+        }
+
+        public IReadOnlyList<TrapSpellCardDefinition> Definitions => _definitions;
+
+        /// <summary>Null when the opponent has no hidden trap or none of the possible traps is payable.</summary>
+        public List<Candidate>? BuildCandidates(BattleState observation, ICollection<string> ruledOut)
+        {
+            var hidden = observation.Player.HiddenTrapCount;
+            if (hidden <= 0 || _definitions.Count == 0) return null;
+            AiStateFeatureExtractor.DetectPublicOpponentCivilizationSignals(observation, _provider,
+                out var murim, out var science, out var fantasy);
+            var resources = observation.Player.Resources;
+            var list = new List<Candidate>();
+            var weights = new List<double>();
+            double weightSum = 0;
+            foreach (var definition in _definitions)
+            {
+                if (ruledOut.Contains(definition.CardId)) continue;
+                var cost = definition.ActivationCost;
+                if (!resources.CanAfford(cost)) continue;
+                var weight = (cost.Mana > 0 && fantasy < 0.5f) || (cost.Qi > 0 && murim < 0.5f) ||
+                             (cost.Power > 0 && science < 0.5f)
+                    ? UnsignalledCivilizationWeight
+                    : 1.0;
+                list.Add(new Candidate
+                {
+                    CardId = definition.CardId, Trigger = definition.TriggerType, Effect = definition.EffectType,
+                    Cost = cost, Amount = definition.Damage, Bit = 1 << list.Count
+                });
+                weights.Add(weight);
+                weightSum += weight;
+            }
+            if (list.Count == 0 || weightSum <= 0) return null;
+            for (var i = 0; i < list.Count; i++)
+            {
+                var single = weights[i] / weightSum;
+                list[i].Presence = 1.0 - Math.Pow(1.0 - single, hidden);
+            }
+            return list;
+        }
+
+        // Mirrors TrapService.MatchesAcceptedAttack for the trap owner = Player, attacker = AI.
+        public static bool MatchesAttack(Candidate trap, BattleState state, OccupantState attacker, OccupantState target)
+        {
+            if (attacker == null || target == null || !attacker.IsAlive || !target.IsAlive || attacker.IsUnderHuanShu) return false;
+            var attackerIsUnit = attacker.Kind == OccupantKind.Unit;
+            var targetIsMaster = target.Kind == OccupantKind.Master && ReferenceEquals(state.Player.Master, target);
+            switch (trap.Trigger)
+            {
+                case TrapTriggerType.EnemyRangedUnitAttacksMaster:
+                    return trap.Effect == TrapEffectType.DestroyAttacker && attackerIsUnit &&
+                           attacker.AttackType == AttackType.Ranged && targetIsMaster;
+                case TrapTriggerType.EnemyMeleeUnitAttacksMaster:
+                    return trap.Effect == TrapEffectType.DestroyAttacker && attackerIsUnit &&
+                           attacker.AttackType == AttackType.Melee && targetIsMaster;
+                case TrapTriggerType.EnemyUnitAttacksMaster:
+                    return (trap.Effect == TrapEffectType.ReturnAttackerToHand || trap.Effect == TrapEffectType.DestroyAttacker) &&
+                           attackerIsUnit && targetIsMaster;
+                case TrapTriggerType.EnemyUnitAttacksOccupant:
+                    return trap.Effect == TrapEffectType.RedirectAttackToRandomEnemyOccupant && IsUnitOrMaster(attacker) &&
+                           HasOtherOwnOccupant(state, attacker);
+                case TrapTriggerType.EnemyUnitAttacksUnit:
+                    return (trap.Effect == TrapEffectType.ReflectAttackerAttackAsMagic ||
+                            trap.Effect == TrapEffectType.CancelAttackAndDamageAttackerPhysical) &&
+                           IsUnitOrMaster(attacker) && IsUnitOrMaster(target);
+                default:
+                    return false;
+            }
+        }
+
+        public static bool MatchesSummon(Candidate trap) =>
+            trap.Trigger == TrapTriggerType.EnemyUnitSummoned && trap.Effect == TrapEffectType.DamageSummonedUnitPhysical;
+
+        /// <summary>
+        /// Loss (evaluator-like points) if this trap fires on the attack: the effect on our side plus the cancelled
+        /// attack, net of what the opponent spends (activation cost and the trap card itself).
+        /// </summary>
+        public double AttackLoss(Candidate trap, BattleState before, BattleState after, OccupantState attacker, OccupantState target)
+        {
+            var effect = 0.0;
+            switch (trap.Effect)
+            {
+                case TrapEffectType.DestroyAttacker:
+                    effect = LostUnitValue(attacker);
+                    break;
+                case TrapEffectType.ReturnAttackerToHand:
+                    var owner = before.AI;
+                    effect = owner.Hand.Count < owner.MaxHandSize
+                        ? CardCostValue(attacker.CardId) + OccupantValue(attacker) * 0.15
+                        : LostUnitValue(attacker);
+                    break;
+                case TrapEffectType.CancelAttackAndDamageAttackerPhysical:
+                    effect = DamageValue(attacker, DamageResolutionRules.ResolveIncomingDamage(attacker, Math.Max(0, trap.Amount), DamageType.Physical));
+                    break;
+                case TrapEffectType.ReflectAttackerAttackAsMagic:
+                    var reflected = SpellPowerRules.ApplyCurrent(before, PlayerId.Player, Math.Max(0, attacker.Attack), DamageType.Magic);
+                    effect = DamageValue(attacker, DamageResolutionRules.ResolveIncomingDamage(attacker, reflected, DamageType.Magic));
+                    break;
+                case TrapEffectType.RedirectAttackToRandomEnemyOccupant:
+                    effect = RedirectValue(before, attacker);
+                    break;
+            }
+            return effect + CancelledAttackValue(before, after, target) - OpponentSpend(trap, before);
+        }
+
+        public double SummonLoss(Candidate trap, BattleState before, OccupantState summoned) =>
+            DamageValue(summoned, DamageResolutionRules.ResolveIncomingDamage(summoned, Math.Max(0, trap.Amount), DamageType.Physical)) -
+            OpponentSpend(trap, before);
+
+        private static double OpponentSpend(Candidate trap, BattleState before) =>
+            ActivationCostValue(trap.Cost, before.Player.Resources) + SpentTrapCardValue;
+
+        private double LostUnitValue(OccupantState unit) =>
+            unit is MasterState ? 0 : CardCostValue(unit.CardId) + OccupantValue(unit) * LostBoardValueShare;
+
+        private double CardCostValue(string cardId)
+        {
+            if (string.IsNullOrEmpty(cardId)) return 0;
+            if (_cardCostValues.TryGetValue(cardId, out var cached)) return cached;
+            double value = 0;
+            foreach (var definition in _provider.GetAll())
+            {
+                if (definition == null || !string.Equals(definition.CardId, cardId, StringComparison.Ordinal)) continue;
+                var cost = definition.Cost;
+                value = cost.Mana * 3.0 + cost.Qi * 3.0 + cost.Power * 2.0 + cost.Gold * 4.0;
+                break;
+            }
+            _cardCostValues[cardId] = value;
+            return value;
+        }
+
+        internal static double OccupantValue(OccupantState occupant)
+        {
+            if (occupant == null || occupant is MasterState) return 0;
+            var value = 12 + Math.Max(0, occupant.Attack) * 1.35 * Math.Max(1, occupant.EffectiveHitsPerAttack) *
+                Math.Min(2, Math.Max(1, occupant.EffectiveMaxAttacksPerTurn)) + Math.Max(0, occupant.CurrentHp) * 0.55;
+            var gain = occupant.TurnStartResourceGain;
+            if (gain != null && (gain.Mana > 0 || gain.Qi > 0 || gain.Power > 0 || gain.Gold > 0)) value += 20;
+            return value;
+        }
+
+        private double DamageValue(OccupantState victim, int damage)
+        {
+            if (damage <= 0) return 0;
+            if (victim is MasterState) return damage * 1.2;
+            if (damage >= victim.CurrentHp && !victim.CanTriggerEndure && !victim.IsInvincible) return LostUnitValue(victim);
+            return damage * 0.55;
+        }
+
+        private double RedirectValue(BattleState state, OccupantState attacker)
+        {
+            double total = 0;
+            var count = 0;
+            var raw = SpellPowerRules.ApplyCurrent(state, PlayerId.AI, Math.Max(0, attacker.Attack), attacker.DamageType);
+            foreach (var own in state.AIBoard.EnumerateOccupants())
+            {
+                if (own == null || ReferenceEquals(own, attacker) || !own.IsAlive) continue;
+                var damage = DamageResolutionRules.ResolveIncomingDamage(own, raw, attacker.DamageType) *
+                    Math.Max(1, attacker.EffectiveHitsPerAttack);
+                total += DamageValue(own, damage);
+                count++;
+            }
+            return count == 0 ? 0 : total / count;
+        }
+
+        // What the attack would have achieved (it is cancelled when a trap fires).
+        private static double CancelledAttackValue(BattleState before, BattleState after, OccupantState target)
+        {
+            if (after.IsEnded && after.Result.HasWinner && after.Result.Winner == PlayerId.AI) return 200;
+            if (target is MasterState) return Math.Max(0, target.CurrentHp - after.Player.Master.CurrentHp) * 1.2;
+            OccupantState? survivor = null;
+            foreach (var occupant in after.PlayerBoard.EnumerateOccupants())
+            {
+                if (occupant != null && occupant.RuntimeId == target.RuntimeId) { survivor = occupant; break; }
+            }
+            if (survivor == null || !survivor.IsAlive) return OccupantValue(target);
+            return Math.Max(0, target.CurrentHp - survivor.CurrentHp) * 0.55;
+        }
+
+        // The opponent's payment, Gold covering any shortfall, in the evaluator's resource weights.
+        private static double ActivationCostValue(ResourceSet cost, ResourceSet available)
+        {
+            var mana = Math.Min(cost.Mana, available.Mana);
+            var qi = Math.Min(cost.Qi, available.Qi);
+            var power = Math.Min(cost.Power, available.Power);
+            var gold = cost.Gold + (cost.Mana - mana) + (cost.Qi - qi) + (cost.Power - power);
+            return mana * 3.0 + qi * 3.0 + power * 2.0 + gold * 4.0;
+        }
+
+        private static bool IsUnitOrMaster(OccupantState occupant) =>
+            occupant.Kind == OccupantKind.Unit || occupant.Kind == OccupantKind.Master;
+
+        private static bool HasOtherOwnOccupant(BattleState state, OccupantState attacker)
+        {
+            foreach (var own in state.GetBoard(attacker.OwnerId).EnumerateOccupants())
+            {
+                if (own != null && !ReferenceEquals(own, attacker) && own.IsAlive) return true;
+            }
+            return false;
         }
     }
 
@@ -178,6 +546,25 @@ namespace Project333.Runtime.Application.Services
         private readonly AiOpponentReplyEvaluator _opponentReplyEvaluator;
         private readonly AiSearchOptions _defaultOptions;
         private readonly HashSet<string> _visited = new HashSet<string>();
+
+        // CC-20261209-07 hidden-trap inference: per-decision candidates and per-game "ruled out" memory.
+        private readonly AiTrapRiskModel _trapModel;
+        private List<AiTrapRiskModel.Candidate>? _trapCandidates;
+        private readonly HashSet<string> _trapRuledOut = new HashSet<string>(StringComparer.Ordinal);
+        private int _trapMemoryHiddenCount;
+        private PendingTrapTest? _pendingTrapTest;
+        private BattleState? _decisionObservation;
+
+        private sealed class PendingTrapTest
+        {
+            public int TurnNumber;
+            public int HiddenBefore;
+            public string PositionKeyBefore = string.Empty;
+            public List<string> MatchedCardIds = new List<string>();
+        }
+
+        /// <summary>Trap card IDs ruled out so far this game (an applicable action did not set them off).</summary>
+        public IReadOnlyCollection<string> RuledOutTrapCardIds => _trapRuledOut;
 
         // Pre-allocated zero-GC scratch buffers for pure-C# neural inference.
         private readonly float[] _featureScratch = new float[AiStateFeatureExtractor.FeatureCount];
@@ -207,6 +594,12 @@ namespace Project333.Runtime.Application.Services
         public bool LastFoundDedicatedLethal { get; private set; }
         /// <summary>True when the per-turn search time cap ended this decision (EndTurn or hazard escape only).</summary>
         public bool LastHitTurnSearchCap { get; private set; }
+        /// <summary>True when this decision ran the 2-Ply opponent board reply rerank.</summary>
+        public bool LastRanOpponentReply { get; private set; }
+        /// <summary>Reply candidates left unevaluated because the reply budget ran out in this decision.</summary>
+        public int LastReplyCandidatesSkipped { get; private set; }
+        /// <summary>Cumulative statistics across every decision of this planner (one battle on the server).</summary>
+        public AiSearchTelemetry Telemetry { get; } = new AiSearchTelemetry();
 
         // Per-turn wall-clock cap expressed as a multiple of the per-decision budget (650 ms at the 140 ms
         // normal tier), so lighter load tiers also spend proportionally less CPU per turn.
@@ -246,6 +639,7 @@ namespace Project333.Runtime.Application.Services
             _simulation = new AiBattleSimulation(provider, levels ?? ZeroCardUpgradeLevelProvider.Instance);
             _lethalSolver = new AiLethalSolver(provider, _generator, _simulation);
             _opponentReplyEvaluator = new AiOpponentReplyEvaluator(_generator, _simulation, _evaluator);
+            _trapModel = new AiTrapRiskModel(provider);
         }
 
         public IBattleCommand GetNextCommand(BattleState battleState)
@@ -254,6 +648,14 @@ namespace Project333.Runtime.Application.Services
         }
 
         public IBattleCommand GetNextCommand(BattleState battleState, AiSearchOptions? budgetOverride)
+        {
+            _decisionObservation = null;
+            var command = GetNextCommandCore(battleState, budgetOverride);
+            RecordTrapTest(command);
+            return command;
+        }
+
+        private IBattleCommand GetNextCommandCore(BattleState battleState, AiSearchOptions? budgetOverride)
         {
             if (battleState == null) throw new ArgumentNullException(nameof(battleState));
             if (battleState.ActivePlayerId != PlayerId.AI || battleState.Phase != PhaseType.Main || battleState.IsEnded)
@@ -270,6 +672,16 @@ namespace Project333.Runtime.Application.Services
             LastUsedCachedPlan = false;
             LastFoundDedicatedLethal = false;
             LastHitTurnSearchCap = false;
+            LastRanOpponentReply = false;
+            LastReplyCandidatesSkipped = 0;
+            _lethalSolver.DepthAwareVisited = _activeOptions.DepthAwareLethalSolver;
+            _evaluator.DiscountTimedBombDoomedOccupants = _activeOptions.DiscountTimedBombDoomedOccupants;
+            _evaluator.ValueHiddenRehidingAssassins = _activeOptions.ValueHiddenRehidingAssassins;
+            _evaluator.DiscountExposedFreshProducers = _activeOptions.DiscountExposedFreshProducers;
+            _evaluator.AccountForEnemyPiercing = _activeOptions.AccountForEnemyPiercing;
+            _protectionPolicy.PiercingAwareness = _activeOptions.AccountForEnemyPiercing;
+            _protectionPolicy.PrioritizeByOutput = _activeOptions.PrioritizeProducersByOutput;
+            _generator.GenerateCounterDisableCombos = _activeOptions.CounterDisableMeleeCombos;
             try
             {
                 if (_turn != battleState.TurnNumber)
@@ -289,6 +701,9 @@ namespace Project333.Runtime.Application.Services
 
                 var observation = AiBattleStateCopy.Create(battleState, true);
                 var currentPositionKey = AiBattleStateCopy.PositionKey(observation);
+                _decisionObservation = observation;
+                UpdateTrapMemory(observation, currentPositionKey);
+                _trapCandidates = _activeOptions.InferHiddenTrapRisk ? _trapModel.BuildCandidates(observation, _trapRuledOut) : null;
 
                 // Reuse cached continuation plan if the real state matched our exact deterministic prediction
                 // and any referenced hand card runtime ID still exists in the live hand.
@@ -419,8 +834,13 @@ namespace Project333.Runtime.Application.Services
                             if (parent.Depth + action.Commands.Length > _activeOptions.MaxDepth) continue;
                             var node = Expand(parent, action, watch);
                             if (node == null) continue;
-                            var key = AiBattleStateCopy.PositionKey(node.States[0]) + "|" + AiBattleStateCopy.PositionKey(node.States[1]);
-                            if (_visited.Contains(AiBattleStateCopy.PositionKey(node.States[0]))) continue;
+                            // Build each state key once; deterministic single-sample nodes share one state object.
+                            var stateKey0 = AiBattleStateCopy.PositionKey(node.States[0]);
+                            var stateKey1 = ReferenceEquals(node.States[0], node.States[1])
+                                ? stateKey0
+                                : AiBattleStateCopy.PositionKey(node.States[1]);
+                            var key = stateKey0 + "|" + stateKey1;
+                            if (_visited.Contains(stateKey0)) continue;
                             if (seen.TryGetValue(key, out var previous))
                             {
                                 if (!IsPreferred(node, previous)) continue;
@@ -459,6 +879,7 @@ namespace Project333.Runtime.Application.Services
                     LastSimulationCount < _activeOptions.MaxSimulations &&
                     watch.Elapsed.TotalMilliseconds < _activeOptions.MaxMilliseconds)
                 {
+                    LastRanOpponentReply = true;
                     best = RerankWithOpponentBoardReply(bestByFirstAction, candidateKeysInOrder, best, root.MasterExposureHp,
                         observation, AiMovementPolicy.IsMasterSurvivalEmergency(observation), watch);
                 }
@@ -499,6 +920,96 @@ namespace Project333.Runtime.Application.Services
                 _turnSearchMilliseconds += LastElapsedMilliseconds;
                 LastBudgetExhausted = LastSimulationCount >= _activeOptions.MaxSimulations ||
                     LastElapsedMilliseconds >= _activeOptions.MaxMilliseconds;
+                Telemetry.Record(LastSimulationCount, LastCompletedDepth, LastElapsedMilliseconds,
+                    _activeOptions.MaxMilliseconds, LastUsedCachedPlan, LastBudgetExhausted, LastHitTurnSearchCap,
+                    LastFoundDedicatedLethal, LastRanOpponentReply, LastReplyCandidatesSkipped);
+            }
+        }
+
+        // An applicable attack/summon resolved this turn without consuming a hidden trap: no armed trap is of those types.
+        private void UpdateTrapMemory(BattleState observation, string positionKey)
+        {
+            var hidden = observation.Player.HiddenTrapCount;
+            var pending = _pendingTrapTest;
+            _pendingTrapTest = null;
+            if (hidden <= 0)
+            {
+                _trapRuledOut.Clear();
+                _trapMemoryHiddenCount = 0;
+                return;
+            }
+            if (hidden > _trapMemoryHiddenCount) _trapRuledOut.Clear();
+            if (pending != null && observation.TurnNumber == pending.TurnNumber && hidden == pending.HiddenBefore &&
+                !string.Equals(positionKey, pending.PositionKeyBefore, StringComparison.Ordinal))
+            {
+                foreach (var cardId in pending.MatchedCardIds) _trapRuledOut.Add(cardId);
+            }
+            _trapMemoryHiddenCount = hidden;
+        }
+
+        private void RecordTrapTest(IBattleCommand command)
+        {
+            var observation = _decisionObservation;
+            _decisionObservation = null;
+            if (observation == null || !_activeOptions.InferHiddenTrapRisk || observation.Player.HiddenTrapCount <= 0) return;
+            var candidates = _trapModel.BuildCandidates(observation, _trapRuledOut);
+            if (candidates == null) return;
+            var matched = new List<string>();
+            if (command is AttackCommand attack)
+            {
+                var attacker = observation.AIBoard.GetOccupant(attack.AttackerCoord);
+                var target = observation.PlayerBoard.GetOccupant(attack.TargetCoord);
+                if (attacker == null || target == null) return;
+                foreach (var candidate in candidates)
+                    if (AiTrapRiskModel.MatchesAttack(candidate, observation, attacker, target)) matched.Add(candidate.CardId);
+            }
+            else if (command is PlayUnitCardCommand)
+            {
+                foreach (var candidate in candidates)
+                    if (AiTrapRiskModel.MatchesSummon(candidate)) matched.Add(candidate.CardId);
+            }
+            if (matched.Count == 0) return;
+            _pendingTrapTest = new PendingTrapTest
+            {
+                TurnNumber = observation.TurnNumber,
+                HiddenBefore = observation.Player.HiddenTrapCount,
+                PositionKeyBefore = AiBattleStateCopy.PositionKey(observation),
+                MatchedCardIds = matched
+            };
+        }
+
+        // Expected loss of the first path action that would set off each not-yet-covered candidate.
+        private void ApplyTrapRisk(Node parent, Node node, AiAction action)
+        {
+            var candidates = _trapCandidates;
+            if (candidates == null || action.Commands.Length != 1) return;
+            var before = parent.States[0];
+            var after = node.States[0];
+            var command = action.Commands[0];
+            if (command is AttackCommand attack)
+            {
+                var attacker = before.AIBoard.GetOccupant(attack.AttackerCoord);
+                var target = before.PlayerBoard.GetOccupant(attack.TargetCoord);
+                if (attacker == null || target == null) return;
+                foreach (var candidate in candidates)
+                {
+                    if ((node.TrapCoveredMask & candidate.Bit) != 0 ||
+                        !AiTrapRiskModel.MatchesAttack(candidate, before, attacker, target)) continue;
+                    node.TrapCoveredMask |= candidate.Bit;
+                    node.TrapRiskPenalty += candidate.Presence *
+                        Math.Max(0, _trapModel.AttackLoss(candidate, before, after, attacker, target));
+                }
+            }
+            else if (command is PlayUnitCardCommand play)
+            {
+                var summoned = after.AIBoard.GetOccupant(play.TargetCoord);
+                if (summoned == null || summoned.Kind != OccupantKind.Unit) return;
+                foreach (var candidate in candidates)
+                {
+                    if ((node.TrapCoveredMask & candidate.Bit) != 0 || !AiTrapRiskModel.MatchesSummon(candidate)) continue;
+                    node.TrapCoveredMask |= candidate.Bit;
+                    node.TrapRiskPenalty += candidate.Presence * Math.Max(0, _trapModel.SummonLoss(candidate, before, summoned));
+                }
             }
         }
 
@@ -624,6 +1135,7 @@ namespace Project333.Runtime.Application.Services
                         // Budget expired before this candidate's opponent reply completed.
                         // Stop reranking so an unevaluated candidate (0 opponent penalty) can never
                         // jump ahead of candidates that paid the full opponent-reply penalty.
+                        LastReplyCandidatesSkipped = topK.Count - i;
                         break;
                     }
 
@@ -1041,6 +1553,7 @@ namespace Project333.Runtime.Application.Services
             {
                 First = parent.First ?? action.Commands[0],
                 Last = action.Commands[action.Commands.Length - 1],
+                LastParentState = parent.States[0],
                 States = new BattleState[2],
                 Depth = parent.Depth + action.Commands.Length,
                 Cost = parent.Cost + action.Commands.Length * 0.25,
@@ -1048,7 +1561,9 @@ namespace Project333.Runtime.Application.Services
                 ProtectionFocus = parent.ProtectionFocus,
                 MasterExposureHp = parent.MasterExposureHp,
                 IsDeterministicPath = parent.IsDeterministicPath && !isRandomAction,
-                MasterRetreatedFromFront = parent.MasterRetreatedFromFront
+                MasterRetreatedFromFront = parent.MasterRetreatedFromFront,
+                TrapCoveredMask = parent.TrapCoveredMask,
+                TrapRiskPenalty = parent.TrapRiskPenalty
             };
 
             if (_activeOptions.EnableTurnPlanCache || parent.Depth == 0 || parent.Path != null)
@@ -1200,8 +1715,9 @@ namespace Project333.Runtime.Application.Services
 
             if (parent.First == null) node.Focus = focusIsValid ? firstFocus : null;
             if (!protectionFocusIsValid) node.ProtectionFocus = null;
+            ApplyTrapRisk(parent, node, action);
             // Do not choose an optimistic random outcome and present it as a guaranteed kill.
-            node.Score = total * 0.375 + worst * 0.25 - node.Cost;
+            node.Score = total * 0.375 + worst * 0.25 - node.Cost - node.TrapRiskPenalty;
             return node;
         }
 
@@ -1289,9 +1805,14 @@ namespace Project333.Runtime.Application.Services
             foreach (var node in sorted)
             {
                 var firstGroup = CommandGroupKey(node.First, rootObservation, enemyMasterPos);
+                // The last command is classified on the board it was issued on, not the root board
+                // (its target may have died or moved earlier on the path).
+                var lastState = _activeOptions.ClassifyDeepBeamByParentState && node.LastParentState != null
+                    ? node.LastParentState
+                    : rootObservation;
                 var group = depth <= 1
                     ? firstGroup
-                    : firstGroup + ">" + CommandGroupKey(node.Last, rootObservation, enemyMasterPos);
+                    : firstGroup + ">" + CommandGroupKey(node.Last, lastState, lastState.Player.Master.Position);
                 if (groups.Add(group)) result.Add(node);
                 if (result.Count >= _activeOptions.BeamWidth) return result;
             }
@@ -1332,6 +1853,8 @@ namespace Project333.Runtime.Application.Services
             public int MasterExposureHp;
             public IBattleCommand? First;
             public IBattleCommand? Last;
+            // State the last command was issued on (sample 0), for classifying it by the board it acted on.
+            public BattleState? LastParentState;
             public List<IBattleCommand>? Path;
             public bool IsDeterministicPath = true;
             public int Depth;
@@ -1341,6 +1864,9 @@ namespace Project333.Runtime.Application.Services
             public AiProducerProtectionFocus? ProtectionFocus;
             // Set once the master stepped from the front row to the rear row earlier on this search path.
             public bool MasterRetreatedFromFront;
+            // Hidden-trap candidates already exposed by an earlier action on this path, and their summed expected loss.
+            public int TrapCoveredMask;
+            public double TrapRiskPenalty;
         }
     }
 }

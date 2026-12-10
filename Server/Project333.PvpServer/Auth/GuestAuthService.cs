@@ -331,6 +331,13 @@ public sealed partial class GuestAuthService
             GoogleProvider,
             googleIdentity.Subject,
             cancellationToken);
+        await RecordLoginConsentIfCurrentAsync(
+            connection,
+            transaction,
+            account.Id,
+            request?.Consent,
+            request?.ClientVersion,
+            cancellationToken);
         await InsertIdentityEventAsync(
             connection,
             transaction,
@@ -1141,7 +1148,9 @@ public sealed partial class GuestAuthService
             """;
 
         await using var accountCommand = new NpgsqlCommand(accountSql, connection, transaction);
-        accountCommand.Parameters.AddWithValue("displayName", googleIdentity.DisplayName);
+        // 2026-12-10 (CC-20261210-01): never show the Google profile name (often a real name);
+        // the account starts with the placeholder and must choose a nickname.
+        accountCommand.Parameters.AddWithValue("displayName", NicknameRules.Placeholder);
         accountCommand.Parameters.AddWithValue("accountKind", RegisteredAccountKind);
         await using var reader = await accountCommand.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))

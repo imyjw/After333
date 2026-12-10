@@ -154,3 +154,13 @@ InitTestScene*.unity*
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Unreferenced local TMP font assets over GitHub's 100 MB limit (kept on disk only)
+/Assets/Project333/Art/Fonts/
+/Assets/Project333/Art/Fonts.meta
+/Assets/PixelFantasy/Common/Fonts/Pribambas \[by Misha Panfilov\].asset
+/Assets/PixelFantasy/Common/Fonts/Pribambas \[by Misha Panfilov\].asset.meta
+
+# Python bytecode caches
+__pycache__/
+*.pyc

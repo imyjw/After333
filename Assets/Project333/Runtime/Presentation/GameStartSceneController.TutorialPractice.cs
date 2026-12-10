@@ -82,6 +82,7 @@ namespace Project333.Runtime.Presentation.Startup
             if (_ownedCardsButton != null) _ownedCardsButton.interactable = true;
             if (_reconnectPvpButton != null) _reconnectPvpButton.gameObject.SetActive(false);
             _accountLoginGate?.SetVisible(false);
+            _nicknameSetupView?.SetVisible(false);
             if (_serverSettingsPanel != null) _serverSettingsPanel.gameObject.SetActive(false);
             var entryRoot = transform.Find(TutorialEntryCanvasName);
             if (entryRoot != null) entryRoot.gameObject.SetActive(false);

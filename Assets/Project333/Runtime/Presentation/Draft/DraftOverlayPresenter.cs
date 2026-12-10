@@ -12,7 +12,7 @@ using UnityEngine.UI;
 
 namespace Project333.Runtime.Presentation.Draft
 {
-    public sealed class DraftOverlayPresenter : MonoBehaviour
+    public sealed partial class DraftOverlayPresenter : MonoBehaviour
     {
         [SerializeField, HideInInspector] private int _deckBuildingVisualVersion;
         [SerializeField] private Font _interfaceFont;
@@ -93,7 +93,7 @@ namespace Project333.Runtime.Presentation.Draft
         [SerializeField] private float _optionVerticalOffset = -40f;
         [Header("Back Button")]
         [SerializeField] private bool _showBackButton = true;
-        [SerializeField] private string _backButtonLabel = "Back To Start";
+        [SerializeField] private string _backButtonLabel = BackButtonDefaultLabel;
         [SerializeField] private Vector2 _backButtonOffset = new Vector2(28f, -24f);
         [SerializeField] private Vector2 _backButtonSize = new Vector2(260f, 62f);
         [SerializeField] private int _backButtonFontSize = 24;
@@ -227,6 +227,7 @@ namespace Project333.Runtime.Presentation.Draft
                 RefreshOptionStatLayout(option);
             }
             EnsureDeckListScrollView();
+            ApplyDeckBuildingLayoutV2();
             RefreshResponsiveOptionLayout(force: true);
             // Show the three authored card slots without creating a live draft.
             SetVisible(true);
@@ -245,12 +246,13 @@ namespace Project333.Runtime.Presentation.Draft
             var wasVisible = _rootCanvasGroup != null && _rootCanvasGroup.alpha > 0.001f;
             var shouldPlayPresentationEffects = !wasVisible || !string.Equals(_lastPresentedOfferKey, offerKey, StringComparison.Ordinal);
             _lastPresentedOfferKey = offerKey;
+            _isShowingLoading = false;
             SetVisible(true);
             RefreshTutorialOfferRects();
 
             _titleText.text = draftOffer.IsLegendaryOpeningOffer
-                ? "Choose 1 Legendary Card"
-                : "Choose 1 Card";
+                ? LegendaryOfferTitle
+                : OfferTitle;
             _titleText.color = _titleColor;
             _statusText.text = BuildStatusSummary(draftedCardIds);
             _statusText.color = _bodyColor;
@@ -314,6 +316,7 @@ namespace Project333.Runtime.Presentation.Draft
 
         public void PlayDeckCompleteCelebration(IReadOnlyList<string> completedCardIds)
         {
+            _isShowingLoading = false;
             EnsureUi();
             _lastPresentedOfferKey = null;
             SetVisible(true);
@@ -339,9 +342,10 @@ namespace Project333.Runtime.Presentation.Draft
             EnsureUi();
             _lastPresentedOfferKey = null;
             SetVisible(true);
-            _titleText.text = "Deck Building Cannot Start";
+            _isShowingLoading = false;
+            _titleText.text = ErrorTitle;
             _titleText.color = _titleColor;
-            _statusText.text = string.IsNullOrWhiteSpace(message) ? "Unknown deck-building validation error." : message;
+            _statusText.text = string.IsNullOrWhiteSpace(message) ? ErrorFallbackMessage : message;
             _statusText.color = _bodyColor;
             RefreshDeckList(null);
 
@@ -357,6 +361,7 @@ namespace Project333.Runtime.Presentation.Draft
 
         public void Hide()
         {
+            _isShowingLoading = false;
             CancelTutorialPreviews();
             if (_deckListText != null)
             {
@@ -410,6 +415,7 @@ namespace Project333.Runtime.Presentation.Draft
 
             RefreshOptionStatOverlay(optionView, cardAsset);
             RefreshOptionRarityAura(optionView, cardAsset, optionIndex);
+            RefreshOptionUpgradeStars(optionView, cardAsset);
         }
 
         private static void RefreshOptionRarityAura(DraftOptionView optionView, CardDefinitionAsset cardAsset, int optionIndex)
@@ -646,6 +652,7 @@ namespace Project333.Runtime.Presentation.Draft
             if (TryInitializeFromSceneReferences())
             {
                 EnsureBackButton();
+                ApplyDeckBuildingLayoutV2();
                 RefreshResponsiveOptionLayout(force: true);
                 return;
             }
@@ -653,6 +660,7 @@ namespace Project333.Runtime.Presentation.Draft
             if (_rootCanvasGroup != null && _rootRectTransform != null && _optionViews.Count > 0)
             {
                 EnsureBackButton();
+                ApplyDeckBuildingLayoutV2();
                 RefreshResponsiveOptionLayout(force: true);
                 return;
             }
@@ -850,7 +858,7 @@ namespace Project333.Runtime.Presentation.Draft
 
             if (_backButtonText != null)
             {
-                _backButtonText.text = string.IsNullOrWhiteSpace(_backButtonLabel) ? "Back To Start" : _backButtonLabel;
+                _backButtonText.text = string.IsNullOrWhiteSpace(_backButtonLabel) ? BackButtonDefaultLabel : _backButtonLabel;
                 if (_deckBuildingVisualVersion == 0 || createdButton)
                 {
                     _backButtonText.font = ResolveFont();
@@ -1150,10 +1158,10 @@ namespace Project333.Runtime.Presentation.Draft
             _deckPanelTitleText = CreateText("DeckPanelTitle", deckPanelRectTransform, 26, FontStyle.Bold, TextAnchor.MiddleCenter);
             _deckPanelTitleText.color = _titleColor;
             StretchTop(_deckPanelTitleText.rectTransform, 14f, 38f, 16f);
-            _deckPanelTitleText.text = "Current Deck";
+            _deckPanelTitleText.text = DeckTitlePrefix;
 
             _deckListScrollRect = CreateDeckListScrollView(deckPanelRectTransform, out _deckListText);
-            _deckListText.text = "No picks yet.";
+            _deckListText.text = EmptyDeckText;
         }
 
         private ScrollRect CreateDeckListScrollView(RectTransform parent, out Text listText)
@@ -1304,6 +1312,8 @@ namespace Project333.Runtime.Presentation.Draft
 
         private Font ResolveFont()
         {
+            // One UI font for the whole deck-building screen (user 2026-12-10): NeoDunggeunmo.
+            if (NoticeTheme.Font != null) return NoticeTheme.Font;
             if (_interfaceFont != null) return _interfaceFont;
             var draftFont = ResolveDraftFont();
             if (draftFont != null)
@@ -1384,13 +1394,14 @@ namespace Project333.Runtime.Presentation.Draft
             for (var i = 0; i < cardCount; i++) _shownDraftCardIds[i] = draftedCardIds[i];
             if (_deckPanelTitleText != null)
             {
-                _deckPanelTitleText.text = $"Current Deck ({cardCount}/33)";
+                _deckPanelTitleText.text = $"{DeckTitlePrefix} ({cardCount}/33)";
             }
 
             DeckListCardHoldPreview.Configure(
-                _deckListText, draftedCardIds, ResolveCardAsset, "No cards selected yet.", namesAndCostsOnly: true,
+                _deckListText, draftedCardIds, ResolveCardAsset, EmptyDeckText, namesAndCostsOnly: true,
                 upgradeLevelOverride: _localUpgradeLevelOverride,
                 previewReleased: _tutorialMode ? NotifyTutorialDeckPreviewReleased : null);
+            RefreshDeckSummary(draftedCardIds);
             RefreshDeckListScrollLayout(resetToTop);
         }
 
@@ -1537,17 +1548,14 @@ namespace Project333.Runtime.Presentation.Draft
             rectTransform.offsetMax = Vector2.zero;
         }
 
-        private string BuildStatusSummary(IReadOnlyList<string> draftedCardIds)
-        {
-            var cardCount = draftedCardIds?.Count ?? 0;
-            var remainingCount = Math.Max(0, 33 - cardCount);
-            return $"Selected: {cardCount} / 33   Remaining: {remainingCount}";
-        }
+        // The header line under the title shows the guide (moved from the removed footer, 2026-12-10);
+        // the deck counts live in the deck panel title and summary.
+        private static string BuildStatusSummary(IReadOnlyList<string> draftedCardIds) => GuideText;
 
         private string BuildDeckListText(IReadOnlyList<string> draftedCardIds)
         {
             return DraftDeckListFormatter.BuildNameAndCostRows(
-                draftedCardIds, ResolveCardAsset, "No cards selected yet.", null);
+                draftedCardIds, ResolveCardAsset, EmptyDeckText, null);
         }
 
         private CardDefinitionAsset ResolveCardAsset(string cardId)

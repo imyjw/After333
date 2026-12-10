@@ -37,6 +37,14 @@ unit/drop-in을 수정한 경우 `sudo systemctl daemon-reload` 후 재시작한
 
 `Restart=no`, static/수동 시작을 유지한다. 인스턴스 재부팅 후 서버 자동 시작이나 장애 자동 재시작은 설정하지 않았다. 이번 문서 작업은 `enable`, 자동 재시작 정책 변경 또는 예약 작업 설치를 수행하지 않는다.
 
+### 우분투 자동 보안 업데이트와 게임 서버 (2026-12-09, `CC-20261209-03`, 사용자 적용)
+
+- **사건:** 2026-12-09 15:01 KST(06:01 UTC) `unattended-upgrades`가 `libc6`·`libicu78`·커널 등을 갱신했다. `needrestart`가 15:02:57에 `after333.service`를 정상 종료했다가 다시 켰다(15:03~15:04 사이 3회). 그 결과 진행 중이던 골드 던전이 "Battle canceled because the server is shutting down."으로 무승패 취소됐다. 서버 동작 자체는 규칙대로였다.
+- **적용 1:** `/etc/needrestart/conf.d/after333.conf`에 `$nrconf{override_rc}->{qr(^after333\.service$)} = 0;`을 넣었다. 이제 라이브러리가 갱신돼도 게임 서버를 자동 재시작하지 않는다. 새 라이브러리는 다음 배포나 수동 재시작 때 반영된다. 배포가 오래 없으면 한가한 시간에 수동으로 재시작한다.
+- **적용 2:** `/etc/systemd/system/apt-daily-upgrade.timer.d/override.conf`에서 `OnCalendar=*-*-* 19:00 UTC`, `RandomizedDelaySec=20m`으로 바꿨다. 자동 업데이트가 매일 KST 04:00~04:20에 실행된다. 목록만 내려받는 `apt-daily.timer`는 기본값을 유지한다.
+- **확인:** `systemctl list-timers apt-daily-upgrade.timer`의 NEXT가 `19:18 UTC`로 나왔다. `needrestart -r l -b`에는 `after333`가 나오지 않았다.
+- **주의:** 커널 업데이트는 재부팅해야 적용된다. 부팅 시 게임 서버 자동 시작은 여전히 보류 상태이므로, 재부팅한 뒤에는 `sudo systemctl start after333.service`를 직접 실행한다.
+
 ## 공개 엔드포인트 점검
 
 Windows에서 프로젝트의 기존 도구로 HTTPS·상태·WebSocket을 검사할 수 있다.
@@ -86,6 +94,12 @@ Lightsail 이전 이후에는 예전 Windows 로컬 `DeploymentSettings-20260909
 - 형식(UTF-8): `{ "Message": "12월 10일 02:00~04:00 서버 점검이 있습니다.", "EndsAtUtc": "2026-12-09T19:00:00Z" }`. `Message`는 최대 200자 일반 텍스트. `EndsAtUtc`(선택)가 지나면 서버·앱 모두 표시하지 않는다.
 - 공지를 내리려면 파일을 지우거나 `Message`를 비운다. JSON이 잘못되면 공지가 없는 것으로 처리한다.
 - 앱은 시작 화면 위쪽 가운데 띠로 보여 주고(로그인 창 위에도 보임, X로 이번 실행 동안 숨김), 마지막 공지를 기기에 기억한다. 점검으로 서버를 멈춘 동안에는 '서버에 연결할 수 없습니다' 화면에 기억한 공지를 함께 보여 주므로, **점검 전에 미리 공지 파일을 올려 두고 앱이 한 번 받아 가게 한다.**
+
+## 약관 버전·주소 환경변수 (2026-12-09, `CC-20261209-02`, `Lightsail_20261209_121920`에 배포됨)
+
+`PROJECT333_TERMS_VERSION`, `PROJECT333_PRIVACY_VERSION`(기본 `2026-12-09`), `PROJECT333_TERMS_URL`, `PROJECT333_PRIVACY_URL`, `PROJECT333_ACCOUNT_DELETION_URL`(기본 after333.com 페이지). 약관·방침 본문을 바꾸면 버전을 올리고 재시작하면 모든 계정이 다음 시작 화면에서 다시 동의한다. 마이그레이션 `0028`(동의 기록·계정 삭제)은 서버 시작 시 자동 적용된다. 절차: [약관·계정 삭제](legal_consent_and_account_deletion.md).
+
+닉네임(2026-12-10, CC-20261210-01): 마이그레이션 `0029`(플레이어 코드 발급, 미설정 계정 이름을 `모험가`로 교체)는 서버 시작 시 자동 적용된다. `PROJECT333_REQUIRE_NICKNAME=true`는 닉네임 없는 계정의 런·골드 던전 시작을 서버에서 거부한다 — **닉네임 창이 들어간 새 앱을 배포한 뒤에** 환경 파일에 넣고 재시작한다(기본 꺼짐). 부적절한 닉네임 초기화 SQL: [닉네임](account_nickname.md).
 
 ## 배포·장애·원복
 
