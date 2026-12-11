@@ -55,6 +55,7 @@ public sealed partial class BattleSession
     private long _turnTimerVersion;
     private PlayerId _turnTimerPlayerId;
     private DateTimeOffset _turnTimerDeadlineUtc;
+    private readonly PvpPresentationBacklog _pvpPresentationBacklog = new();
     private long _combatLogSequence;
 
     public BattleSession(
@@ -674,7 +675,7 @@ public sealed partial class BattleSession
                     AppendValuePopupEvents(battleEvents, command.ActorId);
                     AppendRemovedOccupantEvents(battleEvents, beforeSnapshot, CaptureBattleSnapshot(_battleFlowController.CurrentBattleState));
                     AppendBattleEndedEventIfNeeded(battleEvents);
-                    ResetTurnTimerLocked();
+                    ResetTurnTimerLocked(TakePvpPresentationDelayLocked());
                     break;
                 }
 
@@ -713,6 +714,8 @@ public sealed partial class BattleSession
                 battleEvents,
                 combatLogBeforeSnapshot,
                 CaptureBattleSnapshot(_battleFlowController?.CurrentBattleState));
+            if (!_useServerAiOpponent && IsPvpPresentationAction(command.CommandType))
+                _pvpPresentationBacklog.Add(battleEvents, command.ActorId, DateTimeOffset.UtcNow);
 
             return battleEvents;
         }
@@ -1078,7 +1081,7 @@ public sealed partial class BattleSession
                 beforeSnapshot,
                 CaptureBattleSnapshot(afterState));
             AppendBattleEndedEventIfNeeded(battleEvents);
-            ResetTurnTimerLocked();
+            ResetTurnTimerLocked(TakePvpPresentationDelayLocked());
 
             AppendCombatLogEntries(
                 battleEvents,
@@ -1975,6 +1978,32 @@ public sealed partial class BattleSession
         }
 
         _battleFlowController.ResolveTurnStart();
+    }
+
+    private static bool IsPvpPresentationAction(ServerOnlineBattleCommandType commandType) =>
+        commandType == ServerOnlineBattleCommandType.PlayUnitCard ||
+        commandType == ServerOnlineBattleCommandType.PlayBuildingCard ||
+        commandType == ServerOnlineBattleCommandType.CastDamageSpell ||
+        commandType == ServerOnlineBattleCommandType.CastPersistentResourceSpell ||
+        commandType == ServerOnlineBattleCommandType.CastScriptedSpell ||
+        commandType == ServerOnlineBattleCommandType.MoveOccupant ||
+        commandType == ServerOnlineBattleCommandType.Attack ||
+        commandType == ServerOnlineBattleCommandType.ActivateEffect ||
+        commandType == ServerOnlineBattleCommandType.InstallTrap;
+
+    // PvP only (CC-20261211-05): how long the next player's screen likely still shows the previous turn.
+    private TimeSpan TakePvpPresentationDelayLocked()
+    {
+        if (_useServerAiOpponent)
+        {
+            _pvpPresentationBacklog.Clear();
+            return TimeSpan.Zero;
+        }
+
+        var delay = _pvpPresentationBacklog.Take(DateTimeOffset.UtcNow);
+        if (delay > TimeSpan.Zero)
+            Console.WriteLine($"[match:{MatchId}] delayed PvP turn timer by {delay.TotalSeconds:0.0}s for the opponent's presentation.");
+        return delay;
     }
 
     private void ResetTurnTimerLocked(TimeSpan startDelay = default)

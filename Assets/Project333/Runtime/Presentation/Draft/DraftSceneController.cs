@@ -290,6 +290,7 @@ namespace Project333.Runtime.Presentation.Draft
 
         private void Awake()
         {
+            Project333.Runtime.Presentation.Cards.CardCatalogResidency.Retain(_cardCatalogAsset);
             if (TryInitializeTutorialPractice()) return;
             DraftRunSessionState.ConfigureSceneNames(_draftSceneName, _battleSceneName);
             // Never draw a previous account's local record before this account's /me arrives (CC-20261210-03).
@@ -312,15 +313,21 @@ namespace Project333.Runtime.Presentation.Draft
             // instead of showing the controller's development panel (2026-12-10, CC-20261210-04).
             var showsDeckBuildingLoading = IsDeckBuildingScene() && _draftOverlayPresenter != null;
             if (showsDeckBuildingLoading) _draftOverlayPresenter.ShowLoading();
-            else SceneLoadingCover.Show(this, "런 정보를 불러오는 중");
-            try
+            // Deck building (2026-12-11): the start screen has just loaded /me, so when it already says a
+            // draft is in progress, ask for the draft offer at once and refresh the account alongside it
+            // instead of waiting for two requests one after the other.
+            if (showsDeckBuildingLoading &&
+                AccountSessionState.IsAuthenticated &&
+                !DraftRunSessionState.HasDraftedDeckReady &&
+                CanBeginDraftInThisScene())
             {
-                await RefreshServerAccountStateAsync();
+                BeginDraftFromUi();
+                _ = RefreshServerAccountStateAsync();
+                return;
             }
-            finally
-            {
-                if (this != null && !showsDeckBuildingLoading) SceneLoadingCover.Hide(this);
-            }
+
+            // Draft scene: no loading cover (user 2026-12-10); it shows the run the start screen loaded.
+            await RefreshServerAccountStateAsync();
 
             if (this == null)
             {

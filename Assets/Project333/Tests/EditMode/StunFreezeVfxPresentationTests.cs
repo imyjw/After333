@@ -125,7 +125,9 @@ namespace Project333.Tests.EditMode
                 var unit = Unit(PlayerId.Player, "Gwangma", "sampled-pose");
                 fixture.Present(fixture.Left, unit, true); yield return null; yield return null;
                 var animator = AnimatorOf(fixture.Left); animator.speed = .67f; animator.enabled = false;
-                fixture.Left.PlayRunAnimation();
+                // A held passive loop resumes in place; a held Run/Attack/BeAttacked returns to Idle
+                // instead (IceThawReturnsHeldCombatMotionToPassivePose*).
+                fixture.Left.PlayIdleAnimation();
                 Assert.That(Get(fixture.Left, "_activeSpriteSequence"), Is.Not.Null,
                     "Use the shared sampler of the actual native controller while its Animator is disabled.");
                 yield return new WaitForSecondsRealtime(.19f);
@@ -146,6 +148,78 @@ namespace Project333.Tests.EditMode
                 Assert.That((int)Get(fixture.Left, "_activeSequenceFrameIndex") != index ||
                     Mathf.Abs((float)Get(fixture.Left, "_activeSequenceFrameTimer") - timer) > .000001f, Is.True,
                     "The sampler advances from the saved frame and fractional time after Freeze clears.");
+            }
+            finally { fixture.Dispose(); }
+            yield return new ExitPlayMode();
+        }
+
+        // Regression (2026-12-11): Hero attacked Frost, the counter froze it mid-sequence (Run back),
+        // the sequence's final Idle request was dropped by the ice, and after thawing Hero kept running.
+        [UnityTest]
+        public IEnumerator IceThawReturnsHeldCombatMotionToPassivePoseOnNativeAnimator()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            yield return new EnterPlayMode();
+            var fixture = new Fixture();
+            try
+            {
+                var cases = new[] { ("Hero", "Run", false), ("Hero", "Attack", false), ("Hero", "BeAttacked", false), ("ManaCannon", "Attack", true) };
+                foreach (var (card, held, drained) in cases)
+                {
+                    var unit = Unit(PlayerId.Player, card, "thaw-" + card + "-" + held);
+                    unit.IsDrained = drained;
+                    fixture.Present(fixture.Left, unit, true);
+                    yield return null; yield return null;
+                    var animator = AnimatorOf(fixture.Left);
+                    Invoke(fixture.Left, "PlayAnimationState", held); animator.Update(.1f); Sync(fixture.Left);
+                    AssertNativeState(fixture.Left, held);
+                    unit.ApplyFreeze(1); fixture.Left.Refresh();
+                    Assert.That(animator.speed, Is.Zero);
+                    fixture.Left.PlayIdleAnimation(); // the combat sequence's final restore, dropped while frozen
+                    AssertNativeState(fixture.Left, held);
+
+                    unit.ResolveActionDebuffsTurnEnd(); fixture.Left.Refresh();
+                    Assert.That(unit.IsFrozen, Is.False);
+                    var passive = drained ? "Drained" : "Idle";
+                    AssertNativeState(fixture.Left, passive);
+                    Assert.That(animator.speed, Is.EqualTo(1f));
+                    yield return new WaitForSecondsRealtime(.3f);
+                    AssertNativeState(fixture.Left, passive);
+                    Assert.That(BoardAnimationControllerTestUtility.Frames(BoardAnimationControllerTestUtility.Clip(card, passive)),
+                        Does.Contain(Visual(fixture.Left).sprite), card + " " + held + " must show its passive frames after thawing.");
+                }
+            }
+            finally { fixture.Dispose(); }
+            yield return new ExitPlayMode();
+        }
+
+        [UnityTest]
+        public IEnumerator IceThawReturnsHeldCombatMotionToPassivePoseOnSampledClip()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            yield return new EnterPlayMode();
+            var fixture = new Fixture();
+            try
+            {
+                var unit = Unit(PlayerId.Player, "Hero", "sampled-thaw");
+                fixture.Present(fixture.Left, unit, true); yield return null; yield return null;
+                var animator = AnimatorOf(fixture.Left); animator.enabled = false;
+                fixture.Left.PlayRunAnimation();
+                Assert.That(Get(fixture.Left, "_activeSpriteSequence"), Is.Not.Null);
+                yield return new WaitForSecondsRealtime(.1f);
+                unit.ApplyFreeze(1); fixture.Left.Refresh();
+                fixture.Left.PlayIdleAnimation();
+                var runFrames = BoardAnimationControllerTestUtility.Frames(BoardAnimationControllerTestUtility.Clip("Hero", "Run"));
+                Assert.That(runFrames, Does.Contain(Visual(fixture.Left).sprite), "The ice still holds the Run pose.");
+
+                unit.ClearActionDebuffs(); fixture.Left.Refresh();
+                var idleFrames = BoardAnimationControllerTestUtility.Frames(BoardAnimationControllerTestUtility.Clip("Hero", "Idle"));
+                Assert.That(Get(fixture.Left, "_lastPlayedStateName"), Is.EqualTo("Idle"), "Thawing starts Idle instead of resuming Run.");
+                for (var i = 0; i < 20; i++)
+                {
+                    yield return null;
+                    Assert.That(idleFrames, Does.Contain(Visual(fixture.Left).sprite));
+                }
             }
             finally { fixture.Dispose(); }
             yield return new ExitPlayMode();

@@ -25,8 +25,8 @@ MonoBehaviour:
   _effectText: 
   _specialEffectText: "비행, 전력 -1, 복제"
   _hasReplicate: 1
-  _boardSprite: {fileID: 439316658, guid: d844383a5b27c4f428917c17331128b1, type: 3}
-  _boardAnimatorController: {fileID: 9100000, guid: 46d9d6ef07bae8047b36b48d3ac244b6, type: 2}
+  _boardSprite: {fileID: 0}
+  _boardAnimatorController: {fileID: 0}
   _attackType: 1
   _damageType: 1
   _attack: 30

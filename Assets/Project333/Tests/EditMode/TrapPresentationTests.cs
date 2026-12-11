@@ -1076,8 +1076,7 @@ namespace Project333.Tests.EditMode
             var screenHost = new GameObject("DormantMirrorScreen"); screenHost.SetActive(false); screenHost.transform.SetParent(fixture.Root.transform);
             var screen = screenHost.AddComponent<BattleScreenPresenter>(); Set(screen, "_boardPresenter", board);
             Set(fixture.Bootstrapper, "_battleScreenPresenter", screen); Set(fixture.Bootstrapper, "_animateAttackSequences", true);
-            Set(fixture.Bootstrapper, "_cardCatalogAsset", UnityEditor.AssetDatabase.LoadAssetAtPath<CardDefinitionCatalogAsset>(
-                "Assets/Project333/ScriptableObjects/StarterTen/StarterTenCardCatalog.asset"));
+            Set(fixture.Bootstrapper, "_cardCatalogAsset", BoardAnimationControllerTestUtility.CatalogWithBoardVisualsLoaded());
             TileTextView sourceView = null;
             foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
             {

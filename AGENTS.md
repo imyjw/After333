@@ -136,7 +136,7 @@ New-Item -ItemType Directory -Path $testOutput -Force | Out-Null
 - C# 기존 스타일: 4칸 들여쓰기, PascalCase 타입/공개 멤버, camelCase 인자/지역변수, `_camelCase` private 필드. MonoBehaviour 설정은 `[SerializeField] private`. 파일명/클래스명과 `Project333.*` namespace를 유지하고 주변 파일 스타일을 따른다. DTO/enum 숫자/직렬화 필드/CardId 변경은 호환성을 먼저 확인한다(`firebolt`, `A-111` 같은 기존 ID 보존).
 - Domain/공유 Services에 UnityEngine·Editor 의존성을 넣지 않는다. Unity 객체 조작은 메인 스레드에서 하고 씬 종료/disable 시 비동기 작업·이벤트·코루틴을 정리한다. 연출 완료가 서버 판정을 대신하지 않는다.
 - `.meta` GUID와 사용자 수동 자산/씬 편집을 보존한다. 새 자산과 `.meta`는 함께 관리한다. Visible Meta Files/Force Text 설정을 유지한다. 일괄 재생성·자동 정렬·씬 YAML 정리로 무관한 변경을 만들지 않는다.
-- 소환물 프레임은 **512×512**, 접지 기준 아래 투명 여백 약 **16px**. 무기/효과 포함 셀 안에 완전히 넣고 프레임별로 독립 재중앙정렬하지 않는다. PNG → AnimationClip → Animator Controller → 카드 Board Animator Controller 연결 유지. 사용자가 수정한 BlueDragon/Gwangma와 GaebangChief Idle 등 현재 자산을 과거 생성물로 덮어쓰지 않는다.
+- 소환물 프레임은 **512×512**, 접지 기준 아래 투명 여백 약 **16px**. 무기/효과 포함 셀 안에 완전히 넣고 프레임별로 독립 재중앙정렬하지 않는다. PNG → AnimationClip → Animator Controller → 카드 Board Animator Controller 연결 유지(2026-12-11부터 실제 저장은 `Resources/Project333/BoardVisuals/<CardId>.asset`; 카드 Inspector의 Board Visual 칸으로 편집하고 카드 `.asset`에 그림을 직접 참조하지 않는다). 사용자가 수정한 BlueDragon/Gwangma와 GaebangChief Idle 등 현재 자산을 과거 생성물로 덮어쓰지 않는다.
 - 모든 피격 공통음은 `TileTextView`의 UnitHit. 별도 캐릭터 피격음을 중복 추가하지 않는다. 새 효과음은 `After333SoundEffects`로 등록해 마스터/효과음 볼륨을 각각 한 번만 적용한다. 등록 후 원래 source.volume을 다시 덮어쓰지 않는다.
 - 비밀번호·token·SSH/암호화/서명 개인키·DB 덤프·실사용자 로그를 코드/문서/커밋에 넣지 않는다. 진단에는 값 대신 이름·구성 여부·마스킹된 요약을 사용한다.
 - 랭크/MMR/시즌, 유료 결제, 새 로그인 제공자, 다중 타일 규칙 등 미확정 기능을 추가하지 않는다. **GitHub Actions, 서버 자동 시작/재시작, 전투 기록 자동 정리**는 사용자 보류다.

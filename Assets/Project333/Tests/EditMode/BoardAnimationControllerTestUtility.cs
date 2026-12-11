@@ -50,6 +50,17 @@ namespace Project333.Tests.EditMode
             typeof(BattleBootstrapper).GetField("_cardCatalogAsset", Fields).SetValue(bootstrapper, catalog);
             typeof(TileTextView).GetField("_battleBootstrapper", Fields).SetValue(view, bootstrapper);
         }
+        // CC-20261211-03: in Play a tile shows the still card picture until a unit's BoardVisuals asset has
+        // loaded in the background. Fixtures that assert Animator states on the first frame load every
+        // catalog unit's visuals up front (what the old direct references did implicitly).
+        internal static CardDefinitionCatalogAsset CatalogWithBoardVisualsLoaded()
+        {
+            var catalog = AssetDatabase.LoadAssetAtPath<CardDefinitionCatalogAsset>("Assets/Project333/ScriptableObjects/StarterTen/StarterTenCardCatalog.asset");
+            Assert.That(catalog, Is.Not.Null);
+            foreach (var card in catalog.Cards) if (card != null) CardBoardVisualLibrary.LoadNow(card.CardId);
+            CardBoardVisualLibrary.LoadNow("master");
+            return catalog;
+        }
         internal static void Cleanup()
         {
             foreach (var asset in TemporaryAssets) if (asset != null) Object.DestroyImmediate(asset);

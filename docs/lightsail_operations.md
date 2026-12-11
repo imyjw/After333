@@ -99,7 +99,7 @@ Lightsail 이전 이후에는 예전 Windows 로컬 `DeploymentSettings-20260909
 
 `PROJECT333_TERMS_VERSION`, `PROJECT333_PRIVACY_VERSION`(기본 `2026-12-09`), `PROJECT333_TERMS_URL`, `PROJECT333_PRIVACY_URL`, `PROJECT333_ACCOUNT_DELETION_URL`(기본 after333.com 페이지). 약관·방침 본문을 바꾸면 버전을 올리고 재시작하면 모든 계정이 다음 시작 화면에서 다시 동의한다. 마이그레이션 `0028`(동의 기록·계정 삭제)은 서버 시작 시 자동 적용된다. 절차: [약관·계정 삭제](legal_consent_and_account_deletion.md).
 
-닉네임(2026-12-10, CC-20261210-01): 마이그레이션 `0029`(플레이어 코드 발급, 미설정 계정 이름을 `모험가`로 교체)는 서버 시작 시 자동 적용된다. `PROJECT333_REQUIRE_NICKNAME=true`는 닉네임 없는 계정의 런·골드 던전 시작을 서버에서 거부한다 — **닉네임 창이 들어간 새 앱을 배포한 뒤에** 환경 파일에 넣고 재시작한다(기본 꺼짐). 부적절한 닉네임 초기화 SQL: [닉네임](account_nickname.md).
+닉네임(2026-12-10, CC-20261210-01, `Lightsail_20261210_202407`에 배포됨 — 2026-12-10 20:31 KST 0029 적용 확인): 마이그레이션 `0029`(플레이어 코드 발급, 미설정 계정 이름을 `모험가`로 교체)는 서버 시작 시 자동 적용된다. `PROJECT333_REQUIRE_NICKNAME=true`는 닉네임 없는 계정의 런·골드 던전 시작을 서버에서 거부한다 — **닉네임 창이 들어간 새 앱을 배포한 뒤에** 환경 파일에 넣고 재시작한다(기본 꺼짐). 부적절한 닉네임 초기화 SQL: [닉네임](account_nickname.md).
 
 ## 배포·장애·원복
 

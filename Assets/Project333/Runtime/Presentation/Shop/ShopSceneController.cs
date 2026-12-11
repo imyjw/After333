@@ -174,7 +174,6 @@ namespace Project333.Runtime.Presentation.Shop
             var request = BeginRequest();
             var owner = AccountSessionState.AccountId; var token = AccountSessionState.SessionToken; var url = AccountServerUrl;
             SetStatus("상점 정보를 불러오는 중입니다..."); RefreshUi();
-            SceneLoadingCover.Show(this, "상점 정보를 불러오는 중");
             try
             {
                 var response = await new GuestAuthClient(url).GetMeAsync(token, request.Token);
@@ -190,7 +189,7 @@ namespace Project333.Runtime.Presentation.Shop
             {
                 if (IsCurrentRequest(request, owner, token, url)) SetStatus("서버 계정 정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.");
             }
-            finally { EndRequest(request); SceneLoadingCover.Hide(this); }
+            finally { EndRequest(request); }
         }
 
         private async void RestoreCardPackAsync()

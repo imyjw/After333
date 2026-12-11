@@ -25,8 +25,8 @@ MonoBehaviour:
   _effectText: 
   _specialEffectText: 
   _hasReplicate: 0
-  _boardSprite: {fileID: 190000000, guid: c25e3db943bbf344e9d2029d63b5785c, type: 3}
-  _boardAnimatorController: {fileID: 9100000, guid: 6dc7baae7b311ab215796dd5b5fc5270, type: 2}
+  _boardSprite: {fileID: 0}
+  _boardAnimatorController: {fileID: 0}
   _attackType: 0
   _damageType: 1
   _attack: 30

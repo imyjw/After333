@@ -25,8 +25,8 @@ MonoBehaviour:
   _effectText: "\uD30C\uAD34\uB420 \uC2DC, \uC0C1\uB300\uC5D0\uAC8C \uACE8\uB4DC+1"
   _specialEffectText: 
   _hasReplicate: 0
-  _boardSprite: {fileID: 190000000, guid: 8dc1b6b08903c2649a1ea994f94f1944, type: 3}
-  _boardAnimatorController: {fileID: 9100000, guid: a27eb1ac3cfcdd028ac6287f7d84a41d, type: 2}
+  _boardSprite: {fileID: 0}
+  _boardAnimatorController: {fileID: 0}
   _attackType: 0
   _damageType: 1
   _attack: 30

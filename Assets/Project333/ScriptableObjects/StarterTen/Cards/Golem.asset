@@ -24,8 +24,8 @@ MonoBehaviour:
   _chargeTileFootprint: 1
   _effectText: 
   _specialEffectText: 
-  _boardSprite: {fileID: -1984726921, guid: 88b6386279e58a349b09653ce98f69dd, type: 3}
-  _boardAnimatorController: {fileID: 9100000, guid: 68849a23a536de6418d4c9093312d9b0, type: 2}
+  _boardSprite: {fileID: 0}
+  _boardAnimatorController: {fileID: 0}
   _attackType: 0
   _damageType: 1
   _attack: 20

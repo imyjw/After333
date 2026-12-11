@@ -20,6 +20,14 @@
 
 `Assets/Unit/<소환물>/<모션>.png` → `<모션>.anim` → `<소환물>.controller` → 카드 `.asset`의 **Board Animator Controller** → 전투 타일.
 
+**2026-12-11 저장 위치 변경 (CC-20261211-03)**: 카드 Inspector의 Board Visual 칸(`Board Sprite`, `Board Animator Controller`)은 그대로 쓰지만, 값은 카드 `.asset`이 아니라 `Assets/Project333/Resources/Project333/BoardVisuals/<CardId>.asset`(`CardBoardVisualAsset`)에 저장된다. 카드 에셋이 그림을 직접 참조하면 카드 목록을 쓰는 화면(드래프트·덱 빌딩·보유 카드·전투)이 모든 유닛 시트를 한꺼번에 읽어 첫 진입이 느려지기 때문이다.
+
+- 전투는 필요한 카드만 백그라운드로 읽는다: 마스터는 전투 시작 때, 내 카드는 손패에 들어올 때, 상대 카드는 공개 연출이 시작될 때. 아직 다 읽히지 않았으면 그 유닛은 그리지 않고(카드 그림으로 대신하지 않음), 다 읽히면 HP·공격력 표시와 함께 나타난다. 상대 소환물은 자기 카드 공개가 나타나기 시작하고 그림이 다 읽히면 바로 소환된다(그림 대기 최대 3초). 상대의 새 소환물은 나타나는 순간 금색 테두리 2초·2번 깜빡임(내 소환물은 없음, CC-20261211-05).
+- 보유 카드 상세 창은 연 카드 하나만 즉시 읽는다.
+- 이 문서와 카드별 연출 문서에 남은 "카드 `.asset`의 Board Animator Controller"는 이 Inspector 칸을 뜻한다. 과거 직접 연결이 남은 카드는 **Tools > Project333 > Data > Board Visuals > Move Visuals Out Of Card Assets**로 옮긴다(먼저 `Report (dry run)`; 다시 실행해도 결과 같음).
+- `ConfigureBoardVisualsForTests`를 저장된 카드 에셋에 호출하는 생성 도구·`Tools/Art` 등록 스크립트도 자동으로 BoardVisuals 파일에 저장한다. 메모리 안 테스트 카드는 기존처럼 카드에 둔다.
+- `CardBoardVisualAssetTests`가 카드 에셋 직접 참조, 유닛·건물 카드의 BoardVisuals 누락, 파일 이름과 CardId 불일치를 막는다.
+
 - 블루드래곤: `Assets/Unit/BlueDragon/BlueDragon.controller`, `Assets/Project333/ScriptableObjects/StarterTen/Cards/BlueDragon.asset`.
 - 광마: `Assets/Unit/Gwangma/Gwangma.controller`, `Assets/Project333/ScriptableObjects/StarterTen/Cards/Gwangma.asset`.
 - 레드드래곤: `Assets/Unit/RedDragon/RedDragon.controller`, `Assets/Project333/ScriptableObjects/StarterTen/Cards/RedDragon.asset`.

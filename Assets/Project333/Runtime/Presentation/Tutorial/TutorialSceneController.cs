@@ -36,7 +36,7 @@ namespace Project333.Runtime.Presentation.Tutorial
         }
         public void ConfigureReturnAction(Action returnAction) { _returnAction = returnAction; }
         public void ConfigurePracticeCatalog(CardDefinitionCatalogAsset catalog) { _practiceCardCatalog = catalog; }
-        private void Awake() { Initialize(); }
+        private void Awake() { Project333.Runtime.Presentation.Cards.CardCatalogResidency.Retain(_practiceCardCatalog); Initialize(); }
         // Native hand cards animate in LateUpdate. Fit guidance again after layout,
         // immediately before Canvas rendering, so card motion cannot leave an old outline.
         private void OnEnable() { Canvas.willRenderCanvases += RefreshPracticePresentationLayouts; }

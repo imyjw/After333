@@ -21,7 +21,11 @@ namespace Project333.Runtime.Presentation.Online
     {
         private const float MinimumAutomaticReconnectWindowSeconds = 70f;
         private const float ServerAiBoardCardStateWaitSeconds = 2f;
+        // Upper bound for holding an opponent summon's result while its unit sheets load (user decision 2026-12-11).
+        private const float OpponentSummonSheetLoadTimeoutSeconds = 3f;
         private const int MaxCombatLogEntries = 99;
+        private OnlineBattleEnvelope _revealsPrequeuedEnvelope;
+        private bool _suppressSummonLocatePulsesForNextPresent;
 
         [SerializeField] private string _serverUrl = "ws://127.0.0.1:7333/battle";
         [SerializeField] private string _clientVersion =
@@ -1039,6 +1043,35 @@ namespace Project333.Runtime.Presentation.Online
                 }
 
                 envelope = _presentationMessages.Dequeue();
+                // 2026-12-11 user decisions (CC-20261211-04/05): an opponent's played card is shown big first.
+                // 1) Wait (no limit; the reveal queue always advances) until this card's own reveal has started
+                //    appearing, plus the spell lead (1 s) for a spell; a summon adds nothing.
+                // 2) A summon then waits for its unit's sheets, at most 3 s. Past that the result is applied and the
+                //    unit appears (with its summon ring) as soon as its sheets arrive; it is never drawn half-loaded.
+                var revealLeadSeconds = 0f;
+                if (TryBeginOpponentCardRevealLead(envelope, out var revealTicket, out var leadEvents))
+                {
+                    _revealsPrequeuedEnvelope = envelope;
+                    var leadStartedAt = Time.unscaledTime;
+                    var leadSeconds = _battleBootstrapper.ResolveOpponentPlayedCardLeadSeconds(leadEvents);
+                    while (_battleBootstrapper != null &&
+                        !_battleBootstrapper.HasOpponentRevealLeadElapsed(revealTicket, leadSeconds))
+                    {
+                        yield return null;
+                        while (TutorialRuntimeIsolation.IsActive) yield return null;
+                    }
+
+                    var loadDeadline = Time.unscaledTime + OpponentSummonSheetLoadTimeoutSeconds;
+                    while (_battleBootstrapper != null && Time.unscaledTime < loadDeadline &&
+                        !_battleBootstrapper.AreOpponentPlayedBoardVisualsReady(leadEvents))
+                    {
+                        yield return null;
+                        while (TutorialRuntimeIsolation.IsActive) yield return null;
+                    }
+
+                    revealLeadSeconds = Time.unscaledTime - leadStartedAt;
+                }
+
                 var followingStatePresented = false;
                 if (ShouldPresentFollowingStateBeforeServerAiCardReveal(envelope))
                 {
@@ -1054,13 +1087,14 @@ namespace Project333.Runtime.Presentation.Online
                     {
                         HandleEnvelope(_presentationMessages.Dequeue());
                         followingStatePresented = true;
-                        // Let the newly summoned occupant render before the card reveal fades in.
+                        // The reveal is already up (lead above); let the summoned occupant render before its board animations.
                         yield return null;
                         while (TutorialRuntimeIsolation.IsActive) yield return null;
                     }
                 }
 
                 var durationSeconds = HandleEnvelope(envelope);
+                _revealsPrequeuedEnvelope = null;
                 var drawPreviewAllowed = !followingStatePresented;
                 if (drawPreviewAllowed) TryPresentFollowingDrawHandPreview(envelope);
                 if (durationSeconds > 0f)
@@ -1089,7 +1123,7 @@ namespace Project333.Runtime.Presentation.Online
                 }
 
                 var pauseSeconds = envelope.MessageType == OnlineBattleMessageType.BattleEvents
-                    ? AiActionPacing.GetPostActionPauseSeconds(_joinUseServerAiOpponent, envelope.BattleEvents, durationSeconds)
+                    ? AiActionPacing.GetPostActionPauseSeconds(_joinUseServerAiOpponent, envelope.BattleEvents, durationSeconds + revealLeadSeconds)
                     : 0;
                 if (pauseSeconds > 0)
                 {
@@ -1569,6 +1603,7 @@ namespace Project333.Runtime.Presentation.Online
                     var newActiveEffectEntries = ApplyCombatLogUpdate(envelope.StateView);
                     // Live activations only: never replay entries from the first view, a reconnect or a full log replace.
                     var playActiveEffectAnimations = _hasReceivedFirstStateView && !_isAutomaticReconnectActive;
+                    _suppressSummonLocatePulsesForNextPresent = !playActiveEffectAnimations;
                     _latestStateView = envelope.StateView;
                     _gateway?.ApplyServerView(envelope.StateView);
                     SetStatus(FormatStateViewEnvelope(envelope));
@@ -1939,7 +1974,26 @@ namespace Project333.Runtime.Presentation.Online
             }
 
             return _battleBootstrapper.PlayOnlineBattleEventAnimations(
-                ProjectBattleEventsToLocalPerspective(battleEvents));
+                ProjectBattleEventsToLocalPerspective(battleEvents),
+                _revealsPrequeuedEnvelope != null && ReferenceEquals(battleEvents, _revealsPrequeuedEnvelope.BattleEvents));
+        }
+
+        // Starts the opponent's card reveal ahead of the card's board result (see ProcessPresentationQueue).
+        private bool TryBeginOpponentCardRevealLead(OnlineBattleEnvelope envelope, out int revealTicket,
+            out IReadOnlyList<BattleEventDto> localEvents)
+        {
+            revealTicket = 0;
+            localEvents = null;
+            if (envelope == null || envelope.MessageType != OnlineBattleMessageType.BattleEvents ||
+                envelope.BattleEvents == null || envelope.BattleEvents.Count == 0 || !ShouldDriveBattleScreen())
+                return false;
+            AutoAssignBattleBootstrapper();
+            if (_battleBootstrapper == null) return false;
+            var projected = ProjectBattleEventsToLocalPerspective(envelope.BattleEvents);
+            if (!OpponentPlayedCardRevealRules.HasLeadingCardPlay(projected)) return false;
+            localEvents = projected;
+            revealTicket = _battleBootstrapper.QueueOpponentPlayedCardReveals(projected);
+            return revealTicket > 0;
         }
 
         private void HandleBattleStatusEvents(IReadOnlyList<BattleEventDto> battleEvents)
@@ -2337,8 +2391,12 @@ namespace Project333.Runtime.Presentation.Online
             }
 
             AutoAssignBattleBootstrapper();
+            // CC-20261211-05: the first view and a reconnect restore are baselines for the summon ring.
+            var suppressSummonRings = _suppressSummonLocatePulsesForNextPresent;
+            _suppressSummonLocatePulsesForNextPresent = false;
             if (_battleBootstrapper != null)
             {
+                if (suppressSummonRings) _battleBootstrapper.SuppressSummonLocatePulsesForNextState();
                 _battleBootstrapper.PresentOnlineProjectedState(this);
                 return;
             }
@@ -2349,6 +2407,7 @@ namespace Project333.Runtime.Presentation.Online
                 return;
             }
 
+            if (suppressSummonRings) _battleScreenPresenter.SuppressSummonLocatePulsesForNextState();
             _battleScreenPresenter.Present(_currentProjectedBattleState);
         }
 

@@ -7,7 +7,8 @@ using UnityEngine.UI;
 namespace Project333.Runtime.Presentation.Draft
 {
     // 2026-12-10 (CC-20261210-04) deck-building screen updates (user decisions):
-    // - Korean text; a loading state covers the screen until the server draft state arrives.
+    // - Korean text. Until the server draft state arrives the empty deck-building frame (no loading text,
+    //   user 2026-12-10) covers the controller's development panel.
     // - BottomRule and DeckBuildingFooter removed; the footer guide moved to the header line.
     // - Upgrade level as stars under each offered card (Lv.0 none, Lv.1-3 one to three stars).
     // - Deck composition summary (type / civilization / cost curve) in the deck panel.
@@ -22,8 +23,6 @@ namespace Project333.Runtime.Presentation.Draft
         public const string ErrorTitle = "덱 빌딩을 진행할 수 없습니다";
         public const string ErrorFallbackMessage = "덱 빌딩 정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.";
         public const string BackButtonDefaultLabel = "시작 화면";
-        public const string LoadingTitle = "덱 빌딩";
-        public const string LoadingMessage = "덱 정보를 불러오는 중...";
         public const string UpgradeStarsName = "UpgradeStars";
         public const string DeckSummaryName = "DeckSummary";
         private const int MaxUpgradeStars = 3;
@@ -60,13 +59,13 @@ namespace Project333.Runtime.Presentation.Draft
             SetVisible(true);
             if (_titleText != null)
             {
-                _titleText.text = LoadingTitle;
+                _titleText.text = string.Empty;
                 _titleText.color = _titleColor;
             }
 
             if (_statusText != null)
             {
-                _statusText.text = LoadingMessage;
+                _statusText.text = string.Empty;
                 _statusText.color = _bodyColor;
             }
 
@@ -307,6 +306,7 @@ namespace Project333.Runtime.Presentation.Draft
         {
             if (_deckPanelRectTransform == null || _deckBuildingVisualVersion < 1) return;
             EnsureDeckSummary();
+            _deckSummaryRoot.gameObject.SetActive(!_isShowingLoading);
             int units = 0, buildings = 0, spells = 0;
             int fantasy = 0, murim = 0, science = 0, neutral = 0;
             var buckets = new int[CostBucketLabels.Length];

@@ -1394,11 +1394,11 @@ namespace Project333.Runtime.Presentation.Draft
             for (var i = 0; i < cardCount; i++) _shownDraftCardIds[i] = draftedCardIds[i];
             if (_deckPanelTitleText != null)
             {
-                _deckPanelTitleText.text = $"{DeckTitlePrefix} ({cardCount}/33)";
+                _deckPanelTitleText.text = _isShowingLoading ? DeckTitlePrefix : $"{DeckTitlePrefix} ({cardCount}/33)";
             }
 
             DeckListCardHoldPreview.Configure(
-                _deckListText, draftedCardIds, ResolveCardAsset, EmptyDeckText, namesAndCostsOnly: true,
+                _deckListText, draftedCardIds, ResolveCardAsset, _isShowingLoading ? string.Empty : EmptyDeckText, namesAndCostsOnly: true,
                 upgradeLevelOverride: _localUpgradeLevelOverride,
                 previewReleased: _tutorialMode ? NotifyTutorialDeckPreviewReleased : null);
             RefreshDeckSummary(draftedCardIds);

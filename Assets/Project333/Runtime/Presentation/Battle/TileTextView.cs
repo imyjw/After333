@@ -246,6 +246,10 @@ namespace Project333.Runtime.Presentation.Battle
         private string _frozenBodyRuntimeId;
         private float _frozenBodyPreviousSpeed;
         private bool _isFrozenBodyPaused;
+        // RuntimeId whose pose was held by freeze (Animator or sampled clip); cleared on thaw.
+        private string _frozenHoldRuntimeId;
+        // Last state actually started by PlayAnimationState (requests dropped while frozen are excluded).
+        private string _lastPlayedStateName;
         private bool _isBindingVisual;
         private Canvas _occupantVisualCanvas;
         private SpriteAnimationSequence _activeSpriteSequence;
@@ -344,8 +348,48 @@ namespace Project333.Runtime.Presentation.Battle
         // Pause before Unity evaluates native Animator motion; SetTile/Refresh also pause immediately.
         private Image _combatLogLocatePulseOverlay;
         private float _combatLogLocatePulseRemaining;
-        private const float CombatLogLocatePulseDuration = 0.65f;
+        // 2026-12-11 user decisions (CC-20261211-05): the golden locate ring lasts 2 s and blinks exactly twice.
+        // Shared by a combat log tap and the summon marker, which marks only the opponent's new occupants.
+        public const float LocatePulseDurationSeconds = 2f;
+        public const int LocatePulseBlinkCount = 2;
+        private const float LocatePulseMaxAlpha = 0.95f;
         public bool IsCombatLogLocatePulseActive => _combatLogLocatePulseRemaining > 0f;
+
+        // Brightness 0..1 at a fraction of the pulse: sin² gives LocatePulseBlinkCount smooth flashes that
+        // start and end dark (peaks at 1/4 and 3/4 for two blinks).
+        public static float EvaluateLocatePulseBrightness(float progress)
+        {
+            var wave = Mathf.Sin(Mathf.Clamp01(progress) * Mathf.PI * LocatePulseBlinkCount);
+            return wave * wave;
+        }
+
+        // A newly summoned occupant's tile: rings once the occupant is actually drawn (after its sheets load).
+        private string _pendingSummonPulseRuntimeId;
+        public bool HasPendingSummonPulse => !string.IsNullOrEmpty(_pendingSummonPulseRuntimeId);
+
+        public void QueueSummonLocatePulse(string runtimeId)
+        {
+            if (string.IsNullOrEmpty(runtimeId)) return;
+            _pendingSummonPulseRuntimeId = runtimeId;
+            TryPlayPendingSummonPulse();
+        }
+
+        private void TryPlayPendingSummonPulse()
+        {
+            if (string.IsNullOrEmpty(_pendingSummonPulseRuntimeId)) return;
+            var currentRuntimeId = _tileView == null ? string.Empty : _tileView.CurrentOccupantRuntimeId;
+            if (!string.Equals(currentRuntimeId, _pendingSummonPulseRuntimeId, StringComparison.Ordinal))
+            {
+                // The summoned occupant left this tile (died or was removed) before it was ever drawn: no marker.
+                _pendingSummonPulseRuntimeId = null;
+                return;
+            }
+
+            if (!_isVisualActive || _isHiddenUntilBoardVisualLoads ||
+                !string.Equals(_lastVisualRuntimeId, _pendingSummonPulseRuntimeId, StringComparison.Ordinal)) return;
+            _pendingSummonPulseRuntimeId = null;
+            PlayCombatLogLocatePulse();
+        }
 
         public void PlayCombatLogLocatePulse()
         {
@@ -370,9 +414,9 @@ namespace Project333.Runtime.Presentation.Battle
                 _combatLogLocatePulseOverlay.raycastTarget = false;
             }
 
-            _combatLogLocatePulseRemaining = CombatLogLocatePulseDuration;
+            _combatLogLocatePulseRemaining = LocatePulseDurationSeconds;
             _combatLogLocatePulseOverlay.gameObject.SetActive(true);
-            _combatLogLocatePulseOverlay.color = new Color(1f, 0.86f, 0.34f, 0.95f);
+            _combatLogLocatePulseOverlay.color = new Color(1f, 0.86f, 0.34f, 0f); // fades in to the first blink
             _combatLogLocatePulseOverlay.transform.SetAsLastSibling();
         }
 
@@ -388,9 +432,9 @@ namespace Project333.Runtime.Presentation.Battle
                 }
                 else
                 {
-                    var t = _combatLogLocatePulseRemaining / CombatLogLocatePulseDuration;
-                    var pulse = 0.55f + 0.45f * Mathf.Sin(t * Mathf.PI * 3f);
-                    _combatLogLocatePulseOverlay.color = new Color(1f, 0.86f, 0.34f, t * pulse);
+                    var progress = 1f - _combatLogLocatePulseRemaining / LocatePulseDurationSeconds;
+                    _combatLogLocatePulseOverlay.color = new Color(1f, 0.86f, 0.34f,
+                        LocatePulseMaxAlpha * EvaluateLocatePulseBrightness(progress));
                 }
             }
         }
@@ -1274,6 +1318,7 @@ namespace Project333.Runtime.Presentation.Battle
             RefreshHidingStatusVfx();
             RefreshClosedDoorTrainingVfx();
             RefreshActionDebuffStatusVfx();
+            TryPlayPendingSummonPulse();
         }
 
         private void RefreshDrainedStatusVfx()
@@ -1371,10 +1416,13 @@ namespace Project333.Runtime.Presentation.Battle
         private void RefreshFrozenBodyPause()
         {
             var animator = _occupantVisualAnimator;
-            if (!ShouldPauseFrozenBody() || animator == null || !animator.isActiveAndEnabled ||
+            var shouldPause = ShouldPauseFrozenBody();
+            if (shouldPause) _frozenHoldRuntimeId = _lastVisualRuntimeId;
+            if (!shouldPause || animator == null || !animator.isActiveAndEnabled ||
                 animator.runtimeAnimatorController == null)
             {
                 ReleaseFrozenBodyPause();
+                if (!shouldPause) RestorePassivePoseAfterThaw();
                 return;
             }
             if (_isFrozenBodyPaused &&
@@ -1390,6 +1438,34 @@ namespace Project333.Runtime.Presentation.Battle
                 _isFrozenBodyPaused = true;
             }
             animator.speed = 0f;
+        }
+
+        /// <summary>
+        /// Freeze holds whatever pose was playing (e.g. a melee attacker's Run back, Attack or
+        /// BeAttacked when a counter freezes it) and drops Idle/Run/hit requests meanwhile. When the
+        /// same body thaws, resuming that held state would leave Run looping or a one-shot stuck on
+        /// its last frame, so the passive pose (Idle, or Drained) is applied instead. A body that was
+        /// already holding its passive loop keeps resuming from the held frame.
+        /// </summary>
+        private void RestorePassivePoseAfterThaw()
+        {
+            if (_frozenHoldRuntimeId == null) return;
+            // Transient conditions: keep the marker and restore once the view is usable again.
+            if (!isActiveAndEnabled || _isBindingVisual) return;
+            var heldRuntimeId = _frozenHoldRuntimeId;
+            _frozenHoldRuntimeId = null;
+            var occupant = _tileView == null ? null : _tileView.CurrentOccupant;
+            if (!_isVisualActive || _isDeathPresentation || occupant == null || !occupant.IsAlive ||
+                !string.Equals(occupant.RuntimeId, heldRuntimeId, StringComparison.Ordinal) ||
+                !string.Equals(_lastVisualRuntimeId, heldRuntimeId, StringComparison.Ordinal))
+            {
+                return; // Died, rebound or replaced: those paths choose their own pose.
+            }
+
+            // A held Idle/Drained loop simply continues from its frozen frame without rewinding.
+            var passiveStateName = occupant.IsDrained ? _drainedStateName : _idleStateName;
+            if (string.Equals(_lastPlayedStateName, passiveStateName, StringComparison.OrdinalIgnoreCase)) return;
+            ApplyPassiveAnimationState(occupant);
         }
 
         private void ReleaseFrozenBodyPause()
@@ -1433,6 +1509,7 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void RefreshOccupantVisual()
         {
+            _isHiddenUntilBoardVisualLoads = false;
             if (!_showOccupantVisual && !_showOccupantStats)
             {
                 ClearVisual();
@@ -1467,9 +1544,32 @@ namespace Project333.Runtime.Presentation.Battle
                                _battleBootstrapper.TryGetCardDefinitionAsset(occupantCardId, out cardAsset);
             var occupant = _tileView == null ? null : _tileView.CurrentOccupant;
 
-            var boardSprite = hasCardAsset && cardAsset != null
-                ? cardAsset.BoardSprite
-                : null;
+            // 2026-12-11 (CC-20261211-03/04): in Play the unit's sheets load in the background. User decision:
+            // a unit is not drawn at all (no stand-in card picture) until they are ready; the tile then redraws.
+            Sprite boardSprite = null;
+            RuntimeAnimatorController boardAnimatorController = null;
+            if (hasCardAsset && cardAsset != null)
+            {
+                if (!UnityEngine.Application.isPlaying)
+                {
+                    boardSprite = cardAsset.BoardSprite;
+                    boardAnimatorController = cardAsset.BoardAnimatorController;
+                }
+                else if (!cardAsset.TryGetLoadedBoardVisuals(out boardSprite, out boardAnimatorController))
+                {
+                    RequestBoardVisualLoad(occupantCardId);
+                    // A load that completed inside the request is picked up here.
+                    if (!cardAsset.TryGetLoadedBoardVisuals(out boardSprite, out boardAnimatorController))
+                    {
+                        _isHiddenUntilBoardVisualLoads = true;
+                        ClearVisual();
+                        SetStatBarActive(false);
+                        UpdateTextVisibility(false);
+                        return;
+                    }
+                }
+            }
+
             if (boardSprite == null && CardArtworkLibrary.TryGetArtwork(occupantCardId, out var fallbackArtwork))
             {
                 boardSprite = fallbackArtwork;
@@ -1480,9 +1580,6 @@ namespace Project333.Runtime.Presentation.Battle
                 boardSprite = GetFallbackOccupantSprite(occupant);
             }
 
-            var boardAnimatorController = hasCardAsset && cardAsset != null
-                ? cardAsset.BoardAnimatorController
-                : null;
             var hasVisual = boardSprite != null || boardAnimatorController != null || _showOccupantStats;
 
             if (!hasVisual)
@@ -1528,7 +1625,7 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void RefreshOccupantStats()
         {
-            if (!_showOccupantStats)
+            if (!_showOccupantStats || _isHiddenUntilBoardVisualLoads)
             {
                 SetStatBarActive(false);
                 return;
@@ -1912,6 +2009,7 @@ namespace Project333.Runtime.Presentation.Battle
                 if (ShouldPauseFrozenBody()) return;
             }
             _isDeathPresentation = requestsDeath;
+            _lastPlayedStateName = stateName;
             if (_isDeathPresentation) { _drainedStatusVfx?.Cancel(); _hidingStatusVfx?.Cancel(); _closedDoorTrainingVfx?.Cancel(); }
 
             // All motion frames and playback timing come from the card's controller.
@@ -2320,6 +2418,40 @@ namespace Project333.Runtime.Presentation.Battle
             _interactionSurfaceRoot.SetAsLastSibling();
         }
 
+        private string _pendingBoardVisualCardId;
+        private bool _isRequestingBoardVisual;
+        private bool _isHiddenUntilBoardVisualLoads;
+
+        public bool IsWaitingForBoardVisual => !string.IsNullOrEmpty(_pendingBoardVisualCardId);
+
+        // The current occupant is on the board but not drawn yet: its sheets are still loading.
+        public bool IsHiddenUntilBoardVisualLoads => _isHiddenUntilBoardVisualLoads;
+
+        private void RequestBoardVisualLoad(string cardId)
+        {
+            if (string.Equals(_pendingBoardVisualCardId, cardId, StringComparison.Ordinal)) return;
+            _pendingBoardVisualCardId = cardId;
+            _isRequestingBoardVisual = true;
+            try
+            {
+                CardBoardVisualLibrary.RequestLoad(cardId, _ => OnBoardVisualLoaded(cardId));
+            }
+            finally
+            {
+                _isRequestingBoardVisual = false;
+            }
+        }
+
+        private void OnBoardVisualLoaded(string cardId)
+        {
+            if (this == null || !string.Equals(_pendingBoardVisualCardId, cardId, StringComparison.Ordinal)) return;
+            _pendingBoardVisualCardId = null;
+            if (_isRequestingBoardVisual) return; // finished inside the request; the caller re-reads it
+            // Redraw only while the same card still stands here (not during another unit's death clip).
+            if (_tileView == null || !string.Equals(_tileView.CurrentOccupantCardId, cardId, StringComparison.Ordinal)) return;
+            Refresh(); // body (in its Idle/Drained state), HP/ATK bar and status effects appear together
+        }
+
         private bool TryGetPreviewSprite(out Sprite previewSprite)
         {
             previewSprite = null;
@@ -2338,9 +2470,10 @@ namespace Project333.Runtime.Presentation.Battle
             AutoAssignBootstrapper();
             if (_battleBootstrapper != null &&
                 _battleBootstrapper.TryGetCardDefinitionAsset(cardId, out var cardAsset) &&
-                cardAsset.BoardSprite != null)
+                cardAsset.TryGetLoadedBoardVisuals(out var loadedSprite, out _) &&
+                loadedSprite != null)
             {
-                previewSprite = cardAsset.BoardSprite;
+                previewSprite = loadedSprite;
                 return true;
             }
 

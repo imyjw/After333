@@ -101,6 +101,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
         private void Awake()
         {
+            Project333.Runtime.Presentation.Cards.CardCatalogResidency.Retain(_cardCatalogAsset);
             AutoAssignSceneReferences();
             EnsureCardGridUi();
             ApplyStaticVisuals();
@@ -120,7 +121,6 @@ namespace Project333.Runtime.Presentation.OwnedCards
             AutoAssignSceneReferences();
             EnsureCardGridUi();
             ApplyStaticVisuals();
-            SceneLoadingCover.Show(this, "보유 카드를 불러오는 중");
             RefreshOwnedCardsFromUi();
         }
 
@@ -223,7 +223,6 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 _isRefreshing = false;
                 CancelRefresh();
                 SetBackButtonInteractable(true);
-                SceneLoadingCover.Hide(this);
                 RefreshUpgradeButtonState();
             }
         }

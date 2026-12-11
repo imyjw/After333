@@ -577,8 +577,7 @@ namespace Project333.Tests.EditMode
                 Set(Bootstrapper, "_autoRunAiTurns", false);
                 Set(Bootstrapper, "_returnToDraftSceneWhenRunSessionActive", false);
                 Set(Bootstrapper, "_cardCatalogAsset",
-                    AssetDatabase.LoadAssetAtPath<CardDefinitionCatalogAsset>(
-                        "Assets/Project333/ScriptableObjects/StarterTen/StarterTenCardCatalog.asset"));
+                    BoardAnimationControllerTestUtility.CatalogWithBoardVisualsLoaded());
 
                 var screenHost = new GameObject("Screen");
                 screenHost.SetActive(false);

@@ -99,7 +99,7 @@ namespace Project333.Runtime.Presentation.Battle
         public RectTransform TutorialEndTurnRect => _endTurnButton != null ? _endTurnButton.transform as RectTransform : null;
         public void ResetTutorialPractice()
         {
-            CancelStatIncreasePresentation(); _mulliganOverlayPresenter?.ResetTutorialSession(); _handPresenter?.CancelTemporaryReplicateExpiry(); _handPresenter?.CancelSpellCardUses(); _handPresenter?.CancelCardDraws(); }
+            CancelStatIncreasePresentation(); _summonLocatePulses.Reset(); _mulliganOverlayPresenter?.ResetTutorialSession(); _handPresenter?.CancelTemporaryReplicateExpiry(); _handPresenter?.CancelSpellCardUses(); _handPresenter?.CancelCardDraws(); }
 
         public bool IsMulliganPresentationActive =>
             _mulliganOverlayPresenter != null && _mulliganOverlayPresenter.IsSessionActive;
@@ -236,14 +236,34 @@ namespace Project333.Runtime.Presentation.Battle
 
         public void CancelStatIncreasePresentation() => _statIncreaseVfx?.Cancel();
 
+        private readonly SummonLocatePulseObserver _summonLocatePulses = new SummonLocatePulseObserver();
+
+        // The next presented state restores the board (first online view, reconnect): no summon rings for it.
+        public void SuppressSummonLocatePulsesForNextState() => _summonLocatePulses.SuppressNextState();
+
+        public void ResetSummonLocatePulses() => _summonLocatePulses.Reset();
+
+        // CC-20261211-03: own hand cards start loading their unit sheets as soon as they are drawn, so a
+        // summon from hand normally finds them ready. Already loaded/missing ids return at once.
+        private static void PreloadHandBoardVisuals(BattleState battleState)
+        {
+            if (!UnityEngine.Application.isPlaying || battleState?.Player?.Hand?.Cards == null) return;
+            foreach (var card in battleState.Player.Hand.Cards)
+            {
+                if (card != null) Project333.Runtime.Infrastructure.Data.CardBoardVisualLibrary.RequestLoad(card.CardId);
+            }
+        }
+
         public void Present(BattleState battleState)
         {
             _debugSummary = BattleStateSummaryFormatter.Format(battleState);
+            PreloadHandBoardVisuals(battleState);
             _boardPresenter?.Present(battleState);
             if (UnityEngine.Application.isPlaying && isActiveAndEnabled)
             {
                 if (_statIncreaseVfx == null) _statIncreaseVfx = gameObject.AddComponent<OccupantStatIncreaseVfx>();
                 if (_statIncreaseVfx.Observe(battleState, _boardPresenter)) PlayAttackIncreaseSound();
+                _summonLocatePulses.Observe(battleState, _boardPresenter);
             }
             if (_handPresenter != null) _handPresenter.PreviewBattleState = battleState;
             _handPresenter?.ConfigureDeckDrawSource(_playerDeckPresenter, _mulliganOverlayPresenter);

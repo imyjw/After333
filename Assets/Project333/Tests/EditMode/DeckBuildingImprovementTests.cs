@@ -41,8 +41,6 @@ namespace Project333.Tests.EditMode
             _created.Clear();
             foreach (var item in _savedSession) item.Key.SetValue(null, item.Value);
             _savedSession.Clear();
-            SceneLoadingCover.DestroyAll();
-            SceneLoadingCover.AllowInEditMode = false;
         }
 
         [Test]
@@ -82,9 +80,10 @@ namespace Project333.Tests.EditMode
                 presenter.Bind(host);
                 presenter.ShowLoading();
                 Assert.That(presenter.IsShowingLoading, Is.True);
-                Assert.That(presenter.TitleTextValue, Is.EqualTo(DraftOverlayPresenter.LoadingTitle));
-                Assert.That(presenter.StatusTextValue, Is.EqualTo(DraftOverlayPresenter.LoadingMessage));
-                Assert.That(Field<CanvasGroup>(presenter, "_rootCanvasGroup").alpha, Is.EqualTo(1f), "The loading state covers the development panel.");
+                Assert.That(presenter.TitleTextValue, Is.Empty, "No loading text (user 2026-12-10).");
+                Assert.That(presenter.StatusTextValue, Is.Empty);
+                Assert.That(Field<Text>(presenter, "_deckPanelTitleText").text, Is.EqualTo(DraftOverlayPresenter.DeckTitlePrefix), "No 0/33 flash while resuming.");
+                Assert.That(Field<CanvasGroup>(presenter, "_rootCanvasGroup").alpha, Is.EqualTo(1f), "The empty frame still hides the development panel.");
                 Assert.That(Buttons(presenter).All(x => !x.gameObject.activeSelf), Is.True, "No cards while loading.");
 
                 var legend = host.Add(CreateCard<UnitCardDefinitionAsset>("legend_a", CardRarity.Legendary, CardAffiliation.Fantasy, 5));
@@ -201,32 +200,6 @@ namespace Project333.Tests.EditMode
             }
         }
 
-        [Test]
-        public void LoadingCover_ShowsKoreanPixelMessage_HidesAndHasFailsafe()
-        {
-            SceneLoadingCover.AllowInEditMode = true;
-            var owner = Track(new GameObject("CoverOwner"));
-            var cover = SceneLoadingCover.Show(owner.transform, "상점 정보를 불러오는 중");
-            Assert.That(cover, Is.Not.Null);
-            Assert.That(SceneLoadingCover.IsVisible(owner.scene), Is.True);
-            Assert.That(cover.GetComponent<Canvas>().sortingOrder, Is.EqualTo(SceneLoadingCover.SortingOrder));
-            Assert.That(SceneLoadingCover.SortingOrder, Is.LessThan(30000), "The settings gear stays usable.");
-            Assert.That(cover.Message, Does.StartWith("상점 정보를 불러오는 중"));
-            Assert.That(cover.GetComponentInChildren<Text>().font, Is.EqualTo(NoticeTheme.Font));
-            Assert.That((cover.gameObject.hideFlags & HideFlags.DontSave) != 0, Is.True);
-            Assert.That(SceneLoadingCover.Show(owner.transform), Is.SameAs(cover), "One cover per scene.");
-
-            SceneLoadingCover.Hide(owner.transform);
-            Assert.That(SceneLoadingCover.IsVisible(owner.scene), Is.False);
-
-            SceneLoadingCover.Show(owner.transform);
-            typeof(SceneLoadingCover).GetField("_shownAt", Hidden).SetValue(cover, Time.unscaledTime - SceneLoadingCover.FailsafeSeconds - 1f);
-            typeof(SceneLoadingCover).GetMethod("Update", Hidden).Invoke(cover, null);
-            Assert.That(SceneLoadingCover.IsVisible(owner.scene), Is.False, "A forgotten cover never locks the scene.");
-
-            SceneLoadingCover.AllowInEditMode = false;
-            Assert.That(SceneLoadingCover.Show(owner.transform), Is.Null, "Edit mode does not create covers by default.");
-        }
 
         private static DraftOverlayPresenter Presenter(UnityEngine.SceneManagement.Scene scene) =>
             scene.GetRootGameObjects().SelectMany(x => x.GetComponentsInChildren<DraftOverlayPresenter>(true)).Single();

@@ -56,9 +56,9 @@ namespace Project333.Tests.EditMode
             Assert.That(asset, Is.Not.Null);
             Assert.That(asset.CardId, Is.EqualTo(AntiAircraftGunRules.CardId));
             var serialized = new SerializedObject(asset);
-            Assert.That(serialized.FindProperty("_boardSprite").objectReferenceValue, Is.Not.Null);
+            Assert.That(((CardDefinitionAsset)serialized.targetObject).BoardSprite, Is.Not.Null);
             Assert.That(serialized.FindProperty("_canMove").boolValue, Is.False);
-            var controller = serialized.FindProperty("_boardAnimatorController").objectReferenceValue as RuntimeAnimatorController;
+            var controller = ((CardDefinitionAsset)serialized.targetObject).BoardAnimatorController as RuntimeAnimatorController;
             Assert.That(controller, Is.Not.Null);
             var clips = controller.animationClips.Select(c => c.name).OrderBy(n => n).ToArray();
             Assert.That(clips, Is.EqualTo(new[] { "Attack", "BeAttacked", "Death", "Idle" }));

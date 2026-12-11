@@ -25,8 +25,8 @@ MonoBehaviour:
   _effectText: 
   _specialEffectText: "\uBD88\uAD74"
   _hasReplicate: 0
-  _boardSprite: {fileID: 1162820538, guid: c29145ce9e3a7aa42891a6a6eadb882a, type: 3}
-  _boardAnimatorController: {fileID: 9100000, guid: 0e09c4415eca85e40ba2b3506321f617, type: 2}
+  _boardSprite: {fileID: 0}
+  _boardAnimatorController: {fileID: 0}
   _attackType: 0
   _damageType: 2
   _attack: 10

@@ -151,6 +151,11 @@ namespace Project333.Runtime.Presentation.Battle
         [SerializeField] [Min(0f)] private float _opponentPlayedCardQueuedDisplaySeconds = 2f;
         [SerializeField] [Min(0f)] private float _opponentPlayedCardFadeInSeconds = 0.15f;
         [SerializeField] [Min(0f)] private float _opponentPlayedCardFadeOutSeconds = 0.15f;
+        // 2026-12-11 user decisions (CC-20261211-04/05): an opponent's played card is shown big first. Its result
+        // waits until that card's own reveal has started appearing, plus: a summon (unit/building) no extra time,
+        // only until its sheets are loaded; a spell this long. Trap reveals never hold anything back.
+        [SerializeField] [Min(0f)] private float _opponentPlayedSummonLeadSeconds = 0f;
+        [SerializeField] [Min(0f)] private float _opponentPlayedSpellLeadSeconds = 1f;
         [SerializeField] private int _opponentPlayedCardSortingOrder = DefaultOpponentPlayedCardSortingOrder;
         [SerializeField] private bool _showOpponentPlayedCardStats = true;
         [SerializeField] private Vector2 _opponentPlayedCardAttackStatNormalizedPosition = HandCardStatOverlayLayout.DefaultAttackPosition;
@@ -1135,6 +1140,10 @@ namespace Project333.Runtime.Presentation.Battle
         private readonly Queue<OpponentPlayedCardRevealRequest> _opponentPlayedCardRevealQueue =
             new Queue<OpponentPlayedCardRevealRequest>();
         private Coroutine _opponentPlayedCardRevealCoroutine;
+        // Reveal tickets: every queued reveal gets the next number; the shown counter follows the queue.
+        private int _opponentRevealQueuedCount;
+        private int _opponentRevealShownCount;
+        private float _opponentRevealShownAt;
         private IReadOnlyList<string> _runtimePlayerDeckCardIdsOverride = Array.Empty<string>();
         private IReadOnlyList<string> _runtimeAIDeckCardIdsOverride = Array.Empty<string>();
         private bool _isBusy;
@@ -1207,7 +1216,6 @@ namespace Project333.Runtime.Presentation.Battle
 
         public void ShowOnlineErrorToast(string message)
         {
-            SceneLoadingCover.Hide(this);
             ShowOnlineToast(message, _onlineErrorToastPanelColor);
         }
 
@@ -1868,20 +1876,64 @@ namespace Project333.Runtime.Presentation.Battle
             return duration;
         }
 
-        public void QueueOpponentPlayedCardReveals(IReadOnlyList<BattleEventDto> battleEvents)
+        public float OpponentPlayedSummonLeadSeconds => Mathf.Max(0f, _opponentPlayedSummonLeadSeconds);
+        public float OpponentPlayedSpellLeadSeconds => Mathf.Max(0f, _opponentPlayedSpellLeadSeconds);
+
+        // Summon rule when the opponent puts a unit/building card on the board (even with on-summon effects);
+        // spell rule otherwise (a spell that creates occupants included).
+        public float ResolveOpponentPlayedCardLeadSeconds(IReadOnlyList<BattleEventDto> battleEvents) =>
+            OpponentPlayedCardRevealRules.HasBoardCardPlay(battleEvents)
+                ? OpponentPlayedSummonLeadSeconds
+                : OpponentPlayedSpellLeadSeconds;
+
+        // Returns the reveal ticket of the first opponent card play/spell in these events (0 when none).
+        public int QueueOpponentPlayedCardReveals(IReadOnlyList<BattleEventDto> battleEvents)
         {
-            if (battleEvents == null) return;
+            if (battleEvents == null) return 0;
+            var leadTicket = 0;
             foreach (var battleEvent in battleEvents)
             {
                 if (!OpponentPlayedCardRevealRules.ShouldReveal(battleEvent)) continue;
                 // Even a malformed installation payload cannot reach artwork/name/stat lookup.
                 var hidden = battleEvent.EventType == BattleEventType.TrapInstalled;
+                // CC-20261211-03: the unit's sheets load in the background while its card is shown.
+                if (!hidden) CardBoardVisualLibrary.RequestLoad(battleEvent.CardId);
                 _opponentPlayedCardRevealQueue.Enqueue(hidden
                     ? new OpponentPlayedCardRevealRequest(string.Empty, 0, 0, null, isHiddenTrap: true)
                     : new OpponentPlayedCardRevealRequest(battleEvent.CardId, battleEvent.CardAttack,
                         battleEvent.CardMaxHp, battleEvent.CardSpellDamage));
+                _opponentRevealQueuedCount++;
+                if (leadTicket == 0 && OpponentPlayedCardRevealRules.LeadsItsPresentation(battleEvent))
+                    leadTicket = _opponentRevealQueuedCount;
             }
             StartOpponentPlayedCardRevealQueue();
+            return leadTicket;
+        }
+
+        // True once the ticket's reveal has started appearing and been up for leadSeconds (0 = the moment it
+        // starts fading in), or can no longer be shown. The reveal queue always advances, so this never stalls.
+        public bool HasOpponentRevealLeadElapsed(int ticket, float leadSeconds)
+        {
+            if (ticket <= 0 || _opponentRevealShownCount > ticket) return true;
+            if (_opponentRevealShownCount < ticket)
+                return _opponentPlayedCardRevealCoroutine == null && _opponentPlayedCardRevealQueue.Count == 0;
+            return Time.unscaledTime - _opponentRevealShownAt >= Mathf.Max(0f, leadSeconds);
+        }
+
+        // True when every unit/building the opponent plays in these events can be drawn now.
+        public bool AreOpponentPlayedBoardVisualsReady(IReadOnlyList<BattleEventDto> battleEvents)
+        {
+            if (battleEvents == null) return true;
+            foreach (var battleEvent in battleEvents)
+            {
+                if (!OpponentPlayedCardRevealRules.IsBoardCardPlay(battleEvent)) continue;
+                if (!TryGetCardDefinitionAsset(battleEvent.CardId, out var cardAsset) || cardAsset == null) continue;
+                if (cardAsset.TryGetLoadedBoardVisuals(out _, out _)) continue;
+                CardBoardVisualLibrary.RequestLoad(battleEvent.CardId);
+                return false;
+            }
+
+            return true;
         }
 
         private void QueueLocalTrapReveals()
@@ -1913,6 +1965,7 @@ namespace Project333.Runtime.Presentation.Battle
             if (_opponentPlayedCardRevealCanvasGroup == null)
             {
                 _opponentPlayedCardRevealQueue.Clear();
+                _opponentRevealShownCount = _opponentRevealQueuedCount;
                 return;
             }
             _opponentPlayedCardRevealCoroutine = StartCoroutine(OpponentPlayedCardRevealSequence());
@@ -1920,6 +1973,7 @@ namespace Project333.Runtime.Presentation.Battle
         public void ClearOpponentPlayedCardReveals()
         {
             _opponentPlayedCardRevealQueue.Clear();
+            _opponentRevealShownCount = _opponentRevealQueuedCount; // dropped reveals never hold a summon back
             if (_opponentPlayedCardRevealCoroutine != null)
             {
                 StopCoroutine(_opponentPlayedCardRevealCoroutine);
@@ -1934,6 +1988,8 @@ namespace Project333.Runtime.Presentation.Battle
             while (_opponentPlayedCardRevealQueue.Count > 0)
             {
                 var request = _opponentPlayedCardRevealQueue.Dequeue();
+                _opponentRevealShownCount++;
+                _opponentRevealShownAt = Time.unscaledTime;
                 PresentOpponentPlayedCardReveal(request);
 
                 var sequenceStartedAt = Time.unscaledTime;
@@ -2129,7 +2185,7 @@ namespace Project333.Runtime.Presentation.Battle
             return _battleScreenPresenter.PresentPlayerHandPreview(followingState);
         }
 
-        public float PlayOnlineBattleEventAnimations(IReadOnlyList<BattleEventDto> battleEvents)
+        public float PlayOnlineBattleEventAnimations(IReadOnlyList<BattleEventDto> battleEvents, bool opponentRevealsAlreadyQueued = false)
         {
             _onlineDrawHandPreviewPending = false;
             if (battleEvents == null || battleEvents.Count == 0)
@@ -2201,7 +2257,8 @@ namespace Project333.Runtime.Presentation.Battle
                 ShowYourTurnBanner();
             }
 
-            QueueOpponentPlayedCardReveals(battleEvents);
+            // The online queue may have started these reveals already, ahead of the board result (CC-20261211-04).
+            if (!opponentRevealsAlreadyQueued) QueueOpponentPlayedCardReveals(battleEvents);
 
             var animationGroups = BuildOnlineAnimationGroups(battleEvents, CurrentBattleState);
             if (startsLocalPlayerTurn && hasTimedBombCountdown && !endsBattle)
@@ -2617,6 +2674,9 @@ namespace Project333.Runtime.Presentation.Battle
             _onlineConnectionTester = null;
         }
 
+        // CC-20261211-05: the next presented state restores the board (first online view, reconnect).
+        public void SuppressSummonLocatePulsesForNextState() => _battleScreenPresenter?.SuppressSummonLocatePulsesForNextState();
+
         public void PresentOnlineProjectedState(OnlineBattleConnectionTester onlineConnectionTester)
         {
             if (onlineConnectionTester == null || onlineConnectionTester.CurrentProjectedBattleState == null)
@@ -2631,7 +2691,6 @@ namespace Project333.Runtime.Presentation.Battle
 
             _onlineConnectionTester = onlineConnectionTester;
             _sendPlayerActionsToOnlineGateway = true;
-            SceneLoadingCover.Hide(this);
             DeferOrApplyOnlineCombatLogEntries(onlineConnectionTester.CombatLogEntries);
             RefreshPresenter();
         }
@@ -2766,8 +2825,6 @@ namespace Project333.Runtime.Presentation.Battle
             _lastInteractionStatus = "Connecting to server AI battle.";
             Debug.Log($"[After333 Battle Launch] {BuildOnlineLaunchTrace("PVE", matchId, _runtimePlayerDeckCardIdsOverride)}");
             AddCombatLogEntry($"Connecting to server AI battle: {matchId} ({FormatShortRunDeckTrace()})");
-            // Cover the empty board until the first server state (2026-12-10, CC-20261210-04).
-            SceneLoadingCover.Show(this, "전투를 준비하는 중");
             tester.ConnectForServerAiBattle(
                 OnlineServerUrl,
                 matchId,
@@ -2933,6 +2990,9 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void Awake()
         {
+            Project333.Runtime.Presentation.Cards.CardCatalogResidency.Retain(_cardCatalogAsset);
+            // CC-20261211-03: both masters stand on the board from the first frame.
+            if (UnityEngine.Application.isPlaying) CardBoardVisualLibrary.RequestLoad("master");
             if (TutorialRuntimeIsolation.IsActive) return;
             if (UnityEngine.Application.isPlaying && !AccountSessionState.IsAuthenticated)
             {

@@ -21,9 +21,12 @@ namespace Project333.Runtime.Infrastructure.Data
         [TextArea(2, 4)]
         [SerializeField] private string _specialEffectText;
         [SerializeField] private bool _hasReplicate;
-        [Header("Board Visual")]
-        [SerializeField] private Sprite _boardSprite;
-        [SerializeField] private RuntimeAnimatorController _boardAnimatorController;
+        // 2026-12-11 (CC-20261211-03): battle visuals moved to Resources/Project333/BoardVisuals/<CardId>.asset
+        // (CardBoardVisualAsset). These two fields must stay empty on real card assets: a direct reference makes
+        // every scene that uses the catalog load the animation sheets. They remain for in-memory test cards and
+        // for reading not-yet-migrated assets. Edit visuals through the card Inspector's Board Visual section.
+        [SerializeField, HideInInspector] private Sprite _boardSprite;
+        [SerializeField, HideInInspector] private RuntimeAnimatorController _boardAnimatorController;
 
         public string CardId => _cardId;
 
@@ -98,9 +101,36 @@ namespace Project333.Runtime.Infrastructure.Data
 
         protected string RawSpecialEffectText => _specialEffectText;
 
-        public Sprite BoardSprite => _boardSprite;
+        // Blocking accessors (edit mode, Owned Cards detail, tools). Battle tiles use TryGetLoadedBoardVisuals.
+        public Sprite BoardSprite => HasDirectBoardVisuals ? _boardSprite : CardBoardVisualLibrary.LoadNow(_cardId)?.BoardSprite;
 
-        public RuntimeAnimatorController BoardAnimatorController => _boardAnimatorController;
+        public RuntimeAnimatorController BoardAnimatorController =>
+            HasDirectBoardVisuals ? _boardAnimatorController : CardBoardVisualLibrary.LoadNow(_cardId)?.BoardAnimatorController;
+
+        // True only for in-memory test cards or a card asset that still needs migrating.
+        public bool HasDirectBoardVisuals => _boardSprite != null || _boardAnimatorController != null;
+
+        // Non-blocking: true when the visuals are available now (direct, already loaded, or known to be none).
+        public bool TryGetLoadedBoardVisuals(out Sprite boardSprite, out RuntimeAnimatorController boardAnimatorController)
+        {
+            if (HasDirectBoardVisuals)
+            {
+                boardSprite = _boardSprite;
+                boardAnimatorController = _boardAnimatorController;
+                return true;
+            }
+
+            if (CardBoardVisualLibrary.TryGetLoaded(_cardId, out var visual))
+            {
+                boardSprite = visual.BoardSprite;
+                boardAnimatorController = visual.BoardAnimatorController;
+                return true;
+            }
+
+            boardSprite = null;
+            boardAnimatorController = null;
+            return CardBoardVisualLibrary.IsKnownMissing(_cardId);
+        }
 
         public abstract CardDefinition ToDefinition();
 
@@ -135,11 +165,46 @@ namespace Project333.Runtime.Infrastructure.Data
             _specialEffectText = specialEffectText ?? string.Empty;
         }
 
+        // In-memory test cards keep the visuals on the card. On a saved card asset (builders, art import
+        // scripts) the visuals go to the card's CardBoardVisualAsset instead and the card keeps none.
         public void ConfigureBoardVisualsForTests(Sprite boardSprite, RuntimeAnimatorController boardAnimatorController)
         {
+#if UNITY_EDITOR
+            if (UnityEditor.EditorUtility.IsPersistent(this))
+            {
+                AssignBoardVisualsInEditor(boardSprite, boardAnimatorController);
+                return;
+            }
+#endif
             _boardSprite = boardSprite;
             _boardAnimatorController = boardAnimatorController;
         }
+
+#if UNITY_EDITOR
+        // Saved card assets (Inspector, builders, art import scripts): writes BoardVisuals/<CardId>.asset,
+        // or deletes it when both are null, and clears any reference left on the card itself.
+        public void AssignBoardVisualsInEditor(Sprite boardSprite, RuntimeAnimatorController boardAnimatorController)
+        {
+            if (boardSprite != null || boardAnimatorController != null)
+                CardBoardVisualAsset.EditorAssign(_cardId, boardSprite, boardAnimatorController);
+            else
+                CardBoardVisualAsset.EditorRemove(_cardId);
+            if (ClearDirectBoardVisualsInEditor()) UnityEditor.AssetDatabase.SaveAssetIfDirty(this);
+        }
+
+        // Migration tool only: the references still stored on a not-yet-migrated card asset.
+        public Sprite DirectBoardSpriteInEditor => _boardSprite;
+        public RuntimeAnimatorController DirectBoardAnimatorControllerInEditor => _boardAnimatorController;
+
+        public bool ClearDirectBoardVisualsInEditor()
+        {
+            if (!HasDirectBoardVisuals) return false;
+            _boardSprite = null;
+            _boardAnimatorController = null;
+            UnityEditor.EditorUtility.SetDirty(this);
+            return true;
+        }
+#endif
 
         public void ConfigureReplicateForTests(bool hasReplicate)
         {

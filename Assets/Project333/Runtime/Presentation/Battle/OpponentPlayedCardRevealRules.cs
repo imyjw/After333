@@ -1,4 +1,5 @@
-﻿using Project333.Runtime.Application.Online;
+﻿using System.Collections.Generic;
+using Project333.Runtime.Application.Online;
 using Project333.Runtime.Domain.Battle;
 
 namespace Project333.Runtime.Presentation.Battle
@@ -16,6 +17,29 @@ namespace Project333.Runtime.Presentation.Battle
             if (battleEvent.SourceOwnerId != PlayerId.AI || string.IsNullOrWhiteSpace(battleEvent.CardId)) return false;
             return battleEvent.EventType == BattleEventType.CardPlayed ||
                    battleEvent.EventType == BattleEventType.SpellCast;
+        }
+
+        // An opponent's card play or spell: its reveal is shown first and the card's own result waits for it.
+        public static bool LeadsItsPresentation(BattleEventDto battleEvent)
+        {
+            return ShouldReveal(battleEvent) &&
+                   (battleEvent.EventType == BattleEventType.CardPlayed || battleEvent.EventType == BattleEventType.SpellCast);
+        }
+
+        public static bool HasLeadingCardPlay(IReadOnlyList<BattleEventDto> battleEvents)
+        {
+            if (battleEvents == null) return false;
+            for (var index = 0; index < battleEvents.Count; index++)
+                if (LeadsItsPresentation(battleEvents[index])) return true;
+            return false;
+        }
+
+        public static bool HasBoardCardPlay(IReadOnlyList<BattleEventDto> battleEvents)
+        {
+            if (battleEvents == null) return false;
+            for (var index = 0; index < battleEvents.Count; index++)
+                if (IsBoardCardPlay(battleEvents[index])) return true;
+            return false;
         }
 
         public static bool IsBoardCardPlay(BattleEventDto battleEvent)

@@ -26,8 +26,8 @@ MonoBehaviour:
     \uC720\uB2DB\uB4E4\uC758 \uCCB4\uB825 +33 \uD68C\uBCF5"
   _specialEffectText: "\uBE44\uD589"
   _hasReplicate: 0
-  _boardSprite: {fileID: 1351370597, guid: e2c760f8b4991c94cbf80075019ce702, type: 3}
-  _boardAnimatorController: {fileID: 9100000, guid: 3ead69a8775c5924b8c4bde8d1814ef9, type: 2}
+  _boardSprite: {fileID: 0}
+  _boardAnimatorController: {fileID: 0}
   _attackType: 1
   _damageType: 1
   _attack: 33

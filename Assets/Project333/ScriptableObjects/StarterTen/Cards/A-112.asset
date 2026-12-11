@@ -25,8 +25,8 @@ MonoBehaviour:
   _effectText: 
   _specialEffectText: "전력 소모:1"
   _hasReplicate: 0
-  _boardSprite: {fileID: 200021524, guid: dc4972b845c342b7b811ff764483095b, type: 3}
-  _boardAnimatorController: {fileID: 9100000, guid: 29516b9811334f3c8b6c9f7df78c1af9, type: 2}
+  _boardSprite: {fileID: 0}
+  _boardAnimatorController: {fileID: 0}
   _attackType: 0
   _damageType: 1
   _attack: 60

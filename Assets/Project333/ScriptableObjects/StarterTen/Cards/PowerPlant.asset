@@ -25,8 +25,8 @@ MonoBehaviour:
   _effectText:
   _specialEffectText: "액티브: 1턴에 1번, 골드를 1 소모해서 전력을 2 얻는다."
   _hasReplicate: 0
-  _boardSprite: {fileID: 4723107735738678597, guid: 191ba45e11242364686208ca2c25cbcd, type: 3}
-  _boardAnimatorController: {fileID: 9100000, guid: fb20739b139e1174eb519ddd106d0fa3, type: 2}
+  _boardSprite: {fileID: 0}
+  _boardAnimatorController: {fileID: 0}
   _canAttack: 0
   _damageType: 0
   _attack: 0

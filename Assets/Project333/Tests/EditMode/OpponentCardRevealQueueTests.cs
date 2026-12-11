@@ -56,6 +56,63 @@ namespace Project333.Tests.EditMode
             yield return new ExitPlayMode();
         }
 
+        // CC-20261211-04/05 (user decisions): the opponent's card is shown big first. Its result (the following
+        // StateView, or the spell) waits until that card's reveal has started appearing; a spell then waits 1 s more,
+        // a summon nothing more than its unit sheets loading.
+        [UnityTest]
+        public IEnumerator OpponentCardResultWaitsForItsRevealLeadAndUnitSheets()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            yield return new EnterPlayMode();
+            foreach (var serverAi in new[] { false, true })
+            foreach (var unitCard in new[] { false, true })
+            using (var f = new Fixture(PlayerId.Player))
+            {
+                Project333.Runtime.Infrastructure.Data.CardBoardVisualLibrary.ResetForTests();
+                Set(f.Connection, "_joinUseServerAiOpponent", serverAi);
+                Set(f.Bootstrapper, "_cardCatalogAsset", UnityEditor.AssetDatabase.LoadAssetAtPath<Project333.Runtime.Infrastructure.Data.CardDefinitionCatalogAsset>(
+                    "Assets/Project333/ScriptableObjects/StarterTen/StarterTenCardCatalog.asset"));
+                Set(f.Bootstrapper, "_opponentPlayedCardNormalDisplaySeconds", 1.5f);
+                var played = unitCard
+                    ? new OnlineBattleEnvelope
+                    {
+                        MessageType = OnlineBattleMessageType.BattleEvents,
+                        BattleEvents = new List<BattleEventDto> { new BattleEventDto
+                            { EventType = BattleEventType.CardPlayed, CardId = "Goblin", SourceOwnerId = PlayerId.AI } }
+                    }
+                    : f.Card("HuanShu");
+                var deck = new[] { "Goblin", "Goblin", "Goblin", "Goblin", "Goblin", "Goblin" };
+                var state = new BattleSetupService().CreateInitialState(new BattleSetupRequest(deck, deck, PlayerId.AI));
+                state.SetPhase(PhaseType.Main);
+                var view = new BattleStateViewFactory().CreateForPlayer(state, "reveal-lead", PlayerId.Player);
+
+                yield return null; // start on a fresh frame: the lead is timed with Time.unscaledTime
+                var startedAt = Time.unscaledTime;
+                f.Enqueue(played);
+                f.Enqueue(new OnlineBattleEnvelope { MessageType = OnlineBattleMessageType.StateView, StateView = view });
+                yield return null;
+                yield return null;
+                Assert.That(f.Group.gameObject.activeSelf, Is.True, "the card is shown first");
+                if (!unitCard) Assert.That(f.Connection.LatestStateView, Is.Null, "a spell's result is held behind its reveal");
+
+                var deadline = Time.realtimeSinceStartup + 5f;
+                while (f.Connection.LatestStateView == null && Time.realtimeSinceStartup < deadline) yield return null;
+                Assert.That(f.Connection.LatestStateView, Is.SameAs(view), $"serverAi={serverAi} unit={unitCard}");
+                var waited = Time.unscaledTime - startedAt;
+                Assert.That(Field<int>(f.Bootstrapper, "_opponentRevealShownCount"), Is.GreaterThanOrEqualTo(1), "its reveal appeared first");
+                if (unitCard)
+                    Assert.That(waited, Is.LessThan(.9f), $"a summon adds no fixed wait (serverAi={serverAi})");
+                else
+                    Assert.That(waited, Is.GreaterThanOrEqualTo(1f), $"a spell waits 1 s after its reveal (serverAi={serverAi})");
+                if (unitCard)
+                    Assert.That(Project333.Runtime.Infrastructure.Data.CardBoardVisualLibrary.TryGetLoaded("Goblin", out _), Is.True,
+                        "a unit reaches the board only with its sheets loaded");
+                Assert.That(Field<int>(f.Bootstrapper, "_opponentRevealQueuedCount"), Is.EqualTo(1),
+                    "the card was revealed once, not again when its events played");
+            }
+            yield return new ExitPlayMode();
+        }
+
         [UnityTest]
         public IEnumerator ClearingRevealsDropsOnlyPastHistoryAndAllowsTheNextCard()
         {

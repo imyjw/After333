@@ -285,7 +285,7 @@ namespace Project333.Tests.EditMode
                 Set(Bootstrapper, "_animateAttackSequences", true); Set(Bootstrapper, "_returnToDraftSceneWhenRunSessionActive", false);
                 Set(Bootstrapper, "_opponentPlayedCardNormalDisplaySeconds", .18f); Set(Bootstrapper, "_opponentPlayedCardQueuedDisplaySeconds", .12f);
                 Set(Bootstrapper, "_opponentPlayedCardFadeInSeconds", .02f); Set(Bootstrapper, "_opponentPlayedCardFadeOutSeconds", .02f);
-                Set(Bootstrapper, "_cardCatalogAsset", AssetDatabase.LoadAssetAtPath<CardDefinitionCatalogAsset>("Assets/Project333/ScriptableObjects/StarterTen/StarterTenCardCatalog.asset"));
+                Set(Bootstrapper, "_cardCatalogAsset", BoardAnimationControllerTestUtility.CatalogWithBoardVisualsLoaded());
                 var provider = JsonCardDefinitionDatabase.FromJson(File.ReadAllText("Assets/Project333/Resources/Project333/Data/cards.json")).CreateProvider();
                 Gateway = new Gateway(State, provider); Set(Bootstrapper, "_battleGateway", Gateway); Set(Bootstrapper, "_cardDefinitionProvider", provider);
                 if (active)

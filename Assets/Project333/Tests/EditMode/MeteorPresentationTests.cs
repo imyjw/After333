@@ -311,7 +311,7 @@ namespace Project333.Tests.EditMode
                 Set(Board, "_playerTileViews", MakeTiles(PlayerId.Player)); Set(Board, "_aiTileViews", MakeTiles(PlayerId.AI));
                 Effect = new GameObject("MeteorEffectHost").AddComponent<MeteorVfx>(); Effect.transform.SetParent(Root.transform);
                 var host = new GameObject("Coordinator"); host.SetActive(false); host.transform.SetParent(Root.transform);
-                Bootstrapper = host.AddComponent<BattleBootstrapper>(); Set(Bootstrapper, "_cardCatalogAsset", AssetDatabase.LoadAssetAtPath<CardDefinitionCatalogAsset>("Assets/Project333/ScriptableObjects/StarterTen/StarterTenCardCatalog.asset")); Set(Bootstrapper, "_startOnAwake", false); Set(Bootstrapper, "_autoRunAiTurns", false); Set(Bootstrapper, "_returnToDraftSceneWhenRunSessionActive", false);
+                Bootstrapper = host.AddComponent<BattleBootstrapper>(); Set(Bootstrapper, "_cardCatalogAsset", BoardAnimationControllerTestUtility.CatalogWithBoardVisualsLoaded()); Set(Bootstrapper, "_startOnAwake", false); Set(Bootstrapper, "_autoRunAiTurns", false); Set(Bootstrapper, "_returnToDraftSceneWhenRunSessionActive", false);
                 var screenHost = new GameObject("DormantScreen"); screenHost.SetActive(false); screenHost.transform.SetParent(Root.transform); var screen = screenHost.AddComponent<BattleScreenPresenter>(); Set(screen, "_boardPresenter", Board);
                 Set(Bootstrapper, "_battleScreenPresenter", screen); Set(Bootstrapper, "_meteorVfx", Effect);
                 var provider = JsonCardDefinitionDatabase.FromJson(File.ReadAllText("Assets/Project333/Resources/Project333/Data/cards.json")).CreateProvider();

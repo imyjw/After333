@@ -1,0 +1,17 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 619f855b16c24763b7ed5e0139545dc3, type: 3}
+  m_Name: A-112
+  m_EditorClassIdentifier: Project333.Runtime::Project333.Runtime.Infrastructure.Data.CardBoardVisualAsset
+  _cardId: A-112
+  _boardSprite: {fileID: 200021524, guid: dc4972b845c342b7b811ff764483095b, type: 3}
+  _boardAnimatorController: {fileID: 9100000, guid: 29516b9811334f3c8b6c9f7df78c1af9, type: 2}

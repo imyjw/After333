@@ -12,10 +12,39 @@
 
 Unity **6000.3.12f1**, uGUI, 서버 ASP.NET Core/.NET8, PostgreSQL18, HTTP/WSS 서버 권위 구조는 그대로다. 새 도구가 `AGENTS.md`를 자동으로 읽었다고 가정하지 말고 읽은 파일과 적용할 규칙을 첫 응답에서 확인한다.
 
+## 2026-12-10 커밋 정리·푸시·운영 배포 (`CC-20261210-11`, 운영 배포 완료)
+
+- HEAD `c3eee06e` 푸시(100MB 넘는 미참조 TMP 폰트 에셋 2개·`__pycache__`를 커밋에서 빼고 `.gitignore` 추가). 운영 `Lightsail_20261210_202407`(같은 커밋) 배포, 마이그레이션 `0029_account_nicknames` 적용, 엔드포인트 스모크 테스트 통과. 기존 계정 이름이 `모험가`로 바뀌었으며 `PROJECT333_REQUIRE_NICKNAME`은 새 클라이언트 배포 후 켠다.
+
+## 2026-12-11 상대 카드 표시 시점 분리 · 소환 금색 테두리 · PvP 턴 타이머 보정 (`CC-20261211-05`, 소스 완료·격리 검증·미커밋·서버 미배포)
+
+- 상대 카드 결과 시점: 그 카드 공개가 나타나기 시작한 뒤 소환물 0초(+그림 로드, 최대 3초), 마법 1초. `-04`의 0.7초 단일 대기는 대체. 공개 대기열은 그대로(끊지 않음), 공개 대기 자체는 제한 없음.
+- 금색 테두리 `PlayCombatLogLocatePulse`: 2초·sin² 2회 깜빡임, 전투기록 터치와 소환 표시 공용. 소환 표시는 상대 쪽 새 소환물에만(`SummonLocatePulseObserver`가 내 보드는 기록만 하고 표시 안 함, 최종 사용자 결정). 새 소환물은 `SummonLocatePulseObserver`(BattleScreenPresenter.Present에서 RuntimeId 비교)가 `QueueSummonLocatePulse`로 예약 → 유닛이 실제로 그려지는 순간 재생. 첫 온라인 화면·재접속은 `SuppressSummonLocatePulsesForNextState`, 튜토리얼 리셋은 `ResetSummonLocatePulses`.
+- 서버: `PvpPresentationBacklog`(소환·트랩 2, 마법 3, 공격 1.2, 이동 0.3초 누적, 실제 시간만큼 감소, 최대 10초) → PvP 턴 종료·시간 초과 시 다음 마감 연장. 서버 AI 전투는 기존 추정 유지(긴 마법 약 1초 차이 수용). 운영 반영은 서버 배포 필요.
+
+## 2026-12-11 상대 카드 공개 먼저 · 안 읽힌 유닛 숨김 (`CC-20261211-04`, 소스 완료·격리 검증·미커밋)
+
+- 사용자 정정: 그림이 안 읽힌 소환물은 카드 그림으로 대신하지 않고 다 읽힌 뒤 보여 준다. 상대 카드는 하스스톤처럼 공개 먼저, 잠시 뒤 소환·마법.
+- `TileTextView`: Play에서 미준비 유닛은 몸체·HP/ATK 막대·상태 VFX 숨김(`IsHiddenUntilBoardVisualLoads`), 로드 완료 시 `Refresh()`. (`CC-20261211-03`의 "카드 그림 대체"는 폐기.)
+- `OnlineBattleConnectionTester.ProcessPresentationQueue`: 상대 `CardPlayed`/`SpellCast` 묶음은 공개를 먼저 시작(`TryBeginOpponentCardRevealLead` → `BattleBootstrapper.QueueOpponentPlayedCardReveals`가 공개 번호표 반환), `HasOpponentRevealLeadElapsed`(자기 공개가 `_opponentPlayedCardLeadSeconds`=0.7초 보였는지)와 `AreOpponentPlayedBoardVisualsReady`가 참일 때까지(최대 8초) 결과 보류. `PlayOnlineBattleEventAnimations(…, opponentRevealsAlreadyQueued)`로 중복 공개 방지. 서버 AI 대기 시간은 `AiActionPacing`에 연출 시간으로 합산.
+- 서버는 바꾸지 않음: PvP에서 상대 카드당 최대 약 0.7초 화면 지연이 서버 턴 타이머 보정 추정에 없음.
+
+## 2026-12-11 카드 전장 그림 분리 (`CC-20261211-03`, 소스·데이터 완료·격리 검증·미커밋)
+
+- 카드 에셋 72개(유닛 60·건물 10·firebolt·master)의 `_boardSprite`/`_boardAnimatorController` 직접 참조를 비우고(각 2줄 텍스트 수정, 다른 YAML 변화 없음), 같은 참조를 `Resources/Project333/BoardVisuals/<CardId>.asset`(`CardBoardVisualAsset`) 72개로 옮겼다. 그림 PNG·`.anim`·`.controller`와 GUID는 그대로.
+- 읽기: `CardBoardVisualLibrary`(Resources, 카드 ID). `CardDefinitionAsset.BoardSprite/BoardAnimatorController`는 같은 이름으로 즉시 로드(에디터·보유 카드 상세·도구). 전투 타일(`TileTextView`)은 Play에서 `TryGetLoadedBoardVisuals` → 없으면 백그라운드 요청, 그동안 카드 그림, 완료 시 같은 카드일 때만 다시 그림. 미리 로드: 마스터(`BattleBootstrapper.Awake`), 내 손패(`BattleScreenPresenter.Present`), 상대 공개 카드(`QueueOpponentPlayedCardReveals`). 유닛 씬(전투·보유 카드·튜토리얼) 언로드 때 해제.
+- 편집: 카드 Inspector의 Board Visual 칸(`CardDefinitionAssetEditor`)이 BoardVisuals 파일을 읽고 쓴다. 저장된 카드에 `ConfigureBoardVisualsForTests`를 부르는 도구·`Tools/Art` 스크립트도 자동으로 BoardVisuals에 저장. 메뉴 **Tools > Project333 > Data > Board Visuals** (Report / Move, 배치 `RunFromCommandLine [-dryRun]`). 문서: `unit_animation_authoring.md`, `card_authoring_checklist.md` §8, AGENTS 소환물 규칙.
+- 측정(격리 사본, 같은 프로브, Unity Total Operation Time): 첫 드래프트 진입 3.48초 → 0.44초. 전투 밖에서 상주하던 유닛 시트 327장·Animator 71개 → 0. 전투 씬 0.94 → 1.25초(이전엔 드래프트에서 미리 읽힌 시트 재사용; 전투 씬 자체가 남은 오브젝트로 Unicorn·GaebangChief·Kraken·ArmoredVehicle·Cerberus·A-111 시트를 직접 참조 — 사용자 씬 내용이라 미수정).
+- 검증: 전체 EditMode 4766개 중 4732 통과. 실패 34개 중 이번 변경 원인 6개(첫 프레임 애니메이션을 가정한 Trap·ReactiveArmour·Meteor 테스트)는 `BoardAnimationControllerTestUtility.CatalogWithBoardVisualsLoaded()`로 수정 후 통과. 나머지 27개는 변경 전 카드 파일로 돌려도 똑같이 실패(기존 문제), 2개는 전체 실행 순서에서만 실패. 새 `CardBoardVisualAssetTests`(7)·`BattleTileBoardVisualLoadingTests`(카드 그림 → 애니메이션 전환 관찰) 통과. 실기기·실제 PvP 전투 화면 미확인.
+
+## 2026-12-11 카드 카탈로그 상주 (`CC-20261211-02`, 소스 완료·격리 측정·미커밋)
+
+- 카탈로그를 참조하는 씬(드래프트·덱 빌딩·보유 카드·전투·튜토리얼)은 모든 유닛 애니메이션 시트를 함께 읽는다. 시작 화면·상점에서 해제됐다가 매번 다시 읽던 것을 `Presentation/Cards/CardCatalogResidency.cs`로 상주시켜, 첫 진입 이후 0.3~0.4초로 줄였다. 카드 에셋이 애니메이션을 직접 참조하는 구조 자체는 그대로(첫 진입은 여전히 수 초).
+
 ## 2026-12-10 덱 빌딩 화면 개선 · 씬 진입 로딩 가림막 (`CC-20261210-04`, 소스 완료·격리 검증·미커밋)
 
 - 덱 빌딩: 한국어 문구·오류(`AccountErrorContext.DeckBuilding`), 진입 시 오버레이 로딩 상태(`DraftOverlayPresenter.ShowLoading`), `BottomRule`·`DeckBuildingFooter` 제거 + 안내 문구는 헤더 상태 줄, 제시 카드 아래 강화 별(런타임·저장 안 함), 덱 패널 구성 요약(런타임), 덱 목록 낮은 비용 순, 씬 전체 NeoDunggeunmo, 설정 `포기` 표시. 레이아웃 변경은 `DraftOverlayPresenter.DeckBuilding.cs`의 `ApplyDeckBuildingLayoutV2`가 Play와 편집 모드(씬을 열 때) 모두 적용하고, 편집 모드에서는 바뀐 경우에만 씬을 dirty로 표시한다(자동 저장 없음).
-- 공용 `Presentation/SceneLoadingCover.cs`(정렬 29980, 20초 안전 해제): 상점·보유 카드 첫 로딩, 드래프트 씬 계정 새로고침, 서버 AI 전투 첫 상태 전. 시작 화면은 12-08 결정으로 제외, 튜토리얼은 서버 로딩 없음, PvP는 기존 매칭 오버레이 사용.
+- 씬 이동 "불러오는 중" 화면은 사용자 정정으로 모두 제거(공용 SceneLoadingCover 삭제). 드래프트 씬은 시작 화면에서 `/me` 재조회 후 이동(`LoadSceneAfterRunRefreshAsync`), 덱 빌딩은 서버 응답 전 글자 없는 빈 틀로 개발용 패널만 가림.
 
 ## 2026-12-10 시작 화면 프로필 창 · 미사용 TMP 폰트 이동 (`CC-20261210-02`, 소스 완료·격리 검증 완료·미커밋)
 

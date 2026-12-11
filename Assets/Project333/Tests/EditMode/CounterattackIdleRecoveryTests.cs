@@ -92,7 +92,7 @@ namespace Project333.Tests.EditMode
                 Set(Boot,"_battleScreenPresenter",screen);Set(screen,"_boardPresenter",board);
                 Set(Boot,"_autoRunAiTurns",false);Set(Boot,"_sendPlayerActionsToOnlineGateway",false);
                 foreach(var field in new[]{"_attackRunDuration","_attackImpactDelay","_attackReactionDuration","_deathHoldDuration","_rangedAttackNudgeDuration"})Set(Boot,field,0f);
-                var catalog=AssetDatabase.LoadAssetAtPath<CardDefinitionCatalogAsset>("Assets/Project333/ScriptableObjects/StarterTen/StarterTenCardCatalog.asset");Assert.That(catalog,Is.Not.Null);
+                var catalog=BoardAnimationControllerTestUtility.CatalogWithBoardVisualsLoaded();Assert.That(catalog,Is.Not.Null);
                 Set(Boot,"_cardCatalogAsset",catalog);
                 var flow=new BattleFlowController();var gateway=new LocalBattleGateway(flow);var deck=Enumerable.Repeat("unknown",20).ToArray();
                 _battle=gateway.StartBattle(new BattleSetupRequest(deck,deck,PlayerId.Player));_battle.RestoreRuntimeState(30,_attackerOwner,PhaseType.Main);Set(Boot,"_battleGateway",gateway);

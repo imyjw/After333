@@ -62,8 +62,8 @@ namespace Project333.Tests.EditMode
             Assert.That(native.DamageType, Is.EqualTo(DamageType.Magic));
 
             var serialized = new SerializedObject(asset);
-            Assert.That(serialized.FindProperty("_boardSprite").objectReferenceValue, Is.Not.Null);
-            var controller = serialized.FindProperty("_boardAnimatorController").objectReferenceValue as RuntimeAnimatorController;
+            Assert.That(((CardDefinitionAsset)serialized.targetObject).BoardSprite, Is.Not.Null);
+            var controller = ((CardDefinitionAsset)serialized.targetObject).BoardAnimatorController as RuntimeAnimatorController;
             Assert.That(controller, Is.Not.Null);
             var clips = controller.animationClips.Select(c => c.name).OrderBy(n => n).ToArray();
             Assert.That(clips, Is.EqualTo(new[] { "Attack", "BeAttacked", "Death", "Idle", "Run" }));

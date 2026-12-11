@@ -25,8 +25,8 @@ MonoBehaviour:
   _effectText: "\uC0C1\uB300\uBC29 \uC18C\uD658\uBB3C\uC744 \uACF5\uACA9\uD574 \uD30C\uAD34\uD560 \uB54C\uB9C8\uB2E4 \uACF5\uACA9\uB825 \uB610\uB294 \uCCB4\uB825+33"
   _specialEffectText: "\uC18D\uACF5"
   _hasReplicate: 0
-  _boardSprite: {fileID: 718110983, guid: e93c621a1b51ef60ea0c8b2e2624a793, type: 3}
-  _boardAnimatorController: {fileID: 9100000, guid: e8ebada251ba739c74b28819f65aeba9, type: 2}
+  _boardSprite: {fileID: 0}
+  _boardAnimatorController: {fileID: 0}
   _attackType: 0
   _damageType: 3
   _attack: 33

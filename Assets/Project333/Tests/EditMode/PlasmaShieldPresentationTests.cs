@@ -358,7 +358,7 @@ namespace Project333.Tests.EditMode
                 var host=new GameObject("Coordinator");host.SetActive(false);host.transform.SetParent(Root.transform);
                 Bootstrapper=host.AddComponent<BattleBootstrapper>();Set(Bootstrapper,"_startOnAwake",false);Set(Bootstrapper,"_autoRunAiTurns",false);
                 Set(Bootstrapper,"_returnToDraftSceneWhenRunSessionActive",false);
-                Set(Bootstrapper,"_cardCatalogAsset",AssetDatabase.LoadAssetAtPath<CardDefinitionCatalogAsset>("Assets/Project333/ScriptableObjects/StarterTen/StarterTenCardCatalog.asset"));
+                Set(Bootstrapper,"_cardCatalogAsset",BoardAnimationControllerTestUtility.CatalogWithBoardVisualsLoaded());
                 var screenHost=new GameObject("DormantScreen");screenHost.SetActive(false);screenHost.transform.SetParent(Root.transform);
                 var screen=screenHost.AddComponent<BattleScreenPresenter>();Set(screen,"_boardPresenter",Board);Set(Bootstrapper,"_battleScreenPresenter",screen);Set(Bootstrapper,"_plasmaShieldVfx",Effect);
                 Provider=JsonCardDefinitionDatabase.FromJson(File.ReadAllText("Assets/Project333/Resources/Project333/Data/cards.json")).CreateProvider();

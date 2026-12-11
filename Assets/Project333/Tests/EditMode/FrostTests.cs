@@ -66,10 +66,10 @@ namespace Project333.Tests.EditMode
             Assert.That(native.Races, Is.EqualTo(new[] { UnitRace.Elemental }));
 
             var serialized = new SerializedObject(asset);
-            var boardSprite = serialized.FindProperty("_boardSprite").objectReferenceValue as Sprite;
+            var boardSprite = ((CardDefinitionAsset)serialized.targetObject).BoardSprite as Sprite;
             Assert.That(boardSprite, Is.Not.Null);
             Assert.That(AssetDatabase.GetAssetPath(boardSprite), Is.EqualTo("Assets/Unit/Frost/Idle.png"));
-            var controller = serialized.FindProperty("_boardAnimatorController").objectReferenceValue as RuntimeAnimatorController;
+            var controller = ((CardDefinitionAsset)serialized.targetObject).BoardAnimatorController as RuntimeAnimatorController;
             Assert.That(controller, Is.Not.Null);
             Assert.That(controller.name, Is.EqualTo("Frost"));
             var clips = controller.animationClips.Select(c => c.name).OrderBy(n => n).ToArray();

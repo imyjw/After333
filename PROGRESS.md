@@ -1,6 +1,6 @@
 ﻿# After333 — 공통 진행 현황
 
-갱신: **2026-12-09 KST**, 담당: Claude Code. 소스 기준 `main` / HEAD `806a3eaa`(2026-12-09 AI 개편 Gen 29 커밋) + `d139c0ff`(AI 측정·탐색 개선, `AG-20261209-02`·`CC-20261209-04`, 푸시 완료) + 이후 미커밋 변경(`CC-20261209-02~03`, `CC-20261209-05~08`, `CC-20261210-01~10`). 운영: `Lightsail_20261209_174501`. 이 파일은 Codex·Antigravity·Claude Code의 현재 상태 요약이며 이전 대화나 실서비스 전수 검증을 대신하지 않는다. 공통 작업 규칙은 [AGENTS.md](AGENTS.md)(Claude Code는 [CLAUDE.md](CLAUDE.md) 경유). 새 에이전트 첫 사용은 [최근 개발 인계](docs/antigravity_handoff.md) → [협업 절차](docs/agent_collaboration.md)를 읽는다.
+갱신: **2026-12-10 KST**, 담당: Claude Code. 소스 기준 `main` / HEAD `c3eee06e`(2026-12-10 "AI 상대방 강화 및 덱빌딩씬 개선", 푸시 완료 — `CC-20261209-02~03`·`CC-20261209-05~08`·`CC-20261210-01~10` 포함). 운영: `Lightsail_20261210_202407`(같은 커밋, 마이그레이션 `0029` 적용). 이 파일은 Codex·Antigravity·Claude Code의 현재 상태 요약이며 이전 대화나 실서비스 전수 검증을 대신하지 않는다. 공통 작업 규칙은 [AGENTS.md](AGENTS.md)(Claude Code는 [CLAUDE.md](CLAUDE.md) 경유). 새 에이전트 첫 사용은 [최근 개발 인계](docs/antigravity_handoff.md) → [협업 절차](docs/agent_collaboration.md)를 읽는다.
 
 ## 진행 중 작업 예약
 
@@ -10,12 +10,28 @@
 |---|---|---|---|---|---|
 | (현재 등록된 활성 작업 없음) | - | - | - | - | - |
 
+## 2026-12-11 — 빙결 해제 뒤 Run 등 전투 동작이 계속 재생되던 버그 (`CC-20261211-06`)
+
+- **증상(사용자 PvP vs AI)**: 상대 용사(`Hero`)가 내 프로스트를 공격했다가 반격으로 빙결됐다. 빙결이 풀린 뒤 Idle 대신 Run 애니메이션이 계속 재생됐다.
+- **원인**: `TileTextView`는 빙결 동안 그때 재생 중이던 자세를 그대로 멈추고, 빙결 중 들어온 Idle/Run/피격 요청을 버리도록 설계돼 있다. 근접 공격 연출 도중(복귀 Run)에 반격 빙결이 반영되면, 공격 연출 끝의 `PlayIdleAnimation()`이 무시된다. 빙결 해제(`RefreshFrozenBodyPause`)는 Animator 속도만 되돌리므로 멈춰 있던 Run 루프가 그대로 이어졌다.
+- **영향 범위**: 빙결을 거는 모든 경로(프로스트 적중·반격, 블루 드래곤 아이스브레스, 크라이오 그레네이드)와 Animator·샘플 클립을 쓰는 모든 소환물. 빙결 시작 때 Run이면 해제 뒤 Run이 계속되고, Attack·BeAttacked 같은 비반복 동작이면 마지막 프레임에서 멈춘 채로 남는다. 스턴은 몸을 멈추지 않으므로 해당하지 않는다.
+- **수정**: 빙결이 자세를 붙잡은 RuntimeId(`_frozenHoldRuntimeId`)와 실제로 시작된 마지막 상태(`_lastPlayedStateName`)를 기록한다. 같은 소환물이 해제될 때 붙잡힌 상태가 평상시 자세(Idle, 방전이면 Drained)가 아니면 `ApplyPassiveAnimationState`로 되돌린다(`RestorePassivePoseAfterThaw`). Idle/Drained 루프를 붙잡고 있었다면 기존 설계대로 멈춘 프레임에서 되감지 않고 이어진다. 사망·재바인딩·교체는 각 경로가 자세를 정하므로 건드리지 않는다. 비활성·바인딩 중이면 다시 쓸 수 있을 때 복구한다.
+- **테스트**: `StunFreezeVfxPresentationTests`에 `IceThawReturnsHeldCombatMotionToPassivePoseOnNativeAnimator`(Hero Run/Attack/BeAttacked, 방전 ManaCannon Attack→Drained)와 `...OnSampledClip`(Animator 비활성 Hero Run→Idle)을 추가했다. 기존 `CommonNativeClipSamplerKeepsItsFrameAndFractionalTimeThenContinues`는 Run 대신 Idle 루프로 바꿨다. 이 테스트는 Run이 해제 뒤 계속되는 이번 버그 동작을 전제했기 때문이며, 샘플러가 프레임·시간을 보존하는지 확인하는 목적은 유지된다.
+- **검증**: 격리 Unity EditMode `StunFreezeVfxPresentationTests`·`StunFreezeStatusEffectTests`·`BlueDragonPresentationTests`·`BoardAnimatorControllerPlaybackTests` 86/86 PASS(`C:\After333Validation\TestResults\cc1106_thaw.xml`). 서버 소스는 변경 없음. 실제 전투 화면(Play)·실기기 미확인. (예약 해제.)
+
 ## 2026-12-10 — 일반 전투 AI 전환 강화 레벨: 플레이어 수준 비율 분배 + 5승 단위 보정 (`CC-20261210-10`)
 
 - **사용자 결정**: 목표 평균 = 플레이어 덱의 강화 가능 카드 평균 강화 레벨 + 런 승수 5승마다 +0.125(0~4승 +0 … 30승 이상 +0.75), Lv.0~3 제한. AI 강화 가능 카드를 내림/올림 레벨로 나눠 장수 기준 평균을 목표에 맞춘다(비율 분배). 위 레벨 카드는 전투마다 무작위. 2026-12-06 규칙(65%/35% 혼합, Lv.1~3 단일 레벨) 대체.
 - **변경**: `AiUpgradeLevelPolicy`에 `ResolveNormalBattleTargetAverage`·`BuildProportionalAiCardUpgradeLevels` 추가, `ResolveTargetLevel` → `ResolveGoldDungeonLevel`(골드 던전 동작 `CC-20261210-05` 그대로). `BattleSession.ConfigureServerAiUpgradeLevelsLocked`가 모드별로 호출(일반 전투는 `Random.Shared`). 정해진 표는 기존 전투 스냅샷 `AiCardUpgradeLevels`로 재접속·복구 시 유지. `AiChecks`·`AiTrainer`의 고정 레벨 `BuildAiCardUpgradeLevels` 사용은 불변. 테스트: 목표 평균 구간 경계(4/5/14/29/30/32/99승·Lv.3 상한), 비율 분배(정수 목표 전부 같은 레벨, 소수 목표 6종×시드 20개에서 내림/올림 레벨만 사용·평균 오차 2장/33 이내, 초보 0~4승 Lv.0, 시드별 분배 다양성). 문서 `battle_modes.md`, `pve_ai.md`, `pve_ai_decks.md`, `ai_training_and_extension_guide.md`, `conversation_decisions.md`.
 - **검증**: 서버·AiChecks·AiTrainer Release 빌드 오류 0. 격리 Unity EditMode `AiPhaseOneOverhaulTests` 43/43 PASS(`C:\After333Validation\TestResults\cc1010_normal_level.xml`, 새 `UpgradeLevelPolicy_NormalBattleSplitsAiLevelsToMatchTargetAverage` 포함). 격리 DB 통합 검사·실제 AI 전환 전투·운영 배포 미실시.
 - **다음 행동**: 서버 배포 시 적용(클라이언트 재빌드 불필요). 커밋·배포 여부 사용자 결정. (예약 해제.)
+
+## 2026-12-10 — 커밋 정리·푸시 · 운영 배포 `Lightsail_20261210_202407` (`CC-20261210-11`)
+
+- **커밋·푸시**: 사용자가 `git add -A`로 만든 커밋이 GitHub 100MB 제한에 걸려 거부됨(참조 0인 TMP 폰트 에셋 `Assets/Project333/Art/Fonts/NeoDunggeunmoPro-Regular.asset` 133MB, `Assets/PixelFantasy/Common/Fonts/Pribambas [by Misha Panfilov].asset` 128MB). 두 에셋(+`.meta`, `Art/Fonts.meta`)과 `Tools/Art/PixelStyle/**/__pycache__/*.pyc` 3개를 커밋에서만 빼고(파일은 PC에 유지) `.gitignore`에 추가, 커밋을 고쳐 `c3eee06e`로 푸시(`d139c0ff..c3eee06e`). 예전부터 추적 중인 `Tools/Art/__pycache__/PrepareA301LaserAudio.cpython-313.pyc` 1개는 그대로.
+- **운영 배포 (`2026-12-10 20:31 KST`, 사용자 실행)**: 릴리스 `Lightsail_20261210_202407`(BuildId `20261210T112407905Z-e45a2db4…`, 매니페스트 SHA256 `6880D16A…`, 커밋 `c3eee06e`). 배포 확인 스크립트가 새 마이그레이션 때문에 정지 → 서버 `diff -rq`로 기존 0001~0028 변경 없음·`0029_account_nicknames.sql`만 추가 확인 → 운영 DB 백업 → 설치·`current` 교체·재시작.
+- **확인**: journal — `0029_account_nicknames` 적용, cards.json 검증 통과, PvE 고정 덱 42개, 신경망 Gen 29 로드, 미완료 전투 0건 취소, Production 대기. `TestServerEndpoint.ps1`(https://api.after333.com) — health/server status/db Ok, cards=118, client required `0.1.0-dev`, WSS `/battle` 연결 성공.
+- **영향·다음 행동**: 0029로 닉네임 미설정 기존 계정 이름이 `모험가`로 바뀌었다(백업으로만 되돌림). 닉네임 창이 든 새 클라이언트 배포 후 `PROJECT333_REQUIRE_NICKNAME=true`를 넣고 재시작(사용자 결정). 원복 시 `Lightsail_20261209_174501`로 링크 교체 가능(0029 변경은 DB에 남음).
 
 ## 2026-12-10 — 골드 던전 AI 강화 레벨을 플레이어 덱 강화 수준에 맞춤 (`CC-20261210-05`)
 
@@ -24,11 +40,48 @@
 - **검증**: 서버 Release 빌드 오류 0. 격리 Unity EditMode `AiPhaseOneOverhaulTests` 43/43 PASS(`C:\After333Validation\TestResults\cc1005_gold_level.xml`). 격리 DB 통합 검사·실제 골드 던전 전투·운영 배포는 미실시.
 - **다음 행동**: 서버 배포 시 적용(클라이언트 재빌드 불필요). 커밋·배포 여부 사용자 결정. 일반 전투 AI 레벨 방식은 사용자 결정 대기. (예약 해제.)
 
+## 2026-12-11 — 상대 카드 표시 시점 분리 · 소환 위치 금색 테두리 · PvP 턴 타이머 보정 (`CC-20261211-05`)
+
+- **결정(사용자)**: 소환물은 자기 카드 공개가 나타나기 시작하고 그림이 읽히는 즉시(추가 대기 없음, 그림 대기 최대 3초), 마법은 공개 1초 뒤. 공개 3초/대기 2초 유지, 앞 공개를 끊지 않음, 공개는 효과 중에도 계속(휴대폰 확인 후 재결정). 트랩 공개 대기 없음, 내 카드는 공개 없음. 금색 테두리(전투기록 터치와 같음, 2초·2번 깜빡임)를 상대 쪽 새 소환물(상대 소환·효과로 생긴 것)이 실제로 나타날 때 켬. 내 소환물에는 켜지 않음(최종 사용자 결정). 켜지 않음: 첫 상태·재접속 복구·마스터·이동/교환·제자리 부활·변신·나타나기 전 사망. 여러 개는 동시에. 튜토리얼도 같게. PvP는 서버 대략 보정(방법 B), 서버 AI 전투의 긴 마법 약 1초 차이는 받아들임.
+- **클라이언트**: `BattleBootstrapper`(`_opponentPlayedSummonLeadSeconds`=0, `_opponentPlayedSpellLeadSeconds`=1, `ResolveOpponentPlayedCardLeadSeconds`, `HasOpponentRevealLeadElapsed(ticket, lead)`), `OpponentPlayedCardRevealRules.HasBoardCardPlay`, `OnlineBattleConnectionTester`(공개 대기 무제한 → 그림 대기 최대 3초, 첫 화면·재접속은 테두리 억제), `TileTextView`(테두리 2초·sin² 2회, `QueueSummonLocatePulse` — 그려지는 순간 재생), 새 `SummonLocatePulseObserver`(RuntimeId 비교), `BattleScreenPresenter`.
+- **서버(미배포)**: `BattleSessions/PvpPresentationBacklog.cs` 새로 추가, `BattleSession`의 PvP 행동마다 누적, 턴 종료·시간 초과 때 다음 마감에 더함(최대 10초). 서버 AI 전투는 변화 없음. 검사 `AiChecks --pvp-presentation-delay-only` 4/4, 기존 `--turn-timeout-delivery-only` 16/16 통과. 운영 반영은 서버 배포 후.
+- **튜토리얼**: 안내 강조는 밝은 초록 테두리가 계속 은은하게 빛나는 방식이라 금색 2번 깜빡임과 구분된다. 실제 화면 겹침은 휴대폰에서 확인 필요.
+- **검증(격리 사본)**: 전체 EditMode 4771개 중 4741 통과. 새·수정 테스트 5개(`SummonLocatePulseTests` 3, 상대 카드 시점, 칸 로딩+테두리) 통과. 실패 30개 = 기존 27개(변경 전 카드 파일로도 실패) + 전체 실행 순서에서만 실패하는 2개(단독 재실행 통과) + A212 효과음 시간 0.697초(<0.7초, 단독 재실행 통과). A212 TwoSlots는 검증 사본 PlayerPrefs의 마스터·효과·음악 볼륨이 0으로 저장돼서 실패(전체 실행 중 오디오 테스트가 남김; 값 삭제 후 9/9 통과, 사용자 설정 무관). 실기기·실제 PvP 미확인, 커밋 안 함, 서버 미배포.
+
+## 2026-12-11 — 상대 카드 공개 먼저, 안 읽힌 유닛은 그리지 않음 (`CC-20261211-04`)
+
+- **결정(사용자 정정)**: 아직 그림이 다 읽히지 않은 소환물을 카드 그림으로 대신 보여 주지 않는다. 다 읽힌 뒤 보여 준다. 상대가 카드를 내면 하스스톤처럼 중앙 카드 공개를 먼저 보여 주고 잠시 뒤 소환·마법을 진행한다.
+- **변경**: `TileTextView` — Play에서 그림이 준비 안 된 유닛은 몸체·HP/공격력 막대·상태 표시를 모두 숨기고(`IsHiddenUntilBoardVisualLoads`), 로드 완료 시 `Refresh()`로 함께 나타남. `OnlineBattleConnectionTester.ProcessPresentationQueue` — 상대 `CardPlayed`/`SpellCast` 묶음은 먼저 공개를 시작하고(`TryBeginOpponentCardRevealLead`), 그 카드 공개가 `_opponentPlayedCardLeadSeconds`(0.7초, `BattleBootstrapper`) 동안 보이고 + 소환 유닛 그림이 준비될 때까지(최대 8초) 결과(StateView·이펙트)를 보류. 앞선 공개가 남아 있으면 자기 차례 공개 기준으로 잰다(공개 번호표). 이벤트 재생 때 같은 공개를 다시 넣지 않음. 서버 AI·PvP 공통. 서버 AI는 대기를 연출 시간에 합산해 카드 사용 최소 3초 간격 유지. 이전의 "서버 AI 소환은 카드 공개 전에 표시"(`pve_ai.md`) 폐기.
+- **영향**: PvP는 상대 카드마다 화면 반영이 최대 약 0.7초 늦어진다(서버 턴 타이머 연출 보정에는 미반영 — 서버 미수정). 서버 AI 턴은 3초 간격 안이라 거의 변화 없음.
+- **검증(격리 사본)**: 전체 EditMode 4768개 실행 → 이번 변경 원인 실패는 실제 카드로 Play 전장을 만들고 첫 프레임에 유닛이 그려져 있다고 가정한 연출 테스트 14개(Counterattack·IronDomeVfx·ManaShield/PlasmaShield 연출·OccupantStatIncrease)와 새 테스트의 시간 측정 1개. 테스트가 그림을 미리 읽도록(`CatalogWithBoardVisualsLoaded`) 고치고 시간은 게임과 같은 `Time.unscaledTime`으로 재도록 고쳐 관련 18개 클래스 재실행 240개 중 235 통과, 남은 실패 4개는 변경 전에도 실패(SpellCardUse 2·SpellPower 2). A212 실패 1개는 검증 사본 PlayerPrefs의 마스터/효과음 볼륨이 0으로 남아 있던 탓(다른 오디오 테스트가 남긴 값; 검증 사본 값만 지우고 재실행 9/9 통과, 사용자 설정 무관). 실기기·실제 PvP/서버 AI 화면 미확인, 커밋 안 함.
+
+## 2026-12-11 — 카드 전장 그림 분리: 첫 진입 지연 제거 (`CC-20261211-03`)
+
+- **결정(사용자)**: 구조 변경 진행, 전투는 "1번" — 아직 안 읽힌 유닛은 멈추지 않고 카드 그림을 잠시 보여 준 뒤 애니메이션으로 전환(상대 카드는 공개 연출 동안 백그라운드 로드). 전투 시작 때 전체 미리 로드는 쓰지 않음.
+- **변경**: 카드 에셋 72개의 그림 직접 참조를 비우고 `Resources/Project333/BoardVisuals/<CardId>.asset` 72개로 이동(그림 원본·GUID 불변). 새 `CardBoardVisualAsset`·`CardBoardVisualLibrary`, `CardDefinitionAsset`(즉시 로드 접근자 유지 + `TryGetLoadedBoardVisuals`), `TileTextView`(백그라운드 로드·카드 그림 대체), 미리 로드(마스터·내 손패·상대 공개 카드), 에디터 `Project333CardBoardVisualTools.cs`(Inspector Board Visual 칸, 이동 메뉴). 기존 생성 도구·`Tools/Art` 스크립트는 공개 API로 자동 호환. 테스트 14개는 카드 속성으로 읽도록, Play 연출 테스트 3개는 그림 미리 로드 헬퍼 사용. 문서: AGENTS 소환물 규칙, `unit_animation_authoring.md`, `card_authoring_checklist.md`, `conversation_decisions.md`.
+- **효과(격리 사본 Editor, Unity 로드 시간)**: 첫 드래프트 진입 3.48초 → 0.44초, 덱 빌딩·보유 카드 0.37~0.46초. 전투 밖에서 유닛 시트 0장 상주(이전 327장). 전투 씬은 1.25초 — 전투 씬 안 남은 오브젝트가 유닛 6종 시트를 직접 참조(사용자 씬, 미수정).
+- **검증**: 전체 EditMode 4766개 실행 → 변경 원인 실패 6개 수정 후 재실행 통과. 남은 27개는 변경 전 카드 파일로도 똑같이 실패(기존). 새 테스트 8개 통과. 실기기·실제 전투 화면 미확인, 커밋 안 함. 사용자 Editor가 열린 상태에서 파일을 바꿨으므로 Editor 포커스 시 다시 가져오기가 일어난다.
+
+## 2026-12-11 — 카드 카탈로그 상주: 씬 이동마다 유닛 애니메이션 전체 재로딩 제거 (`CC-20261211-02`)
+
+- **원인(측정으로 확인)**: 카드 에셋마다 전장 스프라이트·Animator가 직접 연결돼 있어, 카드 카탈로그(`StarterTenCardCatalog`)를 참조하는 씬(드래프트·덱 빌딩·보유 카드·전투·튜토리얼)은 들어갈 때 카드 118장 + Animator 71개 + 유닛·건물 시트 약 330장(에디터 기준 약 250MB)을 읽는다. 시작 화면·상점은 카탈로그를 참조하지 않아 Unity의 미사용 자산 정리가 이 묶음을 매번 비우고, 다음 진입 때 다시 읽었다(Unity 로그 "Integration of assets" 1.3~4.0초). 카탈로그 참조를 뺀 드래프트 사본은 0.34초에 열려 원인을 확정했다.
+- **수정**: `Presentation/Cards/CardCatalogResidency.cs` — 카탈로그를 처음 쓰는 씬의 Awake에서 정적 참조로 보관(드래프트·보유 카드·전투·튜토리얼 컨트롤러). 이후 시작 화면·상점을 거쳐도 해제되지 않는다. 최대 메모리는 늘지 않는다(전투가 이미 전체 카탈로그를 읽음). 카드 데이터·씬 파일은 바꾸지 않았다.
+- **효과(격리 사본 Editor, Unity 로드 로그 기준)**: 시작→드래프트 첫 진입 2.3초(최초 1회는 그대로), 이후 드래프트·덱 빌딩 0.32초, 보유 카드 0.40초(이전 1.3~5.3초), 전투 1.1초.
+- **남은 선택지(미진행)**: 첫 진입까지 줄이려면 카드 에셋이 애니메이션을 직접 참조하지 않고 전투·보유 카드 상세에서 필요할 때만 불러오도록 바꿔야 한다(카드 에셋 118개·생성 도구 변경, 사용자 결정 필요).
+- **검증**: 관련 EditMode 14개 클래스 170개 중 168 PASS(`cc1102_residency.xml`, 새 `CardCatalogResidencyTests` 포함). 실패 2건 `TutorialCombatBattleTests`(피해 23 기대/13, 건물 이동 토스트)는 이번 변경을 뺀 상태에서도 똑같이 실패하는 기존 문제. 측정용 임시 코드·씬 사본은 검증 사본에서 제거했다. 실기기 시간 미측정, 커밋 없음.
+
+## 2026-12-11 — 씬 이동 속도: 드래프트 사전 대기 제거 · 덱 빌딩 요청 병렬화 · 측정 (`CC-20261211-01`)
+
+- **수정**: (1) 시작 화면→드래프트의 `/me` 사전 대기(`LoadSceneAfterRunRefreshAsync`, 12-10 추가)를 제거해 예전처럼 즉시 이동. (2) 덱 빌딩 진입 시 시작 화면 정보가 '드래프트 중'이면 덱 빌딩 상태 요청을 바로 보내고 `/me`는 동시에(기다리지 않고) 갱신 — 카드가 나오기까지 요청 1회분 단축(`DraftSceneController.Start`).
+- **측정(격리 사본 Editor Play, 서버 요청은 닫힌 포트로 즉시 실패시켜 로딩만 측정)**: 시작·상점·드래프트·덱 빌딩 씬 로딩 약 0.33~0.4초(첫 시작 0.6초), 보유 카드 2.0~5.3초(코드 실행 전 자산 로딩만 2.3초; Awake·OnEnable은 50ms 미만), 전투 1.2~1.3초. 보유 카드·드래프트·덱 빌딩은 카드 카탈로그를 통해 유닛 애니메이션 시트 포함 약 850개 파일(38MB)을 참조. 보유 카드·상점·전투 씬과 컨트롤러는 12-06 이후 바뀌지 않았고, 유닛·건물 PNG는 11-08 158개(30MB) → 현재 365개(36MB)로 늘었다. 전투는 NotoSansKR-Regular SDF(36.8MB, 7월부터) 등 96MB 참조.
+- **네트워크**: 시작 화면 복귀 시 버튼 활성화까지 순차 요청 5개(`/server/status` 2회 — 7월부터 중복, `/me`, 재접속, 골드 던전 상태). 약관·닉네임 확인은 앱 실행당 1회.
+- **검증**: 관련 EditMode 11개 클래스 119/119 PASS(`cc0411_transitions.xml`). 측정용 임시 테스트·계측 코드는 검증 사본에서 제거했다. **사고**: 검증 사본과 실제 프로젝트의 회사·제품 이름이 같아 Editor PlayerPrefs를 공유했고, 측정 테스트가 서버 주소 재정의를 `http://127.0.0.1:9`로 남겨 사용자 Editor 접속이 실패했다 → 사용자 레지스트리 값을 원래 쓰던 `https://api.after333.com`으로 복구, 검증 사본 `productName`을 `After333Validation`으로 분리. (Editor에서는 시작 씬만 인스펙터 주소가 운영이고 나머지 씬은 `127.0.0.1:7333`이라 이 재정의 값에 의존한다.) 실기기 시간 미측정, 커밋 없음.
+
 ## 2026-12-10 — 덱 빌딩 화면 개선 · 씬 진입 로딩 가림막 (`CC-20261210-04`)
 
 - **요청(사용자)**: 덱 빌딩 추천 1·2·5·6·8·9·10 진행. 2번은 모든 씬, 6번은 강화 레벨만 카드 아래 별로(BottomRule·DeckBuildingFooter 제거, 안내 문구는 헤더로), 9번은 전부 NeoDunggeunmo.
 - **1 한국어·오류**: 오버레이 제목 `전설 카드 1장을 고르세요`/`카드 1장을 고르세요`, 헤더 줄 안내 문구, `현재 덱 (N/33)`, 빈 덱·오류 제목 한국어. 서버 오류는 `AccountErrorMessages`(`AccountErrorContext.DeckBuilding`, 드래프트 코드 매핑)로만 표시하고 원문(`ex.Message`)은 화면에 내지 않음.
-- **2 로딩 가림**: 덱 빌딩은 진입 즉시 오버레이 `ShowLoading()`("덱 정보를 불러오는 중..."), 고를 것이 없으면 안내 문구로 교체. 공용 `Presentation/SceneLoadingCover.cs`(정렬 29980 — 설정 톱니 30000은 사용 가능, 20초 안전 해제, 런타임 전용): 상점 첫 계정 로딩, 보유 카드 첫 로딩, 드래프트 씬 계정 새로고침, 서버 AI 전투 첫 상태 전(오류 토스트·첫 상태에서 해제). 제외: 시작 화면(12-08 '연결 중 안내창 없음' 결정), 튜토리얼(서버 로딩 없음), PvP 전투(기존 매칭·재접속 오버레이).
+- **2 로딩 가림(최종, 사용자 정정 2026-12-10)**: "불러오는 중" 화면은 모두 없앴다(공용 `SceneLoadingCover` 삭제 — 상점·보유 카드·서버 AI 전투·드래프트 씬). 목적은 개발용 화면을 안 보이게 하는 것뿐: 드래프트 씬은 시작 화면 이미지에 머문 채 `/me`를 다시 받은 뒤 이동(`GameStartSceneController.LoadSceneAfterRunRefreshAsync`, 실패해도 이동), 덱 빌딩은 서버 응답 전까지 글자 없는 빈 덱 빌딩 틀(`ShowLoading`: 제목·안내·덱 수·요약·빈 덱 문구 숨김)로 뒤 개발용 패널을 가린다. 검증: 관련 EditMode 14개 클래스 206개 중 205 PASS(`cc0410_nocover.xml`); 실패 1건 `MeteorActualBattleSceneTests.AuthoredTileCanvases…`는 Play 모드 진입 후 BoardPresenter를 찾지 못한 것으로, 제거한 코드(서버 AI 연결 시점)는 이 테스트에서 실행되지 않는다(이전 실행 범위 밖이라 기존 실패 여부는 미확인).
 - **5 덱 요약**: 덱 패널 제목 아래 `유닛·건물·마법`, `판타지·무림·과학·중립`, 총 비용 곡선(0~6, 7+) 막대. 목록 영역을 그만큼 줄임. 런타임 생성(씬 저장 안 함).
 - **6 강화 별**: 제시 카드 아래 중앙에 강화 레벨만큼 별(Lv.0 없음, 최대 3). 강화 불가 카드는 없음. 별은 코드로 그린 16×16 픽셀 별(새 이미지 없음), 런타임 생성. `BottomRule`·`DeckBuildingFooter`는 `ApplyDeckBuildingLayoutV2`가 제거.
 - **8 정렬**: `DraftDeckListFormatter` 낮은 총 비용부터(덱 빌딩·드래프트·보유 카드 현재 덱 목록 공통).

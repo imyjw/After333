@@ -530,7 +530,7 @@ UI 크기와 스탯 텍스트의 글꼴/위치도 덮어쓰지 않는다. 원본
 
 ## 8. 보드 위 유닛/건물 비주얼 추가
 
-유닛이나 건물을 타일 위에서 애니메이션으로 보여주려면 Unity 카드 에셋의 `Board Sprite`, `Board Animator Controller`도 연결한다.
+유닛이나 건물을 타일 위에서 애니메이션으로 보여주려면 Unity 카드 에셋 Inspector의 Board Visual 칸(`Board Sprite`, `Board Animator Controller`)도 연결한다. 2026-12-11부터 이 값은 `Assets/Project333/Resources/Project333/BoardVisuals/<CardId>.asset`에 저장된다(CardId를 먼저 정한 뒤 연결; CardId를 바꾸면 이 파일 이름도 함께 바꾼다). 카드 `.asset`에 그림을 직접 넣지 않는다.
 
 확인할 것:
 
@@ -538,6 +538,7 @@ UI 크기와 스탯 텍스트의 글꼴/위치도 덮어쓰지 않는다. 원본
 - `CardId`가 `cards.json`의 `id`와 같은가
 - Inspector의 `Board Sprite`에 기본 스프라이트가 들어갔는가
 - Inspector의 `Board Animator Controller`에 Idle, Run, Attack, BeAttacked, Death가 들어 있는 컨트롤러가 연결됐는가
+- `Resources/Project333/BoardVisuals/<CardId>.asset`이 생겼고 `CardBoardVisualAssetTests`가 통과하는가
 
 주의:
 
