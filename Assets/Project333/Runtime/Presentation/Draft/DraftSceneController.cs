@@ -159,7 +159,6 @@ namespace Project333.Runtime.Presentation.Draft
         private PvpReconnectStatusResponse _battleReconnectStatus;
         private bool _pendingAiChallengeReservation;
         private bool _hasReconnectableBattle;
-        private DraftBattleLaunchMode _reconnectLaunchMode = DraftBattleLaunchMode.OnlineMatchmaking;
         private bool _isPollingBattleReconnect;
         private float _nextBattleReconnectPollRealtime;
         private string _reconnectMatchId = string.Empty;
@@ -170,7 +169,6 @@ namespace Project333.Runtime.Presentation.Draft
         private OnlineBattleSessionCoordinator _pvpSessionCoordinator;
         private bool _isPvpMatchmakingActive;
         private bool _isCancellingPvpMatchmaking;
-        private bool _isPvpReconnectMatchmaking;
         private bool _hasPresentedPvpMatchmakingFailure;
         private bool _returnToStartAfterPvpCancellation;
         private Canvas _serverWalletCanvas;
@@ -675,32 +673,32 @@ namespace Project333.Runtime.Presentation.Draft
                     SetStatus("서버 계정으로 로그인한 뒤 전투를 시작해 주세요.");
                     return;
                 }
-                var isReconnectLaunch = _hasReconnectableBattle;
-                if (isReconnectLaunch && !await RefreshBattleReconnectBeforeLaunchAsync()) return;
-                isReconnectLaunch = _hasReconnectableBattle;
-                if (isReconnectLaunch) launchMode = _reconnectLaunchMode;
-                if (!DraftRunSessionState.HasDraftedDeckReady && !isReconnectLaunch)
+                if (_hasReconnectableBattle)
+                {
+                    // Interrupted battles are rejoined only by BattleAutoReturnCoordinator (CC-20261212-05).
+                    SetStatus("진행 중인 전투로 자동 복귀합니다.");
+                    return;
+                }
+                if (!DraftRunSessionState.HasDraftedDeckReady)
                 {
                     SetStatus("33장의 덱을 완성한 뒤 전투를 시작해 주세요.");
                     return;
                 }
-                if (IsRunEndedForUi() && !isReconnectLaunch)
+                if (IsRunEndedForUi())
                 {
                     SetStatus(BuildRunCompleteStatusText());
                     return;
                 }
-                if (!isReconnectLaunch && !await EnsureCompletedDraftSavedAsync()) return;
+                if (!await EnsureCompletedDraftSavedAsync()) return;
                 DraftRunSessionState.ConfigureSceneNames(_draftSceneName, _battleSceneName);
                 DraftRunSessionState.SetServerRunDeckMetadata(AccountSessionState.ActiveRunId, AccountSessionState.ActiveDeckId);
                 var deckCardIds = ResolveVisibleDeckCardIds();
                 if (launchMode == DraftBattleLaunchMode.OnlineMatchmaking)
                 {
-                    BeginPvpMatchmakingInDraft(isReconnectLaunch, deckCardIds);
+                    BeginPvpMatchmakingInDraft(deckCardIds);
                     return;
                 }
-                if (isReconnectLaunch && !_pendingAiChallengeReservation)
-                    DraftRunSessionState.QueueBattleReconnect(_battleReconnectStatus);
-                else if (launchMode == DraftBattleLaunchMode.OnlineAiChallenge)
+                if (launchMode == DraftBattleLaunchMode.OnlineAiChallenge)
                 {
                     var client = new AiChallengeClient(AccountServerUrl);
                     var accountId = AccountSessionState.AccountId;
@@ -724,12 +722,12 @@ namespace Project333.Runtime.Presentation.Draft
                 }
                 else
                 {
-                    BeginPvpMatchmakingInDraft(false, deckCardIds);
+                    BeginPvpMatchmakingInDraft(deckCardIds);
                     return;
                 }
                 _isLoadingBattleScene = true;
                 SetBattleModeButtonsInteractable(false);
-                SetStatus(isReconnectLaunch ? "전투에 재접속하는 중..." : "골드 던전을 시작합니다.");
+                SetStatus("골드 던전을 시작합니다.");
                 SceneManager.LoadScene(_battleSceneName);
             }
             catch (OperationCanceledException) { }
@@ -741,35 +739,30 @@ namespace Project333.Runtime.Presentation.Draft
             }
         }
 
-        private void BeginPvpMatchmakingInDraft(
-            bool isReconnectLaunch,
-            IReadOnlyList<string> deckCardIds)
+        private void BeginPvpMatchmakingInDraft(IReadOnlyList<string> deckCardIds)
         {
             EnsurePvpMatchmakingOverlay();
             _pvpSessionCoordinator = OnlineBattleSessionCoordinator.GetOrCreate();
             _isPvpMatchmakingActive = true;
             _isCancellingPvpMatchmaking = false;
-            _isPvpReconnectMatchmaking = isReconnectLaunch;
             _hasPresentedPvpMatchmakingFailure = false;
             _returnToStartAfterPvpCancellation = false;
 
             SetBattleModeButtonsInteractable(false);
-            SetStatus(isReconnectLaunch
-                ? "전투에 재접속하는 중..."
-                : "상대를 찾는 중입니다...");
-            _pvpMatchmakingOverlay?.ShowWaiting(isReconnectLaunch);
+            SetStatus("상대를 찾는 중입니다...");
+            _pvpMatchmakingOverlay?.ShowWaiting(false);
 
             var playerToken = $"player-a-{Guid.NewGuid():N}";
             var resolvedPlayerToken = playerToken.Substring(0, Math.Min(playerToken.Length, 17));
             var battleServerUrl = Project333.Runtime.Presentation.Project333ServerEndpointSettings
                 .ResolveBattleWebSocketUrl(_accountServerUrl);
             Debug.Log(
-                $"[After333 Draft Matchmaking] begin reconnect={isReconnectLaunch} run={FormatLogValue(AccountSessionState.ActiveRunId)} deck={FormatLogValue(AccountSessionState.ActiveDeckId)} deckCards={deckCardIds?.Count ?? 0}");
+                $"[After333 Draft Matchmaking] begin run={FormatLogValue(AccountSessionState.ActiveRunId)} deck={FormatLogValue(AccountSessionState.ActiveDeckId)} deckCards={deckCardIds?.Count ?? 0}");
             _pvpSessionCoordinator.BeginPvpMatchmaking(
                 battleServerUrl,
                 resolvedPlayerToken,
                 deckCardIds,
-                isReconnectLaunch);
+                false);
             RefreshStaticUi();
         }
 
@@ -818,14 +811,7 @@ namespace Project333.Runtime.Presentation.Draft
             DraftRunSessionState.SetServerRunDeckMetadata(
                 AccountSessionState.ActiveRunId,
                 AccountSessionState.ActiveDeckId);
-            if (_isPvpReconnectMatchmaking)
-            {
-                DraftRunSessionState.QueuePvpReconnectBattleStart();
-            }
-            else
-            {
-                DraftRunSessionState.QueueBattleStart(DraftBattleLaunchMode.OnlineMatchmaking);
-            }
+            DraftRunSessionState.QueueBattleStart(DraftBattleLaunchMode.OnlineMatchmaking);
 
             _isLoadingBattleScene = true;
             SetBattleModeButtonsInteractable(false);
@@ -903,58 +889,6 @@ namespace Project333.Runtime.Presentation.Draft
             }
 
             _pvpMatchmakingOverlay.BindCancel(CancelPvpMatchmakingFromUi);
-        }
-
-        private async Task<bool> RefreshBattleReconnectBeforeLaunchAsync()
-        {
-            var previousWins = DraftRunSessionState.Wins;
-            var previousLosses = DraftRunSessionState.Losses;
-
-            SetStatus("전투 재접속 가능 여부를 확인하는 중입니다.");
-            RefreshStaticUi();
-
-            var client = new GuestAuthClient(AccountServerUrl);
-            await RefreshBattleReconnectStatusAsync(
-                client,
-                AccountSessionState.SessionToken,
-                CancellationToken.None);
-            if (_hasReconnectableBattle)
-            {
-                return true;
-            }
-
-            await RefreshServerAccountStateAsync();
-            if (_hasReconnectableBattle)
-            {
-                return true;
-            }
-
-            var finishedStatus = BuildFinishedBattleReconnectStatusText(previousWins, previousLosses);
-            SetStatus(finishedStatus);
-            SimpleNoticeToast.Show("DraftNoticeToastCanvas", finishedStatus);
-            return false;
-        }
-
-        private static string BuildFinishedBattleReconnectStatusText(int previousWins, int previousLosses)
-        {
-            var currentWins = AccountSessionState.HasResumableRun
-                ? AccountSessionState.ActiveRunWins
-                : AccountSessionState.LatestRunWins;
-            var currentLosses = AccountSessionState.HasResumableRun
-                ? AccountSessionState.ActiveRunLosses
-                : AccountSessionState.LatestRunLosses;
-
-            if (currentWins > previousWins)
-            {
-                return "이전 전투에서 승리했습니다.";
-            }
-
-            if (currentLosses > previousLosses)
-            {
-                return "이전 전투에서 패배했습니다.";
-            }
-
-            return "이전 전투가 종료되었거나 취소되었습니다.";
         }
 
         public void ReturnToStartSceneFromUi()
@@ -1179,7 +1113,6 @@ namespace Project333.Runtime.Presentation.Draft
             !_isAbandoningRun &&
             !_isPvpMatchmakingActive &&
             !_isCancellingPvpMatchmaking &&
-            !_isPvpReconnectMatchmaking &&
             AccountSessionState.IsAuthenticated &&
             !AccountSessionState.HasUnclaimedLatestRunRewards &&
             !string.IsNullOrWhiteSpace(ResolveAbandonableRunId());
@@ -1378,7 +1311,7 @@ namespace Project333.Runtime.Presentation.Draft
                                     canStartBattle && CurrentRunAiChallengeStatus != null &&
                                     CurrentRunAiChallengeStatus.PendingAttempt == null && CurrentRunAiChallengeStatus.RemainingAttempts > 0;
             var canStartPvpBattle = !_isPreparingBattle && !_isPvpMatchmakingActive &&
-                                    (canStartBattle || CanReconnectBattle(isDeckBuildingScene, isRunEndedForUi));
+                                    !_hasReconnectableBattle && canStartBattle;
             RefreshDevelopmentSmokePanel(visibleDeckCount, isRunEndedForUi, canStartBattle);
             if (isDeckBuildingScene)
             {
@@ -1400,7 +1333,7 @@ namespace Project333.Runtime.Presentation.Draft
                 canStartPveBattle);
             RefreshBattleModeButton(
                 _startPvpBattleButton,
-                BuildBattleButtonReadyLabel(DraftBattleLaunchMode.OnlineMatchmaking, "전투"),
+                "전투",
                 BuildBattleModeLockedLabel("전투 ({0}/33)", visibleDeckCount),
                 _startPvpBattleButtonLabel,
                 canStartPvpBattle);
@@ -2709,7 +2642,7 @@ namespace Project333.Runtime.Presentation.Draft
                     !IsRunEndedForUi())
                 {
                     SetStatus(
-                        $"진행 중인 전투에 재접속할 수 있습니다. ({_reconnectRemainingSeconds}초)");
+                        $"진행 중인 전투로 자동 복귀합니다. ({_reconnectRemainingSeconds}초)");
                 }
             }
             catch (OperationCanceledException)
@@ -2783,10 +2716,6 @@ namespace Project333.Runtime.Presentation.Draft
                 }
 
                 _hasReconnectableBattle = true;
-                _reconnectLaunchMode = response.ResolvedIsAiChallenge
-                    ? DraftBattleLaunchMode.OnlineAiChallenge
-                    : response.ResolvedIsServerAiBattle
-                        ? DraftBattleLaunchMode.OnlineServerAi : DraftBattleLaunchMode.OnlineMatchmaking;
                 _reconnectMatchId = response.ResolvedMatchId ?? string.Empty;
                 _reconnectRemainingSeconds = _pendingAiChallengeReservation ? 0 : remainingSeconds;
                 _reconnectDeadlineRealtime = _pendingAiChallengeReservation
@@ -2857,7 +2786,6 @@ namespace Project333.Runtime.Presentation.Draft
             _hasReconnectableBattle = false;
             _battleReconnectStatus = null;
             _pendingAiChallengeReservation = false;
-            _reconnectLaunchMode = DraftBattleLaunchMode.OnlineMatchmaking;
             _reconnectMatchId = string.Empty;
             _reconnectRemainingSeconds = 0;
             _reconnectDeadlineRealtime = 0f;
@@ -3037,28 +2965,6 @@ namespace Project333.Runtime.Presentation.Draft
             }
 
             return FormatLockedBattleModeLabel(labelFormat, visibleDeckCount);
-        }
-
-        private string BuildBattleButtonReadyLabel(DraftBattleLaunchMode launchMode, string readyLabel)
-        {
-            if (!_hasReconnectableBattle)
-            {
-                return readyLabel;
-            }
-
-            if (_pendingAiChallengeReservation) return "전투 이어하기";
-            var remainingText = _reconnectRemainingSeconds > 0
-                ? $" ({_reconnectRemainingSeconds}초)"
-                : string.Empty;
-            return $"전투 재접속{remainingText}";
-        }
-
-        private bool CanReconnectBattle(bool isDeckBuildingScene, bool isRunEndedForUi)
-        {
-            return _hasReconnectableBattle &&
-                   !isDeckBuildingScene &&
-                   !isRunEndedForUi &&
-                   AccountSessionState.IsAuthenticated;
         }
 
         private static bool IsServerDraftPersistenceRequired()

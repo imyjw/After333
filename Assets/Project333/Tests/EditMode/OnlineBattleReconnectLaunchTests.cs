@@ -81,24 +81,16 @@ namespace Project333.Tests.EditMode
             Assert.That(DraftRunSessionState.LastBattleOutcomeText, Is.Empty);
         }
 
-        [TestCase(DraftBattleLaunchMode.OnlineServerAi, "전투 재접속 (31초)", "전투 재접속 (31초)")]
-        [TestCase(DraftBattleLaunchMode.OnlineMatchmaking, "전투 재접속 (31초)", "전투 재접속 (31초)")]
-        public void DraftReconnect_UsesCommonBattleLabel(
-            DraftBattleLaunchMode reconnectMode, string pveLabel, string pvpLabel)
+        [Test]
+        public void DraftScreen_HasNoManualReconnectPath()
         {
-            var root = new GameObject("ReconnectButtonTest");
-            root.SetActive(false);
-            try
+            // Interrupted battles are rejoined only by BattleAutoReturnCoordinator (CC-20261212-05).
+            foreach (var name in new[] { "BuildBattleButtonReadyLabel", "CanReconnectBattle", "RefreshBattleReconnectBeforeLaunchAsync" })
             {
-                var controller = root.AddComponent<DraftSceneController>();
-                typeof(DraftSceneController).GetField("_hasReconnectableBattle", PrivateInstance).SetValue(controller, true);
-                typeof(DraftSceneController).GetField("_reconnectLaunchMode", PrivateInstance).SetValue(controller, reconnectMode);
-                typeof(DraftSceneController).GetField("_reconnectRemainingSeconds", PrivateInstance).SetValue(controller, 31);
-                var buildLabel = typeof(DraftSceneController).GetMethod("BuildBattleButtonReadyLabel", PrivateInstance);
-                Assert.That(buildLabel.Invoke(controller, new object[] { DraftBattleLaunchMode.OnlineServerAi, "PVE" }), Is.EqualTo(pveLabel));
-                Assert.That(buildLabel.Invoke(controller, new object[] { DraftBattleLaunchMode.OnlineMatchmaking, "PVP" }), Is.EqualTo(pvpLabel));
+                Assert.That(typeof(DraftSceneController).GetMethod(name, PrivateInstance), Is.Null, name);
             }
-            finally { Object.DestroyImmediate(root); }
+
+            Assert.That(typeof(DraftSceneController).GetField("_isPvpReconnectMatchmaking", PrivateInstance), Is.Null);
         }
 
         [TestCase(23)]
