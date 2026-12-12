@@ -172,20 +172,16 @@ namespace Project333.Tests.EditMode
             finally { Object.DestroyImmediate(root); }
         }
 
+        // CC-20261212-05: the start screen has no reconnect button; BattleAutoReturnTests covers the return.
         [Test]
-        public void StartScreenReconnectLabel_IsOpponentAgnostic()
+        public void StartScreen_HasNoReconnectButtonOrLabel()
         {
-            var root = new GameObject("StartReconnect");
-            root.SetActive(false);
-            try
+            const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+            foreach (var member in typeof(GameStartSceneController).GetMembers(all))
             {
-                var controller = root.AddComponent<GameStartSceneController>();
-                typeof(GameStartSceneController).GetField("_pvpReconnectRemainingSeconds", PrivateInstance).SetValue(controller, 21);
-                var method = typeof(GameStartSceneController).GetMethod("BuildReconnectPvpButtonLabel", PrivateInstance);
-                Assert.That(method, Is.Not.Null);
-                Assert.That(method.Invoke(controller, null), Is.EqualTo("전투 재접속 (21초)"));
+                Assert.That(member.Name, Does.Not.Contain("ReconnectPvp"), member.Name);
+                Assert.That(member.Name, Does.Not.Contain("PvpReconnect"), member.Name);
             }
-            finally { Object.DestroyImmediate(root); }
         }
     }
 }

@@ -41,14 +41,13 @@ namespace Project333.Runtime.Presentation.Startup
                 AutoAssignAccountInfoPanel();
                 AutoAssignShopButton();
                 AutoAssignOwnedCardsButton();
-                AutoAssignReconnectPvpButton();
+                RemoveLegacyReconnectButton();
                 AutoAssignAccountLoginGate();
                 AutoAssignServerSettingsPanel();
                 RemoveLegacyAccountManagementPanels();
                 EnsureAccountInfoPanel();
                 EnsureShopButton();
                 EnsureOwnedCardsButton();
-                EnsureReconnectPvpButton();
                 EnsureBackgroundSprite();
                 EnsureStartButtonSprite();
                 ApplyBackgroundVisual();
@@ -57,7 +56,6 @@ namespace Project333.Runtime.Presentation.Startup
                 ApplyAccountInfoVisual();
                 ApplyShopButtonVisual();
                 ApplyOwnedCardsButtonVisual();
-                ApplyReconnectPvpButtonVisual();
                 if (_startGameButton != null)
                 {
                     _startGameButton.onClick.RemoveListener(StartGameFromUi);
@@ -80,7 +78,6 @@ namespace Project333.Runtime.Presentation.Startup
             if (_statusText != null) _statusText.text = string.Empty;
             if (_shopButton != null) _shopButton.interactable = true;
             if (_ownedCardsButton != null) _ownedCardsButton.interactable = true;
-            if (_reconnectPvpButton != null) _reconnectPvpButton.gameObject.SetActive(false);
             _accountLoginGate?.SetVisible(false);
             _nicknameSetupView?.SetVisible(false);
             if (_serverSettingsPanel != null) _serverSettingsPanel.gameObject.SetActive(false);

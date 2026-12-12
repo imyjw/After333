@@ -111,6 +111,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
         private void OnEnable()
         {
             if (TryInitializeTutorialCollection()) return;
+            Project333.Runtime.Presentation.Online.BattleAutoReturnCoordinator.Register(this);
             AccountOperationRecovery.Resolved += OnOperationResolved;
             if (!AccountSessionState.IsAuthenticated)
             {
@@ -133,6 +134,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
         private void OnDisable()
         {
+            Project333.Runtime.Presentation.Online.BattleAutoReturnCoordinator.Unregister(this);
             CloseCardDetailFromUi();
             AccountOperationRecovery.Resolved -= OnOperationResolved;
             CancelRefresh();

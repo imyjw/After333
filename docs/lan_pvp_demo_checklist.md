@@ -167,7 +167,7 @@ During the match, verify:
 
 ## Running-server reconnect and interruption policy
 
-The current source gives human/AI/run/challenge battles a 70-second reconnect grace from server disconnect detection. Relaunch and use the common `전투 재접속` action before the server deadline; existing turn deadlines and AI progression continue. Server restart cancels unfinished battles without a result and is not a reconnect test. These source expectations do not update or identify the running LAN binary.
+The current source gives human/AI/run/challenge battles a 70-second reconnect grace from server disconnect detection. Relaunch and sign in before the server deadline; the client returns to the battle automatically (no reconnect button since 2026-12-12); existing turn deadlines and AI progression continue. Server restart cancels unfinished battles without a result and is not a reconnect test. These source expectations do not update or identify the running LAN binary.
 
 ## 10. Finish The Battle
 
@@ -179,7 +179,7 @@ Expected result:
 - both clients leave battle cleanly
 - Draft/Start flow resumes
 - wins/losses are reflected on the correct accounts
-- no stale common `전투 재접속` button remains for the ended match
+- the client does not try to return to the ended match
 
 ## Quick Failure Map
 

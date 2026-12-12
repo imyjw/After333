@@ -18,7 +18,6 @@ namespace Project333.Runtime.Presentation.Draft
         private Action _tutorialGoldDungeonAction;
         private Func<bool> _tutorialCanInteract;
         private int _tutorialRemainingAttempts = 3;
-        private bool _tutorialReconnectExample;
         private bool IsTutorialPracticeMode => _tutorialPracticeLoaded || TutorialRuntimeIsolation.IsActive;
 
         public DraftOverlayPresenter TutorialDraftPresenter => _draftOverlayPresenter;
@@ -31,8 +30,7 @@ namespace Project333.Runtime.Presentation.Draft
 
         public void ConfigureTutorialPractice(IReadOnlyList<string> localDeckCardIds,
             IDraftOverlayHost host = null, Action onReturn = null, Action<string> onDeckPreviewReleased = null,
-            Action onGoldDungeon = null, Func<bool> canInteract = null, int remainingAttempts = 3,
-            bool showReconnectExample = false)
+            Action onGoldDungeon = null, Func<bool> canInteract = null, int remainingAttempts = 3)
         {
             if (!TutorialRuntimeIsolation.IsActive)
                 throw new InvalidOperationException("A tutorial host must be active before borrowing the draft scene.");
@@ -47,7 +45,6 @@ namespace Project333.Runtime.Presentation.Draft
             _tutorialGoldDungeonAction = onGoldDungeon;
             _tutorialCanInteract = canInteract;
             _tutorialRemainingAttempts = Mathf.Clamp(remainingAttempts, 0, 3);
-            _tutorialReconnectExample = showReconnectExample;
             if (_tutorialDraftHost != null) _draftOverlayPresenter?.Bind(_tutorialDraftHost);
             RefreshTutorialPracticeUi();
         }
@@ -93,7 +90,8 @@ namespace Project333.Runtime.Presentation.Draft
             var isDeckBuilding = IsDeckBuildingScene();
             RefreshBattleModeButton(_startPveBattleButton, $"골드 던전 ({_tutorialRemainingAttempts}/3)",
                 $"골드 던전 ({count}/33)", _startPveBattleButtonLabel, count >= 33);
-            RefreshBattleModeButton(_startPvpBattleButton, _tutorialReconnectExample ? "재접속 (70초)" : "전투", $"전투 ({count}/33)",
+            // No reconnect example since 2026-12-12 (CC-20261212-05): a lost battle is rejoined automatically.
+            RefreshBattleModeButton(_startPvpBattleButton, "전투", $"전투 ({count}/33)",
                 _startPvpBattleButtonLabel, count >= 33);
             if (_startPveBattleButton != null) _startPveBattleButton.gameObject.SetActive(!isDeckBuilding);
             if (_startPvpBattleButton != null) _startPvpBattleButton.gameObject.SetActive(!isDeckBuilding);

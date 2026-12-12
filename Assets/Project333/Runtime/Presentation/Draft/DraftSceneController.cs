@@ -451,6 +451,7 @@ namespace Project333.Runtime.Presentation.Draft
 
         private void OnDisable()
         {
+            BattleAutoReturnCoordinator.Unregister(this);
             CancelCompleteDraftSave();
             CancelDraftPickSave();
             CancelAccountRefresh();
@@ -2791,7 +2792,8 @@ namespace Project333.Runtime.Presentation.Draft
                 _reconnectDeadlineRealtime = _pendingAiChallengeReservation
                     ? 0f : UnityEngine.Time.unscaledTime + _reconnectRemainingSeconds;
                 _lastPresentedReconnectRemainingSeconds = _reconnectRemainingSeconds;
-
+                // No reconnect button to wait for (CC-20261212-05): go back to the battle now.
+                TryStartBattleAutoReturn();
             }
             catch (OperationCanceledException)
             {

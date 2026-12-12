@@ -10,6 +10,15 @@
 |---|---|---|---|---|---|
 | (현재 등록된 활성 작업 없음) | - | - | - | - | - |
 
+## 2026-12-12 — 전투 재접속 버튼 제거 → 진행 중 전투 자동 복귀 (`CC-20261212-05`)
+
+- **사용자 결정**: 시작 화면 '게임 시작'과 '상점' 사이에 생기던 '전투 재접속' 버튼을 없애고, 복귀할 수 있는 전투가 있으면 선택 없이 바로 그 전투로 들어간다(하스스톤 방식). 확인 즉시 안내 후 이동, **모든 메뉴 화면**(시작·덱·덱 빌딩·보유 카드·상점)에서 동작하되 진행 중인 요청이 끝난 뒤 이동, 입장 예약만 된 골드 던전도 자동 입장.
+- **변경(클라이언트만, 서버·DB·DTO 변경 없음)**: 새 `Presentation/Online/BattleAutoReturn.cs`(대상 판정 `BattleAutoReturnRules`, 반복 제한 `BattleAutoReturnAttempts` — 같은 계정·전투 10초 간격·연속 3번, 전투 첫 상태 수신 시 초기화)와 `BattleAutoReturnCoordinator.cs`(AccountSessionGuard처럼 앱 전체 하나, 등록된 메뉴 화면이 한가할 때만 `/battle/reconnect-status` 4초 조회·진입/로그인/앱 복귀 땐 즉시+`/ai-challenge/status`, '진행 중인 전투로 복귀합니다…' 0.4초 안내 후 기존 `QueueBattleReconnect`/`QueueAiChallengeBattleStart`로 전투 씬 로드). 화면별 `IBattleAutoReturnHost` 부분 파일 4개(시작·Draft·상점·보유 카드). 덱 화면은 기존 3초 조회 결과를 넘기고 중복 조회하지 않음. 시작 화면 버튼·카운트다운·수동 재접속 코드 삭제, 계정 갱신 끝에 즉시 확인 요청. `OnlineBattleConnectionTester` 첫 StateView에 횟수 초기화 1줄. Editor 메뉴 `Match Reconnect Button To Pixel Menu` 삭제. 튜토리얼 3단계 재접속 대사·'재접속 (70초)' 예시 라벨을 자동 복귀 설명으로 교체. 덱 화면 전투 버튼의 '전투 재접속 (N초)'는 자동 3번 실패 때의 수동 대비로 유지.
+- **씬**: `GameStart_VSlice`에 저장된 `CenterPanel/ButtonLayout/ReconnectPvpButton`은 실행 때 삭제되고, Editor에서 씬을 열면 같은 정리로 변경 표시가 생긴다 — **사용자가 GameStart 씬을 열어 저장해 주세요**(자동 저장 안 함, 다른 배치·GUID는 그대로).
+- **문서**: `battle_modes.md` 새 절 [전투 자동 복귀](docs/battle_modes.md#전투-자동-복귀-2026-12-12-cc-20261212-05), `single_device_login.md`, `account_nickname.md`, `tutorial_script_ko.md`(재접속 대사·지문), PvP 테스트 안내 3개(`public_pvp_tester_quickstart_ko.md`, `public_pvp_smoke_test_checklist.md`, `lan_pvp_demo_checklist.md`), `conversation_decisions.md` 결정, 인계 문서.
+- **검증**: 격리 Unity EditMode 관련 39개 클래스 448/450 PASS(`C:\After333Validation\TestResults\cc1205_autoreturn.xml`, 실패 2건 `TutorialCombatBattleTests`는 12-11 `cc1107_full.xml`에서도 같은 메시지로 실패하던 기존 문제), 마지막 수정 뒤 9개 클래스 162/162 PASS(`cc1205_autoreturn2.xml`, 새 `BattleAutoReturnTests` 40개). 검증 사본에는 이번 변경 파일만 복사했고 나머지는 작업 트리와 같음을 대조. `git diff --check` 이상 없음. 서버 변경 없어 서버 빌드·격리 DB 검사 생략. Play 화면·실기기(앱 종료 후 재실행, 다른 기기 로그인)·씬 저장 결과 미확인.
+- **다음 행동**: 사용자가 GameStart 씬 저장 → 새 앱 빌드로 실기기 확인(전투 중 앱 종료 → 재실행, 골드 던전, 다른 기기 로그인). 커밋·배포는 사용자 결정. (예약 해제.)
+
 ## 2026-12-11 — 빙결 해제 뒤 Run 등 전투 동작이 계속 재생되던 버그 (`CC-20261211-06`)
 
 - **증상(사용자 PvP vs AI)**: 상대 용사(`Hero`)가 내 프로스트를 공격했다가 반격으로 빙결됐다. 빙결이 풀린 뒤 Idle 대신 Run 애니메이션이 계속 재생됐다.

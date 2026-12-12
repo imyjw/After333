@@ -12,6 +12,15 @@
 
 Unity **6000.3.12f1**, uGUI, 서버 ASP.NET Core/.NET8, PostgreSQL18, HTTP/WSS 서버 권위 구조는 그대로다. 새 도구가 `AGENTS.md`를 자동으로 읽었다고 가정하지 말고 읽은 파일과 적용할 규칙을 첫 응답에서 확인한다.
 
+## 2026-12-12 전투 재접속 버튼 제거 → 자동 복귀 (`CC-20261212-05`, 소스 완료·격리 EditMode 검증·미커밋·서버 변경 없음·새 앱 미배포)
+
+- 규칙: 시작 화면의 '전투 재접속' 버튼 없음. 서버가 진행 중인 전투(사람·AI·런·골드 던전)나 `reserved` 골드 던전을 알려 주면 시작·덱·덱 빌딩·보유 카드·상점 어디서든 안내('진행 중인 전투로 복귀합니다…', 0.4초) 뒤 자동으로 전투 씬으로 간다. 화면의 요청(구매·강화·카드 선택·리롤·덱 저장·보상·포기·매칭·로그인 처리) 중에는 끝난 뒤 이동. 상세: [battle_modes.md](battle_modes.md#전투-자동-복귀-2026-12-12-cc-20261212-05).
+- 구조: `Presentation/Online/BattleAutoReturnCoordinator`(AccountSessionGuard처럼 `RuntimeInitializeOnLoadMethod`로 설치되는 DontDestroyOnLoad 하나) → 등록된 화면(`IBattleAutoReturnHost`)이 있을 때만 `/battle/reconnect-status`를 4초마다(진입·로그인·앱 복귀 땐 즉시, 이때만 `/ai-challenge/status`도) 조회. 덱 화면(`Draft_VSlice`)은 기존 3초 조회 결과를 `DraftSceneController.TryStartBattleAutoReturn` → `BattleAutoReturnCoordinator.TryStart`로 넘기고 코디네이터는 그 화면에서 따로 조회하지 않음. 판정·예약은 `BattleAutoReturnRules`(기존 `DraftRunSessionState.QueueBattleReconnect`/`QueueAiChallengeBattleStart` 재사용), 반복 제한은 `BattleAutoReturnAttempts`(계정·match별 10초 간격·연속 3번, 실제 전투 씬 로드 때만 집계, `OnlineBattleConnectionTester` 첫 StateView에서 초기화).
+- 시작 화면: 버튼 필드·생성·남은 시간 카운트다운·`ReconnectPvpBattleFromUi`·`RefreshPvpReconnectStatusAsync` 삭제. 계정 갱신 끝에 `RequestBattleAutoReturnCheck()`. 저장된 씬의 `CenterPanel/ButtonLayout/ReconnectPvpButton`은 `RemoveLegacyReconnectButton`이 실행 때 삭제하고 Editor에서는 씬을 변경 표시 → **사용자가 GameStart 씬을 열어 저장해야 파일에서 빠짐**. Editor 메뉴 `Match Reconnect Button To Pixel Menu` 삭제.
+- 튜토리얼: 3단계 재접속 대사를 자동 복귀 설명으로 바꾸고 전투 버튼의 '재접속 (70초)' 예시 라벨을 없앰(`ConfigureTutorialPractice`의 `showReconnectExample` 인자 삭제).
+- 남긴 것: 덱 화면 전투 버튼의 '전투 재접속 (N초)' 라벨·수동 재접속 경로는 자동 이동이 3번 실패했을 때의 대비로 그대로 둠. 서버·DB·DTO 변경 없음.
+- 검증: 격리 Unity EditMode(`C:\After333Validation`, 이번 변경 파일만 복사·대조) 관련 39개 클래스 448/450 PASS(`TestResults\cc1205_autoreturn.xml`) — 실패 2건 `TutorialCombatBattleTests.ActualCombat…`(기대 23)·`AttemptBuildingMove…`는 12-11 `cc1107_full.xml` 등 이전 실행에서도 같은 메시지로 실패하던 기존 문제. 코디네이터 마지막 수정 뒤 재실행 9개 클래스 162/162 PASS(`cc1205_autoreturn2.xml`, 새 `BattleAutoReturnTests` 40개 포함). 서버 변경이 없어 서버 빌드·격리 DB 검사는 하지 않음. Play 화면·실기기(앱 종료 후 재실행·기기 교체)·씬 저장 결과는 미확인.
+
 ## 2026-12-10 커밋 정리·푸시·운영 배포 (`CC-20261210-11`, 운영 배포 완료)
 
 - HEAD `c3eee06e` 푸시(100MB 넘는 미참조 TMP 폰트 에셋 2개·`__pycache__`를 커밋에서 빼고 `.gitignore` 추가). 운영 `Lightsail_20261210_202407`(같은 커밋) 배포, 마이그레이션 `0029_account_nicknames` 적용, 엔드포인트 스모크 테스트 통과. 기존 계정 이름이 `모험가`로 바뀌었으며 `PROJECT333_REQUIRE_NICKNAME`은 새 클라이언트 배포 후 켠다.

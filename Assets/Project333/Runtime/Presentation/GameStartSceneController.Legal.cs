@@ -162,7 +162,6 @@ namespace Project333.Runtime.Presentation.Startup
                 _consentVerifiedKey = string.Empty;
                 _consentRequired = false;
                 ResetNicknameState();
-                ClearPvpReconnectStatus();
                 ClearServerUnreachable();
                 SetStatus("계정이 삭제되었습니다. 이용해 주셔서 감사합니다.");
                 return "계정이 삭제되었습니다.\n이용해 주셔서 감사합니다.";

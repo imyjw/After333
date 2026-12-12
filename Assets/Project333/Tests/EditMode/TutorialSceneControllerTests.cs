@@ -470,8 +470,8 @@ namespace Project333.Tests.EditMode
                 Assert.That(Button("NextButton").gameObject.activeSelf, Is.True);
                 var label = Field<Text>(draft, "_startPveBattleButtonLabel").text;
                 Assert.That(label, Does.Contain(cue == TutorialCue.GoldDungeonRemaining ? "1/3" : "3/3"));
-                Assert.That(Field<Text>(draft, "_startPvpBattleButtonLabel").text,
-                    Is.EqualTo(cue == TutorialCue.Reconnect ? "재접속 (70초)" : "전투"));
+                // No reconnect button example since CC-20261212-05: the battle is rejoined automatically.
+                Assert.That(Field<Text>(draft, "_startPvpBattleButtonLabel").text, Is.EqualTo("전투"));
                 draft.StartPveBattleFromUi(); draft.StartPvpBattleFromUi();
                 Assert.That(controller.Session.StepIndex, Is.EqualTo(step));
                 Assert.That(controller.Session.PracticeGoldDungeonRemaining, Is.EqualTo(3));

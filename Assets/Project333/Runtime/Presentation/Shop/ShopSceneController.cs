@@ -58,6 +58,7 @@ namespace Project333.Runtime.Presentation.Shop
         private void OnEnable()
         {
             if (TryInitializeTutorialShop()) return;
+            Project333.Runtime.Presentation.Online.BattleAutoReturnCoordinator.Register(this);
             AccountOperationRecovery.Resolved += OnOperationResolved;
             if (!AccountSessionState.IsAuthenticated) { ReturnToStartSceneFromUi(); return; }
             CaptureDisplayContext();
@@ -68,6 +69,7 @@ namespace Project333.Runtime.Presentation.Shop
 
         private void OnDisable()
         {
+            Project333.Runtime.Presentation.Online.BattleAutoReturnCoordinator.Unregister(this);
             AccountOperationRecovery.Resolved -= OnOperationResolved;
             CancelRequest();
             HideCardPack();

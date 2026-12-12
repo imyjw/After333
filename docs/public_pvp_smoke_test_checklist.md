@@ -200,17 +200,15 @@ StateView -> 2 client(s)
 Use two clients already inside the same PvP battle.
 
 1. Close Client B or disconnect its network.
-2. Client A should see:
+2. Client A should see the opponent reconnect waiting message:
 
 ```text
-전투 재접속 (70초)
+상대의 재접속을 기다리는 중...70
 ```
-
-or the current reconnect waiting message.
 
 3. Before the server's 70-second grace expires, reopen Client B.
 4. Log in with the same account.
-5. Press the PvP reconnect button if it appears.
+5. Do not press anything: since 2026-12-12 there is no reconnect button and Client B returns to the battle automatically after sign-in.
 6. Confirm Client B returns to the same battle.
 
 Pass if battle state is restored and both clients can continue.

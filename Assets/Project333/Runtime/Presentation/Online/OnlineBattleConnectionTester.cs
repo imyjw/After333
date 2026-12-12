@@ -1639,6 +1639,8 @@ namespace Project333.Runtime.Presentation.Online
                     if (!_hasReceivedFirstStateView && envelope.StateView != null)
                     {
                         _hasReceivedFirstStateView = true;
+                        // The battle was joined: a later disconnect in it may return automatically again.
+                        BattleAutoReturnAttempts.NotifyBattleJoined(AccountSessionState.AccountId, _matchId);
                         var wasPvpMatchmaking = _battleBootstrapper != null &&
                                                 _battleBootstrapper.IsPvpMatchmakingOverlayVisible &&
                                                 !_battleBootstrapper.IsCancellingPvpMatchmaking;

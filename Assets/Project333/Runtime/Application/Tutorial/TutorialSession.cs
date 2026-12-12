@@ -77,7 +77,7 @@ namespace Project333.Runtime.Application.Tutorial
             new TutorialStep("승리하면 상점과 강화에 쓸 수 있는 10골드를 얻네. 골드… 아주 훌륭한 보상이지! 이 골드는 전투 안에서 쓰는 골드 자원과는 별개라네.", TutorialCue.GoldDungeonReward),
             new TutorialStep("골드 던전의 결과는 이번 런의 Win과 Loss를 바꾸지 않네. 런마다 3번 부여되는 보너스 스테이지지. 런이 끝나고 티켓 3개로 새로운 런을 시작하면, 그 런에서 다시 3번 도전할 수 있네.", TutorialCue.GoldDungeonRules),
             new TutorialStep("‘골드 던전 1/3’이라고 표시되어 있으면 이번 런에서 도전 가능 횟수가 한 번 남았다는 뜻이네. 이미 한 번 사용했다는 뜻은 아니지. 남은 횟수는 다음 런으로 이월되지 않네.", TutorialCue.GoldDungeonRemaining),
-            new TutorialStep("전투 중 연결이 끊겼다면 서둘러 돌아오게. 연결이 끊긴 후 70초 동안은 화면에 보이는 ‘게임 재접속’버튼 으로 같은 전투에 복귀할 수 있네.", TutorialCue.Reconnect),
+            new TutorialStep("전투 중 연결이 끊겼다면 서둘러 돌아오게. 연결이 끊긴 후 70초 안에 다시 접속하면 진행 중이던 전투로 자동으로 돌아간다네.", TutorialCue.Reconnect),
             new TutorialStep("다만, 그동안 턴 시간과 상대의 행동은 계속 진행되네. 오래 자리를 비우면 전투가 기다려주지는 않지.", TutorialCue.Reconnect),
             new TutorialStep("이제 골드 던전으로 전투를 배워보세.", TutorialCue.GoldDungeonPractice),
             new TutorialStep("초록색으로 표시한 ‘골드 던전’ 버튼을 눌러보게. 실제 도전 횟수가 줄어들지 않으니 안심하게.", TutorialCue.GoldDungeonPractice, TutorialAction.StartGoldDungeon),

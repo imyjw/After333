@@ -152,8 +152,7 @@ namespace Project333.Runtime.Presentation.Tutorial
             _practiceLobby = draft;
             draft.ConfigureTutorialPractice(_session.DraftCardIds, this, ReturnToStart,
                 OnLobbyDeckPreviewReleased, StartPracticeGoldDungeon, () => CanPractice,
-                _session.CurrentStep.Cue == TutorialCue.GoldDungeonRemaining ? 1 : _session.PracticeGoldDungeonRemaining,
-                _session.CurrentStep.Cue == TutorialCue.Reconnect);
+                _session.CurrentStep.Cue == TutorialCue.GoldDungeonRemaining ? 1 : _session.PracticeGoldDungeonRemaining);
             if (_session.IsDraftReady)
             {
                 _practiceDraft = null;

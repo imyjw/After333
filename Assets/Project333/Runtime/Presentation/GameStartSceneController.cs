@@ -64,14 +64,6 @@ namespace Project333.Runtime.Presentation.Startup
         [SerializeField] private Color _ownedCardsButtonColor = new Color(0.16f, 0.2f, 0.32f, 0.94f);
         [SerializeField] private Color _ownedCardsButtonTextColor = Color.white;
         [SerializeField] private int _ownedCardsButtonFontSize = 24;
-        [SerializeField] private Button _reconnectPvpButton;
-        [SerializeField] private Text _reconnectPvpButtonLabel;
-        [SerializeField] private bool _applyReconnectPvpButtonLayout;
-        [SerializeField] private Vector2 _reconnectPvpButtonSize = new Vector2(360f, 64f);
-        [SerializeField] private Vector2 _reconnectPvpButtonPosition = new Vector2(0f, -384f);
-        [SerializeField] private Color _reconnectPvpButtonColor = new Color(0.42f, 0.12f, 0.08f, 0.96f);
-        [SerializeField] private Color _reconnectPvpButtonTextColor = Color.white;
-        [SerializeField] private int _reconnectPvpButtonFontSize = 24;
         [Header("Google Auth")]
         [SerializeField] private RectTransform _googleAuthPanel;
         [SerializeField] private Text _googleAuthTitleText;
@@ -158,15 +150,6 @@ namespace Project333.Runtime.Presentation.Startup
         private bool _shopButtonLabelNeedsDefaultLayout;
         private bool _ownedCardsButtonNeedsDefaultLayout;
         private bool _ownedCardsButtonLabelNeedsDefaultLayout;
-        private bool _reconnectPvpButtonNeedsDefaultLayout;
-        private bool _reconnectPvpButtonLabelNeedsDefaultLayout;
-        private PvpReconnectStatusResponse _battleReconnectStatus;
-        private bool _pendingAiChallengeReservation;
-        private bool _hasPvpReconnectableBattle;
-        private string _pvpReconnectMatchId = string.Empty;
-        private int _pvpReconnectRemainingSeconds;
-        private float _pvpReconnectDeadlineRealtime;
-        private int _lastPresentedPvpReconnectRemainingSeconds = -1;
         private bool _googleAuthPanelNeedsDefaultLayout;
         private bool _googleAuthTitleNeedsDefaultLayout;
         private bool _googleLoginButtonNeedsDefaultLayout;
@@ -237,6 +220,7 @@ namespace Project333.Runtime.Presentation.Startup
             // Awake already built the UI; a later re-enable only needs the listener OnDisable removed.
             if (_startUiInitialized) EnsureTutorialEntryButton();
             else InitializeStartUi();
+            RegisterBattleAutoReturnHost();
             StartAccountRestoreIfNeeded();
             RefreshUi();
         }
@@ -253,7 +237,7 @@ namespace Project333.Runtime.Presentation.Startup
             AutoAssignAccountInfoPanel();
             AutoAssignShopButton();
             AutoAssignOwnedCardsButton();
-            AutoAssignReconnectPvpButton();
+            RemoveLegacyReconnectButton();
             AutoAssignAccountLoginGate();
             AutoAssignNicknameSetupView();
             AutoAssignServerSettingsPanel();
@@ -261,7 +245,6 @@ namespace Project333.Runtime.Presentation.Startup
             EnsureAccountInfoPanel();
             EnsureShopButton();
             EnsureOwnedCardsButton();
-            EnsureReconnectPvpButton();
             EnsureAccountLoginGate();
             EnsureNicknameSetupView();
             EnsureServerSettingsPanel();
@@ -273,7 +256,6 @@ namespace Project333.Runtime.Presentation.Startup
             ApplyAccountInfoVisual();
             ApplyShopButtonVisual();
             ApplyOwnedCardsButtonVisual();
-            ApplyReconnectPvpButtonVisual();
             ApplyServerSettingsPanelVisual();
             BindAccountLoginGate();
             EnsureDevelopmentSmokePanel();
@@ -285,6 +267,7 @@ namespace Project333.Runtime.Presentation.Startup
 
         private void OnDisable()
         {
+            UnregisterBattleAutoReturnHost();
             UnbindTutorialEntryButton();
             CancelAccountRestore();
             CancelReplacementLoginReadiness();
@@ -297,35 +280,7 @@ namespace Project333.Runtime.Presentation.Startup
         private void Update()
         {
             if (IsTutorialPracticeMode) return;
-            UpdatePvpReconnectCountdown();
             UpdateServerReconnect();
-        }
-
-        private void UpdatePvpReconnectCountdown()
-        {
-            if (!_hasPvpReconnectableBattle || _pvpReconnectDeadlineRealtime <= 0f)
-            {
-                return;
-            }
-
-            var remainingSeconds = Mathf.Max(
-                0,
-                Mathf.CeilToInt(_pvpReconnectDeadlineRealtime - UnityEngine.Time.unscaledTime));
-            if (remainingSeconds == _lastPresentedPvpReconnectRemainingSeconds)
-            {
-                return;
-            }
-
-            _lastPresentedPvpReconnectRemainingSeconds = remainingSeconds;
-            _pvpReconnectRemainingSeconds = remainingSeconds;
-
-            if (remainingSeconds <= 0)
-            {
-                ClearPvpReconnectStatus();
-                SetStatus("전투 재접속 시간이 만료되었습니다. 새 전투를 시작해 주세요.");
-            }
-
-            RefreshUi();
         }
 
         private void OnDestroy()
@@ -397,7 +352,7 @@ namespace Project333.Runtime.Presentation.Startup
             AutoAssignAccountInfoPanel();
             AutoAssignShopButton();
             AutoAssignOwnedCardsButton();
-            AutoAssignReconnectPvpButton();
+            RemoveLegacyReconnectButton();
             AutoAssignAccountLoginGate();
             AutoAssignNicknameSetupView();
             AutoAssignServerSettingsPanel();
@@ -407,7 +362,6 @@ namespace Project333.Runtime.Presentation.Startup
                 EnsureAccountInfoPanel();
                 EnsureShopButton();
                 EnsureOwnedCardsButton();
-                EnsureReconnectPvpButton();
                 EnsureAccountLoginGate();
                 EnsureNicknameSetupView();
                 EnsureServerSettingsPanel();
@@ -420,7 +374,6 @@ namespace Project333.Runtime.Presentation.Startup
             ApplyAccountInfoVisual();
             ApplyShopButtonVisual();
             ApplyOwnedCardsButtonVisual();
-            ApplyReconnectPvpButtonVisual();
             ApplyServerSettingsPanelVisual();
 #if UNITY_EDITOR
             // Validation runs on every scene open/recompile; only a real UI change may dirty the scene.
@@ -573,7 +526,6 @@ namespace Project333.Runtime.Presentation.Startup
                 AccountSessionState.ClearSavedSession();
                 // The next account must not inherit this account's local run record (CC-20261210-03).
                 DraftRunSessionState.ResetSessionState();
-                ClearPvpReconnectStatus();
                 ClearServerUnreachable();
                 _consentRequired = false;
                 ResetNicknameState();
@@ -718,130 +670,6 @@ namespace Project333.Runtime.Presentation.Startup
             SceneManager.LoadScene(sceneName);
         }
 
-        public async void ReconnectPvpBattleFromUi()
-        {
-            if (IsTutorialPracticeMode) return;
-            if (!CanReconnectPvpBattle())
-            {
-                const string status = "이전 전투가 이미 종료되었습니다.";
-                SetStatus(status);
-                SimpleNoticeToast.Show("GameStartNoticeToastCanvas", status);
-                RefreshUi();
-                return;
-            }
-
-            var previousWins = AccountSessionState.ActiveRunWins;
-            var previousLosses = AccountSessionState.ActiveRunLosses;
-            CancelRunStart();
-            _runStartCancellation = new CancellationTokenSource();
-            _isStartingRun = true;
-            SetStatus("전투 재접속 가능 여부를 확인하는 중입니다.");
-            RefreshUi();
-
-            var canLaunchBattleScene = false;
-            var reconnectUnavailableStatus = string.Empty;
-            try
-            {
-                canLaunchBattleScene = await RefreshPvpReconnectBeforeLaunchAsync(
-                        _runStartCancellation.Token);
-                if (!canLaunchBattleScene)
-                {
-                    reconnectUnavailableStatus = BuildFinishedPvpReconnectStatusText(previousWins, previousLosses);
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning($"After333 PVP reconnect preflight failed on start scene: {ex.Message}");
-                const string status = "서버 연결에 실패했습니다. 나중에 다시 시도해주세요.";
-                SetStatus(status);
-                SimpleNoticeToast.Show("GameStartNoticeToastCanvas", status);
-                RefreshUi();
-                return;
-            }
-            finally
-            {
-                _isStartingRun = false;
-                CancelRunStart();
-                RefreshUi();
-            }
-
-            if (!canLaunchBattleScene)
-            {
-                if (!string.IsNullOrWhiteSpace(reconnectUnavailableStatus))
-                {
-                    SetStatus(reconnectUnavailableStatus);
-                    SimpleNoticeToast.Show("GameStartNoticeToastCanvas", reconnectUnavailableStatus);
-                }
-
-                return;
-            }
-
-            var battleSceneName = string.IsNullOrWhiteSpace(_battleSceneName)
-                ? "Battle_VSlice"
-                : _battleSceneName;
-            if (!UnityEngine.Application.CanStreamedLevelBeLoaded(battleSceneName))
-            {
-                SetStatus("전투 씬을 찾을 수 없습니다. Build Settings에 Battle_VSlice가 포함되어 있는지 확인해 주세요.");
-                RefreshUi();
-                return;
-            }
-
-            DraftRunSessionState.ConfigureSceneNames(_draftSceneName, _battleSceneName);
-            DraftRunSessionState.EnsureAccountScope(AccountSessionState.AccountId);
-            if (_pendingAiChallengeReservation)
-                DraftRunSessionState.QueueAiChallengeBattleStart(
-                    _battleReconnectStatus.ResolvedMatchId, _battleReconnectStatus.ResolvedAiChallengeAttemptId);
-            else
-                DraftRunSessionState.QueueBattleReconnect(_battleReconnectStatus);
-            SetStatus("끊긴 전투에 재접속합니다.");
-            RefreshUi();
-            SceneManager.LoadScene(battleSceneName);
-        }
-
-        private async Task<bool> RefreshPvpReconnectBeforeLaunchAsync(CancellationToken cancellationToken)
-        {
-            var client = new GuestAuthClient(AccountServerUrl);
-            await RefreshPvpReconnectStatusAsync(client, cancellationToken);
-            if (_hasPvpReconnectableBattle)
-            {
-                return true;
-            }
-
-            await RefreshServerAccountStateAsync(cancellationToken);
-            if (_hasPvpReconnectableBattle)
-            {
-                return true;
-            }
-
-            return false;
-        }
-
-        private static string BuildFinishedPvpReconnectStatusText(int previousWins, int previousLosses)
-        {
-            var currentWins = AccountSessionState.HasResumableRun
-                ? AccountSessionState.ActiveRunWins
-                : AccountSessionState.LatestRunWins;
-            var currentLosses = AccountSessionState.HasResumableRun
-                ? AccountSessionState.ActiveRunLosses
-                : AccountSessionState.LatestRunLosses;
-
-            if (currentWins > previousWins)
-            {
-                return "이전 전투에서 승리했습니다.";
-            }
-
-            if (currentLosses > previousLosses)
-            {
-                return "이전 전투에서 패배했습니다.";
-            }
-
-            return "이전 전투가 이미 종료되었습니다.";
-        }
-
         private void LoadDeckBuildingSceneOrDraftFallback()
         {
             var deckBuildingSceneName = ResolveDeckBuildingSceneName();
@@ -949,17 +777,6 @@ namespace Project333.Runtime.Presentation.Startup
             if (_ownedCardsButtonLabel != null)
             {
                 _ownedCardsButtonLabel.text = "보유 카드";
-            }
-
-            if (_reconnectPvpButton != null)
-            {
-                _reconnectPvpButton.gameObject.SetActive(_useServerAccount && _hasPvpReconnectableBattle);
-                _reconnectPvpButton.interactable = CanReconnectPvpBattle();
-            }
-
-            if (_reconnectPvpButtonLabel != null)
-            {
-                _reconnectPvpButtonLabel.text = BuildReconnectPvpButtonLabel();
             }
 
             RefreshServerSettingsPanelUi();
@@ -1124,7 +941,6 @@ namespace Project333.Runtime.Presentation.Startup
             CancelGoogleAuth();
             CancelLogout();
             CancelRunStart();
-            ClearPvpReconnectStatus();
             ClearServerUnreachable();
             _consentRequired = false;
             ResetNicknameState();
@@ -1412,15 +1228,6 @@ namespace Project333.Runtime.Presentation.Startup
             _runStartCancellation.Cancel();
             _runStartCancellation.Dispose();
             _runStartCancellation = null;
-        }
-
-        private string BuildReconnectPvpButtonLabel()
-        {
-            if (_pendingAiChallengeReservation) return "전투 이어하기";
-            var remainingText = _pvpReconnectRemainingSeconds > 0
-                ? $" ({_pvpReconnectRemainingSeconds}초)"
-                : string.Empty;
-            return $"전투 재접속{remainingText}";
         }
 
         private string BuildStartButtonLabel()
@@ -2025,18 +1832,6 @@ namespace Project333.Runtime.Presentation.Startup
                      AccountSessionState.Tickets >= _ticketCost);
         }
 
-        private bool CanReconnectPvpBattle()
-        {
-            return _useServerAccount &&
-                   _hasPvpReconnectableBattle &&
-                   AccountSessionState.IsAuthenticated &&
-                   !_isAuthenticating &&
-                   !IsAccountAuthBusy &&
-                   !_isStartingRun &&
-                   !_authFailed &&
-                   !_serverUnreachable &&
-                   !IsAccountSetupPending;
-        }
         private void RefreshGoogleAuthPanelUi()
         {
             var providerKind = GoogleIdTokenProviderFactory.CurrentPlatformKind;
@@ -2209,7 +2004,6 @@ namespace Project333.Runtime.Presentation.Startup
                 CancelAccountRestore();
                 CancelReplacementLoginReadiness();
                 CancelGoogleAuth();
-                ClearPvpReconnectStatus();
                 ClearServerUnreachable();
                 AccountSessionState.ClearSavedSession();
                 DraftRunSessionState.ResetSessionState();
@@ -2374,78 +2168,9 @@ namespace Project333.Runtime.Presentation.Startup
                 AccountSessionState.SessionToken,
                 cancellationToken);
             AccountSessionState.ApplyMeResponse(response);
-            await RefreshPvpReconnectStatusAsync(client, cancellationToken);
             await RefreshConsentRequirementAsync(client, cancellationToken);
             await RefreshNicknameRequirementAsync(client, cancellationToken);
-        }
-
-        private async Task RefreshPvpReconnectStatusAsync(
-            GuestAuthClient client,
-            CancellationToken cancellationToken)
-        {
-            ClearPvpReconnectStatus();
-
-            if (client == null || !AccountSessionState.IsAuthenticated)
-            {
-                return;
-            }
-
-            try
-            {
-                var response = await client.GetBattleReconnectStatusAsync(
-                    AccountSessionState.SessionToken,
-                    cancellationToken);
-                if (response == null || !response.ResolvedHasReconnectableBattle)
-                {
-                    var challenge = await new AiChallengeClient(AccountServerUrl).GetStatusAsync(
-                        AccountSessionState.SessionToken, cancellationToken);
-                    var pending = challenge != null && challenge.IsForRun(AccountSessionState.ActiveRunId)
-                        ? challenge.PendingAttempt : null;
-                    if (pending == null || !string.Equals(pending.RunId, AccountSessionState.ActiveRunId, StringComparison.OrdinalIgnoreCase) ||
-                        !string.Equals(pending.Status, "reserved", StringComparison.OrdinalIgnoreCase)) return;
-                    _pendingAiChallengeReservation = true;
-                    response = new PvpReconnectStatusResponse
-                    {
-                        HasReconnectableBattle = true, MatchId = pending.MatchId, RemainingSeconds = 60,
-                        BattleMode = "pve", GameMode = "ai_challenge", AiChallengeAttemptId = pending.AttemptId
-                    };
-                }
-                _battleReconnectStatus = response;
-
-                var remainingSeconds = Math.Max(0, response.ResolvedRemainingSeconds);
-                if (remainingSeconds <= 0)
-                {
-                    return;
-                }
-
-                _hasPvpReconnectableBattle = true;
-                _pvpReconnectMatchId = response.ResolvedMatchId ?? string.Empty;
-                _pvpReconnectRemainingSeconds = _pendingAiChallengeReservation ? 0 : remainingSeconds;
-                _pvpReconnectDeadlineRealtime = _pendingAiChallengeReservation
-                    ? 0f : UnityEngine.Time.unscaledTime + _pvpReconnectRemainingSeconds;
-                _lastPresentedPvpReconnectRemainingSeconds = _pvpReconnectRemainingSeconds;
-                Debug.Log(
-                    $"[After333 Start] PVP reconnect available: match={FormatLogValue(_pvpReconnectMatchId)} remaining={_pvpReconnectRemainingSeconds}s");
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning($"After333 PVP reconnect status refresh failed on start scene: {ex.Message}");
-            }
-        }
-
-        private void ClearPvpReconnectStatus()
-        {
-            _hasPvpReconnectableBattle = false;
-            _battleReconnectStatus = null;
-            _pendingAiChallengeReservation = false;
-            _pvpReconnectMatchId = string.Empty;
-            _pvpReconnectRemainingSeconds = 0;
-            _pvpReconnectDeadlineRealtime = 0f;
-            _lastPresentedPvpReconnectRemainingSeconds = -1;
+            RequestBattleAutoReturnCheck();
         }
 
         private string BuildResumeStatusText(string displayName = null)
@@ -2700,32 +2425,6 @@ namespace Project333.Runtime.Presentation.Startup
             if (_ownedCardsButtonLabel == null && _ownedCardsButton != null)
             {
                 _ownedCardsButtonLabel = _ownedCardsButton.GetComponentInChildren<Text>(true);
-            }
-        }
-
-        private void AutoAssignReconnectPvpButton()
-        {
-            if (_reconnectPvpButton == null)
-            {
-                RectTransform buttonTransform = null;
-                if (transform.Find("CenterPanel/ReconnectPvpButton") is RectTransform centerButtonTransform)
-                {
-                    buttonTransform = centerButtonTransform;
-                }
-                else if (transform.Find("ReconnectPvpButton") is RectTransform rootButtonTransform)
-                {
-                    buttonTransform = rootButtonTransform;
-                }
-
-                if (buttonTransform != null)
-                {
-                    _reconnectPvpButton = buttonTransform.GetComponent<Button>();
-                }
-            }
-
-            if (_reconnectPvpButtonLabel == null && _reconnectPvpButton != null)
-            {
-                _reconnectPvpButtonLabel = _reconnectPvpButton.GetComponentInChildren<Text>(true);
             }
         }
 
@@ -3441,58 +3140,6 @@ namespace Project333.Runtime.Presentation.Startup
             ApplyOwnedCardsButtonVisual();
         }
 
-        private void EnsureReconnectPvpButton()
-        {
-            var parent = ResolveCenterButtonParent();
-            if (parent == null)
-            {
-                return;
-            }
-
-            if (_reconnectPvpButton == null)
-            {
-                var buttonObject = new GameObject("ReconnectPvpButton", typeof(RectTransform), typeof(Image), typeof(Button));
-                RegisterEditorCreatedObject(buttonObject);
-                var buttonTransform = buttonObject.GetComponent<RectTransform>();
-                buttonTransform.SetParent(parent, false);
-                _reconnectPvpButton = buttonObject.GetComponent<Button>();
-                _reconnectPvpButtonNeedsDefaultLayout = true;
-            }
-
-            if (_reconnectPvpButtonLabel == null)
-            {
-                if (_reconnectPvpButton.transform.Find("ReconnectPvpButtonLabel") is RectTransform labelTransform)
-                {
-                    _reconnectPvpButtonLabel = labelTransform.GetComponent<Text>();
-                    if (_reconnectPvpButtonLabel == null)
-                    {
-                        _reconnectPvpButtonLabel = labelTransform.gameObject.AddComponent<Text>();
-                        _reconnectPvpButtonLabelNeedsDefaultLayout = true;
-                    }
-                }
-                else if (_reconnectPvpButton.transform.Find("Label") is RectTransform genericLabelTransform)
-                {
-                    _reconnectPvpButtonLabel = genericLabelTransform.GetComponent<Text>();
-                    if (_reconnectPvpButtonLabel == null)
-                    {
-                        _reconnectPvpButtonLabel = genericLabelTransform.gameObject.AddComponent<Text>();
-                        _reconnectPvpButtonLabelNeedsDefaultLayout = true;
-                    }
-                }
-                else
-                {
-                    var labelObject = new GameObject("ReconnectPvpButtonLabel", typeof(RectTransform), typeof(Text));
-                    RegisterEditorCreatedObject(labelObject);
-                    var labelRect = labelObject.GetComponent<RectTransform>();
-                    labelRect.SetParent(_reconnectPvpButton.transform, false);
-                    _reconnectPvpButtonLabel = labelObject.GetComponent<Text>();
-                    _reconnectPvpButtonLabelNeedsDefaultLayout = true;
-                }
-            }
-
-            ApplyReconnectPvpButtonVisual();
-        }
-
         private void EnsureShopButton()
         {
             var parent = ResolveCenterButtonParent();
@@ -3713,86 +3360,6 @@ namespace Project333.Runtime.Presentation.Startup
                 labelRect.offsetMin = new Vector2(12f, 8f);
                 labelRect.offsetMax = new Vector2(-12f, -8f);
                 _ownedCardsButtonLabelNeedsDefaultLayout = false;
-            }
-        }
-
-        private void ApplyReconnectPvpButtonVisual()
-        {
-            if (_reconnectPvpButton == null)
-            {
-                return;
-            }
-
-            var applyDefaultButtonVisual = _reconnectPvpButtonNeedsDefaultLayout;
-            var buttonRect = _reconnectPvpButton.GetComponent<RectTransform>();
-            if (buttonRect != null && (_applyReconnectPvpButtonLayout || _reconnectPvpButtonNeedsDefaultLayout))
-            {
-                buttonRect.anchorMin = new Vector2(0.5f, 0.5f);
-                buttonRect.anchorMax = new Vector2(0.5f, 0.5f);
-                buttonRect.pivot = new Vector2(0.5f, 0.5f);
-                buttonRect.sizeDelta = _reconnectPvpButtonSize;
-                buttonRect.anchoredPosition = _reconnectPvpButtonPosition;
-                _reconnectPvpButtonNeedsDefaultLayout = false;
-            }
-
-            var buttonImage = _reconnectPvpButton.GetComponent<Image>();
-            if (buttonImage == null)
-            {
-                buttonImage = _reconnectPvpButton.gameObject.AddComponent<Image>();
-                applyDefaultButtonVisual = true;
-            }
-
-            if (buttonImage != null && applyDefaultButtonVisual)
-            {
-                buttonImage.color = _reconnectPvpButtonColor;
-                buttonImage.raycastTarget = true;
-            }
-
-            if (_reconnectPvpButton.targetGraphic == null && buttonImage != null)
-            {
-                _reconnectPvpButton.targetGraphic = buttonImage;
-            }
-
-            if (applyDefaultButtonVisual)
-            {
-                var colors = _reconnectPvpButton.colors;
-                colors.normalColor = Color.white;
-                colors.highlightedColor = new Color(1f, 1f, 1f, 0.94f);
-                colors.pressedColor = new Color(1f, 0.82f, 0.72f, 0.92f);
-                colors.disabledColor = new Color(0.38f, 0.38f, 0.38f, 0.62f);
-                _reconnectPvpButton.colors = colors;
-            }
-
-            _reconnectPvpButton.onClick.RemoveListener(ReconnectPvpBattleFromUi);
-            _reconnectPvpButton.onClick.AddListener(ReconnectPvpBattleFromUi);
-
-            if (_reconnectPvpButtonLabel == null)
-            {
-                return;
-            }
-
-            if (_reconnectPvpButtonLabelNeedsDefaultLayout)
-            {
-                _reconnectPvpButtonLabel.font = ResolveRuntimeFont();
-                _reconnectPvpButtonLabel.fontSize = _reconnectPvpButtonFontSize;
-                _reconnectPvpButtonLabel.fontStyle = FontStyle.Bold;
-                _reconnectPvpButtonLabel.alignment = TextAnchor.MiddleCenter;
-                _reconnectPvpButtonLabel.color = _reconnectPvpButtonTextColor;
-                _reconnectPvpButtonLabel.horizontalOverflow = HorizontalWrapMode.Wrap;
-                _reconnectPvpButtonLabel.verticalOverflow = VerticalWrapMode.Overflow;
-                _reconnectPvpButtonLabel.supportRichText = false;
-                _reconnectPvpButtonLabel.raycastTarget = false;
-            }
-            _reconnectPvpButtonLabel.text = BuildReconnectPvpButtonLabel();
-
-            if (_reconnectPvpButtonLabelNeedsDefaultLayout)
-            {
-                var labelRect = _reconnectPvpButtonLabel.rectTransform;
-                labelRect.anchorMin = Vector2.zero;
-                labelRect.anchorMax = Vector2.one;
-                labelRect.offsetMin = new Vector2(12f, 8f);
-                labelRect.offsetMax = new Vector2(-12f, -8f);
-                _reconnectPvpButtonLabelNeedsDefaultLayout = false;
             }
         }
 

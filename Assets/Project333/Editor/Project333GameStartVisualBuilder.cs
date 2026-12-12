@@ -33,37 +33,17 @@ namespace Project333.Editor
             {
                 var controller = scene.GetRootGameObjects()
                     .SelectMany(root => root.GetComponentsInChildren<GameStartSceneController>(true)).FirstOrDefault();
-                if (controller != null && controller.PixelMenuLayoutVersion >= 2) return;
-            }
-            else if (File.ReadAllText(ScenePath).Contains("_pixelMenuLayoutVersion: 2")) return;
-            ApplyReconnectPixelLayout();
-        }
-
-        [MenuItem("Tools/Project333/Start/Match Reconnect Button To Pixel Menu")]
-        public static void ApplyReconnectPixelLayout()
-        {
-            if (EditorApplication.isPlayingOrWillChangePlaymode) return;
-            var scene = SceneManager.GetSceneByPath(ScenePath);
-            var closeAfter = !scene.IsValid() || !scene.isLoaded;
-            if (closeAfter)
-                scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Additive);
-            var wasDirty = scene.isDirty;
-            var controller = scene.GetRootGameObjects()
-                .SelectMany(root => root.GetComponentsInChildren<GameStartSceneController>(true)).Single();
-            if (controller.PixelMenuLayoutVersion < 1)
-            {
-                ApplyPixelMenuLayout();
+                if (controller != null && controller.PixelMenuLayoutVersion >= 1) return;
             }
             else
             {
-                var serialized = new SerializedObject(controller);
-                PositionReconnectBelowCollection(serialized);
-                serialized.FindProperty("_pixelMenuLayoutVersion").intValue = 2;
-                serialized.ApplyModifiedPropertiesWithoutUndo();
+                var sceneText = File.ReadAllText(ScenePath);
+                if (sceneText.Contains("_pixelMenuLayoutVersion: 1") ||
+                    sceneText.Contains("_pixelMenuLayoutVersion: 2")) return;
             }
-            EditorSceneManager.MarkSceneDirty(scene);
-            if (closeAfter || !wasDirty) EditorSceneManager.SaveScene(scene);
-            if (closeAfter) EditorSceneManager.CloseScene(scene, true);
+
+            // The battle reconnect button no longer exists (CC-20261212-05); only an unstyled menu is laid out.
+            ApplyPixelMenuLayout();
         }
 
         [MenuItem("Tools/Project333/Start/Apply Pixel Menu Layout")]
@@ -106,8 +86,6 @@ namespace Project333.Editor
             serialized.FindProperty("_applyOwnedCardsButtonLayout").boolValue = false;
             serialized.FindProperty("_ownedCardsButtonColor").colorValue = Color.white;
             serialized.FindProperty("_shopButtonColor").colorValue = Color.white;
-
-            PositionReconnectBelowCollection(serialized, true);
 
             var status = (Text)serialized.FindProperty("_statusText").objectReferenceValue;
             Place(status.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 1f),
@@ -160,74 +138,7 @@ namespace Project333.Editor
                 EditorSceneManager.CloseScene(scene, true);
             }
             AssetDatabase.SaveAssets();
-            Debug.Log("After333 pixel menu applied: four matching buttons and wallet to the left of settings.");
-        }
-
-        private static void PositionReconnectBelowCollection(SerializedObject serialized, bool resetStack = false)
-        {
-            var owned = (Button)serialized.FindProperty("_ownedCardsButton").objectReferenceValue;
-            var shop = (Button)serialized.FindProperty("_shopButton").objectReferenceValue;
-            var reconnect = (Button)serialized.FindProperty("_reconnectPvpButton").objectReferenceValue;
-            if (owned == null || reconnect == null)
-                throw new InvalidOperationException("Owned Cards and PvP Reconnect buttons must exist.");
-
-            var ownedRect = (RectTransform)owned.transform;
-            var rect = (RectTransform)reconnect.transform;
-            var stride = shop != null
-                ? Mathf.Abs(ownedRect.anchoredPosition.y - ((RectTransform)shop.transform).anchoredPosition.y)
-                : ownedRect.rect.height + 18f;
-            stride = Mathf.Max(ownedRect.rect.height + 18f, stride);
-
-            // Reserve a fourth slot once so the reconnect button does not overlap the footer.
-            if (resetStack || serialized.FindProperty("_pixelMenuLayoutVersion").intValue < 2)
-            {
-                var parent = (RectTransform)ownedRect.parent;
-                parent.sizeDelta += new Vector2(0f, stride);
-            }
-            rect.SetParent(ownedRect.parent, false);
-            rect.anchorMin = ownedRect.anchorMin;
-            rect.anchorMax = ownedRect.anchorMax;
-            rect.pivot = ownedRect.pivot;
-            rect.sizeDelta = ownedRect.sizeDelta;
-            rect.anchoredPosition = ownedRect.anchoredPosition + Vector2.down * stride;
-            rect.localScale = ownedRect.localScale;
-            rect.SetSiblingIndex(ownedRect.GetSiblingIndex() + 1);
-
-            var sourceImage = owned.GetComponent<Image>();
-            var image = reconnect.GetComponent<Image>();
-            image.sprite = sourceImage.sprite;
-            image.color = sourceImage.color;
-            image.type = sourceImage.type;
-            image.preserveAspect = sourceImage.preserveAspect;
-            image.material = sourceImage.material;
-            reconnect.targetGraphic = image;
-            reconnect.transition = owned.transition;
-            reconnect.colors = owned.colors;
-            reconnect.spriteState = owned.spriteState;
-
-            var sourceLabel = owned.GetComponentInChildren<Text>(true);
-            var label = reconnect.GetComponentInChildren<Text>(true);
-            Stretch(label.rectTransform, new Vector2(40f, 14f));
-            label.font = sourceLabel.font;
-            label.fontSize = sourceLabel.fontSize;
-            label.fontStyle = sourceLabel.fontStyle;
-            label.color = sourceLabel.color;
-            label.alignment = TextAnchor.MiddleCenter;
-            label.resizeTextForBestFit = true;
-            label.resizeTextMinSize = 18;
-            label.resizeTextMaxSize = sourceLabel.fontSize;
-            label.horizontalOverflow = HorizontalWrapMode.Overflow;
-            label.verticalOverflow = VerticalWrapMode.Truncate;
-            label.raycastTarget = false;
-            label.text = "PVP 전투 재접속";
-            var sourceShadow = sourceLabel.GetComponent<Shadow>();
-            if (sourceShadow != null)
-            {
-                var shadow = label.GetComponent<Shadow>() ?? label.gameObject.AddComponent<Shadow>();
-                shadow.effectColor = sourceShadow.effectColor;
-                shadow.effectDistance = sourceShadow.effectDistance;
-            }
-            serialized.FindProperty("_applyReconnectPvpButtonLayout").boolValue = false;
+            Debug.Log("After333 pixel menu applied: three matching buttons and wallet to the left of settings.");
         }
 
         private static void StyleButton(Button button, Sprite sprite, Font font)
