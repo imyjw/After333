@@ -321,7 +321,7 @@ namespace Project333.Tests.EditMode
 
             var originalUnit = battleState.PlayerBoard.GetOccupant(new TileCoord(0, 0));
             var copiedUnit = battleState.PlayerBoard.GetOccupant(new TileCoord(1, 0));
-            Assert.That(originalUnit.Attack, Is.EqualTo(13));
+            Assert.That(originalUnit.Attack, Is.EqualTo(16));
             Assert.That(originalUnit.MaxHp, Is.EqualTo(26));
             Assert.That(copiedUnit.Attack, Is.EqualTo(originalUnit.Attack));
             Assert.That(copiedUnit.MaxHp, Is.EqualTo(originalUnit.MaxHp));

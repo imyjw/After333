@@ -62,7 +62,7 @@ namespace Project333.Tests.EditMode
             Assert.That(CardStatDisplay.TryCreate(shared, 0, out var level0), Is.True);
             Assert.That(level0.Attack, Is.EqualTo(30));
             Assert.That(CardStatDisplay.TryCreate(shared, 3, out var level3), Is.True);
-            Assert.That(level3.Attack, Is.EqualTo(39), "+3 damage per upgrade level (user 2026-12-01)");
+            Assert.That(level3.Attack, Is.EqualTo(36), "+1/+2/+3 damage, summed (user 2026-12-11)");
         }
 
         [Test]
@@ -77,7 +77,7 @@ namespace Project333.Tests.EditMode
             var service = new TrapService(new InMemoryCardDefinitionProvider(new[] { definition }), levels);
             var installed = service.Install(state, PlayerId.Player, definition.CardId, "first");
             Assert.That(installed.UpgradeLevel, Is.EqualTo(2));
-            Assert.That(installed.EffectAmount, Is.EqualTo(36));
+            Assert.That(installed.EffectAmount, Is.EqualTo(33));
             Assert.Throws<InvalidOperationException>(() => service.Install(state, PlayerId.Player, definition.CardId, "second"));
         }
 

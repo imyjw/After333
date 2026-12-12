@@ -60,13 +60,13 @@ namespace Project333.Tests.EditMode
             Assert.That(record.SpecialEffectText, Is.EqualTo("내 턴 시작 시 드로우+1\n비행"));
             Assert.That(OccupantSpecialEffectTooltipCatalog.Build(unit).Select(t => t.Title), Does.Contain("비행"));
 
-            // Upgrade (user 2026-12-01): HP +3 every level (Lv.1..3), ATK +0 => Lv.3 10 / 19
+            // Upgrade (user 2026-12-11): standard ATK/HP +1/+2/+3, summed => Lv.3 16 / 16
             Assert.That(CardUpgradeRules.IsCardUpgradeable(unit), Is.True);
             for (var lv = 1; lv <= CardUpgradeRules.MaxLevel; lv++)
             {
                 var bonus = CardLevelStatRules.CalculateBonus(ScoutDroneRules.CardId, lv);
-                Assert.That(bonus.AttackBonus, Is.EqualTo(0), $"Lv.{lv} ATK bonus must be 0");
-                Assert.That(bonus.HpBonus, Is.EqualTo(3 * lv), $"Lv.{lv} HP bonus must be {3 * lv}");
+                Assert.That(bonus.AttackBonus, Is.EqualTo(lv * (lv + 1) / 2), $"Lv.{lv} ATK bonus must be {lv * (lv + 1) / 2}");
+                Assert.That(bonus.HpBonus, Is.EqualTo(lv * (lv + 1) / 2), $"Lv.{lv} HP bonus must be {lv * (lv + 1) / 2}");
             }
 
             // Native ScriptableObject, Catalog, Artwork

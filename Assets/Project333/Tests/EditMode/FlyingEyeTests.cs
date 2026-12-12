@@ -51,14 +51,14 @@ namespace Project333.Tests.EditMode
             Assert.That(unit.HasFlying, Is.True);
             Assert.That(unit.Races, Is.Empty, "User 2026-12-02: no race.");
 
-            // Standard upgrade: Lv.1/2 HP +3, Lv.3 ATK +3.
+            // Standard upgrade (user 2026-12-11): ATK/HP +1/+2/+3, summed.
             Assert.That(CardUpgradeRules.IsCardUpgradeable(unit), Is.True);
-            Assert.That(CardLevelStatRules.CalculateBonus(FlyingEyeRules.CardId, 1).HpBonus, Is.EqualTo(3));
-            Assert.That(CardLevelStatRules.CalculateBonus(FlyingEyeRules.CardId, 1).AttackBonus, Is.Zero);
-            Assert.That(CardLevelStatRules.CalculateBonus(FlyingEyeRules.CardId, 2).HpBonus, Is.EqualTo(6));
-            Assert.That(CardLevelStatRules.CalculateBonus(FlyingEyeRules.CardId, 2).AttackBonus, Is.Zero);
+            Assert.That(CardLevelStatRules.CalculateBonus(FlyingEyeRules.CardId, 1).HpBonus, Is.EqualTo(1));
+            Assert.That(CardLevelStatRules.CalculateBonus(FlyingEyeRules.CardId, 1).AttackBonus, Is.EqualTo(1));
+            Assert.That(CardLevelStatRules.CalculateBonus(FlyingEyeRules.CardId, 2).HpBonus, Is.EqualTo(3));
+            Assert.That(CardLevelStatRules.CalculateBonus(FlyingEyeRules.CardId, 2).AttackBonus, Is.EqualTo(3));
             Assert.That(CardLevelStatRules.CalculateBonus(FlyingEyeRules.CardId, 3).HpBonus, Is.EqualTo(6));
-            Assert.That(CardLevelStatRules.CalculateBonus(FlyingEyeRules.CardId, 3).AttackBonus, Is.EqualTo(3));
+            Assert.That(CardLevelStatRules.CalculateBonus(FlyingEyeRules.CardId, 3).AttackBonus, Is.EqualTo(6));
         }
 
         [Test]

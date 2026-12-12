@@ -47,19 +47,19 @@ namespace Project333.Tests.EditMode
             Assert.That(CardUpgradeRules.IsCardUpgradeable(definition), Is.True);
         }
 
-        // User 2026-12-01 standard: Lv.1 HP +3, Lv.2 HP +3, Lv.3 ATK +3 (max level 3).
+        // User 2026-12-11 standard: ATK/HP +1/+2/+3, summed (max level 3).
         [TestCase(0, 30, 50)]
-        [TestCase(1, 30, 53)]
-        [TestCase(2, 30, 56)]
-        [TestCase(3, 33, 56)]
+        [TestCase(1, 31, 51)]
+        [TestCase(2, 33, 53)]
+        [TestCase(3, 36, 56)]
         public void SharedProviderAndSummon_ApplyEveryConfirmedLevelForEitherOwner(int level, int attack, int hp)
         {
             foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
             {
                 var unit = Summon(level, out var state, owner);
                 var bonus = CardLevelStatRules.CalculateBonus(OrcBerserkerRules.CardId, level);
-                Assert.That(bonus.AttackBonus, Is.EqualTo(attack - 30), "Standard 2026-12-01: ATK +3 only at Lv.3.");
-                Assert.That(bonus.HpBonus, Is.EqualTo(hp - 50), "Lv.1/Lv.2 add HP +3; Lv.3 adds ATK without adding HP.");
+                Assert.That(bonus.AttackBonus, Is.EqualTo(attack - 30), "Standard 2026-12-11: ATK +1/+2/+3, summed.");
+                Assert.That(bonus.HpBonus, Is.EqualTo(hp - 50), "Standard 2026-12-11: HP +1/+2/+3, summed.");
                 Assert.That(unit.Attack, Is.EqualTo(attack), owner + " Lv." + level);
                 Assert.That(unit.OriginalAttack, Is.EqualTo(attack));
                 Assert.That(unit.MaxHp, Is.EqualTo(hp));
@@ -95,18 +95,18 @@ namespace Project333.Tests.EditMode
             var unit = Summon(3, out var state);
             unit.HasSummoningSickness = false;
             DamageResolutionRules.ApplyEffectDamage(unit, 7, DamageType.Physical);
-            Assert.That(unit.Attack, Is.EqualTo(40));
+            Assert.That(unit.Attack, Is.EqualTo(43));
             var enemy = new UnitState("enemy-melee", "fixture", PlayerId.AI, new TileCoord(0, 0),
                 AttackType.Melee, 5, 100, true, false, 0);
             enemy.HasSummoningSickness = false;
             state.AIBoard.Place(enemy.Position, enemy);
             state.SetActivePlayer(initiatesAttack ? PlayerId.Player : PlayerId.AI);
             new AttackService().Attack(state, state.ActivePlayerId, new TileCoord(0, 0), new TileCoord(0, 0));
-            Assert.That(enemy.CurrentHp, Is.EqualTo(60), "Exactly one Physical hit uses ATK 40 captured before the exchange.");
+            Assert.That(enemy.CurrentHp, Is.EqualTo(57), "Exactly one Physical hit uses ATK 43 captured before the exchange.");
             Assert.That(unit.CurrentHp, Is.EqualTo(44));
-            Assert.That(unit.Attack, Is.EqualTo(45), "Damage in the simultaneous exchange only affects subsequent actions.");
+            Assert.That(unit.Attack, Is.EqualTo(48), "Damage in the simultaneous exchange only affects subsequent actions.");
             var hit = state.ValuePopupEvents.Single(popup => popup.SourceCardId == OrcBerserkerRules.CardId);
-            Assert.That(hit.Amount, Is.EqualTo(40));
+            Assert.That(hit.Amount, Is.EqualTo(43));
             Assert.That(hit.DamageType, Is.EqualTo(DamageType.Physical));
             Assert.That(hit.Cause, Is.EqualTo(initiatesAttack ? BattleValueChangeCause.NormalAttack : BattleValueChangeCause.Counterattack));
         }
@@ -117,18 +117,18 @@ namespace Project333.Tests.EditMode
             var unit = Summon(3, out var state);
             unit.ApplyCombatStatBuff("temporary-test-buff", attackBonus: 5, maxHpBonus: 5);
             DamageResolutionRules.ApplyEffectDamage(unit, 7, DamageType.Physical);
-            Assert.That(unit.Attack, Is.EqualTo(45));
+            Assert.That(unit.Attack, Is.EqualTo(48));
             new ErasureService().Apply(state, unit);
             Assert.That(unit.IsErasure, Is.True);
             Assert.That(unit.EffectsSuppressed, Is.True);
-            Assert.That(unit.BaseAttack, Is.EqualTo(33));
-            Assert.That(unit.Attack, Is.EqualTo(33));
+            Assert.That(unit.BaseAttack, Is.EqualTo(36));
+            Assert.That(unit.Attack, Is.EqualTo(36));
             Assert.That(unit.MaxHp, Is.EqualTo(56));
             Assert.That(unit.CurrentHp, Is.EqualTo(54));
             Assert.That(unit.CombatStatBuffs, Is.Empty);
             Assert.That(unit.Races, Is.EqualTo(new[] { UnitRace.Orc }));
             DamageResolutionRules.ApplyEffectDamage(unit, 3, DamageType.Magic);
-            Assert.That(unit.Attack, Is.EqualTo(33), "Further damage cannot restore the suppressed trait.");
+            Assert.That(unit.Attack, Is.EqualTo(36), "Further damage cannot restore the suppressed trait.");
         }
 
         [TestCase("cost")]

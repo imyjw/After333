@@ -207,7 +207,7 @@ namespace Project333.Tests.EditMode
             Assert.That(hero.HasRush,Is.True);
             Assert.That(hero.InvincibleEffects,Is.Empty);
             var bonus=CardLevelStatRules.CalculateBonus("Hero",3);
-            Assert.That(33+bonus.AttackBonus,Is.EqualTo(36));
+            Assert.That(33+bonus.AttackBonus,Is.EqualTo(39));
             Assert.That(33+bonus.HpBonus,Is.EqualTo(39));
 
             var asset = AssetDatabase.LoadAssetAtPath<UnitCardDefinitionAsset>("Assets/Project333/ScriptableObjects/StarterTen/Cards/Hero.asset");

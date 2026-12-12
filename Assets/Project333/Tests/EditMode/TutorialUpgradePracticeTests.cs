@@ -17,7 +17,7 @@ namespace Project333.Tests.EditMode
             var definition=asset.ToDefinition();var practice=new TutorialUpgradePractice();
             Assert.That(CardStatDisplay.TryCreate(definition,0,out var before),Is.True);
             Assert.That(CardStatDisplay.TryCreate(definition,1,out var after),Is.True);
-            Assert.That(after.Hp,Is.EqualTo(before.Hp+3)); // User 2026-12-01 standard Lv.1 HP +3.
+            Assert.That(after.Hp,Is.EqualTo(before.Hp+1));Assert.That(after.Attack,Is.EqualTo(before.Attack+1)); // User 2026-12-11 standard Lv.1 ATK +1, HP +1.
             Assert.That(practice.TryUpgrade(Catalog.Cards.First(a=>a.CardId=="ManaPond").ToDefinition()),Is.False);
             Assert.That(practice.Gold,Is.EqualTo(3));Assert.That(practice.Copies,Is.EqualTo(3));
             Assert.That(practice.TryUpgrade(definition),Is.True);

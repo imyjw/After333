@@ -6,7 +6,7 @@ namespace Project333.Runtime.Domain.Cards
     /// <summary>
     /// 플라잉 아이즈 (user-confirmed 2026-12-02): Neutral Common Unit, gold 4, ATK/HP 35/35 (2026-12-03, was 30/30), melee Physical, DEF 0/0, movable,
     /// no race, Flying. Effect: at the start of my turn draw 2 cards (same timing and suppression rules as ScoutDrone/플라잉 아이).
-    /// Standard upgrade (Lv.1/2 HP +3, Lv.3 ATK +3); draft and random rewards on.
+    /// Standard upgrade (cumulative ATK/HP +1/+2/+3 at Lv.1/2/3); draft and random rewards on.
     /// </summary>
     public static class FlyingEyesRules
     {

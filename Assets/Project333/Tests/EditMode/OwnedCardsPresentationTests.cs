@@ -224,7 +224,7 @@ namespace Project333.Tests.EditMode
             var record = JsonCardDefinitionDatabase.FromJson(Resources.Load<TextAsset>("Project333/Data/cards").text).Cards.Single(c => c.Id == cardId);
             var model = Model(cardId, 3);
             var damage = model.StatCells.Single(cell => cell.Label.StartsWith("피해량", StringComparison.Ordinal));
-            Assert.That(damage.Value, Is.EqualTo((record.Damage + 9).ToString()), "User 2026-12-01: +3 damage per level, max Lv.3.");
+            Assert.That(damage.Value, Is.EqualTo((record.Damage + 6).ToString()), "User 2026-12-11: +1/+2/+3 damage, summed; Lv.3 total +6.");
             Assert.That(model.EffectText, Does.Contain("효과 (기본 수치)"));
             Assert.That(model.AffiliationLine, Does.Not.Contain("·"));
         }
@@ -240,8 +240,8 @@ namespace Project333.Tests.EditMode
                 foreach (var level in new[] { 0, 1, 3 })
                 {
                     var model = Model(asset, level);
-                    Assert.That(CellValue(model, "피해량 (고정)"), Is.EqualTo((100 + 3 * level).ToString()));
-                    Assert.That(model.EffectText, Does.Contain("고정 데미지 " + (100 + 3 * level) + "을 입힌다."));
+                    Assert.That(CellValue(model, "피해량 (고정)"), Is.EqualTo((100 + level * (level + 1) / 2).ToString()));
+                    Assert.That(model.EffectText, Does.Contain("고정 데미지 " + (100 + level * (level + 1) / 2) + "을 입힌다."));
                     Assert.That(model.EffectText, Does.Contain("사용 당시 상대 전장에 있는 유닛(마스터 포함)에 영구 낙진 +1중첩.").And.Contain("중첩당 고정 피해 10."));
                     Assert.That(CellValue(model, "비용"), Is.EqualTo("전력 15")); // cards.json cost (2026-12-02: 13 → 15)
                     Assert.That(model.EffectText, Does.Not.Contain("999").And.Not.Contain("효과 (기본 수치)"));
@@ -261,8 +261,8 @@ namespace Project333.Tests.EditMode
                 foreach (var level in new[] { 0, 1, 3 })
                 {
                     var model = Model(asset, level);
-                    Assert.That(CellValue(model, "피해량 (물리)"), Is.EqualTo((10 + 3 * level).ToString()));
-                    Assert.That(model.EffectText, Does.Contain("물리 데미지 " + (10 + 3 * level) + "을 입힌다.").And.Contain("건물에는 3배"));
+                    Assert.That(CellValue(model, "피해량 (물리)"), Is.EqualTo((10 + level * (level + 1) / 2).ToString()));
+                    Assert.That(model.EffectText, Does.Contain("물리 데미지 " + (10 + level * (level + 1) / 2) + "을 입힌다.").And.Contain("건물에는 3배"));
                     Assert.That(CellValue(model, "비용"), Is.EqualTo("골드 3"));
                     Assert.That(model.RarityLabel, Is.EqualTo("Uncommon"));
                     Assert.That(model.AffiliationLine, Is.EqualTo("중립"));
@@ -283,8 +283,8 @@ namespace Project333.Tests.EditMode
                 for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++)
                 {
                     var model = Model(asset, level);
-                    Assert.That(CellValue(model, "피해량 (마법)"), Is.EqualTo((40 + 3 * level).ToString()));
-                    Assert.That(model.EffectText, Does.Contain("마법 데미지 " + (40 + 3 * level) + "을 입힌다."));
+                    Assert.That(CellValue(model, "피해량 (마법)"), Is.EqualTo((40 + level * (level + 1) / 2).ToString()));
+                    Assert.That(model.EffectText, Does.Contain("마법 데미지 " + (40 + level * (level + 1) / 2) + "을 입힌다."));
                     Assert.That(CellValue(model, "비용"), Is.EqualTo("마나 7"));
                     Assert.That(model.RarityLabel, Is.EqualTo("Unique"));
                     Assert.That(model.AffiliationLine, Is.EqualTo("판타지"));

@@ -64,9 +64,9 @@ internal static class GaebangChiefChecks
 
     private static void CheckActualSession(ICardDefinitionProvider provider, PlayerId owner, int level, int gold)
     {
-        var attackGain = level >= 3 ? 3 : 0; // User 2026-12-01 standard: Lv.3 ATK +3
+        var attackGain = level * (level + 1) / 2; // User 2026-12-11 standard: ATK/HP +1/+2/+3, summed
         var attack = 10 + attackGain;
-        var hp = 60 + 3 * (level >= 2 ? 2 : level); // Lv.1/2 HP +3
+        var hp = 60 + level * (level + 1) / 2;
         var enemy = owner == PlayerId.Player ? PlayerId.AI : PlayerId.Player;
         var enemyLevel = CardUpgradeRules.MaxLevel - level;
         var deck = Enumerable.Repeat("Goblin", 33).ToArray();

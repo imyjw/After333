@@ -82,7 +82,7 @@ internal static class NuclearChecks
         var powerBefore = state.GetPlayer(owner).Resources.Power;
         var discardedBefore = state.GetPlayer(owner).Discard.Count;
         var events = Cast(fixture.Session, state, owner, selectedCopy.RuntimeId);
-        var expected = BaseDamage + 3 * level; // User 2026-12-01: +3 immediate damage per level.
+        var expected = BaseDamage + level * (level + 1) / 2; // User 2026-12-11: +1/+2/+3 immediate damage, summed.
         Require(enemyUnit.CurrentHp == 500 - expected && enemyBuilding.CurrentHp == 500 - expected,
             $"{owner} Lv.{level}: server damage did not ignore defense/flying or hit hidden units/buildings.");
         Require(state.GetPlayer(enemy).Master.CurrentHp == 333 - expected,
@@ -141,8 +141,8 @@ internal static class NuclearChecks
         Require(endure.CurrentHp == 1 && endure.EndureUsed &&
             events.Any(x => x.EventType == BattleEventType.DamageApplied && x.TargetRuntimeId == endure.RuntimeId && x.Amount == 49),
             "Endure did not survive Nuclear at 1 HP with actual-damage feedback.");
-        Require(drained.CurrentHp == 173 && !drained.EndureUsed &&
-            events.Any(x => x.TargetRuntimeId == drained.RuntimeId && x.Amount == 327),
+        Require(drained.CurrentHp == 182 && !drained.EndureUsed &&
+            events.Any(x => x.TargetRuntimeId == drained.RuntimeId && x.Amount == 318),
             "Drained did not triple Lv.3 Fixed damage.");
         Require(state.GetBoard(enemy).GetOccupant(lethal.Position) == null &&
             events.Any(x => x.EventType == BattleEventType.OccupantRemoved && x.RuntimeId == lethal.RuntimeId),
@@ -151,16 +151,16 @@ internal static class NuclearChecks
         master.AddInvincibleEffect(InvincibleDurationType.Always);
         var turnEvents = EndTurn(fixture.Session, owner);
         Require(sealedUnit.CurrentHp == 50 && sealedUnit.FalloutStacks == 0 && invincible.CurrentHp == 50 &&
-            !invincible.EndureUsed && state.GetBoard(enemy).GetOccupant(endure.Position) == null && drained.CurrentHp == 143,
+            !invincible.EndureUsed && state.GetBoard(enemy).GetOccupant(endure.Position) == null && drained.CurrentHp == 152,
             "Periodic Fallout did not preserve Sealbound/Invincible/used-Endure/Drained rules.");
-        Require(master.CurrentHp == 224 && master.FalloutStacks == 1 &&
+        Require(master.CurrentHp == 227 && master.FalloutStacks == 1 &&
             turnEvents.Any(x => x.EventType == BattleEventType.InvinciblePrevented &&
                 x.ValueCause == BattleValueChangeCause.Fallout && x.TargetRuntimeId == master.RuntimeId),
             "Master Invincible did not prevent Fallout with server feedback.");
         master.RestoreInvincibleEffects(Array.Empty<InvincibleEffectState>());
         master.IsDrained = true;
         var secondTurnEvents = EndTurn(fixture.Session, enemy);
-        Require(master.CurrentHp == 194 && secondTurnEvents.Any(x => x.EventType == BattleEventType.DamageApplied &&
+        Require(master.CurrentHp == 197 && secondTurnEvents.Any(x => x.EventType == BattleEventType.DamageApplied &&
             x.ValueCause == BattleValueChangeCause.Fallout && x.TargetRuntimeId == master.RuntimeId && x.Amount == 30),
             "Master Drained did not triple Fallout on the other player's turn start.");
     }
@@ -170,7 +170,7 @@ internal static class NuclearChecks
         var fixture = CreateFixture(provider, owner, CardUpgradeRules.MaxLevel);
         var state = fixture.State;
         var enemyMaster = state.GetOpponent(owner).Master;
-        enemyMaster.CurrentHp = 116; // Lv.3 immediate 109 leaves 7.
+        enemyMaster.CurrentHp = 113; // Lv.3 immediate 106 leaves 7 (user 2026-12-11).
         CastNewCard(fixture, owner);
         Require(!state.IsEnded && enemyMaster.CurrentHp == 7 && enemyMaster.FalloutStacks == 1,
             "The immediate packet should leave this Master alive with one Fallout stack.");
@@ -231,9 +231,9 @@ internal static class NuclearChecks
         Require(restoredState.GetPlayer(owner).Hand.Contains(NuclearRules.CardId, handCard.RuntimeId),
             "Recovery changed Nuclear's hand RuntimeId.");
         var events = restoredSession.ApplyCommand(CastCommand(owner, handCard.RuntimeId));
-        Require(restoredState.GetPlayer(enemy).Master.CurrentHp == 224 &&
-            restoredState.GetBoard(enemy).GetOccupant(new TileCoord(0, 0))!.CurrentHp == 391 &&
-            events.Single(x => x.EventType == BattleEventType.SpellCast).CardSpellDamage == 109,
+        Require(restoredState.GetPlayer(enemy).Master.CurrentHp == 227 &&
+            restoredState.GetBoard(enemy).GetOccupant(new TileCoord(0, 0))!.CurrentHp == 394 &&
+            events.Single(x => x.EventType == BattleEventType.SpellCast).CardSpellDamage == 106,
             "Persisted account upgrade levels did not reach actual server resolution/display after recovery.");
         var resaved = restoredSession.CreatePersistenceSnapshot("nuclear-upgrade-recheck");
         Require(resaved.Participants!.Single(x => x.RuntimeSeatId == ToDto(owner).ToString()).CardUpgradeLevels[NuclearRules.CardId] == CardUpgradeRules.MaxLevel,
@@ -254,13 +254,13 @@ internal static class NuclearChecks
         var enemy = state.GetOpponent(owner).Id;
         var building = new BuildingState("old-building", "PowerPlant", enemy, new TileCoord(1, 0), false, 0, 500);
         Place(state, building);
-        var target = Unit("fallout-target", enemy, 0, 0, 318);
+        var target = Unit("fallout-target", enemy, 0, 0, 312);
         Place(state, target);
         CastNewCard(fixture, owner); CastNewCard(fixture, owner);
-        Require(state.GetPlayer(enemy).Master.CurrentHp == 115, "Stacked upgraded casts did not deal 109 damage each.");
+        Require(state.GetPlayer(enemy).Master.CurrentHp == 121, "Stacked upgraded casts did not deal 106 damage each.");
         EndTurn(fixture.Session, owner);
-        Require(target.CurrentHp == 80 && target.FalloutStacks == 2 && state.GetPlayer(enemy).Master.CurrentHp == 95 &&
-            state.GetPlayer(enemy).Master.FalloutStacks == 2 && building.CurrentHp == 282 && building.FalloutStacks == 0,
+        Require(target.CurrentHp == 80 && target.FalloutStacks == 2 && state.GetPlayer(enemy).Master.CurrentHp == 101 &&
+            state.GetPlayer(enemy).Master.FalloutStacks == 2 && building.CurrentHp == 288 && building.FalloutStacks == 0,
             "Two stacks must tick Unit/Master for 20 and never tick the immediately damaged Building.");
         var logs = (List<LogEntry>)typeof(BattleSession).GetField("_combatLogRecords", PrivateInstance)!.GetValue(fixture.Session)!;
         Require(logs.Any(x => x.ValueCause == BattleValueChangeCause.Fallout && x.Amount == 20 && x.TargetOwnerId == enemy),
@@ -289,7 +289,7 @@ internal static class NuclearChecks
         var restoredTarget = restored.GetBoard(owner).GetOccupant(new TileCoord(0, 0))!;
         var restoredBuilding = restored.GetBoard(enemy).GetOccupant(building.Position)!;
         Require(restored.GetBoard(enemy).FalloutStacks == 2 && restoredTarget.FalloutStacks == 2 && restoredTarget.CurrentHp == 80 &&
-            restored.GetPlayer(enemy).Master.FalloutStacks == 2 && restored.GetPlayer(enemy).Master.CurrentHp == 95 &&
+            restored.GetPlayer(enemy).Master.FalloutStacks == 2 && restored.GetPlayer(enemy).Master.CurrentHp == 101 &&
             restoredBuilding.FalloutPlayerStacks == 0 && restoredBuilding.FalloutAiStacks == 0,
             "Full JSON recovery lost Unit/Master exposure or retained obsolete Building stacks.");
         var restoredSnapshot = restoredSession.CreatePersistenceSnapshot("nuclear-fallout-view-check");
@@ -297,9 +297,9 @@ internal static class NuclearChecks
         {
             var masterView = view.Occupants.Single(x => x.RuntimeId == restored.GetPlayer(enemy).Master.RuntimeId);
             var buildingView = view.Occupants.Single(x => x.RuntimeId == building.RuntimeId);
-            Require(masterView.Kind == OccupantKind.Master && masterView.OwnerId == enemy && masterView.CurrentHp == 95 &&
+            Require(masterView.Kind == OccupantKind.Master && masterView.OwnerId == enemy && masterView.CurrentHp == 101 &&
                 masterView.FalloutPlayerStacks + masterView.FalloutAiStacks == 2 &&
-                buildingView.CurrentHp == 282 && buildingView.FalloutPlayerStacks == 0 && buildingView.FalloutAiStacks == 0,
+                buildingView.CurrentHp == 288 && buildingView.FalloutPlayerStacks == 0 && buildingView.FalloutAiStacks == 0,
                 "Server views must expose Master Fallout and normalized Building zeros to both seats.");
             Require(view.PlayerFalloutStacks == (view.ViewerId == enemy ? 2 : 0) &&
                 view.OpponentFalloutStacks == (view.ViewerId == enemy ? 0 : 2),
@@ -316,8 +316,8 @@ internal static class NuclearChecks
         var played = new PlayCardService(provider).PlayUnitCard(restored, enemy, "Goblin", new TileCoord(4, 0));
         Require(played.FalloutStacks == 0, "Actual post-recovery summon inherited Fallout.");
         EndTurn(restoredSession, enemy);
-        Require(restoredTarget.CurrentHp == 60 && future.CurrentHp == 100 && restored.GetPlayer(enemy).Master.CurrentHp == 75 && // Lv.3 values (95 - 20 Fallout); was the Lv.13 67
-            restoredBuilding.CurrentHp == 282 && futureBuilding.CurrentHp == 100,
+        Require(restoredTarget.CurrentHp == 60 && future.CurrentHp == 100 && restored.GetPlayer(enemy).Master.CurrentHp == 81 && // Lv.3 values (101 - 20 Fallout; user 2026-12-11 Lv.3 = 106)
+            restoredBuilding.CurrentHp == 288 && futureBuilding.CurrentHp == 100,
             $"Recovered Fallout did not tick both fields while preserving all Buildings (target={restoredTarget.CurrentHp}, future={future.CurrentHp}, master={restored.GetPlayer(enemy).Master.CurrentHp}, building={restoredBuilding.CurrentHp}, futureBuilding={futureBuilding.CurrentHp}).");
         var old = JsonNode.Parse(json)!;
         foreach (var boardName in new[] { "PlayerBoard", "AIBoard" })

@@ -174,9 +174,9 @@ namespace Project333.Tests.EditMode
 
             var unit = service.PlayUnitCard(battleState, PlayerId.Player, "leveled-unit", new TileCoord(0, 0));
 
-            // User 2026-12-01 standard Lv.3: ATK +3, HP +6.
-            Assert.That(unit.BaseAttack, Is.EqualTo(13));
-            Assert.That(unit.Attack, Is.EqualTo(13));
+            // User 2026-12-11 standard Lv.3: ATK +6, HP +6.
+            Assert.That(unit.BaseAttack, Is.EqualTo(16));
+            Assert.That(unit.Attack, Is.EqualTo(16));
             Assert.That(unit.MaxHp, Is.EqualTo(26));
             Assert.That(unit.CurrentHp, Is.EqualTo(26));
         }

@@ -83,7 +83,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             PlayLevelUpButtonPress();
             PresentTutorialInventory();
             PlayUpgradeCelebration(modelBeforeUpgrade, _detailModel);
-            SetStatus("연습 강화 완료 · 고블린 Lv.1 · 카드 -3 · 골드 -3 · 체력 +3");
+            SetStatus("연습 강화 완료 · 고블린 Lv.1 · 카드 -3 · 골드 -3 · 공격력 +1 · 체력 +1");
             _tutorialCollectionCompleted?.Invoke(TutorialAction.UpgradePracticeCard);
         }
     }

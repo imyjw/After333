@@ -59,13 +59,13 @@ namespace Project333.Tests.EditMode
             {
                 var bonus = CardLevelStatRules.CalculateBonus(RandomMachineRules.CardId, level);
                 Assert.That(bonus.AttackBonus, Is.Zero, "Lv." + level);
-                Assert.That(bonus.HpBonus, Is.EqualTo(3 * level), "Lv." + level);
+                Assert.That(bonus.HpBonus, Is.EqualTo(level * (level + 1) / 2), "Lv." + level);
             }
 
             var upgradeTable = OwnedCardsUpgradeTableData.Build(definition);
             Assert.That(upgradeTable.IsUpgradeable, Is.True);
             Assert.That(upgradeTable.Rows.Count, Is.EqualTo(CardUpgradeRules.MaxLevel));
-            Assert.That(upgradeTable.Rows.Sum(row => row.HpIncrease), Is.EqualTo(9));
+            Assert.That(upgradeTable.Rows.Sum(row => row.HpIncrease), Is.EqualTo(6));
             Assert.That(upgradeTable.Rows.Sum(row => row.AttackIncrease), Is.Zero);
 
             var nativeAsset = AssetDatabase.LoadAssetAtPath<BuildingCardDefinitionAsset>(AssetPath);

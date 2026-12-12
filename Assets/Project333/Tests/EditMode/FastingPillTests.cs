@@ -43,9 +43,9 @@ namespace Project333.Tests.EditMode
             Assert.That(CardStatDisplay.TryCreate(shared, 0, out var level0), Is.True);
             Assert.That(level0.Attack, Is.EqualTo(10));
             Assert.That(CardStatDisplay.TryCreate(shared, 3, out var level3), Is.True);
-            Assert.That(level3.Attack, Is.EqualTo(19));
+            Assert.That(level3.Attack, Is.EqualTo(16));
             Assert.That(CardStatDisplay.GetEffectText(shared, record.EffectText, 3),
-                Is.EqualTo("선택한 유닛의 체력을 19 회복한다."));
+                Is.EqualTo("선택한 유닛의 체력을 16 회복한다."));
             var table = OwnedCardsUpgradeTableData.Build(shared);
             Assert.That(table.IsUpgradeable, Is.True);
             Assert.That(table.Rows.Count, Is.EqualTo(CardUpgradeRules.MaxLevel));
@@ -86,7 +86,7 @@ namespace Project333.Tests.EditMode
             new SpellService(provider, levels).CastScriptedSpell(state, PlayerId.Player, FastingPillRules.CardId,
                 targetOwner, target.Position, "pill");
 
-            Assert.That(target.CurrentHp, Is.EqualTo(target.MaxHp - 14), "10 + 3 x level 2");
+            Assert.That(target.CurrentHp, Is.EqualTo(target.MaxHp - 17), "10 + 1 + 2 at level 2 (user 2026-12-11)");
             Assert.That(state.Player.Resources.Qi, Is.Zero);
             var popup = state.ValuePopupEvents.Single();
             Assert.That(popup.IsHealing, Is.True);

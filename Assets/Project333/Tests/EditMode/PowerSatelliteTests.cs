@@ -52,10 +52,10 @@ namespace Project333.Tests.EditMode
             {
                 var bonus = CardLevelStatRules.CalculateBonus(PowerSatelliteRules.CardId, lv);
                 Assert.That(bonus.AttackBonus, Is.EqualTo(0), $"Lv.{lv} ATK");
-                Assert.That(bonus.HpBonus, Is.EqualTo(lv * 3), $"Lv.{lv} HP");
+                Assert.That(bonus.HpBonus, Is.EqualTo(lv * (lv + 1) / 2), $"Lv.{lv} HP");
             }
 
-            Assert.That(CardLevelStatRules.ApplyHpBonus(PowerSatelliteRules.CardId, building.Health, 3), Is.EqualTo(29));
+            Assert.That(CardLevelStatRules.ApplyHpBonus(PowerSatelliteRules.CardId, building.Health, 3), Is.EqualTo(26));
         }
 
         [Test]

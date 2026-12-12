@@ -43,11 +43,11 @@ namespace Project333.Tests.EditMode
             Assert.That(CardUpgradeRules.IsCardUpgradeable(definition), Is.True);
         }
 
-        // User 2026-12-01 standard: Lv.1 HP +3, Lv.2 HP +3, Lv.3 ATK +3 (max level 3).
+        // User 2026-12-11 standard: ATK/HP +1/+2/+3, summed (max level 3).
         [TestCase(0, 50, 70)]
-        [TestCase(1, 50, 73)]
-        [TestCase(2, 50, 76)]
-        [TestCase(3, 53, 76)]
+        [TestCase(1, 51, 71)]
+        [TestCase(2, 53, 73)]
+        [TestCase(3, 56, 76)]
         public void SharedProviderSummon_AllLevelsAndBothSeats_SeparateAccountBaselineFromSelfAura(int level, int attack, int hp)
         {
             foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })

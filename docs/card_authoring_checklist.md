@@ -32,7 +32,7 @@
 - 액티브: `specialEffectText`를 `액티브: 효과 내용` 형식으로 작성한다. 기본 사용 시점은 자신의 턴이며, 상대 턴 발동은 카드 설명에 명시한 경우에만 허용한다. 예외 카드에는 별도 조건과 검증을 구현한다. 문구만으로 동작하지 않으므로 ActiveEffectService에 해당 CardId의 조건·비용·처리를 구현하고 명령·UI·서버·AI·재접속을 검증한다. [상세 규칙](active_effects.md)
 - 발전소: `Building`, CardId `PowerPlant`; 소환한 턴부터 내 행동 턴에 타일의 액티브 버튼으로 발전소마다 1회 골드 1을 소모해 전력 2 획득. 턴 시작 자동 교환 없음.
 - 유산: 실제 사망/파괴 시 발동. 현재 `LegacyRules`의 CardId별 등록(종류/수치), JSON/native의 effectText·specialEffectText, 공통 파괴 큐·미리보기·검사를 함께 수정한다. 문구만 적어서 부여하지 않는다. 현재 언데드3종은 강화와 관계없이1드로우, 원전은 전체 물리30이다. CardId/망각 상태에서 도출하므로 새 영속/온라인 플래그는 없으며 새 효과 종류는 파괴 큐에 명시적으로 구현한다. [규칙](battle_rules.md#유산-legacy--2026-10-29)
-- 플라잉 아이: `Unit`, CardId `FlyingEye`, 사용자 확정(2026-12-02) 중립 커먼·종족 없음, 골드 2, ATK/HP 12/12(2026-12-03, 이전 10/10), 근거리 Physical, 방어 0/0, 이동 가능, `hasFlying: true`·`specialEffectText: "비행"`, `effectText: "내 턴 시작 시 카드 1장 드로우"`. `FlyingEyeRules`가 정찰 드론과 같은 턴 시작 드로우(`TurnStartService`, 기본 드로우 뒤, 망각·방전·봉인 미발동)를 담당한다. 표준 강화(Lv.1·2 HP+3, Lv.3 ATK+3), 드래프트·보상 On. 사용자 제공 `CardArtwork/FlyingEye.png`와 `Assets/Unit/FlyingEye` 5종 모션(Idle 4·Run 6·Attack 6·BeAttacked 2·Death 7컷, 12fps).
+- 플라잉 아이: `Unit`, CardId `FlyingEye`, 사용자 확정(2026-12-02) 중립 커먼·종족 없음, 골드 2, ATK/HP 12/12(2026-12-03, 이전 10/10), 근거리 Physical, 방어 0/0, 이동 가능, `hasFlying: true`·`specialEffectText: "비행"`, `effectText: "내 턴 시작 시 카드 1장 드로우"`. `FlyingEyeRules`가 정찰 드론과 같은 턴 시작 드로우(`TurnStartService`, 기본 드로우 뒤, 망각·방전·봉인 미발동)를 담당한다. 표준 강화(2026-12-11 누적 +1/+2/+3, Lv.3 18/18), 드래프트·보상 On. 사용자 제공 `CardArtwork/FlyingEye.png`와 `Assets/Unit/FlyingEye` 5종 모션(Idle 4·Run 6·Attack 6·BeAttacked 2·Death 7컷, 12fps).
 - 플라잉 아이즈: `Unit`, CardId `FlyingEyes`, 사용자 확정(2026-12-02) 중립 커먼·종족 없음, 골드 4, ATK/HP 35/35(2026-12-03, 이전 30/30), 근거리 Physical, 방어 0/0, 이동 가능, `hasFlying: true`·`specialEffectText: "비행"`, `effectText: "내 턴 시작 시 카드 2장 드로우"`. `FlyingEyesRules`(드로우 2)가 플라잉 아이와 같은 `TurnStartService` 경로를 쓴다. 표준 강화, 드래프트·보상 On. 사용자 제공 `CardArtwork/FlyingEyes.png`와 `Assets/Unit/FlyingEyes` 5종 모션(Idle 4·Run 6·Attack 6·BeAttacked 2·Death 7컷, 12fps).
 - 원자력 발전소: `Building`, CardId `NuclearPowerPlant`; 턴 시작 전력 +3은 `turnStartResourceGain`, 유산으로 파괴 시 양쪽 전장 물리 피해 30은 `OccupantDestructionService`에서 처리
 - 욕망의 단지: `JarOfGreed`, 중립 레어 ScriptedSpell, 골드1, `effectId: "jar_of_greed"`, `effectAmount: 3`. 사용 즉시 공통 드로우 3장(2026-12-07), 덱빌딩On·보상Off·강화불가. 허공 드래그/공통 푸른 조각 연출 자동 적용. [정의·검증](jar_of_greed.md)
@@ -44,20 +44,20 @@
 - 상단: `Building`, CardId `MerchantCaravan`; 소유자의 턴 시작 자원 획득 단계에 골드 +3
 - 객잔: `Building`, CardId `Inn`; 소유자의 턴 시작 자원 획득 단계에 기 +1 (2026-11-21 골드 +1 → 기 +1 변경 및 드래프트·보상 On)
 - 웨어울프: `Unit`, CardId `Werewolf`; 현재 같은 아군 필드의 다른 살아 있는 웨어울프마다 ATK +10을 실시간 계산하며, 효과를 받는 자신은 방전·망각·봉인 상태가 아니어야 한다. 셀 때는 방전·망각 웨어울프를 포함하고 봉인·사망 웨어울프를 제외한다.
-- 마나 대포: `Unit`, CardId `ManaCannon`, 사용자 확정 판타지 언커먼·종족 없음(`races: []`), 소환 마나 2, 기본 ATK/HP 40/10, 원거리 Magic, 방어 0/0, 이동 가능. `effectText: "공격할 때마다 마나 1 소모. 부족한 마나는 골드로 대신 지불할 수 있습니다."`, `effectId`·고유 특수효과 없음. 유효한 일반 공격 행동마다 현재 소유자 마나 1 우선 지불, 부족하면 골드 1로 대체; 모든 검증을 마친 뒤 한 번만 차감하며 실패 시 미차감. 망각 중 비용 효과 억제, 고독 후 새 소유자 자원 사용. 표준 강화(Lv.1·2 HP +3, Lv.3 ATK +3), Lv.3 기본 43/16; 드래프트·보상 On. 원본 카드 PNG와 기존 파일을 보존하고 native 등록·실행 검증을 실제 결과와 구분한다.
-- 개방 방주: `Unit`, CardId `GaebangChief`, 사용자 확정 무림 유니크·인간, 기 7, 기본 ATK/HP 10/60, 근거리 Physical, 방어 0/0, 이동 가능. `effectText: "현재 소유한 골드 1당 공격력 +10. 골드가 변하면 즉시 반영되며 골드를 소모하지 않습니다."`, `effectId`·고유 특수효과 플래그 없음. 현재 소유자의 전투 골드 ×10을 저장 BaseAttack과 분리해 동적 계산하며 사망·방전·망각·봉인 중 보너스 0, 고독 이후 새 소유자 골드 사용. 비용을 골드로 대신 내면 차감 후 잔액을 사용. 표준 강화(Lv.1·2 HP +3, Lv.3 ATK +3), Lv.3 기본 13/66; 드래프트·보상 On.
+- 마나 대포: `Unit`, CardId `ManaCannon`, 사용자 확정 판타지 언커먼·종족 없음(`races: []`), 소환 마나 2, 기본 ATK/HP 40/10, 원거리 Magic, 방어 0/0, 이동 가능. `effectText: "공격할 때마다 마나 1 소모. 부족한 마나는 골드로 대신 지불할 수 있습니다."`, `effectId`·고유 특수효과 없음. 유효한 일반 공격 행동마다 현재 소유자 마나 1 우선 지불, 부족하면 골드 1로 대체; 모든 검증을 마친 뒤 한 번만 차감하며 실패 시 미차감. 망각 중 비용 효과 억제, 고독 후 새 소유자 자원 사용. 표준 강화(2026-12-11 누적 +1/+2/+3), Lv.3 기본 46/16; 드래프트·보상 On. 원본 카드 PNG와 기존 파일을 보존하고 native 등록·실행 검증을 실제 결과와 구분한다.
+- 개방 방주: `Unit`, CardId `GaebangChief`, 사용자 확정 무림 유니크·인간, 기 7, 기본 ATK/HP 10/60, 근거리 Physical, 방어 0/0, 이동 가능. `effectText: "현재 소유한 골드 1당 공격력 +10. 골드가 변하면 즉시 반영되며 골드를 소모하지 않습니다."`, `effectId`·고유 특수효과 플래그 없음. 현재 소유자의 전투 골드 ×10을 저장 BaseAttack과 분리해 동적 계산하며 사망·방전·망각·봉인 중 보너스 0, 고독 이후 새 소유자 골드 사용. 비용을 골드로 대신 내면 차감 후 잔액을 사용. 표준 강화(2026-12-11 누적 +1/+2/+3), Lv.3 기본 16/66; 드래프트·보상 On.
 - 용사: `Unit`, CardId `Hero`; 기본 33/33·속공. 일반공격으로 상대 소환물을 파괴할 때마다 ATK +33 또는 최대/현재 HP +33을 각각 50% 확률로 부여한다. 반격·마스터·아군·파괴 효과 연쇄 사망 제외. 기존 무적·턴 종료 성장 제거.
-- 엘프 장로: `Unit`, CardId는 사용자 변경(2026-10-09)에 따라 `ElfElder`로 통일한다. 판타지 레어·엘프, 마나5, ATK/HP30/25, 원거리 Physical, 방어0/0, 이동 가능, 카드 효과 없음. `hasPiercing: true`·`hasRush: true`, `specialEffectText: "관통\n속공"`. 강화 가능: 표준(Lv.1·2 HP +3, Lv.3 ATK +3); Lv.3 33/31. 드래프트·보상 On. 사용자 지정 기존 ElfLongbowScout 카드 이미지·Idle_0·controller를 재사용하며 이후 전용 ElfElder.png를 우선 사용한다.
-- 스켈레톤아처: `Unit`, CardId `SkeletonArcher`, 사용자 확정 판타지 커먼·언데드, 마나 1, ATK/HP 10/3, 원거리 Physical, 방어 0/0, 이동 가능. 카드 효과·고유 특수효과 없음. 강화 가능: 표준(Lv.1·2 HP +3, Lv.3 ATK +3); Lv.3 13/9. 드래프트·보상 On. 전용 PNG 우선, 없으면 기존 Skeleton.png alias; 기존 Skeleton.controller/Idle_0 공유.
-- 오크 족장: `Unit`, CardId `OrcChieftain`, 사용자 확정 판타지 레어·오크, 마나 7, 기본 ATK/HP 50/70, 근거리 Physical, 방어 0/0, 이동 가능, 고유 특수효과 플래그 없음. 같은 내 전장의 현재·이후 오크 유닛과 자기 자신에게 족장별 ATK/최대·현재 HP +10, 다중 족장 중첩. 해당 족장 퇴장 때 같은 수치를 제거하며 HP≤0 연쇄 사망 가능. 강화 가능: 표준(Lv.1·2 HP +3, Lv.3 ATK +3); Lv.3 기본53/76·자기오라64/89. 현재 보드 Animator는 전용 `Assets/Unit/OrcChieftain/OrcChieftain.controller`다.
-- 오크 광전사: `Unit`, CardId `OrcBerserker`, 사용자 확정 판타지 언커먼·오크, 마나 5, ATK/HP 30/50(2026-11-28 ATK 20→30), 근거리 Physical, 방어 0/0, 이동 가능. 카드 효과 없음, `hasBerserker: true` 및 `specialEffectText: "버서커"`(2026-12-02 한글화). 강화 가능: 표준(Lv.1·2 HP +3, Lv.3 ATK +3); Lv.3 33/56. 드래프트·보상 On. 사용자 OrcBerserker.png 보존, 기존 OrcWarrior.controller 공유.
+- 엘프 장로: `Unit`, CardId는 사용자 변경(2026-10-09)에 따라 `ElfElder`로 통일한다. 판타지 레어·엘프, 마나5, ATK/HP30/25, 원거리 Physical, 방어0/0, 이동 가능, 카드 효과 없음. `hasPiercing: true`·`hasRush: true`, `specialEffectText: "관통\n속공"`. 강화 가능: 표준(2026-12-11 누적 +1/+2/+3); Lv.3 36/31. 드래프트·보상 On. 사용자 지정 기존 ElfLongbowScout 카드 이미지·Idle_0·controller를 재사용하며 이후 전용 ElfElder.png를 우선 사용한다.
+- 스켈레톤아처: `Unit`, CardId `SkeletonArcher`, 사용자 확정 판타지 커먼·언데드, 마나 1, ATK/HP 10/3, 원거리 Physical, 방어 0/0, 이동 가능. 카드 효과·고유 특수효과 없음. 강화 가능: 표준(2026-12-11 누적 +1/+2/+3); Lv.3 16/9. 드래프트·보상 On. 전용 PNG 우선, 없으면 기존 Skeleton.png alias; 기존 Skeleton.controller/Idle_0 공유.
+- 오크 족장: `Unit`, CardId `OrcChieftain`, 사용자 확정 판타지 레어·오크, 마나 7, 기본 ATK/HP 50/70, 근거리 Physical, 방어 0/0, 이동 가능, 고유 특수효과 플래그 없음. 같은 내 전장의 현재·이후 오크 유닛과 자기 자신에게 족장별 ATK/최대·현재 HP +10, 다중 족장 중첩. 해당 족장 퇴장 때 같은 수치를 제거하며 HP≤0 연쇄 사망 가능. 강화 가능: 표준(2026-12-11 누적 +1/+2/+3); Lv.3 기본56/76·자기오라66/86. 현재 보드 Animator는 전용 `Assets/Unit/OrcChieftain/OrcChieftain.controller`다.
+- 오크 광전사: `Unit`, CardId `OrcBerserker`, 사용자 확정 판타지 언커먼·오크, 마나 5, ATK/HP 30/50(2026-11-28 ATK 20→30), 근거리 Physical, 방어 0/0, 이동 가능. 카드 효과 없음, `hasBerserker: true` 및 `specialEffectText: "버서커"`(2026-12-02 한글화). 강화 가능: 표준(2026-12-11 누적 +1/+2/+3); Lv.3 36/56. 드래프트·보상 On. 사용자 OrcBerserker.png 보존, 기존 OrcWarrior.controller 공유.
 - 플라즈마 쉴드: `PlasmaShield`, 과학문명 커먼 ScriptedSpell, 전력1, `effectId: "plasma_shield"`, `effectAmount: 10`, `damage: 0`, `damageType: "None"`. 내·적 유닛(마스터 제외) 또는 건물 하나의 물리 방어력을 영구 증가, 출처별 중첩. 강화 불가·부여량 +10 고정. 드래프트 On·보상 Off. 보호막은 시전 때 한 번만 재생. EffectAmount는 피해 필드와 구분하며 누락 시0, 새 카드에 사용하려면 해당 Rules/검증/표시/시전 처리를 모두 연결한다. [상세](plasma_shield_presentation.md)
 - 마나쉴드: `ManaShield`, 판타지 커먼 ScriptedSpell, 마나 1(부족하면 골드 1 대체), `effectId: "mana_shield"`, `effectAmount: 10`, `damage: 0`, `damageType: "None"`. 살아 있는 내·적 유닛(마스터 제외) 또는 건물 하나의 마법 방어력을 영구 증가하며 중첩 가능. 물리 방어력은 바꾸지 않고 플라즈마 쉴드와 독립적으로 합산한다. 강화 불가·부여량 +10 고정, 주문력·마법 증폭진 보너스 없음. 드래프트 On·보상 Off. 기존 대상·망각·방전·고독·온라인 복원 규칙을 유지한다. 매끄럽고 투명한 마나 구체는 약 0.817초 동안 한 번만 재생 후 숨기며 피해·피격·효과음이 없다. [상세](mana_shield_presentation.md)
 
-- 파이어스피어: FireSpear, 판타지 커먼 ScriptedSpell, 마나3, effectId fire_spear, Magic30. 살아 있는 아군·적 유닛/건물/마스터를 지정하여 같은 전장의 열 앞·뒤2칸에 즉시 광역 피해. 빈 칸·봉인·적 은신 직접 지정 불가, collateral은 광역 규칙. 매 Lv.1–3 피해+3, Lv.3 39+현재 주문력. 드래프트·보상 On. [규칙·편집 경로](fire_spear_presentation.md)
-- 메테오: Meteor, 사용자 확정 판타지 유니크 ScriptedSpell, 마나 7, effectId meteor, damage 40/Magic, 대상 지정 없음. 즉시 상대 전장의 현재 유닛·마스터·건물에 각 1회 마법 피해. Lv.1–3 매 레벨 기본 피해 +3(Lv.3: 49), 현재 아군 주문력을 대상마다 한 번 더한 뒤 마법 방어·보호 적용; 건물 배수 없음. 모든 직접 피해 후 사망·부활·연쇄 처리. 드래프트·보상 포함. 사용자 CardArtwork/Meteor.png 보존, 네이티브 API로 카드/카탈로그와 새 VFX/음원을 등록한다. [규칙·편집 경로](meteor_presentation.md)
-- 지진: Earthquake, 중립 언커먼 ScriptedSpell, 골드 3, effectId earthquake, damage 10/Physical, 대상 지정 없음. 즉시 상대 전장 전체(유닛·마스터·건물)에 물리 피해; 건물은 강화된 기본 피해를 3배로 만든 뒤 물리 방어 적용. Lv.1–3 매 레벨 피해 +3, Lv.3 유닛/마스터 19·건물 57(방어 전). 드래프트·보상 포함. 사용자 CardArtwork/Earthquake.png와 `.meta`를 보존하고 native API로 카드/카탈로그를 등록한다. [규칙·편집 경로](earthquake_presentation.md)
-- 뉴클리어: Nuclear, 과학문명 레전더리 마법, 전력 15. 즉시 상대 전장 전체(마스터·유닛·건물)에 고정 피해 100, 강화 가능·매 레벨 즉시 피해 +3(Lv.3: 109). 사용 당시 상대 전장에 있는 유닛(마스터 포함)에 영구 낙진 +1중첩, 건물은 낙진 중첩·피해 제외. 양쪽 턴 시작마다 중첩당 고정 피해 10(강화로 변하지 않음). 사용자 이미지와 카드 자산 등록, 드래프트/보상 포함. [세부 규칙](nuclear_fallout.md)
+- 파이어스피어: FireSpear, 판타지 커먼 ScriptedSpell, 마나3, effectId fire_spear, Magic30. 살아 있는 아군·적 유닛/건물/마스터를 지정하여 같은 전장의 열 앞·뒤2칸에 즉시 광역 피해. 빈 칸·봉인·적 은신 직접 지정 불가, collateral은 광역 규칙. Lv.1/2/3 피해 +1/+2/+3 누적, Lv.3 36+현재 주문력. 드래프트·보상 On. [규칙·편집 경로](fire_spear_presentation.md)
+- 메테오: Meteor, 사용자 확정 판타지 유니크 ScriptedSpell, 마나 7, effectId meteor, damage 40/Magic, 대상 지정 없음. 즉시 상대 전장의 현재 유닛·마스터·건물에 각 1회 마법 피해. Lv.1/2/3 기본 피해 +1/+2/+3 누적(Lv.3: 46), 현재 아군 주문력을 대상마다 한 번 더한 뒤 마법 방어·보호 적용; 건물 배수 없음. 모든 직접 피해 후 사망·부활·연쇄 처리. 드래프트·보상 포함. 사용자 CardArtwork/Meteor.png 보존, 네이티브 API로 카드/카탈로그와 새 VFX/음원을 등록한다. [규칙·편집 경로](meteor_presentation.md)
+- 지진: Earthquake, 중립 언커먼 ScriptedSpell, 골드 3, effectId earthquake, damage 10/Physical, 대상 지정 없음. 즉시 상대 전장 전체(유닛·마스터·건물)에 물리 피해; 건물은 강화된 기본 피해를 3배로 만든 뒤 물리 방어 적용. Lv.1/2/3 피해 +1/+2/+3 누적, Lv.3 유닛/마스터 16·건물 48(방어 전). 드래프트·보상 포함. 사용자 CardArtwork/Earthquake.png와 `.meta`를 보존하고 native API로 카드/카탈로그를 등록한다. [규칙·편집 경로](earthquake_presentation.md)
+- 뉴클리어: Nuclear, 과학문명 레전더리 마법, 전력 15. 즉시 상대 전장 전체(마스터·유닛·건물)에 고정 피해 100, 강화 가능·즉시 피해 Lv.1/2/3 +1/+2/+3 누적(Lv.3: 106). 사용 당시 상대 전장에 있는 유닛(마스터 포함)에 영구 낙진 +1중첩, 건물은 낙진 중첩·피해 제외. 양쪽 턴 시작마다 중첩당 고정 피해 10(강화로 변하지 않음). 사용자 이미지와 카드 자산 등록, 드래프트/보상 포함. [세부 규칙](nuclear_fallout.md)
 - 대공포: `Unit`, CardId `AntiAircraftGun`; 일반 공격의 원래 대상이 활성 비행이면 최종 피해 ×3(`AntiAircraftGunRules.GetDamageMultiplier` → `DamageResolutionRules` `targetMultiplier`, 치명타 전). 효과 억제 시 무효.
 - A-413: `Unit`, CardId `A-413`(표시 이름 `A-413`); 효과 없이 `hitsPerAttack: 3` + `sciencePowerUpkeep: 1`. 연타 문구는 `3연타`(검증기는 `Triple Attack`/`3연타` 둘 다 허용).
 - 스텔스 폭격기: `Unit`, CardId `StealthBomber`; 일반 공격의 실제 대상이 건물이면 공격 처리 후(생존·효과 미억제 시) 다시 은신. `StealthBomberRules.ShouldReenterHidingAfterAttack`.
@@ -88,7 +88,7 @@
 - 해당 카드의 규칙을 이미 전달받았다면 재확인하지 않는다. 미정인 부분만 질문하고, 답변 전에 강화 규칙을 임의로 구현하지 않는다.
 - 확정한 증가량은 카드 상세와 메타 규칙에 기록하고, 각 레벨 증가량·Lv.3 합계·실제 소환 또는 마법 적용값을 검증한다.
 
-현재 확정 예(2026-12-01): 케르베로스는 Lv.1·2 HP +3, Lv.3 ATK +1(최종 11/72). 마나의 샘은 Lv.1~3 모두 HP +3(최종 0/29). 이 예를 다른 카드에 자동 적용하지 않는다.
+현재 확정 예(2026-12-11, 누적): 케르베로스는 Lv.1 HP +1, Lv.2 ATK +1·HP +2, Lv.3 ATK +1·HP +3(최종 12/72). 마나의 샘은 HP +1/+2/+3, ATK 증가 없음(최종 0/26). 이전 2026-12-01 값은 11/72·0/29였다. 이 예를 다른 카드에 자동 적용하지 않는다.
 
 ## 2. cardId 정하기
 
@@ -174,7 +174,7 @@ Shielder/Endure/LifeSteal/Drained/Erasure 상호작용:
 
 - 트랩-아이언 돔: `TrapSpell` / `IronDome`, 과학문명 Rare, 설치 무료·발동 전력 4(부족분 골드 대체), `EnemyRangedUnitAttacksMaster` / `DestroyAttacker`, `damageType: "None"`. 상대 일반 원거리 유닛(`AttackType.Ranged`)의 내 실제 마스터 공격을 피해 전에 취소하고 직접 파괴한다. 근거리 유닛·마스터·건물 공격자는 제외하고, 환술의 최종 대상 및 승인된 공격 비용 후 판정한다. 강화 불가·드래프트 On·보상 Off. 리턴의 비강화 보상 예외를 적용하지 않는다. [규칙](battle_rules.md#irondome), [그림·등록](iron_dome.md)
 
-- 트랩-서먼 트랩: `TrapSpell` / `SummonTrap`, 중립 Common, 설치 무료·발동 전투 골드 1, `EnemyUnitSummoned`(5) / `DamageSummonedUnitPhysical`(4), `damage: 20` / `damageType: "Physical"`. 성공한 상대 일반 유닛 손패 소환의 정상 초기화 후 해당 유닛에 직접 Physical 피해. Lv.1–3 매 레벨 피해 +3, Lv.3 29; 설치 때 ArmedTrapState.EffectAmount에 강화 피해 포착. 마스터·건물·이동·고독·패 반환·부활 제외, 쉴더 이전·주문력 없음. 강화 가능·드래프트/보상 On이며 소환 비용/손패는 돌려주지 않는다. 새 소환 runtimeId의 공개·피해·사망 표시와 비밀 정보/복원을 함께 확인한다. [규칙](battle_rules.md#summontrap).
+- 트랩-서먼 트랩: `TrapSpell` / `SummonTrap`, 중립 Common, 설치 무료·발동 전투 골드 1, `EnemyUnitSummoned`(5) / `DamageSummonedUnitPhysical`(4), `damage: 20` / `damageType: "Physical"`. 성공한 상대 일반 유닛 손패 소환의 정상 초기화 후 해당 유닛에 직접 Physical 피해. Lv.1/2/3 피해 +1/+2/+3 누적, Lv.3 26; 설치 때 ArmedTrapState.EffectAmount에 강화 피해 포착. 마스터·건물·이동·고독·패 반환·부활 제외, 쉴더 이전·주문력 없음. 강화 가능·드래프트/보상 On이며 소환 비용/손패는 돌려주지 않는다. 새 소환 runtimeId의 공개·피해·사망 표시와 비밀 정보/복원을 함께 확인한다. [규칙](battle_rules.md#summontrap).
 
 ### 3.1 트랩 카드의 추가 작성 항목
 
@@ -362,37 +362,37 @@ Assets/Project333/Resources/Project333/Data/cards.json
 | cardId | 카드 이름 | 종류 | 강화 가능 여부 | 기준 |
 | --- | --- | --- | --- | --- |
 | A-111 | A-111 | Unit | 강화 가능 | 유닛 |
-| A-212 | A-212 | Unit | 강화 가능 | Lv.1·2 HP +3, Lv.3 ATK +1; Lv.3 ATK/HP 11/36; 드래프트·보상 On |
-| A-301 | A-301 | Unit | 강화 가능 | 표준(Lv.1·2 HP +3, Lv.3 ATK +3), 드래프트·보상 On |
+| A-212 | A-212 | Unit | 강화 가능 | 연타형 2026-12-11: Lv.1 HP +1, Lv.2 ATK +1·HP +2, Lv.3 ATK +1·HP +3; Lv.3 ATK/HP 12/36; 드래프트·보상 On |
+| A-301 | A-301 | Unit | 강화 가능 | 표준(2026-12-11 누적 +1/+2/+3), 드래프트·보상 On |
 | TrapReturn | 트랩-리턴 | TrapSpell | 강화 불가 | 설치 무료·발동 골드4·반환/공격 취소 불변, 드래프트 On·사용자 확정 비강화 보상 On |
 | TrapMirrorField | 트랩-미러 필드 | TrapSpell | 강화 불가 | 설치 무료·발동 마나 2(골드 대체), 공격자 현재 ATK 반사·공격 취소 불변, 드래프트 On·보상 Off |
 | ClosedDoorTraining | 폐관수련 | ScriptedSpell | 강화 불가 | 무림 Common 기3, 마스터 공격·반격·이동 불가 7턴 종료, 내 턴 시작 기+2, 진행 중 재사용 불가, 드래프트 On·보상 Off |
 | StarAbsorbingTome | 비급:흡성대법 | ScriptedSpell | 강화 불가 | 무림 Rare, 유닛 기4·마스터 기8, 흡혈 없는 유닛/마스터에 흡혈 부여(사망 시까지), 중첩 불가, 드래프트 On·보상 Off |
-| FastingPill | 벽곡단 | ScriptedSpell | 강화 가능 | 무림 Common 기1, 체력 포션 회복 규칙·자체 회복량 10(+3/레벨, Lv.3 19), 내/상대 유닛·마스터, 드래프트·보상 On |
-| ReboundingQi | 트랩-반탄강기 | TrapSpell | 강화 가능 | 무림 Uncommon, 설치 무료·발동 기 2(골드 대체), 공격 취소 후 공격자에게 물리 30(+3/레벨, Lv.3 39), 드래프트·보상 On |
-| MagicAmplificationCircle | 마법 증폭진 | Building | 강화 가능 | 2026-11-22 건물로 변경: 판타지 커먼, 마나 2, ATK 0 / HP 10, 공격·이동 불가, 살아 있는 동안 주문력 +10. 매 레벨 HP +3(Lv.3 0/19), 주문력 10 유지, 드래프트·보상 On |
-| FireSpear | 파이어스피어 | ScriptedSpell | 강화 가능 | 판타지 커먼·마나3, 매 레벨 Magic30+3×레벨(Lv.3 39)+현재 주문력. 선택한 대상 전장의 앞·뒤2칸; 드래프트·보상 On |
-| Meteor | 메테오 | ScriptedSpell | 강화 가능 | 사용자 확정 판타지 유니크, 마나 7. 매 레벨 기본 마법 피해 +3(40+3×레벨), Lv.3 49에 현재 아군 주문력 추가. 비용 고정, 건물 배수 없음, 드래프트·보상 On |
-| Earthquake | 지진 | ScriptedSpell | 강화 가능 | 중립 언커먼, 골드 3. 매 레벨 기본 물리 피해 +3(10+3×레벨), 건물에는 강화 뒤 3배를 방어 전에 적용. Lv.3 유닛/마스터 19·건물 57. 드래프트·보상 On |
-| Nuclear | 뉴클리어 | ScriptedSpell | 강화 가능 | 전력 15, 즉시 적 전장 전체 고정 피해 100 + 3×레벨(Lv.3: 109); 사용 당시 상대 전장에 있는 유닛(마스터 포함)에만 영구 낙진 +1중첩, 건물은 낙진 제외. 중첩당 10은 강화 불변. 과학문명 레전더리, 드래프트·보상 On |
+| FastingPill | 벽곡단 | ScriptedSpell | 강화 가능 | 무림 Common 기1, 체력 포션 회복 규칙·자체 회복량 10(+1/+2/+3 누적, Lv.3 16), 내/상대 유닛·마스터, 드래프트·보상 On |
+| ReboundingQi | 트랩-반탄강기 | TrapSpell | 강화 가능 | 무림 Uncommon, 설치 무료·발동 기 2(골드 대체), 공격 취소 후 공격자에게 물리 30(+1/+2/+3 누적, Lv.3 36), 드래프트·보상 On |
+| MagicAmplificationCircle | 마법 증폭진 | Building | 강화 가능 | 2026-11-22 건물로 변경: 판타지 커먼, 마나 2, ATK 0 / HP 10, 공격·이동 불가, 살아 있는 동안 주문력 +10. HP +1/+2/+3 누적(Lv.3 0/16), 주문력 10 유지, 드래프트·보상 On |
+| FireSpear | 파이어스피어 | ScriptedSpell | 강화 가능 | 판타지 커먼·마나3, Magic30 + Lv.1/2/3 +1/+2/+3 누적(Lv.3 36)+현재 주문력. 선택한 대상 전장의 앞·뒤2칸; 드래프트·보상 On |
+| Meteor | 메테오 | ScriptedSpell | 강화 가능 | 사용자 확정 판타지 유니크, 마나 7. 기본 마법 피해 Lv.1/2/3 +1/+2/+3 누적, Lv.3 46에 현재 아군 주문력 추가. 비용 고정, 건물 배수 없음, 드래프트·보상 On |
+| Earthquake | 지진 | ScriptedSpell | 강화 가능 | 중립 언커먼, 골드 3. 기본 물리 피해 Lv.1/2/3 +1/+2/+3 누적, 건물에는 강화 뒤 3배를 방어 전에 적용. Lv.3 유닛/마스터 16·건물 48. 드래프트·보상 On |
+| Nuclear | 뉴클리어 | ScriptedSpell | 강화 가능 | 전력 15, 즉시 적 전장 전체 고정 피해 100 + 누적 강화(Lv.1/2/3 +1/+2/+3; Lv.3: 106); 사용 당시 상대 전장에 있는 유닛(마스터 포함)에만 영구 낙진 +1중첩, 건물은 낙진 제외. 중첩당 10은 강화 불변. 과학문명 레전더리, 드래프트·보상 On |
 | PlasmaShield | 플라즈마 쉴드 | ScriptedSpell | 강화 불가 | 부여 방어력 +10 고정. 드래프트 On·랜덤 카드 보상/카드팩 Off |
 | ManaShield | 마나쉴드 | ScriptedSpell | 강화 불가 | 부여 방어력 +10 고정. 드래프트 On·랜덤 카드 보상/카드팩 Off |
-| BiochemicalBomb | 생화학폭탄 | ScriptedSpell | 강화 가능 | 카드 레벨당 4회 지속 고정 피해 +3 (기본 20, Lv.3 29), 방어력·주문력 미적용, 드래프트·보상 On |
-| BlueDragon | 블루 드래곤 | Unit | 강화 가능 | 기본 ATK/HP 40/50, 표준 강화 (Lv.3: 43/56) |
-| GreenDragon | 청룡 | Unit | 강화 가능 | 사용자 확정: 무림 레전더리, 기 9, 기본 ATK/HP 33/55, 원거리/물리, DEF 0/0, 이동 가능, 비행, 드래곤 종족, 블루 드래곤과 동일한 턴 종료 체력 +33 회복. Lv.1·2 HP +3, Lv.3 ATK +3 (Lv.3: 36/61), 드래프트·보상 On |
-| Cerberus | 케르베로스 | Unit | 강화 가능 | Lv.1·2 HP +3, Lv.3 ATK +1; Lv.3 ATK/HP 11/72 |
+| BiochemicalBomb | 생화학폭탄 | ScriptedSpell | 강화 가능 | 4회 지속 고정 피해 회당 Lv.1/2/3 +1/+2/+3 누적 (기본 20, Lv.3 26), 방어력·주문력 미적용, 드래프트·보상 On |
+| BlueDragon | 블루 드래곤 | Unit | 강화 가능 | 기본 ATK/HP 40/50, 표준 강화 (Lv.3: 46/56) |
+| GreenDragon | 청룡 | Unit | 강화 가능 | 사용자 확정: 무림 레전더리, 기 9, 기본 ATK/HP 33/55, 원거리/물리, DEF 0/0, 이동 가능, 비행, 드래곤 종족, 블루 드래곤과 동일한 턴 종료 체력 +33 회복. 2026-12-11 누적 +1/+2/+3 (Lv.3: 39/61), 드래프트·보상 On |
+| Cerberus | 케르베로스 | Unit | 강화 가능 | 연타형 2026-12-11: Lv.1 HP +1, Lv.2 ATK +1·HP +2, Lv.3 ATK +1·HP +3; Lv.3 ATK/HP 12/72 |
 | ElfLongbowScout | 엘프 장궁수 | Unit | 강화 가능 | 유닛 |
-| ElfElder | 엘프 장로 | Unit | 강화 가능 | 표준(Lv.1·2 HP +3, Lv.3 ATK +3); Lv.3 33/31. 공백 없는 CardId 사용, 마나5·방어0/0·엘프·관통·속공 불변, 드래프트·보상 On |
+| ElfElder | 엘프 장로 | Unit | 강화 가능 | 표준(2026-12-11 누적 +1/+2/+3); Lv.3 36/31. 공백 없는 CardId 사용, 마나5·방어0/0·엘프·관통·속공 불변, 드래프트·보상 On |
 | firebolt | 파이어볼 | DamageSpell | 강화 가능 | 강화 가능한 마법으로 예외 허용 |
-| Firewall | 파이어월 | ScriptedSpell | 강화 가능 | 카드 레벨당 지속 피해 +1 |
+| Firewall | 파이어월 | ScriptedSpell | 강화 가능 | 회당 피해 Lv.1/2/3 +1/+2/+3 누적(기본 15, Lv.3 21) |
 | Goblin | 고블린 | Unit | 강화 가능 | 유닛 |
 | GoldMiner | 금광 채굴꾼 | Unit | 강화 가능 | 유닛 |
 | Golem | 골렘 | Unit | 강화 가능 | 유닛 |
-| GaebangChief | 개방 방주 | Unit | 강화 가능 | 표준(Lv.1·2 HP +3, Lv.3 ATK +3); Lv.3 13/66. 골드당 +10 동적 보너스·기 7·방어 0/0·인간 종족 불변, 드래프트·보상 On |
-| Gwangma | 광마 | Unit | 강화 가능 | 유닛 |
-| Inn | 객잔 | Building | 강화 가능 | 매 레벨 HP +3, 이미지 준비 전 드래프트·보상 제외 |
-| ManaCannon | 마나 대포 | Unit | 강화 가능 | 표준(Lv.1·2 HP +3, Lv.3 ATK +3); Lv.3 43/16. 소환 마나 2·공격 마나 1·골드 1:1 대체·방어 0/0·종족 없음 불변, 드래프트·보상 On |
-| ManaPond | 마나의 샘 | Building | 강화 가능 | 마나 6, 주문력 +20; Lv.1–3 HP +3, ATK 증가 없음; Lv.3 ATK/HP 0/29, 주문력 20 유지 |
+| GaebangChief | 개방 방주 | Unit | 강화 가능 | 표준(2026-12-11 누적 +1/+2/+3); Lv.3 16/66. 골드당 +10 동적 보너스·기 7·방어 0/0·인간 종족 불변, 드래프트·보상 On |
+| Gwangma | 광마 | Unit | 강화 가능 | 광마형(2026-12-11): Lv.1 ATK +1·HP +1, Lv.2 ATK +1·HP +2, Lv.3 ATK +1·HP +3; Lv.3 33/66 |
+| Inn | 객잔 | Building | 강화 가능 | HP +1/+2/+3 누적(2026-12-11), 이미지 준비 전 드래프트·보상 제외 |
+| ManaCannon | 마나 대포 | Unit | 강화 가능 | 표준(2026-12-11 누적 +1/+2/+3); Lv.3 46/16. 소환 마나 2·공격 마나 1·골드 1:1 대체·방어 0/0·종족 없음 불변, 드래프트·보상 On |
+| ManaPond | 마나의 샘 | Building | 강화 가능 | 마나 6, 주문력 +20; HP +1/+2/+3 누적, ATK 증가 없음; Lv.3 ATK/HP 0/26, 주문력 20 유지 |
 | ManaWeaver | 마나 위버 | Unit | 강화 가능 | 유닛 |
 | RedDragon | 레드 드래곤 | Unit | 강화 가능 | 기본 ATK/HP 40/40, 표준 강화 (Lv.3: 43/46) |
 | Shaolin_1st_Disciple | 소림 1대 제자 | Unit | 강화 가능 | 유닛 |
@@ -400,37 +400,37 @@ Assets/Project333/Resources/Project333/Data/cards.json
 | Vampire | 뱀파이어 | Unit | 강화 가능 | 유닛 |
 | CheonraJimang | 천라지망 | ScriptedSpell | 강화 불가능 | 드래프트 On. includeInRewards 생략 기본값 On이나 서버 실제 보상 Off |
 | AcupointSeal | 점혈 | ScriptedSpell | 강화 불가능 | 사용자 확정: 무림 커먼, 기 1, 아군·상대 유닛 또는 마스터 단일 대상 2턴(턴 종료마다 1 감소) 스턴, 중첩 불가(최대 남은 시간 유지), 드래프트 On·보상 Off |
-| Daehwandan | 대환단 | ScriptedSpell | 강화 가능, 매 레벨 효과수치 +3 | Lv.0 30 → Lv.3 39만큼 내 마스터 공격력 증가. 기 생산 없음. 드래프트·보상·카드팩 On |
+| Daehwandan | 대환단 | ScriptedSpell | 강화 가능, 효과수치 +1/+2/+3 누적 | Lv.0 30 → Lv.3 36만큼 내 마스터 공격력 증가. 기 생산 없음. 드래프트·보상·카드팩 On |
 | TenThousandYearSnowGinseng | 영약: 만년설삼 | PersistentResourceSpell | 강화 불가능 | 다음 3번의 내 턴 시작마다 기 +3, 드래프트 On·보상 Off |
 | Gu | 고독 | ScriptedSpell | 강화 불가능 | 소유권 이전 마법, 드래프트 On·보상 Off |
 | HuanShu | 환술 | ScriptedSpell | 강화 불가능 | 영구적으로 일반 공격 대상 무작위 변경, 드래프트 On·보상 Off |
 | ManaStone | 마정석 | ScriptedSpell | 강화 불가능 | 즉시 자원 획득 마법, 드래프트 On·보상 Off |
 | ManaStoneBundle | 마정석 꾸러미 | ScriptedSpell | 강화 불가능 | 즉시 자원 획득 마법, 드래프트 On·보상 Off |
-| MerchantCaravan | 상단 | Building | 강화 가능 | 매 레벨 HP +3, 드래프트·보상 On |
+| MerchantCaravan | 상단 | Building | 강화 가능 | HP +1/+2/+3 누적(2026-12-11), 드래프트·보상 On |
 | Microreactor | 초소형 발전기 | PersistentResourceSpell | 강화 불가능 | 드래프트 On. includeInRewards 생략 기본값 On이나 서버 실제 보상 Off |
 | PowerBank | 보조배터리 | ScriptedSpell | 강화 불가능 | 즉시 자원 획득 마법, 드래프트 On·보상 Off |
-| PowerPlant | 발전소 | Building | 강화 가능 | 매 레벨 HP +3, 드래프트·보상 On |
-| NuclearPowerPlant | 원자력 발전소 | Building | 강화 가능 | 매 레벨 HP +3, 유산: 양쪽 전장 물리 피해 30, 드래프트·보상 On |
-| RobotFactory | 로봇 공장 | Building | 강화 가능 | 매 레벨 HP +3, 이미지 준비 전 드래프트·보상 제외 |
-| GaebangBranch | 개방 분타 | Building | 강화 가능 | 매 레벨 HP +3, 드래프트·보상 On |
+| PowerPlant | 발전소 | Building | 강화 가능 | HP +1/+2/+3 누적(2026-12-11), 드래프트·보상 On |
+| NuclearPowerPlant | 원자력 발전소 | Building | 강화 가능 | HP +1/+2/+3 누적(2026-12-11), 유산: 양쪽 전장 물리 피해 30, 드래프트·보상 On |
+| RobotFactory | 로봇 공장 | Building | 강화 가능 | HP +1/+2/+3 누적(2026-12-11), 이미지 준비 전 드래프트·보상 제외 |
+| GaebangBranch | 개방 분타 | Building | 강화 가능 | HP +1/+2/+3 누적(2026-12-11), 드래프트·보상 On |
 | Skeleton | 스켈레톤 | Unit | 강화 가능 | 표준 강화, 드래프트·보상 On |
-| SkeletonArcher | 스켈레톤아처 | Unit | 강화 가능 | 표준(Lv.1·2 HP +3, Lv.3 ATK +3); Lv.3 13/9. 마나1·방어0/0·언데드·특수효과 없음 유지, 드래프트·보상 On |
+| SkeletonArcher | 스켈레톤아처 | Unit | 강화 가능 | 표준(2026-12-11 누적 +1/+2/+3); Lv.3 16/9. 마나1·방어0/0·언데드·특수효과 없음 유지, 드래프트·보상 On |
 | Zombie | 좀비 | Unit | 강화 가능 | 표준 강화, 드래프트·보상 On |
-| OrcWarrior | 오크 전사 | Unit | 강화 가능 | 기본 ATK/HP 20/40. 표준 강화; Lv.3 23/46, 드래프트·보상 On |
-| OrcBerserker | 오크 광전사 | Unit | 강화 가능 | 표준(Lv.1·2 HP +3, Lv.3 ATK +3); Lv.3 33/56(현재 기본 30/50). 비용·방어·종족·버서커 유지, 드래프트·보상 On |
-| OrcChieftain | 오크 족장 | Unit | 강화 가능 | 표준(Lv.1·2 HP +3, Lv.3 ATK +3); Lv.3 기본53/76·자기오라1개63/86. 오라각+10은 강화 불변, 드래프트·보상 On |
+| OrcWarrior | 오크 전사 | Unit | 강화 가능 | 기본 ATK/HP 20/40. 표준 강화; Lv.3 26/46, 드래프트·보상 On |
+| OrcBerserker | 오크 광전사 | Unit | 강화 가능 | 표준(2026-12-11 누적 +1/+2/+3); Lv.3 36/56(현재 기본 30/50). 비용·방어·종족·버서커 유지, 드래프트·보상 On |
+| OrcChieftain | 오크 족장 | Unit | 강화 가능 | 표준(2026-12-11 누적 +1/+2/+3); Lv.3 기본56/76·자기오라1개66/86. 오라각+10은 강화 불변, 드래프트·보상 On |
 | Werewolf | 웨어울프 | Unit | 강화 가능 | 표준 강화, 드래프트·보상 On |
-| DemonKing | 마왕 | Unit | 강화 가능 | 표준(Lv.1·2 HP +3, Lv.3 ATK +3; Lv.3 36/39), 드래프트·보상 Off |
-| Hero | 용사 | Unit | 강화 가능 | 표준(Lv.1·2 HP +3, Lv.3 ATK +3; Lv.3 36/39), 드래프트·보상 Off |
+| DemonKing | 마왕 | Unit | 강화 가능 | 표준(2026-12-11 누적 +1/+2/+3; Lv.3 39/39), 드래프트·보상 Off |
+| Hero | 용사 | Unit | 강화 가능 | 표준(2026-12-11 누적 +1/+2/+3; Lv.3 39/39), 드래프트·보상 Off |
 | ExplosiveReactiveArmour | 트랩-반응 장갑 | TrapSpell | 강화 불가 | 설치 무료·발동 전력4(골드 대체), 상대 일반 근거리 유닛의 내 마스터 근접 공격 취소·공격자 직접 파괴, Lv.1–13 증가 없음, 드래프트 On·보상 Off |
 | IronDome | 트랩-아이언 돔 | TrapSpell | 강화 불가 | 설치 무료·발동 전력4(골드 대체), 상대 일반 원거리 유닛의 내 마스터 공격 취소·공격자 직접 파괴, Lv.1–13 증가 없음, 드래프트 On·보상 Off |
-| SummonTrap | 트랩-서먼 트랩 | TrapSpell | 강화 가능 | 설치 무료·발동 골드1, 성공한 상대 일반 유닛 손패 소환 후 직접 Physical20+3×레벨, 매 Lv.1–3 피해 +3·Lv.3 29, 설치 당시 피해 포착, 드래프트·보상 On |
-| AntiAircraftGun | 대공포 | Unit | 강화 가능 | 사용자 확정(2026-11-25): 과학 커먼·기계, 전력3, 20/30(2026-11-28 HP 20→30) 원거리 물리, 방어 0/0, 이동 불가, 전력 소모 없음, 비행 대상 일반 공격 피해 ×3. 표준 강화(Lv.3 23/36). 드래프트·보상 On |
-| ArmoredVehicle | 장갑차 | Unit | 강화 가능 | 사용자 확정(2026-11-24; 2026-11-26 HP 25 변경): 과학 커먼·기계, 전력3, 15/25 근거리 물리, 방어 20/0, 이동 가능, 전력 소모1, 효과 없음. 표준 강화(Lv.3 18/31). 드래프트·보상 On |
-| Tank | 탱크 | Unit | 강화 가능 | 사용자 확정(2026-11-24): 과학 언커먼·기계 전차, 전력8, 60/60(최초 확정 80/80에서 하향) 원거리 물리, 방어 10/0, 이동 가능, 전력 소모3, 효과 없음. 표준 강화(Lv.3 63/66). 드래프트·보상 On |
-| A-413 | A-413 | Unit | 강화 가능 | 사용자 확정(2026-11-23): 과학 커먼·기계 군용 로봇개, 전력5(2026-11-24 변경, 이전 6), 10/10 원거리 물리, 이동 가능, 3연타·전력 소모1, 효과 없음. Lv.1·2 HP +3, Lv.3 ATK +1, Lv.3 11/16. 드래프트·보상 On |
-| StealthBomber | 스텔스 폭격기 | Unit | 강화 가능 | 사용자 확정(2026-11-23; 2026-11-26 이동 가능 변경): 과학 언커먼·기계, 전력4, 40/4 원거리 물리, 이동 가능, 은신·비행·전력 소모3, 건물 공격 시 재은신. Lv.1·2 HP +3, Lv.3 ATK +3, Lv.3 43/10. 드래프트·보상 On |
-| TimedBomb | 시한폭탄 | ScriptedSpell | 강화 가능 | 비용 전력 3, 매 레벨 물리 피해 +3 (기본 33, Lv.3 42), 드래프트·보상 On |
+| SummonTrap | 트랩-서먼 트랩 | TrapSpell | 강화 가능 | 설치 무료·발동 골드1, 성공한 상대 일반 유닛 손패 소환 후 직접 Physical20+누적 강화, Lv.1/2/3 피해 +1/+2/+3·Lv.3 26, 설치 당시 피해 포착, 드래프트·보상 On |
+| AntiAircraftGun | 대공포 | Unit | 강화 가능 | 사용자 확정(2026-11-25): 과학 커먼·기계, 전력3, 20/30(2026-11-28 HP 20→30) 원거리 물리, 방어 0/0, 이동 불가, 전력 소모 없음, 비행 대상 일반 공격 피해 ×3. 표준 강화(Lv.3 26/36). 드래프트·보상 On |
+| ArmoredVehicle | 장갑차 | Unit | 강화 가능 | 사용자 확정(2026-11-24; 2026-11-26 HP 25 변경): 과학 커먼·기계, 전력3, 15/25 근거리 물리, 방어 20/0, 이동 가능, 전력 소모1, 효과 없음. 표준 강화(Lv.3 21/31). 드래프트·보상 On |
+| Tank | 탱크 | Unit | 강화 가능 | 사용자 확정(2026-11-24): 과학 언커먼·기계 전차, 전력8, 60/60(최초 확정 80/80에서 하향) 원거리 물리, 방어 10/0, 이동 가능, 전력 소모3, 효과 없음. 표준 강화(Lv.3 66/66). 드래프트·보상 On |
+| A-413 | A-413 | Unit | 강화 가능 | 사용자 확정(2026-11-23): 과학 커먼·기계 군용 로봇개, 전력5(2026-11-24 변경, 이전 6), 10/10 원거리 물리, 이동 가능, 3연타·전력 소모1, 효과 없음. 연타형 2026-12-11: Lv.1 HP +1, Lv.2 ATK +1·HP +2, Lv.3 ATK +1·HP +3, Lv.3 12/16. 드래프트·보상 On |
+| StealthBomber | 스텔스 폭격기 | Unit | 강화 가능 | 사용자 확정(2026-11-23; 2026-11-26 이동 가능 변경): 과학 언커먼·기계, 전력4, 40/4 원거리 물리, 이동 가능, 은신·비행·전력 소모3, 건물 공격 시 재은신. 2026-12-11 누적 +1/+2/+3, Lv.3 46/10. 드래프트·보상 On |
+| TimedBomb | 시한폭탄 | ScriptedSpell | 강화 가능 | 비용 전력 3, 물리 피해 Lv.1/2/3 +1/+2/+3 누적 (기본 33, Lv.3 39), 드래프트·보상 On |
 
 정책 테스트:
 
@@ -509,7 +509,7 @@ UI 크기와 스탯 텍스트의 글꼴/위치도 덮어쓰지 않는다. 원본
 공격력/마법 피해량 (0.09, 0.055), HP (0.92, 0.055)이다.
 마법 피해량은 공격력과 같은 건틀릿/지팡이 위치를 사용하며, 피해 마법에는 HP를 표시하지 않는다.
 
-2026-10-20 대환단 표시 보완: 피해가 없는 대환단도 이 왼쪽 아래 위치에 공격력 증가 효과수치를 표시한다. 공통 `CardStatDisplay.TryCreate`에서 `EffectAmount`와 `DaehwandanCardRules.GetAttackBonus`를 사용하며 Lv.0 30·Lv.1 33·Lv.3 39, 주문력 미적용·HP 숨김이다. 손패·멀리건·덱 빌딩·보유 카드 상세·카드 미리보기에서 같은 표시 경로를 공유한다. `TryGetSpellDamage`는 대환단을 피해 마법으로 분류하지 않는다.
+2026-10-20 대환단 표시 보완: 피해가 없는 대환단도 이 왼쪽 아래 위치에 공격력 증가 효과수치를 표시한다. 공통 `CardStatDisplay.TryCreate`에서 `EffectAmount`와 `DaehwandanCardRules.GetAttackBonus`를 사용하며 Lv.0 30·Lv.1 31·Lv.3 36(2026-12-11 누적 기준), 주문력 미적용·HP 숨김이다. 손패·멀리건·덱 빌딩·보유 카드 상세·카드 미리보기에서 같은 표시 경로를 공유한다. `TryGetSpellDamage`는 대환단을 피해 마법으로 분류하지 않는다.
 
 공통 계산은 `HandCardStatOverlayLayout`에 있다. Unity Image의 피벗과
 실제 종횡비 유지 영역을 따르고, 이미지의 좌표를 텍스트 부모의 좌표로 변환한다.
@@ -647,4 +647,4 @@ dotnet build C:\Project_333\Server\Project333.PvpServer\Project333.PvpServer.csp
 
 ### 파이어월 즉시 피해 규칙 — 2026-10-29
 
-`Firewall` 비용은 마나4, 피해15(기존 수치 유지), 강화 매 레벨+3이다. `triggerCount: 2`는 **사용 즉시 피해를 제외한** 이후 전역 턴 시작2회를 뜻한다. 시전과 지속 발동 모두 `FirewallEffectService`의 같은 마법 피해/현재 주문력/방어·파괴 처리를 사용한다. JSON과 네이티브 카드의 효과·특수효과 문구는 `5*1타일을 선택한다. 즉시 및 다음 2턴 시작 시, 선택한 타일에 마법 데미지를 입힌다.`로 통일한다. 사용자 아트의 인쇄된 문구와 자동 UI 숫자는 별개다.
+`Firewall` 비용은 마나4, 피해15(기존 수치 유지), 강화는 회당 피해 Lv.1/2/3 +1/+2/+3 누적(2026-12-11)이다. `triggerCount: 2`는 **사용 즉시 피해를 제외한** 이후 전역 턴 시작2회를 뜻한다. 시전과 지속 발동 모두 `FirewallEffectService`의 같은 마법 피해/현재 주문력/방어·파괴 처리를 사용한다. JSON과 네이티브 카드의 효과·특수효과 문구는 `5*1타일을 선택한다. 즉시 및 다음 2턴 시작 시, 선택한 타일에 마법 데미지를 입힌다.`로 통일한다. 사용자 아트의 인쇄된 문구와 자동 UI 숫자는 별개다.

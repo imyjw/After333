@@ -158,14 +158,14 @@ namespace Project333.Tests.EditMode
             var firewall = provider.GetRequired("Firewall");
             var nuclear = provider.GetRequired("Nuclear");
 
-            // Firebolt Lv.1 = 13 -> +20 SpellPower = 33 (amplified blue; +3 per level since 2026-12-01)
+            // Firebolt Lv.1 = 11 -> +20 SpellPower = 31 (amplified blue; +1/+2/+3 summed since 2026-12-11)
             Assert.That(CardStatDisplay.TryCreate(firebolt, upgradeLevel: 1, out var fireboltBoosted, spellPower: 20), Is.True);
-            Assert.That(fireboltBoosted.Attack, Is.EqualTo(33));
+            Assert.That(fireboltBoosted.Attack, Is.EqualTo(31));
             Assert.That(fireboltBoosted.IsSpellPowerAmplified, Is.True);
 
-            // Firewall Lv.2 = 21 -> +20 SpellPower = 41 (amplified blue)
+            // Firewall Lv.2 = 18 -> +20 SpellPower = 38 (amplified blue)
             Assert.That(CardStatDisplay.TryCreate(firewall, upgradeLevel: 2, out var firewallBoosted, spellPower: 20), Is.True);
-            Assert.That(firewallBoosted.Attack, Is.EqualTo(41));
+            Assert.That(firewallBoosted.Attack, Is.EqualTo(38));
             Assert.That(firewallBoosted.IsSpellPowerAmplified, Is.True);
 
             // Nuclear Lv.0 = 100 Fixed -> stays 100, NOT amplified (white)
@@ -173,9 +173,9 @@ namespace Project333.Tests.EditMode
             Assert.That(nuclearStats.Attack, Is.EqualTo(100));
             Assert.That(nuclearStats.IsSpellPowerAmplified, Is.False);
 
-            // SpellPower 0 -> Firebolt Lv.1 stays 13, NOT amplified (white)
+            // SpellPower 0 -> Firebolt Lv.1 stays 11, NOT amplified (white)
             Assert.That(CardStatDisplay.TryCreate(firebolt, upgradeLevel: 1, out var fireboltPlain, spellPower: 0), Is.True);
-            Assert.That(fireboltPlain.Attack, Is.EqualTo(13));
+            Assert.That(fireboltPlain.Attack, Is.EqualTo(11));
             Assert.That(fireboltPlain.IsSpellPowerAmplified, Is.False);
 
             // Verify actual HandCardTextView UI Text component color & string updates dynamically
@@ -196,8 +196,8 @@ namespace Project333.Tests.EditMode
             try
             {
                 levels.Clear();
-                levels["firebolt"] = 1; // base 10 + 3 = 13
-                levels["Firewall"] = 2; // base 15 + 6 = 21
+                levels["firebolt"] = 1; // base 10 + 1 = 11
+                levels["Firewall"] = 2; // base 15 + 3 = 18
                 levels["Nuclear"] = 0;  // base 100
 
                 var cardView = slotObj.GetComponent<HandCardView>();
@@ -212,12 +212,12 @@ namespace Project333.Tests.EditMode
                 textView.Refresh();
                 var attackLabel = (Text)attackTextField.GetValue(textView);
                 Assert.That(attackLabel, Is.Not.Null);
-                Assert.That(attackLabel.text, Is.EqualTo("33"));
+                Assert.That(attackLabel.text, Is.EqualTo("31"));
                 Assert.That(attackLabel.color, Is.EqualTo(HandCardTextView.SpellPowerAmplifiedTextColor));
 
                 cardView.Present("Firewall", "rt-2", isTemporaryReplicate: false, spellPower: 20);
                 textView.Refresh();
-                Assert.That(attackLabel.text, Is.EqualTo("41"));
+                Assert.That(attackLabel.text, Is.EqualTo("38"));
                 Assert.That(attackLabel.color, Is.EqualTo(HandCardTextView.SpellPowerAmplifiedTextColor));
 
                 cardView.Present("Nuclear", "rt-3", isTemporaryReplicate: false, spellPower: 20);
@@ -227,7 +227,7 @@ namespace Project333.Tests.EditMode
 
                 cardView.Present("firebolt", "rt-1", isTemporaryReplicate: false, spellPower: 0);
                 textView.Refresh();
-                Assert.That(attackLabel.text, Is.EqualTo("13"));
+                Assert.That(attackLabel.text, Is.EqualTo("11"));
                 Assert.That(attackLabel.color, Is.EqualTo(Color.white));
             }
             finally

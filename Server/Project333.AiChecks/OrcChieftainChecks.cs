@@ -43,9 +43,9 @@ internal static class OrcChieftainChecks
 
     private static void CheckSession(ICardDefinitionProvider provider, PlayerId owner, int level)
     {
-        // User 2026-12-01 standard: Lv.1/2 HP +3, Lv.3 ATK +3.
-        var attack = 50 + (level >= 3 ? 3 : 0);
-        var hp = 70 + 3 * (level >= 2 ? 2 : level);
+        // User 2026-12-11 standard: ATK/HP +1/+2/+3, summed.
+        var attack = 50 + level * (level + 1) / 2;
+        var hp = 70 + level * (level + 1) / 2;
         var deck = Enumerable.Repeat("Goblin", 33).ToArray();
         var state = new BattleSetupService().CreateInitialState(new BattleSetupRequest(deck, deck, owner));
         state.SetPhase(PhaseType.Main);

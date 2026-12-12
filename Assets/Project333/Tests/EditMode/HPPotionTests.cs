@@ -41,9 +41,9 @@ namespace Project333.Tests.EditMode
             Assert.That(CardUpgradeRules.IsCardUpgradeable(definition), Is.True);
             Assert.That(SpellCardUseRules.IsUntargeted(definition), Is.False);
             for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++)
-                Assert.That(HPPotionRules.GetHealAmount(definition.EffectAmount, level), Is.EqualTo(20 + 3 * level));
+                Assert.That(HPPotionRules.GetHealAmount(definition.EffectAmount, level), Is.EqualTo(20 + level * (level + 1) / 2));
             Assert.That(CardStatDisplay.TryCreate(definition, 2, out var stats), Is.True);
-            Assert.That(stats.Attack, Is.EqualTo(26));
+            Assert.That(stats.Attack, Is.EqualTo(23));
             var table = OwnedCardsUpgradeTableData.Build(definition);
             Assert.That(table.IsUpgradeable, Is.True);
             Assert.That(table.EffectLabel, Is.EqualTo("체력 회복량"));
@@ -70,10 +70,10 @@ namespace Project333.Tests.EditMode
             var second = state.Player.Hand.Add(HPPotionRules.CardId);
             OccupantState target = master ? state.GetPlayer(targetOwner).Master : Unit(state, targetOwner, new TileCoord(0, 0));
             target.CurrentHp = target.MaxHp - 30;
-            var service = Service(2); // Lv.2 -> 26
+            var service = Service(2); // Lv.2 -> 23 (20 + 1 + 2)
 
             service.CastScriptedSpell(state, PlayerId.Player, HPPotionRules.CardId, targetOwner, target.Position, first.RuntimeId);
-            Assert.That(target.CurrentHp, Is.EqualTo(target.MaxHp - 4));
+            Assert.That(target.CurrentHp, Is.EqualTo(target.MaxHp - 7));
             Assert.That(state.Player.Resources.Mana, Is.EqualTo(3));
 
             service.CastScriptedSpell(state, PlayerId.Player, HPPotionRules.CardId, targetOwner, target.Position, second.RuntimeId);

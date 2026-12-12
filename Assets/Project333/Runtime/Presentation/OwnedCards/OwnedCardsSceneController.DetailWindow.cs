@@ -795,7 +795,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             if (_upgradeIncreaseText != null)
             {
                 _upgradeIncreaseText.text = model?.ButtonIncreaseText ?? string.Empty;
-                // Long spell gains (e.g. "마스터 공격력+3") step down so the merged line stays inside the button.
+                // Long gains (e.g. "마스터 공격력+3", "공격력+1 체력+1") step down so the merged line stays inside the button.
                 _upgradeIncreaseText.fontSize = _upgradeIncreaseText.text.Length > 7 ? 24 : LevelUpDetailFontSize;
                 _upgradeIncreaseText.color = ready ? LevelUpReadyIncreaseColor : DetailMutedTextColor;
                 _upgradeIncreaseText.gameObject.SetActive(hasDetailLines);

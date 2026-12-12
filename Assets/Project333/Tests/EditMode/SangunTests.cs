@@ -93,7 +93,7 @@ namespace Project333.Tests.EditMode
             var definition = jsonDatabase.CreateProvider().GetRequired(SangunRules.CardId);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(definition), Is.True);
             var lv3 = CardLevelStatRules.CalculateBonus(SangunRules.CardId, 3);
-            Assert.That(lv3.AttackBonus, Is.EqualTo(3));
+            Assert.That(lv3.AttackBonus, Is.EqualTo(6));
             Assert.That(lv3.HpBonus, Is.EqualTo(6));
         }
 

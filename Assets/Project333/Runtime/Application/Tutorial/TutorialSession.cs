@@ -157,7 +157,7 @@ namespace Project333.Runtime.Application.Tutorial
             new TutorialStep("강화할 수 있는 카드도 있고, 강화할 수 없는 카드도 있지. 원하는 카드를 누르면 상세 창이 열리네. 고블린 카드를 눌러보게.", TutorialCue.CollectionEligibility, TutorialAction.SelectUpgradeCard),
             new TutorialStep("상세 창에서는 현재 능력치와 효과, 보유 수량, 다음 강화에 필요한 카드와 골드를 확인할 수 있네.", TutorialCue.CollectionDetail),
             new TutorialStep("오른쪽 아래의 Level Up 버튼을 보게. 강화하면 오르는 능력치와 필요한 골드가 버튼에 적혀 있네.", TutorialCue.UpgradeTableFlip),
-            new TutorialStep("버튼의 둘째 줄이 이번 강화로 오르는 능력치라네. 예를 들어 고블린은 Lv.0에서 Lv.1이 될 때 체력+3, Lv.2에서 Lv.3이 될 때 공격력+3이 오르지.", TutorialCue.UpgradeTableExplanation),
+            new TutorialStep("버튼의 둘째 줄이 이번 강화로 오르는 능력치라네. 예를 들어 고블린은 Lv.0에서 Lv.1이 될 때 공격력+1·체력+1, Lv.2에서 Lv.3이 될 때 공격력+3·체력+3이 오르지.", TutorialCue.UpgradeTableExplanation),
             new TutorialStep("모든 카드가 같은 방식으로 강해지는 것은 아니네. 공격력이나 체력, 마법의 효과 수치 등 무엇이 늘어나는지 확인하게.", TutorialCue.UpgradeVariations),
             new TutorialStep("강화에 필요한 카드 수는 레벨 아래의 막대에서 확인할 수 있네.", TutorialCue.UpgradeTableReturn),
             new TutorialStep("강화에는 해당 카드와 골드가 함께 필요하네. 이번에는 고블린을 레벨 0에서 레벨 1로 강화해보세.", TutorialCue.UpgradePracticeIntro),

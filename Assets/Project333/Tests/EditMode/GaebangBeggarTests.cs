@@ -67,12 +67,12 @@ namespace Project333.Tests.EditMode
             {
                 var prev = CardLevelStatRules.CalculateBonus(GaebangBeggarRules.CardId, lv - 1);
                 var curr = CardLevelStatRules.CalculateBonus(GaebangBeggarRules.CardId, lv);
-                var isAtkLevel = lv == 3;
-                Assert.That(curr.AttackBonus - prev.AttackBonus, Is.EqualTo(isAtkLevel ? 3 : 0), $"Lv.{lv} ATK");
-                Assert.That(curr.HpBonus - prev.HpBonus, Is.EqualTo(isAtkLevel ? 0 : 3), $"Lv.{lv} HP");
+                // User 2026-12-11 standard: Lv.N adds ATK +N and HP +N.
+                Assert.That(curr.AttackBonus - prev.AttackBonus, Is.EqualTo(lv), $"Lv.{lv} ATK");
+                Assert.That(curr.HpBonus - prev.HpBonus, Is.EqualTo(lv), $"Lv.{lv} HP");
             }
             var lv3 = CardLevelStatRules.CalculateBonus(GaebangBeggarRules.CardId, 3);
-            Assert.That(lv3.AttackBonus, Is.EqualTo(3));
+            Assert.That(lv3.AttackBonus, Is.EqualTo(6));
             Assert.That(lv3.HpBonus, Is.EqualTo(6));
         }
 

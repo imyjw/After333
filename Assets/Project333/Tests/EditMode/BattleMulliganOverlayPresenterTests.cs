@@ -102,7 +102,7 @@ namespace Project333.Tests.EditMode
                 out var hp);
 
             Assert.That(hasStats, Is.True);
-            Assert.That(attack, Is.EqualTo(23));
+            Assert.That(attack, Is.EqualTo(26));
             Assert.That(hp, Is.EqualTo(36));
         }
 
@@ -122,7 +122,7 @@ namespace Project333.Tests.EditMode
                 out var hp);
 
             Assert.That(hasStats, Is.True);
-            Assert.That(damage, Is.EqualTo(16));
+            Assert.That(damage, Is.EqualTo(13));
             Assert.That(hp, Is.Zero);
         }
     }

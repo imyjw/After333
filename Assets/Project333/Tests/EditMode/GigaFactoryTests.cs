@@ -74,7 +74,7 @@ namespace Project333.Tests.EditMode
             {
                 var bonus = CardLevelStatRules.CalculateBonus(GigaFactoryRules.CardId, lv);
                 Assert.That(bonus.AttackBonus, Is.EqualTo(0), $"Lv.{lv} ATK bonus must be 0");
-                Assert.That(bonus.HpBonus, Is.EqualTo(3 * lv), $"Lv.{lv} HP bonus must be {3 * lv}");
+                Assert.That(bonus.HpBonus, Is.EqualTo(lv * (lv + 1) / 2), $"Lv.{lv} HP bonus must be {lv * (lv + 1) / 2}");
             }
 
             // Native asset, catalog, artwork, and 3-clip building Animator Controller
@@ -184,13 +184,13 @@ namespace Project333.Tests.EditMode
             Assert.That(copiedCard.CardId, Is.EqualTo("A-112"));
             Assert.That(copiedCard.IsTemporaryReplicate, Is.False);
 
-            // Playing the copied A-112 from hand yields original + Lv.2 upgrade stats (60/36), NOT the board buff
+            // Playing the copied A-112 from hand yields original + Lv.2 upgrade stats (63/33, user 2026-12-11), NOT the board buff
             flow.ExecuteCommand(PlayerId.Player, new PlayUnitCardCommand("A-112", new TileCoord(3, 0), copiedCard.RuntimeId));
             var summonedCopy = state.PlayerBoard.GetOccupant(new TileCoord(3, 0));
             Assert.That(summonedCopy, Is.Not.Null);
-            Assert.That(summonedCopy.Attack, Is.EqualTo(60));
-            Assert.That(summonedCopy.MaxHp, Is.EqualTo(36));
-            Assert.That(summonedCopy.CurrentHp, Is.EqualTo(36));
+            Assert.That(summonedCopy.Attack, Is.EqualTo(63));
+            Assert.That(summonedCopy.MaxHp, Is.EqualTo(33));
+            Assert.That(summonedCopy.CurrentHp, Is.EqualTo(33));
 
             // Once-per-turn limit
             Assert.That(ActiveEffectService.CanOfferActivation(state, PlayerId.Player, factory.Position), Is.False);

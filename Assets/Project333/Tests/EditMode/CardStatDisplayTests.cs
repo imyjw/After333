@@ -14,11 +14,11 @@ namespace Project333.Tests.EditMode
 {
     public sealed class CardStatDisplayTests
     {
-        // User 2026-12-01: +3 per level, max Lv.3; out-of-range levels count as Lv.0.
+        // User 2026-12-11: +1/+2/+3, summed (max Lv.3); out-of-range levels count as Lv.0.
         [TestCase(30, 0, 30)]
-        [TestCase(30, 1, 33)]
-        [TestCase(30, 3, 39)]
-        [TestCase(47, 3, 56)]
+        [TestCase(30, 1, 31)]
+        [TestCase(30, 3, 36)]
+        [TestCase(47, 3, 53)]
         [TestCase(30, -1, 30)]
         [TestCase(30, 4, 30)]
         public void Daehwandan_DisplaysAttackBuffMagnitudeWithoutHpOrSpellPower(int baseAmount, int level, int expected)
@@ -33,8 +33,8 @@ namespace Project333.Tests.EditMode
         }
 
         [TestCase(0, 10)]
-        [TestCase(2, 16)]
-        [TestCase(3, 19)]
+        [TestCase(2, 13)]
+        [TestCase(3, 16)]
         [TestCase(-1, 10)]
         [TestCase(4, 10)]
         public void DamageSpell_UsesSpellUpgradeRuleAndHidesHp(int level, int expected)
@@ -45,9 +45,9 @@ namespace Project333.Tests.EditMode
             Assert.That(stats.HasHp, Is.False);
         }
 
-        [TestCase("Firewall", "firewall", 33, DamageType.Magic, 47)]
-        [TestCase("TimedBomb", "timed_bomb", 33, DamageType.Physical, 42)]
-        [TestCase("BiochemicalBomb", "biochemical_bomb", 20, DamageType.Fixed, 29)]
+        [TestCase("Firewall", "firewall", 33, DamageType.Magic, 44)]
+        [TestCase("TimedBomb", "timed_bomb", 33, DamageType.Physical, 39)]
+        [TestCase("BiochemicalBomb", "biochemical_bomb", 20, DamageType.Fixed, 26)]
         public void PersistentDamage_IsPerTriggerNotDurationTotal(string id, string effect,
             int damage, DamageType type, int expected)
         {
@@ -58,9 +58,9 @@ namespace Project333.Tests.EditMode
             Assert.That(stats.HasHp, Is.False);
         }
 
-        [TestCase(DamageType.Magic, 24)]
-        [TestCase(DamageType.Physical, 19)]
-        [TestCase(DamageType.Fixed, 19)]
+        [TestCase(DamageType.Magic, 21)]
+        [TestCase(DamageType.Physical, 16)]
+        [TestCase(DamageType.Fixed, 16)]
         public void OnlyMagicDamage_AddsSpellPower(DamageType type, int expected)
         {
             var spell = new DamageSpellCardDefinition("spell", "Spell", new ResourceSet(), 10, type);
@@ -85,10 +85,10 @@ namespace Project333.Tests.EditMode
             for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++)
             {
                 Assert.That(CardStatDisplay.TryCreate(definition, level, out var stats, spellPower: 999), Is.True);
-                Assert.That(stats.Attack, Is.EqualTo(100 + 3 * level), $"Nuclear Lv.{level}");
+                Assert.That(stats.Attack, Is.EqualTo(100 + level * (level + 1) / 2), $"Nuclear Lv.{level}");
                 Assert.That(stats.HasHp, Is.False);
                 var text = CardStatDisplay.GetEffectText(definition, record.EffectText, level);
-                Assert.That(text, Does.Contain("고정 데미지 " + (100 + 3 * level) + "을 입힌다."));
+                Assert.That(text, Does.Contain("고정 데미지 " + (100 + level * (level + 1) / 2) + "을 입힌다."));
                 Assert.That(text, Does.Contain("사용 당시 상대 전장에 있는 유닛(마스터 포함)에 영구 낙진 +1중첩.").And.Contain("중첩당 고정 피해 10."));
                 if (level > 0) Assert.That(text, Does.Not.Contain("고정 데미지 100을"));
             }
@@ -147,14 +147,14 @@ namespace Project333.Tests.EditMode
             var unit = new UnitCardDefinition("unit", "Unit", new ResourceSet(),
                 AttackType.Melee, 20, 30, true, false, 0);
             CardStatDisplay.TryCreate(unit, 3, out var unitStats, spellPower: 9);
-            Assert.That(unitStats.Attack, Is.EqualTo(23));
+            Assert.That(unitStats.Attack, Is.EqualTo(26));
             Assert.That(unitStats.Hp, Is.EqualTo(36));
             Assert.That(unitStats.HasHp, Is.True);
 
             var building = new BuildingCardDefinition("PowerPlant", "PowerPlant", new ResourceSet(), false, 0, 30);
             CardStatDisplay.TryCreate(building, 3, out var buildingStats);
             Assert.That(buildingStats.Attack, Is.Zero);
-            Assert.That(buildingStats.Hp, Is.EqualTo(39));
+            Assert.That(buildingStats.Hp, Is.EqualTo(36));
             Assert.That(buildingStats.HasHp, Is.True);
         }
 

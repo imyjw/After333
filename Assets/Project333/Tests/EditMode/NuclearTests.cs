@@ -132,14 +132,14 @@ namespace Project333.Tests.EditMode
             levels.SetUpgradeLevel(enemy,"Nuclear",CardUpgradeRules.MaxLevel-level);
             var provider=Provider();var baseDefinition=(ScriptedSpellCardDefinition)provider.GetRequired("Nuclear");
             new SpellService(provider,levels).CastScriptedSpell(state,caster,"Nuclear",selected.RuntimeId);
-            Assert.That(target.CurrentHp,Is.EqualTo(500-100-3*level));
-            Assert.That(state.GetPlayer(enemy).Master.CurrentHp,Is.EqualTo(333-100-3*level));
+            Assert.That(target.CurrentHp,Is.EqualTo(500-100-level*(level+1)/2));
+            Assert.That(state.GetPlayer(enemy).Master.CurrentHp,Is.EqualTo(333-100-level*(level+1)/2));
             Assert.That(mage.CurrentHp,Is.EqualTo(500));
             Assert.That(hand.Contains("Nuclear",selected.RuntimeId),Is.False);
             Assert.That(hand.Contains("Nuclear",permanent.RuntimeId),Is.True);
             Assert.That(baseDefinition.Damage,Is.EqualTo(100),"Shared base definitions are not modified or pre-upgraded.");
             var damage=state.ValuePopupEvents.Single(e=>e.RuntimeId==target.RuntimeId&&e.SourceCardId=="Nuclear");
-            Assert.That(damage.Amount,Is.EqualTo(100+3*level));Assert.That(damage.DamageType,Is.EqualTo(DamageType.Fixed));
+            Assert.That(damage.Amount,Is.EqualTo(100+level*(level+1)/2));Assert.That(damage.DamageType,Is.EqualTo(DamageType.Fixed));
             Assert.That(damage.SourceOwnerId,Is.EqualTo(caster));Assert.That(damage.Cause,Is.EqualTo(BattleValueChangeCause.Spell));
             Assert.That(target.FalloutStacks,Is.EqualTo(1));
         }

@@ -54,7 +54,7 @@ namespace Project333.Tests.EditMode
 
             for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++)
             {
-                var expectedHeal = 10 + 3 * level; // User 2026-12-01: +3 per level.
+                var expectedHeal = 10 + level * (level + 1) / 2; // User 2026-12-11: +1/+2/+3 per level, summed.
                 Assert.That(NanoMachineRules.GetHealAmount(definition.EffectAmount, level), Is.EqualTo(expectedHeal));
                 Assert.That(CardStatDisplay.TryCreate(definition, level, out var stats), Is.True);
                 Assert.That(stats.Attack, Is.EqualTo(expectedHeal));
@@ -67,7 +67,7 @@ namespace Project333.Tests.EditMode
             Assert.That(upgradeTable.IsUpgradeable, Is.True);
             Assert.That(upgradeTable.EffectLabel, Is.EqualTo("체력 회복량"));
             Assert.That(upgradeTable.Rows.Count, Is.EqualTo(CardUpgradeRules.MaxLevel));
-            Assert.That(upgradeTable.Rows.All(r => r.EffectIncrease == 3 && r.AttackIncrease == 0 && r.HpIncrease == 0), Is.True);
+            Assert.That(upgradeTable.Rows.All(r => r.EffectIncrease == r.Level && r.AttackIncrease == 0 && r.HpIncrease == 0), Is.True, "User 2026-12-11: Lv.N adds N.");
 
             var artwork = Resources.Load<Sprite>("Project333/CardArtwork/NanoMachine");
             Assert.That(artwork, Is.Not.Null);
@@ -107,7 +107,7 @@ namespace Project333.Tests.EditMode
             state.PlayerBoard.Place(allyUnit.Position, allyUnit);
             state.AIBoard.Place(enemyUnit.Position, enemyUnit);
 
-            var spellService = new SpellService(provider, new FixedUpgradeLevelProvider(2)); // Lv.2 -> +16
+            var spellService = new SpellService(provider, new FixedUpgradeLevelProvider(2)); // Lv.2 -> +13 (10 + 1 + 2)
             spellService.CastScriptedSpell(state, PlayerId.Player, NanoMachineRules.CardId,
                 PlayerId.Player, allyUnit.Position, h1.RuntimeId);
             spellService.CastScriptedSpell(state, PlayerId.Player, NanoMachineRules.CardId,
@@ -115,30 +115,30 @@ namespace Project333.Tests.EditMode
             spellService.CastScriptedSpell(state, PlayerId.Player, NanoMachineRules.CardId,
                 PlayerId.AI, enemyUnit.Position, h3.RuntimeId);
 
-            Assert.That(allyUnit.NanoMachineHealAmount, Is.EqualTo(32));
-            Assert.That(enemyUnit.NanoMachineHealAmount, Is.EqualTo(16));
+            Assert.That(allyUnit.NanoMachineHealAmount, Is.EqualTo(26));
+            Assert.That(enemyUnit.NanoMachineHealAmount, Is.EqualTo(13));
             Assert.That(allyUnit.CurrentHp, Is.EqualTo(10));
             Assert.That(enemyUnit.CurrentHp, Is.EqualTo(10));
 
             var attached = OccupantStatusTooltipCatalog.BuildAttached(null, allyUnit, state);
-            Assert.That(attached.Select(e => e.Title), Does.Contain("나노머신: 내 턴 종료 시 체력 +32 회복"));
+            Assert.That(attached.Select(e => e.Title), Does.Contain("나노머신: 내 턴 종료 시 체력 +26 회복"));
 
-            // End Player turn -> allyUnit heals +32 (10 -> 42), enemyUnit does not heal yet.
+            // End Player turn -> allyUnit heals +26 (10 -> 36), enemyUnit does not heal yet.
             var endTurnService = new EndTurnService();
             endTurnService.EndTurn(state);
-            Assert.That(allyUnit.CurrentHp, Is.EqualTo(42));
+            Assert.That(allyUnit.CurrentHp, Is.EqualTo(36));
             Assert.That(enemyUnit.CurrentHp, Is.EqualTo(10));
 
-            // End AI turn -> enemyUnit heals +16 (10 -> 26).
+            // End AI turn -> enemyUnit heals +13 (10 -> 23).
             state.RestoreRuntimeState(2, PlayerId.AI, PhaseType.Main);
             endTurnService.EndTurn(state);
-            Assert.That(enemyUnit.CurrentHp, Is.EqualTo(26));
+            Assert.That(enemyUnit.CurrentHp, Is.EqualTo(23));
 
             // Drained suppresses end-turn heal without erasing the stored NanoMachineHealAmount.
             state.RestoreRuntimeState(3, PlayerId.Player, PhaseType.Main);
             allyUnit.IsDrained = true;
             endTurnService.EndTurn(state);
-            Assert.That(allyUnit.CurrentHp, Is.EqualTo(42));
+            Assert.That(allyUnit.CurrentHp, Is.EqualTo(36));
             allyUnit.IsDrained = false;
 
             // Erasure removes NanoMachineHealAmount permanently.
@@ -146,7 +146,7 @@ namespace Project333.Tests.EditMode
             Assert.That(allyUnit.NanoMachineHealAmount, Is.EqualTo(0));
             state.RestoreRuntimeState(5, PlayerId.Player, PhaseType.Main);
             endTurnService.EndTurn(state);
-            Assert.That(allyUnit.CurrentHp, Is.EqualTo(42));
+            Assert.That(allyUnit.CurrentHp, Is.EqualTo(36));
         }
 
         [Test]

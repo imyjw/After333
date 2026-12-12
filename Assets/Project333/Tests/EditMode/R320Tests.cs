@@ -58,10 +58,10 @@ namespace Project333.Tests.EditMode
             Assert.That(unit.SciencePowerUpkeep, Is.EqualTo(0));
             Assert.That(unit.Races, Is.EqualTo(new[] { UnitRace.Robot }));
 
-            // Standard upgrade (user 2026-12-01): Lv.1/2 HP +3, Lv.3 ATK +3 => Lv.3 6 / 16 (base HP 10 since 2026-12-06)
+            // Standard upgrade (user 2026-12-11): ATK/HP +1/+2/+3, summed => Lv.3 9 / 16 (base HP 10 since 2026-12-06)
             Assert.That(CardUpgradeRules.IsCardUpgradeable(unit), Is.True);
             var lv3Bonus = CardLevelStatRules.CalculateBonus(R320Rules.CardId, 3);
-            Assert.That(unit.Attack + lv3Bonus.AttackBonus, Is.EqualTo(6));
+            Assert.That(unit.Attack + lv3Bonus.AttackBonus, Is.EqualTo(9));
             Assert.That(unit.Health + lv3Bonus.HpBonus, Is.EqualTo(16));
 
             // Native ScriptableObject & Catalog

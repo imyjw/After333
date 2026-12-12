@@ -63,8 +63,8 @@ internal static class ManaCannonChecks
 
     private static void CheckSession(ICardDefinitionProvider provider, PlayerId owner, int level, bool goldPayment)
     {
-        // Standard (user 2026-12-01): Lv.1/2 HP +3, Lv.3 ATK +3.
-        var gain = level >= 3 ? 3 : 0; var attack = 40 + gain; var hp = 10 + 3 * (level >= 2 ? 2 : level);
+        // Standard (user 2026-12-11): ATK/HP +1/+2/+3, summed.
+        var gain = level * (level + 1) / 2; var attack = 40 + gain; var hp = 10 + gain;
         var state = State(owner); var levels = new InMemoryCardUpgradeLevelProvider(); levels.SetUpgradeLevel(owner, CardId, level);
         var session = Session(provider, state, levels, "mana-cannon-" + owner + "-" + level + "-" + goldPayment);
         SetResources(state.GetPlayer(owner).Resources, 2, 0);
@@ -167,7 +167,7 @@ internal static class ManaCannonChecks
         Require(state.GetPlayer(controller).Resources.Gold == 1, "Sealbound rejection consumed payment.");
         cannon.RestoreSuppressionStates(false, false); cannon.HasSummoningSickness = false; cannon.RemainingAttacksThisTurn = 1;
         session.ApplyCommand(Attack(controller, cannon, previousOwner, target.Position, state.TurnNumber));
-        Require(cannon.OwnerId == controller && cannon.Attack == 43 && cannon.MaxHp == 16 && target.CurrentHp == 57 &&
+        Require(cannon.OwnerId == controller && cannon.Attack == 46 && cannon.MaxHp == 16 && target.CurrentHp == 54 && // Lv.3 +6/+6 (user 2026-12-11)
             state.GetPlayer(controller).Resources.Gold == 0 && state.GetPlayer(previousOwner).Resources.Mana == 3 && state.GetPlayer(previousOwner).Resources.Gold == 2,
             "Gu attack used the prior owner's payment or baseline.");
         var snapshot = session.CreatePersistenceSnapshot("mana-cannon-transferred"); var recovered = Recover(snapshot); var received = GetState(recovered);
@@ -175,7 +175,7 @@ internal static class ManaCannonChecks
         transferred.HasSummoningSickness = false; transferred.RemainingAttacksThisTurn = 1;
         var before = AiBattleStateCopy.PositionKey(received);
         ExpectRejected(() => recovered.ApplyCommand(Attack(controller, transferred, previousOwner, target.Position, received.TurnNumber)), "자원이 부족합니다.");
-        Require(AiBattleStateCopy.PositionKey(received) == before && transferred.OriginalAttack == 43 && transferred.Races.Count == 0,
+        Require(AiBattleStateCopy.PositionKey(received) == before && transferred.OriginalAttack == 46 && transferred.Races.Count == 0,
             "Transferred JSON restore forgot the attack payment or original summoner baseline.");
     }
 

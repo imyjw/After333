@@ -122,14 +122,14 @@ namespace Project333.Tests.EditMode
                 {
                     levels[NuclearRules.CardId] = level;
                     Refresh();
-                    Assert.That(Overlay().transform.Find("CardArtwork/Attack").GetComponent<Text>().text, Is.EqualTo((100 + 3 * level).ToString()));
+                    Assert.That(Overlay().transform.Find("CardArtwork/Attack").GetComponent<Text>().text, Is.EqualTo((100 + level * (level + 1) / 2).ToString()));
                     Assert.That(VisibleTitles(), Does.Contain("낙진").And.Not.Contain("뉴클리어"));
                     var panels = Overlay().transform.Cast<Transform>()
                         .Where(panel => panel.gameObject.activeSelf && panel.name.StartsWith("AbilityTooltip")).ToArray();
                     Assert.That(panels.Length, Is.EqualTo(1));
                     var description = panels.Single().Find("Description").GetComponent<Text>().text;
                     Assert.That(description, Is.EqualTo("양쪽 턴 시작마다 10의 고정 피해를 받는다."));
-                    Assert.That(description, Does.Not.Contain("고정 데미지 " + (100 + 3 * level)));
+                    Assert.That(description, Does.Not.Contain("고정 데미지 " + (100 + level * (level + 1) / 2)));
                     Assert.That(Overlay().transform.Find("CardArtwork/Hp").gameObject.activeSelf, Is.False);
                 }
             }
@@ -163,7 +163,7 @@ namespace Project333.Tests.EditMode
 
                 // A subsequent ordinary preview must not inherit the tutorial's local level.
                 DeckCardPreviewOverlay.ShowFor(_owner.transform, NuclearRules.CardId, null, null, definition: definition);
-                Assert.That(Overlay().transform.Find("CardArtwork/Attack").GetComponent<Text>().text, Is.EqualTo("109"));
+                Assert.That(Overlay().transform.Find("CardArtwork/Attack").GetComponent<Text>().text, Is.EqualTo("106"));
                 Assert.That(VisibleTitles(), Is.EquivalentTo(new[] { "낙진" }));
                 Assert.That(Overlay().GetComponentsInChildren<Text>().Single(t => t.name == "Description").text,
                     Is.EqualTo(tutorialDescription));
@@ -203,9 +203,9 @@ namespace Project333.Tests.EditMode
                     Assert.That(VisibleTitles(), Does.Contain("메테오"));
                     var description = Overlay().GetComponentsInChildren<Text>()
                         .Where(text => text.name == "Description").Select(text => text.text).Single(text => text.Contains("마법 데미지"));
-                    Assert.That(description, Does.Contain("마법 데미지 " + (40 + 3 * level) + "을 입힌다."));
+                    Assert.That(description, Does.Contain("마법 데미지 " + (40 + level * (level + 1) / 2) + "을 입힌다."));
                     Assert.That(Overlay().transform.Find("CardArtwork/Attack").GetComponent<Text>().text,
-                        Is.EqualTo((40 + 3 * level + spellPower).ToString()));
+                        Is.EqualTo((40 + level * (level + 1) / 2 + spellPower).ToString()));
                     Assert.That(Overlay().transform.Find("CardArtwork/Hp").gameObject.activeSelf, Is.False);
                     if (spellPower > 0) Assert.That(VisibleTitles(), Does.Contain("주문력 +" + spellPower));
                     else Assert.That(VisibleTitles().Any(title => title.StartsWith("주문력 +")), Is.False);

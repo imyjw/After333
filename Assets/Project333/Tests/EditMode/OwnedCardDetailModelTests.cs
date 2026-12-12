@@ -40,8 +40,8 @@ namespace Project333.Tests.EditMode
             Assert.That(model.EffectText, Is.EqualTo("효과 없음"));
 
             var maxed = Build("Kraken", level: 3);
-            Assert.That(Value(maxed, "공격력"), Is.EqualTo("43"), "Standard Lv.3: ATK+3.");
-            Assert.That(Value(maxed, "체력"), Is.EqualTo("56"), "Standard Lv.1/2: HP+3 each.");
+            Assert.That(Value(maxed, "공격력"), Is.EqualTo("46"), "Standard Lv.3 (2026-12-11): ATK +6.");
+            Assert.That(Value(maxed, "체력"), Is.EqualTo("56"), "Standard Lv.3 (2026-12-11): HP +6.");
             Assert.That(maxed.LevelText, Is.EqualTo("Lv.3"));
         }
 
@@ -109,13 +109,14 @@ namespace Project333.Tests.EditMode
             Assert.That(withValue, Is.EqualTo(19), "User 2026-12-01/02: the 19 upgradeable spells show an effect value.");
         }
 
-        [TestCase("firebolt", "피해량 (마법)", 10, "피해량+3")]
-        [TestCase("Nuclear", "피해량 (고정)", 100, "피해량+3")]
-        [TestCase("Earthquake", "피해량 (물리)", 10, "피해량+3")]
+        // User 2026-12-11: Lv.0 -> Lv.1 adds +1.
+        [TestCase("firebolt", "피해량 (마법)", 10, "피해량+1")]
+        [TestCase("Nuclear", "피해량 (고정)", 100, "피해량+1")]
+        [TestCase("Earthquake", "피해량 (물리)", 10, "피해량+1")]
         public void DamageSpell_ShowsLevelledDamageAndNextIncrease(string cardId, string label, int baseDamage, string increase)
         {
             for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++)
-                Assert.That(Value(Build(cardId, level: level), label), Is.EqualTo((baseDamage + 3 * level).ToString()), cardId + " Lv." + level);
+                Assert.That(Value(Build(cardId, level: level), label), Is.EqualTo((baseDamage + level * (level + 1) / 2).ToString()), cardId + " Lv." + level);
             Assert.That(Build(cardId, 3, 0, 3).ButtonIncreaseText, Is.EqualTo(increase));
         }
 
@@ -127,7 +128,7 @@ namespace Project333.Tests.EditMode
             Assert.That(Labels(Build("BioEnhancer")), Does.Contain("공격력 증가"));
             Assert.That(Labels(Build("LifeInjector")), Does.Contain("최대 체력 증가"));
             Assert.That(Labels(Build("ManaPotion")), Does.Contain("주문력 증가"));
-            Assert.That(Build("HPPotion", 3, 0, 3).ButtonIncreaseText, Is.EqualTo("회복량+3"));
+            Assert.That(Build("HPPotion", 3, 0, 3).ButtonIncreaseText, Is.EqualTo("회복량+1"));
         }
 
         [Test]
@@ -136,9 +137,9 @@ namespace Project333.Tests.EditMode
             var model = Build("SummonTrap", level: 3);
             Assert.That(Labels(model), Is.EqualTo(new[] { "비용", "피해량 (물리)", "발동 비용" }));
             Assert.That(Value(model, "비용"), Is.EqualTo("0"));
-            Assert.That(Value(model, "피해량 (물리)"), Is.EqualTo("29"));
+            Assert.That(Value(model, "피해량 (물리)"), Is.EqualTo("26"));
             Assert.That(Value(model, "발동 비용"), Is.EqualTo("골드 1"));
-            Assert.That(model.EffectText, Does.Contain("물리 데미지 29").And.Not.Contain("물리 데미지 20"));
+            Assert.That(model.EffectText, Does.Contain("물리 데미지 26").And.Not.Contain("물리 데미지 20"));
         }
 
         [Test]
@@ -147,7 +148,7 @@ namespace Project333.Tests.EditMode
             var shortCards = Build("Kraken", copies: 2, level: 0, gold: 100);
             Assert.That(shortCards.ButtonState, Is.EqualTo(OwnedCardUpgradeButtonState.NotEnoughCards));
             Assert.That(shortCards.ButtonTitle, Is.EqualTo("카드 부족"));
-            Assert.That(shortCards.ButtonIncreaseText, Is.EqualTo("체력+3"));
+            Assert.That(shortCards.ButtonIncreaseText, Is.EqualTo("공격력+1 체력+1")); // User 2026-12-11 standard
             Assert.That(shortCards.ButtonShowsGoldCost, Is.True);
             Assert.That(shortCards.RequiredGold, Is.EqualTo(3));
             Assert.That(shortCards.CopyProgressText, Is.EqualTo("보유 카드 2 / 3"));
@@ -160,11 +161,11 @@ namespace Project333.Tests.EditMode
             var ready = Build("Kraken", copies: 33, level: 1, gold: 33);
             Assert.That(ready.ButtonState, Is.EqualTo(OwnedCardUpgradeButtonState.Ready));
             Assert.That(ready.ButtonTitle, Is.EqualTo("Level Up"));
-            Assert.That(ready.ButtonIncreaseText, Is.EqualTo("체력+3"));
+            Assert.That(ready.ButtonIncreaseText, Is.EqualTo("공격력+2 체력+2"));
             Assert.That(ready.RequiredGold, Is.EqualTo(33));
 
-            Assert.That(Build("Kraken", 333, 2, 333).ButtonIncreaseText, Is.EqualTo("공격력+3"));
-            Assert.That(Build("Cerberus", 333, 2, 333).ButtonIncreaseText, Is.EqualTo("공격력+1"));
+            Assert.That(Build("Kraken", 333, 2, 333).ButtonIncreaseText, Is.EqualTo("공격력+3 체력+3"));
+            Assert.That(Build("Cerberus", 333, 2, 333).ButtonIncreaseText, Is.EqualTo("공격력+1 체력+3"));
             Assert.That(Build("ManaPond", 333, 2, 333).ButtonIncreaseText, Is.EqualTo("체력+3"));
 
             var max = Build("Kraken", copies: 7, level: 3, gold: 1000);
@@ -183,21 +184,21 @@ namespace Project333.Tests.EditMode
         [Test]
         public void UpgradedStatsKeepTheirBaseAndGain()
         {
-            // User example 2026-12-02: Cerberus Lv.2 HP 72(66+6); Lv.3 ATK 11(10+1), HP 72(66+6).
+            // User example 2026-12-02, values per 2026-12-11 schedule: Cerberus Lv.2 ATK 11(10+1), HP 69(66+3); Lv.3 ATK 12(10+2), HP 72(66+6).
             var lv2 = Build("Cerberus", level: 2);
             var hp2 = lv2.StatCells.Single(cell => cell.Label == "체력");
-            Assert.That((hp2.Value, hp2.BaseValue, hp2.Bonus), Is.EqualTo(("72", 66, 6)));
-            Assert.That(lv2.StatCells.Single(cell => cell.Label == "공격력").HasBonus, Is.False);
+            Assert.That((hp2.Value, hp2.BaseValue, hp2.Bonus), Is.EqualTo(("69", 66, 3)));
+            Assert.That(lv2.StatCells.Single(cell => cell.Label == "공격력").Bonus, Is.EqualTo(1));
 
             var lv3 = Build("Cerberus", level: 3);
             var attack3 = lv3.StatCells.Single(cell => cell.Label == "공격력");
-            Assert.That((attack3.Value, attack3.BaseValue, attack3.Bonus), Is.EqualTo(("11", 10, 1)));
+            Assert.That((attack3.Value, attack3.BaseValue, attack3.Bonus), Is.EqualTo(("12", 10, 2)));
             Assert.That(lv3.StatCells.Single(cell => cell.Label == "체력").Bonus, Is.EqualTo(6));
 
             var building = Build("ManaPond", level: 3).StatCells.Single(cell => cell.Label == "체력");
-            Assert.That(building.Bonus, Is.EqualTo(9));
+            Assert.That(building.Bonus, Is.EqualTo(6));
             var spell = Build("firebolt", level: 2).StatCells.Single(cell => cell.Label == "피해량 (마법)");
-            Assert.That((spell.Value, spell.BaseValue, spell.Bonus), Is.EqualTo(("16", 10, 6)));
+            Assert.That((spell.Value, spell.BaseValue, spell.Bonus), Is.EqualTo(("13", 10, 3)));
             Assert.That(Build("Kraken").StatCells.Any(cell => cell.HasBonus), Is.False, "Lv.0 shows plain values.");
             Assert.That(Build("Kraken", level: 3).StatCells.Where(cell => cell.Label == "물리 방어력").All(cell => !cell.HasBonus), Is.True);
         }
@@ -265,7 +266,7 @@ namespace Project333.Tests.EditMode
         {
             var nuclear = Build("Nuclear", level: 1);
             Assert.That(nuclear.EffectText, Does.StartWith("효과\n").Or.StartWith("효과\r\n"));
-            Assert.That(nuclear.EffectText, Does.Contain("고정 데미지 103을 입힌다."));
+            Assert.That(nuclear.EffectText, Does.Contain("고정 데미지 101을 입힌다."));
             Assert.That(Build("firebolt", level: 3).EffectText, Does.StartWith("효과 (기본 수치)"));
             Assert.That(Build("firebolt", level: 0).EffectText, Does.Not.Contain("(기본 수치)"));
         }

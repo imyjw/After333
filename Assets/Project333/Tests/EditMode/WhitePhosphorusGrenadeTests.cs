@@ -49,7 +49,7 @@ namespace Project333.Tests.EditMode
             for (var lv = 0; lv <= CardUpgradeRules.MaxLevel; lv++)
             {
                 Assert.That(CardStatDisplay.TryCreate(spell, lv, out var stats, spellPower: 20), Is.True);
-                Assert.That(stats.Attack, Is.EqualTo(20 + 3 * lv)); // User 2026-12-01: +3 per level.
+                Assert.That(stats.Attack, Is.EqualTo(20 + lv * (lv + 1) / 2)); // User 2026-12-11: +1/+2/+3 per level, summed.
                 Assert.That(stats.IsSpellPowerAmplified, Is.False);
             }
 
@@ -177,7 +177,7 @@ namespace Project333.Tests.EditMode
             state.AIBoard.Place(building.Position, building);
             state.AIBoard.Place(outsideUnit.Position, outsideUnit);
 
-            var levelProvider = new FixedLevelProvider(1); // Lv.1 -> 23 Physical damage (+3 per level)
+            var levelProvider = new FixedLevelProvider(1); // Lv.1 -> 21 Physical damage (+1/+2/+3 summed, user 2026-12-11)
             var spellService = new SpellService(provider, levelProvider);
 
             // Cast first White Phosphorus Grenade on AI columns 1..2 (rows 0..1) -> no immediate damage on cast.
@@ -201,14 +201,14 @@ namespace Project333.Tests.EditMode
             var endTurn = new EndTurnService();
 
             // Global turn end #1 (Player's turn end): both grenades fire!
-            // armoredUnit (def 5): (23-5) + (20-5) = 18 + 15 = 33 -> 167 HP
-            // building (def 0): 23 + 20 = 43 -> 157 HP
-            // AI Master (def 0): 23 + 20 = 43 -> 290 HP
+            // armoredUnit (def 5): (21-5) + (20-5) = 16 + 15 = 31 -> 169 HP
+            // building (def 0): 21 + 20 = 41 -> 159 HP
+            // AI Master (def 0): 21 + 20 = 41 -> 292 HP
             // outsideUnit: untouched -> 100 HP
             endTurn.EndTurn(state);
-            Assert.That(armoredUnit.CurrentHp, Is.EqualTo(167));
-            Assert.That(building.CurrentHp, Is.EqualTo(157));
-            Assert.That(state.AI.Master.CurrentHp, Is.EqualTo(290));
+            Assert.That(armoredUnit.CurrentHp, Is.EqualTo(169));
+            Assert.That(building.CurrentHp, Is.EqualTo(159));
+            Assert.That(state.AI.Master.CurrentHp, Is.EqualTo(292));
             Assert.That(outsideUnit.CurrentHp, Is.EqualTo(100));
 
             var burnEvents = state.AreaSpellEffectEvents.Where(e => e.EffectId == WhitePhosphorusGrenadeRules.TurnEndBurnEffectId).ToList();
@@ -223,7 +223,7 @@ namespace Project333.Tests.EditMode
             // Global turn end #2 (AI's turn end): triggers again!
             state.RestoreRuntimeState(state.TurnNumber, PlayerId.AI, PhaseType.Main);
             endTurn.EndTurn(state);
-            Assert.That(state.AI.Master.CurrentHp, Is.EqualTo(247));
+            Assert.That(state.AI.Master.CurrentHp, Is.EqualTo(251));
             Assert.That(state.PersistentEffects.Where(e => e.EffectId == WhitePhosphorusGrenadeRules.EffectId).All(e => e.RemainingTriggers == 8), Is.True);
 
             // Advance remaining 8 global turn ends (keep Master alive to verify exact 10-turn expiry).

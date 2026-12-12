@@ -40,16 +40,16 @@ internal static class DaehwandanChecks
                 ActorId = owner == PlayerId.Player ? PlayerIdDto.Player : PlayerIdDto.AI,
                 CommandType = OnlineBattleCommandType.CastScriptedSpell, CardId = "Daehwandan", HandCardRuntimeId = hand.RuntimeId
             });
-            Require(caster.Master.BaseAttack == 33 + 3 * level && caster.Resources.Qi == 0 && caster.Resources.Gold == 0, "Server cast must grant leveled attack and charge Qi/Gold once.");
+            Require(caster.Master.BaseAttack == 33 + level * (level + 1) / 2 && caster.Resources.Qi == 0 && caster.Resources.Gold == 0, "Server cast must grant leveled attack and charge Qi/Gold once.");
             Require(state.PersistentEffects.Count == 0, "Cast must not create future Qi production.");
             var saved = JsonSerializer.Deserialize<BattleSessionPersistenceSnapshot>(JsonSerializer.Serialize(session.CreatePersistenceSnapshot("daehwandan-check")))!;
             var log = saved.CombatLogEntries!.Single(entry => entry.EntryType == LogType.AttackBuffApplied);
-            Require(log.AttackBonus == 30 + 3 * level && log.SourceOwnerId == owner && log.TargetCardId == "Master", "Combat log must report actual applied bonus for both seats.");
+            Require(log.AttackBonus == 30 + level * (level + 1) / 2 && log.SourceOwnerId == owner && log.TargetCardId == "Master", "Combat log must report actual applied bonus for both seats.");
             var restore = typeof(BattleSession).GetMethod("RestoreBattleState", BindingFlags.NonPublic | BindingFlags.Static)!;
             var restored = (BattleState)restore.Invoke(null, new object[] { saved.DomainState!, provider })!;
-            Require(restored.GetPlayer(owner).Master.CombatStatBuffs.Single().AttackBonus == 30 + 3 * level && restored.PersistentEffects.Count == 0, "JSON restore must retain only actual stat buff.");
+            Require(restored.GetPlayer(owner).Master.CombatStatBuffs.Single().AttackBonus == 30 + level * (level + 1) / 2 && restored.PersistentEffects.Count == 0, "JSON restore must retain only actual stat buff.");
         }
-        Console.WriteLine("PASS Daehwandan: both seats Lv.0-3 (+3/level), Qi/Gold costs, no future production, exact combat logs, JSON buffs and reward/pack admission.");
+        Console.WriteLine("PASS Daehwandan: both seats Lv.0-3 (+1/+2/+3 summed), Qi/Gold costs, no future production, exact combat logs, JSON buffs and reward/pack admission.");
     }
     private static void Require(bool condition, string message) { if (!condition) throw new Exception(message); }
 }

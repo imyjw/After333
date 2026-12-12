@@ -44,10 +44,10 @@ namespace Project333.Tests.EditMode
             Assert.That(preview.Select(entry => entry.Title), Is.EqualTo(new[] { "주문력" }));
             Assert.That(preview[0].Description, Is.EqualTo("마법 데미지를 입힐 때, 주문력만큼 증폭된 마법 데미지를 입힙니다."));
             for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++)
-                Assert.That(ManaPotionRules.GetSpellPowerBonus(definition.EffectAmount, level), Is.EqualTo(10 + 3 * level));
+                Assert.That(ManaPotionRules.GetSpellPowerBonus(definition.EffectAmount, level), Is.EqualTo(10 + level * (level + 1) / 2));
 
             Assert.That(CardStatDisplay.TryCreate(definition, 2, out var stats), Is.True);
-            Assert.That(stats.Attack, Is.EqualTo(16));
+            Assert.That(stats.Attack, Is.EqualTo(13));
             var table = OwnedCardsUpgradeTableData.Build(definition);
             Assert.That(table.IsUpgradeable, Is.True);
             Assert.That(table.EffectLabel, Is.EqualTo("주문력 증가량"));
@@ -73,18 +73,18 @@ namespace Project333.Tests.EditMode
             var service = new SpellService(Database().CreateProvider(), new FixedUpgradeLevelProvider(3));
 
             service.CastScriptedSpell(state, PlayerId.Player, ManaPotionRules.CardId, first.RuntimeId);
-            Assert.That(SpellPowerRules.GetTotal(state, PlayerId.Player), Is.EqualTo(19));
+            Assert.That(SpellPowerRules.GetTotal(state, PlayerId.Player), Is.EqualTo(16));
             service.CastScriptedSpell(state, PlayerId.Player, ManaPotionRules.CardId, second.RuntimeId);
-            Assert.That(SpellPowerRules.GetTotal(state, PlayerId.Player), Is.EqualTo(38), "Each cast stacks.");
+            Assert.That(SpellPowerRules.GetTotal(state, PlayerId.Player), Is.EqualTo(32), "Each cast stacks.");
             Assert.That(SpellPowerRules.GetTotal(state, PlayerId.AI), Is.Zero, "Only the caster gains SpellPower.");
-            Assert.That(SpellPowerRules.ApplyCurrent(state, PlayerId.Player, 20, DamageType.Magic), Is.EqualTo(58));
+            Assert.That(SpellPowerRules.ApplyCurrent(state, PlayerId.Player, 20, DamageType.Magic), Is.EqualTo(52));
             Assert.That(SpellPowerRules.ApplyCurrent(state, PlayerId.Player, 20, DamageType.Physical), Is.EqualTo(20));
             Assert.That(state.Player.Resources.Mana, Is.EqualTo(3));
 
             var hand = OccupantStatusTooltipCatalog.BuildHandInfluences(state, PlayerId.Player);
-            Assert.That(hand.Select(entry => entry.Title), Has.Member("마나포션: 주문력 +38"));
+            Assert.That(hand.Select(entry => entry.Title), Has.Member("마나포션: 주문력 +32"));
             var field = OccupantStatusTooltipCatalog.BuildInfluences(null, state.Player.Master, state);
-            Assert.That(field.Select(entry => entry.Title), Has.Member("마나포션: 주문력 +38"));
+            Assert.That(field.Select(entry => entry.Title), Has.Member("마나포션: 주문력 +32"));
 
             new EndTurnService().EndTurn(state);
             Assert.That(SpellPowerRules.GetTotal(state, PlayerId.Player), Is.Zero, "Expires when the caster's turn ends.");
@@ -100,10 +100,10 @@ namespace Project333.Tests.EditMode
                 .CastScriptedSpell(state, PlayerId.Player, ManaPotionRules.CardId, card.RuntimeId);
 
             var view = new BattleStateViewFactory().CreateForPlayer(state, "mana-potion", PlayerId.Player);
-            Assert.That(view.PersistentEffects.Single(e => e.EffectId == ManaPotionRules.EffectId).SpellPowerBonus, Is.EqualTo(19));
+            Assert.That(view.PersistentEffects.Single(e => e.EffectId == ManaPotionRules.EffectId).SpellPowerBonus, Is.EqualTo(16));
             var projected = BattleStateViewProjector.CreateLocalPerspectiveState(view);
-            Assert.That(SpellPowerRules.GetTotal(projected, PlayerId.Player), Is.EqualTo(19));
-            Assert.That(SpellPowerRules.GetTotal(AiBattleStateCopy.Create(state), PlayerId.Player), Is.EqualTo(19));
+            Assert.That(SpellPowerRules.GetTotal(projected, PlayerId.Player), Is.EqualTo(16));
+            Assert.That(SpellPowerRules.GetTotal(AiBattleStateCopy.Create(state), PlayerId.Player), Is.EqualTo(16));
         }
 
         private static JsonCardDefinitionDatabase Database() =>

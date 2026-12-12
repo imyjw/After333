@@ -47,18 +47,18 @@ namespace Project333.Tests.EditMode
             Assert.That(database.CreateProvider().GetAll().Where(card => card.IncludeInDraft).Select(card => card.CardId), Contains.Item(CardId));
         }
 
-        // User 2026-12-01 standard: Lv.1 HP +3, Lv.2 HP +3, Lv.3 ATK +3 (max level 3).
+        // User 2026-12-11 standard: ATK/HP +1/+2/+3, summed (max level 3).
         [TestCase(0, 10, 3)]
-        [TestCase(1, 10, 6)]
-        [TestCase(2, 10, 9)]
-        [TestCase(3, 13, 9)]
+        [TestCase(1, 11, 4)]
+        [TestCase(2, 13, 6)]
+        [TestCase(3, 16, 9)]
         public void SharedProviderAndSummon_ApplyEveryConfirmedLevelForBothOwners(int level, int attack, int hp)
         {
             foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
             {
                 var unit = Summon(level, owner, out var state);
                 var bonus = CardLevelStatRules.CalculateBonus(CardId, level);
-                Assert.That(bonus.AttackBonus, Is.EqualTo(attack - 10), "ATK increases only at Lv.3/6/9/13.");
+                Assert.That(bonus.AttackBonus, Is.EqualTo(attack - 10), "Standard 2026-12-11: ATK +1/+2/+3, summed.");
                 Assert.That(bonus.HpBonus, Is.EqualTo(hp - 3), "Lv.12 grants HP; Lv.13 grants ATK.");
                 Assert.That(unit.Attack, Is.EqualTo(attack)); Assert.That(unit.OriginalAttack, Is.EqualTo(attack));
                 Assert.That(unit.MaxHp, Is.EqualTo(hp)); Assert.That(unit.OriginalMaxHp, Is.EqualTo(hp));
@@ -83,7 +83,7 @@ namespace Project333.Tests.EditMode
             state.GetBoard(enemy).Place(target.Position, target);
             archer.HasSummoningSickness = false;
             new AttackService().Attack(state, owner, archer.Position, target.Position);
-            Assert.That(target.CurrentHp, Is.EqualTo(89), "The ranged Physical packet uses upgraded ATK 13 minus DEF 2.");
+            Assert.That(target.CurrentHp, Is.EqualTo(86), "The ranged Physical packet uses upgraded ATK 16 minus DEF 2.");
             Assert.That(archer.CurrentHp, Is.EqualTo(9), "A ranged attack receives no melee counterattack.");
             Assert.That(archer.RemainingAttacksThisTurn, Is.Zero);
             Assert.That(state.ValuePopupEvents.Single().Cause, Is.EqualTo(BattleValueChangeCause.NormalAttack));
@@ -91,7 +91,7 @@ namespace Project333.Tests.EditMode
         }
 
         [TestCase(0, 10, 3)]
-        [TestCase(3, 13, 9)]
+        [TestCase(3, 16, 9)]
         public void Erasure_RemovesOnlyCombatModifiers_PreservingUpgradeRaceAndRangedRules(int level, int attack, int hp)
         {
             foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
@@ -119,14 +119,14 @@ namespace Project333.Tests.EditMode
             var clone = AiBattleStateCopy.Create(state);
             var copied = clone.GetBoard(owner).GetOccupant(archer.Position);
             Assert.That(copied.RuntimeId, Is.EqualTo(archer.RuntimeId));
-            Assert.That(copied.CurrentHp, Is.EqualTo(7)); Assert.That(copied.Attack, Is.EqualTo(13));
+            Assert.That(copied.CurrentHp, Is.EqualTo(7)); Assert.That(copied.Attack, Is.EqualTo(16));
             var view = new BattleStateViewFactory().CreateForPlayer(state, "skeleton-archer", state.GetOpponent(owner).Id);
             var projected = BattleStateViewProjector.CreateLocalPerspectiveState(view);
             var received = (UnitState)projected.AIBoard.GetOccupant(archer.Position);
             Assert.That(received.RuntimeId, Is.EqualTo(archer.RuntimeId)); Assert.That(received.OwnerId, Is.EqualTo(PlayerId.AI));
             Assert.That(received.Races, Is.EqualTo(new[] { UnitRace.Undead }));
-            Assert.That(received.Attack, Is.EqualTo(13)); Assert.That(received.CurrentHp, Is.EqualTo(7));
-            Assert.That(received.OriginalAttack, Is.EqualTo(13)); Assert.That(received.OriginalMaxHp, Is.EqualTo(9));
+            Assert.That(received.Attack, Is.EqualTo(16)); Assert.That(received.CurrentHp, Is.EqualTo(7));
+            Assert.That(received.OriginalAttack, Is.EqualTo(16)); Assert.That(received.OriginalMaxHp, Is.EqualTo(9));
             copied.CurrentHp = 1;
             Assert.That(archer.CurrentHp, Is.EqualTo(7));
         }

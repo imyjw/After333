@@ -123,7 +123,7 @@ namespace Project333.Tests.EditMode
             var beforeMana = state.GetPlayer(owner).Resources.Mana;
             var beforeGold = state.GetPlayer(owner).Resources.Gold;
             Cast(state, owner, level, selected.RuntimeId);
-            var damage = 40 + 3 * level + 80; // User 2026-12-01: +3 base damage per level.
+            var damage = 40 + level * (level + 1) / 2 + 80; // User 2026-12-11: +1/+2/+3 base damage, summed.
             Assert.That(unit.CurrentHp, Is.EqualTo(500 - (damage - 4)));
             Assert.That(building.CurrentHp, Is.EqualTo(500 - (damage - 4)), "Buildings receive the same Magic packet, not Earthquake's triple packet.");
             Assert.That(state.GetPlayer(enemy).Master.CurrentHp, Is.EqualTo(333 - damage));
@@ -146,7 +146,7 @@ namespace Project333.Tests.EditMode
             Assert.That(stats.Attack, Is.EqualTo(damage));
             Assert.That(stats.HasHp, Is.False);
             Assert.That(CardStatDisplay.GetEffectText(definition, MeteorRules.EffectDescription, level),
-                Is.EqualTo("상대 전장 전체에 마법 데미지 " + (40 + 3 * level) + "을 입힌다."));
+                Is.EqualTo("상대 전장 전체에 마법 데미지 " + (40 + level * (level + 1) / 2) + "을 입힌다."));
         }
 
         [TestCase(false, "normal", 463)][TestCase(true, "normal", 463)]

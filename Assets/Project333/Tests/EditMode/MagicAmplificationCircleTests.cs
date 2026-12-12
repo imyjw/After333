@@ -68,7 +68,7 @@ namespace Project333.Tests.EditMode
             for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++)
             {
                 var bonus = CardLevelStatRules.CalculateBonus(CardId, level);
-                Assert.That(bonus.HpBonus, Is.EqualTo(3 * level), "HP +3 at every level (user 2026-12-01).");
+                Assert.That(bonus.HpBonus, Is.EqualTo(level * (level + 1) / 2), "HP +1/+2/+3, summed (user 2026-12-11).");
                 Assert.That(bonus.AttackBonus, Is.Zero, "No ATK increase at any level.");
             }
 
@@ -84,7 +84,7 @@ namespace Project333.Tests.EditMode
         }
 
         [TestCase(0, 10)]
-        [TestCase(3, 19)]
+        [TestCase(3, 16)]
         public void SummonedBuilding_AddsSpellPowerWhileActiveAndStacks(int level, int hp)
         {
             var state = State();

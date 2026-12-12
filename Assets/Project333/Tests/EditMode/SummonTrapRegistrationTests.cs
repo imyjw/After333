@@ -127,7 +127,7 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void AllLevelsGainThreePhysicalDamageAndNeitherSpellPowerNorCostsIncrease()
+        public void AllLevelsGainSummedPhysicalDamageAndNeitherSpellPowerNorCostsIncrease()
         {
             foreach (var trap in new[] { (TrapSpellCardDefinition)Record(Database()).ToDefinition(),
                 (TrapSpellCardDefinition)AssetDatabase.LoadAssetAtPath<TrapSpellCardDefinitionAsset>(CardPath).ToDefinition() })
@@ -135,9 +135,9 @@ namespace Project333.Tests.EditMode
                 for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++)
                 {
                     Assert.That(CardStatDisplay.TryGetSpellDamage(trap, level, 100, out var damage), Is.True);
-                    Assert.That(damage, Is.EqualTo(20 + 3 * level), "Physical trap excludes SpellPower at Lv." + level);
+                    Assert.That(damage, Is.EqualTo(20 + level * (level + 1) / 2), "Physical trap excludes SpellPower at Lv." + level);
                     Assert.That(CardStatDisplay.TryCreate(trap, level, out var stats, 100), Is.True);
-                    Assert.That(stats.Attack, Is.EqualTo(20 + 3 * level));
+                    Assert.That(stats.Attack, Is.EqualTo(20 + level * (level + 1) / 2));
                     Assert.That(stats.HasHp, Is.False);
                     Assert.That(trap.Cost.Gold, Is.Zero);
                     Assert.That(trap.ActivationCost.Gold, Is.EqualTo(1));
@@ -146,8 +146,8 @@ namespace Project333.Tests.EditMode
                 Assert.That(table.IsUpgradeable, Is.True);
                 Assert.That(table.EffectLabel, Is.EqualTo("물리 피해"));
                 Assert.That(table.Rows.Select(row => row.Level), Is.EqualTo(Enumerable.Range(1, 3)));
-                Assert.That(table.Rows.All(row => row.EffectIncrease == 3 && row.HpIncrease == 0 && row.AttackIncrease == 0), Is.True);
-                Assert.That(table.Rows.Sum(row => row.EffectIncrease), Is.EqualTo(9));
+                Assert.That(table.Rows.All(row => row.EffectIncrease == row.Level && row.HpIncrease == 0 && row.AttackIncrease == 0), Is.True, "User 2026-12-11: Lv.N adds N.");
+                Assert.That(table.Rows.Sum(row => row.EffectIncrease), Is.EqualTo(6));
                 Assert.That(OccupantSpecialEffectTooltipCatalog.Build(trap).Single().Title, Is.EqualTo("트랩"));
             }
         }
@@ -164,8 +164,8 @@ namespace Project333.Tests.EditMode
                 var model = (OwnedCardDetailModel)build.Invoke(controller, new object[] { asset, asset.DisplayName, 0, 3 });
                 Assert.That(model.StatCells.Single(cell => cell.Label == "비용").Value, Is.EqualTo("0"));
                 Assert.That(model.StatCells.Single(cell => cell.Label == "발동 비용").Value, Is.EqualTo("골드 1"));
-                Assert.That(model.StatCells.Single(cell => cell.Label == "피해량 (물리)").Value, Is.EqualTo("29"));
-                Assert.That(model.EffectText, Does.Contain("물리 데미지 29"));
+                Assert.That(model.StatCells.Single(cell => cell.Label == "피해량 (물리)").Value, Is.EqualTo("26"));
+                Assert.That(model.EffectText, Does.Contain("물리 데미지 26"));
                 Assert.That(model.EffectText, Does.Not.Contain("물리 데미지 20"));
             }
             finally { Object.DestroyImmediate(root); }

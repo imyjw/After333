@@ -42,9 +42,10 @@ namespace Project333.Tests.EditMode
 
         // User 2026-12-01: Lv.1 HP +3, Lv.2 HP +3, Lv.3 ATK +1 (max level 3).
         [TestCase(0, 0, 0)]
-        [TestCase(1, 0, 3)]
-        [TestCase(2, 0, 6)]
-        [TestCase(3, 1, 6)]
+        // User 2026-12-11: Lv.1 HP +1, Lv.2 ATK +1/HP +2, Lv.3 ATK +1/HP +3 (summed).
+        [TestCase(1, 0, 1)]
+        [TestCase(2, 1, 3)]
+        [TestCase(3, 2, 6)]
         public void Upgrade_TwoHpLevelsThenOneAttack(int level, int atk, int hp)
         {
             var bonus = CardLevelStatRules.CalculateBonus("A-212", level);
@@ -53,8 +54,8 @@ namespace Project333.Tests.EditMode
         }
 
         [TestCase(0, 10, 30)]
-        [TestCase(2, 10, 36)]
-        [TestCase(3, 11, 36)]
+        [TestCase(2, 11, 33)]
+        [TestCase(3, 12, 36)]
         public void SummonAndAttack_ApplyLevelAndFourSeparatePhysicalHits(int level, int atk, int hp)
         {
             var provider = Database().CreateProvider();

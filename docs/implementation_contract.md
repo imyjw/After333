@@ -56,7 +56,7 @@ User requirement confirmed 2026-09-12:
 - The user may supply grouped levels or explicitly select an existing schedule for that card, provided all levels are unambiguous. Reuse an already supplied answer; do not ask for the same confirmation again.
 - If any required level or changed stat is unclear, keep that part unimplemented and ask for the missing information. Unrelated card work can continue.
 - Record the accepted schedule in docs/meta_rules.md and the card documentation; verify per-level gains, Lv.3 totals and actual summoned/spell values. Existing cards change only when the user requests that change.
-- Current explicit corrections (max Lv.3, 2026-12-01): Cerberus gets HP +3 at Lv.1–2 and ATK +1 at Lv.3; ManaPond gets HP +3 at every level Lv.1–3 and never ATK.
+- Current explicit corrections (max Lv.3, cumulative gains, 2026-12-11): Cerberus gets HP +1 at Lv.1, ATK +1/HP +2 at Lv.2 and ATK +1/HP +3 at Lv.3; ManaPond gets HP +1/+2/+3 at Lv.1/2/3 and never ATK. Full table: `meta_rules.md#card-upgrade-costs`.
 
 ## Product Naming
 

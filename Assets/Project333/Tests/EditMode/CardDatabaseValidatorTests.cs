@@ -267,7 +267,7 @@ namespace Project333.Tests.EditMode
             Assert.That(greenDragon.CanMove, Is.True);
             Assert.That(greenDragon.HasFlying, Is.True);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(greenDragon), Is.True);
-            Assert.That(CardLevelStatRules.ApplyAttackBonus("GreenDragon", greenDragon.Attack, 3), Is.EqualTo(36));
+            Assert.That(CardLevelStatRules.ApplyAttackBonus("GreenDragon", greenDragon.Attack, 3), Is.EqualTo(39));
             Assert.That(CardLevelStatRules.ApplyHpBonus("GreenDragon", greenDragon.Health, 3), Is.EqualTo(61));
 
             var greenDragonRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
@@ -353,7 +353,7 @@ namespace Project333.Tests.EditMode
             Assert.That(shaolinElder.CanMove, Is.True);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(shaolinElder), Is.True);
             var elderLv3 = CardLevelStatRules.CalculateBonus("ShaolinAbbot", 3);
-            Assert.That(elderLv3.AttackBonus, Is.EqualTo(3));
+            Assert.That(elderLv3.AttackBonus, Is.EqualTo(6));
             Assert.That(elderLv3.HpBonus, Is.EqualTo(6));
 
             var shaolinElderRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
@@ -377,7 +377,7 @@ namespace Project333.Tests.EditMode
             Assert.That(emeiAbbot.HasEndure && emeiAbbot.CanMove, Is.True);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(emeiAbbot), Is.True);
             var emeiAbbotLv3 = CardLevelStatRules.CalculateBonus("EmeiAbbot", 3);
-            Assert.That(emeiAbbotLv3.AttackBonus, Is.EqualTo(3));
+            Assert.That(emeiAbbotLv3.AttackBonus, Is.EqualTo(6));
             Assert.That(emeiAbbotLv3.HpBonus, Is.EqualTo(6));
             var emeiAbbotRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
                 .Find(card => card.Id == "EmeiAbbot");
@@ -398,7 +398,7 @@ namespace Project333.Tests.EditMode
             Assert.That(emei.CanMove, Is.True);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(emei), Is.True);
             var emeiLv3 = CardLevelStatRules.CalculateBonus("Emei_1st_Disciple", 3);
-            Assert.That(emeiLv3.AttackBonus, Is.EqualTo(3));
+            Assert.That(emeiLv3.AttackBonus, Is.EqualTo(6));
             Assert.That(emeiLv3.HpBonus, Is.EqualTo(6));
             var emeiRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
                 .Find(card => card.Id == "Emei_1st_Disciple");
@@ -419,7 +419,7 @@ namespace Project333.Tests.EditMode
             Assert.That(huashan.CanMove, Is.True);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(huashan), Is.True);
             var huashanLv3 = CardLevelStatRules.CalculateBonus("Huashan_1st_Disciple", 3);
-            Assert.That(huashanLv3.AttackBonus, Is.EqualTo(3));
+            Assert.That(huashanLv3.AttackBonus, Is.EqualTo(6));
             Assert.That(huashanLv3.HpBonus, Is.EqualTo(6));
             var huashanRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
                 .Find(card => card.Id == "Huashan_1st_Disciple");
@@ -445,7 +445,7 @@ namespace Project333.Tests.EditMode
             Assert.That(huashanElder.CanMove, Is.True);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(huashanElder), Is.True);
             var huashanElderLv3 = CardLevelStatRules.CalculateBonus("HuashanElder", 3);
-            Assert.That(huashanElderLv3.AttackBonus, Is.EqualTo(3));
+            Assert.That(huashanElderLv3.AttackBonus, Is.EqualTo(6));
             Assert.That(huashanElderLv3.HpBonus, Is.EqualTo(6));
             var huashanElderRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
                 .Find(card => card.Id == "HuashanElder");
@@ -470,7 +470,7 @@ namespace Project333.Tests.EditMode
             Assert.That(assassin.CanMove, Is.True);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(assassin), Is.True);
             var assassinLv3 = CardLevelStatRules.CalculateBonus(AssassinRules.CardId, 3);
-            Assert.That(assassinLv3.AttackBonus, Is.EqualTo(3));
+            Assert.That(assassinLv3.AttackBonus, Is.EqualTo(6));
             Assert.That(assassinLv3.HpBonus, Is.EqualTo(6));
             var assassinRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
                 .Find(card => card.Id == AssassinRules.CardId);
@@ -495,7 +495,7 @@ namespace Project333.Tests.EditMode
             Assert.That(masterAssassin.CanMove, Is.True);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(masterAssassin), Is.True);
             var masterAssassinLv3 = CardLevelStatRules.CalculateBonus(MasterAssassinRules.CardId, 3);
-            Assert.That(masterAssassinLv3.AttackBonus, Is.EqualTo(3));
+            Assert.That(masterAssassinLv3.AttackBonus, Is.EqualTo(6));
             Assert.That(masterAssassinLv3.HpBonus, Is.EqualTo(6));
             var masterAssassinRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
                 .Find(card => card.Id == MasterAssassinRules.CardId);
@@ -545,7 +545,7 @@ namespace Project333.Tests.EditMode
             Assert.That(gaebangBeggar.CanMove, Is.True);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(gaebangBeggar), Is.True);
             var gaebangBeggarLv3 = CardLevelStatRules.CalculateBonus(GaebangBeggarRules.CardId, 3);
-            Assert.That(gaebangBeggarLv3.AttackBonus, Is.EqualTo(3));
+            Assert.That(gaebangBeggarLv3.AttackBonus, Is.EqualTo(6));
             Assert.That(gaebangBeggarLv3.HpBonus, Is.EqualTo(6));
             var gaebangBeggarRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards
                 .Find(card => card.Id == GaebangBeggarRules.CardId);
@@ -570,10 +570,10 @@ namespace Project333.Tests.EditMode
             Assert.That(phoenix.CanMove, Is.True);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(phoenix), Is.True);
             var phoenixLv2 = CardLevelStatRules.CalculateBonus(PhoenixRules.CardId, 2);
-            Assert.That(phoenixLv2.AttackBonus, Is.EqualTo(0));
-            Assert.That(phoenixLv2.HpBonus, Is.EqualTo(6));
+            Assert.That(phoenixLv2.AttackBonus, Is.EqualTo(3));
+            Assert.That(phoenixLv2.HpBonus, Is.EqualTo(3));
             var phoenixLv3 = CardLevelStatRules.CalculateBonus(PhoenixRules.CardId, 3);
-            Assert.That(phoenixLv3.AttackBonus, Is.EqualTo(3));
+            Assert.That(phoenixLv3.AttackBonus, Is.EqualTo(6));
             Assert.That(phoenixLv3.HpBonus, Is.EqualTo(6));
 
             var phoenixRecord = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(path)).Cards

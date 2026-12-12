@@ -35,20 +35,20 @@ namespace Project333.Tests.EditMode
                 var levels = new InMemoryCardUpgradeLevelProvider();
                 levels.SetUpgradeLevel(owner, "Daehwandan", level);
                 new SpellService(provider, levels).CastScriptedSpell(state, owner, "Daehwandan");
-                Assert.That(caster.Master.BaseAttack, Is.EqualTo(3 + 30 + 3 * level));
+                Assert.That(caster.Master.BaseAttack, Is.EqualTo(3 + 30 + level * (level + 1) / 2));
                 Assert.That(state.GetPlayer(owner == PlayerId.Player ? PlayerId.AI : PlayerId.Player).Master.BaseAttack, Is.EqualTo(3));
                 Assert.That(caster.Master.MaxHp, Is.EqualTo(333));
                 Assert.That(caster.Resources.Qi, Is.Zero);
                 Assert.That(state.PersistentEffects, Is.Empty);
-                Assert.That(caster.Master.CombatStatBuffs.Single().AttackBonus, Is.EqualTo(30 + 3 * level));
+                Assert.That(caster.Master.CombatStatBuffs.Single().AttackBonus, Is.EqualTo(30 + level * (level + 1) / 2));
                 Assert.That(CardStatDisplay.GetEffectText(definition, DaehwandanCardRules.EffectDescription, level),
-                    Is.EqualTo($"사용 시 내 마스터의 공격력을 {30 + 3 * level} 증가시킨다."));
+                    Is.EqualTo($"사용 시 내 마스터의 공격력을 {30 + level * (level + 1) / 2} 증가시킨다."));
                 for (var turn = 0; turn < 3; turn++)
                 {
                     state.RestoreRuntimeState(state.TurnNumber + 2, owner, PhaseType.TurnStart);
                     new TurnStartService(provider).ResolveTurnStart(state);
                     Assert.That(caster.Resources.Qi, Is.Zero);
-                    Assert.That(caster.Master.BaseAttack, Is.EqualTo(33 + 3 * level));
+                    Assert.That(caster.Master.BaseAttack, Is.EqualTo(33 + level * (level + 1) / 2));
                 }
             }
         }
@@ -67,8 +67,8 @@ namespace Project333.Tests.EditMode
                 state.Player.Hand.Add("Daehwandan");
                 new SpellService(provider, levels).CastScriptedSpell(state, PlayerId.Player, "Daehwandan");
             }
-            Assert.That(state.Player.Master.BaseAttack, Is.EqualTo(115));
-            Assert.That(state.Player.Master.CombatStatBuffs.Single().AttackBonus, Is.EqualTo(112));
+            Assert.That(state.Player.Master.BaseAttack, Is.EqualTo(109));
+            Assert.That(state.Player.Master.CombatStatBuffs.Single().AttackBonus, Is.EqualTo(106));
             state.Player.Master.ApplyErasure();
             Assert.That(state.Player.Master.BaseAttack, Is.EqualTo(3));
             Assert.That(state.PersistentEffects, Is.Empty);
@@ -90,7 +90,7 @@ namespace Project333.Tests.EditMode
             Assert.That(table.Rows.Count, Is.EqualTo(3));
             foreach (var row in table.Rows)
             {
-                Assert.That(row.EffectIncrease, Is.EqualTo(3));
+                Assert.That(row.EffectIncrease, Is.EqualTo(row.Level), "User 2026-12-11: Lv.N adds N.");
                 Assert.That(row.AttackIncrease, Is.Zero);
                 Assert.That(row.HpIncrease, Is.Zero);
             }

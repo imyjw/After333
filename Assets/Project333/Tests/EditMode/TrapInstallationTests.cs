@@ -315,7 +315,7 @@ namespace Project333.Tests.EditMode
             level.SetUpgradeLevel(PlayerId.AI, "Golem", 3);
             var summoned = new PlayCardService(Provider(definition), new SummonService(), level)
                 .PlayUnitCard(state, PlayerId.AI, card.CardId, AttackCoord, card.RuntimeId);
-            Assert.That(summoned.BaseAttack, Is.EqualTo(13));
+            Assert.That(summoned.BaseAttack, Is.EqualTo(16));
             Assert.That(summoned.MaxHp, Is.EqualTo(26));
             Assert.That(summoned.CurrentHp, Is.EqualTo(26));
             Assert.That(summoned.PhysicalDefense, Is.Zero);

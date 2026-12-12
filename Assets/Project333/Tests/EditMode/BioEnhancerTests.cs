@@ -54,7 +54,7 @@ namespace Project333.Tests.EditMode
 
             for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++)
             {
-                var expectedBonus = 10 + 3 * level; // User 2026-12-01: +3 per level.
+                var expectedBonus = 10 + level * (level + 1) / 2; // User 2026-12-11: +1/+2/+3 per level, summed.
                 Assert.That(BioEnhancerRules.GetAttackBonus(definition.EffectAmount, level), Is.EqualTo(expectedBonus));
                 Assert.That(CardStatDisplay.TryCreate(definition, level, out var stats), Is.True);
                 Assert.That(stats.Attack, Is.EqualTo(expectedBonus));
@@ -67,7 +67,7 @@ namespace Project333.Tests.EditMode
             Assert.That(upgradeTable.IsUpgradeable, Is.True);
             Assert.That(upgradeTable.EffectLabel, Is.EqualTo("공격력 증가량"));
             Assert.That(upgradeTable.Rows.Count, Is.EqualTo(CardUpgradeRules.MaxLevel));
-            Assert.That(upgradeTable.Rows.All(r => r.EffectIncrease == 3 && r.AttackIncrease == 0 && r.HpIncrease == 0), Is.True);
+            Assert.That(upgradeTable.Rows.All(r => r.EffectIncrease == r.Level && r.AttackIncrease == 0 && r.HpIncrease == 0), Is.True, "User 2026-12-11: Lv.N adds N.");
 
             var artwork = Resources.Load<Sprite>("Project333/CardArtwork/BioEnhancer");
             Assert.That(artwork, Is.Not.Null);
@@ -105,23 +105,23 @@ namespace Project333.Tests.EditMode
             state.PlayerBoard.Place(allyUnit.Position, allyUnit);
             state.AIBoard.Place(enemyUnit.Position, enemyUnit);
 
-            var spellService = new SpellService(provider, new FixedUpgradeLevelProvider(2)); // Lv.2 -> +16
+            var spellService = new SpellService(provider, new FixedUpgradeLevelProvider(2)); // Lv.2 -> +13 (10 + 1 + 2)
             spellService.CastScriptedSpell(state, PlayerId.Player, BioEnhancerRules.CardId,
                 PlayerId.Player, allyUnit.Position, h1.RuntimeId);
-            Assert.That(allyUnit.Attack, Is.EqualTo(29));
+            Assert.That(allyUnit.Attack, Is.EqualTo(26));
 
             // Stack a second cast on the same allied unit.
             spellService.CastScriptedSpell(state, PlayerId.Player, BioEnhancerRules.CardId,
                 PlayerId.Player, allyUnit.Position, h2.RuntimeId);
-            Assert.That(allyUnit.Attack, Is.EqualTo(45));
+            Assert.That(allyUnit.Attack, Is.EqualTo(39));
 
             var attached = OccupantStatusTooltipCatalog.BuildAttached(null, allyUnit, state);
-            Assert.That(attached.Select(e => e.Title), Does.Contain("생체 강화제: 공격력 +32"));
+            Assert.That(attached.Select(e => e.Title), Does.Contain("생체 강화제: 공격력 +26"));
 
             // Also legal on an enemy non-hidden unit.
             spellService.CastScriptedSpell(state, PlayerId.Player, BioEnhancerRules.CardId,
                 PlayerId.AI, enemyUnit.Position, h3.RuntimeId);
-            Assert.That(enemyUnit.Attack, Is.EqualTo(36));
+            Assert.That(enemyUnit.Attack, Is.EqualTo(33));
 
             // Erasure removes the combat stat buff.
             allyUnit.ApplyErasure();

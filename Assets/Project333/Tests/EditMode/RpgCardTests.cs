@@ -46,7 +46,7 @@ namespace Project333.Tests.EditMode
             for (var lv = 0; lv <= CardUpgradeRules.MaxLevel; lv++)
             {
                 Assert.That(CardStatDisplay.TryCreate(spell, lv, out var stats, spellPower: 20), Is.True);
-                Assert.That(stats.Attack, Is.EqualTo(40 + 3 * lv), $"Lv.{lv} damage should not be amplified by SpellPower");
+                Assert.That(stats.Attack, Is.EqualTo(40 + lv * (lv + 1) / 2), $"Lv.{lv} damage should not be amplified by SpellPower");
                 Assert.That(stats.IsSpellPowerAmplified, Is.False);
             }
 
@@ -93,11 +93,11 @@ namespace Project333.Tests.EditMode
             var levelProvider = new MutableLevelProvider();
             var service = new SpellService(provider, levelProvider);
 
-            // Lv.3 RPG = 49 Physical damage vs 10 PhysicalDefense -> 39 damage (60 -> 21 HP).
+            // Lv.3 RPG = 46 Physical damage vs 10 PhysicalDefense -> 36 damage (60 -> 24 HP).
             levelProvider.Level = 3;
             var c1 = state.Player.Hand.Add("RPG");
             service.CastDamageSpell(state, PlayerId.Player, "RPG", PlayerId.AI, armoredEnemy.Position, c1.RuntimeId);
-            Assert.That(armoredEnemy.CurrentHp, Is.EqualTo(21));
+            Assert.That(armoredEnemy.CurrentHp, Is.EqualTo(24));
             Assert.That(state.Player.Resources.Power, Is.EqualTo(8));
 
             // Own building target: Lv.0 RPG = 40 Physical damage (50 -> 10 HP).
@@ -106,11 +106,11 @@ namespace Project333.Tests.EditMode
             service.CastDamageSpell(state, PlayerId.Player, "RPG", PlayerId.Player, ownBuilding.Position, c2.RuntimeId);
             Assert.That(ownBuilding.CurrentHp, Is.EqualTo(10));
 
-            // Enemy Master target: Lv.2 RPG = 46 Physical damage (333 -> 287 HP).
+            // Enemy Master target: Lv.2 RPG = 43 Physical damage (333 -> 290 HP).
             levelProvider.Level = 2;
             var c3 = state.Player.Hand.Add("RPG");
             service.CastDamageSpell(state, PlayerId.Player, "RPG", PlayerId.AI, state.AI.Master.Position, c3.RuntimeId);
-            Assert.That(state.AI.Master.CurrentHp, Is.EqualTo(287));
+            Assert.That(state.AI.Master.CurrentHp, Is.EqualTo(290));
             Assert.That(state.Player.Resources.Power, Is.EqualTo(0));
         }
 

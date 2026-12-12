@@ -113,7 +113,7 @@ namespace Project333.Tests.EditMode
             var discard = state.GetPlayer(owner).Discard.Count;
             var beforeGold = state.GetPlayer(owner).Resources.Gold;
             Cast(state, owner, level, selected.RuntimeId);
-            var damage = 10 + 3 * level; // User 2026-12-01: +3 base damage per level.
+            var damage = 10 + level * (level + 1) / 2; // User 2026-12-11: +1/+2/+3 base damage, summed.
             Assert.That(unit.CurrentHp, Is.EqualTo(500 - (damage - 4)));
             Assert.That(building.CurrentHp, Is.EqualTo(500 - (damage * 3 - 4)), "Multiply before defense, not after.");
             Assert.That(state.GetPlayer(enemy).Master.CurrentHp, Is.EqualTo(333 - damage));

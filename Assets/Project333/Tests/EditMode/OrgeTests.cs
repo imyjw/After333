@@ -46,8 +46,8 @@ namespace Project333.Tests.EditMode
             var definition = database.CreateProvider().GetRequired(CardId);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(definition), Is.True);
             var lv3 = CardLevelStatRules.CalculateBonus(CardId, 3);
-            Assert.That(lv3.AttackBonus, Is.EqualTo(3), "Lv.3 ATK +3");
-            Assert.That(lv3.HpBonus, Is.EqualTo(6), "Lv.1/Lv.2 HP +3");
+            Assert.That(lv3.AttackBonus, Is.EqualTo(6), "Lv.3 ATK +6 (1+2+3, user 2026-12-11)");
+            Assert.That(lv3.HpBonus, Is.EqualTo(6), "Lv.3 HP +6 (1+2+3)");
 
             var asset = AssetDatabase.LoadAssetAtPath<UnitCardDefinitionAsset>(AssetPath);
             Assert.That(asset, Is.Not.Null);

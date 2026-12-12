@@ -65,7 +65,7 @@ internal static class MeteorChecks
         var chosen = state.GetPlayer(owner).Hand.AddTemporaryReplicate(MeteorRules.CardId);
         state.GetPlayer(owner).Resources.Add(new ResourceSet(7, 0, 0, 0));
         var mana = state.GetPlayer(owner).Resources.Mana; var gold = state.GetPlayer(owner).Resources.Gold;
-        var events = fixture.Session.ApplyCommand(Command(owner, chosen.RuntimeId)); var damage = 40 + 3 * level + 80; // User 2026-12-01: +3 base damage per level.
+        var events = fixture.Session.ApplyCommand(Command(owner, chosen.RuntimeId)); var damage = 40 + level * (level + 1) / 2 + 80; // User 2026-12-11: +1/+2/+3 base damage, summed.
         Require(unit.CurrentHp == 500 - (damage - 4) && building.CurrentHp == 500 - (damage - 4),
             $"{owner} Lv.{level}: Magic mitigation or current owner SpellPower differs; buildings must not take triple Meteor damage.");
         Require(state.GetPlayer(enemy).Master.CurrentHp == 333 - damage && ally.CurrentHp == 500 && state.GetPlayer(owner).Master.CurrentHp == 333,
@@ -166,12 +166,12 @@ internal static class MeteorChecks
     {
         var fixture = Fixture(provider, PlayerId.AI, CardUpgradeRules.MaxLevel, serverAi: true); var state = fixture.State;
         var source = Unit(PlayerId.AI, 0, 500, spellPower: 20); source.RemainingAttacksThisTurn = 0; Place(state, source);
-        state.Player.Master.CurrentHp = 69; // Lv.3 Meteor 49 + SpellPower 20. state.AI.Master.RemainingAttacksThisTurn = 0;
+        state.Player.Master.CurrentHp = 66; // Lv.3 Meteor 46 + SpellPower 20. state.AI.Master.RemainingAttacksThisTurn = 0;
         ClearOtherAiHand(state, "none");
         state.AI.Hand.Add(MeteorRules.CardId); state.AI.Hand.AddTemporaryReplicate(MeteorRules.CardId);
         state.AI.Resources.Add(new ResourceSet(7, 0, 0, 0));
         var events = fixture.Session.RunServerAiActionIfNeeded();
-        Require(state.Result.Winner == PlayerId.AI && events.Single(e => e.EventType == BattleEventType.SpellCast).CardSpellDamage == 69 &&
+        Require(state.Result.Winner == PlayerId.AI && events.Single(e => e.EventType == BattleEventType.SpellCast).CardSpellDamage == 66 &&
             events.Single(e => e.EventType == BattleEventType.SpellCast).SourceOwnerId == PlayerIdDto.AI,
             "Actual server AI did not choose the untargeted Meteor win using live SpellPower and account level.");
         Require(state.AI.Resources.Mana == 0 && state.AI.Hand.Count == 1 && state.AI.Hand.CardIds.Single() == MeteorRules.CardId,
@@ -192,8 +192,8 @@ internal static class MeteorChecks
         Require(session.RestoreFromPersistenceSnapshot(saved), "JSON persistence recovery failed.");
         var restored = ((BattleFlowController)typeof(BattleSession).GetField("_battleFlowController", Hidden)!.GetValue(session)!).CurrentBattleState;
         var events = session.ApplyCommand(Command(owner, card.RuntimeId));
-        Require(restored.GetPlayer(enemy).Master.CurrentHp == 254 && restored.GetBoard(enemy).GetOccupant(new TileCoord(0, 0))!.CurrentHp == 421 &&
-            events.Single(e => e.EventType == BattleEventType.SpellCast).CardSpellDamage == 79,
+        Require(restored.GetPlayer(enemy).Master.CurrentHp == 257 && restored.GetBoard(enemy).GetOccupant(new TileCoord(0, 0))!.CurrentHp == 424 &&
+            events.Single(e => e.EventType == BattleEventType.SpellCast).CardSpellDamage == 76, // Lv.3 46 + 30 from SpellPower/amplification (user 2026-12-11)
             "Persisted participant level, occupant SpellPower or player amplification differed after JSON restore.");
         Require(session.CreatePersistenceSnapshot("meteor-resaved").Participants!.Single(p => p.RuntimeSeatId == Dto(owner).ToString())
             .CardUpgradeLevels[MeteorRules.CardId] == CardUpgradeRules.MaxLevel, "Participant level was lost on next save.");

@@ -48,7 +48,7 @@ namespace Project333.Tests.EditMode
             Assert.That(unit.InvincibleDuration,Is.EqualTo(InvincibleDurationType.None));
             Assert.That(unit.MaxAttacksPerTurn,Is.EqualTo(1));Assert.That(unit.HitsPerAttack,Is.EqualTo(1));
             Assert.That(CardUpgradeRules.IsCardUpgradeable(unit),Is.True);
-            Assert.That(CardLevelStatRules.ApplyAttackBonus("ManaCannon",unit.Attack,3),Is.EqualTo(43));
+            Assert.That(CardLevelStatRules.ApplyAttackBonus("ManaCannon",unit.Attack,3),Is.EqualTo(46));
             Assert.That(CardLevelStatRules.ApplyHpBonus("ManaCannon",unit.Health,3),Is.EqualTo(16));
         }
 

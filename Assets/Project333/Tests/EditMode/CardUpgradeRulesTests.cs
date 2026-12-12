@@ -206,8 +206,9 @@ namespace Project333.Tests.EditMode
 
         [TestCase(-1, 10)]
         [TestCase(0, 10)]
-        [TestCase(1, 13)]
-        [TestCase(3, 19)]
+        [TestCase(1, 11)]
+        [TestCase(2, 13)]
+        [TestCase(3, 16)]
         [TestCase(4, 10)]
         [TestCase(13, 10)]
         [TestCase(99, 10)]
@@ -220,11 +221,11 @@ namespace Project333.Tests.EditMode
                 Is.EqualTo(expectedDamage));
         }
 
-        // Standard (user 2026-12-01): Lv.1 HP +3, Lv.2 HP +3, Lv.3 ATK +3.
+        // Standard (user 2026-12-11): Lv.1 ATK/HP +1, Lv.2 +2, Lv.3 +3, summed.
         [TestCase(0, 0, 0)]
-        [TestCase(1, 0, 3)]
-        [TestCase(2, 0, 6)]
-        [TestCase(3, 3, 6)]
+        [TestCase(1, 1, 1)]
+        [TestCase(2, 3, 3)]
+        [TestCase(3, 6, 6)]
         public void CalculateBonus_UsesAttackBonusAtMilestoneLevels(
             int upgradeLevel,
             int expectedAttackBonus,
@@ -244,13 +245,13 @@ namespace Project333.Tests.EditMode
 
             Assert.That(belowMinimum.AttackBonus, Is.EqualTo(0));
             Assert.That(belowMinimum.HpBonus, Is.EqualTo(0));
-            Assert.That(aboveMaximum.AttackBonus, Is.EqualTo(3));
+            Assert.That(aboveMaximum.AttackBonus, Is.EqualTo(6));
             Assert.That(aboveMaximum.HpBonus, Is.EqualTo(6));
         }
 
-        [TestCase(1, 0, 3)]
-        [TestCase(2, 0, 6)]
-        [TestCase(3, 3, 6)]
+        [TestCase(1, 1, 1)]
+        [TestCase(2, 3, 3)]
+        [TestCase(3, 6, 6)]
         public void CalculateBonus_A301_UsesStandardUnitMilestones(
             int upgradeLevel,
             int expectedAttackBonus,
@@ -262,9 +263,9 @@ namespace Project333.Tests.EditMode
             Assert.That(bonus.HpBonus, Is.EqualTo(expectedHpBonus));
         }
 
-        [TestCase(1, 0, 3)]
-        [TestCase(2, 0, 6)]
-        [TestCase(3, 3, 6)]
+        [TestCase(1, 1, 1)]
+        [TestCase(2, 3, 3)]
+        [TestCase(3, 6, 6)]
         public void CalculateBonus_Werewolf_UsesStandardUnitMilestones(
             int upgradeLevel,
             int expectedAttackBonus,
@@ -276,29 +277,97 @@ namespace Project333.Tests.EditMode
             Assert.That(bonus.HpBonus, Is.EqualTo(expectedHpBonus));
         }
 
-        [TestCase("A-212", 1, 0, 3)]
-        [TestCase("A-212", 2, 0, 6)]
-        [TestCase("A-212", 3, 1, 6)]
-        [TestCase("Cerberus", 3, 1, 6)]
-        [TestCase("A-413", 1, 0, 3)]
-        [TestCase("A-413", 3, 1, 6)]
-        public void CalculateBonus_SmallAttackCards_GainHpThenOneAttack(
+        [TestCase("A-212", 1, 0, 1)]
+        [TestCase("A-212", 2, 1, 3)]
+        [TestCase("A-212", 3, 2, 6)]
+        [TestCase("Cerberus", 1, 0, 1)]
+        [TestCase("Cerberus", 2, 1, 3)]
+        [TestCase("Cerberus", 3, 2, 6)]
+        [TestCase("A-413", 1, 0, 1)]
+        [TestCase("A-413", 2, 1, 3)]
+        [TestCase("A-413", 3, 2, 6)]
+        public void CalculateBonus_MultiHitCards_UseReducedAttackGains(
             string cardId,
             int upgradeLevel,
             int expectedAttackBonus,
             int expectedHpBonus)
         {
-            // User 2026-12-01: A-212, Cerberus, A-413: Lv.1 HP +3, Lv.2 HP +3, Lv.3 ATK +1.
+            // User 2026-12-11: A-212, Cerberus, A-413: Lv.1 HP +1, Lv.2 ATK +1/HP +2, Lv.3 ATK +1/HP +3.
             var bonus = CardLevelStatRules.CalculateBonus(cardId, upgradeLevel);
 
             Assert.That(bonus.AttackBonus, Is.EqualTo(expectedAttackBonus));
             Assert.That(bonus.HpBonus, Is.EqualTo(expectedHpBonus));
         }
 
-        // User 2026-12-01: Demon King and Hero follow the standard schedule.
-        [TestCase(1, 0, 3)]
-        [TestCase(2, 0, 6)]
+        // User 2026-12-11: Gwangma (2 hits): Lv.1 ATK +1/HP +1, Lv.2 ATK +1/HP +2, Lv.3 ATK +1/HP +3.
+        [TestCase(1, 1, 1)]
+        [TestCase(2, 2, 3)]
         [TestCase(3, 3, 6)]
+        public void CalculateBonus_Gwangma_GainsOneAttackPerLevel(
+            int upgradeLevel,
+            int expectedAttackBonus,
+            int expectedHpBonus)
+        {
+            var bonus = CardLevelStatRules.CalculateBonus("Gwangma", upgradeLevel);
+
+            Assert.That(bonus.AttackBonus, Is.EqualTo(expectedAttackBonus));
+            Assert.That(bonus.HpBonus, Is.EqualTo(expectedHpBonus));
+        }
+
+        // User 2026-12-11: Scout Drone moves from HP-only to the standard schedule.
+        [TestCase(1, 1, 1)]
+        [TestCase(2, 3, 3)]
+        [TestCase(3, 6, 6)]
+        public void CalculateBonus_ScoutDrone_UsesStandardSchedule(
+            int upgradeLevel,
+            int expectedAttackBonus,
+            int expectedHpBonus)
+        {
+            var bonus = CardLevelStatRules.CalculateBonus(ScoutDroneRules.CardId, upgradeLevel);
+
+            Assert.That(bonus.AttackBonus, Is.EqualTo(expectedAttackBonus));
+            Assert.That(bonus.HpBonus, Is.EqualTo(expectedHpBonus));
+        }
+
+        // User 2026-12-11: every current Building gains HP +1/+2/+3 (summed) and no ATK.
+        [TestCase("MagicAmplificationCircle")]
+        [TestCase("GaebangBranch")]
+        [TestCase("MerchantCaravan")]
+        [TestCase("Inn")]
+        [TestCase("RobotFactory")]
+        [TestCase("PowerPlant")]
+        [TestCase("NuclearPowerPlant")]
+        [TestCase("ManaPond")]
+        [TestCase("RandomMachine")]
+        [TestCase("GigaFactory")]
+        [TestCase("PowerSatellite")]
+        public void CalculateBonus_EveryBuilding_GainsHpOnly(string cardId)
+        {
+            var expectedHp = new[] { 0, 1, 3, 6 };
+            for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++)
+            {
+                var bonus = CardLevelStatRules.CalculateBonus(cardId, level);
+                Assert.That(bonus.AttackBonus, Is.Zero, $"{cardId} Lv.{level} ATK");
+                Assert.That(bonus.HpBonus, Is.EqualTo(expectedHp[level]), $"{cardId} Lv.{level} HP");
+            }
+        }
+
+        [Test]
+        public void CalculateBonus_BuildingListCoversEveryBuildingInCardsJson()
+        {
+            var database = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(
+                Path.Combine(Application.dataPath, "Project333/Resources/Project333/Data/cards.json")));
+            var buildings = database.ToDefinitions().OfType<BuildingCardDefinition>().ToArray();
+            Assert.That(buildings.Length, Is.EqualTo(11));
+            foreach (var building in buildings)
+                Assert.That(CardLevelStatRules.CalculateBonus(building.CardId, CardUpgradeRules.MaxLevel).AttackBonus,
+                    Is.Zero, building.CardId);
+        }
+
+        // User 2026-12-01, kept 2026-12-11: Demon King and Hero follow the standard schedule.
+        [TestCase(1, 1, 1)]
+        [TestCase(2, 3, 3)]
+        [TestCase(3, 6, 6)]
         public void CalculateBonus_DemonKing_UsesTripleAttackBonusAtLevelThirteen(
             int upgradeLevel,
             int expectedAttackBonus,
@@ -310,10 +379,10 @@ namespace Project333.Tests.EditMode
             Assert.That(bonus.HpBonus, Is.EqualTo(expectedHpBonus));
         }
 
-        // User 2026-12-01: Demon King and Hero follow the standard schedule.
-        [TestCase(1, 0, 3)]
-        [TestCase(2, 0, 6)]
-        [TestCase(3, 3, 6)]
+        // User 2026-12-01, kept 2026-12-11: Demon King and Hero follow the standard schedule.
+        [TestCase(1, 1, 1)]
+        [TestCase(2, 3, 3)]
+        [TestCase(3, 6, 6)]
         public void CalculateBonus_Hero_UsesTripleAttackBonusAtLevelThirteen(
             int upgradeLevel,
             int expectedAttackBonus,
@@ -325,9 +394,9 @@ namespace Project333.Tests.EditMode
             Assert.That(bonus.HpBonus, Is.EqualTo(expectedHpBonus));
         }
 
-        [TestCase(1, 0, 3)]
-        [TestCase(2, 0, 6)]
-        [TestCase(3, 0, 9)]
+        [TestCase(1, 0, 1)]
+        [TestCase(2, 0, 3)]
+        [TestCase(3, 0, 6)]
         public void CalculateBonus_RobotFactory_GrantsOnlyHpAtEveryLevel(
             int upgradeLevel,
             int expectedAttackBonus,
@@ -339,9 +408,9 @@ namespace Project333.Tests.EditMode
             Assert.That(bonus.HpBonus, Is.EqualTo(expectedHpBonus));
         }
 
-        [TestCase(1, 0, 3)]
-        [TestCase(2, 0, 6)]
-        [TestCase(3, 0, 9)]
+        [TestCase(1, 0, 1)]
+        [TestCase(2, 0, 3)]
+        [TestCase(3, 0, 6)]
         public void CalculateBonus_GaebangBranch_GrantsOnlyHpAtEveryLevel(
             int upgradeLevel,
             int expectedAttackBonus,
@@ -353,9 +422,9 @@ namespace Project333.Tests.EditMode
             Assert.That(bonus.HpBonus, Is.EqualTo(expectedHpBonus));
         }
 
-        [TestCase(1, 0, 3)]
-        [TestCase(2, 0, 6)]
-        [TestCase(3, 0, 9)]
+        [TestCase(1, 0, 1)]
+        [TestCase(2, 0, 3)]
+        [TestCase(3, 0, 6)]
         public void CalculateBonus_MerchantCaravan_GrantsOnlyHpAtEveryLevel(
             int upgradeLevel,
             int expectedAttackBonus,
@@ -369,9 +438,9 @@ namespace Project333.Tests.EditMode
             Assert.That(bonus.HpBonus, Is.EqualTo(expectedHpBonus));
         }
 
-        [TestCase(1, 0, 3)]
-        [TestCase(2, 0, 6)]
-        [TestCase(3, 0, 9)]
+        [TestCase(1, 0, 1)]
+        [TestCase(2, 0, 3)]
+        [TestCase(3, 0, 6)]
         public void CalculateBonus_Inn_GrantsOnlyHpAtEveryLevel(
             int upgradeLevel,
             int expectedAttackBonus,
@@ -383,9 +452,9 @@ namespace Project333.Tests.EditMode
             Assert.That(bonus.HpBonus, Is.EqualTo(expectedHpBonus));
         }
 
-        [TestCase(1, 0, 3)]
-        [TestCase(2, 0, 6)]
-        [TestCase(3, 0, 9)]
+        [TestCase(1, 0, 1)]
+        [TestCase(2, 0, 3)]
+        [TestCase(3, 0, 6)]
         public void CalculateBonus_PowerPlant_GrantsOnlyHpAtEveryLevel(
             int upgradeLevel,
             int expectedAttackBonus,
@@ -397,9 +466,9 @@ namespace Project333.Tests.EditMode
             Assert.That(bonus.HpBonus, Is.EqualTo(expectedHpBonus));
         }
 
-        [TestCase(1, 0, 3)]
-        [TestCase(2, 0, 6)]
-        [TestCase(3, 0, 9)]
+        [TestCase(1, 0, 1)]
+        [TestCase(2, 0, 3)]
+        [TestCase(3, 0, 6)]
         public void CalculateBonus_NuclearPowerPlant_GrantsOnlyHpAtEveryLevel(
             int upgradeLevel,
             int expectedAttackBonus,
@@ -420,13 +489,13 @@ namespace Project333.Tests.EditMode
             var database = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(
                 Path.Combine(Application.dataPath, "Project333/Resources/Project333/Data/cards.json")));
             var provider = database.CreateProvider();
-            // User 2026-12-01: Cerberus Lv.1/2 HP +3, Lv.3 ATK +1; Mana Pond HP +3 at every level.
+            // User 2026-12-11: Cerberus Lv.1 HP +1, Lv.2 ATK +1/HP +2, Lv.3 ATK +1/HP +3; Mana Pond HP +1/+2/+3.
             var expectedAttacks = cardId == "Cerberus"
-                ? new[] { 10, 10, 10, 11 }
+                ? new[] { 10, 10, 11, 12 }
                 : new[] { 0, 0, 0, 0 };
             var expectedHealth = cardId == "Cerberus"
-                ? new[] { 66, 69, 72, 72 }
-                : new[] { 20, 23, 26, 29 };
+                ? new[] { 66, 67, 69, 72 }
+                : new[] { 20, 21, 23, 26 };
             for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++)
             {
                 var bonus = CardLevelStatRules.CalculateBonus(cardId, level);
@@ -463,7 +532,7 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void Nuclear_JsonDefinitionIsUpgradeableAndAddsThreeImmediateDamageAtEveryLevel()
+        public void Nuclear_JsonDefinitionIsUpgradeableAndAddsLevelImmediateDamageAtEveryLevel()
         {
             var database = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(
                 Path.Combine(Application.dataPath, "Project333/Resources/Project333/Data/cards.json")));
@@ -478,9 +547,10 @@ namespace Project333.Tests.EditMode
             for (var level = 0; level <= CardUpgradeRules.MaxLevel; level++)
             {
                 var damage = CardLevelSpellRules.ApplyDamageBonus(definition.Damage, level);
-                Assert.That(damage, Is.EqualTo(100 + 3 * level), $"Nuclear Lv.{level} immediate damage");
+                // User 2026-12-11: +1/+2/+3 at Lv.1/2/3, summed (100, 101, 103, 106).
+                Assert.That(damage, Is.EqualTo(100 + level * (level + 1) / 2), $"Nuclear Lv.{level} immediate damage");
                 if (level > 0)
-                    Assert.That(damage - CardLevelSpellRules.ApplyDamageBonus(definition.Damage, level - 1), Is.EqualTo(3));
+                    Assert.That(damage - CardLevelSpellRules.ApplyDamageBonus(definition.Damage, level - 1), Is.EqualTo(level));
             }
             Assert.That(NuclearRules.FalloutDamage, Is.EqualTo(10), "Card upgrades do not increase fallout ticks.");
         }

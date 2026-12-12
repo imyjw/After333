@@ -25,19 +25,18 @@ namespace Project333.Tests.EditMode
             Assert.That(table.IsUpgradeable, Is.True);
             Assert.That(table.EmptyMessage, Is.Empty);
             Assert.That(table.ColumnHeaders, Is.EqualTo(new[] { "레벨", "HP", "ATK", "효과" }));
-            // User 2026-12-01 standard: Lv.1 HP +3, Lv.2 HP +3, Lv.3 ATK +3 (max level 3).
+            // User 2026-12-11 standard: Lv.N adds ATK +N and HP +N (Lv.3 total +6/+6, max level 3).
             Assert.That(table.Rows.Select(row => row.Level), Is.EqualTo(Enumerable.Range(1, 3)));
             for (var level = 1; level <= 3; level++)
             {
-                var attackLevel = level == 3;
                 var row = table.Rows[level - 1];
-                Assert.That(row.AttackIncrease, Is.EqualTo(attackLevel ? 3 : 0), "Lv." + level);
-                Assert.That(row.HpIncrease, Is.EqualTo(attackLevel ? 0 : 3), "Lv." + level);
-                Assert.That(row.AttackText, Is.EqualTo(attackLevel ? "+3" : "—"));
-                Assert.That(row.HpText, Is.EqualTo(attackLevel ? "—" : "+3"));
+                Assert.That(row.AttackIncrease, Is.EqualTo(level), "Lv." + level);
+                Assert.That(row.HpIncrease, Is.EqualTo(level), "Lv." + level);
+                Assert.That(row.AttackText, Is.EqualTo("+" + level));
+                Assert.That(row.HpText, Is.EqualTo("+" + level));
                 Assert.That(row.EffectText, Is.EqualTo("—"));
             }
-            Assert.That(table.Rows.Sum(row => row.AttackIncrease), Is.EqualTo(3));
+            Assert.That(table.Rows.Sum(row => row.AttackIncrease), Is.EqualTo(6));
             Assert.That(table.Rows.Sum(row => row.HpIncrease), Is.EqualTo(6));
         }
 
@@ -46,18 +45,13 @@ namespace Project333.Tests.EditMode
         [TestCase("A-413")]
         public void SmallAttackScheduleShowsTwoHpRowsThenOneAttack(string cardId)
         {
-            // User 2026-12-01: Lv.1 HP +3, Lv.2 HP +3, Lv.3 ATK +1.
+            // User 2026-12-11: Lv.1 HP +1, Lv.2 ATK +1/HP +2, Lv.3 ATK +1/HP +3.
             var table = OwnedCardsUpgradeTableData.Build(Unit(cardId));
             Assert.That(table.Rows.Count, Is.EqualTo(3));
-            for (var index = 0; index < 2; index++)
-            {
-                Assert.That(table.Rows[index].HpIncrease, Is.EqualTo(3));
-                Assert.That(table.Rows[index].AttackIncrease, Is.Zero);
-            }
-            Assert.That(table.Rows[2].HpIncrease, Is.Zero);
-            Assert.That(table.Rows[2].AttackIncrease, Is.EqualTo(1));
+            Assert.That(table.Rows.Select(row => row.HpIncrease), Is.EqualTo(new[] { 1, 2, 3 }));
+            Assert.That(table.Rows.Select(row => row.AttackIncrease), Is.EqualTo(new[] { 0, 1, 1 }));
             Assert.That(table.Rows.Sum(row => row.HpIncrease), Is.EqualTo(6));
-            Assert.That(table.Rows.Sum(row => row.AttackIncrease), Is.EqualTo(1));
+            Assert.That(table.Rows.Sum(row => row.AttackIncrease), Is.EqualTo(2));
         }
 
         [TestCase("Hero")]
@@ -67,8 +61,8 @@ namespace Project333.Tests.EditMode
             var table = OwnedCardsUpgradeTableData.Build(Unit(cardId));
             Assert.That(table.Rows[2].AttackIncrease, Is.EqualTo(3));
             Assert.That(table.Rows[2].AttackText, Is.EqualTo("+3"));
-            Assert.That(table.Rows[2].HpText, Is.EqualTo("—"));
-            Assert.That(table.Rows.Sum(row => row.AttackIncrease), Is.EqualTo(3));
+            Assert.That(table.Rows[2].HpText, Is.EqualTo("+3"));
+            Assert.That(table.Rows.Sum(row => row.AttackIncrease), Is.EqualTo(6));
             Assert.That(table.Rows.Sum(row => row.HpIncrease), Is.EqualTo(6));
         }
 
@@ -89,11 +83,11 @@ namespace Project333.Tests.EditMode
             Assert.That(table.Rows.Count, Is.EqualTo(3));
             foreach (var row in table.Rows)
             {
-                Assert.That(row.HpText, Is.EqualTo("+3"));
+                Assert.That(row.HpText, Is.EqualTo("+" + row.Level), "User 2026-12-11: building HP +1/+2/+3.");
                 Assert.That(row.AttackText, Is.EqualTo("—"));
                 Assert.That(row.EffectText, Is.EqualTo("—"));
             }
-            Assert.That(table.Rows.Sum(row => row.HpIncrease), Is.EqualTo(9));
+            Assert.That(table.Rows.Sum(row => row.HpIncrease), Is.EqualTo(6));
             Assert.That(table.ColumnHeaders.Count, Is.EqualTo(4), "No cost, production or spell-power columns.");
             Assert.That(building.SpellPower, Is.EqualTo(20));
             Assert.That(building.TurnStartResourceGain.Gold, Is.EqualTo(4));
@@ -117,12 +111,12 @@ namespace Project333.Tests.EditMode
             Assert.That(table.Rows.Count, Is.EqualTo(3));
             foreach (var row in table.Rows)
             {
-                Assert.That(row.EffectIncrease, Is.EqualTo(3), "Damage per hit/tick, not trigger count or building multiplier.");
-                Assert.That(row.EffectText, Is.EqualTo("+3"));
+                Assert.That(row.EffectIncrease, Is.EqualTo(row.Level), "Damage per hit/tick, not trigger count or building multiplier (user 2026-12-11: +1/+2/+3).");
+                Assert.That(row.EffectText, Is.EqualTo("+" + row.Level));
                 Assert.That(row.HpText, Is.EqualTo("—"));
                 Assert.That(row.AttackText, Is.EqualTo("—"));
             }
-            Assert.That(table.Rows.Sum(row => row.EffectIncrease), Is.EqualTo(9));
+            Assert.That(table.Rows.Sum(row => row.EffectIncrease), Is.EqualTo(6));
         }
 
         [TestCase("PlasmaShield", "plasma_shield")]

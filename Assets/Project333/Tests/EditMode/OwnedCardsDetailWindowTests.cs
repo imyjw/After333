@@ -132,7 +132,7 @@ namespace Project333.Tests.EditMode
             var button = Field<Button>("_upgradeButton");
             Assert.That(button.interactable, Is.True);
             Assert.That(Field<Text>("_upgradeButtonLabel").text, Is.EqualTo("Level Up"));
-            Assert.That(Field<Text>("_upgradeIncreaseText").text, Is.EqualTo("체력+3"));
+            Assert.That(Field<Text>("_upgradeIncreaseText").text, Is.EqualTo("공격력+1 체력+1"), "User 2026-12-11 standard Lv.1 gain.");
             Assert.That(Field<Text>("_upgradeGoldText").text, Is.EqualTo("3"));
             Assert.That(Field<RectTransform>("_upgradeArrowBadge").gameObject.activeSelf, Is.True);
             var readyImage = button.GetComponent<Image>();
@@ -236,7 +236,7 @@ namespace Project333.Tests.EditMode
             DetailWindowTestAccess.Present(_controller, new OwnedCardDto { CardId = "Cerberus", CopyCount = 1, UpgradeLevel = 2 });
             _controller.SelectCardFromGrid("Cerberus");
             var hp = ActiveStatCells().Single(cell => cell.Find("Label").GetComponent<Text>().text == "체력").Find("Value").GetComponent<Text>();
-            Assert.That(hp.text, Is.EqualTo("72(66<color=#7CFF7C>+6</color>)"));
+            Assert.That(hp.text, Is.EqualTo("69(66<color=#7CFF7C>+3</color>)"), "Cerberus Lv.2 HP +1+2 (user 2026-12-11)");
             Assert.That(hp.supportRichText, Is.True);
             Assert.That(Panel.Find("CardTypeChip/TypeText").GetComponent<Text>().text, Is.EqualTo("유닛"));
             _controller.SelectCardFromGrid("SummonTrap");
@@ -436,10 +436,28 @@ namespace Project333.Tests.EditMode
             Assert.That(increase.transform.parent, Is.SameAs(row), "User 2026-12-02: increase and cost on one line.");
             Assert.That(gold.transform.parent, Is.SameAs(row));
             Assert.That(increase.transform.GetSiblingIndex(), Is.LessThan(gold.transform.GetSiblingIndex()));
-            Assert.That(increase.fontSize, Is.EqualTo(30));
+            // Two-stat unit gains (user 2026-12-11) use the existing long-gain step-down; the gold amount stays 30.
+            Assert.That(increase.fontSize, Is.EqualTo(24));
             Assert.That(gold.fontSize, Is.EqualTo(30));
             Assert.That(row.Find("ServerGoldIcon").GetComponent<LayoutElement>().preferredWidth, Is.EqualTo(40f));
             Assert.That(Field<Button>("_upgradeButton").transform.Find("IncreaseText"), Is.Null, "No leftover second line.");
+        }
+
+        [TestCase(0, 3, "공격력+1 체력+1")]
+        [TestCase(2, 333, "공격력+3 체력+3")]
+        public void LevelUpTwoStatGainAndCostFitInsideTheButton(int level, int copies, string expectedGain)
+        {
+            // User 2026-12-11: standard units gain ATK and HP together, so the merged gain + gold line is longer.
+            DetailWindowTestAccess.Present(_controller, new OwnedCardDto { CardId = "Kraken", CopyCount = copies, UpgradeLevel = level });
+            _controller.SelectCardFromGrid("Kraken");
+            var increase = Field<Text>("_upgradeIncreaseText");
+            Assert.That(increase.text, Is.EqualTo(expectedGain));
+            var row = Field<RectTransform>("_upgradeGoldRow");
+            Canvas.ForceUpdateCanvases();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(row);
+            Assert.That(row.rect.width, Is.GreaterThan(0f));
+            Assert.That(LayoutUtility.GetPreferredWidth(row), Is.LessThanOrEqualTo(row.rect.width),
+                "Gain, gold icon and cost must stay on one line inside the Level Up button.");
         }
 
         [Test]
@@ -545,7 +563,7 @@ namespace Project333.Tests.EditMode
             yield return null;
             var panel = DetailWindowTestAccess.Field<RectTransform>(_controller, "_detailPanelRoot");
             var floats = panel.Find("StatGrid").GetComponentsInChildren<Text>(false).Where(text => text.name == "UpgradeFloat").ToArray();
-            Assert.That(floats.Select(text => text.text).ToArray(), Is.EqualTo(new[] { "+3" }), "Kraken Lv.0 → Lv.1: HP +3.");
+            Assert.That(floats.Select(text => text.text).ToArray(), Is.EqualTo(new[] { "+1", "+1" }), "Kraken Lv.0 → Lv.1: ATK +1 and HP +1 (user 2026-12-11).");
             Assert.That(DetailWindowTestAccess.Field<Text>(_controller, "_detailLevelText").rectTransform.localScale.x, Is.GreaterThan(1f));
             yield return WaitRealtime(1.1f);
             Assert.That(floats.All(text => !text.gameObject.activeSelf), Is.True);

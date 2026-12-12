@@ -54,9 +54,9 @@ internal static class OrcBerserkerChecks
 
     private static void CheckSummonAndRestore(ICardDefinitionProvider provider, PlayerId owner, int level)
     {
-        var atkGain = level >= 3 ? 3 : 0; // User 2026-12-01 standard: Lv.3 ATK +3
+        var atkGain = level * (level + 1) / 2; // User 2026-12-11 standard: ATK/HP +1/+2/+3, summed
         var expectedAttack = 30 + atkGain;
-        var expectedHp = 50 + 3 * (level >= 2 ? 2 : level); // Lv.1/2 HP +3
+        var expectedHp = 50 + level * (level + 1) / 2;
         var deck = Enumerable.Repeat("Goblin", 33).ToArray();
         var state = new BattleSetupService().CreateInitialState(new BattleSetupRequest(deck, deck, owner));
         state.SetPhase(PhaseType.Main);

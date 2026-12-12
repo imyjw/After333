@@ -42,11 +42,11 @@ namespace Project333.Tests.EditMode
                 definition.HasShielder || definition.HasLifeSteal || definition.HasHiding || definition.HasFlying || definition.HasPiercing, Is.False);
         }
 
-        // User 2026-12-01 standard: Lv.1 HP +3, Lv.2 HP +3, Lv.3 ATK +3 (max level 3).
+        // User 2026-12-11 standard: ATK/HP +1/+2/+3, summed (max level 3).
         [TestCase(0, 40, 10)]
-        [TestCase(1, 40, 13)]
-        [TestCase(2, 40, 16)]
-        [TestCase(3, 43, 16)]
+        [TestCase(1, 41, 11)]
+        [TestCase(2, 43, 13)]
+        [TestCase(3, 46, 16)]
         public void ActualSummonAndRangedMagicAttack_ForBothOwnersAndManaOrGoldPayments(int level, int attack, int hp)
         {
             foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
@@ -202,7 +202,7 @@ namespace Project333.Tests.EditMode
             cannon.ApplyCombatStatBuff("fixture", attackBonus: 7, maxHpBonus: 3); cannon.ApplyErasure(); cannon.HasSummoningSickness = false;
             Assert.That(ManaCannonRules.RequiresAttackPayment(cannon), Is.False);
             var target = Victim(state, owner); new AttackService().Attack(state, owner, cannon.Position, target.Position);
-            Assert.That(target.CurrentHp, Is.EqualTo(57)); Assert.That(cannon.Attack, Is.EqualTo(43)); Assert.That(cannon.MaxHp, Is.EqualTo(16));
+            Assert.That(target.CurrentHp, Is.EqualTo(54)); Assert.That(cannon.Attack, Is.EqualTo(46)); Assert.That(cannon.MaxHp, Is.EqualTo(16));
             Assert.That(cannon.Races, Is.Empty); Assert.That(state.GetPlayer(owner).Resources.Mana + state.GetPlayer(owner).Resources.Gold, Is.Zero);
         }
 
@@ -218,7 +218,7 @@ namespace Project333.Tests.EditMode
             // Gu grants no immediate attack without Rush; observe a later eligible attack window.
             cannon.HasSummoningSickness = false; cannon.RemainingAttacksThisTurn = 1; var target = Victim(state, controller);
             new AttackService().Attack(state, controller, cannon.Position, target.Position);
-            Assert.That(cannon.OwnerId, Is.EqualTo(controller)); Assert.That(cannon.Attack, Is.EqualTo(43)); Assert.That(cannon.MaxHp, Is.EqualTo(16));
+            Assert.That(cannon.OwnerId, Is.EqualTo(controller)); Assert.That(cannon.Attack, Is.EqualTo(46)); Assert.That(cannon.MaxHp, Is.EqualTo(16));
             Assert.That(cannon.Races, Is.Empty); Assert.That(state.GetPlayer(controller).Resources.Mana, Is.Zero);
             Assert.That(state.GetPlayer(owner).Resources.Mana, Is.EqualTo(3)); Assert.That(state.GetPlayer(owner).Resources.Gold, Is.EqualTo(2));
         }
@@ -236,7 +236,7 @@ namespace Project333.Tests.EditMode
             var view = new BattleStateViewFactory().CreateForPlayer(state, "cannon", state.GetOpponent(owner).Id);
             var projected = BattleStateViewProjector.CreateLocalPerspectiveState(view); projected.SetActivePlayer(PlayerId.AI);
             var received = projected.AIBoard.GetOccupant(cannon.Position);
-            Assert.That(received.RuntimeId, Is.EqualTo(cannon.RuntimeId)); Assert.That(received.Attack, Is.EqualTo(43));
+            Assert.That(received.RuntimeId, Is.EqualTo(cannon.RuntimeId)); Assert.That(received.Attack, Is.EqualTo(46));
             Assert.That(((UnitState)received).Races, Is.Empty); Assert.That(projected.AI.Resources.Gold, Is.EqualTo(1));
             new AttackService().Attack(projected, PlayerId.AI, received.Position, target.Position);
             Assert.That(projected.AI.Resources.Gold, Is.Zero); Assert.That(state.GetPlayer(owner).Resources.Gold, Is.EqualTo(1));

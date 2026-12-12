@@ -133,7 +133,7 @@ Confirmed purpose:
 
 - Upgrade cards
 
-Confirmed rules (**2026-12-01 사용자 결정: 최대 레벨 13 → 3**, 비용 3/33/333, 모든 강화 증가량 변경; 이 절 아래 카드별 bullet의 Lv.4–13·+1/레벨 언급은 이전 13레벨 체계의 역사 기록이며, 해당 bullet 끝의 `Current since 2026-12-01`/`2026-12-01 이후 현재` 문장이 현재 값이다(2026-12-07 추가)):
+Confirmed rules (**2026-12-01 사용자 결정: 최대 레벨 13 → 3**, 비용 3/33/333. **2026-12-11 사용자 결정: 레벨별 증가량을 누적 +1/+2/+3 체계로 변경**(아래 `Upgrade stat gains`가 현재 표). 이 절 아래 카드별 bullet의 Lv.4–13·+1/레벨 언급은 이전 13레벨 체계, `Current since 2026-12-01`/`2026-12-01 이후 현재` 문장의 Lv.1–3 수치는 2026-12-01 체계의 역사 기록이다. 카드별 현재 Lv.1–3 값은 아래 2026-12-11 표로 계산한다):
 
 - Each card has an independent upgrade level.
 - Maximum card level is `3`.
@@ -155,12 +155,20 @@ Confirmed rules (**2026-12-01 사용자 결정: 최대 레벨 13 → 3**, 비용
 
 - Cards at `Lv.3` cannot be upgraded further.
 - Confirmed 2026-10-01 presentation: clicking the artwork area in the Owned Cards detail modal flips it to a black background/white table of each individual Lv.1–3 gain (HP, ATK and the actual damage/defense effect). Clicking that same area flips back. Gains use the current card definition and existing upgrade/stat rules, not cumulative totals or owned-card level. Non-upgradeable cards show 강화 불가. Same-card upgrade responses preserve the current face and refresh hidden front stats; closing or changing cards resets the front. The 0.36-second animation uses unscaled time and blocks repeated clicks while flipping.
-- Upgrade stat gains are card-specific. These are the currently implemented schedules, not defaults to assign to a new card:
-  - Standard schedule (2026-12-01), including Demon King and Hero: Lv.1 HP +3, Lv.2 HP +3, Lv.3 ATK +3 (Lv.3 total ATK +3 / HP +6).
-  - A-212, Cerberus and A-413 (2026-12-01): Lv.1 HP +3, Lv.2 HP +3, Lv.3 ATK +1 (Lv.3 total ATK +1 / HP +6).
-  - Mana Pond, Robot Factory, Gaebang Branch, Merchant Caravan, Inn, Power Plant, Giga Factory, Nuclear Power Plant, Magic Amplification Circle, Random Machine and Scout Drone (2026-12-01): HP +3 at every level, no ATK (Lv.3 total HP +9).
-  - All 19 upgradeable spells (2026-12-01): +3 damage or effect value at every level (Lv.3 total +9). Shared code: `SpellUpgradeRules` (Domain) used by `CardLevelSpellRules`, `DaehwandanCardRules` and the potion/injector/enhancer/nano-machine rules.
-- Confirmed 2026-09-12: Cerberus reaches ATK 10 / HP 78 at Lv.13; Mana Pond reaches ATK 0 / HP 33. Card costs, production and other effects do not change under these schedules. Current since 2026-12-01 (max Lv.3): Cerberus Lv.3 ATK 11 / HP 72; Mana Pond Lv.3 ATK 0 / HP 29.
+- Upgrade stat gains are card-specific. These are the currently implemented schedules (**user decision 2026-12-11**), not defaults to assign to a new card. Each row lists the gain added by that level; a card's bonus is the **sum** of every gain up to its level (e.g. standard Lv.3 = +1+2+3 = +6). Already-upgraded account cards use the new values automatically, with no refund or reset; costs stay 3/33/333.
+
+  | Schedule | Cards | Lv.1 | Lv.2 | Lv.3 | Lv.3 total |
+  | --- | --- | --- | --- | --- | --- |
+  | Standard | Every Unit not listed below, including Demon King, Hero and Scout Drone (Scout Drone was HP-only until 2026-12-11) | ATK +1 / HP +1 | ATK +2 / HP +2 | ATK +3 / HP +3 | ATK +6 / HP +6 |
+  | Multi-hit | A-212 (4 hits), Cerberus (3 hits), A-413 (3 hits) | HP +1 | ATK +1 / HP +2 | ATK +1 / HP +3 | ATK +2 / HP +6 |
+  | Gwangma | Gwangma (2 hits; standard until 2026-12-11) | ATK +1 / HP +1 | ATK +1 / HP +2 | ATK +1 / HP +3 | ATK +3 / HP +6 |
+  | Buildings | All 11 current Buildings: Magic Amplification Circle, Gaebang Branch, Merchant Caravan, Inn, Robot Factory, Power Plant, Nuclear Power Plant, Mana Pond, Random Machine, Giga Factory, Power Satellite (none can attack) | HP +1 | HP +2 | HP +3 | HP +6, no ATK |
+  | Upgradeable spells | All 19 upgradeable spells, including the traps Summon Trap and Rebounding Qi | effect value +1 | +2 | +3 | +6 |
+
+  - Spell "effect value" is the card's stored damage, heal, stat or SpellPower amount. Multi-trigger spells add the bonus to every trigger (Firewall ×3, Biochemical Bomb ×4, White Phosphorus Grenade ×10, Nano Machine each own turn end). Earthquake multiplies the upgraded damage by 3 for Buildings. Nuclear upgrades only its immediate damage; Fallout stays 10 per stack. Turn counts, trigger counts, areas, costs and SpellPower addition do not change with level.
+  - Previous schedule (2026-12-01 to 2026-12-11, history): standard Lv.1/2 HP +3 and Lv.3 ATK +3; A-212/Cerberus/A-413 Lv.3 ATK +1; HP-only Buildings and Scout Drone HP +3 per level; spells +3 per level.
+  - Shared code: `CardLevelStatRules` (Units/Buildings) and `SpellUpgradeRules` (Domain; used by `CardLevelSpellRules`, `DaehwandanCardRules`, traps and the potion/injector/enhancer/nano-machine rules). AI upgrade levels (`AiUpgradeLevelPolicy`) assign levels only, so AI cards use the same values.
+- Confirmed 2026-09-12: Cerberus reaches ATK 10 / HP 78 at Lv.13; Mana Pond reaches ATK 0 / HP 33. Card costs, production and other effects do not change under these schedules. 2026-12-01 (max Lv.3): Cerberus Lv.3 ATK 11 / HP 72; Mana Pond Lv.3 ATK 0 / HP 29. Current since 2026-12-11: Cerberus Lv.1/2/3 = 10/67, 11/69, 12/72; Mana Pond Lv.1/2/3 HP 21/23/26, ATK 0.
 - Revised 2026-10-05: ManaPond costs 6 Mana at every upgrade level. Mana production +3, SpellPower +20 and the HP-only upgrade schedule remain unchanged.
 - For every new card, ask the user for upgrade eligibility and the exact per-level gains before implementing upgrade behavior. Do not infer a schedule from its card type, rarity, attack capability, similar cards or a shared-code fallback. An explicitly supplied schedule may group levels if every level 1 through 3 is covered (Lv.1–13 before 2026-12-01); do not ask again when that card's schedule has already been supplied.
 - All currently registered Unit and Building cards are upgradeable; new cards still require the user-supplied eligibility and schedule above.

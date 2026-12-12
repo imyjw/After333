@@ -55,10 +55,10 @@ namespace Project333.Tests.EditMode
             var definition = jsonDatabase.CreateProvider().GetRequired(PhoenixRules.CardId);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(definition), Is.True);
             var lv2 = CardLevelStatRules.CalculateBonus(PhoenixRules.CardId, 2);
-            Assert.That(lv2.AttackBonus, Is.EqualTo(0));
-            Assert.That(lv2.HpBonus, Is.EqualTo(6));
+            Assert.That(lv2.AttackBonus, Is.EqualTo(3));
+            Assert.That(lv2.HpBonus, Is.EqualTo(3));
             var lv3 = CardLevelStatRules.CalculateBonus(PhoenixRules.CardId, 3);
-            Assert.That(lv3.AttackBonus, Is.EqualTo(3));
+            Assert.That(lv3.AttackBonus, Is.EqualTo(6));
             Assert.That(lv3.HpBonus, Is.EqualTo(6));
         }
 
@@ -74,8 +74,8 @@ namespace Project333.Tests.EditMode
             var playService = new PlayCardService(provider, new SummonService(), new FixedUpgradeLevelProvider(3));
             var phoenix = playService.PlayUnitCard(state, PlayerId.Player, PhoenixRules.CardId, coord);
             Assert.That(phoenix, Is.Not.Null);
-            // Lv.3 Phoenix (standard 2026-12-01): 30 + 3 = 33 ATK, 20 + 6 = 26 HP.
-            Assert.That(phoenix.Attack, Is.EqualTo(33));
+            // Lv.3 Phoenix (standard 2026-12-11): 30 + 6 = 36 ATK, 20 + 6 = 26 HP.
+            Assert.That(phoenix.Attack, Is.EqualTo(36));
             Assert.That(phoenix.MaxHp, Is.EqualTo(26));
             Assert.That(phoenix.CurrentHp, Is.EqualTo(26));
             Assert.That(phoenix.HasActiveFlying, Is.True);
@@ -83,17 +83,17 @@ namespace Project333.Tests.EditMode
             // Buff Phoenix (+10 ATK / +10 HP) and apply status debuffs before first death.
             phoenix.ApplyCombatStatBuff("TestBuff", 10, 10);
             phoenix.ApplyStun(2);
-            Assert.That(phoenix.Attack, Is.EqualTo(43));
+            Assert.That(phoenix.Attack, Is.EqualTo(46));
             Assert.That(phoenix.MaxHp, Is.EqualTo(36));
 
-            // 1st lethal damage on turn 1 -> revives in place at Lv.3 baseline (33/26), clearing buffs & stun.
+            // 1st lethal damage on turn 1 -> revives in place at Lv.3 baseline (36/26), clearing buffs & stun.
             phoenix.CurrentHp = 0;
             OccupantDestructionService.ResolveDefeatedOccupants(state);
 
             var revived = state.PlayerBoard.GetOccupant(coord);
             Assert.That(revived, Is.SameAs(phoenix));
             Assert.That(revived.IsAlive, Is.True);
-            Assert.That(revived.Attack, Is.EqualTo(33));
+            Assert.That(revived.Attack, Is.EqualTo(36));
             Assert.That(revived.MaxHp, Is.EqualTo(26));
             Assert.That(revived.CurrentHp, Is.EqualTo(26));
             Assert.That(revived.IsStunned, Is.False);

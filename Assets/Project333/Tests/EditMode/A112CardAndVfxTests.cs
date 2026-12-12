@@ -47,7 +47,7 @@ namespace Project333.Tests.EditMode
             Assert.That(record.IncludeInRewards, Is.True);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(unit), Is.True);
 
-            var expectedAtkLevels = new[] { 3 }; // User 2026-12-01 standard: Lv.1/2 HP +3, Lv.3 ATK +3.
+            // User 2026-12-11 standard: Lv.N adds ATK +N and HP +N (summed).
             var prevAtk = 0;
             var prevHp = 0;
             for (var lv = 1; lv <= CardUpgradeRules.MaxLevel; lv++)
@@ -55,22 +55,14 @@ namespace Project333.Tests.EditMode
                 var bonus = CardLevelStatRules.CalculateBonus("A-112", lv);
                 var dAtk = bonus.AttackBonus - prevAtk;
                 var dHp = bonus.HpBonus - prevHp;
-                if (expectedAtkLevels.Contains(lv))
-                {
-                    Assert.That(dAtk, Is.EqualTo(3), $"Lv.{lv} ATK delta");
-                    Assert.That(dHp, Is.EqualTo(0), $"Lv.{lv} HP delta");
-                }
-                else
-                {
-                    Assert.That(dAtk, Is.EqualTo(0), $"Lv.{lv} ATK delta");
-                    Assert.That(dHp, Is.EqualTo(3), $"Lv.{lv} HP delta");
-                }
+                Assert.That(dAtk, Is.EqualTo(lv), $"Lv.{lv} ATK delta");
+                Assert.That(dHp, Is.EqualTo(lv), $"Lv.{lv} HP delta");
 
                 prevAtk = bonus.AttackBonus;
                 prevHp = bonus.HpBonus;
             }
 
-            Assert.That(unit.Attack + prevAtk, Is.EqualTo(63));
+            Assert.That(unit.Attack + prevAtk, Is.EqualTo(66));
             Assert.That(unit.Health + prevHp, Is.EqualTo(36));
         }
 

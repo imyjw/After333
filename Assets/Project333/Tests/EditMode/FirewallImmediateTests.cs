@@ -47,12 +47,12 @@ namespace Project333.Tests.EditMode
             var state=State();var target=Add(state,PlayerId.AI,0,0,200);
             var upgrades=new InMemoryCardUpgradeLevelProvider();upgrades.SetUpgradeLevel(PlayerId.Player,"Firewall",3);
             new SpellService(Provider(),upgrades).CastScriptedSpell(state,PlayerId.Player,"Firewall",PlayerId.AI,new TileCoord(2,0));
-            Assert.That(target.CurrentHp,Is.EqualTo(176));
+            Assert.That(target.CurrentHp,Is.EqualTo(179));
             var buff=new UnitState("spell-power","ManaWeaver",PlayerId.Player,new TileCoord(0,0),AttackType.Ranged,1,100,true,false,0,spellPower:20);
             state.PlayerBoard.Place(buff.Position,buff);
-            Tick(state,2,PlayerId.AI);Assert.That(target.CurrentHp,Is.EqualTo(132));
+            Tick(state,2,PlayerId.AI);Assert.That(target.CurrentHp,Is.EqualTo(138));
             buff.ApplyErasure();
-            Tick(state,3,PlayerId.Player);Assert.That(target.CurrentHp,Is.EqualTo(108));
+            Tick(state,3,PlayerId.Player);Assert.That(target.CurrentHp,Is.EqualTo(117));
         }
 
         [Test]

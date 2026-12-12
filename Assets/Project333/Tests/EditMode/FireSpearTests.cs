@@ -138,7 +138,7 @@ namespace Project333.Tests.EditMode
             var gold = state.GetPlayer(caster).Resources.Gold;
             var discarded = state.GetPlayer(caster).Discard.Count;
             Cast(state, caster, owner, front.Position, level, selected.RuntimeId, fund: false);
-            var damage = 30 + 3 * level + 7; // User 2026-12-01: +3 base damage per level.
+            var damage = 30 + level * (level + 1) / 2 + 7; // User 2026-12-11: +1/+2/+3 base damage, summed.
             Assert.That(front.CurrentHp, Is.EqualTo(500 - (damage - 4)));
             Assert.That(back.CurrentHp, Is.EqualTo(500 - (damage - 4)));
             Assert.That(otherBoard.CurrentHp, Is.EqualTo(500), "A column belongs to only the chosen owner's board.");
@@ -383,12 +383,12 @@ namespace Project333.Tests.EditMode
         {
             var definition = (ScriptedSpellCardDefinition)Provider().GetRequired(FireSpearRules.CardId);
             Assert.That(CardStatDisplay.TryCreate(definition, level, out var stats, 7), Is.True);
-            Assert.That(stats.Attack, Is.EqualTo(30 + 3 * level + 7));
+            Assert.That(stats.Attack, Is.EqualTo(30 + level * (level + 1) / 2 + 7));
             Assert.That(stats.HasHp, Is.False);
             Assert.That(CardStatDisplay.GetEffectText(definition, FireSpearRules.EffectDescription, level),
                 Is.EqualTo(FireSpearRules.EffectDescription), "The user's generic effect wording contains no damage number.");
             Assert.That(CardStatDisplay.GetEffectText(definition, "마법 데미지 " + definition.Damage, level),
-                Is.EqualTo("마법 데미지 " + (30 + 3 * level)));
+                Is.EqualTo("마법 데미지 " + (30 + level * (level + 1) / 2)));
             Assert.That(definition.Damage, Is.EqualTo(30));
             Assert.That(definition.Cost.Mana, Is.EqualTo(3));
         }

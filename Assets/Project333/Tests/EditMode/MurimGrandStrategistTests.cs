@@ -90,7 +90,7 @@ namespace Project333.Tests.EditMode
             Assert.That(definition, Is.Not.Null);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(definition), Is.True);
             var lv3 = CardLevelStatRules.CalculateBonus(MurimGrandStrategistRules.CardId, 3);
-            Assert.That(lv3.AttackBonus, Is.EqualTo(3));
+            Assert.That(lv3.AttackBonus, Is.EqualTo(6));
             Assert.That(lv3.HpBonus, Is.EqualTo(6));
 
             var cardAsset = AssetDatabase.LoadAssetAtPath<UnitCardDefinitionAsset>(CardAssetPath);

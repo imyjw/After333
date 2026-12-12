@@ -59,7 +59,7 @@ internal static class EarthquakeChecks
         var chosen = state.GetPlayer(owner).Hand.AddTemporaryReplicate(EarthquakeRules.CardId);
         state.GetPlayer(owner).Resources.Add(new ResourceSet(0, 0, 0, 3));
         var gold = state.GetPlayer(owner).Resources.Gold;
-        var events = fixture.Session.ApplyCommand(Command(owner, chosen.RuntimeId)); var damage = 10 + 3 * level; // User 2026-12-01: +3 base damage per level.
+        var events = fixture.Session.ApplyCommand(Command(owner, chosen.RuntimeId)); var damage = 10 + level * (level + 1) / 2; // User 2026-12-11: +1/+2/+3 base damage, summed.
         Require(unit.CurrentHp == 500 - (damage - 4) && building.CurrentHp == 500 - (damage * 3 - 4),
             $"{owner} Lv.{level}: Physical/building multiplier order or defense/flying/SpellPower differs.");
         Require(state.GetPlayer(enemy).Master.CurrentHp == 333 - damage && ally.CurrentHp == 500 && state.GetPlayer(owner).Master.CurrentHp == 333,
@@ -150,8 +150,8 @@ internal static class EarthquakeChecks
         Require(session.RestoreFromPersistenceSnapshot(saved), "JSON persistence recovery failed.");
         var restored = ((BattleFlowController)typeof(BattleSession).GetField("_battleFlowController", Hidden)!.GetValue(session)!).CurrentBattleState;
         var events = session.ApplyCommand(Command(owner, card.RuntimeId));
-        Require(restored.GetPlayer(enemy).Master.CurrentHp == 314 && restored.GetBoard(enemy).GetOccupant(new TileCoord(0, 0))!.CurrentHp == 443 &&
-            events.Single(e => e.EventType == BattleEventType.SpellCast).CardSpellDamage == 19,
+        Require(restored.GetPlayer(enemy).Master.CurrentHp == 317 && restored.GetBoard(enemy).GetOccupant(new TileCoord(0, 0))!.CurrentHp == 452 &&
+            events.Single(e => e.EventType == BattleEventType.SpellCast).CardSpellDamage == 16, // Lv.3 = 10 + 6 (user 2026-12-11)
             "Persisted participant level did not reach Earthquake damage/display after restore.");
         Require(session.CreatePersistenceSnapshot("earthquake-resaved").Participants!.Single(p => p.RuntimeSeatId == Dto(owner).ToString())
             .CardUpgradeLevels[EarthquakeRules.CardId] == CardUpgradeRules.MaxLevel, "Participant level was lost on next save.");

@@ -82,20 +82,15 @@ namespace Project333.Tests.EditMode
             var expectedHp = 90;
             for (var level = 1; level <= CardUpgradeRules.MaxLevel; level++)
             {
-                if (level == 3)
-                {
-                    expectedAttack += 3;
-                }
-                else
-                {
-                    expectedHp += 3;
-                }
+                // User 2026-12-11 standard: Lv.N adds ATK +N and HP +N.
+                expectedAttack += level;
+                expectedHp += level;
 
                 Assert.That(CardLevelStatRules.ApplyAttackBonus(CardId, 100, level), Is.EqualTo(expectedAttack), $"Lv.{level} ATK");
                 Assert.That(CardLevelStatRules.ApplyHpBonus(CardId, 90, level), Is.EqualTo(expectedHp), $"Lv.{level} HP");
             }
 
-            Assert.That(expectedAttack, Is.EqualTo(103));
+            Assert.That(expectedAttack, Is.EqualTo(106));
             Assert.That(expectedHp, Is.EqualTo(96));
         }
 

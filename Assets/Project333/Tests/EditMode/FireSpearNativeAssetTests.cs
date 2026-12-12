@@ -41,8 +41,8 @@ namespace Project333.Tests.EditMode
             Assert.That(record.IncludeInDraft,Is.True);Assert.That(record.IncludeInRewards,Is.True);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(card.ToDefinition()),Is.True);
             var damage=((ScriptedSpellCardDefinition)card.ToDefinition()).Damage;
-            for(int level=0;level<=CardUpgradeRules.MaxLevel;level++)Assert.That(CardLevelSpellRules.ApplyDamageBonus(damage,level),Is.EqualTo(30+3*level),"Native spell level"+level);
-            Assert.That(CardLevelSpellRules.ApplyDamageBonus(damage,3),Is.EqualTo(39));
+            for(int level=0;level<=CardUpgradeRules.MaxLevel;level++)Assert.That(CardLevelSpellRules.ApplyDamageBonus(damage,level),Is.EqualTo(30+level*(level+1)/2),"Native spell level"+level);
+            Assert.That(CardLevelSpellRules.ApplyDamageBonus(damage,3),Is.EqualTo(36));
         }
 
         [Test]
