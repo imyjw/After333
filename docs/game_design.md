@@ -154,7 +154,8 @@ See [battle_rules.md](./battle_rules.md).
 
 - First present `3` Legendary cards and choose `1`
 - Then present `3` non-Legendary cards and choose `1`, repeated for the remaining `32` picks
-- Persist selected picks and the current offer so an interrupted draft can resume
+- Each run allows `3` free rerolls of the current offer, including the first Legendary offer (server-decided and persisted; discarded cards may reappear; 2026-12-12)
+- Persist selected picks, the current offer and the remaining rerolls so an interrupted draft can resume
 - Lock the completed `33`-card deck for the run
 
 See [draft_rules.md](./draft_rules.md).
@@ -172,7 +173,7 @@ See [meta_rules.md](./meta_rules.md).
 
 ## Current Content and Presentation
 
-- Shared definitions (2026-12-08): `118` cards (`61` units, `10` buildings, `47` spells including `7` traps); native catalog and draft pool: `115`. Upgradeable definitions: `90` (max `Lv.3`, target Lv.1/2/3 costs `3/33/333` copies and Resource Gold); actual random reward pool: `88` (all non-upgradeable cards excluded since 2026-11-23). See [card_catalog.md](./card_catalog.md) for flags and unreleased cards rather than treating all definitions as playable.
+- Shared definitions (2026-12-12): `118` cards (`61` units, `11` buildings, `46` spells including `7` traps); native catalog and draft pool: `116`. Upgradeable definitions: `91` (max `Lv.3`, target Lv.1/2/3 costs `3/33/333` copies and Resource Gold; gains add up per level since 2026-12-11: standard Unit ATK/HP +1/+2/+3, Building HP +1/+2/+3, spell effect value +1/+2/+3, see [meta_rules.md](./meta_rules.md#card-upgrade-costs)); actual random reward pool: `89` (all non-upgradeable cards excluded since 2026-11-23). See [card_catalog.md](./card_catalog.md) for flags and unreleased cards rather than treating all definitions as playable.
 - Seven hidden traps share free installation, captured activation costs, ordered one-shot triggers and duplicate-card exclusion. Reactive Armour protects the owner Master from ordinary melee Units; Iron Dome protects that Master from ordinary ranged Units. Both cost 4 Power on activation with Gold substitution, cancel the attack and destroy its attacker. See [battle rules](battle_rules.md#irondome).
 - Hand cards fold at bottom center, expand on click and move/scale smoothly. Both fields, the settings gear and End Turn preserve the expanded hand. End Turn locks actions immediately while keeping hand inspection available.
 - Affordable selected cards pulse their legal tile targets with reduced white brightness. Untargeted spells only show tile hints where their input rules explicitly support them.

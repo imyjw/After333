@@ -101,7 +101,11 @@ Lightsail 이전 이후에는 예전 Windows 로컬 `DeploymentSettings-20260909
 
 닉네임(2026-12-10, CC-20261210-01, `Lightsail_20261210_202407`에 배포됨 — 2026-12-10 20:31 KST 0029 적용 확인): 마이그레이션 `0029`(플레이어 코드 발급, 미설정 계정 이름을 `모험가`로 교체)는 서버 시작 시 자동 적용된다. `PROJECT333_REQUIRE_NICKNAME=true`는 닉네임 없는 계정의 런·골드 던전 시작을 서버에서 거부한다 — **닉네임 창이 들어간 새 앱을 배포한 뒤에** 환경 파일에 넣고 재시작한다(기본 꺼짐). 부적절한 닉네임 초기화 SQL: [닉네임](account_nickname.md).
 
+덱 빌딩 리롤(2026-12-12, CC-20261212-01, `Lightsail_20261212_004534`에 배포됨 — 사용자 보고, 재배포 안내 4M·5M 사용): 마이그레이션 `0030_draft_offer_rerolls`(`draft_runs.draft_rerolls_used` 열 추가 + `draft_run_rerolls` 표 생성, 기존 데이터 변경 없음)는 서버 시작 시 자동 적용된다. 재배포 안내 4번이 `Migration files differ: STOP before deployment`로 멈추면 [재배포 안내](lightsail_redeploy.md)의 4M·5M에 새 마이그레이션 이름 `0030_draft_offer_rerolls`를 넣어 진행한다(기존 0001~0029 불변·0030만 추가 검사, 서버 중지 후 운영 DB 상태 확인·백업, 전환·시작, 적용 확인). 리롤 버튼은 새 앱에만 있으므로 서버를 먼저 배포해도 구버전 앱에는 영향이 없다(응답에 필드만 추가). 새 앱이 구버전 서버에 붙으면 버튼은 `리롤 0/3` 비활성으로 보인다.
+
 ## 배포·장애·원복
+
+**재배포 명령 전체는 [재배포 안내](lightsail_redeploy.md)** (사용자 PC의 `바탕 화면\서버재배포.txt`와 같은 내용, 2026-12-12 저장소에 복사). 새 SQL 마이그레이션이 든 릴리스는 4번 검사가 `AssertionError: Migration files differ: STOP before deployment`로 항상 멈춘다 — 설계상 정상이며, 이때 4번·5번 대신 4M(기존 SQL 불변·입력한 새 마이그레이션만 추가 검사)·5M(서버 중지 → 운영 DB 마이그레이션 상태 확인 → 서버 디스크 백업·검증 → 전환·시작 → 적용 확인)을 쓴다. 업로드 폴더는 그대로 다시 쓴다.
 
 새 Lightsail(`3.39.162.215`)도 기존과 동일한 `/opt/after333/releases/<ReleaseName>` → `/opt/after333/current` 심볼릭 링크, `/home/ubuntu/after333-upload`, `after333.service`, `LightsailDefaultKey-ap-northeast-2.pem` 구조로 구축되어 있어 **기존 6단계 재배포·원복 절차를 그대로 사용할 수 있다**. 다만 인스턴스 재구축으로 호스트 키가 바뀌었으므로 다음 2가지를 먼저 확인한다.
 

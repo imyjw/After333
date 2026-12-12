@@ -10,7 +10,7 @@
 | --- | --- |
 | 카드 정의 | 118종: 유닛 61·건물 10·마법 47(트랩 7) (2026-12-02 `플라잉 아이`·`플라잉 아이즈`까지 반영) |
 | 네이티브 카드 자산·덱 빌딩 | 네이티브 카탈로그 116종 / 덱 빌딩(드래프트) On 116종·Off 2종(`DemonKing`·`RobotFactory`) / 네이티브 미등록 공유 정의 2종 (2026-12-08 로봇 합체 삭제) |
-| 강화 | 가능 90종(유닛 61·건물 10·마법 19), 불가 28종, 최대 **Lv.3**(2026-12-01); 표준 Lv.1·2 HP+3 / Lv.3 ATK+3, 마법 매 레벨 +3 |
+| 강화 | 가능 91종(유닛 61·건물 11·마법 19), 불가 27종, 최대 **Lv.3**(2026-12-01); 증가량 누적(2026-12-11): 표준 ATK·HP +1/+2/+3, 건물 HP +1/+2/+3, 마법 효과 수치 +1/+2/+3 |
 | 강화 비용 | 목표 Lv.1/2/3 동일 카드·계정 골드 각각 **3/33/333**. [비용표·서버 적용](meta_rules.md#card-upgrade-costs) |
 | 랜덤 카드 보상 | 실제 대상 88종(`includeInRewards=true` 90종 중 강화 불가 2종 제외; 2026-11-23부터 `TrapReturn` 예외 제거로 모든 강화 불가 카드 제외) |
 | 상점 카드팩 | 계정 골드 33 / 보상 대상 카드 10장 독립 추첨·중복 가능 / 커먼·언커먼·레어·유니크·레전더리 40·30·18·9·3%; [구매·복구](shop_card_packs.md) |
@@ -71,7 +71,7 @@
 
 ## 계정·운영·검증
 
-- [현재 상태](current_project_status.md), [Lightsail 운영 명령·백업](lightsail_operations.md)
+- [현재 상태](current_project_status.md), [Lightsail 운영 명령·백업](lightsail_operations.md), [재시작·재배포 명령](lightsail_redeploy.md)
 - [서버 안내](../Server/Project333.PvpServer/README.md), [계정 저장 설계](account_persistence_db_design.md), [PostgreSQL 구현](postgresql_db_implementation_plan.md)
 - [한 계정의 단일 로그인](single_device_login.md): 2026-10-21 소스·0025 추가, 최신 로그인 우선·기존 전투 재접속; 운영0024 출력은 이전 당시 기록. 사용자 로그인 교체 관측과 소스0025를 구분하고 현재 운영 적용 여부는 재확인
 - [구매·강화 재시도](account_operation_retries.md), [선물함](gift_inbox.md), [광고 보상](rewarded_ads.md)

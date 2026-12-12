@@ -1,6 +1,6 @@
 ﻿# After333 — 공통 진행 현황
 
-갱신: **2026-12-10 KST**, 담당: Claude Code. 소스 기준 `main` / HEAD `c3eee06e`(2026-12-10 "AI 상대방 강화 및 덱빌딩씬 개선", 푸시 완료 — `CC-20261209-02~03`·`CC-20261209-05~08`·`CC-20261210-01~10` 포함). 운영: `Lightsail_20261210_202407`(같은 커밋, 마이그레이션 `0029` 적용). 이 파일은 Codex·Antigravity·Claude Code의 현재 상태 요약이며 이전 대화나 실서비스 전수 검증을 대신하지 않는다. 공통 작업 규칙은 [AGENTS.md](AGENTS.md)(Claude Code는 [CLAUDE.md](CLAUDE.md) 경유). 새 에이전트 첫 사용은 [최근 개발 인계](docs/antigravity_handoff.md) → [협업 절차](docs/agent_collaboration.md)를 읽는다.
+갱신: **2026-12-12 KST**, 담당: Claude Code. 소스 기준 `main` / HEAD `18e21591`(2026-12-12 전투 자동 복귀 `CC-20261212-05`, 푸시 완료) ← `a98e524d`(2026-12-11 소환물 그림 지연 로딩·상대 소환 공개 순서·PvP 턴 타이머 보정, 푸시 완료; 그 아래 `c3eee06e`에 `CC-20261209-02~03`·`CC-20261209-05~08`·`CC-20261210-01~10` 포함). 미커밋: `CC-20261211-06~07`, `CC-20261212-01~04`. 운영: `Lightsail_20261212_004534`(2026-12-12, 마이그레이션 `0030` 적용 — 사용자 보고. 미커밋 작업 트리에서 빌드했으므로 포함 범위는 배포 당시 작업 트리 기준이며 이 문서에서 다시 확인하지 않았다). 이 파일은 Codex·Antigravity·Claude Code의 현재 상태 요약이며 이전 대화나 실서비스 전수 검증을 대신하지 않는다. 공통 작업 규칙은 [AGENTS.md](AGENTS.md)(Claude Code는 [CLAUDE.md](CLAUDE.md) 경유). 새 에이전트 첫 사용은 [최근 개발 인계](docs/antigravity_handoff.md) → [협업 절차](docs/agent_collaboration.md)를 읽는다.
 
 ## 진행 중 작업 예약
 
@@ -17,7 +17,48 @@
 - **씬**: `GameStart_VSlice`에 저장된 `CenterPanel/ButtonLayout/ReconnectPvpButton`은 실행 때 삭제되고, Editor에서 씬을 열면 같은 정리로 변경 표시가 생긴다 — **사용자가 GameStart 씬을 열어 저장해 주세요**(자동 저장 안 함, 다른 배치·GUID는 그대로).
 - **문서**: `battle_modes.md` 새 절 [전투 자동 복귀](docs/battle_modes.md#전투-자동-복귀-2026-12-12-cc-20261212-05), `single_device_login.md`, `account_nickname.md`, `tutorial_script_ko.md`(재접속 대사·지문), PvP 테스트 안내 3개(`public_pvp_tester_quickstart_ko.md`, `public_pvp_smoke_test_checklist.md`, `lan_pvp_demo_checklist.md`), `conversation_decisions.md` 결정, 인계 문서.
 - **검증**: 격리 Unity EditMode 관련 39개 클래스 448/450 PASS(`C:\After333Validation\TestResults\cc1205_autoreturn.xml`, 실패 2건 `TutorialCombatBattleTests`는 12-11 `cc1107_full.xml`에서도 같은 메시지로 실패하던 기존 문제), 마지막 수정 뒤 9개 클래스 162/162 PASS(`cc1205_autoreturn2.xml`, 새 `BattleAutoReturnTests` 40개). 검증 사본에는 이번 변경 파일만 복사했고 나머지는 작업 트리와 같음을 대조. `git diff --check` 이상 없음. 서버 변경 없어 서버 빌드·격리 DB 검사 생략. Play 화면·실기기(앱 종료 후 재실행, 다른 기기 로그인)·씬 저장 결과 미확인.
-- **다음 행동**: 사용자가 GameStart 씬 저장 → 새 앱 빌드로 실기기 확인(전투 중 앱 종료 → 재실행, 골드 던전, 다른 기기 로그인). 커밋·배포는 사용자 결정. (예약 해제.)
+- **커밋·푸시(2026-12-12, 사용자 요청)**: 사용자가 GameStart 씬을 저장(재접속 버튼·라벨 삭제, Unity가 씬 안 글꼴 텍스처를 새 ID로 다시 저장). 이 작업분만 골라 `18e21591`로 커밋·`main` 푸시 — 같은 파일의 다른 세션 미커밋 변경(리롤 등)은 넣지 않고 작업 트리에 그대로 둠.
+- **다음 행동**: 새 앱 빌드로 실기기 확인(전투 중 앱 종료 → 재실행, 골드 던전, 다른 기기 로그인). 서버 배포 불필요. (예약 해제.)
+
+## 2026-12-12 — 문서 최신화: 강화 수치·카드 수·리롤·AI 레벨 (`CC-20261212-04`)
+
+- **변경(문서만)**:
+  - `card_authoring_checklist.md`: 카드별 강화 행·Lv.3 값 약 45곳을 2026-12-11 누적 +1/+2/+3 체계와 현재 `cards.json` 기본 능력치로 다시 계산(예: 마나 대포 46/16, 오크 족장 56/76·자기오라 66/86, 케르베로스 12/72, 뉴클리어 106, 지진 유닛 16·건물 48). 광마 행에 광마형 증가량 기재.
+  - 카드별 문서 `active_effects.md`, `magic_amplification_circle.md`, `nuclear_fallout.md`, `nuclear_presentation.md`, `a212_presentation.md`, `red_dragon_presentation.md`, `mana_cannon_presentation.md`, `gaebang_chief_presentation.md`, `fire_spear_presentation.md`, `special_effects.md`, `pve_ai.md`의 남은 이전 강화 수치 수정. `card_details.md` 머리의 2026-12-01 안내를 역사 표시로 바꿈.
+  - 카드 수: `card_catalog.md` 집계가 로봇 합체 삭제(2026-12-09) 전 119장 기준이어서 118장(마법 46·과학 35·커먼 54·드래프트 Off 2·보상 Off 27·강화 불가 27)으로 수정. `current_project_status.md`·`game_design.md`의 카드 수(건물 11·네이티브/드래프트 116·강화 가능 91·최종 보상 89)도 맞춤.
+  - 리롤·AI 레벨: `AGENTS.md` §2, `game_design.md` Draft System, `current_project_status.md` 표에 런당 리롤 3회와 AI 카드 레벨 정책을 추가. `current_project_status.md` 기준 커밋·운영 버전 갱신. `docs/README.md`에 `lightsail_redeploy.md` 링크 추가.
+- **유지**: `conversation_decisions.md`·인계 문서의 날짜 붙은 이전 수치는 역사 기록으로 두었다.
+- **확인**: 문서 전체에서 이전 체계 문구(`Lv.1·2 HP +3`, `매 레벨 … +3`, `+3×레벨`)를 다시 검색해 현재값으로 남은 것이 없음을 확인. `AGENTS.md` 22,474 bytes(24,000 이하). `git diff --check` 경고 0. 코드·테스트·자산 변경 없음, 커밋하지 않음.
+
+## 2026-12-12 — 카드 문서 강화 수치 재작성 (`CC-20261212-03`)
+
+- **변경(문서만)**: `card_details.md`, `battle_rules.md`, `earthquake_presentation.md`, `meteor_presentation.md`, `firewall_presentation.md`의 카드별 강화 규칙·Lv.1–3 결과·레벨표를 2026-12-11 누적 체계(`CC-20261211-07`)로 다시 계산했다. 값은 `cards.json` 기본값 + `CardLevelStatRules`/`SpellUpgradeRules` 표로 계산(표준 +1/+2/+3, 연타형 A-212·케르베로스·A-413, 광마형, 건물 HP 전용, 마법 효과 수치 +1/+2/+3). `card_details.md` 공통 규칙 표에 연타형·광마형 행 추가, 건물 행을 11종으로 정리. 날짜가 붙은 이전 체계 기록(13레벨·2026-12-01 값)은 역사 기록으로 유지. 문서 상단의 "아직 다시 쓰지 않음" 배너는 완료 안내로 교체.
+- **확인**: 대상 문서에서 이전 체계 문구(`Lv.1·2 HP +3`, `매 레벨 +3`, `+3×레벨` 등)를 다시 검색해 현재값으로 남은 것이 없음을 확인. `git diff --check` 경고 0. 코드·테스트 변경 없음. (예약 해제.)
+
+## 2026-12-12 — 재배포 안내에 새 마이그레이션 배포 절차 추가 (`CC-20261212-02`)
+
+- **증상**: 재배포 4번 검사가 SQL 파일이 추가된 릴리스마다 `AssertionError: Migration files differ: STOP before deployment`로 멈춤(설계상 동작; 0029·0030 배포 때 반복).
+- **변경**: 사용자 PC `바탕 화면\서버재배포.txt`에 "새 DB 마이그레이션이 있을 때" 4M(기존 SQL 해시 불변·입력한 새 마이그레이션만 추가·순번이 기존 뒤인지 검사 후 설치)·5M(서버 중지 → 운영 DB `schema_migrations` 개수·최신이 기존 릴리스와 같은지 확인 → 서버 디스크 pg_dump 백업·읽기 검증 → 전환·시작 → `Applying migration`·`schema now` 확인) 추가. 0025 배포 때 쓴 전용 절차를 일반화. 같은 내용을 [docs/lightsail_redeploy.md](docs/lightsail_redeploy.md)로 저장소에 복사하고 `lightsail_operations.md`에서 연결. 원본 백업은 세션 임시 폴더에만 있음.
+- **검증**: bash 블록 6개 `bash -n` 구문 검사만 통과. 운영 서버에서 실행하지 않았다(실제 배포는 사용자).
+- **후속 수정(같은 날)**: 사용자가 5M 실행 시 `comm` 인자 없음·`/dev/fd/63: Permission denied`로 실패(줄 끝 `\` 이어쓰기와 프로세스 치환 `<(...)`이 붙여넣기/`sudo bash -s` 환경에서 깨짐). 실패 지점은 링크 생성·서버 중지 전이라 운영 상태 변화 없음. 5M을 임시 파일 + 한 줄 명령으로 바꾸고 이어쓰기를 모두 없앰. 저장소 마이그레이션 폴더로 목록 로직을 로컬 시험(`29|0029_account_nicknames`, 추가 `0030_draft_offer_rerolls.sql`).
+
+
+## 2026-12-12 — 덱 빌딩 후보 리롤 (`CC-20261212-01`)
+
+- **사용자 결정**: 제시된 3장이 마음에 들지 않으면 버리고 새 3장을 받는다. 런마다 **3번**, **무료**, 첫 전설 후보도 가능(3번에 포함), 버린 카드도 새 후보에 다시 나올 수 있음(완전히 새 추첨). 오른쪽 현재 덱 패널 아래 "스크롤해서 전체 목록 보기"를 없애고 그 자리에 리롤 아이콘 + `리롤 n/3` 버튼, 0이면 회색 비활성(숨기지 않음). 아이콘은 사용자 첨부 이미지(어두운 타일·라임 네온 테두리·시계방향 화살표)를 참고해 새로 그린 도트 아이콘.
+- **서버(권위·멱등)**: `POST /runs/reroll-draft-offer`(runId·표시 중인 pickIndex·rerollsUsed·클릭마다 UUID requestId). `RunStartService.RerollAuthoritativeDraftOfferAsync`가 런 행 잠금 아래 같은 requestId면 현재 상태를 Replayed로 돌려주고(다시 리롤 안 함), 아니면 픽 번호·사용 횟수 불일치(409 `stale_draft_pick_index`/`stale_draft_reroll`)·한도(409 `draft_reroll_limit_reached`)를 거른 뒤 새 후보·횟수·기록을 한 트랜잭션에 저장. 새 후보는 `ServerDraftOfferGenerator.CreateRerollOfferFromSavedPicks`(기존 희귀도·장수 제한·전설 첫 선택 규칙, 리롤 번호를 시드 입력에 추가 — 리롤 0은 기존 후보와 동일). 시작·상태·선택 응답에 `DraftRerollsUsed`/`DraftRerollLimit` 추가. 공용 상수 `Domain/Draft/DraftRerollRules`(3). 마이그레이션 **`0030_draft_offer_rerolls`**(`draft_runs.draft_rerolls_used`, `draft_run_rerolls` 표; 기존 데이터 변경 없음).
+- **클라이언트**: `ServerRunClient.RerollDraftOfferAsync`·DTO, `AccountSessionState.ApplyRerollDraftOfferResponse`, `DraftSceneController.RerollDraftOffer`(새 `IDraftOfferRerollHost`; 실패하면 재전송 없이 `/runs/draft-state`로 서버 상태 복구, 요청 중엔 버튼 비활성). 버튼은 `DraftOverlayPresenter.Reroll.cs`가 런타임 생성(씬에 저장 안 함; 튜토리얼·로딩·오류·덱 완성 때 숨김). 씬의 `DeckScrollHint`는 `ApplyDeckBuildingLayoutV2`가 제거 — **Editor에서 DeckBuilding 씬을 열면 변경 표시가 생기니 저장해 주세요**(자동 저장 안 함). 에디터 빌더도 힌트를 더 만들지 않음. 아이콘 `Resources/Project333/UI/DeckBuildingRerollIcon.png`(+meta, 128×128 Point·무압축), 생성기 `Tools/Art/GenerateDeckBuildingRerollIcon.ps1`(`-Force` 없이는 덮어쓰지 않음). 한국어 오류 문구 `draft_reroll_limit_reached`·`stale_draft_reroll` 추가. 드래프트 씬(`Draft_VSlice`)의 같은 이름 힌트는 그대로.
+- **검증**: 서버·AiChecks·AiTrainer·GiftAdmin Release 빌드 오류 0. 격리 DB `RunIsolatedRunAuthorityChecks.ps1 -DraftRerollOnly` **9/9 그룹 PASS**(시작 0/3, 전설 후보 리롤·기록, 같은 requestId 재전송·동시 재전송 Replayed, 오래된 횟수·픽 번호·잘못된 requestId·남의 런 거부, 재개 시 후보·횟수 복구, 리롤 후보에서 선택, 같은 기대 횟수 동시 2건 중 1건만 성공, HTTP 엔드포인트 3번째 성공·4번째 409, 한도 후 선택 계속·다른 런 0/3). 전체 격리 스위트는 돌리지 않음. 격리 Unity EditMode 관련 11개 클래스 **128/128 PASS**(`C:\After333Validation\TestResults\cc1201_reroll.xml`, 새 `DeckBuildingRerollTests` 14개 포함; 검증 사본에는 이번 변경 파일만 복사). Play 화면·실기기·서버 배포 미확인.
+- **운영 배포 (2026-12-12, 사용자 실행·보고)**: 릴리스 `Lightsail_20261212_004534`(매니페스트 SHA256 `838562D4…`). 재배포 안내 4번이 새 마이그레이션 때문에 멈춰 4M·5M(`CC-20261212-02`)으로 진행, 사용자가 완료를 알림. 0030 적용·엔드포인트 점검 출력은 에이전트가 직접 보지 않았다.
+- **다음 행동**: 서버 배포 완료 → 새 앱 빌드·배포(리롤 버튼은 새 앱에만 있음). 서버만 먼저 올려도 구버전 앱 영향 없음, 새 앱 + 구버전 서버면 `리롤 0/3` 비활성. 커밋·배포는 사용자 결정. (예약 해제.)
+
+## 2026-12-11 — 강화 증가량 누적 +1/+2/+3 체계 (`CC-20261211-07`)
+
+- **사용자 결정**: 레벨별 증가량을 누적한다. 표준 유닛(마왕·용사 포함) ATK·HP Lv.1 +1, Lv.2 +2, Lv.3 +3(Lv.3 총 +6/+6). A-212·케르베로스·A-413은 Lv.1 HP+1 / Lv.2 ATK+1·HP+2 / Lv.3 ATK+1·HP+3. 광마는 Lv.1 ATK+1·HP+1 / Lv.2 ATK+1·HP+2 / Lv.3 ATK+1·HP+3. 정찰 드론은 표준(이전 체력만). 건물 11종은 HP +1/+2/+3만. 강화 가능 마법 19종은 효과 수치 +1/+2/+3(Lv.3 총 +6, 이전 +9). 기존 강화 카드는 새 수치를 자동 적용, 보상·초기화 없음, 비용 3/33/333 유지.
+- **변경**: `CardLevelStatRules`(레벨별 증가표를 합산하는 방식, ScoutDrone은 체력 전용 목록에서 제외, 광마 전용 표 추가), `SpellUpgradeRules.GetLevelBonus`(0/1/3/6). 튜토리얼 고블린 강화 문구 2곳. cards.json·ScriptableObject·DB 마이그레이션·DTO 변경 없음(레벨만 저장하므로). 테스트 기대값 갱신(EditMode 80여 개 파일, AiChecks 11개 파일) + 새 테스트(광마·정찰 드론·건물 11종 표, cards.json 건물 전원 ATK 0, Level Up 버튼 두 능력치 문구가 버튼 안에 들어가는지). 문서: `AGENTS.md`, `meta_rules.md` 강화 표, `card_catalog.md` 범례·강화 칸·Lv.3 값, `conversation_decisions.md`, README·current_project_status·implementation_contract·tutorial_script_ko. `card_details.md`·`battle_rules.md`·지진/메테오/파이어월 연출 문서의 카드별 Lv.3 숫자는 "2026-12-01 체계 기록" 배너만 달았다(카드별 재작성은 후속).
+- **화면 영향**: 유닛 Level Up 버튼 둘째 줄이 `공격력+1 체력+1`처럼 길어져 기존 긴 문구 규칙(7자 초과 → 글씨 24)으로 작아진다. 버튼 폭 안에 들어가는 것은 테스트로 확인.
+- **검증**: 서버·AiChecks·AiTrainer Release 빌드 오류 0. AiChecks 카드별·회귀 필터 28개 중 27개 PASS(`--orc-chieftain-only`만 실패 — HEAD에서도 같은 "Later Orc missed the existing source aura"로 실패하는 기존 문제). 격리 Unity EditMode: 전체 실행(`cc1107_full.xml`)으로 영향 테스트를 찾고 수정한 뒤 관련 88개 클래스 **1223/1230 PASS**(`C:\After333Validation\TestResults\cc1107_subset2.xml`). 실패 7건 중 6건은 12-11 기준선(`cc1105_full.xml`)에서도 실패하던 기존 문제, 1건 `A212CombatPresentationTests.TwoSlotsUse…`는 오디오 볼륨 1 기대인데 검증 사본 PlayerPrefs의 저장 볼륨이 0으로 읽혀 실패(강화 수치와 무관, 사본 설정은 건드리지 않음). Play 화면·실기기·서버 배포 미확인.
+- **다음 행동**: 서버와 클라이언트를 함께 배포해야 손패·보유 카드 수치가 서버 판정과 맞는다(구버전 클라이언트 강제 업데이트 화면은 보류 중). 커밋·배포는 사용자 결정. (예약 해제.)
 
 ## 2026-12-11 — 빙결 해제 뒤 Run 등 전투 동작이 계속 재생되던 버그 (`CC-20261211-06`)
 

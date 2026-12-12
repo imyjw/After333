@@ -21,6 +21,19 @@ Unity **6000.3.12f1**, uGUI, 서버 ASP.NET Core/.NET8, PostgreSQL18, HTTP/WSS �
 - 덱 화면 전투 버튼의 '전투 재접속 (N초)'/'전투 이어하기' 라벨과 수동 재접속 경로(`RefreshBattleReconnectBeforeLaunchAsync`, 재접속 매칭)도 사용자 요청으로 삭제. 복귀할 전투가 있는 동안 '전투'·골드 던전 버튼은 비활성. 서버·DB·DTO 변경 없음.
 - 검증: 격리 Unity EditMode(`C:\After333Validation`, 이번 변경 파일만 복사·대조) 관련 39개 클래스 448/450 PASS(`TestResults\cc1205_autoreturn.xml`) — 실패 2건 `TutorialCombatBattleTests.ActualCombat…`(기대 23)·`AttemptBuildingMove…`는 12-11 `cc1107_full.xml` 등 이전 실행에서도 같은 메시지로 실패하던 기존 문제. 코디네이터 마지막 수정 뒤 재실행 9개 클래스 162/162 PASS(`cc1205_autoreturn2.xml`, 새 `BattleAutoReturnTests` 40개 포함). 서버 변경이 없어 서버 빌드·격리 DB 검사는 하지 않음. Play 화면·실기기(앱 종료 후 재실행·기기 교체)·씬 저장 결과는 미확인.
 
+## 2026-12-12 덱 빌딩 후보 리롤 (`CC-20261212-01`, 소스 완료·격리 검증·미커밋·운영 서버 배포 `Lightsail_20261212_004534`(사용자 보고)·새 앱 미배포)
+
+- 규칙: 런당 3회, 무료, 첫 전설 후보 포함, 버린 카드 재등장 가능. 상세·API는 [draft_rules.md](draft_rules.md#offer-reroll-2026-12-12-cc-20261212-01).
+- 서버: `RunStartService.RerollAuthoritativeDraftOfferAsync`(행 잠금 → 같은 `RequestId`면 Replayed → 픽 번호·사용 횟수 대조 → 한도 → 새 후보 저장), `POST /runs/reroll-draft-offer`, `ServerDraftOfferGenerator.CreateRerollOfferFromSavedPicks`(리롤 번호를 시드 입력에 추가, 0이면 기존과 같음). 공용 상수 `Domain/Draft/DraftRerollRules`(서버 링크). 마이그레이션 `0030_draft_offer_rerolls`(`draft_runs.draft_rerolls_used`, `draft_run_rerolls`). 시작·상태·선택 응답에 `DraftRerollsUsed`/`DraftRerollLimit`.
+- 클라이언트: `ServerRunClient.RerollDraftOfferAsync`, `AccountSessionState.ApplyRerollDraftOfferResponse`, `DraftSceneController.RerollDraftOffer`(`IDraftOfferRerollHost`; 실패 시 재전송 없이 `/runs/draft-state`로 복구), 버튼은 `DraftOverlayPresenter.Reroll.cs`(런타임 생성·저장 안 함, 튜토리얼·로딩·오류·완성 때 숨김, 0이면 회색 비활성). 덱 패널의 `DeckScrollHint`는 `ApplyDeckBuildingLayoutV2`가 제거(씬을 열면 반영, 사용자가 저장). 아이콘 `Resources/Project333/UI/DeckBuildingRerollIcon.png`(32×32 도트 ×4, 생성기 `Tools/Art/GenerateDeckBuildingRerollIcon.ps1`, 덮어쓰기는 `-Force`만).
+- 배포 순서: 서버(0030) 먼저 배포해도 구버전 앱은 영향 없음. 새 앱 + 구버전 서버면 버튼이 `리롤 0/3` 비활성.
+
+## 2026-12-11 강화 증가량 누적 +1/+2/+3 체계 (`CC-20261211-07`, 소스 완료·격리 검증·미커밋·서버 미배포)
+
+- 현재 강화 표는 [meta_rules.md](meta_rules.md#card-upgrade-costs). 코드는 `CardLevelStatRules`(유닛·건물)와 `SpellUpgradeRules.GetLevelBonus`(마법·트랩) 두 곳뿐이며, AI(`AiUpgradeLevelPolicy`)·서버·표시가 모두 이를 쓴다.
+- `card_details.md`·`battle_rules.md`·지진/메테오/파이어월 연출 문서의 카드별 Lv.1–3 수치는 2026-12-12에 새 표로 다시 계산했다(`CC-20261212-03`).
+- 손패 수치는 클라이언트가 레벨로 계산하므로 서버만 배포하면 구버전 앱에 옛 수치가 보인다.
+
 ## 2026-12-10 커밋 정리·푸시·운영 배포 (`CC-20261210-11`, 운영 배포 완료)
 
 - HEAD `c3eee06e` 푸시(100MB 넘는 미참조 TMP 폰트 에셋 2개·`__pycache__`를 커밋에서 빼고 `.gitignore` 추가). 운영 `Lightsail_20261210_202407`(같은 커밋) 배포, 마이그레이션 `0029_account_nicknames` 적용, 엔드포인트 스모크 테스트 통과. 기존 계정 이름이 `모험가`로 바뀌었으며 `PROJECT333_REQUIRE_NICKNAME`은 새 클라이언트 배포 후 켠다.
