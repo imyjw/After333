@@ -76,6 +76,7 @@ namespace Project333.Runtime.Presentation.Draft
             }
 
             RefreshDeckList(null);
+            RefreshRerollButton();
         }
 
         public int GetShownUpgradeStars(int optionIndex)
@@ -111,6 +112,9 @@ namespace Project333.Runtime.Presentation.Draft
                 else DestroyImmediate(removed.gameObject);
                 changed = true;
             }
+
+            // The reroll button (CC-20261212-01) takes the scroll hint's place under the deck list.
+            if (RemoveDeckScrollHint()) changed = true;
 
             var font = NoticeTheme.Font;
             if (font != null && gameObject.scene.IsValid())

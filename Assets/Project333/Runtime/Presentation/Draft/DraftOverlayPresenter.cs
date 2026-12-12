@@ -177,6 +177,7 @@ namespace Project333.Runtime.Presentation.Draft
             _tutorialPreviewReleased = null;
             _tutorialInputAllowed = null;
             _tutorialOfferClicksEnabled = true;
+            RefreshRerollButton();
         }
 
         // The same scene presenter receives an ephemeral host instead of a real run.
@@ -192,6 +193,7 @@ namespace Project333.Runtime.Presentation.Draft
             _tutorialOfferClicksEnabled = false;
             EnsureUi();
             RefreshTutorialOfferRects();
+            RefreshRerollButton();
         }
 
         public void SetTutorialOfferClicksEnabled(bool enabled)
@@ -300,6 +302,8 @@ namespace Project333.Runtime.Presentation.Draft
 
                 EnsureEffectsController()?.PlayLegendaryOpeningBurst(_optionsRoot, offerRects);
             }
+
+            RefreshRerollButton();
         }
 
         private static string BuildOfferPresentationKey(DraftOffer draftOffer)
@@ -335,6 +339,7 @@ namespace Project333.Runtime.Presentation.Draft
             }
 
             EnsureEffectsController()?.PlayDeckCompleteCelebration(_deckPanelRectTransform, _deckPanelTitleText);
+            RefreshRerollButton();
         }
 
         public void ShowValidationMessage(string message)
@@ -357,6 +362,8 @@ namespace Project333.Runtime.Presentation.Draft
                     optionView.Button.gameObject.SetActive(false);
                 }
             }
+
+            RefreshRerollButton();
         }
 
         public void Hide()
@@ -371,6 +378,7 @@ namespace Project333.Runtime.Presentation.Draft
 
             _lastPresentedOfferKey = null;
             _effectsController?.ClearAllEffects();
+            RefreshRerollButton();
             if (_rootCanvasGroup == null)
             {
                 return;

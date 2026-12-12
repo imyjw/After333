@@ -5,7 +5,8 @@ param(
     [switch]$GoldDungeonOnly,
     [switch]$SingleLoginOnly,
     [switch]$AccountLegalOnly,
-    [switch]$AccountNicknameOnly
+    [switch]$AccountNicknameOnly,
+    [switch]$DraftRerollOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -151,6 +152,7 @@ try {
     if ($SingleLoginOnly) { $harnessArguments += '--single-login-only' }
     if ($AccountLegalOnly) { $harnessArguments += '--account-legal-only' }
     if ($AccountNicknameOnly) { $harnessArguments += '--account-nickname-only' }
+    if ($DraftRerollOnly) { $harnessArguments += '--draft-reroll-only' }
     $harness = Start-Process dotnet -ArgumentList $harnessArguments -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput (Join-Path $runRoot 'checks.log') -RedirectStandardError (Join-Path $runRoot 'checks.err.log')
     $null = $harness.Handle
@@ -164,7 +166,7 @@ try {
     $harness.Refresh()
     if ($harness.ExitCode -ne 0) { throw 'Run authority checks failed. See checks.log and checks.err.log.' }
     Get-Content -LiteralPath (Join-Path $runRoot 'checks.log')
-    if ($GoldDungeonOnly -or $SingleLoginOnly -or $AccountLegalOnly -or $AccountNicknameOnly) {
+    if ($GoldDungeonOnly -or $SingleLoginOnly -or $AccountLegalOnly -or $AccountNicknameOnly -or $DraftRerollOnly) {
         Write-Output 'Focused checks passed; the runner will stop only its own isolated server and PostgreSQL cluster.'
         return
     }

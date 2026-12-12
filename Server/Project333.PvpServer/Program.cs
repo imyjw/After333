@@ -1479,6 +1479,60 @@ app.MapPost("/runs/select-draft-card", async (
     }
 });
 
+// Deck-building offer reroll (CC-20261212-01): server-decided, 3 per run, idempotent by RequestId.
+app.MapPost("/runs/reroll-draft-offer", async (
+    HttpContext context,
+    GuestAuthService guestAuthService,
+    RunStartService runStartService) =>
+{
+    if (!guestAuthService.IsDatabaseConfigured || !runStartService.IsDatabaseConfigured)
+    {
+        return AuthErrorResult(
+            "db_not_configured",
+            "PROJECT333_DB_CONNECTION is not set. Account APIs require PostgreSQL.",
+            StatusCodes.Status503ServiceUnavailable);
+    }
+
+    RerollDraftOfferRequest? request = null;
+    if (context.Request.ContentLength is > 0)
+    {
+        try
+        {
+            request = await JsonSerializer.DeserializeAsync<RerollDraftOfferRequest>(
+                context.Request.Body,
+                jsonOptions,
+                context.RequestAborted);
+        }
+        catch (JsonException ex)
+        {
+            return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest);
+        }
+    }
+
+    try
+    {
+        var account = await guestAuthService.GetCurrentAccountAsync(
+            context.Request.Headers.Authorization.ToString(),
+            context.RequestAborted);
+        var response = await runStartService.RerollAuthoritativeDraftOfferAsync(
+            account,
+            request,
+            context.RequestAborted);
+        return Results.Json(response, jsonOptions);
+    }
+    catch (AuthServiceException ex)
+    {
+        return AuthErrorResult(ex.Code, ex.Message, StatusCodes.Status401Unauthorized);
+    }
+    catch (RunServiceException ex)
+    {
+        var statusCode = ex.Code is "stale_draft_pick_index" or "stale_draft_reroll" or "draft_reroll_limit_reached"
+            ? StatusCodes.Status409Conflict
+            : StatusCodes.Status400BadRequest;
+        return AuthErrorResult(ex.Code, ex.Message, statusCode);
+    }
+});
+
 app.MapPost("/runs/save-draft-picks", () =>
     AuthErrorResult(
         "client_authoritative_draft_removed",

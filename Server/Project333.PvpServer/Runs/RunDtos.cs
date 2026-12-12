@@ -22,6 +22,14 @@ public sealed record SelectDraftCardRequest(
     string? CardId,
     int PickIndex);
 
+// Deck-building offer reroll (CC-20261212-01). PickIndex and RerollsUsed are the state the client
+// shows; RequestId (UUID) lets a resent request return the committed result without rerolling again.
+public sealed record RerollDraftOfferRequest(
+    string? RunId,
+    int PickIndex,
+    int RerollsUsed,
+    string? RequestId);
+
 public sealed record ClaimRunRewardsRequest(
     string? RunId);
 
@@ -68,7 +76,9 @@ public sealed record StartRunResponse(
     WalletDto Wallet,
     RunSummaryDto ActiveRun,
     IReadOnlyList<string> DraftPickCardIds,
-    IReadOnlyList<string> CurrentOfferCardIds);
+    IReadOnlyList<string> CurrentOfferCardIds,
+    int DraftRerollsUsed,
+    int DraftRerollLimit);
 
 public sealed record CompleteDraftResponse(
     AuthAccountDto Account,
@@ -88,7 +98,9 @@ public sealed record DraftStateResponse(
     WalletDto Wallet,
     RunSummaryDto ActiveRun,
     IReadOnlyList<string> DraftPickCardIds,
-    IReadOnlyList<string> CurrentOfferCardIds);
+    IReadOnlyList<string> CurrentOfferCardIds,
+    int DraftRerollsUsed,
+    int DraftRerollLimit);
 
 public sealed record SelectDraftCardResponse(
     AuthAccountDto Account,
@@ -97,7 +109,20 @@ public sealed record SelectDraftCardResponse(
     bool IsComplete,
     IReadOnlyList<string> DraftPickCardIds,
     IReadOnlyList<string> CurrentOfferCardIds,
-    DeckSummaryDto? Deck);
+    DeckSummaryDto? Deck,
+    int DraftRerollsUsed,
+    int DraftRerollLimit);
+
+public sealed record RerollDraftOfferResponse(
+    AuthAccountDto Account,
+    WalletDto Wallet,
+    RunSummaryDto ActiveRun,
+    IReadOnlyList<string> DraftPickCardIds,
+    IReadOnlyList<string> CurrentOfferCardIds,
+    int DraftRerollsUsed,
+    int DraftRerollLimit,
+    string RequestId,
+    bool Replayed);
 
 public sealed record RewardGrantDto(
     Guid Id,

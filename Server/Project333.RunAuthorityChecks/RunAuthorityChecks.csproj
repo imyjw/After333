@@ -32,6 +32,7 @@
     <Compile Include="SingleLoginWireChecks.cs" />
     <Compile Include="AccountLegalChecks.cs" />
     <Compile Include="AccountNicknameChecks.cs" />
+    <Compile Include="DraftRerollChecks.cs" />
     <Reference Include="Project333.PvpServer"><HintPath>$(ServerOutput)\Project333.PvpServer.dll</HintPath></Reference>
     <Reference Include="Npgsql"><HintPath>$(ServerOutput)\Npgsql.dll</HintPath></Reference>
     <Content Include="$(ServerOutput)\Data\*.json" Link="Data\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

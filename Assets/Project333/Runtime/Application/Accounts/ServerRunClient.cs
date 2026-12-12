@@ -221,6 +221,61 @@ namespace Project333.Runtime.Application.Accounts
             return response;
         }
 
+        // Deck-building offer reroll (CC-20261212-01). The server decides the new offer and the count;
+        // pickIndex and rerollsUsed are what the screen shows, requestId identifies this one click.
+        public async Task<RerollDraftOfferResponse> RerollDraftOfferAsync(
+            string sessionToken,
+            string runId,
+            int pickIndex,
+            int rerollsUsed,
+            string requestId,
+            CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(sessionToken))
+            {
+                throw new InvalidOperationException("Server session token is missing.");
+            }
+
+            if (string.IsNullOrWhiteSpace(runId))
+            {
+                throw new InvalidOperationException("Server draft run id is missing.");
+            }
+
+            if (pickIndex < 0 || pickIndex >= 33)
+            {
+                throw new InvalidOperationException("Draft pick index must be between 0 and 32.");
+            }
+
+            if (rerollsUsed < 0)
+            {
+                throw new InvalidOperationException("Draft reroll count cannot be negative.");
+            }
+
+            if (!Guid.TryParseExact(requestId, "D", out var parsedRequestId) || parsedRequestId == Guid.Empty)
+            {
+                throw new InvalidOperationException("Draft reroll request id must be a non-empty UUID.");
+            }
+
+            var request = new RerollDraftOfferRequest
+            {
+                RunId = runId,
+                PickIndex = pickIndex,
+                RerollsUsed = rerollsUsed,
+                RequestId = requestId
+            };
+            var response = await PostJsonAsync<RerollDraftOfferRequest, RerollDraftOfferResponse>(
+                "/runs/reroll-draft-offer",
+                request,
+                sessionToken,
+                cancellationToken);
+            if (response == null || response.ResolvedActiveRun == null)
+            {
+                throw new InvalidOperationException("Server did not return the rerolled draft state.");
+            }
+
+            return response;
+        }
+
         public async Task<ClaimRunRewardsResponse> ClaimRunRewardsAsync(
             string sessionToken,
             string runId,
@@ -426,6 +481,15 @@ namespace Project333.Runtime.Application.Accounts
     }
 
     [Serializable]
+    public sealed class RerollDraftOfferRequest
+    {
+        public string RunId;
+        public int PickIndex;
+        public int RerollsUsed;
+        public string RequestId;
+    }
+
+    [Serializable]
     public sealed class ClaimRunRewardsRequest
     {
         public string RunId;
@@ -468,18 +532,24 @@ namespace Project333.Runtime.Application.Accounts
         public RunSummaryDto ActiveRun;
         public string[] DraftPickCardIds;
         public string[] CurrentOfferCardIds;
+        public int DraftRerollsUsed;
+        public int DraftRerollLimit;
 
         public AuthAccountDto account;
         public WalletDto wallet;
         public RunSummaryDto activeRun;
         public string[] draftPickCardIds;
         public string[] currentOfferCardIds;
+        public int draftRerollsUsed;
+        public int draftRerollLimit;
 
         public AuthAccountDto ResolvedAccount => Account ?? account;
         public WalletDto ResolvedWallet => Wallet ?? wallet;
         public RunSummaryDto ResolvedActiveRun => ActiveRun ?? activeRun;
         public IReadOnlyList<string> ResolvedDraftPickCardIds => DraftPickCardIds ?? draftPickCardIds ?? Array.Empty<string>();
         public IReadOnlyList<string> ResolvedCurrentOfferCardIds => CurrentOfferCardIds ?? currentOfferCardIds ?? Array.Empty<string>();
+        public int ResolvedDraftRerollsUsed => DraftRerollsUsed != 0 ? DraftRerollsUsed : draftRerollsUsed;
+        public int ResolvedDraftRerollLimit => DraftRerollLimit != 0 ? DraftRerollLimit : draftRerollLimit;
     }
 
     [Serializable]
@@ -556,18 +626,24 @@ namespace Project333.Runtime.Application.Accounts
         public RunSummaryDto ActiveRun;
         public string[] DraftPickCardIds;
         public string[] CurrentOfferCardIds;
+        public int DraftRerollsUsed;
+        public int DraftRerollLimit;
 
         public AuthAccountDto account;
         public WalletDto wallet;
         public RunSummaryDto activeRun;
         public string[] draftPickCardIds;
         public string[] currentOfferCardIds;
+        public int draftRerollsUsed;
+        public int draftRerollLimit;
 
         public AuthAccountDto ResolvedAccount => Account ?? account;
         public WalletDto ResolvedWallet => Wallet ?? wallet;
         public RunSummaryDto ResolvedActiveRun => ActiveRun ?? activeRun;
         public IReadOnlyList<string> ResolvedDraftPickCardIds => DraftPickCardIds ?? draftPickCardIds ?? Array.Empty<string>();
         public IReadOnlyList<string> ResolvedCurrentOfferCardIds => CurrentOfferCardIds ?? currentOfferCardIds ?? Array.Empty<string>();
+        public int ResolvedDraftRerollsUsed => DraftRerollsUsed != 0 ? DraftRerollsUsed : draftRerollsUsed;
+        public int ResolvedDraftRerollLimit => DraftRerollLimit != 0 ? DraftRerollLimit : draftRerollLimit;
     }
 
     [Serializable]
@@ -580,6 +656,8 @@ namespace Project333.Runtime.Application.Accounts
         public string[] DraftPickCardIds;
         public string[] CurrentOfferCardIds;
         public DeckSummaryDto Deck;
+        public int DraftRerollsUsed;
+        public int DraftRerollLimit;
 
         public AuthAccountDto account;
         public WalletDto wallet;
@@ -588,6 +666,8 @@ namespace Project333.Runtime.Application.Accounts
         public string[] draftPickCardIds;
         public string[] currentOfferCardIds;
         public DeckSummaryDto deck;
+        public int draftRerollsUsed;
+        public int draftRerollLimit;
 
         public AuthAccountDto ResolvedAccount => Account ?? account;
         public WalletDto ResolvedWallet => Wallet ?? wallet;
@@ -596,6 +676,42 @@ namespace Project333.Runtime.Application.Accounts
         public IReadOnlyList<string> ResolvedDraftPickCardIds => DraftPickCardIds ?? draftPickCardIds ?? Array.Empty<string>();
         public IReadOnlyList<string> ResolvedCurrentOfferCardIds => CurrentOfferCardIds ?? currentOfferCardIds ?? Array.Empty<string>();
         public DeckSummaryDto ResolvedDeck => Deck ?? deck;
+        public int ResolvedDraftRerollsUsed => DraftRerollsUsed != 0 ? DraftRerollsUsed : draftRerollsUsed;
+        public int ResolvedDraftRerollLimit => DraftRerollLimit != 0 ? DraftRerollLimit : draftRerollLimit;
+    }
+
+    [Serializable]
+    public sealed class RerollDraftOfferResponse
+    {
+        public AuthAccountDto Account;
+        public WalletDto Wallet;
+        public RunSummaryDto ActiveRun;
+        public string[] DraftPickCardIds;
+        public string[] CurrentOfferCardIds;
+        public int DraftRerollsUsed;
+        public int DraftRerollLimit;
+        public string RequestId;
+        public bool Replayed;
+
+        public AuthAccountDto account;
+        public WalletDto wallet;
+        public RunSummaryDto activeRun;
+        public string[] draftPickCardIds;
+        public string[] currentOfferCardIds;
+        public int draftRerollsUsed;
+        public int draftRerollLimit;
+        public string requestId;
+        public bool replayed;
+
+        public AuthAccountDto ResolvedAccount => Account ?? account;
+        public WalletDto ResolvedWallet => Wallet ?? wallet;
+        public RunSummaryDto ResolvedActiveRun => ActiveRun ?? activeRun;
+        public IReadOnlyList<string> ResolvedDraftPickCardIds => DraftPickCardIds ?? draftPickCardIds ?? Array.Empty<string>();
+        public IReadOnlyList<string> ResolvedCurrentOfferCardIds => CurrentOfferCardIds ?? currentOfferCardIds ?? Array.Empty<string>();
+        public int ResolvedDraftRerollsUsed => DraftRerollsUsed != 0 ? DraftRerollsUsed : draftRerollsUsed;
+        public int ResolvedDraftRerollLimit => DraftRerollLimit != 0 ? DraftRerollLimit : draftRerollLimit;
+        public string ResolvedRequestId => RequestId ?? requestId;
+        public bool ResolvedReplayed => Replayed || replayed;
     }
 
     [Serializable]

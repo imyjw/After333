@@ -90,6 +90,12 @@ if (args.SequenceEqual(new[] { "--account-nickname-only" }))
     Console.WriteLine($"PASS: {passCount} account nickname regression groups completed in the fresh isolated database.");
     return;
 }
+if (args.SequenceEqual(new[] { "--draft-reroll-only" }))
+{
+    await DraftRerollChecks.Run(http, db, configuration, Pass, ct);
+    Console.WriteLine($"PASS: {passCount} draft reroll regression groups completed in the fresh isolated database.");
+    return;
+}
 await AiChallengeChecks.Run(db, configuration, Pass, ct);
 if (args.SequenceEqual(new[] { "--gold-dungeon-only" }))
 {
@@ -103,6 +109,7 @@ await AiFallbackChecks.CheckNetwork(db, fallbackFixtures[3], Pass, ct);
 await AccountLegalChecks.Run(http, db, configuration, Pass, ct);
 await AccountNicknameChecks.Run(http, db, configuration, Pass, ct);
 await SavedDraftOfferChecks.Run(http, db, configuration, Pass, ct);
+await DraftRerollChecks.Run(http, db, configuration, Pass, ct);
 await RunStartAtomicityChecks.Run(http, db, configuration, Pass, ct);
 await RunRewardReplayChecks.Run(db, configuration, Pass, ct);
 BattleParticipantChecks.Run(Pass);

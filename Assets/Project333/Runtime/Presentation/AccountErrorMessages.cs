@@ -93,9 +93,12 @@ namespace Project333.Runtime.Presentation
                     return "게임을 시작하려면 닉네임을 정해주세요.";
                 case "stale_draft_pick_index":
                 case "stale_draft_picks":
+                case "stale_draft_reroll":
                 case "card_not_in_draft_offer":
                 case "invalid_draft_pick_index":
                     return "덱 빌딩 상태가 바뀌었습니다. 화면을 다시 불러와주세요.";
+                case "draft_reroll_limit_reached":
+                    return "이번 런의 리롤을 모두 사용했습니다.";
                 case "run_not_found":
                 case "run_not_drafting":
                     return "진행 중인 덱 빌딩이 없습니다. 시작 화면으로 돌아가주세요.";

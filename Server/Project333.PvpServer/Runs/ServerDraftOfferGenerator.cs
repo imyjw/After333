@@ -53,10 +53,31 @@ public sealed class ServerDraftOfferGenerator
     internal IReadOnlyList<string> CreateOfferFromSavedPicks(int draftSeed, IReadOnlyList<string> selectedCardIds) =>
         CreateOfferCore(draftSeed, selectedCardIds, preserveAcceptedPicks: true);
 
-    private IReadOnlyList<string> CreateOfferCore(int draftSeed, IReadOnlyList<string> selectedCardIds, bool preserveAcceptedPicks)
+    // Deck-building reroll (CC-20261212-01): a fresh offer for the same pick under the same
+    // rarity, copy-limit and Legendary-opening rules. The discarded cards may appear again
+    // (user decision 2026-12-12). rerollNumber is the run's 1-based reroll count, so each
+    // reroll of a run draws differently while the result stays reproducible from the seed.
+    internal IReadOnlyList<string> CreateRerollOfferFromSavedPicks(
+        int draftSeed,
+        IReadOnlyList<string> selectedCardIds,
+        int rerollNumber)
+    {
+        if (rerollNumber <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(rerollNumber), "Reroll numbers start at 1.");
+        }
+
+        return CreateOfferCore(draftSeed, selectedCardIds, preserveAcceptedPicks: true, rerollNumber);
+    }
+
+    private IReadOnlyList<string> CreateOfferCore(
+        int draftSeed,
+        IReadOnlyList<string> selectedCardIds,
+        bool preserveAcceptedPicks,
+        int rerollNumber = 0)
     {
         var selectedCards = ResolveAndValidateHistory(selectedCardIds, allowComplete: false, preserveAcceptedPicks);
-        var random = CreateDeterministicRandom(draftSeed, selectedCards);
+        var random = CreateDeterministicRandom(draftSeed, selectedCards, rerollNumber);
 
         if (selectedCards.Count == 0)
         {
@@ -292,7 +313,8 @@ public sealed class ServerDraftOfferGenerator
 
     private static Random CreateDeterministicRandom(
         int draftSeed,
-        IReadOnlyList<JsonCardDefinitionRecord> selectedCards)
+        IReadOnlyList<JsonCardDefinitionRecord> selectedCards,
+        int rerollNumber = 0)
     {
         var input = new StringBuilder()
             .Append(draftSeed)
@@ -301,6 +323,12 @@ public sealed class ServerDraftOfferGenerator
         foreach (var card in selectedCards)
         {
             input.Append('|').Append(card.Id);
+        }
+
+        // Reroll 0 keeps the original input, so normal offers are unchanged.
+        if (rerollNumber > 0)
+        {
+            input.Append("|reroll|").Append(rerollNumber);
         }
 
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(input.ToString()));

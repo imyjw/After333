@@ -3,6 +3,7 @@ using Npgsql;
 using Project333.PvpServer.BattleSessions;
 using Project333.PvpServer.Auth;
 using Project333.PvpServer.Persistence.Db;
+using Project333.Runtime.Domain.Draft;
 using Project333.Runtime.Infrastructure.Data;
 
 namespace Project333.PvpServer.Runs;
@@ -108,7 +109,9 @@ public sealed class RunStartService
             wallet,
             run,
             Array.Empty<string>(),
-            openingOfferCardIds);
+            openingOfferCardIds,
+            0,
+            DraftRerollRules.MaxRerollsPerRun);
     }
 
     public async Task<CompleteDraftResponse> CompleteDraftAsync(
@@ -264,7 +267,9 @@ public sealed class RunStartService
             account.Wallet,
             lockedRun.Run,
             selectedCardIds,
-            currentOfferCardIds);
+            currentOfferCardIds,
+            lockedRun.RerollsUsed,
+            DraftRerollRules.MaxRerollsPerRun);
     }
 
     public async Task<SelectDraftCardResponse> SelectAuthoritativeDraftCardAsync(
@@ -356,7 +361,9 @@ public sealed class RunStartService
                 true,
                 completedCardIds,
                 Array.Empty<string>(),
-                deck);
+                deck,
+                lockedRun.RerollsUsed,
+                DraftRerollRules.MaxRerollsPerRun);
         }
 
         var nextOfferCardIds = _draftOfferGenerator.CreateOfferFromSavedPicks(
@@ -377,7 +384,225 @@ public sealed class RunStartService
             false,
             selectedCardIds,
             nextOfferCardIds,
-            null);
+            null,
+            lockedRun.RerollsUsed,
+            DraftRerollRules.MaxRerollsPerRun);
+    }
+
+    // Deck-building offer reroll (user decision 2026-12-12, CC-20261212-01): replaces the saved
+    // current offer with a new random offer for the same pick, at most DraftRerollRules.MaxRerollsPerRun
+    // times per run, free, the Legendary opening offer included. Under the run row lock:
+    // - a RequestId that already committed returns the current state (Replayed) without rerolling again;
+    // - otherwise the client's PickIndex and RerollsUsed must match the server (stale → 409);
+    // - the discarded and new offers, the count and the request id are saved in one transaction.
+    public async Task<RerollDraftOfferResponse> RerollAuthoritativeDraftOfferAsync(
+        AuthenticatedAccount account,
+        RerollDraftOfferRequest? request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+
+        var runId = ParseRunId(request?.RunId);
+        var requestId = ParseDraftRerollRequestId(request?.RequestId);
+        if (request == null || request.PickIndex < 0 || request.PickIndex >= DraftDeckSize)
+        {
+            throw new RunServiceException(
+                "invalid_draft_pick_index",
+                $"Draft pick index must be between 0 and {DraftDeckSize - 1}.");
+        }
+
+        if (request.RerollsUsed < 0)
+        {
+            throw new RunServiceException(
+                "invalid_draft_reroll_count",
+                "The expected draft reroll count cannot be negative.");
+        }
+
+        await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        var lockedRun = await LoadAuthoritativeDraftRunForUpdateAsync(
+            connection,
+            transaction,
+            account.Account.Id,
+            runId,
+            cancellationToken);
+        var selectedCardIds = await LoadDraftRunPickCardIdsAsync(
+            connection,
+            transaction,
+            runId,
+            cancellationToken);
+
+        if (await IsDraftRerollRequestCommittedAsync(connection, transaction, runId, requestId, cancellationToken))
+        {
+            var currentOfferCardIds = await GetOrCreateSavedOfferAsync(
+                connection, transaction, runId, lockedRun, selectedCardIds, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return new RerollDraftOfferResponse(
+                account.Account,
+                account.Wallet,
+                lockedRun.Run,
+                selectedCardIds,
+                currentOfferCardIds,
+                lockedRun.RerollsUsed,
+                DraftRerollRules.MaxRerollsPerRun,
+                requestId.ToString("D"),
+                true);
+        }
+
+        if (selectedCardIds.Count != request.PickIndex)
+        {
+            throw new RunServiceException(
+                "stale_draft_pick_index",
+                $"Draft reroll request expected pick index {request.PickIndex}, but the server is at index {selectedCardIds.Count}.");
+        }
+
+        if (lockedRun.RerollsUsed != request.RerollsUsed)
+        {
+            throw new RunServiceException(
+                "stale_draft_reroll",
+                $"Draft reroll request expected {request.RerollsUsed} used rerolls, but the server has {lockedRun.RerollsUsed}.");
+        }
+
+        if (lockedRun.RerollsUsed >= DraftRerollRules.MaxRerollsPerRun)
+        {
+            throw new RunServiceException(
+                "draft_reroll_limit_reached",
+                $"This run has already used all {DraftRerollRules.MaxRerollsPerRun} draft rerolls.");
+        }
+
+        var discardedOfferCardIds = await GetOrCreateSavedOfferAsync(
+            connection, transaction, runId, lockedRun, selectedCardIds, cancellationToken);
+        var rerollNumber = lockedRun.RerollsUsed + 1;
+        var newOfferCardIds = _draftOfferGenerator.CreateRerollOfferFromSavedPicks(
+            lockedRun.DraftSeed,
+            selectedCardIds,
+            rerollNumber);
+        await InsertDraftRerollAsync(
+            connection,
+            transaction,
+            runId,
+            lockedRun.RerollsUsed,
+            selectedCardIds.Count,
+            requestId,
+            discardedOfferCardIds,
+            newOfferCardIds,
+            cancellationToken);
+        await UpdateDraftRunAfterRerollAsync(
+            connection,
+            transaction,
+            runId,
+            rerollNumber,
+            newOfferCardIds,
+            cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return new RerollDraftOfferResponse(
+            account.Account,
+            account.Wallet,
+            lockedRun.Run,
+            selectedCardIds,
+            newOfferCardIds,
+            rerollNumber,
+            DraftRerollRules.MaxRerollsPerRun,
+            requestId.ToString("D"),
+            false);
+    }
+
+    private static Guid ParseDraftRerollRequestId(string? requestId)
+    {
+        if (Guid.TryParseExact(requestId, "D", out var parsed) && parsed != Guid.Empty)
+        {
+            return parsed;
+        }
+
+        throw new RunServiceException("invalid_request_id", "A non-empty UUID RequestId is required for a draft reroll.");
+    }
+
+    private static async Task<bool> IsDraftRerollRequestCommittedAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid runId,
+        Guid requestId,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            select exists (
+                select 1
+                from draft_run_rerolls
+                where run_id = @runId
+                  and request_id = @requestId
+            );
+            """;
+
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
+        command.Parameters.AddWithValue("runId", runId);
+        command.Parameters.AddWithValue("requestId", requestId);
+        return (bool)(await command.ExecuteScalarAsync(cancellationToken) ?? false);
+    }
+
+    private static async Task InsertDraftRerollAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid runId,
+        int rerollIndex,
+        int pickIndex,
+        Guid requestId,
+        IReadOnlyList<string> discardedOfferCardIds,
+        IReadOnlyList<string> newOfferCardIds,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            insert into draft_run_rerolls(
+                run_id,
+                reroll_index,
+                pick_index,
+                request_id,
+                discarded_offer_card_ids,
+                new_offer_card_ids
+            )
+            values (
+                @runId,
+                @rerollIndex,
+                @pickIndex,
+                @requestId,
+                cast(@discardedOfferCardIds as jsonb),
+                cast(@newOfferCardIds as jsonb)
+            );
+            """;
+
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
+        command.Parameters.AddWithValue("runId", runId);
+        command.Parameters.AddWithValue("rerollIndex", rerollIndex);
+        command.Parameters.AddWithValue("pickIndex", pickIndex);
+        command.Parameters.AddWithValue("requestId", requestId);
+        command.Parameters.AddWithValue("discardedOfferCardIds", JsonSerializer.Serialize(discardedOfferCardIds));
+        command.Parameters.AddWithValue("newOfferCardIds", JsonSerializer.Serialize(newOfferCardIds));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task UpdateDraftRunAfterRerollAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid runId,
+        int rerollsUsed,
+        IReadOnlyList<string> currentOfferCardIds,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            update draft_runs
+            set
+                current_offer_card_ids = cast(@currentOfferCardIds as jsonb),
+                draft_rerolls_used = @rerollsUsed,
+                updated_at = now()
+            where id = @runId;
+            """;
+
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
+        command.Parameters.AddWithValue("runId", runId);
+        command.Parameters.AddWithValue("rerollsUsed", rerollsUsed);
+        command.Parameters.AddWithValue("currentOfferCardIds", JsonSerializer.Serialize(currentOfferCardIds));
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     public async Task<ClaimRunRewardsResponse> ClaimRunRewardsAsync(
@@ -1610,7 +1835,8 @@ public sealed class RunStartService
                 started_at,
                 reward_claimed_at,
                 draft_seed,
-                current_offer_card_ids::text
+                current_offer_card_ids::text,
+                draft_rerolls_used
             from draft_runs
             where id = @runId
               and account_id = @accountId
@@ -1620,6 +1846,7 @@ public sealed class RunStartService
         RunSummaryDto run;
         int? draftSeed;
         string? savedOfferJson;
+        int rerollsUsed;
         await using (var command = new NpgsqlCommand(sql, connection, transaction))
         {
             command.Parameters.AddWithValue("runId", runId);
@@ -1633,6 +1860,7 @@ public sealed class RunStartService
             run = ReadRunSummary(reader);
             draftSeed = reader.IsDBNull(8) ? null : reader.GetInt32(8);
             savedOfferJson = reader.IsDBNull(9) ? null : reader.GetString(9);
+            rerollsUsed = reader.GetInt32(10);
         }
 
         if (!string.Equals(run.Status, "drafting", StringComparison.OrdinalIgnoreCase))
@@ -1657,7 +1885,7 @@ public sealed class RunStartService
             await updateSeedCommand.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        return new LockedAuthoritativeDraftRun(run, draftSeed.Value, savedOfferJson);
+        return new LockedAuthoritativeDraftRun(run, draftSeed.Value, savedOfferJson, rerollsUsed);
     }
 
     private static async Task<IReadOnlyList<string>> LoadDraftRunPickCardIdsAsync(
@@ -2192,5 +2420,6 @@ public sealed class RunStartService
     private sealed record LockedAuthoritativeDraftRun(
         RunSummaryDto Run,
         int DraftSeed,
-        string? SavedOfferJson);
+        string? SavedOfferJson,
+        int RerollsUsed);
 }

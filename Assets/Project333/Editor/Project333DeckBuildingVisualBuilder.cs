@@ -129,8 +129,7 @@ namespace Project333.Editor
                 list.lineSpacing = 1.15f;
                 var scroll = Ref<ScrollRect>(serialized, "_deckListScrollRect");
                 Region((RectTransform)scroll.transform, 0.065f, 0.085f, 0.935f, 0.855f);
-                Label(deck, "DeckScrollHint", "스크롤해서 전체 목록 보기", font, 16, Muted,
-                    0.04f, 0.015f, 0.96f, 0.07f);
+                // The former "DeckScrollHint" band now holds the runtime reroll button (CC-20261212-01).
 
                 var back = root.Find("BackToStartButton").GetComponent<Button>();
                 Region((RectTransform)back.transform, 0.02f, 0.905f, 0.18f, 0.98f);

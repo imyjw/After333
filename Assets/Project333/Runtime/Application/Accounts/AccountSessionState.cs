@@ -433,6 +433,22 @@ namespace Project333.Runtime.Application.Accounts
                 response.ResolvedCurrentOfferCardIds);
         }
 
+        // Deck-building offer reroll (CC-20261212-01): same draft progress, new server offer.
+        public static void ApplyRerollDraftOfferResponse(RerollDraftOfferResponse response)
+        {
+            if (response == null)
+            {
+                return;
+            }
+
+            ApplyDraftProgress(
+                response.ResolvedAccount,
+                response.ResolvedWallet,
+                response.ResolvedActiveRun,
+                response.ResolvedDraftPickCardIds,
+                response.ResolvedCurrentOfferCardIds);
+        }
+
         public static void ApplySelectDraftCardResponse(SelectDraftCardResponse response)
         {
             if (response == null)

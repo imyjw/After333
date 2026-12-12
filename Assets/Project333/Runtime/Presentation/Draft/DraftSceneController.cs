@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Project333.Runtime.Application.Accounts;
 using Project333.Runtime.Application.Services;
+using Project333.Runtime.Domain.Draft;
 using Project333.Runtime.Infrastructure.Data;
 using Project333.Runtime.Presentation.Development;
 using Project333.Runtime.Presentation.Online;
@@ -19,7 +20,7 @@ using UnityEditor.SceneManagement;
 
 namespace Project333.Runtime.Presentation.Draft
 {
-    public sealed partial class DraftSceneController : MonoBehaviour, IDraftOverlayHost
+    public sealed partial class DraftSceneController : MonoBehaviour, IDraftOverlayHost, IDraftOfferRerollHost
     {
         [SerializeField, HideInInspector] private int _editableUiVersion;
         public int EditableUiVersion => _editableUiVersion;
@@ -185,6 +186,9 @@ namespace Project333.Runtime.Presentation.Draft
         private bool _isLoadingBattleScene;
         private bool _isSavingCompletedDeck;
         private bool _isSavingDraftPicks;
+        // Server-reported deck-building reroll state for the current run (CC-20261212-01).
+        private int _draftRerollsUsed;
+        private int _draftRerollLimit;
         private bool _isReturningToStartFromDeckBuilding;
         private bool _isClaimingRewards;
         private bool _isAbandoningRun;
@@ -1240,6 +1244,7 @@ namespace Project333.Runtime.Presentation.Draft
         private void RefreshStaticUi()
         {
             if (IsTutorialPracticeMode) { RefreshTutorialPracticeUi(); return; }
+            _draftOverlayPresenter?.SetRerollBusy(_isSavingDraftPicks);
             ReconcileLocalRunRecordFromAccountState();
             EnsureReturnToStartButton();
             EnsureBattleModeButtons();
@@ -2208,6 +2213,7 @@ namespace Project333.Runtime.Presentation.Draft
                     AccountSessionState.ActiveRunId,
                     _draftPickSaveCancellation.Token);
                 AccountSessionState.ApplyDraftStateResponse(response);
+                ApplyDraftRerollState(response.ResolvedDraftRerollsUsed, response.ResolvedDraftRerollLimit);
                 PresentAuthoritativeDraftState(
                     response.ResolvedDraftPickCardIds,
                     response.ResolvedCurrentOfferCardIds);
@@ -2293,6 +2299,7 @@ namespace Project333.Runtime.Presentation.Draft
                     return;
                 }
 
+                ApplyDraftRerollState(response.ResolvedDraftRerollsUsed, response.ResolvedDraftRerollLimit);
                 PresentAuthoritativeDraftState(
                     response.ResolvedDraftPickCardIds,
                     response.ResolvedCurrentOfferCardIds);
@@ -2341,6 +2348,7 @@ namespace Project333.Runtime.Presentation.Draft
                     AccountSessionState.ActiveRunId,
                     _draftPickSaveCancellation.Token);
                 AccountSessionState.ApplyDraftStateResponse(response);
+                ApplyDraftRerollState(response.ResolvedDraftRerollsUsed, response.ResolvedDraftRerollLimit);
                 PresentAuthoritativeDraftState(
                     response.ResolvedDraftPickCardIds,
                     response.ResolvedCurrentOfferCardIds);
@@ -2354,6 +2362,101 @@ namespace Project333.Runtime.Presentation.Draft
                     $"After333 authoritative draft recovery failed: {refreshException.Message}");
                 return false;
             }
+        }
+
+        // Deck-building offer reroll (user decision 2026-12-12, CC-20261212-01): 3 per run, free,
+        // the Legendary opening offer included. The server decides the new offer and the count; the
+        // screen sends what it shows (pick index, used count) and one request id per click. A failure
+        // reloads the server state instead of resending, so a click never rerolls twice.
+        public async void RerollDraftOffer()
+        {
+            if (IsTutorialPracticeMode) return;
+            if (_isSavingDraftPicks)
+            {
+                SetStatus("Saving the current deck-building pick. Please wait a moment.");
+                RefreshStaticUi();
+                return;
+            }
+
+            if (_draftSessionService == null || !IsServerDraftPersistenceRequired())
+            {
+                return;
+            }
+
+            if (DraftRerollRules.GetRemaining(_draftRerollsUsed, _draftRerollLimit) <= 0)
+            {
+                ApplyDraftRerollState(_draftRerollsUsed, _draftRerollLimit);
+                return;
+            }
+
+            await RerollAuthoritativeDraftOfferAsync();
+        }
+
+        private async Task RerollAuthoritativeDraftOfferAsync()
+        {
+            var pickIndex = _draftSessionService?.DeckState?.Count ?? -1;
+            if (pickIndex < 0 || pickIndex >= 33)
+            {
+                SetStatus("The server draft pick index is invalid. Reload the deck-building scene.");
+                RefreshStaticUi();
+                return;
+            }
+
+            CancelDraftPickSave();
+            _draftPickSaveCancellation = new CancellationTokenSource();
+            _isSavingDraftPicks = true;
+            var requestId = Guid.NewGuid().ToString("D");
+            SetStatus("Requesting a new deck-building offer from the server...");
+            RefreshStaticUi();
+
+            try
+            {
+                var client = new ServerRunClient(AccountServerUrl);
+                var response = await client.RerollDraftOfferAsync(
+                    AccountSessionState.SessionToken,
+                    AccountSessionState.ActiveRunId,
+                    pickIndex,
+                    _draftRerollsUsed,
+                    requestId,
+                    _draftPickSaveCancellation.Token);
+                AccountSessionState.ApplyRerollDraftOfferResponse(response);
+                ApplyDraftRerollState(response.ResolvedDraftRerollsUsed, response.ResolvedDraftRerollLimit);
+                PresentAuthoritativeDraftState(
+                    response.ResolvedDraftPickCardIds,
+                    response.ResolvedCurrentOfferCardIds);
+                SetStatus(
+                    $"Draft offer rerolled by the server ({response.ResolvedDraftRerollsUsed}/{response.ResolvedDraftRerollLimit} used).");
+            }
+            catch (OperationCanceledException)
+            {
+                // Scene shutdown or a superseding request cancelled this reroll.
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"After333 authoritative draft reroll failed: {ex.Message}");
+                var restored = await TryRestoreAuthoritativeDraftStateAfterPickFailureAsync();
+                if (!restored && this != null)
+                {
+                    SetStatus(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
+                    _draftOverlayPresenter?.ShowValidationMessage(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
+                }
+            }
+            finally
+            {
+                if (this != null)
+                {
+                    _isSavingDraftPicks = false;
+                    CancelDraftPickSave();
+                    RefreshStaticUi();
+                }
+            }
+        }
+
+        private void ApplyDraftRerollState(int rerollsUsed, int rerollLimit)
+        {
+            _draftRerollsUsed = Math.Max(0, rerollsUsed);
+            _draftRerollLimit = Math.Max(0, rerollLimit);
+            _draftOverlayPresenter?.SetRerollState(_draftRerollsUsed, _draftRerollLimit);
         }
 
         private void PresentAuthoritativeDraftState(
