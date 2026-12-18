@@ -123,7 +123,7 @@ User decisions:
 - At most **3 rerolls per run**. Free (no gold or ticket cost).
 - The Legendary opening offer can be rerolled; it counts toward the same 3.
 - The discarded cards may appear again in the new offer (a completely new random draw under the normal rarity weights, copy limits and Legendary-opening rule). Even the same set can, rarely, come back.
-- DeckBuilding shows a `리롤 n/3` button (pixel refresh icon + text) under the current-deck panel, in place of the former "스크롤해서 전체 목록 보기" hint. At 0 the button stays visible but grey and disabled. The tutorial, loading/error screens and the completed deck show no reroll button.
+- DeckBuilding shows a `리롤 n/3` button (pixel refresh icon + text) under the current-deck panel, in place of the former "스크롤해서 전체 목록 보기" hint. At 0 the button stays visible but grey and disabled. Loading/error screens and the completed deck show no reroll button. The tutorial shows the same button with a local practice count (2026-12-18, `CC-20261218-07`): it responds only on its reroll practice step, swaps in an authored offer once (`리롤 3/3` → `2/3`) and never calls the server.
 
 Server authority and persistence:
 

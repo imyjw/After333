@@ -1,14 +1,511 @@
-﻿# After333 — 공통 진행 현황
+﻿# 33OR3 — 공통 진행 현황
 
-갱신: **2026-12-12 KST**, 담당: Claude Code. 소스 기준 `main` / HEAD `18e21591`(2026-12-12 전투 자동 복귀 `CC-20261212-05`, 푸시 완료) ← `a98e524d`(2026-12-11 소환물 그림 지연 로딩·상대 소환 공개 순서·PvP 턴 타이머 보정, 푸시 완료; 그 아래 `c3eee06e`에 `CC-20261209-02~03`·`CC-20261209-05~08`·`CC-20261210-01~10` 포함). 미커밋: `CC-20261211-06~07`, `CC-20261212-01~04`. 운영: `Lightsail_20261212_004534`(2026-12-12, 마이그레이션 `0030` 적용 — 사용자 보고. 미커밋 작업 트리에서 빌드했으므로 포함 범위는 배포 당시 작업 트리 기준이며 이 문서에서 다시 확인하지 않았다). 이 파일은 Codex·Antigravity·Claude Code의 현재 상태 요약이며 이전 대화나 실서비스 전수 검증을 대신하지 않는다. 공통 작업 규칙은 [AGENTS.md](AGENTS.md)(Claude Code는 [CLAUDE.md](CLAUDE.md) 경유). 새 에이전트 첫 사용은 [최근 개발 인계](docs/antigravity_handoff.md) → [협업 절차](docs/agent_collaboration.md)를 읽는다.
+갱신: **2026-12-18 KST**, 담당: Claude Code. 소스 기준 `main` / HEAD `828b3efd`(2026-12-12 커밋 정리: `ba053456` 리롤 `CC-20261212-01`, `481be213` 강화 증가량 `CC-20261211-07`·`CC-20261212-03`, `828b3efd` 문서 `CC-20261212-02`·`-04`; 미푸시) ← `52c1f897`·`18e21591`(전투 자동 복귀 `CC-20261212-05`, 푸시 완료) ← `a98e524d`(2026-12-11, `CC-20261211-06` 포함, 푸시 완료; 그 아래 `c3eee06e`에 `CC-20261209-02~03`·`CC-20261209-05~08`·`CC-20261210-01~10` 포함). 미커밋 소스 완료·격리 검증: `CC-20261212-06~08`(보너스 던전·별의 조각·요일 던전, [규칙](docs/daily_dungeon.md), 마이그레이션 `0031`~`0033`), 경제 개편 설계 `CC-20261213-01`([경제 설계안](docs/economy_design.md)) · 1단계 `CC-20261213-02`(`0034`) · 2단계 `CC-20261213-03`(`0035`) · 3단계/주간 보고서 `AG-20261213-01`(`0036`) · 카드팩 개봉 전용 씬/미개봉 보관함/관리자 선물함 6종 카드팩 지급 `AG-20261213-02`(`0037`~`0038`, 모두 미커밋·미배포). 폰트 SDF 2개(`ThaleahFat_TTF SDF.asset`)의 미커밋 변경은 Editor가 동적 아틀라스를 채운 것이라 커밋하지 않았다. 운영: `Lightsail_20261212_004534`(2026-12-12, 마이그레이션 `0030` 적용 — 사용자 보고. 미커밋 작업 트리에서 빌드했으므로 포함 범위는 배포 당시 작업 트리 기준이며 이 문서에서 다시 확인하지 않았다). 이 파일은 Codex·Antigravity·Claude Code의 현재 상태 요약이며 이전 대화나 실서비스 전수 검증을 대신하지 않는다. 공통 작업 규칙은 [AGENTS.md](AGENTS.md)(Claude Code는 [CLAUDE.md](CLAUDE.md) 경유). 새 에이전트 첫 사용은 [최근 개발 인계](docs/antigravity_handoff.md) → [협업 절차](docs/agent_collaboration.md)를 읽는다.
 
 ## 진행 중 작업 예약
 
-현재 이 문서에 등록된 활성 작업 없음. 실제 다른 작업자의 활동까지 확인한 뜻은 아니다. 새 작업자는 현재 checkout·사용자 변경을 확인한 뒤 아래에 범위를 예약한다(`AG-`/`CDX-`/`CC-YYYYMMDD-NN`).
+새 작업자는 현재 checkout·사용자 변경을 확인한 뒤 아래에 범위를 예약한다(`AG-`/`CDX-`/`CC-YYYYMMDD-NN`).
 
 | 작업 ID | 담당 | 목표 / 완료 조건 | 파일 범위 | branch / checkout | 상태·다음 행동 |
 |---|---|---|---|---|---|
-| (현재 등록된 활성 작업 없음) | - | - | - | - | - |
+| `CC-20261218-12` | Claude Code | 에디터 Play 모드에도 프레임 설정(기본 60) 적용, 관련 테스트 수정, 전체 EditMode에서 새 실패 0 확인 | `Runtime/Presentation/Settings/After333DisplaySettings.cs`, `Tests/EditMode/FrameRateAndMulliganPreviewTests.cs`, `docs/audio_settings.md` | `main` / 검증 사본 | **완료·예약 해제**(2026-12-18). `After333DisplaySettings.Apply()`가 에디터에서도 `Application.targetFrameRate`를 설정(`AppliesInThisRuntime` 제거), 테스트는 30/60 설정이 바로 적용되는지 확인하도록 변경. 검증 사본 전체 EditMode(에디터 제한 켬) 4,947/4,989, 30분: 실패 42개 = 기준(CC-20261218-09 제한 없음) 41개 + `AiPhaseOneOverhaulTests.LethalSolver_FindsFiveStepLethalChainBeyondDepthThree` 1개. 이 테스트는 Play 모드와 무관한 일반 테스트이고 해결기가 시간 제한(Stopwatch)으로 탐색해 PC 부하에 따라 흔들림; `AiPhaseOneOverhaulTests`·`FrameRateAndMulliganPreviewTests` 재실행 45/45(`TestResults/cc1812_{full,lethal}.xml`). 사용자 Editor Play 모드 체감은 미확인 |
+| `CC-20261218-11` | Claude Code | 에디터 프레임 제한 대비 2단계: 나머지 깨지는 테스트 26개(17개 클래스: 마법·전투 연출, 멀리건, 피격음·배경음, 상대 카드 공개, 보유 카드 상세창)를 `PlayerLoopFrames.Next()`로 수정. 제한 없음·에디터 60프레임 제한 모두 통과 | `Tests/EditMode/` 해당 17개 테스트 파일 | `main` / 검증 사본에서 측정 | **완료·예약 해제**(2026-12-18). 게임 소스 무변경. 17개 파일의 `yield return null` 172곳을 `PlayerLoopFrames.Next()`로 교체. 검증 사본 193개: 제한 없음 188/193, 에디터 60프레임 제한 188/193으로 같음(`TestResults/cc1811a_{base,cap60}.xml`). 남은 실패 5개(`TwoSlotsUseLoweredAnchor…`, `FiveCardHand…`, `BothDirectionsStayOnTile…`, `FailedCommandAndUnconfirmedSnapshot…`, `TrapShortDrag…`)는 CC-20261218-09 기준 측정에서도 제한 없이 실패하던 기존 실패. 1·2단계로 프레임 제한 때문에 깨지던 48개 모두 해결. 남은 일: 에디터에 제한 켜기(`AppliesInThisRuntime`)와 `FrameRateAndMulliganPreviewTests`의 에디터 미적용 검사 수정, 전체 스위트 확인 |
+| `CC-20261218-10` | Claude Code | 에디터 프레임 제한 대비 1단계: 빙결/스턴·방전 연출, 손패 드래그·드로우 테스트(22개)를 프레임률과 무관하게 수정. 제한 없음·에디터 60프레임 제한 모두 통과 | `Tests/EditMode/`(StunFreezeVfx·DrainedStatusVfx·HandCardDragLifecycle·HandDrawPresentation 테스트, 새 공용 대기 도우미) | `main` / 검증 사본에서 측정 | **완료·예약 해제**(2026-12-18). 게임 소스 무변경. 원인: EditMode 테스트는 에디터 틱마다 재개되는데, 프레임 제한이 있으면 틱 사이에 게임 프레임이 안 돌 수 있어 `yield return null`이 Update/LateUpdate 실행을 보장하지 못함. 새 `Tests/EditMode/PlayerLoopFrames.cs`(+`.meta`)의 `PlayerLoopFrames.Next()`가 `Time.frameCount`로 실제 프레임을 기다림(Play 모드 밖에서는 기존처럼 한 틱). 4개 파일의 `yield return null` 109곳을 교체. 검증 사본 4개 클래스 45개: 제한 없음 45/45, 에디터 60프레임 제한 45/45(`TestResults/cc1810a_{base,cap60}.xml`), 측정용 임시 변경 복구 확인. 남은 단계: 나머지 26개(마법 연출·멀리건·피격음·배경음 등) 같은 방식 적용 후 에디터 제한 켜기 |
+| `CC-20261218-09` | Claude Code | 측정만: 에디터에 60프레임 제한을 걸면 EditMode 테스트가 얼마나 깨지는지(전체 스위트, 제한 없음 기준과 비교) | 검증 사본만(`C:\After333Validation`, 측정용 임시 변경 후 복구), 결과는 PROGRESS·`docs/conversation_decisions.md` | `main` / 검증 사본 | **완료·예약 해제**(2026-12-18). 소스 무변경. 전체 EditMode 4,989개: 제한 없음 41개 실패(기존), 에디터 60프레임 제한 시 90개 실패 → **새로 깨지는 테스트 49개**(22개 클래스; 그중 1개는 에디터 미적용을 확인하는 `FrameRateAndMulliganPreviewTests` 자체), 제한으로 고쳐지는 것 0. 깨지는 테스트는 주로 프레임 수·경과 시간에 기대는 연출 테스트(빙결/스턴·방전 VFX 각 6, 손패 드래그 6, 드로우 4, 마법 연출 등). 실행 시간 32분 → 31분으로 차이 없음. 검증 사본 복구 확인(`TEMP-MEASURE` 없음). 결과 `C:\After333Validation\TestResults\cc1809_{base,cap60}.xml` |
+| `CC-20261218-08` | Claude Code | 전투 개선 4차 1·3번: 화면 초당 60프레임(설정 `프레임 30/60`, 기본 60), 멀리건 카드 길게 누르기 미리보기 | 새 `Runtime/Presentation/Settings/After333DisplaySettings.cs`, `GlobalSettingsMenuController.cs`(진동 줄에 프레임 함께 배치), `Battle/BattleMulliganOverlayPresenter.cs`, `ui_{ko,en}.json`(새 `settings.frame_rate*` 키만), `Tests/EditMode/FrameRateAndMulliganPreviewTests.cs`, 관련 docs | `main` / `C:\Project_333` | 소스 완료·격리 검증(아래 항목, 예약 해제), 미커밋 |
+| `CC-20261218-07` | Claude Code | 튜토리얼 간소화: 6장 → 4개 주제(게임 흐름과 덱 빌딩 / 자원 시스템 / 전투 시스템 / 상점과 카드 강화), 시작 화면 튜토리얼 버튼마다 선택 창, 수동 선택 2장 + 리롤 실습, 카드팩 개봉·강화 실습 제거, 전력 소모 1줄 / 덱 화면 보너스 던전 정보 아이콘 | `Runtime/Application/Tutorial/`, `Runtime/Presentation/Tutorial/`, `GameStartSceneController.Tutorial*.cs`, Draft·Shop·OwnedCards·PackOpening·Battle의 `*TutorialPractice*.cs`, `DraftOverlayPresenter(.Reroll).cs`, `DraftSceneController*.cs`(정보 아이콘), `ui_{ko,en}.json`(새 `draft.bonus_info_*`), 튜토리얼·리롤 관련 EditMode 테스트, `docs/tutorial_*`·`docs/draft_rules.md`·`AGENTS.md`·`docs/conversation_decisions.md` | `main` / `C:\Project_333` | 소스 완료·격리 검증(아래 항목, 예약 해제), 미커밋 |
+| `CC-20261218-06` | Claude Code | 전투 칸에 방어력 띠: 물리·마법 방어력이 0보다 크면 스탯 바 위에 방패 아이콘+숫자, 방전이면 숨김 | `Runtime/Presentation/Battle/TileTextView.cs`(partial 선언만)·새 `TileTextView.DefenseStrip.cs`, `Tests/EditMode/OccupantDefenseStripTests.cs`, 관련 docs | `main` / `C:\Project_333` | 소스 완료·격리 검증(아래 항목, 예약 해제), 미커밋 |
+| `CC-20261218-05` | Claude Code | 전투: 손패가 가득 차 버려진 드로우 카드를 양쪽에 공개(연출+전투기록), 남은 10초 째깍 소리, 내 턴 시작 진동 + 설정 `진동` 켜기/끄기(기본 켜짐) | 공용 `Domain/Battle/BattleState.cs`·`Application/Services/BattleDrawService.cs`, `Application/Online/BattleEventDto.cs`·`BattleCombatLogEntryDto.cs`(enum 끝에 새 값), 서버 `Messages/BattleEventDto.cs`·`BattleSessions/BattleSession.cs`, `Runtime/Presentation/`(Battle·Hand·Settings), `ui_{ko,en}.json`, 새 효과음 `Resources/Project333/Audio/Common/TurnTimerTick.wav`, 테스트·`AiChecks`, 관련 docs | `main` / `C:\Project_333` | 소스 완료·격리 검증(아래 항목, 예약 해제), 미커밋·서버 미배포 |
+| `CC-20261218-04` | Claude Code | 전투 씬: 안 되는 행동에 이유 안내(행동 못 하는 소환물·상대 턴·연출 중), 개발용 전투 오류 문구 정리 | `Runtime/Presentation/Battle/`(BattlePlayerInputController·새 BattleActionBlockReasons·새 BattleBootstrapper.InputFeedback), `ui_{ko,en}.json`(`battle.blocked_*` 새 키, `error.battle_*`·`match.connection_failed_powershell` 문구만 — `CC-20261218-03`의 이름 키와 겹치지 않음), `Tests/EditMode/BattleActionBlockReasonTests.cs`, 관련 docs | `main` / `C:\Project_333` | 소스 완료·격리 검증(아래 항목, 예약 해제), 미커밋·미배포 |
+| `CC-20261218-03` | Claude Code | 게임 이름 변경 **After333 → 33OR3**: 사용자에게 보이는 이름(앱·서버 표시 이름·공개 웹 페이지 원본)과 현행 문서만 변경. 내부 식별자·도메인·패키지 ID·과거 기록은 유지. `productName`·시작 화면 로고·카드팩 6종 그림은 사용자 확인 후 변경 | `ui_{ko,en}.json`(3개 키), `Project333ClientBuildInfo.cs`, `GoogleIdTokenProvider.cs`, `NicknameRules.cs`, `Editor/` 씬 빌더·대화상자 문구, `DeckBuilding_VSlice.unity`(1줄), 서버 `Program.cs`·`GuestAuthService.cs`·일부 `Tools/`, `Web/after333.com/`, `AGENTS.md`·`CLAUDE.md`·`README.md`·`docs/` 현행 문서 | `main` / `C:\Project_333` | 소스 완료·격리 검증(아래 항목, 예약 해제), 미커밋·미배포 |
+| `CC-20261218-02` | Claude Code | 덱 빌딩: 방금 고른 카드 줄 자동 스크롤·강조, 요일 던전 표시+초기화까지 남은 시간 | `Runtime/Presentation/Draft/`(DraftOverlayPresenter·DeckListColumnsView·DraftSceneController.DailyDungeon), `ui_{ko,en}.json`, `Tests/EditMode/DeckBuildingPickFeedbackTests.cs`, 관련 docs | `main` / `C:\Project_333` | 소스 완료·격리 검증(아래 항목, 예약 해제), 미커밋·미배포 |
+| `CC-20261218-01` | Claude Code | 게임 전체 UI 다국어화 3·4단계(`AG-20261215-07` 인계): 3단계 런 흐름(드래프트/덱 빌딩·요일 던전·런 보상·매칭) → 4단계 전투 화면·클라이언트 오류 메시지 + 전체 EditMode 회귀(신규 실패 0)·UI 검증기 오류 0/경고 0. 5단계(튜토리얼)는 **사용자 보류**(2026-12-18, 전면 개편 예정) | `Resources/Project333/Localization/ui_{ko,en}.json`, `Runtime/Presentation/`(Draft·Battle·Hand·Online·Localization), `Runtime/Application/Accounts/`(Unity 전용 클라이언트; `GameIdRegistrationRules`·`NicknameRules` 제외), `Tests/EditMode/UiLocalizationPhase{3,4}Tests.cs`(+`.meta`), `docs/conversation_decisions.md`, `PROGRESS.md` | `main` / `C:\Project_333` | 3·4단계 소스 완료·격리 검증(아래 항목, 예약 해제), 미커밋·미배포; 튜토리얼은 사용자 보류 |
+| `AG-20261215-07` | Google Antigravity | 게임 전체 UI 다국어화 1·2단계: `ui_ko.json`·`ui_en.json` 분리 로더(`After333Localization.T/Tf`)·검증기 구축 + 1단계(설정·공용 크롬·선물함·광고·시작 화면) + 2단계(상점·카드팩 개봉·보유 카드 크롬/필터/런 덱/직접 구매/강화표) 한/영 실시간 전환 | `Resources/Project333/Localization/ui_{ko,en}.json`, `Runtime/Presentation/Localization/`, `Editor/Project333CardLocalizationValidatorMenu.cs`, `Runtime/Presentation/`(Settings·Ads·GameStart*·공용 뷰·Shop·PackOpening·OwnedCards), `Tests/EditMode/UiLocalizationPhase{1,2}Tests.cs`, `docs/conversation_decisions.md`, `PROGRESS.md` | `main` / `C:\Project_333` | 1·2단계 소스 완료·격리 검증(아래 항목, 예약 해제), 미커밋·미배포; 3~5단계는 Claude Code 인계 |
+| `AG-20261215-06` | Google Antigravity | 전체 카드 다국어화 5단계: 구 한글 `CardArtwork/*.png` 117종 외부 백업 + `CardArtworkBlank/` 통합 단일 베이스(`CardArtwork/` 768×1024 + `Localization/CardResourceIconsAtlas.png`) 전환 + 전수 EditMode 검증 + 문서 최종 정리 | `Resources/Project333/CardArtwork/`, `CardArtworkBlank/`(삭제), `Localization/`, `Runtime/Presentation/Localization/`, `Editor/`, `Tools/Localization/ImportBlankCards.py`, 관련 EditMode 테스트, `docs/`(`card_authoring_checklist.md`·`card_localization_glossary.md`·`conversation_decisions.md`), `PROGRESS.md` | `main` / `C:\Project_333` | 소스 완료·격리 검증(아래 항목, 예약 해제), 미커밋·미배포 |
+| `AG-20261215-05` | Google Antigravity | 전체 카드 다국어화 4단계: 카드 주변 UI 텍스트 5곳(팩 개봉·보상 카드명, 드래프트/덱 목록 카드명, 길게 누르기 키워드·상태 툴팁, 보유 카드 상세창, 전투 기록 카드명) 한/영 연동 및 실시간 전환 검증 | `Runtime/Presentation/Localization/`, `PackOpening/`, `Shop/`, `Draft/`, `OwnedCards/`, `Battle/`(Tooltips·CombatLog·Bootstrapper), `Tests/EditMode/CardAdjacentUiLocalizationTests.cs`, `PROGRESS.md` | `main` / `C:\Project_333` | 소스 완료·격리 검증(아래 항목, 예약 해제), 미커밋·미배포 |
+| `AG-20261215-04` | Google Antigravity | 전체 116종 카드 다국어화 2·3단계: Inbox 전량 `CardArtworkBlank/` 변환 + 미연동 카드 표시 화면 7곳 연동 + 전 116종 `cards_ko.json`·`cards_en.json` 구축 및 전수 자동 검증 | `Resources/Project333/CardArtworkBlank/`, `Resources/Project333/Localization/cards_{ko,en}.json`, 미연동 Presentation 뷰 7곳, `Tests/EditMode/CardLocalizedFacePilotTests.cs`, `PROGRESS.md` | `main` / `C:\Project_333` | 소스 완료·격리 검증(아래 항목, 예약 해제), 미커밋·미배포 |
+| `AG-20261215-03` | Google Antigravity | 전체 116종 카드 다국어화 1단계: 언어별 분리 JSON(`Localization/cards_ko.json`, `cards_en.json`)·정식 `After333Localization` API·`Tools/Localization/ImportBlankCards.py`·Editor 검증 메뉴·`docs/card_localization_glossary.md` 구축 | `.gitignore`, `Resources/Project333/Localization/`, `Runtime/Presentation/Localization/`, `Editor/Project333CardArtworkImporter.cs`, `Editor/Project333CardLocalizationValidatorMenu.cs`, `Tools/Localization/ImportBlankCards.py`, `docs/card_localization_glossary.md`, `Tests/EditMode/CardLocalizedFacePilotTests.cs`, `PROGRESS.md` | `main` / `C:\Project_333` | 소스 완료·격리 검증(아래 항목, 예약 해제), 미커밋·미배포 |
+| `AG-20261215-02` | Google Antigravity | 다국어 카드 파일럿 9종 확장(`Hero`·`RandomMachine`·`BiochemicalBomb`·`KillingStar`·`ExplosiveReactiveArmour`·`IllusionArray` 추가) + `CardLocalizedFaceOverlay` TMP SDF·인라인 자원 아이콘·3종 효과 박스 자동 분류 업그레이드 | `Resources/Project333/CardArtworkBlank/`(추가 6종 PNG + `CardResourceIconsAtlas.png` + `.meta`), `Resources/Project333/Data/card_localization_pilot.json`, `Runtime/Presentation/Localization/`, `Tests/EditMode/CardLocalizedFacePilotTests.cs`, `PROGRESS.md` | `main` / `C:\Project_333` | 소스 완료·격리 검증(아래 항목, 예약 해제), 미커밋·미배포 |
+| `AG-20261215-01` | Google Antigravity | 다국어 카드 런타임 오버레이 파일럿(3종: `A-111`, `Cerberus`, `Earthquake`): 글자 없는 베이스 PNG + 경량 한/영 전환(`After333Localization`) + `CardLocalizedFaceOverlay` + 설정 창 언어 토글 + 주요 카드 뷰(보유카드·프리뷰·드래프트·팩 개봉·전투 손패) 연동 | `Resources/Project333/CardArtworkBlank/`(3종 PNG+`.meta`), `Resources/Project333/Data/card_localization_pilot.json`, `Runtime/Presentation/Localization/`, `GlobalSettingsMenuController.cs`, 주요 카드 뷰 5곳, `Tests/EditMode/CardLocalizedFacePilotTests.cs`, `PROGRESS.md` | `main` / `C:\Project_333` | 소스 완료·격리 검증(아래 항목, 예약 해제), 미커밋·미배포 |
+| `AG-20261214-04` | Google Antigravity | 공용 뒤로 가기 버튼(3-D 다크 차콜 슬레이트 · 기본/눌림 2종) 제작 및 5개 씬(드래프트·덱빌딩/요일던전·상점·카드팩 개봉·보유 카드) 좌상단 동일 위치(`24, -24`, `86×86`) 통일 배치 | `Assets/Project333/Resources/Project333/UI/CommonBackButton_{Normal,Pressed}.png`(+`.meta`), `Runtime/Presentation/CommonBackButtonPresenter.cs`, `DraftSceneController`, `DraftOverlayPresenter`, `ShopSceneController`, `OwnedCardsSceneController`, `CardPackOpeningSceneController`, `AccountWalletHeaderLayout`, 관련 EditMode 테스트, `PROGRESS.md` | `main` / `C:\Project_333` | 소스 완료·격리 검증(아래 항목, 예약 해제), 미커밋·미배포 |
+| `AG-20261214-03` | Google Antigravity | 게임 시작 씬 메인 5버튼(게임 시작·요일 던전 동적 4종·상점·카드팩 개봉·보유 카드) 2행 아이콘화(윗줄 2 + 아랫줄 3) 및 눌림 상태 전용 스프라이트·인터랙션 연출 | `Assets/Project333/Resources/Project333/StartScene/Icons/`(16종 PNG+`.meta`), `Assets/Project333/Runtime/Presentation/StartIconButtonAnimator.cs`, `GameStartSceneController.IconMenu.cs`·`GameStartSceneController*.cs`, `Tests/EditMode/StartIconMenuTests.cs`, `PROGRESS.md` | `main` / `C:\Project_333` | 소스 완료·격리 검증(아래 항목, 예약 해제), 미커밋·미배포 |
+| `AG-20261214-02` | Google Antigravity | 카드팩 개봉 연출 리뉴얼 2·3단계: `OpponentCardBack2.png` 기반 3박자 폭발·5장 카드 호선 방출·9-Slice 라운드 글로우 프레임·입체 2.5D 뒤집기·희귀도별 차별화 연출(레어~전설 스포트라이트/이중 충격파/상승 불티/호일 스윕)·골드 변환 스파크 | `Assets/Project333/Runtime/Presentation/PackOpening/CardPackTearAltarView.cs`, `Tests/EditMode/CardPackOpeningSceneTests.cs`, `PROGRESS.md` | `main` / `C:\Project_333` | 소스 완료·격리 검증(아래 항목, 예약 해제), 미커밋·미배포 |
+| `AG-20261214-01` | Google Antigravity | 카드팩 개봉 연출 리뉴얼 1단계: 단일 `CardPackClosed` UV 분할 기반 "하단 본체 고정 + 상단 절취 띠 실시간 36×4 찢김/말림" 애니메이션, 절취선·틈새 빛 새어나옴 개선, 선반/드래그 고스트 중앙 정렬 보정 | `Assets/Project333/Runtime/Presentation/PackOpening/`(`CardPackTearMeshGraphic.cs`, `CardPackTearAltarView.cs`, `CardPackOpeningSceneController.cs`, `CardPackVisualCatalog.cs`), `Tests/EditMode/CardPackOpeningSceneTests.cs`, `docs/conversation_decisions.md`, `PROGRESS.md` | `main` / `C:\Project_333` | 1단계 소스 완료·격리 검증(아래 항목, 예약 해제), 사용자 에디터 Play 확인 후 2·3단계 진행 대기 |
+| `AG-20261213-02` | Google Antigravity | 카드팩 개봉 전용 씬(`CardPackOpening_VSlice`) + 미개봉 보관함(`user_pack_inventory`) + 절취선 드래그 개봉·모두 열기 + 6종 카드팩 아트 & 개봉 효과음 + 상점/런/요일 던전 보관함 적립 전환 + 튜토리얼 상점→개봉 씬 실습 + 선물함 관리자 6종 카드팩 지급 | 마이그레이션 `0037`~`0038`, 서버 Shop/Packs/Runs/BattleResults/Gifts/Auth/Program·`ManageGifts.ps1`·`WeeklyEconomyReport.sql`, `Assets/CardPackOpening_VSlice.unity`, `EditorBuildSettings`, 6종 팩 PNG/WAV & `.meta`, 앱 PackOpening/Shop/Draft/GameStart/GiftInbox/Tutorial/Accounts, RunAuthorityChecks·EditMode 테스트, 문서 | `main` / `C:\Project_333` (CC-20261212-06~08, CC-20261213-02~03, AG-20261213-01 미커밋 변경 위) | 소스 완료·격리 검증(아래 항목, 예약 해제), 미커밋·미배포 |
+| `CC-20261213-03` | Claude Code | 경제 개편 2단계(설계 §5·§6): 카드 직접 구매, 남는 사본 골드 변환, 강화 요청 비용 확인, 런 카드팩 추첨 경로 통합 | 새 마이그레이션 `0035`, 서버 Cards/Shop/Runs/BattleResults/Economy·Program, 앱 보유 카드 상세·상점·런 보상·요일 던전·대기 작업 복구, 관련 검사·문서 | `main` / `C:\Project_333` (02 미커밋 변경 위에서 작업) | 소스 완료·격리 검증(아래 항목), 미커밋·미배포 |
+| `CC-20261213-02` | Claude Code | 경제 개편 1단계([설계](docs/economy_design.md) §14): 강화 비용·상점 가격·런/요일 던전 보상·광고·신규 마스터 기프트·가격 서버 관리·구매 가격 필수 확인 | 새 마이그레이션 `0034`, 서버 Shop/Cards/Runs/DailyDungeon/Ads/Auth/Gifts·Program, 공용 `CardUpgradeRules`, 앱 상점·보유 카드·요일 던전·런 보상·튜토리얼, 관련 검사·문서 | `main` / `C:\Project_333` (06~08 미커밋 변경 위에서 작업) | 소스 완료·격리 검증(아래 항목), 미커밋·미배포 |
+| `CC-20261212-06` | Claude Code | 규칙 문서 + 보너스 던전(런당 1회, 승리 시 골드 10 + 런 1승) / 서버·앱·튜토리얼·검사 | `docs/daily_dungeon.md`, `Challenges/`, `BattleResults/BattleResultStore.cs`, 새 마이그레이션, Draft·Tutorial·BattleAutoReturn 문구, 관련 테스트·문서 | `main` / `C:\Project_333` | 소스 완료·격리 검증(아래 항목), 미커밋 |
+| `CC-20261212-07` | Claude Code | 별의 조각: 지갑·강화 비용(카드 3/13/33, 골드 10/100/333, 별의 조각 3/33/333)·상점 판매(33골드)·런 보상(3승당 1)·선물함·화면 | 지갑/강화/상점/런 보상/선물함 서버·DTO, OwnedCards·Shop·GameStart UI, 아이콘, 튜토리얼 강화 실습 | `main` / `C:\Project_333` | 소스 완료·격리 검증(아래 항목), 미커밋 |
+| `CC-20261212-08` | Claude Code | 요일 던전: 하루 1번 덱 빌딩·하루 3회·KST 자정·요일별 보상, 기존 씬 모드 재사용 | 새 마이그레이션·서버 Daily 서비스·Program 엔드포인트·BattleSession 연결, GameStart 버튼, Draft/DeckBuilding 모드, 자동 복귀 | `main` / `C:\Project_333` | 소스 완료·격리 검증(아래 항목), 미커밋 |
+
+## 2026-12-18 — 튜토리얼 4단계 간소화 · 선택 창 · 덱 화면 보너스 던전 정보 아이콘 (`CC-20261218-07`, 소스 완료·격리 검증, 미커밋)
+
+- **사용자 결정**: 자원·전투는 깊게, 덱 빌딩·덱 화면·상점·강화는 짧게. 6장 → `1. 게임 흐름과 덱 빌딩` / `2. 자원 시스템` / `3. 전투 시스템` / `4. 상점과 카드 강화`. 시작 화면 튜토리얼 버튼은 **누를 때마다** 세로 목록 선택 창(제목만, ‘처음부터’ 없음 — 1이 도입부터). 수동 선택 2장 + **실제 리롤 버튼 실습** 1회, 카드팩 개봉·절취선·강화 실습 제거, 전력 소모는 전투에 한 줄(리롤·전력 소모 대사는 사용자 문장 그대로). 빠진 내용은 따로 안내하지 않고 첫 방문 안내도 만들지 않음. 보너스 던전은 덱 화면 버튼의 `i` 아이콘으로 설명.
+- **결과**: 136단계(대사 102·실습 34) → **82단계**(대사 56·실습 26), 예상 약 20~30분 → 13~20분(글자 수·실습 수로 어림, 실측 아님). 대본: [tutorial_script_ko.md](docs/tutorial_script_ko.md), 구현: [tutorial_implementation.md](docs/tutorial_implementation.md).
+- **코드**: `TutorialSession.cs`(Steps 82개, 경계 `FirstChapterStep` 2 / `SecondChapterStep` 14 / `ThirdChapterStep` 46 / `FourthChapterStep` 76, 전투 시작 `ResourceBattleStep` 21, `SelectChapter(1~4)`, `ManualDraftPicks` 2, 새 `TutorialAction.RerollOffer`·Cue 4개는 enum 끝에 추가, 기존 값 유지). 새 `TutorialChapterSelectionView.cs`(시작 화면·튜토리얼 공용 목록), `GameStartSceneController.Tutorial.cs`(버튼 → 목록, 고른 번호만 `TutorialRuntimeIsolation.RequestEntry(chapter)`로 전달), `TutorialSceneController*.cs`(장면 선택을 단계 번호 대신 `Chapter`·Cue로, 6장 오프셋 하드코딩 제거, 4단계는 설명만), `DraftOverlayPresenter(.Reroll).cs`(튜토리얼 로컬 리롤: 실습 단계에서만 눌림, 서버 요청 없음), `OwnedCardsSceneController.TutorialPractice.cs`(`ShowTutorialCardDetail` 표시 전용), `BattleBootstrapper.TutorialPractice.cs`(장 번호 매핑). 새 `DraftSceneController.BonusDungeonInfo.cs` + `ui_{ko,en}.json` `draft.bonus_info_title/body`(본 런 덱 화면만, 덱 빌딩·요일 던전·튜토리얼 숨김, 서버 요청 없음). 상점·카드팩 개봉 씬의 튜토리얼 훅은 남겼으나 튜토리얼에서 쓰지 않음. 튜토리얼 문구는 다국어화 보류 결정대로 한국어.
+- **검증**: 격리 Unity EditMode(`C:\After333Validation\TestResults\cc1807g.xml`, 튜토리얼·리롤·덱 화면·카드팩·다국어 등 26개 클래스) **299/302 PASS**. 새 테스트: `BonusDungeonInfoButtonTests`(2), `TutorialSessionTests`·`TutorialSceneControllerTests` 새 사례(선택 창 세로·제목, 시작 화면 요청 주제, 리롤 실습, 4단계 설명만), `GameStartTutorialEntryTests`(버튼마다 목록·닫기). 남은 3건은 이번 변경 밖: `TutorialCombatBattleTests.ActualCombat…`(골렘 남은 HP 13, 기대 23 — 공용 전투 수치, 이번에 건드리지 않음), `TutorialCombatBattleTests.AttemptBuildingMove…`(안내창 `activeSelf` false, 문구·실습 완료는 통과), `CardPackOpeningSceneTests.ActualStartScene…`(시작 씬 카드팩 버튼 순서, 사용자 Editor가 `GameStart_VSlice.unity`를 15:29 다시 저장 중). 이 3건이 이번 변경 전에도 실패하는지는 따로 기준 실행하지 않았다. 실기기·앱 빌드 미확인.
+- **다음 행동**: Play 모드로 시작 화면 → 선택 창 → 각 단계 흐름과 리롤 실습, 덱 화면 `i` 아이콘 위치를 눈으로 확인. 튜토리얼 문구 다국어화(보류 해제 시). 남은 3건 원인 확인.
+
+## 2026-12-18 — 게임 이름 After333 → 33OR3 (`CC-20261218-03`, 소스 완료·격리 검증, 미커밋·미배포)
+
+- **사용자 결정**: 공개 이름을 **33OR3**(숫자 33 + 영문 대문자 O·R + 숫자 3)으로 바꾼다. 시작 화면 로고는 33·3을 크게, OR은 작게, OR 뒤의 3은 붉은색. 카드팩 6종은 글자만 바꾼 시안대로. 앱 이름(`productName`)도 변경하고 이 PC의 Editor 저장값을 옮긴다. 결정 원문: [conversation_decisions](docs/conversation_decisions.md).
+- **화면·앱**: `ui_{ko,en}.json` 3키(`shop.reveal_missing_art`, `error.google_browser_done`·`_failed`), 설정 창 빌드 표시(`Project333ClientBuildInfo.FormatDisplay` → `33OR3 <버전>`), Windows Google 로그인 브라우저 완료 페이지 제목(`GoogleIdTokenProvider`), `DeckBuilding_VSlice.unity` 제목 기본 문자열 1줄(런타임에 지워지는 값), Editor 씬 생성 도구의 제목·부제(`DRAFT/SHOP/COLLECTION / 33OR3`)·선물 미리보기, Editor 검증 대화상자 제목. `ProjectSettings` `productName: 33OR3`(새 Windows 빌드는 `33OR3.exe`/`33OR3_Data`, Android 아이콘 이름 33OR3). Editor 저장값 49개를 레지스트리 `HKCU\Software\Unity\UnityEditor\DefaultCompany\33OR3`로 복사(이전 `...\After333` 키는 남겨 둠).
+- **그림**: 시작 화면 로고를 기존 명판·청록 3을 재사용해 다시 그림. 시작 씬이 실제로 쓰는 배경은 `_backgroundSprite`에 직접 연결된 `StartScene/GG.png`(2752×1536, 경로 설정보다 우선)이고, 같은 구도의 저해상도판 `GameStartBackground.png`·`GameStartBackgroundAfter333-20261002.png`(경로 기본값)도 함께 바꿈. 처음에는 GG.png를 쓰지 않는 후보로 오판해 빠뜨렸고, 사용자 Play 확인으로 발견해 같은 날 GG.png에 별도로 다시 그렸다(GG는 따로 렌더링한 판이라 명판 폭·위치가 달라 좌표를 새로 잡음). 이어서 사용자 요청으로 OR을 숫자 높이의 약 18%로 줄여 33과 3 사이 허리에 끼우고 세 숫자를 붙여 333처럼 보이게 다시 그림(세 장 모두). 이후 사용자가 명판까지 새로 디자인하기로 하고 이미지 도구로 만든 새 로고 시안(용암 균열 OR, 2000×1500 투명 PNG)을 제공했다. 요청대로 O 오른쪽 아래·R 왼쪽 위를 막던 바위 두 개를 같은 균열의 용암으로 메워 큰 균열과 합친 수정본을 `Art/Concepts/33OR3Logo_merged.png`에 저장(게임 미적용; 시작 배경 교체·배치는 다음 단계, 원본 오른쪽 아래의 생성 도구 표시는 손대지 않음). `UI/Shop/CardPackStates.png`의 `AFTER333` → `33OR3` 후 `Tools/Art/GenerateRarityCardPacks.py`의 `recolor_sheet`로 희귀도 5장 재생성(생성기 결과와 픽셀 일치 확인). 크기·파일 이름·`.meta` 그대로. 생성 스크립트와 원본 복원 방법은 세션 공유 메모 폴더 `rename_33OR3_cc20261218_03/`.
+- **서버(미배포)**: `Program.cs` 표시 이름 `33OR3 PvP Server`(`/`·`/health`·`/server/status`)·연결 메시지·시작 로그, `GuestAuthService` Google 연결 오류 문구 2개, `WeeklyEconomyReport.sql` 제목, `NewPublicPvpTesterBrief.ps1` 브리프 제목·파일 이름·실행 파일 이름. 공용 `NicknameRules` 금칙어에 `33or3` 추가(`after333` 유지 — 서버 배포 + 앱 빌드 때 반영).
+- **웹 원본**: `Web/after333.com/` 4페이지 + CSS 주석의 서비스 이름. 주소·문의 메일·약관 버전 날짜는 그대로. 공개 페이지는 이미 게시돼 있고(2026-12-18 확인, 버전 2026-12-09) 아직 이전 이름이다.
+- **문서**: `AGENTS.md` 제품 이름 규칙(23,581 bytes), `CLAUDE.md`, `README.md`, `implementation_contract.md`·`game_design.md` Product Naming, `docs/` 현행 문서 제목·본문, 테스터 안내의 실행 파일 이름(`33OR3.exe`).
+- **일부러 남긴 `After333`**: 코드·파일 이름(`After333Localization`·`After333SoundEffects`·`After333_Lobby.mp3`·`GameStartBackgroundAfter333-…png` 등), PlayerPrefs 키(`After333.*`·`Project333.*`), Android/iOS 플러그인 패키지·키 이름(`com.after333.*`), `com.after333.game`, `after333.com`·`api.after333.com`·`supportafter333@gmail.com`, `after333.service`·`/etc/after333`·DB 사용자, `AFTER333_*` 검사용 환경변수·임시 DB 이름, `%LOCALAPPDATA%\After333` 운영 도구 경로, `C:\After333Validation`, Editor 메뉴 경로 `After333/Visuals`, 개발 로그 접두어(`[After333 …]`, `[After333] …`), Google Cloud 프로젝트·OAuth 클라이언트 이름, 방화벽 규칙 이름, 날짜 있는 기록·`docs/archive/`·졸업/학기 발표 문서·과거 제작 기록, 사용하지 않는 배경 후보(`GG.png`·`배경화면후보.png`).
+- **테스트 추가**: `NicknameRulesTests`(33OR3·After333 금칙), `Project333ClientBuildInfoTests`(빌드 표시가 `33OR3 1.2.3`으로 시작), `UiLocalizationPhase1Tests.UiCatalog_UsesCurrentPublicGameName`(한/영 카탈로그에 새 이름, 옛 이름 없음).
+- **검증**: `C:\After333Validation` EditMode 관련 30개 클래스 **351/351 통과**(`TestResults\cc1803_rename3.xml`, UI 카탈로그 검증기를 부르는 다국어 1~4단계 테스트 포함). 서버 `Project333.PvpServer` Release 빌드 오류 0. 게임 글꼴(`NeoDunggeunmoPro`)로 렌더: 영문 O와 숫자 0(사선) 구별, 이름 폭 180 → 120으로 줄어 넘침 없음. 이번 변경 파일 `git diff --check` 새 경고 0, 새 파일 없음(`.meta` 누락 0). 첫 실행은 다른 세션이 검증 사본에 둔 임시 파일 `ZzTempBattleCapture.cs`의 컴파일 오류로 시작하지 못했고, 그 파일은 그 세션이 이후 지웠다.
+- **미검증**: Unity Editor Play 모드 실화면(로고·카드팩 표시), 실기기, Android 빌드의 아이콘 이름, Windows 빌드 실행 파일 이름, 서버 배포, 웹 게시.
+- **사용자 작업(저장소 밖)**: Google Auth Platform Branding 앱 이름, Google Play Console 앱 이름·스토어 등록정보, LevelPlay 대시보드 앱 이름, 웹 페이지 다시 게시(약관 버전은 유지하기로 결정 — 업로드만), 서버 배포(표시 이름·금칙어), 앱 다시 빌드. 도메인·패키지 ID는 바꾸지 않는다.
+
+## 2026-12-18 — 초당 60프레임 설정 · 멀리건 카드 길게 누르기 미리보기 (`CC-20261218-08`, 소스 완료·격리 검증, 미커밋)
+
+- **사용자 결정**: 네 번째 전투 개선 목록 중 1·3번 진행(추천안대로 설정 `프레임 30/60`, 기본 60).
+- **프레임(1번)**: 지금까지 아무 곳에서도 `Application.targetFrameRate`를 정하지 않아 휴대폰은 Unity 기본 30fps였다. 새 `After333DisplaySettings`(PlayerPrefs `After333.Display.FrameRate`, 30/60만, 기본 60)가 앱 시작 때 적용한다. **빌드된 앱에서만 적용하고 에디터는 그대로**: 에디터 Play 모드까지 60으로 묶으면 화면 갱신과 에디터 테스트 진행이 어긋나 기존 멀리건 연출 테스트 3개가 실패했다(검증 사본에서 적용을 끄면 3/3 통과로 확인). Windows는 VSync가 켜져 있으면 모니터 주기가 우선한다. 설정 화면의 진동 줄 오른쪽에 `프레임 [30] [60]`(진동 버튼도 같은 줄에 맞게 좁힘; 설정 창 높이 그대로).
+- **멀리건 미리보기(3번)**: 멀리건 카드 5장에 손패와 같은 길게 누르기 미리보기(`CardHoldPreview` → `DeckCardPreviewOverlay`, 강화 반영 능력치·특수효과 설명)를 붙였다. 미리보기를 연 누름은 교체 선택으로 이어지지 않는다. 코드: `BattleMulliganOverlayPresenter.AttachCardHoldPreview`.
+- **검증**: 격리 Unity EditMode 관련 9개 클래스 **96/97 PASS**(`cc1808b.xml`, 새 `FrameRateAndMulliganPreviewTests` 2개 포함). 남은 1개 `BattleMulliganDesignTests.FiveCardHand…`는 이전 기록부터 실패하던 기존 실패. 실제 휴대폰의 부드러움·발열·배터리는 미확인. 서버 변경 없음.
+
+## 2026-12-18 — 전투 칸에 방어력 띠 (`CC-20261218-06`, 소스 완료·격리 검증, 미커밋)
+
+- **사용자 결정**: 세 번째 전투 개선 목록 중 5번만 진행. 방전 상태에서는 방어력이 0이 되므로 띠도 숨긴다.
+- **동작**: 소환물의 현재 적용 방어력(`EffectivePhysicalDefense`/`EffectiveMagicDefense`, 버프 포함·방전이면 0)이 0보다 크면 스탯 바 바로 위에 작은 띠를 띄운다. 물리 방어는 빨간 방패, 마법 방어는 파란 방패 아이콘(길게 누르기 미리보기와 같은 그림) + 숫자. 0인 쪽은 표시하지 않고 둘 다 0이면 띠 없음. 양쪽 소환물 모두 표시(상대 은신 소환물도 기존 스탯 바처럼 표시). 환술 배지가 있으면 겹치지 않게 왼쪽으로 비킨다. 실행 중에만 만들고 씬에 저장하지 않음.
+- **조절**: TileTextView Inspector의 `Defense Strip` 묶음(표시 여부·높이 22·바와의 간격 2·아이콘 16×16·글자 16).
+- **수정**: `TileTextView.cs`(partial 선언 + `BindStatBar` 끝에서 호출), 새 `TileTextView.DefenseStrip.cs`.
+- **검증**: 격리 Unity EditMode 관련 10개 클래스 **90/90 PASS**(`cc1806.xml`, 새 `OccupantDefenseStripTests` 2개: 값·위치·방전 숨김·상대 표시·환술 배지 회피·글자 잘림 없음). 단독 타일 캡처(`TestResults/cc1806_strip.png`)로 바 위 배치 확인. 실제 유닛 그림과 겹치는 정도·휴대폰 가독성은 미확인. 서버 변경 없음.
+
+## 2026-12-18 — 전투: 손패가 가득 차 버려진 카드 공개 · 남은 10초 째깍 소리 · 내 턴 진동 (`CC-20261218-05`, 소스 완료·격리 검증, 미커밋·서버 미배포)
+
+- **사용자 결정**: 추가 개선안 1·6번 진행. 상대가 버린 카드도 **공개**, 진동은 **기본 켜짐**. 손패 근처의 `9/10` 장수 표시는 **넣지 않는다**(사용자 정정, 같은 날).
+- **버려진 드로우 카드(1번)**: 손패가 최대일 때 뽑은 카드는 지금처럼 덱에서 빠진 뒤 버려지고(규칙 변경 없음), 이제 기록된다. 공용 `BattleState.DiscardedDrawEvents`·`RecordDiscardedDraw`(`BattleDrawService`에서 기록, 일반 드로우 목록과 분리해 드로우 연출·장수에 섞이지 않음). 서버 `BattleSession.AppendDiscardedDrawEvents`가 새 전투 이벤트 `CardDiscarded = 24`(카드 ID 포함)와 새 전투기록 `HandFullDiscarded = 50`(카드 미리보기 포함)을 만든다. 시청자별 가림 없음(양쪽 공개). 앱은 `HandFullDiscardView`로 카드 앞면을 1초 보여 준 뒤 주황색으로 타며 사라지게 한다(내 카드는 손패 위, 상대 카드는 상대 손패 아래, 입력 막지 않음). 전투기록: `상대방의 손패가 가득 차 고블린 버려짐` / 행 배지 `버려짐`. 로컬(튜토리얼) 전투에는 연출을 넣지 않음.
+- **째깍 소리·진동·설정(6번)**: 내 턴의 마지막 10초(타이머가 빨개지는 구간)에 1초마다 째깍 소리(새 `Resources/Project333/Audio/Common/TurnTimerTick.wav`, 코드로 만든 70ms 효과음, `After333SoundEffects` 등록). 상대 턴·멀리건·튜토리얼은 소리 없음. 내 턴 시작(내 턴 배너)에 짧은 진동: Android 시스템 진동 40ms(실패하면 `Handheld.Vibrate`), iOS `Handheld.Vibrate`, 에디터·PC 없음. 설정 화면 언어 아래에 `진동 켜기/끄기`(`After333HapticsSettings`, PlayerPrefs `After333.Haptics.Enabled`, 기본 1). 자리를 위해 전투기록·언어 줄 간격을 82→74로 줄이고 설정 창 높이를 1020→1040으로 늘림(런타임 생성, 씬 무변경).
+- **호환**: 새 enum 값은 끝에 추가. 구버전 앱 + 새 서버: 새 이벤트는 무시되고 새 전투기록 줄은 기존 대체 줄로 보임. 새 앱 + 구버전 서버: 버려진 카드 표시만 없음.
+- **검증**: 서버 Release 빌드 오류 0. AiChecks 새 `--hand-full-discard-only` PASS(턴 시작 드로우가 가득 찬 손패에서 버려짐·손패 그대로·덱 1장 감소·양쪽 시청자 모두 카드 공개·턴 시작 드로우 기록 없음·재접속 기록 유지), 기존 `--combat-log-previews-only`·`--pvp-presentation-delay-only`·`--turn-timeout-delivery-only` PASS. 격리 Unity EditMode 관련 14개 클래스 **172/172 PASS**(`cc1805.xml`, 새 `HandFullDiscardAndHapticsTests` 5개 포함; 첫 실행은 새 파일의 변수 이름 중복 컴파일 오류로 실패 → 고친 뒤 재실행). 실제 Play·휴대폰 진동·소리 크기 미확인. **서버 배포가 있어야 버려진 카드가 보인다.**
+
+## 2026-12-18 — 전투: 안 되는 행동에 이유 안내 · 개발용 오류 문구 정리 (`CC-20261218-04`, 소스 완료·격리 검증, 미커밋)
+
+- **사용자 결정**: 전투 씬 개선 추천 12가지 중 3·4번부터 진행.
+- **안 되는 행동 안내(3번)**: 행동할 수 없는 내 소환물을 누르거나 끌면 이유를 짧은 알림(기존 전투 알림 위치)으로 보여 준다. 순서: 방전 → 봉인 → 빙결 → 폐관수련(행동 불가) → 스턴(공격 불가) → 소환한 턴 → 이미 공격 → 공격력 0. 공격할 일이 없는 건물(자원 건물 등)은 조용히 둔다. 상대 턴이나 내 턴 종료 뒤에 내 소환물을 누르거나 끌기, 손패 카드를 끌면 `자신의 턴에만 행동할 수 있습니다.`, 내 턴의 연출 중이면 `연출이 끝난 뒤 행동할 수 있습니다.`. 빈 칸·상대 칸을 누르는 것은 안내하지 않는다. 같은 안내는 1.5초 안에 다시 띄우지 않는다. 멀리건·전투 종료·튜토리얼 전투에서는 새 안내를 띄우지 않는다. 코드: `BattleActionBlockReasons.cs`(이유 판정, 표시 전용), `BattleBootstrapper.InputFeedback.cs`(`DescribeBlockedInput`), `BattlePlayerInputController.BlockedFeedback.cs`(알림·반복 방지), 입력 컨트롤러의 누르기·끌기 경로. 새 문구 키 `battle.blocked_*`(한/영).
+- **개발용 오류 문구(4번)**: 전투 접속 오류 문구에서 PowerShell·환경변수 이름·'전투 창'·'서버 저장 덱'·'드래프트'·'클라이언트' 표현을 없앴다. 이미 진행 중인 전투가 있을 때는 '덱 화면에서 재접속' 대신 `진행 중인 전투가 있어 그 전투로 돌아갑니다.`(자동 복귀 `CC-20261212-05`와 일치). 바꾼 키: `error.battle_{reconnect_required,already_pve,already_pvp,deck_required,deck_not_found,deck_size,version_mismatch,login_required,db_not_configured}`, `match.connection_failed_powershell`(코드에서 쓰지 않는 키지만 같이 정리). 전투 밖의 개발용 문구(`start.scene_missing_owned_cards`, `ad.err_db_unavailable`, `error.google_config`, `error.card_not_found`)는 범위 밖이라 그대로 둠.
+- **검증**: 격리 Unity EditMode 관련 15개 클래스 272/277 → 새 `BattleActionBlockReasonTests` 2개 테스트 도우미 수정 뒤 6/6 PASS(`cc1804b.xml`). 남은 3개(`BattleMulliganDesignTests.FiveCardHand…`, `SpellCardUsePresentationTests.FailedCommand…`·`TrapShortDrag…`)는 이전 기록(`cc1103_baseline` 등)에서도 실패하던 기존 실패. 실제 Play·휴대폰 미확인. 씬·서버 변경 없음.
+
+## 2026-12-18 — 덱 빌딩: 방금 고른 카드 강조 · 요일 던전 표시 (`CC-20261218-02`, 소스 완료·격리 검증, 미커밋)
+
+- **사용자 결정**: 추가 개선 추천 10가지 중 3·5번만 진행. 저장 중 후보 카드 잠금, 오류 자동 복구, 리롤 실수 방지 등 나머지는 하지 않음.
+- **방금 고른 카드**: 서버가 선택을 확정해 새 덱이 표시되면 그 줄이 1.2초 금색으로 강조된다. 줄이 목록 화면 밖이면 0.25초 동안 가운데로 스크롤하고, 이미 다 보이면 스크롤하지 않는다. 스크롤 중 플레이어가 목록을 움직이면 자동 스크롤을 멈춘다. 이어 하기·리롤·오류 복구·튜토리얼에서는 강조하지 않는다. 본 런·요일 던전 공통. 코드: `DraftOverlayPresenter.PickHighlight.cs`, `DeckListColumnsView.HighlightCard`.
+- **요일 던전 표시**: 뒤로 버튼과 제목 사이에 `요일 던전` / `초기화까지 HH:MM:SS`(서버 시각 기준, 1초마다 갱신). 본 런 덱 빌딩에는 없음. 자정이 지나면 00:00:00에 멈추고, 다음 선택·리롤 때 기존 날짜 변경 처리로 새 덱을 불러온다. 코드: `DraftOverlayPresenter.ModeBadge.cs`(런타임 생성, 씬 무변경), `DraftSceneController.DailyDungeon.cs`. 문구 키 `daily.reset_in`(한/영).
+- **검증**: 격리 Unity EditMode 관련 클래스 **186/186 PASS**(`cc1802.xml`, 새 `DeckBuildingPickFeedbackTests` 6개 + 임시 캡처 2개 포함, 캡처 테스트는 삭제). 1920×1080 정지 화면(한/영)에서 배치·잘림 확인. 전체 회귀·실제 Play·휴대폰은 미확인. 서버 변경 없음.
+
+## 2026-12-18 — 게임 전체 UI 다국어화 3·4단계 완료, 튜토리얼 보류 (`CC-20261218-01`, 소스 완료·격리 검증, 미커밋·미배포)
+
+- **사용자 결정**: 튜토리얼은 전면 개편할 계획이라 다국어화(원래 5단계)를 **나중으로 미룬다**. 작업 중 넣었던 튜토리얼 변경은 작업 전 내용으로 되돌렸고 `tutorial.*` 키는 카탈로그에 없다.
+- **카탈로그**: `ui_ko.json`·`ui_en.json` 474 → **1,015키**(`draft.*`·`daily.*`·`reward.*`·`match.*`·`battle.*`·`error.*`·`ad.sdk_*` 추가). `.unity` 씬 무변경, 기존 한국어 문구·`public const string` 유지.
+- **공용 도우미**([After333Localization.cs](Assets/Project333/Runtime/Presentation/Localization/After333Localization.cs)): `Relocalize`(이미 화면에 뜬 문구를 현재 언어로 다시 표시), `LocalizeKoreanMessage`(공유 전투 규칙·서버가 보낸 한국어 사유 번역, 한국어 모드에서는 원문 그대로), `LocalizeAuthored`·`ApplySceneLabel`(Inspector/씬에 저장된 기본 문구만 전환, 사용자가 바꾼 문구는 유지).
+- **3단계**: 덱 빌딩 화면(제목·안내·덱 요약·리롤·오류), 덱 화면(씬에만 있던 '전투 준비'·'이번 런'·'다음 전투'·'현재 덱' 포함), 요일 던전, 매칭 창, 런 보상 상자·요약(언어를 바꿔도 연출이 다시 시작되지 않음), 마지막 전투 결과 문구.
+- **4단계**: 전투 기록(본문·축약 행·미리보기·'최신으로' 버튼), 멀리건, 턴 타이머·토스트·매칭 문구, 액티브 버튼, 무승부/전투기록 보기, 덱 툴팁, 불굴·무적 팝업, 자동 복귀 안내, 서버 오류 코드 설명, `Application/Accounts` 클라이언트 오류, 광고 SDK 상태 문구. 서버와 공유하는 규칙 코드(`Application/Services`·`Domain`)와 서버 소스는 바꾸지 않았다.
+- **테스트 추가**: [UiLocalizationPhase3Tests.cs](Assets/Project333/Tests/EditMode/UiLocalizationPhase3Tests.cs)·[UiLocalizationPhase4Tests.cs](Assets/Project333/Tests/EditMode/UiLocalizationPhase4Tests.cs)(+`.meta`). 실제 씬에서 한→영→한 전환, 영어 문구 칸 넘침(주요 라벨), 대상 소스의 한글 문자열 잔여, 전투 규칙 사유의 영어 번역 누락, 모든 전투 기록 종류의 영어 문장을 검사한다.
+- **검증**(`C:\After333Validation`, Unity EditMode):
+  - 작업 전 기준선 `cc1218_baseline.xml`: 4,939개 중 실패 35. `cc0213_phase2.xml`(실패 30)보다 많은 5건은 이번 작업 **전부터** 있던 것이다: `BattleMulliganReplacementTests.MainResponseStartsFinalThreeSecondsOnlyAfterReplacementArrives`, `CardPreviewDetailsTests.MeteorPreview_UpgradeAndHandSpellPowerRefreshTheEffectAndBadge`(2건, 비특수효과 마법 툴팁 제거 뒤 기대값 미갱신으로 보임), `CommonBackButtonTests.CommonBackButtonPresenter_MirrorsGearButtonAcrossDifferentCanvasScales`, `TrapPresentationTests.ReactiveArmourCanceledAttackRunsAttacksThenDiesWithoutHurt`.
+  - 작업 후 전체 회귀 `cc1218_final.xml`: 4,958개 중 4,923 통과·실패 35. 기준선과 다른 실패는 `ReactiveArmourVfxTests.LocalCancellationRunsThenStartsAttackAndArmourTogetherBeforeDeathWithoutHurt` 1건인데, **작업 전 소스에서도 단독 실행하면 8/8 같은 문장으로 실패**하는 타이밍 테스트라(`cc1218_flaky_before_*.xml`) 이번 변경으로 생긴 실패는 **0건**이다. 기준선에서 실패하던 멀리건 타이밍 테스트 1건은 이번에 통과했다(역시 실행마다 달라짐). 이후 공백 1곳만 고친 최종 소스로 관련 402개를 다시 돌려 새 실패 0(`cc1218_final_check.xml`).
+  - UI 카탈로그 검증 오류 0·경고 0. 서버(`Project333.PvpServer`)·`AiChecks` Release 빌드 오류 0. 변경한 `.cs`·`.json`·`.md` `git diff --check` 0건, `.meta` 누락 0, `AGENTS.md` 23,418 bytes.
+- **미검증**: Unity Editor Play 모드 실화면, 실기기, 실제 온라인 전투 중 전환. 영어 문구의 칸 넘침은 테스트한 주요 라벨 외에는 눈으로 확인하지 않았다.
+- **참고(변경하지 않음)**: 덱 화면의 `Wins/Losses`·`Last Battle`·`Ready.`·`Drafting` 등은 원래 한국어 모드에서도 영어로 나오던 문구라 그대로 뒀다.
+- **추가(같은 날, 사용자 결정)**: 상태이상 '망각'의 영어 표기를 화면 전체에서 `Oblivion`으로 통일했다(전투 기록·축약 행·상태 툴팁·타일 요약·보유 카드 키워드 강조). 코드 내부 이름(`ErasureService`·`ErasureApplied` 등)은 호환성 때문에 그대로다. 관련 EditMode 재검증 356개 중 새 실패 0(`cc1218_oblivion2.xml`; 첫 실행 `cc1218_oblivion.xml`은 다른 세션의 임시 테스트 파일 컴파일 오류로 이전 빌드가 쓰여 무효).
+- **다음 행동**: Play 모드에서 설정 창 언어를 바꿔 가며 덱 빌딩·덱 화면·요일 던전·전투·런 보상 화면 확인. 튜토리얼은 개편 뒤 새 문구로 다국어화.
+
+## 2026-12-15 — 게임 전체 UI 다국어화 1·2단계 완료 및 3~5단계 인계 (`AG-20261215-07`, 소스 완료·격리 검증, 미커밋·미배포)
+
+- **사용자 확정 방침**: 게임 전체 UI 1~5단계(튜토리얼 포함) 순차 다국어화, 추후 일본어·중국어 등 언어 확장을 위해 `Resources/Project333/Localization/ui_ko.json` · `ui_en.json` 분리 JSON 구조 채택, `.unity` 씬 YAML 무변경(컨트롤러 런타임 `LanguageChanged` 구독), 기존 한국어 문구 100% 보존. 1·2단계까지 Antigravity가 완료·검증하고 3~5단계는 Claude Code로 인계.
+- **구현 내용**:
+  - **공용 UI 다국어 인프라 (`ui_ko.json` · `ui_en.json`, 총 474키, KO↔EN 키·`{n}` 자리표시자 100% 일치)**:
+    - [After333Localization.cs](Assets/Project333/Runtime/Presentation/Localization/After333Localization.cs): `T`, `Tf`, `TryGetUiString`, `GetRegisteredUiKeys`, `FormatSurplusConversionNote` 추가 및 `InvokeLanguageChanged` 내 파괴된 Unity 객체 구독자 자동 정리(EditMode 테스트 안전성 확보).
+    - [Project333CardLocalizationValidatorMenu.cs](Assets/Project333/Editor/Project333CardLocalizationValidatorMenu.cs): `Tools > Project333 > Localization > Validate UI Localization` 및 `RunUiValidation` 추가.
+  - **1단계(공용 크롬·설정·선물함·광고·시작 화면, 17개 파일)**:
+    - [GlobalSettingsMenuController.cs](Assets/Project333/Runtime/Presentation/Settings/GlobalSettingsMenuController.cs), [AccountErrorMessages.cs](Assets/Project333/Runtime/Presentation/AccountErrorMessages.cs), [Project333ClientBuildInfo.cs](Assets/Project333/Runtime/Presentation/Project333ClientBuildInfo.cs), [StartNoticeBanner.cs](Assets/Project333/Runtime/Presentation/StartNoticeBanner.cs), [AccountLoginGateView.cs](Assets/Project333/Runtime/Presentation/AccountLoginGateView.cs), [AccountProfileView.cs](Assets/Project333/Runtime/Presentation/AccountProfileView.cs), [NicknameSetupView.cs](Assets/Project333/Runtime/Presentation/NicknameSetupView.cs), [GiftInboxController.cs](Assets/Project333/Runtime/Presentation/GiftInboxController.cs), [RewardedTicketController.cs](Assets/Project333/Runtime/Presentation/Ads/RewardedTicketController.cs), [GameStartSceneController.cs](Assets/Project333/Runtime/Presentation/GameStartSceneController.cs) 및 7개 partial(`.CardPacks`, `.Connection`, `.DailyDungeon`, `.Legal`, `.Nickname`, `.Tutorial`, `.TutorialPractice`).
+  - **2단계(상점·카드팩 개봉·보유 카드, 15개 파일)**:
+    - 상점: [ShopSceneController.cs](Assets/Project333/Runtime/Presentation/Shop/ShopSceneController.cs)(`.Stardust`, `.TutorialPractice`), [ShopCardPackRevealView.cs](Assets/Project333/Runtime/Presentation/Shop/ShopCardPackRevealView.cs) — 씬에 구워진 상품명/설명/가격 라벨까지 `LanguageChanged` 실시간 전환(에디터 커스텀 제목 보존 가드 유지).
+    - 카드팩 개봉: [CardPackVisualCatalog.cs](Assets/Project333/Runtime/Presentation/PackOpening/CardPackVisualCatalog.cs)(`CardPackVisualSpec` 다국어 getter + `RarityKorean`), [CardPackOpeningSceneController.cs](Assets/Project333/Runtime/Presentation/PackOpening/CardPackOpeningSceneController.cs)(`.TutorialPractice`), [CardPackTearAltarView.cs](Assets/Project333/Runtime/Presentation/PackOpening/CardPackTearAltarView.cs).
+    - 보유 카드: [OwnedCardsSceneController.cs](Assets/Project333/Runtime/Presentation/OwnedCards/OwnedCardsSceneController.cs)(`.Collection`, `.CopyPurchase`, `.DetailWindow`, `.Layout`, `.TutorialPractice`), [OwnedCardsUpgradeTableData.cs](Assets/Project333/Runtime/Presentation/OwnedCards/OwnedCardsUpgradeTableData.cs)(`TryGetEffectValue` 내부 정본 키는 유지하면서 표시용 `Title`/`ColumnHeaders`/`EffectLabel`/`EmptyMessage` 다국어화, `ResolveDisplayName` 다국어 연동, 문명 탭·필터 팝업·런 덱 패널·직접 구매 팝업·상세창 닫기 버튼 실시간 전환).
+  - **신규 EditMode 테스트**: [UiLocalizationPhase1Tests.cs](Assets/Project333/Tests/EditMode/UiLocalizationPhase1Tests.cs)(+`.meta`), [UiLocalizationPhase2Tests.cs](Assets/Project333/Tests/EditMode/UiLocalizationPhase2Tests.cs)(+`.meta`).
+- **검증**:
+  - 격리 검증 사본(`C:\After333Validation`) Unity EditMode:
+    - 1단계 검증(`UiLocalizationPhase1Tests` + 기존 시작/설정/선물/광고/로그인 17개 스위트): **190 / 190 PASS (실패 0)**.
+    - 2단계 최종 검증(`ui_phase2_final.xml`: `UiLocalizationPhase1Tests`·`UiLocalizationPhase2Tests`·`ShopEditableLayoutTests`·`CardPackOpeningSceneTests`·`OwnedCardsCollectionTests`·`OwnedCardsDetailWindowTests`·`OwnedCardsPresentationTests`): **97 / 97 PASS (실패 0, 스킵 0, exit code 0)**, UI 검증기 474키 오류 0·경고 0. (광범위 221건 스윕 `ui_phase2.xml`의 기존 실패 3건은 `cc0213_phase2.xml`부터 있던 `OwnedCardsUpgradeTableDataTests` 카드 수 단언과 동일.)
+  - `git diff --check` 오류 0건, `.meta` 누락 0건, `AGENTS.md` 23,418 bytes(≤ 24,000).
+- **미검증**: Unity Editor Play 모드 실화면 전환 검수, Android 실기기 확인, 3~5단계 UI, 커밋·푸시·배포.
+- **다음 행동 (Claude Code 인계)**: 3단계(드래프트/덱 빌딩·요일 던전·런 보상·매칭 오버레이) → 4단계(전투 HUD·멀리건·승패 배너·전투 기록/입력 안내·클라이언트 서버 에러 번역) → 5단계(튜토리얼 6챕터 `TutorialSession`·`TutorialSceneController*` + 최종 전 씬 회귀 확인).
+
+## 2026-12-15 — 전체 카드 다국어화 5단계: 구 `CardArtwork` 외부 백업 · 단일 베이스 전환 · 문서 최종 정리 완료 (`AG-20261215-06`, 소스 완료·격리 검증, 미커밋·미배포)
+
+- **구현 내용**:
+  - **외부 백업 완료**: 기존 한글 문구가 인쇄된 `CardArtwork/*.png` 117종 + `.meta` 117개(**234파일, 174.60 MB**)를 저장소 밖 `C:\Project_333_Backup\CardArtwork_BakedKo_20261215`에 무손실 백업(비카드 앞면 특수 자산 3종 `OpponentCardBack.png`·`OpponentCardBack2.png`·`TrapHidden.png`는 `CardArtwork/`에 그대로 보존).
+  - **단일 베이스(`CardArtwork/`) 통합 전환**: `CardArtworkBlank/`의 117종 `768×1024` 글자 없는 베이스 PNG를 `Assets/Project333/Resources/Project333/CardArtwork/`로 통합(기존 `.meta` GUID·`filterMode`·압축 설정 100% 보존, `Firebolt.png` → `firebolt.png` Android 소문자 정규화). 6종 인라인 아이콘 아틀라스(`CardResourceIconsAtlas.png`+`.meta`)는 `Assets/Project333/Resources/Project333/Localization/`으로 이동하고 중복 폴더 `CardArtworkBlank/`(+`.meta`)를 삭제해 **174.60 MB 절감**(기존 한글 전용 174.60 MB 대비로도 103.72 MB로 **70.88 MB 경량화**).
+  - **런타임·에디터·도구·테스트 경로 단일화**: [After333Localization.cs](Assets/Project333/Runtime/Presentation/Localization/After333Localization.cs)(`Project333/CardArtwork/`), [CardFaceTmpResources.cs](Assets/Project333/Runtime/Presentation/Localization/CardFaceTmpResources.cs)(`Project333/Localization/CardResourceIconsAtlas`), [Project333CardArtworkImporter.cs](Assets/Project333/Editor/Project333CardArtworkImporter.cs), [Project333CardLocalizationValidatorMenu.cs](Assets/Project333/Editor/Project333CardLocalizationValidatorMenu.cs)(아틀라스 존재 검사 포함), [ImportBlankCards.py](Tools/Localization/ImportBlankCards.py) 갱신. 구 `1086×1448`/SHA-256/`Firebolt.png`를 고정하던 EditMode 테스트 5개(`CardArtworkAspectTests`, `CardLocalizedFacePilotTests`, `ExplosiveReactiveArmourRegistrationTests`, `FireSpearNativeAssetTests`, `IronDomeRegistrationTests`, `SummonTrapRegistrationTests`)를 단일 `768×1024` 베이스 기준으로 정합화.
+  - **문서 최종 정리**: [docs/card_authoring_checklist.md](docs/card_authoring_checklist.md), [docs/card_localization_glossary.md](docs/card_localization_glossary.md), [docs/conversation_decisions.md](docs/conversation_decisions.md)에 단일 베이스 다국어 워크플로와 2026-12-15 확정 결정 기록.
+- **검증**:
+  - `py Tools/Localization/ImportBlankCards.py --status`: **116 / 116 완료 (잔여 0)**.
+  - 격리 검증 사본(`C:\After333Validation`) Unity EditMode:
+    - 18개 스위트 광범위 회귀(`ag_loc_phase5_single_base.xml`): 357/367 PASS(실패 10건 중 9건은 `cc0213_phase2.xml`부터 있던 기존 실패와 동일, 신규 실패 1건 `SummonTrapRegistrationTests` SHA-256 해시 수정).
+    - 해시 수정 후 최종 재검증(`ag_loc_phase5_final.xml`: `CardArtworkAspectTests` 119종+`firebolt`, `CardLocalizedFacePilotTests` 13건[117종×한/영 234건 잘림 0 · 검증기 오류/경고 0], `CardAdjacentUiLocalizationTests` 6건, `HandCardOpaqueArtworkMemoryTests` 6건, `SummonTrapRegistrationTests` 아트워크 1건): **146 / 146 PASS (실패 0)**.
+  - `git diff --check` 오류 0건, `.meta` 누락 0건, `CardArtwork/` 고아 `.meta` 0건, `AGENTS.md` 23,418 bytes(≤ 24,000).
+- **미검증**: Unity Editor Play 모드 재임포트 후 실화면 최종 확인, Android 실기기 APK 빌드·대소문자 확인, 커밋·푸시·배포.
+- **다음 행동**: Unity 에디터에서 단일 베이스 전환 후 카드 화면이 정상 표시되는지 확인하고, 원하실 때 기능별 커밋·푸시 및 Android 빌드를 진행(추후 씬 버튼·상점 안내 등 일반 UI 다국어화는 별도 작업으로 진행 가능).
+
+## 2026-12-15 — 전체 카드 다국어화 4단계: 카드 주변 UI 텍스트 5곳 한/영 연동 완료 (`AG-20261215-05`, 소스 완료·격리 검증, 미커밋·미배포)
+
+- **구현 내용**:
+  - **공용 다국어 헬퍼 확장 ([After333Localization.cs](Assets/Project333/Runtime/Presentation/Localization/After333Localization.cs))**: `IsEnglish`, `ResolveUiCardName`(한국어 모드에서는 기존 정본 표기 보존, 영어 모드에서는 `cards_en.json`·`Master` 조회), `TryGetLocalizedCardEffectPlainText`(117종 전체 리치 태그·6종 `{icon}` 토큰을 평문으로 변환), `GetLocalizedAffiliation`, `GetLocalizedRarity` 추가.
+  - **1) 카드팩 개봉·보상 카드명**: [CardPackOpeningSceneController.cs](Assets/Project333/Runtime/Presentation/PackOpening/CardPackOpeningSceneController.cs)(및 `TutorialPractice`), [CardPackTearAltarView.cs](Assets/Project333/Runtime/Presentation/PackOpening/CardPackTearAltarView.cs)(단일 5장 슬롯·모두 열기 그리드 카드명·등급명 + `LanguageChanged` 실시간 갱신), [ShopSceneController.cs](Assets/Project333/Runtime/Presentation/Shop/ShopSceneController.cs), [ShopCardPackRevealView.cs](Assets/Project333/Runtime/Presentation/Shop/ShopCardPackRevealView.cs), [DraftSceneController.DailyDungeon.cs](Assets/Project333/Runtime/Presentation/Draft/DraftSceneController.DailyDungeon.cs), [DraftSceneController.cs](Assets/Project333/Runtime/Presentation/Draft/DraftSceneController.cs)(`ResolveRewardItemDisplayName`) 연동.
+  - **2) 드래프트/덱 빌딩·보유 카드 런 덱 목록 카드명**: [DraftDeckListFormatter.cs](Assets/Project333/Runtime/Presentation/Draft/DraftDeckListFormatter.cs) 카드명 다국어화 + [DraftSceneController.BattleAutoReturn.cs](Assets/Project333/Runtime/Presentation/Draft/DraftSceneController.BattleAutoReturn.cs)/`DraftSceneController.cs`·[DraftOverlayPresenter.cs](Assets/Project333/Runtime/Presentation/Draft/DraftOverlayPresenter.cs) `LanguageChanged` 실시간 재렌더 연결.
+  - **3) 길게 누르기 프리뷰 키워드·상태·영향 툴팁**: [OccupantSpecialEffectTooltipCatalog.cs](Assets/Project333/Runtime/Presentation/Battle/OccupantSpecialEffectTooltipCatalog.cs)(전체 특수효과 22+종 제목·설명; 비특수효과 마법 `Firewall` 툴팁 제거), [OccupantStatusTooltipCatalog.cs](Assets/Project333/Runtime/Presentation/Battle/OccupantStatusTooltipCatalog.cs)(부착 버프·디버프·버프 출처 카드명·발동 대기 트랩·영역/주문력 영향), [DeckCardPreviewOverlay.cs](Assets/Project333/Runtime/Presentation/Draft/DeckCardPreviewOverlay.cs)(임시 복제·주문력 + `LanguageChanged` 실시간 갱신; 비특수효과 마법 `Earthquake`·`Meteor` 툴팁 제거) 한/영 연동.
+  - **4) 보유 카드 상세창·키워드 하이라이트**: [OwnedCardDetailModel.cs](Assets/Project333/Runtime/Presentation/OwnedCards/OwnedCardDetailModel.cs)(카드명·종류 칩·문명/종족·능력치 셀·효과/특수효과·강화 버튼·`HpStatLabel`), [OwnedCardEffectTextFormatter.cs](Assets/Project333/Runtime/Presentation/OwnedCards/OwnedCardEffectTextFormatter.cs)(영문 헤더 및 영문 전투 키워드·피해 수치 하이라이트로 영문에서도 길게 누르기 키워드 툴팁 동작), [OwnedCardsSceneController.cs](Assets/Project333/Runtime/Presentation/OwnedCards/OwnedCardsSceneController.cs)·`Collection.cs`·`TutorialPractice.cs`(`LanguageChanged` 실시간 갱신 및 튜토리얼 HP 셀 참조 연동).
+  - **5) 전투 기록(Combat Log) 카드명·상태명**: [BattleBootstrapper.cs](Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs)(`ResolveCombatLogCardDisplayName`), [CombatLogCompactRowModel.cs](Assets/Project333/Runtime/Presentation/Battle/CombatLogCompactRowModel.cs)(카드명·`Master`·피해/회복 원인·상태 배지·트랩 결과), [CombatLogTextView.cs](Assets/Project333/Runtime/Presentation/Battle/CombatLogTextView.cs)(`LanguageChanged` 실시간 재렌더).
+  - **신규 EditMode 테스트**: [CardAdjacentUiLocalizationTests.cs](Assets/Project333/Tests/EditMode/CardAdjacentUiLocalizationTests.cs)(+`.meta`) 6건 추가(117종 평문 효과, 팩 개봉 단일/일괄 실시간 전환, 덱 목록, 툴팁·부착 상태·트랩·영향, 보유 카드 상세창·영문 키워드 하이라이트, 전투 기록).
+- **검증**:
+  - 격리 검증 사본(`C:\After333Validation\TestResults\ag_loc_phase4_v3.xml`): 17개 스위트 **233 / 233 PASS (실패 0, 기존 한국어 회귀 0)**. 비특수효과 마법 3종(`Earthquake`·`Meteor`·`Firewall`) 툴팁 제거 후 재검증(`ag_remove_nonkeyword_spell_tooltips.xml`: `FirewallImmediateTests`·`EarthquakeTests`·`MeteorTests`·`OccupantSpecialEffectTooltipCatalogTests`·`CardAdjacentUiLocalizationTests`·`DeckCardPreview*`): **143 / 143 PASS (실패 0)**.
+  - 변경 파일 `git diff --check` 오류 0건, `.meta` 누락 0건, `AGENTS.md` 23,418 bytes(≤ 24,000).
+- **미검증**: Unity Editor Play 모드 5개 화면 실화면 확인(한/영 실시간 전환), 실기기(Android) 확인, 커밋/푸시/배포.
+- **다음 행동**: 사용자 에디터 Play 모드에서 영어 전환 후 5개 화면 확인 → 5단계(구 한글 박힌 `CardArtwork/*.png` 외부 백업·단일 베이스 전환 여부 결정 및 문서 최종 정리).
+
+## 2026-12-15 — 전체 116종(+Master) 카드 다국어화 2·3단계 완료 (`AG-20261215-04`, 소스 완료·격리 검증, 미커밋·미배포)
+
+- **구현 내용**:
+  - **116종 + `Master` 베이스 카드 전량 변환 (`Assets/Project333/Resources/Project333/CardArtworkBlank/`)**: `Tools/Localization/Inbox/`의 117장(116종 실사용 카드 + `Master`)을 모두 Android 대소문자 안전 파일명(`firebolt.png` 포함)과 `768×1024` RGBA PNG + Sprite `.meta`로 변환·등록했다. 전 116종의 물리 코너 배지가 3종 효과 박스 자동 판정(`UnitOrBuilding` / `SpellWithStat` / `SpellWithoutStat`)과 100% 일치함을 전수 검증했다.
+  - **6종 인라인 아이콘 아틀라스 확장 및 구 골드 아이콘 삭제 ([CardResourceIconsAtlas.png](Assets/Project333/Resources/Project333/CardArtworkBlank/CardResourceIconsAtlas.png), [CardFaceTmpResources.cs](Assets/Project333/Runtime/Presentation/Localization/CardFaceTmpResources.cs))**: 기존 4종(`gold`·`mana`·`qi`·`power`)에 원본 카드에서 확인된 물리/마법 방어력 방패 아이콘 2종(`{pdef}`, `{mdef}` — `BattleUI/StatIcons/{PhysicalDefense,MagicDefense}.png`)을 추가해 `768×128` 6아이콘 아틀라스로 확장했다. 이어 `gold` 셀과 잔여 런타임 골드 아이콘 로드 3곳([ResourceBarTextView.cs](Assets/Project333/Runtime/Presentation/HUD/ResourceBarTextView.cs), [OwnedCardsSceneController.DetailWindow.cs](Assets/Project333/Runtime/Presentation/OwnedCards/OwnedCardsSceneController.DetailWindow.cs), [TutorialSceneController.VisualAids.cs](Assets/Project333/Runtime/Presentation/Tutorial/TutorialSceneController.VisualAids.cs))을 현행 `BattleUI/ResourceIcons/ServerGoldIcon256.png`로 통일하고 구 `BattleUI/ResourceIcons/Gold.png`(및 `.meta`) 파일을 삭제했다.
+  - **2단계 — 미연동 카드 이미지 표시 화면 6개 파일(7곳) 연동 완료**:
+    - 전투 멀리건 5장([BattleMulliganOverlayPresenter.cs](Assets/Project333/Runtime/Presentation/Battle/BattleMulliganOverlayPresenter.cs))
+    - 전투 중 상대 카드 사용 공개 팝업([BattleBootstrapper.cs](Assets/Project333/Runtime/Presentation/Battle/BattleBootstrapper.cs), 숨김 트랩은 자동 제외)
+    - 전투 기록 공격 미리보기([CombatLogAttackPreview.cs](Assets/Project333/Runtime/Presentation/Battle/CombatLogAttackPreview.cs))
+    - 상점·요일 던전 카드팩 공개([ShopCardPackRevealView.cs](Assets/Project333/Runtime/Presentation/Shop/ShopCardPackRevealView.cs))
+    - 튜토리얼 1장 예시 카드 3종([TutorialSceneController.VisualAids.cs](Assets/Project333/Runtime/Presentation/Tutorial/TutorialSceneController.VisualAids.cs))
+    - 전투 보드 소환물 길게 누르기 확대 프리뷰([TileTextView.cs](Assets/Project333/Runtime/Presentation/Battle/TileTextView.cs))
+  - **3단계 — 전체 117종(116종 + `Master`) 한/영 카드 데이터 구축 ([cards_ko.json](Assets/Project333/Resources/Project333/Localization/cards_ko.json), [cards_en.json](Assets/Project333/Resources/Project333/Localization/cards_en.json))**: 기존 `CardArtwork/*.png` 107장의 접촉 시트를 전수 육안 검수해 한국어 문구·`<b>` 강조·6종 인라인 아이콘·색상 숫자를 충실히 이관하고, 공식 용어집 및 무림 `CardId` 기준 영문 번역을 전량 작성했다(`Vampire` 종족은 구 이미지 `언데드` 대신 `cards.json`·`docs/unit_races.md` 정본인 `뱀파이어`/`Vampire`로 통일).
+  - **후속 폴리싱 ([CardLocalizedFaceOverlay.cs](Assets/Project333/Runtime/Presentation/Localization/CardLocalizedFaceOverlay.cs))**: 기존 18자 이하 자동 Bold 휴리스틱(`_lastVisibleEffectLength <= 18`)을 제거해 `FontStyles.Normal` + JSON 명시 `<b>` 단일 기준으로 통일(미믹·체력 포션·마정석·마정석 꾸러미·벽곡단·보조 배터리·대환단·욕망의 단지·무림맹 총군사 9종의 오굵기 제거 + 순수 키워드 22종의 한/영 `<b>` 명시), 효과 글씨 상한 비율을 `≤8자 6.6%` / `9~22자 5.4%` / `≥23자 5.4%`로 조정했다.
+- **검증**:
+  - Unity EditMode(`C:\After333Validation\TestResults\ag_loc_phase23_all117.xml`): **268/269 PASS** (신규 `CardLocalizedFacePilotTests` **13/13 PASS** — **117종 × 한/영 = 234건 실제 TMP 메시 잘림(`isTextTruncated`) 0건**, Editor 검증기 **오류 0 · 경고 0**; 유일한 실패 1건 `BattleMulliganDesignTests.FiveCardHandExpandsAuthoredCapacityAndBindsFifthRealButtonOnlyOnce`는 `cc0213_phase2.xml`부터 있던 기존 실패와 동일). 구 골드 아이콘 삭제·`ServerGoldIcon256` 통일 후 재검증(`ag_gold_icon_unify.xml`): **106/106 PASS**, 굵기 규칙 제거·글씨 비율(`6.6% / 5.4% / 5.4%`) 재검증(`ag_bold_and_font_ratio_fix.xml`): **13/13 PASS (실패 0)**.
+  - `py Tools/Localization/ImportBlankCards.py --status`: **116 / 116 완료 (잔여 0)**.
+  - `git diff --check` 오류 0, `.meta` 누락 0건, `AGENTS.md` 23,418 bytes(≤ 24,000).
+- **미검증**: Unity Play 모드 실화면 검수, 실기기(Android) 대소문자/해상도 확인, 커밋/푸시/배포.
+- **다음 행동**: 4단계(카드 주변 UI 텍스트 — 보유 카드 상세창·길게 누르기 키워드 툴팁·덱 목록·카드팩 개봉 하단 카드명·전투 기록 카드명 다국어 연동) → 5단계(전수 실화면 확인 후 구 `CardArtwork/*.png` 외부 백업·정리).
+
+## 2026-12-15 — 전체 116종 카드 다국어화 1단계: 정식 언어별 데이터 구조·Inbox 일괄 도구·검증 메뉴·용어집 (`AG-20261215-03`, 소스 완료·격리 검증, 미커밋·미배포)
+
+- **사용자 확정 방침**: A안(1~3단계 전 116종 카드 앞면 + 12개 화면 연동 후 4단계 카드 주변 텍스트 연동), 무림 카드 영문 이름은 `CardId` 기준(`FormlessPoision` 오타만 `Formless Poison` 교정), 116종 전부 검증 완료 전까지 기존 `CardArtwork/*.png` 100% 보존 후 외부 백업·정리.
+- **구현 내용**:
+  - **언어별 분리 JSON 승격 (`Assets/Project333/Resources/Project333/Localization/`)**: 단일 파일럿 JSON(`card_localization_pilot.json`)을 제거하고 `cards_ko.json`·`cards_en.json`(기존 완료 9종 무손실 이관, 향후 `cards_ja.json` 등 파일 추가만으로 언어 확장 가능)으로 분리했다.
+  - **정식 API 확장 ([After333Localization.cs](Assets/Project333/Runtime/Presentation/Localization/After333Localization.cs))**: `HasLocalizedCardFace`, `GetRegisteredCardIds`, `GetCanonicalCardId`(Android `Resources.Load` 대소문자 안전 매핑, 예: `Firebolt` → `firebolt`), `TryGetLocalizedCardName`/`GetLocalizedCardName`, 10종 `UnitRace` 한/영 매핑(`GetLocalizedRace`)을 추가했다.
+  - **일괄 베이스 이미지 등록 도구 ([ImportBlankCards.py](Tools/Localization/ImportBlankCards.py), `.gitignore`)**: git 제외 폴더 `Tools/Localization/Inbox/`에 글자 없는 원본 이미지(`.png`/`.jpg`)를 넣으면 `CardId`·한글명 자동 매칭 → `768×1024` RGBA PNG 변환 → `.meta` 생성(기존 GUID 보존) → 문명별 잔여 현황 리포트를 한 번에 처리한다. [Project333CardArtworkImporter.cs](Assets/Project333/Editor/Project333CardArtworkImporter.cs)도 `CardArtworkBlank/*.png` 자동 `FullRect` Sprite 정규화를 지원하도록 확장했다.
+  - **Unity Editor 검증 메뉴 ([Project333CardLocalizationValidatorMenu.cs](Assets/Project333/Editor/Project333CardLocalizationValidatorMenu.cs))**: `Tools > Project333 > Localization > Validate Card Localization`에서 `cards.json` 대조·KO/EN 누락·Android 대소문자 일치·`{icon}` 토큰·`<b>`/`<color>` 태그 짝 검사를 수행한다.
+  - **공식 용어집 ([docs/card_localization_glossary.md](docs/card_localization_glossary.md))**: 10종 종족·4종 인라인 자원·핵심 전투 키워드·`Trap-` 표기 규약·무림 31종 영문 이름 기준표를 문서화했다.
+- **검증**:
+  - Unity EditMode(`C:\After333Validation\TestResults\ag_loc_phase1_v3.xml` — `CardLocalizedFacePilotTests` 12건[Editor 검증기 0에러/0경고·10종 종족·`firebolt` 대소문자 정규화 포함] + `CardPackOpeningSceneTests` + `OwnedCards*` + `HandCard*` + `DeckCardPreview*` + `ClientBuildSettingsLabelTests`): **92/92 PASS (실패 0)**.
+  - `py Tools/Localization/ImportBlankCards.py --status` 정상 동작 확인(현재 9/116종 완료, 잔여 107종 문명별 집계).
+  - `git diff --check` 오류 0, `.meta` 누락 0건, `AGENTS.md` 23,418 bytes(≤ 24,000).
+- **다음 행동**: 2단계(나머지 카드 표시 화면 7곳: 멀리건·전투 발동 팝업·전투 기록 미리보기·요일 던전 보상·상점·튜토리얼·전장 프리뷰 연동) → 3단계(중립→무림→과학→판타지 4배치 107종 베이스 PNG·한/영 텍스트 구축).
+
+## 2026-12-15 — 다국어 카드 파일럿 9종 확장 및 TMP SDF·인라인 아이콘·3종 효과 박스 업그레이드 (`AG-20261215-02`, 소스 완료·격리 검증, 미커밋·미배포)
+
+- **목표 및 범위**: 앞선 3종 파일럿(`AG-20261215-01`)에 **`Hero`(용사)**·**`RandomMachine`(랜덤 머신)**·**`BiochemicalBomb`(생화학폭탄)**·**`KillingStar`(천살성)**·**`ExplosiveReactiveArmour`(트랩-반응 장갑)**·**`IllusionArray`(트랩-진법)** 6종을 추가해 총 9종으로 확장하고, 오버레이 엔진을 TextMeshPro SDF + 인라인 자원 아이콘 + 3종 효과 박스 자동 분류 구조로 업그레이드했다.
+- **구현 내용**:
+  - **베이스 카드 & 자원 아이콘 아틀라스 추가 (`Assets/Project333/Resources/Project333/CardArtworkBlank/`)**: `Hero.png`, `RandomMachine.png`, `BiochemicalBomb.png`, `KillingStar.png`, `ExplosiveReactiveArmour.png`, `IllusionArray.png`(`768×1024`, 3:4 Sprite `.meta`) 및 기존 `BattleUI/ResourceIcons/{Gold,Mana,Qi,Power}.png` 4종을 균일 패딩으로 패킹한 `CardResourceIconsAtlas.png`(`512×128` Texture2D `.meta`) 추가.
+  - **런타임 TMP 리소스 로더 ([CardFaceTmpResources.cs](Assets/Project333/Runtime/Presentation/Localization/CardFaceTmpResources.cs))**:
+    - `NeoDunggeunmoPro-Regular` 기반 동적 SDF `TMP_FontAsset`(`48pt`, `SDFAA`, `1024×1024`, `boldStyle=1.25f`, `HideFlags.HideAndDontSave`로 디스크 `.asset` 오염 없음) 생성·캐시.
+    - `CardResourceIconsAtlas`로 런타임 `TMP_SpriteAsset`(`gold`, `mana`, `qi`, `power`, `m_Version="1.1.0"` 선적용으로 에디터 `AssetDatabase.SaveAssets` 부작용 차단) 생성·캐시.
+    - JSON의 `{gold}`/`{mana}`/`{qi}`/`{power}` 토큰을 `<sprite name="...">`로 치환(`FormatRichText`)하고 태그를 제외한 가시 글자 수(`MeasureVisibleLength`)로 폰트 상한 비율을 계산.
+  - **TMP 기반 오버레이 업그레이드 ([CardLocalizedFaceOverlay.cs](Assets/Project333/Runtime/Presentation/Localization/CardLocalizedFaceOverlay.cs), [card_localization_pilot.json](Assets/Project333/Resources/Project333/Data/card_localization_pilot.json))**: Legacy `Text`를 `TextMeshProUGUI` + `enableAutoSizing` + `richText = true` + `spriteAsset`으로 전환하고 `Hero`(한/영 `<b>속공</b>`/`<b>Rush</b>` + 3줄 본문)와 `RandomMachine`(한/영 `<b>생산:</b>`/`<b>Produce:</b>` + 인라인 마나/기/전력 아이콘 & 색상 숫자 `3`, 종족 배지 숨김)을 등록했다.
+  - **정중앙 정렬 및 사용자 지정 종족·계단형 효과 박스 반영**:
+    - 1줄 제목(`NameText`)·종족(`RaceText`)은 `TextAlignmentOptions.Capline` + `NoWrap`(`faceInfo.capLine = 62%` 고정)으로 전환해 `Earthquake`의 `q` 같은 하단 꼬리 글자(descender: `g, j, p, q, y`)가 있어도 다른 카드 이름과 동일한 수직 중앙선을 유지하게 했고, 다중 줄 `EffectText`는 `Midline`(Geometry) 정렬 + 효과 폰트 상한(`≤8자 8.0%`, `9~22자 7.2%`, `≥23자 5.4%`, 줄간격 `6f`)을 적용했다.
+    - `RaceText`를 사용자 지정 하늘색 범위(`x: 0.415~0.585`, `y: 0.373~0.408`)로 축소해 육각 배지 경사면 삐져나옴을 제거했다.
+    - `EffectText`를 카드 물리 프레임 형태에 따라 3종(`CardEffectBoxKind`)으로 분리하고 `cards.json` + `CardStatDisplay.TryCreate`로 자동 판정(JSON `effectBox` 수동 지정도 지원)하게 구현했다:
+      1. `UnitOrBuilding`(유닛·건물: `Hero`, `RandomMachine`, `A-111`, `Cerberus` 등): `y: 0.068~0.348`, `y < 0.143`에서 좌·우 코너 모두 제외(`<margin-left=12.5%><margin-right=13.5%>`).
+      2. `SpellWithStat`(효과 수치 마법: `Earthquake`, `firebolt`, `FireSpear` 등): `y: 0.068~0.354`, `y < 0.143`에서 좌하단 지팡이 코너만 제외(`<margin-left=12.5%>`, 우하단 전체 사용).
+      3. `SpellWithoutStat`(효과 수치 없는 마법: `JarOfGreed`, `PowerBank` 등): `y: 0.068~0.354`, 코너 제외 없이 전체 직사각형 사용.
+- **검증**:
+  - Unity EditMode(`C:\After333Validation\TestResults\ag_loc_pilot_9cards.xml` 90/90 PASS 후 영문 트랩명·5.4% 반영 재검증 `ag_loc_pilot_9cards_v2.xml` — `CardLocalizedFacePilotTests` 10/10 PASS, 실패 0).
+  - `Hero`·`RandomMachine` 한/영 배치 시각 검수, `git diff --check` 오류 0, `.meta` 누락 0건, `AGENTS.md` 23,418 bytes(≤ 24,000).
+- **미검증**: Unity Play 모드 실화면에서 인라인 아이콘 정렬·`<b>` 굵기·작은 손패/그리드 선명도 확인, 실기기 확인, 커밋/푸시/운영 배포.
+
+## 2026-12-15 — 다국어 카드 런타임 텍스트 오버레이 파일럿 (`AG-20261215-01`, 소스 완료·격리 검증, 미커밋·미배포)
+
+- **목표 및 범위**: 추후 글로벌(영문 등) 출시 대비, 기존 `CardArtwork/*.png` 120종을 전혀 건드리지 않고 사용자가 제공한 글자 없는 베이스 카드 3종(`A-111`, `Cerberus`, `Earthquake`)에만 런타임 다국어 텍스트 오버레이를 시범 적용해 실게임 가독성·배치·한/영 실시간 전환을 검증할 수 있게 구현했다(기본 언어 `한국어` 유지, 나머지 117종은 기존 아트워크 자동 폴백).
+- **구현 내용**:
+  - **글자 없는 베이스 카드 자산 (`Assets/Project333/Resources/Project333/CardArtworkBlank/`)**: `A-111.png`, `Cerberus.png`, `Earthquake.png`(`768×1024`, 3:4, Sprite `.meta` 포함) 추가.
+  - **다국어 파일럿 데이터 & 로더 ([card_localization_pilot.json](Assets/Project333/Resources/Project333/Data/card_localization_pilot.json), [After333Localization.cs](Assets/Project333/Runtime/Presentation/Localization/After333Localization.cs))**: `GameLanguage`(Korean/English), `PlayerPrefs("After333.Language")` 저장(튜토리얼/테스트 격리), `LanguageChanged` 실시간 이벤트, 3종 카드 한/영 이름·종족·효과 및 베이스 스프라이트 캐시 로더 구현.
+  - **런타임 카드 텍스트 오버레이 ([CardLocalizedFaceOverlay.cs](Assets/Project333/Runtime/Presentation/Localization/CardLocalizedFaceOverlay.cs))**: `HandCardStatOverlayLayout.CalculateRenderedSpriteRect`로 `preserveAspect` 렌더링 영역(`3:4`)에 1:1 정렬되는 `CardFaceTextLayer`를 생성(기존 공격력/체력/모래시계 자식보다 뒤인 sibling `0` 배치)해 이름(`0.342..0.940 × 0.862..0.956`)·종족(`0.402..0.598 × 0.373..0.409`, 마법 카드 `Earthquake`는 자동 숨김)·효과(`0.088..0.912 × 0.105..0.348`)를 `NeoDunggeunmoPro-Regular`(`NoticeTheme.Font`) + 비례 `BestFit` + 부모 색상/알파 동기화로 렌더링. 풀링 슬롯이 비파일럿 카드로 재사용되면 오버레이를 숨기고 원본 스프라이트로 즉시 복원하며, 언어 전환 시 화면의 모든 파일럿 카드가 실시간 갱신된다.
+  - **주요 카드 뷰 5곳 연동**: 보유 카드 그리드([OwnedCardsSceneController.cs](Assets/Project333/Runtime/Presentation/OwnedCards/OwnedCardsSceneController.cs)), 길게 누르기 카드 확대 프리뷰([DeckCardPreviewOverlay.cs](Assets/Project333/Runtime/Presentation/Draft/DeckCardPreviewOverlay.cs)), 드래프트/덱 빌딩 3장 후보([DraftOverlayPresenter.cs](Assets/Project333/Runtime/Presentation/Draft/DraftOverlayPresenter.cs)), 카드팩 개봉 5장 슬롯 & 일괄 개봉 그리드([CardPackTearAltarView.cs](Assets/Project333/Runtime/Presentation/PackOpening/CardPackTearAltarView.cs)), 전투 손패 카드([HandCardTextView.cs](Assets/Project333/Runtime/Presentation/Hand/HandCardTextView.cs)).
+  - **설정 창 언어 전환 UI ([GlobalSettingsMenuController.cs](Assets/Project333/Runtime/Presentation/Settings/GlobalSettingsMenuController.cs))**: 톱니바퀴 → `설정` 창(`AudioPanel`) 하단에 `카드 언어` 행(`한국어` / `English`)을 추가해 어느 씬에서나 즉시 전환·저장할 수 있게 했다.
+- **검증**:
+  - Unity EditMode(`C:\After333Validation\TestResults\ag_loc_pilot_v2.xml` — 신규 `CardLocalizedFacePilotTests` 5건 + `CardPackOpeningSceneTests` + `OwnedCardsCollectionTests` + `OwnedCardsDetailWindowTests` + `HandCard*` + `DeckCardPreview*` + `ClientBuildSettingsLabelTests`): **85/85 PASS (실패 0)**.
+  - 서버 Release 컴파일(`dotnet build .\Server\Project333.PvpServer\Project333.PvpServer.csproj -c Release --artifacts-path .\TempBuild\AgentCheck`): **오류 0개**.
+  - 3종 카드 한/영 6장 배치 시각 검수, `git diff --check` 오류 0, `.meta` 누락 0건, `AGENTS.md` 23,418 bytes(≤ 24,000).
+- **미검증**: Unity Play 모드 실화면 가독성·배치 확인(보유 카드·프리뷰·드래프트·팩 개봉·전투 손패), 실기기 해상도 확인, 커밋/푸시/운영 배포.
+
+## 2026-12-14 — 공용 뒤로 가기 버튼(3-D) 제작 및 5개 씬 좌상단 통일 배치 (`AG-20261214-04`, 소스 완료·격리 검증, 미커밋·미배포)
+
+- **내용**:
+  - **공용 뒤로 가기 버튼 이미지(3-D 다크 차콜 슬레이트)**: 2번 금빛 8각 프레임 + 곡선 화살표(`↩`) 기반에서 어두운 얼룩을 제거한 3-D 확정본으로 `CommonBackButton_Normal.png` / `CommonBackButton_Pressed.png`(`256×256` 투명 PNG + `.meta`, `Assets/Project333/Resources/Project333/UI/`)를 제작했다.
+  - **공용 프레젠터 ([CommonBackButtonPresenter.cs](Assets/Project333/Runtime/Presentation/CommonBackButtonPresenter.cs))**:
+    - 우상단 설정 톱니 버튼(`GearButton`, `-24, -24`, `86×86`)의 정확한 좌측 대칭 위치인 **좌상단 `(24, -24)`, 크기 `86×86`**으로 5개 씬 모두 동일 좌표에 통일 배치하고, 기존 텍스트 라벨(`시작 화면으로`·`시작 화면`·`뒤로` 등)을 숨기며 포인터 다운/업 시 Normal↔Pressed 전환 + 스케일 반동 + 비활성 톤다운을 적용한다.
+    - 좌측 타이틀 겹침 방지 도우미 `ShiftHeaderTitleRightOfBackButton`(고정 좌측 여백 `132px`)를 제공한다.
+  - **5개 씬 통합 적용 및 헤더 정렬**:
+    - **드래프트 & 요일 던전 (`DraftSceneController.cs`, `DraftSceneController.DailyDungeon.cs`)**: `ReturnToStartButton`을 `HeaderPanel` 좌상단 `(24, -24, 86×86)`으로 이동하고 `SceneTitle`을 우측으로 배치; 요일 던전 `DailyOpenPacksButton`은 비워진 우상단(`-130, 0`)에 독립 생성.
+    - **덱 빌딩 & 요일 던전 덱 구성 (`DraftOverlayPresenter.cs`)**: `BackToStartButton`에 공용 프레젠터 적용 및 레거시 반응형 리사이즈 가드 추가.
+    - **상점 (`ShopSceneController.cs`, `AccountWalletHeaderLayout.cs`)**: `BackButton`을 좌상단으로 이동하고 `TitleText`를 우측 정렬; `OpenCardPacksButton`은 우상단(`-130, 0`)으로 이동하며 `AccountWalletHeaderLayout`이 좌측 배치된 `BackButton`을 감지해 우측(카드팩 개봉 버튼 왼쪽 24px, 숨김 시 설정 버튼 왼쪽 `-130`)에 재화를 안정 정렬.
+    - **보유 카드 (`OwnedCardsSceneController.Layout.cs`, `.Collection.cs`)**: `BackButton` 좌상단 이동, `TitleText` 우측 이동, `CivilizationTabs`(`0.185..0.555`)·`FilterButton`(`0.565..0.645`) 재배치, 재화 표시 우상단(`-130`) 자동 정렬.
+    - **카드팩 개봉 (`CardPackOpeningSceneController.cs`)**: 기존 `"뒤로"` 버튼을 제거하고 `_safeRoot` 좌상단 `(24, -24, 86×86)`에 공용 버튼 배치, `TopBar` 좌우 폭(`0.008..0.992`) 및 타이틀 위치(`0.072`) 정렬.
+  - **후속 보정 (드래프트 어두워짐 원인 수정 & `GearButton` 물리 픽셀 완전 대칭)**:
+    - `DraftOverlayPresenter.Awake()`가 `SetVisible(false)`를 호출할 때 기존 `Button(ColorTint)`가 `CanvasRenderer`에 남기던 `disabledColor(0.78, 0.78, 0.78, 0.50)`를 `CommonBackButtonPresenter.Apply()`·`ApplyVisualStateImmediate()`에서 `CrossFadeColor(Color.white, 0)` + `canvasRenderer.SetColor(Color.white)`로 초기화하고 `DraftOverlayPresenter.SetVisible()`에서도 즉시 상태를 갱신하도록 수정했다.
+    - `CommonBackButton_Normal.png`를 `Settings.png`와 동일한 풀블리드(`1.000`)로 재추출하고, `CommonBackButtonPresenter.SyncMirrorWithGearButton()`이 `GlobalSettingsMenuCanvas`(`match=1.0`)와 씬 캔버스(`Shop`/`CardPackOpening`의 `match=0.5` 등)의 `scaleFactor` 비율을 실시간 보정해 모든 해상도에서 우상단 `GearButton`과 물리 픽셀 기준 완전 좌우 대칭을 이루게 했다(회귀 테스트 2건 추가, `42/42 PASS`).
+  - **보유 카드 상세 창 계정 재화 밝게 표시 ([OwnedCardsSceneController.Layout.cs](Assets/Project333/Runtime/Presentation/OwnedCards/OwnedCardsSceneController.Layout.cs))**: 카드 상세 창(`CardDetailModal`)이 열릴 때 `_accountText`의 `Canvas.overrideSorting = true, sortingOrder = 50`(어두운 `Backdrop` 위, 설정 `30000`·튜토리얼 `32000` 아래)으로 올려 티켓·골드·별의 조각이 밝게 유지되게 하고, 닫을 때 원복하며 상세 창 높이를 `Min(856, 79%)`로 조정해 재화 영역과 겹치지 않게 했다(`OwnedCards*`·`AccountWalletViewTests`·`TutorialPracticeFlowTests`·`CommonBackButtonTests` **95/95 PASS**).
+  - **카드팩 개봉 제단 2중 회전 문양 & 중앙 후광 페이드 아웃/인 ([CardPackTearAltarView.cs](Assets/Project333/Runtime/Presentation/PackOpening/CardPackTearAltarView.cs))**: 개봉(`Bursting`·`Revealing`·`BatchSummary`) 시 `_altarRingOuter`·`_altarRingInner`와 중앙 스포트라이트 `_stageBackdropGlow`(폭발 1박자 직후부터)가 투명도 `0`으로 서서히 사라져 5장 카드의 등급 오러가 선명하게 돋보이게 하고, `확인` 버튼으로 `Staged`/`Empty`로 돌아오면 튀지 않고 부드럽게 다시 등장하도록 수정했다(`CardPackOpeningSceneTests`·`TutorialPracticeFlowTests` **11/11 PASS**).
+- **검증**:
+  - Unity EditMode(`C:\After333Validation\TestResults\ag0214_common_back_btn.xml` — 신규 `CommonBackButtonTests` + `AccountWalletViewTests` + `CardPackOpeningSceneTests` + `Shop*` + `OwnedCardsCollectionTests` + `DraftSceneVisualStyleTests` + `DailyDungeonClientTests` + `EditableSceneLayoutTests` + `Tutorial*`): **113/113 PASS (실패 0)** — 5개 실제 씬 모두 `(24, -24, 86×86)` 일치 및 타이틀/재화 비겹침 확인.
+  - `git diff --check` 오류 0, `.meta` 누락 0건, `AGENTS.md` 23,418 bytes(≤ 24,000).
+- **미검증**: Unity Play 모드 5개 씬 실화면 확인, 실기기 해상도/터치 확인, 커밋/푸시/운영 배포.
+
+## 2026-12-14 — 게임 시작 씬 메인 5버튼 2행 아이콘화 & 눌림 인터랙션 (`AG-20261214-03`, 소스 완료·격리 검증, 미커밋·미배포)
+
+- **내용**:
+  - **16종 픽셀아트 UI 아이콘 교체 (`Assets/Project333/Resources/Project333/StartScene/Icons/` + `Tools/Art/ExtractStartMenuIcons.py`)**: 사용자 제공 7종 픽셀아트 좌/우(기본/눌림) 이미지(카드팩 이미지는 `카드팩 개봉`과 `요일 던전: 카드` 공용)에서 흰 배경을 제거하고 외곽 발광 알파 복원·좌/우 본체 중심 1:1 정렬로 `256×256` 투명 PNG 16장을 교체했다(기존 `.meta` GUID 보존, `StartIconMenuTests` 11/11 PASS).
+  - **2행 아이콘 레이아웃 & 눌림 인터랙션 ([GameStartSceneController.IconMenu.cs](Assets/Project333/Runtime/Presentation/GameStartSceneController.IconMenu.cs), [StartIconButtonAnimator.cs](Assets/Project333/Runtime/Presentation/StartIconButtonAnimator.cs))**:
+    - 기존 `CenterPanel / MainButtonStack` 위치(`648×412`)를 유지하며 5개 버튼을 직접 자식으로 둔 채 2행으로 배치(윗줄 2개: `게임 시작`·`요일 던전` `220×188`, 아랫줄 3개: `상점`·`카드팩`·`보유 카드` `192×174`, 모두 9-Slice 둥근 메달 플레이트 + 금빛 테두리 + 방사형 백라이트 글로우).
+    - 요일 던전 아이콘은 `DailyDungeonSessionState.LastStatus.RewardKind`에 따라 실시간 전환되며, 서버 응답 전에는 KST(UTC+9) 요일표(월·목 골드 / 화·금 카드 / 수·토 별의 조각 / 일 티켓)로 자동 폴백한다.
+    - `StartIconButtonAnimator`: 포인터 다운 즉시 Pressed 스프라이트 전환 + 스케일 반동 + 후광 발광, 짧은 탭에서도 전환이 보이도록 릴리스 후 `0.14s` 홀드, 비활성 상태에서는 전환 차단·톤다운 처리. 카드팩 버튼 우상단에는 미개봉 수량(`XN`) 둥근 빨강 배지를 함께 표시한다.
+    - 튜토리얼 1단계(`GameStartSceneController.TutorialPractice.cs`) 및 `RefreshStartButtonLabelPresentation`(티켓 아이콘 `-3` 하단 라벨 밴드 정렬)까지 연동했다.
+  - **상점 씬 재화 겹침 근본 수정 ([AccountWalletHeaderLayout.cs](Assets/Project333/Runtime/Presentation/AccountWalletHeaderLayout.cs), [ShopSceneController.cs](Assets/Project333/Runtime/Presentation/Shop/ShopSceneController.cs))**: `Shop_VSlice`의 `AccountText`에 붙은 `AccountWalletHeaderLayout`이 매 프레임(`Update`) 재화 영역을 `BackButton` 바로 왼쪽으로 강제 배치하던 원인을 수정해, `SetExtraRightButton(OpenCardPacksButton, 420f)`로 카드팩 개봉 버튼이 활성화된 동안 그 왼쪽 24px 밖으로 안정 배치(튜토리얼 등으로 버튼이 숨겨지면 다시 `BackButton` 옆으로 복귀)하고 `ShopScene_WalletStaysLeftOfOpenCardPacksButton_EvenAfterHeaderLayoutUpdate` 테스트를 추가했다(`AccountWalletViewTests`·`CardPackOpeningSceneTests`·`Shop*`·`TutorialPracticeFlowTests` 51/51 PASS).
+- **검증**:
+  - Unity EditMode(`C:\After333Validation\TestResults\ag0214_start_icons.xml` — 신규 `StartIconMenuTests` + `GameStart*` + `DailyDungeonClientTests` + `CardPackOpeningSceneTests` + `Tutorial*` + `BattleAutoReturnTests`): **138/138 PASS (실패 0)**.
+  - 16종 아이콘 어두운 배경 투명도·정렬 시각 검수, `git diff --check` 오류 0, `.meta` 누락 0건, `AGENTS.md` 23,418 bytes(≤ 24,000).
+- **미검증**: Unity Play 모드 실화면·터치/클릭 손맛 확인, 실기기 해상도 확인, 커밋/푸시/운영 배포.
+
+## 2026-12-14 — 카드팩 개봉 연출 리뉴얼 2·3단계: `OpponentCardBack2.png` 폭발·카드 방출·2.5D 뒤집기·희귀도 연출 (`AG-20261214-02`, 소스 완료·격리 검증, 미커밋·미배포)
+
+- **내용 ([CardPackTearAltarView.cs](Assets/Project333/Runtime/Presentation/PackOpening/CardPackTearAltarView.cs))**:
+  - **2단계 — 3박자 개봉 폭발 & `OpponentCardBack2.png` 5장 방출 (`0.94s`)**:
+    - 1박자(`0~0.16s`): 열린 팩 입구에서 빛 압력이 차오르며 팩이 살짝 부풀어 오름.
+    - 2박자(`0.16s`): 최고 등급 색상의 **2중 충격파 링(`BurstRingInner`/`BurstRingOuter`) + 날카로운 방사형 광선 12줄(`SharpRay`) + 4각 별빛 스파크 32개(`DiamondSpark`) + 밝은 플래시·셰이크**가 터지며 하단 팩 본체는 아래로 경쾌하게 반동 퇴장.
+    - 3박자(`0.16~0.94s`): 기존 하얀 단색 네모를 완전히 제거하고, 공식 픽셀아트 카드 뒷면 **`OpponentCardBack2.png`** + 라운드 발광 궤적 + 2겹 잔상 고스트를 단 5장의 카드가 `_revealStage` 좌표계 안에서 호선을 그리며 각 `CardPivot` 정중앙으로 **0px 오차 착지** → 착지 바운스 + 코너 스파크와 함께 즉시 뒷면 슬롯으로 자연 인계.
+  - **3단계 — `OpponentCardBack2.png` 뒷면 · 9-Slice 라운드 글로우 · 2.5D 뒤집기 · 희귀도 차별화**:
+    - 카드 뒷면(`BackFace`): 단색 네이비 사각형 대신 `OpponentCardBack2.png` 적용 + 호버 시 부양·기울기·미세 광택(`BackSheen`) 및 희귀도 예감 오러. 카드 비율(`1.37`)을 뒷면(`1.393`)과 앞면 일러스트(`1.333`) 중간에 맞춰 카드가 빈틈없이 채워지게 조정.
+    - 외곽 오라: 각진 4개 막대(`BuildBorderEdges`)를 제거하고 프로시저럴 **9-Slice 소프트 라운드 글로우 프레임(`_roundedGlowFrameSprite`)**으로 교체해 모서리까지 매끄럽게 발광(유니크·전설은 2중 내부 코어 림).
+    - 입체 2.5D 뒤집기: 수직 부상 + 원근 세로 신축 + **90° 순간 수직 스파인 플래시(`EdgeFlash`)** + 앞면 탄성 오버슈트 착지.
+    - 희귀도별 차별화: 커먼·언커먼(경쾌한 뒤집기+섬세 별빛) → 레어(상하 날카로운 푸른 빛기둥+스파크 10개) → 유니크(0.13s 차징 떨림+붉은 상하 빛기둥+2중 충격파+스파크 16개+대각선 호일 스윕) → 전설(0.26s 차징+따뜻한 황금 포커스 스포트라이트+0.055s 히트스톱+황금 폭발 플래시·셰이크+상하 빛기둥+2중 충격파+스파크 22개+연속 상승 금빛 불티 `LegendaryEmbers`+황금 호일 스윕).
+    - 완성 카드 골드 변환 시 카드 위에서 황금 코인 별빛 8개가 분수처럼 솟아오름.
+  - **개봉 씬 배경 테마 확정 (1번: 따뜻한 다크 브론즈 · 목재 톤)**: 파란색 팩(일반 남색·레어 블루)과 겹치던 기존 파란 배경을 4종 시안 비교 후 사용자 선택(1번)에 따라 따뜻한 다크 브론즈·목재 방사형 그라데이션, 브론즈-골드 테두리 패널, 웜 아이보리 문구·스포트라이트·일괄 개봉 패널로 통일했다.
+  - **좌측 카드팩 목록 2×N 스크롤 가능 둥근 그리드 & 전 UI 둥근 사각형 통일**: 좌측 선반을 상단 헤더 없이 6종(3행)이 한눈에 들어오고 추후 7종 이상 추가 시 세로 스크롤이 가능한 반응형 **2열×N행 둥근 그리드**(`ScrollRect` 세로 스크롤 + `ContentSizeFitter`)로 개편해 카드팩 이미지만 표시하고, 우하단에 콤팩트한 `X5` 형식의 둥근 캡슐 배지(`RoundedPill` + `RoundedPillBorder`, 셀 폭 29%)를 부착했다. `CardPackRoundedUiSprites`를 추가해 선반 셀·선택 하이라이트·패널·버튼(`뒤로`/`이 종류 모두 열기`/`모두 뒤집기`/`확인`/`상점으로 이동`)·드롭 하이라이트·일괄 개봉 패널과 카드 셀까지 씬 내 모든 각진 사각형을 9-Slice 둥근 사각형으로 통일했다.
+- **검증**:
+  - Unity EditMode(`C:\After333Validation\TestResults\ag0214_phase23_vfx.xml` — `CardPackOpeningSceneTests` + `TutorialPracticeFlowTests` + `TutorialSessionTests`): **30/30 PASS (실패 0)** — 신규 `BurstAndFlipVfx_UsesOpponentCardBack2_LandsSeamlessly_AndTriggersRarityEscalation`로 `OpponentCardBack2` 10개 슬롯/비행카드 연결, 9-Slice 글로우 프레임, 3박자 폭발→착지→전 등급 뒤집기·골드 변환까지 전 경로 통과 확인.
+  - `git diff --check` 오류 0, `AGENTS.md` 23,418 bytes(≤ 24,000).
+- **미검증**: Unity Play 모드 실화면 확인, 실기기 터치/프레임 확인, 전체 EditMode 스위트, 커밋/푸시/운영 배포.
+
+## 2026-12-14 — 카드팩 개봉 연출 리뉴얼 1단계: 절취 애니메이션 재제작 (`AG-20261214-01`, 소스 완료·격리 검증, 미커밋·미배포)
+
+- **원인 해결**: `CardPackStates.png` 및 5종 희귀도 아틀라스의 3셀 가로 중심 불일치(`Closed cx=415`, `Open cx=361.5`, `TornTop cx=310`)와 `Horizontal Fill` 겹침 방식 때문에 발생하던 2개 팩 겹침·몸통 분할 현상을 근본 제거했다.
+- **구현 내용**:
+  - 신규 `Assets/Project333/Runtime/Presentation/PackOpening/CardPackTearMeshGraphic.cs`(+ `.meta`): `MaskableGraphic` 기반으로 `CardPackClosed` 1장의 실제 팩 영역(`x=230..600, y=62..680`, 370×618)만 정중앙 정렬하고, 상단 압착부와 금색 프레임 사이 매끈한 목 구간(`v=0.876`, `y_top≈120`)을 지나는 유기적 지그재그 절취선 `EvaluateTearV(u)`를 공유하는 3파트 메쉬를 구현했다.
+    - `LowerBody`: 절취선 아래 본체를 1픽셀도 움직이지 않고 완전 고정(겹침 0%).
+    - `UpperTearStrip`: 36×4 그리드 + 실시간 `u = progress` 힌지 삽입으로 미절취 오른쪽(`[progress..1]`)은 하단과 0px 오차로 밀착 유지, 절취된 왼쪽(`[0..progress]`)만 호길이 보존 곡선으로 위로 들리며 말려 올라가고(호일 주름 광택·미세 펄럭임 포함), 완료 시 그 자세 그대로 포물선 회전 비행으로 자연 분리.
+    - `InteriorMouth`: 고정 하단 립과 들린 상단 띠 사이의 정확한 틈새 쐐기에만 빛나는 내부 광원을 렌더링.
+  - `CardPackTearAltarView.cs`: 구 4겹 `Image` 겹침과 드래그 중 팩 흔들림을 제거하고, 프로시저럴 4종 VFX 텍스처(`SharpRay`, `DiamondSpark`, `TearDash`, `PullTab`)로 날카로운 광선(하단 본체 뒤에서 솟구침)·흐르는 점선 미싱선·당김 탭·찢김 꼭짓점 별빛 플래어·스파크 입자를 적용했다. 우측 끝 오터치 즉시 개봉을 막도록 좌측 영역(`≤ 45%`)에서 드래그를 시작하게 보강했다.
+  - `CardPackVisualCatalog.cs` · `CardPackOpeningSceneController.cs`: 6종 팩의 타이트 크롭 `CroppedClosed` 스프라이트를 생성·캐시해 좌측 선반과 드래그 고스트의 `+53px` 치우침도 함께 교정했다.
+  - **2026-12-14 추가 — 커먼(회색) 등 5종 카드팩 색감 전면 재제작 & 개봉 무대 밝기 개선**:
+    - 원인: 원본 `CardPackStates.png`의 남색 본체 중앙 휘도가 매우 낮아(`p50=0.146, p75=0.218`) 기존 색 변환(`GenerateRarityCardPacks.py`)이 커먼 본체 대부분을 검정(`RGB 16~48`)으로 눌러버리고 금장식까지 탈색해 흑백처럼 보였으며, 씬 배경(`0.035, 0.048, 0.088`)과 불투명 어두운 패널 때문에 개봉 연출 전체가 침침했다.
+    - 개선: [GenerateRarityCardPacks.py](Tools/Art/GenerateRarityCardPacks.py)의 본체 톤 커브를 실제 본체 휘도 분포에 맞춰 조정하고(감마 `0.72` + 일반 남색 팩과 균형 잡힌 중명도 메탈릭 램프, 2026-12-14 밝기 한 단계 차분하게 재조정) 따뜻한 금장식을 순수 골드 램프로 보존해 5종 희귀도 PNG(`CardPack_rarity_{common,uncommon,rare,unique,legendary}_5.png`)를 전면 재제작했다(커먼=차분한 중명도 스틸 그레이 본체 + 샴페인 골드 장식, 언커먼/레어/유니크/전설도 일반 팩과 무게감이 맞는 고급 메탈릭 톤; 일반 팩 원본 `CardPackStates.png` 보존).
+    - 개봉 씬([CardPackOpeningSceneController.cs](Assets/Project333/Runtime/Presentation/PackOpening/CardPackOpeningSceneController.cs), [CardPackTearAltarView.cs](Assets/Project333/Runtime/Presentation/PackOpening/CardPackTearAltarView.cs), [CardPackVisualCatalog.cs](Assets/Project333/Runtime/Presentation/PackOpening/CardPackVisualCatalog.cs)): 방사형 스튜디오 그라데이션 배경, 반투명 밝은 패널·선반 행, 제단 대형 스포트라이트(`StageBackdropGlow`)·바닥 반사광(`AltarFloorGlow`)·밝은 마법진 링·강화된 팩 후광 및 절취 광선/스파크, 커먼 팩 따뜻한 샴페인 화이트 빛 색상으로 전체 무대를 화사하게 개편했다.
+  - 사용자 결정 기록(`docs/conversation_decisions.md`): 1단계 에디터 확인 후 2·3단계 진행, 카드팩 개봉 씬 카드 뒷면은 `OpponentCardBack2.png` 사용.
+- **검증**:
+  - Unity EditMode(`C:\After333Validation\TestResults\ag0214_tear_phase1.xml` → `ag0214_bright_packs.xml` — `CardPackOpeningSceneTests` + `TutorialPracticeFlowTests` + `TutorialSessionTests`): **29/29 PASS (실패 0)** — 6종 타이트 크롭, 하단 본체 완전 고정, `p=0`/`p=0.5` 미절취 밀착(오차 < 0.05px)·좌측 단조 상승·3파트 메쉬 정점 생성 검증 포함.
+  - 6종 재제작 아트 시각 검수(`TempBuild/CardPackArtPreview/all_6_packs_preview.png`), `git diff --check` 오류 0, `PackOpening/`·`UI/Shop/` `.meta` 누락 0건, `AGENTS.md` 23,418 bytes(≤ 24,000).
+- **미검증**: Unity Play 모드 시각/손맛 확인, 전체 EditMode 스위트, 2·3단계(폭발·`OpponentCardBack2.png` 카드 방출·뒤집기·희귀도 연출).
+- **다음 행동**: 사용자가 Unity 에디터(튜토리얼 6챕터 또는 로컬/운영 서버)에서 절취 애니메이션을 직접 뜯어보며 확인한 뒤 피드백 반영 또는 2·3단계 진행.
+
+## 2026-12-13 — 카드팩 개봉 전용 씬 · 미개봉 보관함 · 6종 아트 & 효과음 (`AG-20261213-02`, 소스 완료·격리 검증, 미커밋·미배포)
+
+- **내용**: 하스스톤식 미개봉 카드팩 보관함(`user_pack_inventory`)과 전용 개봉 씬(`Assets/CardPackOpening_VSlice.unity`, 빌드 8번째 씬)을 추가해, 상점 구매·런 종료 보상·화/금 요일 던전 카드팩 승리가 즉시 추첨하지 않고 보관함에 적립되어 개봉 씬에서 직접 뜯어 열도록 전환했다.
+  - **6종 전용 포일 아트 & 개봉 전용 효과음 8종**:
+    - 기존 일반 팩(`CardPackStates.png`, 남색+금)에 맞춰 5종 희귀도 팩 아틀라스(`CardPack_rarity_{common,uncommon,rare,unique,legendary}_5.png`, 회/초록/파랑/빨강/황금, 2172×724 3셀 `Closed/Open/TornTop`)와 생성 스크립트(`Tools/Art/GenerateRarityCardPacks.py`)를 추가했다.
+    - 8종 개봉 SFX(`Assets/Project333/Resources/Project333/Audio/CardPack/{PackSelect,PackTearTick,PackBurst,CardFlipNormal,CardFlipRare,CardFlipUnique,CardFlipLegendary,SurplusGoldConvert}.wav`, `Tools/Audio/CardPack/generate_pack_sfx.py`)를 제작하고 `CardPackSoundPlayer`가 `After333SoundEffects`로 등록·재생한다.
+  - **서버·마이그레이션 (`0037_card_pack_inventory_opening.sql`)**:
+    - `account_operation_receipts`에 `'pack_open'` 허용, `pack_openings`에 `request_id`/`opened_count`/`surplus_gold_delta`/`surplus_conversions` 추가, `ai_challenge_attempts`에 `pack_id_awarded` 추가.
+    - `Shop/PackInventoryService.cs`: `GET /packs/inventory`, `POST /packs/open`(1~50개 일괄 원자 개봉, 잠금 순서 `user_wallets → user_pack_inventory → user_card_collection`, 카드별 `IsNew`/`CopyCountBefore`/`ConvertedToGold`/`ConversionGold` 반환, 멱등 영수증 `pack_open`), `GET /packs/openings/{requestId}`. `/me` 응답에 `PackInventory` 포함, 속도 제한에 `/packs` 추가.
+    - 상점(`CardPackService`)·런 종료 보상(`RunStartService`, `pack_rewards` 적립)·화/금 요일 던전(`BattleResultStore`, `pack_id_awarded`) 모두 미개봉 팩을 `user_pack_inventory`에 적립하도록 변경(구 즉시 추첨 영수증 `CardPack5`/`CardPack10`, `opened_packs`, `RewardCardIds` 재조회 호환 유지).
+    - `Tools/WeeklyEconomyReport.sql`에 `pack_openings` 기반 개봉 집계(`opened_from_inventory:*`)와 개봉 시 사본 골드 변환(`09b_surplus_conv_pack_open`, `03b_pack_opening`) 반영.
+  - **클라이언트 개봉 씬 & 각 진입점**:
+    - `Assets/CardPackOpening_VSlice.unity`(+ `EditorBuildSettings` 8번째 등록), `After333BackgroundMusic`·`GlobalSettingsMenuController` 지원 추가.
+    - `CardPackOpeningSceneController`(+ `.BattleAutoReturn`, `.TutorialPractice`), `CardPackTearAltarView`, `CardPackVisualCatalog`, `ServerPackOpeningClient`:
+      - 좌측 선반에 **보유 수량 `> 0`인 팩 종류만** 전용 팩 이미지·스택 그림자·`×N` 배지로 표시.
+      - 클릭 또는 우측 제단 드래그 → 대형 팩 상단 점선 절취선 표시 → 손 위치에 따른 실시간 절취·찢김 상단 분리·빛 새어나옴/입자 연출(중간에 놓으면 미추첨 복귀, 끝까지 드래그 완료 순간 `POST /packs/open` 확정).
+      - 업그레이드된 개봉 연출: 폭발 광선·플래시·흔들림 → 5장 곡선 비행 → 뒷면 희귀도 예감 오러 → 1장씩 2.5D 뒤집기 또는 오름차순 `[모두 뒤집기]` → 희귀도별 빛기둥/충격파/대각선 광택 스윕/`NEW!`/`+1`/`완성 → 골드 +N`.
+      - 보유 2개 이상 시 `[이 종류 모두 열기 (N개)]`(최대 50개 일괄 개봉 + 희귀도 내림차순 시각 요약 그리드).
+    - 진입점 연결: 시작 화면(`GameStartSceneController.CardPacks.cs`, `상점`과 `보유 카드` 사이 `카드팩 (N)`), 상점(`ShopSceneController`, 즉시 개봉 대신 보관함 적립 안내 + 상단 `카드팩 개봉 (N)`), 런 보상 상자(`RunRewardDisplayContent`·`RunRewardRevealView`·`DraftSceneController`, 보관함 지급 요약 + `카드팩 개봉 (N개)`), 요일 던전(`DraftSceneController.DailyDungeon`, 보관함 지급 안내 + `카드팩 개봉 (N)`).
+  - **튜토리얼 6챕터 통합 (`TutorialSession`, `TutorialSceneController.PracticeView/UpgradePractice`, `ShopSceneController.TutorialPractice`, `CardPackOpeningSceneController.TutorialPractice`)**:
+    - 완전 로컬 격리(서버 호출·실재화 변동 0): 상점 연습 33골드 `카드팩 구매` → `CardPackOpening_VSlice` 선반 선택/드래그 → 절취선 드래그 개봉 → 결정론적 5장(고블린×3·스켈레톤아처·마나의 샘) 뒤집기 → 기존 `OwnedCards_VSlice` 고블린 Lv.1 강화 실습으로 자연 연결.
+  - **2026-12-14 후속 — 관리자 선물함 6종 카드팩 지급 (`0038_gift_card_packs.sql`) & `JsonUtility` 대소문자 보강**:
+    - 운영 서버가 아직 `0037` 이전(`0036`까지)이라 상점 구매 시 구 즉시 개봉 영수증(`CardIds` 5장, `PackId=null`)이 내려와 클라이언트가 호환 분기로 즉시 개봉 모달을 재생했던 원인을 확인하고, `ServerShopClient`·`ServerPackOpeningClient`·`GuestAuthClient`의 DTO 리졸버가 `JsonUtility`의 빈 문자열/빈 배열/기본 객체 초기화에서도 PascalCase·camelCase 모두 안전하게 해석하도록 보강했다.
+    - 마이그레이션 `0038_gift_card_packs.sql`: `gift_campaigns.pack_rewards jsonb not null default '[]'` 추가 및 카드팩 전용(티켓·골드·별의 조각 0, 카드팩 ≥1) 선물 허용.
+    - 서버 `GiftInboxDtos`·`GiftInboxService`: 6종 카드팩 정규화·중복 병합·종류당 최대 500개 검증, 수령 시 잠금 순서(`user_wallets → gift_inbox → user_pack_inventory`)로 `PackInventoryService.GrantPacksAsync` 적립 및 `source_table='gift_inbox_packs'` 원장 기록(`account_transactions_gift_once_idx` 보존), 응답에 최신 `PackInventory` 포함. `Tools/ManageGifts.ps1`에 `-GeneralPacks`/`-CommonPacks`/`-UncommonPacks`/`-RarePacks`/`-UniquePacks`/`-LegendaryPacks`/`-AllSixPacks` 옵션 추가, `Tools/WeeklyEconomyReport.sql` `[8a]`에 `gift_inbox:<packId>` 집계 추가, `docs/gift_inbox.md`에 절차·예제 정리.
+    - 클라이언트 `GiftInboxClient`·`AccountSessionState.ApplyGiftPackInventory`·`GiftInboxController`: 선물 카드 6종 카드팩 첨부 한글 표시, 수령 즉시 보관함·시작 화면 `카드팩 (N)` 배지 갱신 및 안내 문구 표시.
+- **검증**:
+  - 서버 Release 빌드(`.\TempBuild\AgentServer`)·`GiftAdmin` Release 빌드(`.\TempBuild\AgentGiftAdmin`): 경고 0, 오류 0.
+  - 격리 DB 전체(`RunIsolatedRunAuthorityChecks.ps1`): **178/178 checks + 실서버 프로세스 재시작·복구·선물함·무DB 검사 전부 PASS**(6종 보관함 개봉, 5전설 일괄 개봉=250골드 변환, 8스레드 동시 개봉 경합, 상점/런/요일 던전 보관함 적립·구 영수증 재조회, 선물함 6종 카드팩 단독 발송·중복 병합·수령·재시도 멱등성·`gift_inbox_packs` 원장 포함).
+  - 관리자 선물 CLI & 주간 보고서 격리 검증: 격리 DB `PgData`에 `ManageGifts.ps1 -UseEnvironmentDatabase -Mode Accounts/Prepare/Send -AllSixPacks 2 -LegendaryPacks 1` 실행(6종 준비·전설 3개 합산·발송 성공) 및 `GetWeeklyEconomyReport.ps1 -Days 7` 실행 — SQL 오류 0(`09b_surplus_conv_pack_open`, `opened_from_inventory:*`, `gift_inbox:*`, `03b_pack_opening` 확인).
+  - Unity EditMode(`C:\After333Validation`):
+    - 관련 묶음 1(`ag0213_pack_targeted.xml` — `CardPackOpeningSceneTests` + `Shop*`/`RunReward*`/`DailyDungeon*`/`Tutorial*`): **122/122 PASS (실패 0)**.
+    - 관련 묶음 2(`ag0213_pack_related_extra.xml` — `GameStart*`/`Account*`/`PendingAccountOperation*`/`EffectsVolume*`/`BackgroundMusic*`/`GlobalSettings*`/`DraftRunReward*`): **187/187 PASS (실패 0)**.
+    - 후속 묶음 3(`ag0214_gift_packs.xml` — `GiftInboxTests` + `CardPackOpeningSceneTests`(PascalCase/camelCase `JsonUtility` 라운드트립 추가) + `ShopCardPackIntegrationTests`): **51/51 PASS (실패 0)**. *(전체 4,885+ EditMode 스위트는 미실행)*
+  - `git diff --check -- '*.cs' '*.sql' '*.md' '*.py' '*.ps1'` 오류 0, `Assets/` `.meta` 누락 0건, `AGENTS.md` 23,418 bytes(≤ 24,000).
+- **미검증**: 전체 4,885+ EditMode 스위트, Play 모드, 실기기 터치/드래그/사운드 확인, 운영 서버 배포 및 마이그레이션 `0037`~`0038` 적용.
+- **사용자 할 일**:
+  - 서버 배포 시 마이그레이션 `0031`~`0038`(이미 `0036`까지 운영에 반영된 상태라면 새로 추가된 `0037_card_pack_inventory_opening,0038_gift_card_packs`)과 함께 새 클라이언트(8개 씬: `CardPackOpening_VSlice` 포함)를 빌드·배포한다. 운영 서버에 `0037`이 반영되기 전까지 상점 구매는 구 서버 응답 호환으로 즉시 개봉 모달이 표시되며, 로컬 개발 DB 서버(`http://127.0.0.1:7333`) 또는 튜토리얼 6챕터에서는 배포 전에도 바로 테스트할 수 있다.
+
+## 2026-12-13 — 경제 개편 3단계(희귀도 카드팩) · 출시 전 주간 경제 보고서 (`AG-20261213-01`, 소스 완료·격리 검증, 미커밋·미배포)
+
+- **내용**: [경제 설계안](docs/economy_design.md) §8(희귀도 카드팩)과 §14(출시 전 주간 경제 보고서).
+  - **희귀도 카드팩 서버·마이그레이션 (`0036_economy_phase3.sql`)**:
+    - 카드팩 종류 ID 체계(`Economy/EconomyRules.cs`): `general_5`, `rarity_common_5`, `rarity_uncommon_5`, `rarity_rare_5`, `rarity_unique_5`, `rarity_legendary_5`.
+    - 런 종료 승수 누적 희귀도 카드팩(보너스 던전 승 포함): 3승 커먼, 5승 언커먼, 7승 레어, 10승 유니크, 13승 전설 1, 20승 전설 +1(2), 30승 전설 +1(3), 33승 전설 +2(5). 기존 일반 카드팩(1·3·5·7…승마다)과 합쳐 33승 최대 일반 17 + 희귀도 9 = 26팩·130장.
+    - 추첨·확률 단일 경로(`Shop/CardPackService.cs`): `DrawCardIds(database, packKind)`로 일반·희귀도 팩 추첨 통합, `CalculateCardProbabilities(database, packKind)`로 `RewardCardEligibility` 기준 카드별 확률 산출 함수 분리(캐시 판매·보관함 개봉은 보류 유지).
+    - 남는 사본 골드 변환(`Economy/CardCopyGrants.PlanAsync`)을 희귀도 카드팩에도 동일 적용(`draft_runs` → `user_wallets` → `user_card_collection` 잠금 순서 유지).
+    - `reward_grants.opened_packs`(JSONB)에 열린 카드팩 종류·추첨 순서 저장 + `account_transactions`에 `pack_open` 원장 기록. 기존 영수증(`opened_packs = '[]'`) 재조회 호환 유지, 손상된 `opened_packs`는 fail-closed.
+  - **앱 런 보상 화면 (`ServerRunClient.cs`, `RunRewardDisplayContent.cs`, `RunRewardRevealView.cs`)**:
+    - 상자 개봉 뒤 카드팩별 묶음 공개(`다음 팩` / `건너뛰기`, 개봉 중 `건너뛰기` 포함) → 팩별 묶음 전체 요약(스크롤 지원)으로 표시.
+    - 커먼·언커먼 팩은 `"승수 달성 보너스 팩 (커먼 5장 확정)"` / `"승수 달성 보너스 팩 (언커먼 5장 확정)"`으로 담백 표기.
+    - `"완성 카드 N장 → 골드 / +G"` 줄 및 구 영수증(`opened_packs = []`) 평면 목록 호환 유지.
+  - **출시 전 주간 경제 보고서 (`Server/Project333.PvpServer/Tools/WeeklyEconomyReport.sql`, `GetWeeklyEconomyReport.ps1`)**:
+    - `REPEATABLE READ READ ONLY` 트랜잭션 + `ROLLBACK` 읽기 전용, 계정 ID·닉네임 등 개인정보 무출력.
+    - 12절 표 출력: 계정·활동 요약, 일반 전투 판수·플레이량 묶음(§2 가정 비교), 완료 런 승수 분포·희귀도 팩 도달률·0~1승 런 비율 및 72시간 이탈률, 보너스·요일 던전 승률, 사람 vs AI 승률(무승부 포함), 사람 대전 덱 평균 레벨 차이 구간별 승률, 재화 출처별 획득·사용처별 소비·순증감(`surplus_conversion` 포함), 카드팩 종류별 지급·사본/변환 집계, 레벨별 강화·덱 평균 레벨·별의 조각 병목 대기 카드 수, 광고 시도/콜백, 보유량 분포(p50·p90), 전주 코호트 기준 가벼운·저승률 유저 주간 이탈률.
+    - DB 데이터 부족·근사 지표 5건(전투 시점 덱 강화 레벨 미스냅샷, 클라이언트 광고 SDK no-fill 미기록 등)은 [경제 설계안](docs/economy_design.md) §14에 명시.
+- **검증**:
+  - 서버 Release 빌드(`.\TempBuild\AgentServer`): 경고 0, 오류 0.
+  - 격리 DB `-GoldDungeonOnly`: **29/29 그룹 PASS**(새 `EconomyPhaseThreeChecks` 4그룹 포함: 카드별 확률 산출, 0~33승 일반+희귀도 팩 수/등급 제한/`pack_open` 원장, 희귀도 팩 남는 사본 골드 변환·재조회, 구 영수증 호환·손상 차단).
+  - 격리 DB 전체(`RunIsolatedRunAuthorityChecks.ps1`): **177/177 checks + 서버 재시작·복구·무DB 검사 전부 PASS**(33승 보상 기대치 85→130장 및 `openedPacks` 재조회 검증 반영).
+  - 주간 경제 보고서 격리 DB 검증: 위 전체 검사 격리 `PgData`로 `GetWeeklyEconomyReport.ps1` 실행(`-Days 7` 현재 윈도우 + `-EndUtc` 이동 72h·전주 코호트 윈도우) — 전 12절 SQL 오류 0, 수지 합계 일치, 개인정보 0건 확인.
+  - Unity EditMode(`C:\After333Validation\TestResults\ag0213_phase3.xml`): 전체 4,878개 중 **4,847 PASS / 31 FAIL**(`RunReward*` 신규 5개 포함 **48/48 PASS**). 기존 실패 30개(`cc0213_phase2.xml`) 외 무관한 AI 시간 예산 테스트 1건(`AiPhaseOneOverhaulTests.LethalSolver_FindsFiveStepLethalChainBeyondDepthThree`, 53ms)은 같은 클래스 단독 재실행(`ag0213_phase3_ai_class.xml`)에서 **43/43 PASS**(8.7ms) 확인 → **새 실패 0건**.
+- **미검증**: Play 모드·실기기 화면·운영 DB 실행·운영 배포.
+- **사용자 할 일**:
+  - 1·2단계와 함께 서버(마이그레이션 `0031`~`0036`)와 새 앱을 함께 배포한다.
+  - 운영 DB 주간 경제 보고서는 Lightsail SSH에서 `sudo -u postgres psql -d project333_live -v ON_ERROR_STOP=1 -v days=7 -f WeeklyEconomyReport.sql`로 읽기 전용 실행한다.
+
+## 2026-12-13 — 경제 개편 2단계 (`CC-20261213-03`, 소스 완료·격리 검증, 미커밋·미배포)
+
+- **내용**: [경제 설계](docs/economy_design.md) §5·§6과 Antigravity 리뷰 남은 2건.
+  - **카드 직접 구매**: 보유 카드 상세창 `카드 구매 · 장당 골드 N` → 구매 창(`[−] N장 [+] [최대]`, 합계·보유 골드).
+    - 장당 커먼 10·언커먼 20·레어 30·유니크 50·전설 100. Lv.3까지 더 필요한 장수까지만 살 수 있다.
+    - 서버 `POST /cards/purchase-copies`(`CardCopyPurchaseService`), 영수증 `card_copy_purchase`, 대기 작업 복구 포함.
+  - **남는 사본 골드 변환**: 상점·요일 던전·런 종료 카드팩에서 이미 필요한 장수를 모은 카드는 골드로 바뀐다(1·2·3·5·10).
+    - 계산은 `Economy/CardCopyGrants` 한 곳에서 한다(지갑 → 카드 잠금 순서). 거래 종류는 `surplus_conversion`이다.
+    - 영수증·런 보상·요일 던전 기록에 저장하고, 공개 화면·결과 문구·런 보상 목록에 표시한다.
+  - **강화 요청 비용 확인**: 보여 준 카드·골드·별의 조각 비용을 필수로 보낸다(없거나 다르면 결제 전 거절).
+  - **런 카드팩 추첨 통합**: `CardPackService.DrawCardIds`를 쓴다.
+  - **경제 설정(버전 2)**: 희귀도별 구매가·변환 골드를 추가했다.
+- **마이그레이션 `0035_economy_phase2`**: 영수증 종류, 거래 종류, `reward_grants`·`ai_challenge_attempts`의 변환 열.
+- **검증**:
+  - 서버 Release 빌드 오류 0
+  - 격리 DB `-GoldDungeonOnly` **25/25 PASS**(2단계 5그룹 추가)
+  - 격리 DB 전체 **PASS**(173 checks + 재시작 검사). 런 보상 변환 검사를 추가했고, 이전 13레벨 체계의 Lv.4로 넣던 테스트 카드는 Lv.0으로 바꿨다.
+  - Unity EditMode 전체 4,873개 중 **4,843 PASS**(`C:\After333Validation\TestResults\cc0213_phase2.xml`). 실패 30개는 모두 12-11 전체 실행에도 있던 기존 실패이고 새 실패는 0개다(새 테스트 6개 포함).
+- **미검증**: Play 모드·실기기·운영 배포. 요일 던전 카드팩 변환은 같은 계산 함수를 쓰며 단위 검사로만 확인했다(전투 끝까지 가는 DB 검사는 없음).
+- **사용자 할 일**:
+  - 1단계와 함께 서버(마이그레이션 `0031`~`0035`)와 새 앱을 함께 배포한다.
+  - 구버전 앱은 강화 요청도 비용 값을 보내지 않아 거절된다.
+
+## 2026-12-13 — 경제 개편 1단계 (`CC-20261213-02`, 소스 완료·격리 검증, 미커밋·미배포)
+
+- **사용자 결정**: [경제 설계](docs/economy_design.md) §14 1단계. 결정 요약은 `docs/conversation_decisions.md`의 경제 개편 1단계 항목.
+  - 강화 비용 카드 3/10/30·골드 10/100/333·별의 조각 1/5/20
+  - 상점: 카드팩 5장(33골드), 별의 조각 50골드, 티켓 3골드 유지(정식 출시 때 333)
+  - 런 종료: 1승당 골드 10, 1·3·5·7…승마다 카드팩 1개
+  - 요일 던전: 화·금 카드팩 5장, 일요일 티켓 1개
+  - 광고: 한국 시간 자정 초기화, 쿨다운 5초
+  - 신규 마스터 기프트
+  - 가격·보상 서버 관리, 구매 가격 필수 확인
+- **서버**:
+  - 새 `Economy/EconomyRules.cs`(가격·보상 상수와 가격 확인)·`EconomyConfigService.cs`(`/me`의 `Economy`, 공개 `GET /economy/config`)
+  - `CardPackService`: 5장, 영수증은 저장값 기준으로 확인, `CardPack5`·`CardPack10` 키 모두 재조회
+  - 티켓·별의 조각 구매의 `ExpectedUnitGoldCost` 필수 확인(`client_update_required`/`price_changed` 409)
+  - `RunStartService`: 1승당 골드 기본 10, 카드팩 수 = 승수÷2 올림
+  - `DailyDungeonSchedule`: 카드팩 5장, 티켓 1
+  - `RewardedAdService`: 쿨다운 5초, `Asia/Seoul` 자정 초기화. 실행 스크립트 기본값도 5초
+  - `GuestAuthService.GrantNewMasterGiftAsync`: 가입 3경로
+  - `AccountOperationReceipt.FindAsync`: 여러 키 지원
+- **마이그레이션 `0034_economy_phase1`**:
+  - `card_upgrade_costs` 갱신
+  - `gift_campaigns.auto_new_account`와 대상 제약 완화, 신규 마스터 기프트 캠페인 1행
+  - 요일 던전 티켓 보상 제약에 1 허용
+- **앱**:
+  - `EconomyConfigState`: `/me`의 경제 설정 적용, 튜토리얼은 내장 비용
+  - 보유 카드 강화 비용 표시
+  - 상점 가격·카드팩 설명·가격 거절 뒤 가격 재조회
+  - 구매 요청 가격 전송, `PendingAccountOperation` 확정 거절 코드 추가
+  - `ServerShopClient`·`ShopCardPackRevealView`: 1~10장 수용, 5장은 가운데 한 줄
+  - 요일 던전 문구
+  - 튜토리얼: 별의 조각 1개, "카드 다섯 장"
+- **검사 갱신**:
+  - 새 `EconomyPhaseOneChecks`: 경제 설정, 신규 마스터 기프트, 가격 거절, 5장 구매·재조회, 이전 10장 영수증 복구
+  - 기존 `AccountOperationChecks`·`DailyDungeonChecks`·`RunRewardReplayChecks`·`RunAuthorityChecks`·`GiftInboxChecks`(픽스처 선물함 비우기)
+  - Unity 테스트: `CardUpgradeRules`·`OwnedCardDetailModel`·`ShopCardPackRevealView`(5장 테스트 추가)·`TutorialUpgradePractice`·`DailyDungeonClient`, 새 `EconomyConfigStateTests`
+- **검증**:
+  - 서버·AiChecks·AiTrainer·GiftAdmin·LoadChecks Release 빌드 오류 0
+  - 격리 DB `-GoldDungeonOnly` **20/20 그룹 PASS**(경제 5그룹 포함)
+  - 격리 DB 전체 **PASS**(167 checks + 서버 재시작 검사). 앞선 한 번은 `already_in_pvp_match`(매칭 재대기 검사)로 멈췄다. 같은 코드로 단독 재실행해 통과했고, 12-12에도 같은 간헐 실패가 있었다.
+  - Unity EditMode(격리 사본 `C:\After333Validation`):
+    - 전체 4,867개 중 실패 37개(`TestResults\cc0213_phase1.xml`). 이 중 7개가 이번 변경 때문이었다. 이전 비용·별의 조각 가격을 기대하던 보유 카드·상점 테스트다.
+    - 7개를 고친 뒤 관련 10개 클래스 **219/219 PASS**(`cc0213_phase1_fix2.xml`).
+    - 나머지 30개는 12-11 전체 실행(`cc1105_full.xml`·`cc1107_full.xml`)에도 있던 기존 실패다. 카드 수 118/119, 주문력, 튜토리얼 전투, 연출 등이며 이번 범위 밖이다.
+- **Antigravity 2차 리뷰 반영(같은 날)**:
+  - 로그아웃·계정 전환(`ClearSavedSession`) 때 `EconomyConfigState.Reset()`
+  - 구매 실패 뒤 가격 재조회는 모든 대기 구매(티켓·카드팩·별의 조각)가 없을 때만
+  - 튜토리얼 상점은 카드팩 장수·티켓 가격도 내장값으로 표시
+  - Unity 관련 11개 클래스 **241/241 PASS**(`cc0213_review_fix.xml`)
+  - 남은 제안은 2단계 때 함께 다룬다: 강화 요청의 비용 확인(사용자 결정 필요), 런 카드팩 추첨을 `CardPackService`와 한 경로로 합치기
+- **미검증·주의**:
+  - `AccountOperationClientChecks`·`RewardedAdClientChecks`는 이번 변경 전부터 `AccountHttpTransport.cs`(10-26 변경)를 흉내 내지 못해 컴파일되지 않는다(이번 범위 밖).
+  - Play 모드·실기기·운영 배포는 확인하지 않았다.
+- **사용자 할 일**:
+  - **서버(마이그레이션 `0031`~`0034`)와 새 앱을 함께 배포**한다. 구버전 앱은 가격 값을 보내지 않아 상점 구매가 결제 전에 거절된다.
+  - 배포 전 Lightsail 서비스 환경변수를 확인한다. `PROJECT333_TICKET_PURCHASE_GOLD_COST`(3 유지), `PROJECT333_RUN_REWARD_RESOURCE_GOLD_PER_WIN`(남아 있으면 10이 적용되지 않음), `PROJECT333_REWARDED_AD_COOLDOWN_SECONDS`(30이면 5로).
+  - 배포 직후 기존 계정에 신규 마스터 기프트를 1회 발송한다(`docs/gift_inbox.md` 신규 마스터 기프트 절).
+  - 커밋은 요청 시 한다(06~08과 같은 파일이 섞여 있다).
+
+## 2026-12-13 — 경제 설계안 문서 (`CC-20261213-01`, 계획·미구현)
+
+- **내용**: 사용자와 확정한 강화 비용·상점·카드 직접 구매·남는 사본 골드 변환·게임 보상·희귀도 카드팩·신규 마스터 기프트, 예상 수입·진행 속도·병목 계산, 위험 평가, 미정·보류 항목, 구현 단계, 주간 경제 보고서 계획을 [경제 설계안](docs/economy_design.md)에 정리했다.
+- **상태**: 코드·DB·운영 변경 없음. 구현 전까지 실제 규칙은 기존 문서와 코드다. 강화 비용을 바꿀 1단계는 `CC-20261212-06~08`(마이그레이션 `0031`~`0033`) 배포 전이나 함께 반영하는 것을 권장한다.
+- **확인한 사실**: 상점은 이미 티켓을 골드 3(서버 `PROJECT333_TICKET_PURCHASE_GOLD_COST` 기본값, 상점 씬 `_ticketPurchaseGoldCost` 3)에 판다. 앱의 강화 비용·상점 가격 표시는 서버 값이 아니라 앱 쪽 상수를 쓴다.
+- **외부 평가 반영**:
+  - Antigravity 리뷰([economy_design_review_antigravity.md](docs/economy_design_review_antigravity.md))의 확인된 지적을 반영했다.
+  - 보상 풀 89종, 지금 코드 기준 수치 정정, 카드팩 5장 호환 조건, 구현 메모, 보고서 지표를 추가했다.
+  - 사용자 결정: 리세마라 허용, 상점 티켓은 정식 출시 전 골드 3 유지.
+- **추가 결정(같은 날)**:
+  - 런 종료 카드팩은 1/3/5/7…승마다(승수 ÷ 2 올림).
+  - 1단계에 포함: 가격·보상 서버 관리, 구매 가격 필수 확인(없거나 다르면 결제 전 거절), 광고 쿨다운 0~5초.
+  - 기존 계정에 신규 마스터 기프트를 1단계 배포 직후 1회 발송.
+- **다음 행동**: 사용자가 1단계 구현 시작을 정한다. 설계 문서 §14 1단계 목록과 필수 호환 조건을 따른다.
+
+## 2026-12-12 — 요일 던전 (`CC-20261212-08`)
+
+- **사용자 결정**: [요일 던전 규칙](docs/daily_dungeon.md) 3절. 시작 화면 '게임 시작'과 '상점' 사이 버튼, 기존 덱 화면·덱 빌딩·전투 씬을 모드로 재사용, 본 런·티켓과 무관, 하루 1번 덱 빌딩(리롤 3회)·하루 3회·KST 자정·입장한 날 기준. 1승 보상 월·목 골드 33 / 화·금 카드팩 1개(즉시 개봉) / 수·토 별의 조각 1 / 일 티켓 3.
+- **서버**: 마이그레이션 **`0033_daily_dungeon`**(`daily_dungeon_drafts`·`daily_dungeon_draft_rerolls`, `decks.deck_type` `daily_dungeon` 추가, `ai_challenge_attempts`에 `challenge_kind`(bonus/daily)·`daily_draft_id`·`daily_reward_kind`·지급 열, `run_id` null 허용, 제약 갱신). 기존 행은 모두 `bonus`. 코드: `DailyDungeon/`(요일표·덱 빌딩·상태), `AiChallengeService.Daily.cs`(입장), `BattleResultStore.CompleteDailyDungeonAsync`, `Program.cs` 엔드포인트 5개·전투 접속 시 요일 던전 덱 로드·대기 중 던전 전투가 있으면 일반 매칭 차단. 보너스 던전 상태·횟수 계산은 `challenge_kind='bonus'`만 본다.
+- **앱**: `DailyDungeonClient`·`DailyDungeonSessionState`, 시작 화면 `DailyDungeonButton`(상점 버튼 복제, `요일 던전 · 골드 (3/3)`), 덱 화면·덱 빌딩 `DraftSceneController.DailyDungeon.cs`(왼쪽 `덱 빌딩`, 오른쪽 `요일 던전 입장 (n/3)`, 오늘 던전·보상·초기화까지 남은 시간, 서버 후보·리롤, 전투 후 결과 문구·카드팩 개봉 연출), 전투 접속 바인딩(`OnlineBattleConnectionTester`), 자동 복귀(진행 중 요일 던전 전투·예약된 요일 던전 입장). 상세: [요일 던전](docs/daily_dungeon.md) 4절.
+- **검증**: 서버 Release 빌드 오류 0. 격리 DB `-GoldDungeonOnly` **15/15 그룹 PASS**(새 `DailyDungeonChecks` 6그룹: 런·티켓 없이 상태, 덱 빌딩·리롤 재생·33장 덱, 동시 입장 1회 차감·보너스 예약과 분리, 골드 33·카드팩 10장·별의 조각 1 정확히 1번·하루 3회 소진, 자정 초기화·어제 덱 입장 불가·미완성 덱 자정 중단, 자정 넘긴 티켓 3·패배 무보상·서버 취소는 원래 날짜만 환급). 격리 Unity EditMode 15개 클래스 **233/233 PASS**(`cc0612_daily.xml`, 새 `DailyDungeonClientTests` 포함), 마지막 수정(덱 빌딩 화면에서 전투 버튼 숨김·결과 후 지갑만 갱신) 뒤 핵심 6개 클래스 **110/110 PASS**(`cc0612_daily2.xml`). 전체 격리 DB 스위트(요일 던전 서버 포함) 단독 실행 **통과**(PASS 167줄, 본 검사 161개·재시작 검사 포함, `TempBuild\cc0612_full_checks4.log`). 같은 스위트를 Unity 테스트와 동시에 돌렸을 때 한 번 `MatchmakingReservationChecks.CheckRepeatedCancelAndRequeueNetwork`가 `already_in_pvp_match`로 실패했으나 단독 재실행에서는 통과 — 부하에 따른 타이밍 문제로 판단(요일 던전 코드와 무관한 매칭 재대기 검사). Play 화면·실기기·배포 미확인.
+- **사용자 확인 필요**: Editor에서 `GameStart_VSlice`를 열면 `DailyDungeonButton`이, `Shop_VSlice`를 열면 별의 조각 상품이 생긴다. 위치를 확인하고 저장. 서버(마이그레이션 `0031`~`0033`)와 앱을 함께 배포해야 한다.
+- **후속(사용자 요청, 같은 날)**: 지갑의 별의 조각은 상점·보유 카드·요일 던전 덱 화면에서만 표시(`AccountWalletView.ShowSession(..., showStardust)`, `Render`의 stardust null이면 숨기고 티켓·골드 2칸 배치). 시작·일반 덱 화면·덱 빌딩(요일 던전 포함)·튜토리얼은 티켓·골드만. 격리 EditMode 9개 클래스 138/138 PASS(`cc0612_wallet.xml`).
+
+## 2026-12-12 — 별의 조각(Stardust) 강화 재료 (`CC-20261212-07`)
+
+- **사용자 결정**: [요일 던전 규칙](docs/daily_dungeon.md) 2절. 강화 비용(목표 Lv.1/2/3) 카드 3/13/33·골드 10/100/333·별의 조각 3/33/333. 얻는 곳: 수·토 요일 던전 1승당 1, 런 종료 보상 3승마다 1(`floor(승수/3)`), 상점 33골드, 선물함. 처음 지급 없음. 이전 비용으로 쓴 카드·골드 환급 없음.
+- **서버**: 마이그레이션 **`0032_stardust`**(`user_wallets.stardust`·`account_transactions.stardust_delta`·`reward_grants.stardust_delta`·`card_upgrade_costs.required_stardust`+3행 갱신·`gift_campaigns.stardust`·영수증 종류 `stardust_purchase`). `WalletDto.Stardust`(모든 지갑 조회·반환에 포함), 강화 시 세 재료 검사·차감(`insufficient_stardust`), `POST /wallet/purchase-stardust`(`GuestAuthService.Stardust.cs`, 티켓과 같은 멱등 영수증), 런 종료 보상 `ResolveRunEndStardust`, 선물함 보내기·목록·받기와 `ManageGifts.ps1 -Stardust`, 계정 삭제 시 별의 조각 0으로(원장 기록).
+- **앱**: 공용 `CardUpgradeRules`/`CardUpgradeCost.RequiredStardust`, 지갑 표시 3번째 화폐(`AccountWalletView`, 아이콘 `Resources/Project333/UI/StardustIcon128.png`, 사용자 원본은 `Tools/Art/Source/StardustIcon_UserOriginal.png`, 생성기 `Tools/Art/GenerateStardustIcon.ps1`), 보유 카드 상세 Level Up 버튼에 별의 조각 비용·`별의 조각 부족` 상태(줄이 길어져 긴 증가 문구 20pt·간격 3), 상점 4번째 상품 `StardustProductPanel`(저장된 씬에 없으면 한 번 4열로 재배치, 씬 저장 뒤엔 배치 유지), 중단된 구매 자동 복구, 런 보상 화면 `획득 별의 조각` 줄, 선물함 `별의 조각 n개`, 오류 문구. 튜토리얼 강화 실습 재고 골드 10·별의 조각 3, 대사 5줄 수정(이전 `체력이 3 늘었군` 오류 포함).
+- **검증**: 서버 Release 빌드 오류 0. 격리 DB **전체 스위트 통과**(161 PASS, 재시작 검사 포함; `AccountOperationChecks`에 새 비용·`insufficient_stardust`·별의 조각 구매 8중 동시 요청 추가, 재시작 검사의 보너스 던전 계정을 미사용 계정으로 교체). 격리 Unity EditMode 20개 클래스 382/385 → 실패 3건(복사 막대 13장, 튜토리얼 골드 10, Level Up 줄 폭) 수정 후 해당 2개 클래스 30/30(`cc0612_stardust.xml`, `cc0612_stardust2.xml`). Play·실기기·배포 미확인. **Editor에서 Shop 씬을 열면 별의 조각 상품이 생기니 위치 확인 후 저장**.
+
+## 2026-12-12 — 골드 던전 → 보너스 던전: 런당 1회, 승리 시 런 1승 (`CC-20261212-06`)
+
+- **사용자 결정**: [요일 던전 규칙](docs/daily_dungeon.md) 1절. 이름 변경, 런당 1회, 승리 = 골드 10 + 런 1승(런 종료 보상·33승·AI 레벨 반영), 패배·무승부 = 없음(런 패배 없음). 진행 중인 런은 이미 한 번이라도 도전했으면 0/1, 이전 승리는 소급하지 않음.
+- **서버**: `AiChallengeService.RunLimit = 1`, `BattleResultStore.CompleteAiChallengeAsync`가 승리 시 같은 트랜잭션에서 `draft_runs.wins`+1(33이면 `completed`/`wins_33`, 런이 이미 끝났으면 골드만) 후 `run_win_awarded` 기록. 마이그레이션 **`0031_bonus_dungeon_run_win`**(열 + 검사 제약만, 기존 데이터 변경 없음). 도전 DTO에 `RunWinAwarded`. 서버 영문 메시지 Gold → Bonus Dungeon.
+- **앱**: 표시 `보너스 던전 (n/1)`, 결과 `보너스 던전 승리 · 골드 +10 · 런 1승`, 자동 복귀 안내 문구. 클라이언트 코드 `GoldDungeon*` → `BonusDungeon*`(직렬화 필드 없음 확인), 공용 `AiUpgradeLevelPolicy.ResolveGoldDungeonLevel` → `ResolveDungeonLevel`(요일 던전도 사용 예정). `Draft_VSlice.unity`의 버튼 라벨 한 줄(`골드 던전`→`보너스 던전`)만 직접 수정, 에디터 빌더도 같은 문구. 튜토리얼 3단계 대사 6줄 재작성·연습 횟수 1→0, `tutorial_script_ko.md` 동기화. 전투 후 런 기록은 기존 `GetMe` 동기화가 서버의 +1승을 그대로 반영.
+- **문서**: `battle_modes.md`(현재 규칙 절 재작성, 과거 기록 유지), AGENTS §2, README·current_project_status·game_design·meta_rules·implementation_contract 해당 줄.
+- **검증**: 서버 Release 빌드 오류 0. 격리 DB `RunIsolatedRunAuthorityChecks.ps1 -GoldDungeonOnly` **9/9 그룹 PASS**(`AiChallengeChecks` 1회 기준으로 재작성: 동시 시작 1회 차감, 승리 시 골드 10·런 1승 정확히 1번·롤백, 무승부/만료 패배 런 패배 없음, 32승 런 → 33승 완료, 끝난 런은 골드만, 자정·서비스 재생성, 새 런 1회, 서버 취소 환급, 이전 런 취소). 격리 Unity EditMode 6개 클래스 **155/155 PASS**(`C:\After333Validation\TestResults\cc0612_bonus.xml`; 검증 사본에 변경 파일과 현재 씬 3개 복사). Play 화면·실기기·배포 미확인.
 
 ## 2026-12-12 — 전투 재접속 버튼 제거 → 진행 중 전투 자동 복귀 (`CC-20261212-05`)
 

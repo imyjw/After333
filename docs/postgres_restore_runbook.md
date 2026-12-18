@@ -1,4 +1,4 @@
-# After333 PostgreSQL 복원 절차
+# 33OR3 PostgreSQL 복원 절차
 
 ## 최신 실제 격리 복원 — 2026-10-19
 

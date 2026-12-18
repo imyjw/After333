@@ -292,7 +292,7 @@ Current cost and leftover-copy examples (2026-10-01):
 - Owning 8 Goblin copies and at least 3 Resource Gold allows Lv.0 -> Lv.1, consuming 3 copies and leaving 5 copies.
 - Owning 10 Elf Longbow Scout copies and at least 3 Resource Gold allows one upgrade Lv.0 -> Lv.1, consuming 3 copies and leaving 7; Lv.1 -> Lv.2 then needs 33 copies and 33 Resource Gold (max Lv.3 table since 2026-12-01).
 
-The same target-level table applies to every upgradeable card regardless of rarity: the maximum level is 3 and target Lv.1/2/3 cost 3/33/333 copies and the same Resource Gold (2026-12-01, migration `0027`). [Complete cost table](meta_rules.md#card-upgrade-costs). Individual stat/effect gains remain card-specific.
+The same target-level table applies to every upgradeable card regardless of rarity: the maximum level is 3 and (since 2026-12-13) target Lv.1/2/3 cost 3/10/30 copies, 10/100/333 Resource Gold and 1/5/20 Stardust (migration `0034`; 2026-12-12 `0032` set 3/13/33 copies and 3/33/333 Stardust; previously 3/33/333 copies and the same Resource Gold from 2026-12-01, migration `0027`). [Complete cost table](meta_rules.md#card-upgrade-costs). Individual stat/effect gains remain card-specific.
 
 ### Deck
 

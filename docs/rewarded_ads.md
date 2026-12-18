@@ -12,8 +12,8 @@ The Unity client never grants the ticket directly. PostgreSQL wallet data change
 
 - Placement: `start_ticket_reward`
 - Reward: `1` ticket
-- Daily limit: `10` rewarded tickets per account, reset at `00:00 UTC`
-- Reward cooldown: `30` seconds per account
+- Daily limit: `10` rewarded tickets per account, reset at Korean midnight (`00:00 KST`, since 2026-12-13 CC-20261213-02; before that `00:00 UTC` = 09:00 KST)
+- Reward cooldown: `5` seconds per account (was `30` until 2026-12-13; docs/economy_design.md §7-4)
 - Authenticated registered accounts are eligible.
 - Closing or skipping an ad does not grant a ticket.
 - A LevelPlay event ID can grant a reward only once.
@@ -59,9 +59,9 @@ The unique `(provider, provider_event_id)` constraint and a transaction-level wa
 
    `placementName=[PLACEMENT_NAME]&appKey=[APP_KEY]`
 
-   LevelPlay labels these as optional, but After333 requires `appKey` whenever `PROJECT333_LEVELPLAY_APP_KEY` is configured.
+   LevelPlay labels these as optional, but 33OR3 requires `appKey` whenever `PROJECT333_LEVELPLAY_APP_KEY` is configured.
 
-9. Configure a private key. Use the same value as `PROJECT333_LEVELPLAY_PRIVATE_KEY` on the After333 server.
+9. Configure a private key. Use the same value as `PROJECT333_LEVELPLAY_PRIVATE_KEY` on the 33OR3 server.
 10. LevelPlay supplies `timestamp`, `signature`, and the SDK dynamic user ID (`dynamicUserId`) to the callback. Confirm those exact names in the callback preview before saving.
 
 The final URL should therefore reach the server with `eventId`, `userId`, `dynamicUserId`, `rewards`, `timestamp`, `signature`, `placementName`, and `appKey` query values.
@@ -78,7 +78,7 @@ Optional defaults:
 - `PROJECT333_LEVELPLAY_REWARDED_PLACEMENT=start_ticket_reward`
 - `PROJECT333_REWARDED_AD_REWARD_TICKETS=1`
 - `PROJECT333_REWARDED_AD_DAILY_LIMIT=10`
-- `PROJECT333_REWARDED_AD_COOLDOWN_SECONDS=30`
+- `PROJECT333_REWARDED_AD_COOLDOWN_SECONDS=5` (the run scripts default to 5 since 2026-12-13; check that the Lightsail service does not still set 30)
 - `PROJECT333_REWARDED_AD_ATTEMPT_TTL_MINUTES=30`
 
 Local launcher example:
@@ -112,7 +112,7 @@ After restarting the configured server:
 3. Complete one rewarded ad and confirm the visible ticket balance increases by exactly one.
 4. Confirm PostgreSQL has one `rewarded_ad_attempts` row with `attempt_status='granted'` and one `account_transactions` row with `transaction_type='ad_reward'`.
 5. Retry the same callback event and confirm no second ticket is granted.
-6. Confirm the fourth completed ad in the same UTC day is rejected by the daily limit.
+6. Confirm the fourth completed ad in the same Korean day is rejected by the daily limit.
 
 The signed callback and duplicate-event protection can be checked without consuming a real ad:
 
@@ -128,11 +128,11 @@ This test creates a temporary guest account, grants one signed test reward, then
 
 ## Troubleshooting `invalid_callback_signature`
 
-This error means the callback reached After333, but the S2S private key used by LevelPlay does not exactly match `PROJECT333_LEVELPLAY_PRIVATE_KEY` on the running server. It is not a Unity client, App Key, Ad Unit ID, database, or tunnel failure.
+This error means the callback reached 33OR3, but the S2S private key used by LevelPlay does not exactly match `PROJECT333_LEVELPLAY_PRIVATE_KEY` on the running server. It is not a Unity client, App Key, Ad Unit ID, database, or tunnel failure.
 
 1. Open the Android app's `Set S2S callback` page in LevelPlay.
 2. Copy or replace the value in that page's **Private key** field.
-3. Stop the After333 server and restart it with that exact value in `-LevelPlayPrivateKey`.
+3. Stop the 33OR3 server and restart it with that exact value in `-LevelPlayPrivateKey`.
 4. Do not use the Android App Key, Rewarded Ad Unit ID, placement name, LevelPlay API secret, or the literal `<S2S_PRIVATE_KEY>` placeholder as this value.
 5. Keep capitalization and every character identical. Do not add quotes as part of the key value or add leading/trailing spaces.
 6. Save the S2S callback and retry. A successful server log contains `result=granted` instead of `code=invalid_callback_signature`.
@@ -146,15 +146,15 @@ LevelPlay retries callbacks until it receives HTTP 200 with `[EVENT_ID]:OK`, so 
 For an unpublished development build:
 
 1. Open the LevelPlay dashboard and go to `Unity LevelPlay > Settings > Test devices`.
-2. Select the After333 Android app.
+2. Select the 33OR3 Android app (listed under the previous name After333 until it is renamed in the console).
 3. Add the physical Android device with its Advertising ID.
-4. Enable test ads for an active ad source and the After333 rewarded ad unit.
+4. Enable test ads for an active ad source and the 33OR3 rewarded ad unit.
 5. Confirm that the App Key and Rewarded Ad Unit ID belong to the same Android app and that the ad unit format is Rewarded.
 6. Restart the Android build after the dashboard setting has propagated.
 
 Use the LevelPlay Integration Test Suite when the ad source, adapter, or ad-unit assignment is unclear. Enable `is_test_suite` before SDK initialization, launch the suite after initialization succeeds, and remove the test-suite launch from release builds.
 
-The After333 client retries failed rewarded-ad loads with backoff delays of `5`, `15`, `30`, and then `60` seconds. A retry can recover from temporary inventory shortages, but it cannot replace missing dashboard test-mode, ad-source, or mediation-group configuration.
+The 33OR3 client retries failed rewarded-ad loads with backoff delays of `5`, `15`, `30`, and then `60` seconds. A retry can recover from temporary inventory shortages, but it cannot replace missing dashboard test-mode, ad-source, or mediation-group configuration.
 
 ## Deferred Before Store Release
 

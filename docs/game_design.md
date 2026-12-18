@@ -1,4 +1,4 @@
-# After333 Game Design
+# 33OR3 Game Design
 
 Current overview reviewed 2026-12-08. All six deterministic local tutorial chapters are implemented; mandatory practice uses actual game UI over isolated client state. Online service runs on Seoul Lightsail through Caddy, with PostgreSQL18; source migrations reach `0001`–`0027` (`0027_card_upgrade_max_level_three.sql`). [Current status](current_project_status.md) separates source, rollout and observed runtime checks.
 
@@ -16,9 +16,9 @@ This document defines the high-level game design, shared terminology, and the bo
 
 ## Game Snapshot
 
-- Public game name: `After333`
+- Public game name: `33OR3`
 - Genre: 2.5D mobile landscape turn-based card game
-- Current play modes: normal matchmaking (human opponent first; fallback AI after 20 seconds) and a separate per-run Gold Dungeon. Both use the current run deck. See [battle_modes.md](./battle_modes.md).
+- Current play modes: normal matchmaking (human opponent first; fallback AI after 20 seconds) and a separate per-run Bonus Dungeon (named Gold Dungeon before 2026-12-12). Both use the current run deck. See [battle_modes.md](./battle_modes.md). The Daily Dungeon (2026-12-12, source complete, not deployed) uses its own once-a-day deck: [daily_dungeon.md](./daily_dungeon.md).
 - Field size: each player owns a 5x2 tile field
 - Core deck concept: build a 33-card deck through a 3-choose-1 draft
 - Implemented run goal: reach 33 cumulative wins before 3 cumulative losses
@@ -41,7 +41,7 @@ The current implemented loop is:
 1. Login with a server-backed Game ID or Google account, or refresh its saved session
 2. Spend `3` tickets to start a run
 3. Build and persist a `33`-card deck through draft
-4. Play normal matchmaking battles against a human or fallback AI; optionally use up to three Gold Dungeon attempts per paid run for separate Resource Gold
+4. Play normal matchmaking battles against a human or fallback AI; optionally use the one Bonus Dungeon attempt per paid run (win: Resource Gold 10 plus one run win)
 5. Persist run wins and losses until `33` wins or `3` losses
 6. Claim run-end Resource Gold and random card-copy rewards
 7. Spend Resource Gold and matching card copies to upgrade eligible cards
@@ -59,7 +59,7 @@ The current prototype does not yet implement:
 
 ### Match Unit
 
-- A normal battle advances the run and may have a human or AI opponent. Gold Dungeon uses the completed active run deck, with up to three attempts per run started with 3 tickets and separate rewards; it does not advance or end the run.
+- A normal battle advances the run and may have a human or AI opponent. The Bonus Dungeon uses the completed active run deck, one attempt per run started with 3 tickets; a win grants Resource Gold 10 and also one run win (which can complete the run at 33 wins), a loss or draw changes nothing.
 - A run is the atomic progression unit for the full game design.
 
 ### Protected Leader
@@ -173,7 +173,7 @@ See [meta_rules.md](./meta_rules.md).
 
 ## Current Content and Presentation
 
-- Shared definitions (2026-12-12): `118` cards (`61` units, `11` buildings, `46` spells including `7` traps); native catalog and draft pool: `116`. Upgradeable definitions: `91` (max `Lv.3`, target Lv.1/2/3 costs `3/33/333` copies and Resource Gold; gains add up per level since 2026-12-11: standard Unit ATK/HP +1/+2/+3, Building HP +1/+2/+3, spell effect value +1/+2/+3, see [meta_rules.md](./meta_rules.md#card-upgrade-costs)); actual random reward pool: `89` (all non-upgradeable cards excluded since 2026-11-23). See [card_catalog.md](./card_catalog.md) for flags and unreleased cards rather than treating all definitions as playable.
+- Shared definitions (2026-12-12): `118` cards (`61` units, `11` buildings, `46` spells including `7` traps); native catalog and draft pool: `116`. Upgradeable definitions: `91` (max `Lv.3`, target Lv.1/2/3 costs `3/10/30` copies, `10/100/333` Resource Gold and `1/5/20` Stardust since 2026-12-13; gains add up per level since 2026-12-11: standard Unit ATK/HP +1/+2/+3, Building HP +1/+2/+3, spell effect value +1/+2/+3, see [meta_rules.md](./meta_rules.md#card-upgrade-costs)); actual random reward pool: `89` (all non-upgradeable cards excluded since 2026-11-23). See [card_catalog.md](./card_catalog.md) for flags and unreleased cards rather than treating all definitions as playable.
 - Seven hidden traps share free installation, captured activation costs, ordered one-shot triggers and duplicate-card exclusion. Reactive Armour protects the owner Master from ordinary melee Units; Iron Dome protects that Master from ordinary ranged Units. Both cost 4 Power on activation with Gold substitution, cancel the attack and destroy its attacker. See [battle rules](battle_rules.md#irondome).
 - Hand cards fold at bottom center, expand on click and move/scale smoothly. Both fields, the settings gear and End Turn preserve the expanded hand. End Turn locks actions immediately while keeping hand inspection available.
 - Affordable selected cards pulse their legal tile targets with reduced white brightness. Untargeted spells only show tile hints where their input rules explicitly support them.
@@ -188,7 +188,7 @@ See [meta_rules.md](./meta_rules.md).
 - [README.md](./README.md) indexes current guides and distinguishes historical verification records.
 - This document is the overview and glossary.
 - [card_catalog.md](./card_catalog.md), [card_details.md](./card_details.md) and [card_authoring_checklist.md](./card_authoring_checklist.md) describe current cards, exact upgrade schedules and release flags.
-- [battle_modes.md](./battle_modes.md) covers matchmaking, three Gold Dungeon attempts per paid run without a midnight reset and the 70-second reconnect policy.
+- [battle_modes.md](./battle_modes.md) covers matchmaking, the one Bonus Dungeon attempt per paid run without a midnight reset and the 70-second reconnect policy.
 - [pve_ai.md](./pve_ai.md) documents current evaluation and protection rules.
 - [unit_races.md](./unit_races.md), [special_effects.md](./special_effects.md) and [occupant_status_tooltips.md](./occupant_status_tooltips.md) cover classifications and effect presentation.
 - [battle_rules.md](./battle_rules.md) is the source of truth for battle state, coordinates, actions, targeting, and combat resolution.

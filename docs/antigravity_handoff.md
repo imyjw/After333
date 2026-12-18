@@ -12,6 +12,40 @@
 
 Unity **6000.3.12f1**, uGUI, 서버 ASP.NET Core/.NET8, PostgreSQL18, HTTP/WSS 서버 권위 구조는 그대로다. 새 도구가 `AGENTS.md`를 자동으로 읽었다고 가정하지 말고 읽은 파일과 적용할 규칙을 첫 응답에서 확인한다.
 
+## 2026-12-18 게임 이름 After333 → 33OR3 (`CC-20261218-03`, 소스 완료·격리 검증·미커밋·미배포)
+
+- 공개 이름은 **33OR3**(숫자 33 + 영문 O·R + 숫자 3). 화면 문구·빌드 표시·서버 표시 이름·웹 원본·현행 문서·`productName`·시작 화면 로고·카드팩 6종 그림을 바꿨다. `After333*` 코드 이름·PlayerPrefs 키·도메인·패키지 ID·서비스·로그 접두어·과거 기록은 그대로다(규칙: `AGENTS.md` §1).
+- 시작 배경 로고·카드팩 그림을 다시 만들 때는 이전 생성기나 원본을 덮어쓰지 말 것. 카드팩 희귀도 5장은 `CardPackStates.png`에서 `Tools/Art/GenerateRarityCardPacks.py`로 만든다. 상세·남긴 곳·사용자 작업: [PROGRESS](../PROGRESS.md) 같은 날짜 항목.
+
+## 2026-12-18 에디터에도 프레임 설정 적용 · Play 모드 테스트 프레임 대기 (`CC-20261218-09`~`-12`, 소스 완료·격리 검증·미커밋)
+
+- `After333DisplaySettings.Apply()`가 이제 에디터 Play 모드에서도 `targetFrameRate`(기본 60)를 설정한다. 아래 `-08` 항목의 '에디터 미적용'은 바뀌었다.
+- 프레임 제한이 있으면 EditMode UnityTest의 `yield return null`(에디터 틱)이 실제 게임 프레임을 보장하지 않는다. Play 모드 안에서 프레임을 기다릴 때는 **`yield return PlayerLoopFrames.Next()`**(`Tests/EditMode/PlayerLoopFrames.cs`)를 쓴다. 기존 21개 테스트 파일은 교체 완료; 새 Play 모드 테스트도 이 도우미를 쓸 것.
+
+## 2026-12-18 60프레임 설정 · 멀리건 미리보기 (`CC-20261218-08`, 소스 완료·격리 검증·미커밋)
+
+- `Settings/After333DisplaySettings.cs`: 앱 시작 때 `targetFrameRate`를 30/60으로 맞춘다. **에디터에서는 적용하지 않는다**(Play 모드 테스트 타이밍이 어긋남). 설정 화면 진동 줄 오른쪽의 `프레임` 버튼.
+- `BattleMulliganOverlayPresenter.AttachCardHoldPreview`: 멀리건 카드 길게 누르기 → 손패와 같은 미리보기.
+
+## 2026-12-18 전투 칸 방어력 띠 (`CC-20261218-06`, 소스 완료·격리 검증·미커밋)
+
+- `TileTextView.DefenseStrip.cs`: `BindStatBar`가 끝에서 `RefreshDefenseStrip(occupant)`를 부른다. 값은 공용 `Effective*Defense`를 그대로 쓰므로 방어력을 바꾸는 새 효과는 표시 코드를 고칠 필요가 없다. 크기는 Inspector `Defense Strip`.
+
+## 2026-12-18 버려진 드로우 카드 공개 · 째깍 소리 · 진동 (`CC-20261218-05`, 소스 완료·격리 검증·미커밋·서버 미배포)
+
+- 손패가 가득 찬 드로우는 공용 `BattleState.DiscardedDrawEvents`에 기록(드로우 목록 `CardDrawEvents`와 분리). 서버가 이벤트 `CardDiscarded(24)`와 전투기록 `HandFullDiscarded(50)`로 바꾸며, 양쪽 공개라 `ProjectCombatLogForViewer`에 가림 분기를 넣지 않는다. 회귀: `AiChecks --hand-full-discard-only`.
+- 앱 연출 `Hand/HandFullDiscardView.cs`, 째깍 소리 `BattleBootstrapper.TurnTimerTick.cs` + `BattleScreenPresenter.PlayTurnTimerTick`, 진동 `Settings/After333Haptics.cs`·`After333HapticsSettings.cs`.
+
+## 2026-12-18 전투: 안 되는 행동 안내 · 개발용 오류 문구 (`CC-20261218-04`, 소스 완료·격리 검증·미커밋·서버 변경 없음)
+
+- 이유 판정은 `BattleActionBlockReasons.DescribeOccupant`(표시 전용, 판정 서비스와 별개), 입력 잠금 이유는 `BattleBootstrapper.DescribeBlockedInput`, 알림과 1.5초 반복 방지는 `BattlePlayerInputController.BlockedFeedback.cs`의 `ShowActionBlockedReason`. 새 안내를 더할 때는 이 함수를 거친다(튜토리얼 전투 자동 제외).
+- 전투 접속 오류 문구는 `ui_{ko,en}.json`의 `error.battle_*`. 이미 진행 중인 전투는 자동 복귀하므로 재접속 안내 문구를 다시 넣지 않는다.
+
+## 2026-12-18 덱 빌딩 선택 강조 · 요일 던전 표시 (`CC-20261218-02`, 소스 완료·격리 검증·미커밋·서버 변경 없음)
+
+- `DraftOverlayPresenter.PickHighlight.cs`: 화면에 있던 덱에 카드가 정확히 1장 늘었을 때만 그 줄을 강조·스크롤한다(`RefreshDeckList`에서 판정, 튜토리얼 제외). 강조 자체는 `DeckListColumnsView.HighlightCard`.
+- `DraftOverlayPresenter.ModeBadge.cs`: `SetModeBadge(제목, 설명)`. 요일 던전 모드의 `RefreshDailyDeckBuildingBadge`만 호출한다. 런타임 생성이라 씬에 저장되지 않는다.
+
 ## 2026-12-12 전투 재접속 버튼 제거 → 자동 복귀 (`CC-20261212-05`, 소스 완료·격리 EditMode 검증·미커밋·서버 변경 없음·새 앱 미배포)
 
 - 규칙: 시작 화면의 '전투 재접속' 버튼 없음. 서버가 진행 중인 전투(사람·AI·런·골드 던전)나 `reserved` 골드 던전을 알려 주면 시작·덱·덱 빌딩·보유 카드·상점 어디서든 안내('진행 중인 전투로 복귀합니다…', 0.4초) 뒤 자동으로 전투 씬으로 간다. 화면의 요청(구매·강화·카드 선택·리롤·덱 저장·보상·포기·매칭·로그인 처리) 중에는 끝난 뒤 이동. 상세: [battle_modes.md](battle_modes.md#전투-자동-복귀-2026-12-12-cc-20261212-05).

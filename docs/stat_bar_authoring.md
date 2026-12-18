@@ -40,6 +40,12 @@
 
 크기는 스탯창 높이 안에 들어가도록 제한한다. 점 위치는 `ApplyStatBarLayout()`의 오른쪽 안쪽 3px 여백을 기준으로 한다. 글자와 겹치면 스탯창 너비를 늘린다. 새 설정은 씬 필드를 따로 연결하지 않아도 기본 On으로 동작한다.
 
+## 방어력 띠 (2026-12-18, CC-20261218-06)
+
+- 현재 적용되는 물리·마법 방어력이 0보다 크면 스탯 바 바로 위에 작은 띠(빨간 방패=물리, 파란 방패=마법 + 숫자)가 생긴다. 방전이면 방어력이 0이므로 숨는다.
+- TileTextView Inspector의 `Defense Strip`: `Show Defense Strip`, `Defense Strip Height`(기본 22), `Defense Strip Gap`(바와의 간격, 기본 2), `Defense Strip Icon Size`(16×16), `Defense Strip Font Size`(16). 유닛 발밑과 겹치면 높이·간격을 줄이거나 스탯 바 위치(`Occupant Stat Bar Offset`)를 함께 조절한다.
+- 구현: `TileTextView.DefenseStrip.cs`.
+
 ## 구현 위치·검증
 
 - `Assets/Project333/Runtime/Presentation/Battle/TileTextView.cs`: 스탯창 크기·글자·아이콘·점 배치와 이미지 생성.

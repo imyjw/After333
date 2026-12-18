@@ -23,6 +23,11 @@ The response contains AccountId, RequestId and Status. Resolution itself never c
 
 Migration 0016_account_operation_cancellations adds tombstones. Keep both success receipts and cancellation tombstones for the account lifetime; deleting either would make delayed requests unsafe. The endpoint is covered by account API rate limiting.
 
+## Price checks and direct card copy purchase (2026-12-13)
+
+- Ticket, Stardust and card-pack purchase requests carry the unit price the app showed (`ExpectedUnitGoldCost`, CC-20261213-02). Upgrade requests carry the shown cost (`ExpectedCopyCount`, `ExpectedGoldCost`, `ExpectedStardustCost`, CC-20261213-03). A missing value (old app) is refused with `client_update_required`, a different value with `price_changed` (409), before any charge. Replays of committed receipts are answered before this check.
+- `POST /cards/purchase-copies` (CC-20261213-03) uses receipt type `card_copy_purchase` with the same wallet-first lock, receipt and recovery. The app keeps one pending copy purchase (`card_copy_purchase`) and automatic recovery resolves it like the other purchases. Definitive refusals: `card_copies_complete`, `copy_purchase_exceeds_need`, `card_not_purchasable`, `invalid_copy_quantity`, `client_update_required`, `price_changed`.
+
 ## Card-pack receipts and presentation
 
 `card_pack_purchase` uses the same wallet lock, permanent cancellation tombstones and success receipts as ticket purchases/upgrades. `POST /shop/purchase-card-pack` spends 33 Resource Gold and grants the original ordered ten card copies in one transaction. The receipt retains duplicate cards and draw order. `GET /shop/card-pack-purchases/{requestId}` reads the authenticated account's original successful receipt and current wallet without spending, granting or rerolling. A committed replay keeps the original ten even if the later reward pool changes. Invalid or missing receipts never authorize speculative grants.

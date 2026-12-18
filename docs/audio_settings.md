@@ -17,6 +17,15 @@
 - 효과음 저장 키가 없는 기존 설치에서는 100%로 시작하여 이전의 개별 소리 크기를 유지한다. 기존 마스터·음악 설정값은 유지한다.
 - 시작·드래프트·덱 빌딩·전투·보유 카드·상점의 공통 설정에 적용한다. 기존 튜토리얼 연습 중 설정 변경 제한은 유지한다.
 
+## 프레임 설정 (2026-12-18, CC-20261218-08)
+
+- 설정 화면 진동 줄 오른쪽 `프레임 [30] [60]`(기본 60, PlayerPrefs `After333.Display.FrameRate`). 빌드된 앱과 에디터 Play 모드 모두 `Application.targetFrameRate`로 적용한다(에디터 적용 2026-12-18 `CC-20261218-12`; Play 모드 테스트는 프레임을 기다릴 때 `PlayerLoopFrames.Next()` 사용). 30은 배터리·발열을 줄이는 선택이다.
+
+## 째깍 소리·진동 (2026-12-18, CC-20261218-05)
+
+- 온라인 전투의 내 턴 마지막 10초(빨간 타이머 구간)에 1초마다 `Resources/Project333/Audio/Common/TurnTimerTick.wav`를 재생한다. 효과음 볼륨을 따르며 크기는 `BattleScreenPresenter`의 Turn Timer Tick Volume(기본 0.45). 그림을 바꾸듯 같은 이름의 파일로 교체할 수 있다.
+- 설정 화면 `진동 켜기/끄기`(기본 켜짐, PlayerPrefs `After333.Haptics.Enabled`). 내 턴이 시작될 때 Android 40ms·iOS 기본 진동. 에디터·PC는 진동하지 않는다.
+
 ## 구현과 추가 효과음 연결
 
 `After333AudioSettings`가 저장값과 변경 이벤트를 관리한다. 마스터는 기존 `AudioListener.volume`, 음악은 `BackgroundMusicVolumeTarget`을 사용한다.

@@ -1,15 +1,20 @@
 # 튜토리얼 구현과 대본 편집
 
-2026-10-20 소스/기존 검증 기록 대조. 도입과6개 주제가 모두 구현되어 있다. 사용자 대사는 [tutorial_script_ko.md](tutorial_script_ko.md)에 보존한다. 이 문서 갱신은 대사를 임의로 다시 쓰지 않았다.
+2026-12-18 `CC-20261218-07` 사용자 결정으로 6장 → **4단계**로 간소화했다. 대사는 [tutorial_script_ko.md](tutorial_script_ko.md)와 `TutorialSession`이 같은 문장이다. 자원·전투를 깊게, 덱 빌딩·덱 화면·상점·강화는 짧게 다룬다.
 
-| 단계 | 현재 구현 |
+| 단계 (단계 수/실습) | 현재 구현 |
 |---|---|
-|1 게임 설명 | 실제 시작 씬 배경/UI, 문명별 마나·기·전력 아이콘, 골드1:1 대체 도식, 고블린/마나의샘/파이어볼 예시 |
-|2 덱 빌딩 | 실제 후보3장·길게 누르기/짧게 선택·덱 목록 열람·5장 직접 선택 후 나머지28장 결정론적 선택 |
-|3 게임 모드 | 실제Draft 화면·덱·일반 전투/런당3회 골드 던전·재접속 설명, 골드 던전 선택 실습 |
-|4 자원/전투1 | 실제5장 멀리건 선택/확인/새 카드 비행, 양쪽 마스터·전장·자원/골드 대체, 고블린과 마나의샘 소환, 턴 종료/생산/드로우 |
-|5 전투2 | 전열 차단과 같은 안내창, 근접/원거리·반격·피해/방어, 파이어볼 사용, 카드 미리보기, 이동/자리 교환·건물 이동 불가·덱 소진·마스터 처치 |
-|6 강화 | 실제Shop/OwnedCards UI, 티켓/광고/카드팩 설명, 고블린 상세 열기→Level Up 버튼·보유 카드 막대 설명→Lv.1 강화 실습과 완료(2026-12-02 강화표 뒤집기 실습 제거) |
+| 도입 (2/0) | `1`을 골랐을 때만. 인사·스킵·계정 무변경 안내 |
+| 1 게임 흐름과 덱 빌딩 (12/6) | 실제 시작 화면 연습 티켓 → ‘게임 시작’ → 실제 DeckBuilding 후보 3장(꾹 눌러 보기, 짧게 골라 레전더리 선택) → 실제 `리롤 3/3` 버튼 실습 1회(정해진 다음 후보로 교체, `2/3`, 서버 요청 없음) → 두 번째 선택 → 나머지 31장 자동 → Draft 덱 화면 설명(덱 목록·전투 버튼·승패 기록 강조, 실습 없음) |
+| 2 자원 시스템 (32/8) | 시작 화면에서 문명별 자원·골드 1:1 대체·카드 종류 그림 → 연결 대사 → 로컬 연습 전투를 멀리건부터: 자원 표시·선공3/후공4·턴마다 +3·고유 자원·이월·전투 골드≠계정 골드, 고블린/마나의 샘 소환(골드 대체), 턴 종료·생산·드로우 |
+| 3 전투 시스템 (30/12) | 전열 차단, 원거리·반격, 피해 종류/방어, 파이어볼·주문력, 소환물 꾹 누르기, 이동/교환·건물 이동 불가, 전력 소모 1줄, 덱 소진, 마무리 공격 |
+| 4 상점과 카드 강화 (6/0) | 실제 Shop(티켓·광고·카드팩, 모든 버튼 비활성) → OwnedCards(튜토리얼이 고블린 상세 창을 열어 Level Up 버튼 표시, 강화 불가) → 시작 화면 맺음말 |
+
+## 진입과 선택 창
+
+- 시작 화면 ‘튜토리얼’ 버튼은 누를 때마다 `TutorialChapterSelectionView` 세로 목록(`1.`~`4.` 제목만, ‘닫기’)을 연다(`GameStartSceneController.Tutorial.cs`). ‘닫기’는 장면을 바꾸지 않는다. 고른 번호만 `TutorialRuntimeIsolation.RequestEntry(chapter)`로 튜토리얼 장면에 넘기고, `TutorialSceneController.Initialize`가 한 번 소비한다.
+- 튜토리얼 안 ‘튜토리얼 선택’도 같은 목록이다. 번호를 고르면 `SelectChapter`가 정해진 연습 상태로 그 단계부터 끝까지 진행한다. 저장·완료 표시·이어 하기는 없다.
+- 보너스 던전 설명은 튜토리얼에서 빼고 본 런 덱 화면 보너스 던전 버튼 오른쪽 끝의 `i` 정보 아이콘(`DraftSceneController.BonusDungeonInfo.cs`, 문구 `draft.bonus_info_*`)으로 옮겼다. 덱 빌딩·요일 던전 모드·튜토리얼에서는 숨긴다.
 
 ## 실행 경계와 반복
 
@@ -29,9 +34,9 @@
 
 ## 무엇을 수정할지
 
-- 대사와 단계 정의: `Assets/Project333/Runtime/Application/Tutorial/TutorialSession.cs`. 주제별 `FirstChapterStep` 등 실제 정의를 확인하고, 문서 대본과 함께 수정한다.
+- 대사와 단계 정의: `Assets/Project333/Runtime/Application/Tutorial/TutorialSession.cs`. 단계 경계는 `FirstChapterStep`~`FourthChapterStep`, 전투 시작은 `ResourceBattleStep`. 장면 선택은 단계 번호가 아니라 `Chapter`·Cue로 정한다(`TutorialSceneController.PracticeView.cs`의 `DesiredPracticeSceneName`). 전투 상태 준비 Cue(`PracticeGrant`·`Frontline`·`DeckExhaustion`·`DrawFailureFirst`·`VictorySetup`)는 대사를 바꿔도 남긴다.
 - 행동 완료 판정/배치: `Assets/Project333/Runtime/Presentation/Tutorial/TutorialSceneController*.cs`와 해당 practice 모델. 대사만 바꿔도 실습 종류·완료 조건이 자동 생성되지는 않는다.
-- 카드 강화 연습: `TutorialUpgradePractice.cs`. 실제 계정의 골드·카드/레벨이나 카드 자산을 변경하지 않는다.
+- 4단계 표시용 보유 카드: `TutorialUpgradePractice.cs`(고블린 3장·골드 10·별의 조각 1). 실제 계정의 골드·카드/레벨이나 카드 자산을 변경하지 않으며, 2026-12-18부터 강화 실습은 없다. 상점·카드팩 개봉 씬의 튜토리얼 훅(`*.TutorialPractice.cs`)은 남아 있지만 튜토리얼은 구매·개봉 동작을 허용하지 않는다.
 - 개방 방주 Idle: 사용자가 교체한 `Assets/Unit/GaebangChief/Idle.png`와 현재 네이티브 클립/컨트롤러를 따른다. 금화 눈 대사에서는 정지 이미지로 전환하고 대사가 끝나면 Idle로 돌아간다.
 - 실제 게임 UI/미리보기/전투 기록 형식을 재사용한다. 툴팁은 초록색 포커스 위로 표시하고 빨간 활 등 문양의 실제 이미지 영역을 강조한다. 가이드/대화창이 실습 버튼을 가리지 않도록 한다.
 

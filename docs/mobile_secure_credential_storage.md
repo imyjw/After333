@@ -2,7 +2,7 @@
 
 ## Purpose
 
-After333 supports automatic login by retaining account credentials between launches. Raw login credentials must not be treated like ordinary UI settings on mobile devices.
+33OR3 supports automatic login by retaining account credentials between launches. Raw login credentials must not be treated like ordinary UI settings on mobile devices.
 
 This document defines the implemented client-side storage boundary and the remaining real-device checks.
 
@@ -67,7 +67,7 @@ The iOS post-build processor adds `Security.framework` automatically. Android us
 
 1. Install an older or temporary development build that stores a valid login in PlayerPrefs.
 2. Install the new APK over it without clearing app data.
-3. Launch After333 and verify that the same account restores automatically.
+3. Launch 33OR3 and verify that the same account restores automatically.
 4. Close the app completely and launch it again; the same account should still restore.
 5. Log out, close the app, and launch it again; the login gate should appear.
 6. Log in again, let the access token refresh, and verify `/me` and PvP matchmaking still work.

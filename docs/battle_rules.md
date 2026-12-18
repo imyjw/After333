@@ -1224,6 +1224,8 @@ These unresolved rules do not make the implemented Nuclear/Fallout or Magic Ampl
 
 ### Jar Of Greed (2026-10-28)
 
+손패 초과 드로우 공개(2026-12-18, CC-20261218-05): 손패가 최대일 때 뽑은 카드는 지금처럼 덱에서 빠진 뒤 버려진다(드로우 실패 피해 없음). 서버는 이를 `CardDiscarded` 이벤트와 `HandFullDiscarded` 전투기록으로 **양쪽 플레이어에게 카드 이름까지 공개**한다. 판정은 바뀌지 않았다.
+
 욕망의 단지(`JarOfGreed`)는 중립 레어 마법, 전투 골드1, 사용 즉시 3장 드로우(2026-12-07, 이전 2장). 대상 타일 없이 자기 Main에 사용하며 선택한 손패 RuntimeId와 비용을 검증한 뒤 카드/비용을 소비하고 공통 드로우를 실행한다. 손패 초과 소멸·누적 덱 소진 피해·중간 전투 종료 시 중단을 유지한다. 덱 빌딩On(후속 사용자 수정), 랜덤 보상Off·강화불가. 허공 드래그 확정 때 공통 푸른 조각 연출을 재생한다. [전체 규칙·검증](jar_of_greed.md).
 
 

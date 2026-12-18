@@ -1,4 +1,4 @@
-# After333 온라인 전투와 연결 설정
+# 33OR3 온라인 전투와 연결 설정
 
 **2026-10-20 운영 기록 갱신:** 서울 Lightsail + Caddy + PostgreSQL18로 이전했고 공개 주소는 `https://api.after333.com`, 운영DB는 `project333_live`다. 사용자 전환 결과에서 migration24개/latest`0024_elf_elder_card_id`를 확인했다. 아래 과거 날짜의 노트북/Tunnel·DB버전·미배포 문구는 당시 기록이다. 현재 실행·백업 절차는 [Lightsail 운영](lightsail_operations.md), 확인 범위와 남은 시험은 [현재 상태](current_project_status.md)를 우선한다. 오늘 원격 재확인을 수행하지 않았다.
 
@@ -117,7 +117,7 @@ HTTP: http://127.0.0.1:7333
 Battle WebSocket: ws://127.0.0.1:7333/battle
 ```
 
-Built After333 player defaults:
+Built 33OR3 player defaults:
 
 ```text
 HTTP: https://api.after333.com
@@ -149,8 +149,8 @@ When the saved URL changes, the Unity client clears the saved account session an
 For same-PC two-client PvP testing, the built Unity player supports scoped client profiles:
 
 ```powershell
-After333.exe -project333Profile PlayerA -project333ServerUrl http://127.0.0.1:7333
-After333.exe -project333Profile PlayerB -project333ServerUrl http://127.0.0.1:7333
+33OR3.exe -project333Profile PlayerA -project333ServerUrl http://127.0.0.1:7333
+33OR3.exe -project333Profile PlayerB -project333ServerUrl http://127.0.0.1:7333
 ```
 
 Each profile gets separately scoped credential-store keys for account tokens and separately scoped PlayerPrefs keys for server endpoint overrides. In the Unity Editor and current Windows development player, the credential-store implementation also uses PlayerPrefs; Android and iOS builds use their platform secure stores. Without profiles, two clients on the same Windows user share the same saved account state.
@@ -158,7 +158,7 @@ Each profile gets separately scoped credential-store keys for account tokens and
 After making a Windows build, use the launcher script:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File C:\Project_333\Server\Project333.PvpServer\Tools\LaunchTwoClients_Local.ps1 -ClientExePath 'C:\Path\To\After333.exe'
+powershell -ExecutionPolicy Bypass -File C:\Project_333\Server\Project333.PvpServer\Tools\LaunchTwoClients_Local.ps1 -ClientExePath 'C:\Path\To\33OR3.exe'
 ```
 
 Before switching Unity to a LAN or external server, run the endpoint smoke test from PowerShell:
@@ -231,7 +231,7 @@ With the `OnlineBattleConnectionTester` object selected:
 Expected server log shape:
 
 ```text
-After333 PvP test server listening on http://127.0.0.1:7333
+33OR3 PvP test server listening on http://127.0.0.1:7333
 [match:local-test] joined connection=... seat=Player runtimeSeat=Player token=player-a connections=1
 [match:local-test] joined connection=... seat=AI runtimeSeat=AI token=player-b connections=2
 [match:local-test] Battle started for match local-test.

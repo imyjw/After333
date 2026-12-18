@@ -16,7 +16,7 @@ Start/resume/reward labels continue to follow account state.
 
 ## Horizontal alignment and phone safe areas
 
-- The background fills the entire screen. Its baked-in After333 logo uses the physical screen center.
+- The background fills the entire screen. Its baked-in 33OR3 logo (2026-12-18; previously After333) uses the physical screen center.
 - At runtime, only GameStartSceneController/CenterPanel uses that same horizontal center. SafeAreaFitter.ConfigureScreenCenteredElements converts screen x=0.5 into the safe-area parent's anchor coordinates, correcting asymmetric left/right notch insets.
 - The menu's Inspector-authored size, anchored offset, vertical placement and child layout remain intact. Keep the horizontal offset at zero to align beneath the logo. Account information, wallet, gifts and settings continue to use the normal safe area.
 - Do not fix this by moving the background or adding a device-specific negative x offset: opposite landscape orientation requires the opposite correction.

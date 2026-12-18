@@ -353,7 +353,7 @@ Assets/Project333/Resources/Project333/Data/cards.json
 - 강화 불가능 카드라면 `CardUpgradeRules.IsCardUpgradeable(...)`에서 false가 되도록 한다.
 - 강화 불가능 카드는 보상 카드 풀에서 제외한다. 2026-11-23 사용자 결정으로 TrapReturn 예외도 제거했으므로 예외 없이 적용한다.
 - 강화 가능 카드는 보유 카드 씬에서 다음 강화 비용과 초록 테두리 표시가 정상적으로 떠야 한다.
-- 최대 레벨은 Lv.3이다(2026-12-01). 목표 Lv.1/2/3 비용은 동일 카드·계정 골드 각각 3/33/333이다. 카드 종류·희귀도와 무관한 [공통 비용표](meta_rules.md#card-upgrade-costs)를 사용하며, 이 비용 변경은 기존 카드별 HP/ATK/효과 증가량을 바꾸지 않는다. 실제 계정 차감은 서버 DB의 card_upgrade_costs와 순서대로 적용한 migration(현재 `0027_card_upgrade_max_level_three.sql`까지)을 따른다.
+- 최대 레벨은 Lv.3이다(2026-12-01). 목표 Lv.1/2/3 비용은 카드 3/10/30·계정 골드 10/100/333·별의 조각 1/5/20이다(2026-12-13, 이전 2026-12-12 카드 3/13/33·별의 조각 3/33/333). 카드 종류·희귀도와 무관한 [공통 비용표](meta_rules.md#card-upgrade-costs)를 사용하며, 이 비용 변경은 기존 카드별 HP/ATK/효과 증가량을 바꾸지 않는다. 실제 계정 차감은 서버 DB의 card_upgrade_costs와 순서대로 적용한 migration(현재 `0027_card_upgrade_max_level_three.sql`까지)을 따른다.
 - 사용자가 확정한 Lv.1–3 증가량이 CardLevelStatRules 및 필요한 효과 처리에 반영되고, 카드 표시와 실제 전투 적용값이 일치하는지 확인한다.
 - 마법 카드는 강화 가능 카드와 강화 불가능 카드의 정책을 카드별로 명확히 정한다.
 
@@ -592,8 +592,9 @@ Assets/Project333/Resources/Project333/SpellEffects/BiochemicalBomb-Sheet.png
 카드를 추가하거나 수정한 뒤에는 아래 순서로 확인한다.
 
 1. Unity에서 `Tools > Project333 > Data > Validate cards.json` 실행
-2. EditMode 테스트 실행
-3. 서버 빌드 확인
+2. Unity에서 `Tools > Project333 > Localization > Validate Card Localization` 실행
+3. EditMode 테스트 실행 (`CardLocalizedFacePilotTests`, `CardAdjacentUiLocalizationTests`, `CardArtworkAspectTests` 포함)
+4. 서버 빌드 확인
 
 서버 빌드 명령:
 
@@ -634,7 +635,8 @@ dotnet build C:\Project_333\Server\Project333.PvpServer\Project333.PvpServer.csp
 
 - `cards.json`에 데이터가 있다.
 - 강화 가능/불가능 정책이 코드와 UI에 반영되어 있다.
-- 카드 이미지가 있다. 단, 임시 테스트 카드는 예외 가능하다.
+- 카드 이미지가 있다(`Assets/Project333/Resources/Project333/CardArtwork/<CanonicalCardId>.png`, 글자 없는 `768×1024` 3:4 베이스 PNG, Android 대소문자 일치). 단, 임시 테스트 카드는 예외 가능하다.
+- 다국어 카드 텍스트(`Assets/Project333/Resources/Project333/Localization/cards_ko.json`·`cards_en.json`)가 등록되어 있고 `Validate Card Localization`이 오류·경고 0으로 통과한다([다국어 용어집](card_localization_glossary.md)).
 - 필요한 경우 보드 스프라이트/애니메이터가 연결되어 있다.
 - 드래프트에 나와야 하는 카드라면 드래프트 카탈로그에도 포함되어 있다.
 - 새 효과라면 규칙 문서, 전투 로직, 온라인 동기화, UI 표시, 테스트가 모두 연결되어 있다.

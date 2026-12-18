@@ -5,7 +5,7 @@
 ## 세 도구에서 같은 컨텍스트 읽기
 
 1. 세 도구 모두 `C:/Project_333` 또는 그 저장소의 작업용 checkout을 연다. 예전 `Documents/New project`를 개발 루트로 사용하지 않는다.
-   - **Claude Code 실행 환경**: After333의 `dotnet`, PowerShell 스크립트, `Unity.exe -batchmode` (`C:\After333Validation`), PostgreSQL 18 격리 검사는 Windows 환경 기준이므로, 클라우드/Linux VM 브리지(Cowork 등) 대신 **Windows 네이티브 Claude Code**(PowerShell CLI `claude` 또는 VS Code 확장)에서 `C:\Project_333`을 연다.
+   - **Claude Code 실행 환경**: 33OR3의 `dotnet`, PowerShell 스크립트, `Unity.exe -batchmode` (`C:\After333Validation`), PostgreSQL 18 격리 검사는 Windows 환경 기준이므로, 클라우드/Linux VM 브리지(Cowork 등) 대신 **Windows 네이티브 Claude Code**(PowerShell CLI `claude` 또는 VS Code 확장)에서 `C:\Project_333`을 연다.
 2. 새 대화 첫 요청에 아래 문장을 붙인다. 자동 탐색 여부와 별개로 실제 읽은 기준과 실행 환경을 확인할 수 있다.
 
    > 루트 AGENTS.md(Claude Code는 CLAUDE.md 포함), PROGRESS.md, docs/conversation_decisions.md의 작업 선호·보류 사항, docs/antigravity_handoff.md를 먼저 읽고 현재 branch/HEAD 및 git status를 확인해. 다른 작업자의 변경을 보존하고, 이번 작업 파일 범위를 PROGRESS.md 예약표(AG-/CDX-/CC-YYYYMMDD-NN)에 기록한 뒤 관련 문서만 읽어 진행해. 완료 시 검증 결과와 남은 작업을 PROGRESS.md에 갱신하고 예약을 해제해.

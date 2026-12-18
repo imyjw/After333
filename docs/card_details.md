@@ -1,4 +1,4 @@
-# After333 카드 상세 명세
+# 33OR3 카드 상세 명세
 
 > **(이전 체계·역사) 2026-12-01 강화 체계 변경**: 최대 레벨 13 → **3**, 비용 3/33/333. 표준 Lv.1·2 HP +3, Lv.3 ATK +3; A-212·케르베로스·A-413 Lv.1·2 HP +3, Lv.3 ATK +1; 체력만 오르는 건물·정찰 드론 매 레벨 HP +3; 강화 가능 마법 매 레벨 효과 수치(피해량) +3. 2026-12-07에 이 문서의 카드별 강화 행·`Lv.3 결과`·레벨표를 이 체계와 현재 `cards.json` 기본 능력치로 다시 계산했다(`CardLevelStatRules`·`SpellUpgradeRules`·`CardUpgradeRules` 기준). 강화 비용은 [강화 규칙](meta_rules.md#card-upgrade-costs)을 따른다.
 
@@ -39,7 +39,7 @@
 | 생략 상태 수치 | 방어력·유지비·주문력·초기 봉인 횟수는 0, 무적은 None |
 | 등장 기본값 | includeInDraft / includeInRewards 생략 시 true |
 | 실제 보상 풀 | 유효한 카드 정의 + includeInRewards=true + 강화 가능 + Master 제외 (2026-11-23 사용자 결정으로 TrapReturn 예외 제거) |
-| 강화 비용 | 최대 Lv.3. 목표 Lv.1/2/3은 동일 카드 3/33/333장과 같은 수치의 계정 골드. 전투 골드와 계정 골드는 별개. [전체 비용표](meta_rules.md#card-upgrade-costs) |
+| 강화 비용 | 최대 Lv.3. 목표 Lv.1/2/3은 카드 3/10/30장·계정 골드 10/100/333·별의 조각 1/5/20(2026-12-13). 전투 골드와 계정 골드는 별개. [전체 비용표](meta_rules.md#card-upgrade-costs) |
 | 일반 강화 | (2026-12-11, 누적) Lv.1 ATK +1·HP +1, Lv.2 ATK +2·HP +2, Lv.3 ATK +3·HP +3. Lv.3 총 ATK +6 / HP +6 (마왕·용사·정찰 드론 포함) |
 | 연타형 강화 | A-212·케르베로스·A-413은 Lv.1 HP +1, Lv.2 ATK +1·HP +2, Lv.3 ATK +1·HP +3. Lv.3 총 ATK +2 / HP +6 |
 | 광마형 강화 | 광마는 Lv.1 ATK +1·HP +1, Lv.2 ATK +1·HP +2, Lv.3 ATK +1·HP +3. Lv.3 총 ATK +3 / HP +6 |

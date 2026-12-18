@@ -36,13 +36,13 @@ Implemented through the server and PostgreSQL:
 - Ticket spending when a new run starts
 - Persistent draft picks, current draft offer, completed deck, and run resume
 - Normal matchmaking battles against humans or fallback AI applied to the current run
-- Separate Gold Dungeon: up to 3 attempts per active run started with 3 tickets, no midnight/relogin reset, victory Resource Gold +10, no run-score changes (see battle_modes.md)
+- Bonus Dungeon (named Gold Dungeon before 2026-12-12): 1 attempt per active run started with 3 tickets, no midnight/relogin reset, victory Resource Gold +10 and one run win, loss/draw no change (see battle_modes.md). Daily Dungeon and Stardust: see daily_dungeon.md
 - `33` cumulative win and `3` cumulative loss termination
 - One-time run-end reward claim
 - Persistent Resource Gold, card-copy collection, and upgrade levels
 - Card upgrade spending and battle-time upgraded stat application
 - Resource Gold ticket purchase
-- Shop card packs: 33 Resource Gold for ten independently drawn, immediately granted card copies; durable purchase receipt and pack-opening presentation
+- Shop card packs: 33 Resource Gold for one unopened 5-card general pack (`general_5`) credited into `user_pack_inventory` (AG-20261213-02, migration `0037_card_pack_inventory_opening.sql`), opened later in `CardPackOpening_VSlice` via `POST /packs/open` (1..50 per batch, idempotent `pack_open` receipt). Earlier immediate-draw 5/10-card receipts still restore their original cards.
 - Server-verified rewarded video ticket grants
 
 Still deferred:
@@ -98,11 +98,17 @@ See [battle_rules.md](./battle_rules.md).
 ### Resource Gold
 
 - Resource Gold is an out-of-battle currency.
-- Resource Gold is gained through run-end rewards.
-- Resource Gold is used to upgrade cards.
+- Resource Gold is gained through run-end rewards (10 per run win since 2026-12-13; the server variable `PROJECT333_RUN_REWARD_RESOURCE_GOLD_PER_WIN` can override).
+- Run-end card rewards (2026-12-13): one 5-card general pack (`general_5`, 40/30/18/9/3%) at 1/3/5/7… run wins (wins ÷ 2 rounded up), plus cumulative win-milestone 5-card rarity packs (`rarity_common_5` at 3 wins, `rarity_uncommon_5` at 5, `rarity_rare_5` at 7, `rarity_unique_5` at 10, `rarity_legendary_5` at 13, 20, 30 and two at 33 — up to 5 Legendary packs, max 26 packs / 130 cards at 33 wins, `AG-20261213-01`, migration `0036_economy_phase3.sql`). Since `AG-20261213-02` (migration `0037_card_pack_inventory_opening.sql`), run-end packs, shop packs, and Daily Dungeon Tue/Fri packs are credited as unopened packs in `user_pack_inventory` and opened later in `CardPackOpening_VSlice` via `POST /packs/open` (using `CardPackService.DrawCardIds` from `RewardCardEligibility`; `CardPackService.CalculateCardProbabilities` computes per-card odds for future disclosure). Historical immediate-draw receipts (`opened_packs`/`card_rewards`) still replay. Before: 3 random cards per win.
+- Resource Gold is used to upgrade cards (together with card copies and Stardust since 2026-12-12).
 - Resource Gold is used to buy tickets to start the game.
-- Resource Gold is used to buy a ten-card pack for 33 in the same shop. Pack cards commit to the collection at purchase, before opening.
-- The first shop product exchanges `3` Resource Gold for `1` game ticket.
+- Resource Gold is used to buy an unopened 5-card general pack (`general_5`) for 33 in the same shop (credited into `user_pack_inventory`; opened in `CardPackOpening_VSlice`; earlier immediate-draw 5/10-card receipts still restore their original cards).
+- Resource Gold buys Stardust (별의 조각) for 50 each in the same shop (33 on 2026-12-12, 50 since 2026-12-13). Stardust is an upgrade material held in `user_wallets.stardust`; it is not battle Gold or Resource Gold.
+- The first shop product exchanges `3` Resource Gold for `1` game ticket (kept at 3 until official launch for testing; 333 at launch, docs/economy_design.md §4).
+- Every purchase request carries the unit price the app showed (`ExpectedUnitGoldCost`, 2026-12-13). The server refuses a missing price (old app, `client_update_required`) or a different price (`price_changed`) before any charge. The app shows the prices from the economy config sent with `/me`.
+- Direct card copy purchase (2026-12-13, CC-20261213-03): any reward-eligible card can be bought from the Owned Cards detail window for Resource Gold per copy by rarity — Common 10, Uncommon 20, Rare 30, Unique 50, Legendary 100 — but never beyond the copies that card still needs for Lv.3 (43 from Lv.0 under the 3/10/30 costs). `POST /cards/purchase-copies`, receipt type `card_copy_purchase`.
+- Spare-copy gold conversion (2026-12-13): when a random card reward (shop pack, Daily Dungeon pack, run-end pack) gives a copy of a card that already has every copy it needs for Lv.3, that copy becomes Resource Gold instead — Common 1, Uncommon 2, Rare 3, Unique 5, Legendary 10. Copies held before this change stay. Ledger rows use transaction type `surplus_conversion`.
+- Upgrade requests also carry the cost the app showed (copies, gold, Stardust; 2026-12-13). A missing or different cost is refused before any charge.
 - Ticket purchases are made from the dedicated `Shop_VSlice` scene opened from the Game Start scene.
 
 ## Administrator Gift Inbox
@@ -115,6 +121,7 @@ Confirmed 2026-09-13: administrators may dispatch tickets and Resource Gold to s
 Confirmed 2026-10-02:
 
 - The existing ticket product costs 3 Resource Gold for 1 ticket.
+- Stardust costs 33 Resource Gold for 1 (2026-12-12, `POST /wallet/purchase-stardust`, idempotent `stardust_purchase` operation receipt like tickets; interrupted purchases resolve automatically).
 - A card pack costs 33 Resource Gold and immediately grants ten random card copies in one server-owned DB transaction with its charge, ledger and original receipt.
 - Each copy independently rolls Common 40%, Uncommon 30%, Rare 18%, Unique 9% or Legendary 3%, then uniformly selects one card from that rarity's common reward-eligible pool. Duplicates are allowed; no rarity is guaranteed within a pack.
 - Master cards and other reward-ineligible cards are excluded using the same RewardCardEligibility policy as run rewards (all non-upgradeable cards are excluded since 2026-11-23). All five rarity pools must be valid and nonempty; otherwise reject before spending instead of changing the promised odds.
@@ -133,23 +140,24 @@ Confirmed purpose:
 
 - Upgrade cards
 
-Confirmed rules (**2026-12-01 사용자 결정: 최대 레벨 13 → 3**, 비용 3/33/333. **2026-12-11 사용자 결정: 레벨별 증가량을 누적 +1/+2/+3 체계로 변경**(아래 `Upgrade stat gains`가 현재 표). 이 절 아래 카드별 bullet의 Lv.4–13·+1/레벨 언급은 이전 13레벨 체계, `Current since 2026-12-01`/`2026-12-01 이후 현재` 문장의 Lv.1–3 수치는 2026-12-01 체계의 역사 기록이다. 카드별 현재 Lv.1–3 값은 아래 2026-12-11 표로 계산한다):
+Confirmed rules (**2026-12-01 사용자 결정: 최대 레벨 13 → 3**, 비용 3/33/333 → 2026-12-12: 카드 3/13/33·골드 10/100/333·별의 조각 3/33/333 → **2026-12-13: 카드 3/10/30·골드 10/100/333·별의 조각 1/5/20**([경제 설계](economy_design.md) 1단계, `CC-20261213-02`). **2026-12-11 사용자 결정: 레벨별 증가량을 누적 +1/+2/+3 체계로 변경**(아래 `Upgrade stat gains`가 현재 표). 이 절 아래 카드별 bullet의 Lv.4–13·+1/레벨 언급은 이전 13레벨 체계, `Current since 2026-12-01`/`2026-12-01 이후 현재` 문장의 Lv.1–3 수치는 2026-12-01 체계의 역사 기록이다. 카드별 현재 Lv.1–3 값은 아래 2026-12-11 표로 계산한다):
 
 - Each card has an independent upgrade level.
 - Maximum card level is `3`.
-- Upgrading requires Resource Gold and copies of that exact card.
-- The target level selects the common cost below, regardless of an upgradeable card's rarity or type. Card copies and Resource Gold use the same amount; battle Gold is a separate resource.
+- Upgrading requires copies of that exact card, Resource Gold and **Stardust** (별의 조각, user decision 2026-12-12, `CC-20261212-07`).
+- The target level selects the common cost below, regardless of an upgradeable card's rarity or type. Battle Gold is a separate resource.
 
 <a id="card-upgrade-costs"></a>
 
-| Target level | Same-card copies consumed | Resource Gold consumed |
-| --- | --- | --- |
-| Lv.1 | 3 | 3 |
-| Lv.2 | 33 | 33 |
-| Lv.3 | 333 | 333 |
+| Target level | Same-card copies consumed | Resource Gold consumed | Stardust consumed |
+| --- | --- | --- | --- |
+| Lv.1 | 3 | 10 | 1 |
+| Lv.2 | 10 | 100 | 5 |
+| Lv.3 | 30 | 333 | 20 |
 
-- These are individual upgrade costs. Upgrading from Lv.0 through Lv.3 totals 369 copies and 369 Resource Gold.
-- Unity's shared cost table (`CardUpgradeRules`) supplies Owned Cards requirements and upgrade availability. The server still reads `card_upgrade_costs` for the authoritative charge; migration `0027_card_upgrade_max_level_three.sql` sets the three transitions and deletes Lv.3→4 … Lv.12→13 (earlier `0020`/`0021` are history). Apply all pending migrations through the existing runner; updating the client alone does not change the database.
+- These are individual upgrade costs. Upgrading from Lv.0 through Lv.3 totals 43 copies, 443 Resource Gold and 26 Stardust (2026-12-13, migration `0034_economy_phase1.sql`). Earlier schedules: 2026-12-12 copies 3/13/33 · Stardust 3/33/333 (`0032`, never deployed); before that copies and Resource Gold were both 3/33/333. Existing levels, copies and balances stay and nothing spent under earlier costs is refunded.
+- Stardust sources: Daily Dungeon Wednesday/Saturday wins (1 each), run-end rewards (1 per 3 run wins), the shop (50 Resource Gold each since 2026-12-13) and administrator gifts. No starting grant; new accounts get 3 in the 신규 마스터 기프트 (gift inbox). See [daily_dungeon.md](daily_dungeon.md).
+- Owned Cards shows the server's costs from the economy config sent with `/me` (`EconomyConfigState`, 2026-12-13); Unity's shared table (`CardUpgradeRules`) is only the fallback before the first response and the tutorial practice cost. The server still reads `card_upgrade_costs` for the authoritative charge; migration `0027_card_upgrade_max_level_three.sql` sets the three transitions and deletes Lv.3→4 … Lv.12→13 (earlier `0020`/`0021` are history). Apply all pending migrations through the existing runner; updating the client alone does not change the database.
 - Existing RequestId/ExpectedUpgradeLevel, atomic wallet/collection/ledger/receipt handling and saved-request resolution remain. A committed same-ID replay retains its original paid cost and returns current wallet/collection state.
 - 2026-12-01 사용자 결정(정식 출시 전, 지인 계정만 존재): 이미 Lv.4–13인 기존 계정 카드는 migration `0027`에서 **Lv.0으로 초기화**하고 사용한 카드·계정 골드는 돌려주지 않는다. Lv.0–3 카드는 그대로 둔다. 카드마다 `account_transactions`에 `admin_adjustment`(이전 레벨→0) 기록을 남긴다.
 
@@ -218,7 +226,7 @@ Current temporary rules:
 - Account wallet, card collection, upgrades, ticket/card-pack purchase receipts, draft picks, current offer, completed deck, run record, and reward claim are server-owned data.
 - Unity may cache session and display data but is not authoritative for progression.
 - Closing and reopening the game restores the latest resumable run from the authenticated account.
-- Normal battles use the same persisted run win/loss counters regardless of human/AI opponent. Gold Dungeon attempts never change these counters; their server result settles the challenge admission and separate Resource Gold reward. See [battle_modes.md](./battle_modes.md).
+- Normal battles use the same persisted run win/loss counters regardless of human/AI opponent. A Bonus Dungeon win adds one run win in the same server transaction that settles the challenge admission and its Resource Gold reward; a loss or draw never changes the counters (2026-12-12). See [battle_modes.md](./battle_modes.md).
 - Only results resolved by a server battle may advance account run wins/losses or unlock run rewards. Client-reported or offline results never update account progression.
 - At battle start, the server fixes each participant's account, seat, run, deck contents and card upgrade levels. Rejoining or reconnecting restores this binding and cannot change the run receiving the result.
 - Run-result persistence must match the bound account and the run's completed deck. A battle started without a run cannot attach one after it starts.
@@ -227,7 +235,7 @@ Current temporary rules:
 - The server durably queues terminal results before sending battle-end responses. Failed DB delivery remains pending for background retries and process-restart replay; client result uploads remain prohibited.
 - Unity refreshes server run data through /me while awaiting result persistence; it must not upload local win/loss totals as a fallback.
 
-- Server interruption cancels unfinished battles without a win/loss, draw, reward, ticket charge/refund, or run/deck reset. A Gold Dungeon canceled by server interruption restores its consumed attempt against the original run, without adding attempts to a later run. Existing completed results and pending durable terminal journals remain valid. See the server interruption policy in battle_rules.md.
+- Server interruption cancels unfinished battles without a win/loss, draw, reward, ticket charge/refund, or run/deck reset. A Bonus Dungeon canceled by server interruption restores its consumed attempt against the original run, without adding attempts to a later run. Existing completed results and pending durable terminal journals remain valid. See the server interruption policy in battle_rules.md.
 
 ## Relationship to Other Documents
 
@@ -260,7 +268,7 @@ Card-pack contents, price and probabilities are confirmed above. Additional pack
 
 > TBD: Future AI difficulty tiers and encounter selection beyond the ten fixed AI decks
 
-> TBD: Additional normal-run interim rewards beyond the separate, implemented Gold Dungeon reward
+> TBD: Additional normal-run interim rewards beyond the separate, implemented Bonus Dungeon reward
 
 - 2026-10-08 대환단(Daehwandan) 변경: 강화 가능, Lv.1–13 매 레벨 효과수치 +1. Lv.0 30, Lv.13 43만큼 사용 즉시 내 마스터 공격력 증가. 이후 기 생산 삭제. 비용 기5·무림·레전더리·대상 선택 없음은 유지하며 보상/카드팩 포함. 2026-12-01 이후 현재: 매 레벨 효과수치 +3, Lv.3 39.
 

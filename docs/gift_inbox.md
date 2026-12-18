@@ -1,4 +1,4 @@
-# After333 관리자 선물함
+# 33OR3 관리자 선물함
 
 ## 확정 동작
 
@@ -11,7 +11,78 @@
 - 제목은 80자, 본문은 1,000자, 관리자 사유는 300자까지의 일반 텍스트다. 사유는 관리자 기록에만 남고 유저에게 노출하지 않는다.
 - 같은 선물은 계정당 한 번만 수령한다. 수령 상태, 지갑 증가, 거래 내역을 하나의 트랜잭션으로 저장한다.
 - 통신 오류가 난 수령 요청은 동일 선물 ID로 자동 재시도한다. 앱을 재실행하면 서버 목록을 다시 읽어 수령 완료/미수령/만료 상태를 표시한다.
-- 미수령 개수 배지, 개별 받기, 기간 만료 표시, 이전 목록 더 보기를 제공한다. 수령 완료 선물은 즉시 목록에서 사라지며 재조회·재실행 후에도 표시하지 않는다. 서버의 수령·거래 기록은 중복 지급 방지를 위해 유지한다. 이번 범위에는 카드·팩 첨부, 모두 받기, 발송 후 수정·회수는 포함하지 않는다.
+- 미수령 개수 배지, 개별 받기, 기간 만료 표시, 이전 목록 더 보기를 제공한다. 수령 완료 선물은 즉시 목록에서 사라지며 재조회·재실행 후에도 표시하지 않는다. 서버의 수령·거래 기록은 중복 지급 방지를 위해 유지한다. (2026-12-14 `0038_gift_card_packs.sql`부터 **6종 카드팩 첨부**를 지원하며, 모두 받기·발송 후 수정/회수는 계속 미포함이다.)
+
+## 관리자 카드팩 6종 지급 기능 — 2026-12-14 (`0038_gift_card_packs.sql`, 소스 완료·격리 검증·미배포)
+
+관리자 선물함 도구(`ManageGifts.ps1`)로 일반 카드팩과 5종 희귀도 카드팩을 종류별 수량(종류당 1~500개)으로 첨부해 발송할 수 있다. 유저가 선물함에서 **받기**를 누르면 서버가 `user_pack_inventory`에 미개봉 카드팩으로 적립하고 `account_transactions`(`source_table='gift_inbox_packs'`) 감사 원장을 기록하며, 유저는 시작 화면 **카드팩 (N)** 버튼을 눌러 `CardPackOpening_VSlice`에서 직접 절취·개봉할 수 있다. 티켓·골드·별의 조각 없이 카드팩만 단독으로 보내는 것도 가능하다.
+
+### 지원 옵션 (`ManageGifts.ps1 -Mode Prepare`)
+
+| 옵션 | 내부 Pack ID | 표시명 |
+|---|---|---|
+| `-GeneralPacks <개수>` | `general_5` | 일반 카드팩 (5장 무작위) |
+| `-CommonPacks <개수>` | `rarity_common_5` | 커먼 카드팩 (커먼 5장 확정) |
+| `-UncommonPacks <개수>` | `rarity_uncommon_5` | 언커먼 카드팩 (언커먼 5장 확정) |
+| `-RarePacks <개수>` | `rarity_rare_5` | 레어 카드팩 (레어 5장 확정) |
+| `-UniquePacks <개수>` | `rarity_unique_5` | 유니크 카드팩 (유니크 5장 확정) |
+| `-LegendaryPacks <개수>` | `rarity_legendary_5` | 전설 카드팩 (전설 5장 확정) |
+| `-AllSixPacks <개수>` | 위 6종 전체 | 6종 카드팩 각각 `<개수>`개씩 일괄 추가 (개별 옵션과 합산 가능) |
+
+### 운영 DB(`project333_live`)에 6종 카드팩 발송 예시
+
+아래 **Lightsail 운영 DB 선물 지급 절차**의 1~3단계(SSH 포트 포워딩 `15432`, `$env:PROJECT333_DB_CONNECTION` 설정, `-Mode Accounts`로 대상 `AccountId` 확인)를 완료한 뒤 실행한다. *(주의: 운영 서버가 마이그레이션 `0037`·`0038`을 포함한 최신 릴리스로 배포된 상태여야 한다.)*
+
+- **특정 계정에 6종 카드팩을 각각 원하는 수량으로 발송 준비**
+  ```powershell
+  & $giftTool -UseEnvironmentDatabase -Mode Prepare `
+    -AccountIds '계정 UUID' `
+    -Title '카드팩 6종 테스트 지급' `
+    -Message '일반 및 희귀도별 카드팩을 카드팩 화면에서 개봉해보세요.' `
+    -GeneralPacks 3 `
+    -CommonPacks 2 `
+    -UncommonPacks 2 `
+    -RarePacks 2 `
+    -UniquePacks 2 `
+    -LegendaryPacks 2 `
+    -Reason '카드팩 개봉 씬 테스트'
+  ```
+
+- **특정 계정에 6종 카드팩을 간편하게 각 2개씩 일괄 발송 준비 (`-AllSixPacks`)**
+  ```powershell
+  & $giftTool -UseEnvironmentDatabase -Mode Prepare `
+    -AccountIds '계정 UUID' `
+    -Title '카드팩 6종 세트' `
+    -Message '모든 종류의 카드팩이 도착했습니다.' `
+    -AllSixPacks 2 `
+    -Reason '카드팩 6종 확인용 지급'
+  ```
+
+- **전체 계정에 특정 희귀도 카드팩 + 재화를 함께 발송 준비**
+  ```powershell
+  & $giftTool -UseEnvironmentDatabase -Mode Prepare `
+    -AllUsers `
+    -Title '업데이트 기념 선물' `
+    -Message '전설 카드팩과 골드를 드립니다.' `
+    -ResourceGold 100 `
+    -LegendaryPacks 1 `
+    -Reason '업데이트 기념 이벤트'
+  ```
+
+- 이어서 출력된 `RequestFile` 경로로 **5단계(`-Mode Preview` → `-Mode Send`)**를 동일하게 실행하면 발송이 완료된다.
+  ```powershell
+  $requestFile = '출력된 RequestFile 전체 경로'
+  & $giftTool -UseEnvironmentDatabase -Mode Preview -RequestFile $requestFile
+  & $giftTool -UseEnvironmentDatabase -Mode Send -RequestFile $requestFile
+  ```
+
+## 신규 마스터 기프트 — 2026-12-13 (`CC-20261213-02`, 소스 완료·미배포)
+
+- 새로 가입하는 모든 계정은 가입 트랜잭션 안에서 선물함에 **신규 마스터 기프트** 1개를 받는다. 제목 `신규 마스터 기프트`, 메시지 없음(빈 문자열, 앱은 메시지 줄을 숨김), 게임 티켓 3·계정 골드 333·별의 조각 3, 수령 기한 없음.
+- 캠페인 행은 마이그레이션 `0034_economy_phase1.sql`이 고정 ID `a3330000-0000-4000-8000-000000000001`로 1개만 만든다. `gift_campaigns.auto_new_account` 열과 완화한 대상 제약으로 "가입 자동 지급" 캠페인을 허용한다. 가입할 때는 `gift_inbox`에 계정별 1행만 넣고(기본 키로 계정당 1회) `recipient_count`를 1 올린다(`GuestAuthService.GrantNewMasterGiftAsync`).
+- 계정을 삭제하고 같은 Google 계정으로 다시 가입하면 새 계정으로 다시 받는다(리세마라). 유저의 자유로 보고 막지 않는다(2026-12-13 사용자 결정).
+- **이미 있는 계정**은 자동으로 받지 않는다. 사용자 결정에 따라 1단계 배포 직후 아래 운영 절차로 전체 기존 계정에 같은 내용을 1회 보낸다(제목 `신규 마스터 기프트`, `-Message` 생략, `-Tickets 3 -ResourceGold 333 -Stardust 3`, 기한 없음). 운영 발송은 사용자가 한다.
+- 시작 티켓은 지금처럼 3개다(`PROJECT333_NEW_ACCOUNT_TICKETS`).
 
 ## Lightsail 운영 DB(`project333_live`) 선물 지급 절차 — 2026-10-31 갱신
 
@@ -81,7 +152,7 @@ $env:PROJECT333_DB_CONNECTION = 'Host=127.0.0.1;Port=15432;Database=project333_l
 #### 4단계: 선물 준비 (`-Mode Prepare -UseEnvironmentDatabase`)
 
 **Prepare는 미리보기와 요청 JSON 파일 생성만 하며 아직 발송하지 않는다.**
-`-Tickets`(서버 티켓)와 `-ResourceGold`(서버 골드)를 함께 넣거나, 하나만 지급할 때는 다른 하나를 생략한다.
+`-Tickets`(서버 티켓), `-ResourceGold`(서버 골드), `-Stardust`(별의 조각, `0032`부터), `-GeneralPacks`/`-CommonPacks`/`-UncommonPacks`/`-RarePacks`/`-UniquePacks`/`-LegendaryPacks`/`-AllSixPacks`(카드팩 6종, `0038`부터)를 함께 넣거나, 일부만 지급할 때는 나머지를 생략한다. 하나 이상은 1 이상이어야 한다.
 
 - **특정 계정에 서버 골드·티켓 지급 준비 (`-AccountIds`)**
   ```powershell

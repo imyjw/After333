@@ -1,6 +1,6 @@
 # LAN PvP Demo Checklist
 
-This checklist captures the verified LAN PvP demo flow for After333.
+This checklist captures the verified LAN PvP demo flow for 33OR3.
 
 Use it before a presentation or local multiplayer test.
 
@@ -8,7 +8,7 @@ Use it before a presentation or local multiplayer test.
 
 The following flow has been verified:
 
-- A server PC runs the After333 PvP server on the LAN.
+- A server PC runs the 33OR3 PvP server on the LAN.
 - A second PC can open the server health endpoint in a browser.
 - A built Unity client on another PC can log in through the server.
 - Two clients on the LAN can enter PvP matchmaking.
@@ -52,7 +52,7 @@ http://SERVER_PC_IP:7333/health
 Expected result:
 
 ```json
-{"Name":"After333 PvP Server","Status":"Ok", ...}
+{"Name":"33OR3 PvP Server","Status":"Ok", ...}
 ```
 
 Then check the port from PowerShell:
@@ -92,8 +92,8 @@ Copy the full build folder to the other PC, not only the `.exe`.
 The folder must include files/folders such as:
 
 ```text
-After333.exe
-After333_Data
+33OR3.exe
+33OR3_Data
 UnityPlayer.dll
 MonoBleedingEdge
 ```

@@ -18,7 +18,7 @@ The following retained wording is historical where it conflicts with those sourc
 - "Deferred shop" does not prohibit confirmed server ticket purchases or the 33 Resource Gold/10-card pack purchase and opening presentation. Pack rarity probabilities are fixed at 40/30/18/9/3%; see [shop_card_packs.md](shop_card_packs.md).
 - Confirmed current TrapSpell installation/activation, permanent defense spells, paid ManaCannon attacks, live Gold-based ATK and source-bound Orc auras are implemented features; the historical whitelist below does not prohibit them. Use battle_rules.md and the per-card definitions rather than asking again for already accepted behavior.
 - New cards still require explicit upgrade eligibility and Lv.1–13 increments. The current authoring/release process is in card_authoring_checklist.md, including native catalog, draft and actual reward-pool eligibility.
-- Current battle modes are normal human-first/20-second AI fallback plus a per-run Gold Dungeon. Reconnect is 70 seconds; historical offline-only or separate PVE/PVP launch descriptions below do not override battle_modes.md.
+- Current battle modes are normal human-first/20-second AI fallback plus a per-run Bonus Dungeon (formerly Gold Dungeon). Reconnect is 70 seconds; historical offline-only or separate PVE/PVP launch descriptions below do not override battle_modes.md.
 - special_effects.md is descriptive and may record unresolved discrepancies; it does not override battle_rules.md.
 
 The unmodified original is in archive/AGENTS_Project333_before_2026-09-21.md. The content below is retained to avoid dropping implementation constraints during this harness-only cleanup.
@@ -60,10 +60,10 @@ User requirement confirmed 2026-09-12:
 
 ## Product Naming
 
-- The public game name is `After333`.
-- The separate three-attempt-per-paid-run mode is publicly named `골드 던전` / `Gold Dungeon`. Keep its existing `ai_challenge` mode key and `/ai-challenge/*` API routes; the public naming change does not rename internal identifiers. The 2026-10-09 rule change gives each 3-ticket run its own three attempts without midnight resets.
-- Player-facing titles, build names, server display names, and public test documents must use `After333`.
-- Existing internal identifiers remain `Project333` for compatibility unless a dedicated migration is explicitly requested.
+- The public game name is `33OR3` (digits 33, capital letters O and R, digit 3; user decision 2026-12-18). The previous public name was `After333`.
+- The separate per-paid-run mode is publicly named `보너스 던전` / `Bonus Dungeon` (2026-12-12: one attempt per run, a win also adds one run win; previously `골드 던전` with three attempts). Keep its existing `ai_challenge` mode key and `/ai-challenge/*` API routes; the public naming change does not rename internal identifiers. The 2026-10-09 rule change gave each 3-ticket run its own attempts without midnight resets; since 2026-12-12 that is one attempt.
+- Player-facing titles, build names, server display names, and public test documents must use `33OR3`.
+- Existing internal identifiers remain `Project333` or `After333*` for compatibility unless a dedicated migration is explicitly requested.
 - Do not rename the `Project333` C# namespaces, assembly names, asset/resource paths, `PROJECT333_*` environment variables, PostgreSQL database name, command-line switches, or PlayerPrefs keys as part of a branding-only change.
 
 ## Current Implementation Scope
@@ -79,7 +79,7 @@ Implement the current account-backed online PvP foundation:
 - draft deck building, draft resume data, and saved run decks
 - 33 wins / 3 losses run loop with run-end rewards
 - normal matchmaking with a human opponent first and a server AI fallback after 20 seconds
-- separate Gold Dungeon using the completed active run deck: 3 admissions per run started with 3 tickets, no midnight reset, 10 Resource Gold per win, no normal-run progression, server-cancellation refund only to the original run (docs/battle_modes.md)
+- separate Bonus Dungeon (formerly Gold Dungeon) using the completed active run deck: 1 admission per run started with 3 tickets (2026-12-12), no midnight reset, 10 Resource Gold plus one run win per win, no run loss on a loss, server-cancellation refund only to the original run (docs/battle_modes.md)
 - server-authoritative 1:1 PvP command handling
 - account-based PvP matchmaking and reconnect groundwork
 - Unity clients sending intended commands only

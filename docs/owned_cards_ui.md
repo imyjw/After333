@@ -4,6 +4,7 @@ Current behavior updated 2026-10-01. Dated validation sections below describe ch
 
 ## Player flow
 
+- Direct card copy purchase (2026-12-13, CC-20261213-03): the detail window shows `카드 구매 · 장당 골드 N` under the copy bar for reward-eligible cards (not in the tutorial). It opens a purchase window with the remaining copies needed for Lv.3, a `[−] N장 [+] [최대]` quantity, the total and current gold, and `구매`/`취소`. `최대` is the smaller of the remaining need and what the gold can pay for. A card that already has every copy shows `Lv.3 카드 모두 모음` (disabled). Prices and costs come from the server economy config; the server decides the result.
 - Collection screen (2026-12-02): the left area shows 4×2 cards per page (8) with civilization tabs `전체 / 판타지 / 무림 / 과학문명 / 중립`, an owned count `보유 N / M종` for the current tab, a filter popup and page dots with `판타지 2 / 5`; the right panel shows the current run deck (read-only). See "Collection screen rework (2026-12-02)".
 - Existing catalog ordering and visibility are preserved, including cards not yet owned. Each card keeps its level/copy progress and the green border for upgrade readiness.
 - Selecting a card opens a centered detail window. The initial collection load, account refresh, and background operation recovery never open this window automatically.
@@ -39,7 +40,7 @@ Additional audit correction: firebolt footprint OneByOne→None. Isolated Unity 
 
 ## Collection screen rework (2026-12-02, CC-20261202-06)
 
-User decision after reviewing a collection-book layout (structure only; After333's own teal/gold style, no copied art):
+User decision after reviewing a collection-book layout (structure only; 33OR3's own teal/gold style, no copied art):
 
 - **Page**: 4×2 cards (8) per page; the scene still holds the former 12 slots, `CardSlot_08..11` stay hidden at runtime (scene file not edited). `OwnedCardsResponsiveGrid` now fits `columns × rows` (set by the controller).
 - **Sort**: civilization (판타지 → 무림 → 과학문명 → 중립) → total cost (mana+qi+power+gold) → name (가나다).

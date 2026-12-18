@@ -1,8 +1,8 @@
-# After333 HTTPS/WSS Tunnel And Reverse Proxy Setup
+# 33OR3 HTTPS/WSS Tunnel And Reverse Proxy Setup
 
 **2026-10-20 운영 기록 갱신:** 서울 Lightsail + Caddy + PostgreSQL18로 이전했고 공개 주소는 `https://api.after333.com`, 운영DB는 `project333_live`다. 사용자 전환 결과에서 migration24개/latest`0024_elf_elder_card_id`를 확인했다. 아래 과거 날짜의 노트북/Tunnel·DB버전·미배포 문구는 당시 기록이다. 현재 실행·백업 절차는 [Lightsail 운영](lightsail_operations.md), 확인 범위와 남은 시험은 [현재 상태](current_project_status.md)를 우선한다. 오늘 원격 재확인을 수행하지 않았다.
 
-After333's ASP.NET server can run as plain HTTP behind a reverse proxy.
+33OR3's ASP.NET server can run as plain HTTP behind a reverse proxy.
 The reverse proxy owns public HTTPS/WSS and forwards traffic to the internal `Project333.PvpServer` process.
 
 Legacy laptop development shape (before the Lightsail cutover):
@@ -79,7 +79,7 @@ The generated bundle contains a ready-to-use `Caddyfile` with the supplied domai
 
 ## Server Command Behind Caddy
 
-When using Caddy, bind the After333 server only to localhost:
+When using Caddy, bind the 33OR3 server only to localhost:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File C:\Project_333\Server\Project333.PvpServer\Tools\RunPublishedServer_Watchdog.ps1 -PublishedServerPath 'C:\Project_333\Builds\Server\Project333.PvpServer' -ListenUrl 'http://127.0.0.1:7333' -PublicServerUrl 'https://api.after333.com' -DatabaseConnection 'Host=127.0.0.1;Port=5432;Database=project333;Username=postgres;Password=dev_password' -RequiredClientVersion '0.1.0-dev'
@@ -115,7 +115,7 @@ C:\Project_333\docs\lan_pvp_demo_checklist.md
 
 ## Unity Client URL
 
-A built After333 client now uses this public endpoint by default:
+A built 33OR3 client now uses this public endpoint by default:
 
 ```text
 https://api.after333.com
@@ -132,12 +132,12 @@ The Unity Editor continues to default to `http://127.0.0.1:7333` for local devel
 You can still pass an explicit URL to a built client; command-line values take priority over the default and saved UI settings:
 
 ```powershell
-After333.exe -project333ServerUrl https://api.after333.com
+33OR3.exe -project333ServerUrl https://api.after333.com
 ```
 
 ## Endpoint Test
 
-After Cloudflare Tunnel and the After333 server are both running, check the actual selected release. The readiness tool updated 2026-10-02 checks running-server reconnect 70 seconds, `StartupRecoveryEnabled=false`, and `InterruptedBattlePolicy=cancel_without_result`, including rejection of missing fields. It does not enable startup snapshot restoration. These source/documentation updates do not themselves verify a live tunnel, certificate or running server.
+After Cloudflare Tunnel and the 33OR3 server are both running, check the actual selected release. The readiness tool updated 2026-10-02 checks running-server reconnect 70 seconds, `StartupRecoveryEnabled=false`, and `InterruptedBattlePolicy=cancel_without_result`, including rejection of missing fields. It does not enable startup snapshot restoration. These source/documentation updates do not themselves verify a live tunnel, certificate or running server.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File C:\Project_333\Server\Project333.PvpServer\Tools\TestDeploymentReadiness.ps1 -BaseUrl 'https://api.after333.com' -ExpectedPublicUrl 'https://api.after333.com' -ExpectedRequiredClientVersion '0.1.0-dev'

@@ -1,4 +1,4 @@
-# After333 전투기록(Combat Log) 전체 목록 및 시각화 기준
+# 33OR3 전투기록(Combat Log) 전체 목록 및 시각화 기준
 
 갱신: **2026-12-04 KST**. 현재 코드에 정의된 **전투기록 48종**(`BattleCombatLogEntryType` enum `1..49`, `EndureTriggered (47)`·`TimedBombCountdown (48)`·`PersistentEffectTriggered (49)` 포함)과 컴팩트 카드형 행 UI·다회 발동 표기 기준 문서다.
 

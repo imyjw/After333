@@ -14,7 +14,7 @@ To generate a per-test Korean tester brief with the exact server URL, client ver
 powershell -ExecutionPolicy Bypass -File C:\Project_333\Server\Project333.PvpServer\Tools\NewPublicPvpTesterBrief.ps1 -ServerUrl 'http://SERVER_HOST:7333' -ClientVersion '0.1.0-dev' -TestLabel 'pvp-test-01'
 ```
 
-This checklist is for small public or semi-public After333 PvP tests.
+This checklist is for small public or semi-public 33OR3 PvP tests.
 Use it after the LAN checklist passes and before inviting more testers.
 
 The goal is not load testing yet.
