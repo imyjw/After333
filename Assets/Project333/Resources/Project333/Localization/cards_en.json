@@ -623,7 +623,7 @@
       "id": "StealthBomber",
       "name": "Stealth Bomber",
       "race": "Machine",
-      "effect": "<b>Flying, Stealth, Power Upkeep: 2</b>. Gains <b>Stealth</b> when attacking a building."
+      "effect": "<b>Flying, Stealth, Power Upkeep: 1</b>. Gains <b>Stealth</b> when attacking a building."
     },
     {
       "id": "SummonTrap",
@@ -659,7 +659,7 @@
       "id": "TrapReturn",
       "name": "Trap-Return",
       "race": "",
-      "effect": "{gold}<b><color=#C87810>4</color> Trap:</b> When an enemy non-Master unit attacks your Master, cancel the attack and return it to hand."
+      "effect": "{gold}<b><color=#C87810>3</color> Trap:</b> When an enemy non-Master unit attacks your Master, cancel the attack and return it to hand."
     },
     {
       "id": "Troll",

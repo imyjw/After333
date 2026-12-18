@@ -4184,9 +4184,9 @@ CardId는 사용자 변경(2026-10-09)에 따라 공백 없는 `ElfElder`로 통
 |---|---|
 | 이름 / CardId | 트랩-리턴 / `TrapReturn` |
 | 종류 / 소속 / 희귀도 | 마법 TrapSpell / 중립 / 레어 |
-| 설치 비용 / 발동 비용 | 설치 무료 / 발동 때 전투 골드 4. 계정 Resource Gold와 별개 |
+| 설치 비용 / 발동 비용 | 설치 무료 / 발동 때 전투 골드 3(2026-12-19, 이전 4). 계정 Resource Gold와 별개 |
 | 효과 / 특수효과 | 일반 효과 문구 없음 / 트랩 |
-| 특수효과 문구 | 트랩: 골드-4. 상대방 유닛이 내 마스터 공격 시, 그 유닛을 패로 되돌린다.(마스터 제외) |
+| 특수효과 문구 | 트랩: 골드-3. 상대방 유닛이 내 마스터 공격 시, 그 유닛을 패로 되돌린다.(마스터 제외) |
 | 설치 입력 | 내 Main 행동 턴, 살아 있는 내 마스터 필요. 손패에서 위로 드래그해 허공에 놓아 설치하며 마스터·타일 지정 없음. 설치 확정 시 공통 푸른 조각 연출 |
 | 발동 조건 / 효과 | `EnemyUnitAttacksMaster` / `ReturnAttackerToHand` |
 | 대상 | 상대의 적법한 일반 공격자 중 일반 유닛. 마스터·건물 공격자는 제외 |
@@ -4201,7 +4201,7 @@ CardId는 사용자 변경(2026-10-09)에 따라 공백 없는 `ElfElder`로 통
 | 그림 / 네이티브 카드 | `Project333/CardArtwork/TrapReturn` / `Assets/Project333/ScriptableObjects/StarterTen/TrapReturn.asset` |
 | 숨김 그림 | 사용자 물음표 원본을 유지한 `Project333/CardArtwork/TrapHidden`. 마스터에는 작은 원본 축소 대신 읽기 쉬운 금색 ? 글자 사용 |
 
-발동 골드가 4 미만이어도 무료로 설치할 수 있다. 설치 순서대로 검사하며 조건이 맞지 않거나 발동 비용을 낼 수 없는 트랩은 유지한다. 처음으로 발동 가능한 트랩 하나만 비용을 내고 소모한다. 중복 설치 거절은 손패·자원을 변경하지 않는다.
+발동 골드가 3 미만이어도 무료로 설치할 수 있다. 설치 순서대로 검사하며 조건이 맞지 않거나 발동 비용을 낼 수 없는 트랩은 유지한다. 처음으로 발동 가능한 트랩 하나만 비용을 내고 소모한다. 중복 설치 거절은 손패·자원을 변경하지 않는다.
 
 발동하면 공격자를 현재 소유자의 손패에 같은 CardId의 새 일반 카드로 되돌리고 공격 행동 전체를 취소한다. 새 런타임 ID를 부여하고 전장 HP·버프·상태·임시 복제 할인을 보존하지 않는다. 다음 소환은 현재 카드/소유자의 기본·강화 규칙을 사용한다. 손패가 가득 차면 카드를 추가하지 않고 소실시키지만 트랩 소모·골드 지불·전장 제거·공격 취소는 그대로 처리한다.
 
@@ -4238,7 +4238,7 @@ CardId는 사용자 변경(2026-10-09)에 따라 공백 없는 `ElfElder`로 통
     "mana": 0,
     "qi": 0,
     "power": 0,
-    "gold": 4
+    "gold": 3
   }
 }
 ```
@@ -4804,9 +4804,9 @@ CardId는 사용자 변경(2026-10-09)에 따라 공백 없는 `ElfElder`로 통
 
 - 기본 분류: 무림 · 유닛 · 커먼 · 종족 인간(`Human`) · 덱 빌딩 On · 랜덤 카드 보상 On · 네이티브 카탈로그 포함
 - 비용: 기 3
-- 능력치(Lv.0): 공격력 20 / 체력 20 / 물리 방어력 0 / 마법 방어력 0
+- 능력치(Lv.0): 공격력 15 / 체력 20 (2026-12-19, 이전 ATK 20) / 물리 방어력 0 / 마법 방어력 0
 - 전투 성향: 근거리(`Melee`) · 물리 피해(`Physical`) · 이동 가능
-- 강화: 가능 (표준(2026-12-11): Lv.1 ATK +1·HP +1, Lv.2 ATK +2·HP +2, Lv.3 ATK +3·HP +3 (누적 Lv.3 총 ATK +6 / HP +6); Lv.3 기본 26/26)
+- 강화: 가능 (표준(2026-12-11): Lv.1 ATK +1·HP +1, Lv.2 ATK +2·HP +2, Lv.3 ATK +3·HP +3 (누적 Lv.3 총 ATK +6 / HP +6); Lv.3 기본 21/26)
 - 특수효과: 관통(`hasPiercing: true`, `specialEffectText: "관통"`) — 일반공격 시 대상과 같은 열의 모두에게 피해
 - 효과: 없음
 - 아트: `CardArtwork/Huashan_1st_Disciple.png`. 보드 스프라이트·Animator는 아직 미연결(`Tools/Art/PixelStyle/Characters/HuashanDisciple/` 시안 검토 중)
@@ -4827,7 +4827,7 @@ CardId는 사용자 변경(2026-10-09)에 따라 공백 없는 `ElfElder`로 통
   "specialEffectText": "관통",
   "attackType": "Melee",
   "damageType": "Physical",
-  "attack": 20,
+  "attack": 15,
   "health": 20,
   "physicalDefense": 0,
   "magicDefense": 0,
@@ -4841,9 +4841,9 @@ CardId는 사용자 변경(2026-10-09)에 따라 공백 없는 `ElfElder`로 통
 
 - 기본 분류: 무림 · 유닛 · 언커먼 · 종족 인간(`Human`) · 덱 빌딩 On · 랜덤 카드 보상 On · 네이티브 카탈로그 포함
 - 비용: 기 6
-- 능력치(Lv.0): 공격력 30 / 체력 40 / 물리 방어력 0 / 마법 방어력 0
+- 능력치(Lv.0): 공격력 30 / 체력 30 (2026-12-19, 이전 HP 40) / 물리 방어력 0 / 마법 방어력 0
 - 전투 성향: 근거리(`Melee`) · 물리 피해(`Physical`) · 이동 가능
-- 강화: 가능 (표준(2026-12-11): Lv.1 ATK +1·HP +1, Lv.2 ATK +2·HP +2, Lv.3 ATK +3·HP +3 (누적 Lv.3 총 ATK +6 / HP +6); Lv.3 기본 36/46)
+- 강화: 가능 (표준(2026-12-11): Lv.1 ATK +1·HP +1, Lv.2 ATK +2·HP +2, Lv.3 ATK +3·HP +3 (누적 Lv.3 총 ATK +6 / HP +6); Lv.3 기본 36/36)
 - 특수효과: 관통(`hasPiercing: true`), 속공(`hasRush: true`, `specialEffectText: "관통\n속공"`)
 - 효과 문구: 없음 (`effectText: ""`)
 
@@ -4868,7 +4868,7 @@ CardId는 사용자 변경(2026-10-09)에 따라 공백 없는 `ElfElder`로 통
   "attackType": "Melee",
   "damageType": "Physical",
   "attack": 30,
-  "health": 40,
+  "health": 30,
   "physicalDefense": 0,
   "magicDefense": 0,
   "canMove": true,
@@ -5107,7 +5107,7 @@ CardId는 사용자 변경(2026-10-09)에 따라 공백 없는 `ElfElder`로 통
 - 비용: 전력 4
 - 능력치: 공격력 40 / HP 4 / 물리 방어 0 / 마법 방어 0 / 원거리 · 물리 / 이동 가능
 - 효과: `건물을 공격하면 다시 은신한다.` 일반 공격의 실제 대상(환술 반영)이 건물이면 공격·반격·사망 처리 후 살아 있고 방전·망각·봉인이 아닐 때 다시 은신한다. 건물 파괴 여부와 무관, 유닛·마스터 대상과 트랩으로 취소된 공격은 제외. [규칙](battle_rules.md)
-- 특수효과: 은신, 비행, 전력 소모:2 (`hasHiding: true`, `hasFlying: true`, `isScience: true`, `sciencePowerUpkeep: 2`)
+- 특수효과: 은신, 비행, 전력 소모:1 (2026-12-19, 이전 2) (`hasHiding: true`, `hasFlying: true`, `isScience: true`, `sciencePowerUpkeep: 1`)
 - 강화: 가능 (표준(2026-12-11): Lv.1 ATK +1·HP +1, Lv.2 ATK +2·HP +2, Lv.3 ATK +3·HP +3 (누적 Lv.3 총 ATK +6 / HP +6); Lv.3 최종 46/10)
 - 보드 스프라이트: `Assets/Unit/StealthBomber/`(Idle 4·Attack 5·BeAttacked 2·Death 6컷, 12fps, `StealthBomber.controller`). 공격 시 폭탄창에서 미사일을 떨어뜨리고 미사일 VFX(`StealthBomberMissile`)가 목표로 날아가 폭발한다.
 - 카드 이미지: `Assets/Project333/Resources/Project333/CardArtwork/StealthBomber.png`
@@ -5129,7 +5129,7 @@ CardId는 사용자 변경(2026-10-09)에 따라 공백 없는 `ElfElder`로 통
     "power": 4
   },
   "effectText": "건물을 공격하면 다시 은신한다.",
-  "specialEffectText": "은신\n비행\n전력 소모:2",
+  "specialEffectText": "은신\n비행\n전력 소모:1",
   "attackType": "Ranged",
   "damageType": "Physical",
   "attack": 40,
@@ -5484,7 +5484,7 @@ CardId는 사용자 변경(2026-10-09)에 따라 공백 없는 `ElfElder`로 통
 |---|---|
 | 이름 / CardId | 제트팩 / `Jetpack` |
 | 종류 / 문명 / 희귀도 | 마법 `ScriptedSpell` (`jetpack`) / 과학 문명 `ScienceCivilization` / 커먼 `Common` |
-| 사용 비용 | 전력 5 |
+| 사용 비용 | 전력 4 (2026-12-19, 이전 5) |
 | 사용 대상 | 비행이 없는 살아 있는 아군 또는 상대 유닛 단일 대상 (마스터·건물·빈 칸·봉인된 대상·은신한 적·이미 비행인 유닛 제외) |
 | 효과 | 즉시 대상에게 비행 부여(비행 없는 근접 유닛의 일반 공격 피해 절반, 전열 차단 무시·전열 차단 안 함). 중첩 불가 |
 | 지속 / 해제 | 영구. 망각, 불사조·마왕 부활 시 부여된 비행만 제거(기본 비행은 유지·무효화). 이동·소유권 이전·재접속 시 유지 (`HasGrantedFlying` 저장) |
@@ -5503,7 +5503,7 @@ CardId는 사용자 변경(2026-10-09)에 따라 공백 없는 `ElfElder`로 통
   "includeInDraft": true,
   "includeInRewards": false,
   "cost": {
-    "power": 5
+    "power": 4
   },
   "effectText": "선택한 유닛(마스터 제외)에게 비행을 부여한다.",
   "damage": 0,

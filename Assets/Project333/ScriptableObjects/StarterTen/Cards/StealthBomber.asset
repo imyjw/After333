@@ -23,7 +23,7 @@ MonoBehaviour:
   _affiliation: 2
   _chargeTileFootprint: 1
   _effectText: "\uAC74\uBB3C\uC744 \uACF5\uACA9\uD558\uBA74 \uB2E4\uC2DC \uC740\uC2E0\uD55C\uB2E4."
-  _specialEffectText: "\uC740\uC2E0\n\uBE44\uD589\n\uC804\uB825 \uC18C\uBAA8:2"
+  _specialEffectText: "\uC740\uC2E0\n\uBE44\uD589\n\uC804\uB825 \uC18C\uBAA8:1"
   _hasReplicate: 0
   _boardSprite: {fileID: 0}
   _boardAnimatorController: {fileID: 0}
@@ -48,7 +48,7 @@ MonoBehaviour:
   _invincibleDuration: 0
   _invincibleOwnerTurns: 0
   _isScience: 1
-  _sciencePowerUpkeep: 2
+  _sciencePowerUpkeep: 1
   _turnStartResourceGain:
     _mana: 0
     _qi: 0

@@ -60,7 +60,7 @@ namespace Project333.Tests.EditMode
             Assert.That(new[] { trap.Cost.Mana, trap.Cost.Qi, trap.Cost.Power, trap.Cost.Gold },
                 Is.EqualTo(new[] { 0, 0, 0, 0 }));
             Assert.That(new[] { trap.ActivationCost.Mana, trap.ActivationCost.Qi,
-                trap.ActivationCost.Power, trap.ActivationCost.Gold }, Is.EqualTo(new[] { 0, 0, 0, 4 }));
+                trap.ActivationCost.Power, trap.ActivationCost.Gold }, Is.EqualTo(new[] { 0, 0, 0, TrapReturnCardRules.ActivationGoldCost }));
             Assert.That(trap.TriggerType, Is.EqualTo(TrapTriggerType.EnemyUnitAttacksMaster));
             Assert.That(trap.EffectType, Is.EqualTo(TrapEffectType.ReturnAttackerToHand));
             Assert.That((CardDefinition)trap, Is.Not.InstanceOf<DamageSpellCardDefinition>());
@@ -114,7 +114,7 @@ namespace Project333.Tests.EditMode
         [TestCase("triggerUnknown")]
         [TestCase("effectNone")]
         [TestCase("effectUnknown")]
-        [TestCase("goldThree")]
+        [TestCase("goldFour")]
         [TestCase("damage")]
         public void InvalidTrapMetadataIsRejectedWithoutAcceptingAnOrdinarySpellAsASecret(string mutation)
         {
@@ -134,7 +134,7 @@ namespace Project333.Tests.EditMode
                 case "triggerUnknown": record.TrapTrigger = (TrapTriggerType)99; break;
                 case "effectNone": record.TrapEffect = TrapEffectType.None; break;
                 case "effectUnknown": record.TrapEffect = (TrapEffectType)99; break;
-                case "goldThree": record.TrapActivationCost.Gold = 3; break;
+                case "goldFour": record.TrapActivationCost.Gold = 4; break; // old cost (now 3)
                 case "damage": record.Damage = 1; break;
                 default: throw new InvalidOperationException("Unknown fixture mutation.");
             }
@@ -147,7 +147,7 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void NativeTrapCardUsesTheSameFreeSetupAndCapturedGoldFourWithoutSummonedVisuals()
+        public void NativeTrapCardUsesTheSameFreeSetupAndCapturedActivationGoldWithoutSummonedVisuals()
         {
             var record = Record(Database());
             var asset = AssetDatabase.LoadAssetAtPath<TrapSpellCardDefinitionAsset>(CardPath);
@@ -167,7 +167,7 @@ namespace Project333.Tests.EditMode
             Assert.That(definition, Is.Not.Null);
             Assert.That(new[] { asset.Cost.Mana, asset.Cost.Qi, asset.Cost.Power, asset.Cost.Gold },
                 Is.EqualTo(new[] { 0, 0, 0, 0 }));
-            Assert.That(definition.ActivationCost.Gold, Is.EqualTo(4));
+            Assert.That(definition.ActivationCost.Gold, Is.EqualTo(TrapReturnCardRules.ActivationGoldCost));
             Assert.That(definition.TriggerType, Is.EqualTo(record.TrapTrigger));
             Assert.That(definition.EffectType, Is.EqualTo(record.TrapEffect));
             Assert.That(CardUpgradeRules.IsCardUpgradeable(definition), Is.False);

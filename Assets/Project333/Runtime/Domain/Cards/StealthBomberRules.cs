@@ -10,9 +10,9 @@ namespace Project333.Runtime.Domain.Cards
         public const string CardId = "StealthBomber";
         public const string DisplayName = "스텔스 폭격기";
         public const string EffectText = "건물을 공격하면 다시 은신한다.";
-        public const string SpecialEffectText = "은신\n비행\n전력 소모:2";
+        public const string SpecialEffectText = "은신\n비행\n전력 소모:1";
         public const int PowerCost = 4;
-        public const int PowerUpkeep = 2;
+        public const int PowerUpkeep = 1;
         public const int BaseAttack = 40;
         public const int BaseHealth = 4;
         public const int PhysicalDefense = 0;

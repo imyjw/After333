@@ -15,6 +15,9 @@ namespace Project333.Tests.EditMode
 {
     public sealed class TrapInstallationTests
     {
+        // 트랩-리턴 발동 골드 (2026-12-19: 4 → 3).
+        private const int ReturnGold = TrapReturnCardRules.ActivationGoldCost;
+
         private static readonly TileCoord MasterCoord = new TileCoord(2, 1);
         private static readonly TileCoord AttackCoord = new TileCoord(0, 0);
 
@@ -31,7 +34,7 @@ namespace Project333.Tests.EditMode
             Assert.That(trap.OwnerId, Is.EqualTo(ownerId));
             Assert.That(trap.RuntimeId, Is.EqualTo("selected-trap"));
             Assert.That(trap.CardId, Is.EqualTo(definition.CardId));
-            Assert.That(trap.ActivationCost.Gold, Is.EqualTo(4));
+            Assert.That(trap.ActivationCost.Gold, Is.EqualTo(ReturnGold));
             Assert.That(trap.InstalledTurn, Is.EqualTo(5));
             Assert.That(state.GetPlayer(ownerId).Hand.Count, Is.Zero);
             Assert.That(state.GetPlayer(ownerId).Discard.CardIds, Is.Empty);
@@ -192,7 +195,7 @@ namespace Project333.Tests.EditMode
         {
             var state = State(trapOwner);
             Arm(state, trapOwner);
-            state.GetPlayer(trapOwner).Resources.Add(new ResourceSet(0, 0, 0, 4));
+            state.GetPlayer(trapOwner).Resources.Add(new ResourceSet(0, 0, 0, ReturnGold));
             var attacker = PlaceAttacker(state, Opponent(trapOwner), attackType: AttackType.Melee, hits: 3);
             var hp = attacker.CurrentHp;
             PrepareAttack(state, attacker.OwnerId);
@@ -225,13 +228,13 @@ namespace Project333.Tests.EditMode
         {
             var state = State(PlayerId.Player);
             Arm(state, PlayerId.Player);
-            state.Player.Resources.Add(new ResourceSet(0, 0, 0, 3));
+            state.Player.Resources.Add(new ResourceSet(0, 0, 0, ReturnGold - 1));
             var attacker = PlaceAttacker(state, PlayerId.AI);
             PrepareAttack(state, PlayerId.AI);
             new AttackService().Attack(state, PlayerId.AI, attacker.Position, MasterCoord);
             Assert.That(state.ArmedTraps.Count, Is.EqualTo(1));
             Assert.That(state.TrapEvents, Is.Empty);
-            Assert.That(state.Player.Resources.Gold, Is.EqualTo(3));
+            Assert.That(state.Player.Resources.Gold, Is.EqualTo(ReturnGold - 1));
             Assert.That(state.Player.Master.CurrentHp, Is.EqualTo(313));
             Assert.That(state.LastAttackResolution.WasCancelledByTrap, Is.False);
             state.Player.Resources.Add(new ResourceSet(0, 0, 0, 1));
@@ -281,7 +284,7 @@ namespace Project333.Tests.EditMode
         {
             var state = State(PlayerId.Player);
             Arm(state, PlayerId.Player);
-            state.Player.Resources.Add(new ResourceSet(0, 0, 0, 4));
+            state.Player.Resources.Add(new ResourceSet(0, 0, 0, ReturnGold));
             var attacker = PlaceAttacker(state, PlayerId.AI, "DemonKing");
             for (var index = 0; index < state.AI.MaxHandSize; index++)
                 state.AI.Hand.Add("spare", "spare-" + index, false);
@@ -302,7 +305,7 @@ namespace Project333.Tests.EditMode
         {
             var state = State(PlayerId.Player);
             Arm(state, PlayerId.Player);
-            state.Player.Resources.Add(new ResourceSet(0, 0, 0, 4));
+            state.Player.Resources.Add(new ResourceSet(0, 0, 0, ReturnGold));
             var attacker = PlaceAttacker(state, PlayerId.AI, "Golem");
             attacker.ApplyCombatStatBuff("old-buff", attackBonus: 15, maxHpBonus: 10, physicalDefenseBonus: 12, magicDefenseBonus: 13, sourceRuntimeId: "old-source");
             attacker.CurrentHp = 7;
@@ -328,7 +331,7 @@ namespace Project333.Tests.EditMode
         {
             var state = State(PlayerId.Player);
             Arm(state, PlayerId.Player);
-            state.Player.Resources.Add(new ResourceSet(0, 0, 0, 4));
+            state.Player.Resources.Add(new ResourceSet(0, 0, 0, ReturnGold));
             var chief = PlaceAttacker(state, PlayerId.AI, "OrcChieftain", races: new[] { UnitRace.Orc });
             var orc = new UnitState("orc", "OrcWarrior", PlayerId.AI, new TileCoord(1, 0),
                 AttackType.Melee, 10, 20, true, false, 0, races: new[] { UnitRace.Orc });
@@ -349,7 +352,7 @@ namespace Project333.Tests.EditMode
         {
             var state = State(PlayerId.Player);
             Arm(state, PlayerId.Player);
-            state.Player.Resources.Add(new ResourceSet(0, 0, 0, 4));
+            state.Player.Resources.Add(new ResourceSet(0, 0, 0, ReturnGold));
             state.Player.Master.AddInvincibleEffect(InvincibleDurationType.Always);
             var shield = new UnitState("shield", "Shieldbearer", PlayerId.Player, new TileCoord(2, 0),
                 AttackType.Melee, 20, 100, true, false, 0, hasShielder: true);
@@ -368,7 +371,7 @@ namespace Project333.Tests.EditMode
         {
             var state = State(PlayerId.Player);
             Arm(state, PlayerId.Player);
-            state.Player.Resources.Add(new ResourceSet(0, 0, 0, 4));
+            state.Player.Resources.Add(new ResourceSet(0, 0, 0, ReturnGold));
             OccupantState attacker = state.AI.Master;
             if (!masterAttack)
             {
@@ -381,7 +384,7 @@ namespace Project333.Tests.EditMode
             new AttackService().Attack(state, PlayerId.AI, attacker.Position, MasterCoord);
             Assert.That(state.ArmedTraps.Count, Is.EqualTo(1));
             Assert.That(state.TrapEvents, Is.Empty);
-            Assert.That(state.Player.Resources.Gold, Is.EqualTo(4));
+            Assert.That(state.Player.Resources.Gold, Is.EqualTo(ReturnGold));
             Assert.That(state.LastAttackResolution.WasCancelledByTrap, Is.False);
             Assert.That(state.Player.Master.CurrentHp, Is.LessThan(333));
         }
@@ -391,7 +394,7 @@ namespace Project333.Tests.EditMode
         {
             var state = State(PlayerId.Player);
             Arm(state, PlayerId.Player);
-            state.Player.Resources.Add(new ResourceSet(0, 0, 0, 4));
+            state.Player.Resources.Add(new ResourceSet(0, 0, 0, ReturnGold));
             var attacker = PlaceAttacker(state, PlayerId.AI, "ManaCannon");
             attacker.ApplyHuanShu();
             PrepareAttack(state, PlayerId.AI);
@@ -399,7 +402,7 @@ namespace Project333.Tests.EditMode
             var service = new AttackService(new TargetingService(), count => { rngCalls++; return 0; });
             Assert.Throws<InvalidOperationException>(() => service.Attack(state, PlayerId.AI, AttackCoord, MasterCoord));
             Assert.That(rngCalls, Is.Zero);
-            Assert.That(state.Player.Resources.Gold, Is.EqualTo(4));
+            Assert.That(state.Player.Resources.Gold, Is.EqualTo(ReturnGold));
             Assert.That(state.ArmedTraps.Count, Is.EqualTo(1));
             Assert.That(state.TrapEvents, Is.Empty);
             Assert.That(attacker.RemainingAttacksThisTurn, Is.EqualTo(1));
@@ -417,7 +420,7 @@ namespace Project333.Tests.EditMode
         {
             var state = State(PlayerId.Player);
             Arm(state, PlayerId.Player);
-            state.Player.Resources.Add(new ResourceSet(0, 0, 0, 4));
+            state.Player.Resources.Add(new ResourceSet(0, 0, 0, ReturnGold));
             state.AI.Resources.Add(substituteGold ? new ResourceSet(0, 0, 0, 1) : new ResourceSet(1, 0, 0, 0));
             var attacker = PlaceAttacker(state, PlayerId.AI, "ManaCannon", hits: 3);
             PrepareAttack(state, PlayerId.AI);
@@ -435,7 +438,7 @@ namespace Project333.Tests.EditMode
         {
             var state = State(PlayerId.Player);
             Arm(state, PlayerId.Player);
-            state.Player.Resources.Add(new ResourceSet(0, 0, 0, 4));
+            state.Player.Resources.Add(new ResourceSet(0, 0, 0, ReturnGold));
             var attacker = PlaceAttacker(state, PlayerId.Player);
             state.PlayerBoard.Remove(AttackCoord);
             attacker.TransferOwnership(PlayerId.AI);
@@ -455,7 +458,7 @@ namespace Project333.Tests.EditMode
         {
             var state = State(PlayerId.Player);
             Arm(state, PlayerId.Player);
-            state.Player.Resources.Add(new ResourceSet(0, 0, 0, 4));
+            state.Player.Resources.Add(new ResourceSet(0, 0, 0, ReturnGold));
             var attacker = PlaceAttacker(state, PlayerId.AI);
             if (status == "drained") attacker.IsDrained = true;
             else if (status == "stun") attacker.ApplyStun(1);
@@ -464,7 +467,7 @@ namespace Project333.Tests.EditMode
             Assert.Throws<InvalidOperationException>(() =>
                 new AttackService().Attack(state, PlayerId.AI, AttackCoord, MasterCoord));
             Assert.That(state.ArmedTraps.Count, Is.EqualTo(1));
-            Assert.That(state.Player.Resources.Gold, Is.EqualTo(4));
+            Assert.That(state.Player.Resources.Gold, Is.EqualTo(ReturnGold));
             Assert.That(state.Player.Master.CurrentHp, Is.EqualTo(333));
             Assert.That(state.TrapEvents, Is.Empty);
             Assert.That(state.LastAttackResolution, Is.Null);
@@ -483,7 +486,7 @@ namespace Project333.Tests.EditMode
                 .Install(state, PlayerId.Player, definition.CardId, "trap");
             Assert.That(CardUpgradeRules.IsCardUpgradeable(definition), Is.False);
             Assert.That(trap.UpgradeLevel, Is.Zero);
-            Assert.That(trap.ActivationCost.Gold, Is.EqualTo(4));
+            Assert.That(trap.ActivationCost.Gold, Is.EqualTo(ReturnGold));
         }
 
         [TestCase(false)]
@@ -510,7 +513,7 @@ namespace Project333.Tests.EditMode
         {
             var state = State(PlayerId.Player);
             Arm(state, PlayerId.Player);
-            state.Player.Resources.Add(new ResourceSet(0, 0, 0, 4));
+            state.Player.Resources.Add(new ResourceSet(0, 0, 0, ReturnGold));
             var bystander = new UnitState("bystander", "Golem", PlayerId.Player, new TileCoord(1, 0),
                 AttackType.Ranged, 1, 100, true, false, 0);
             state.PlayerBoard.Place(bystander.Position, bystander);
@@ -543,7 +546,7 @@ namespace Project333.Tests.EditMode
             {
                 Assert.That(state.ArmedTraps.Count, Is.EqualTo(1));
                 Assert.That(state.TrapEvents, Is.Empty);
-                Assert.That(state.Player.Resources.Gold, Is.EqualTo(4));
+                Assert.That(state.Player.Resources.Gold, Is.EqualTo(ReturnGold));
                 Assert.That(state.AIBoard.GetOccupant(AttackCoord), Is.SameAs(attacker));
                 Assert.That(selectedTarget == 0 ? bystander.CurrentHp : state.AI.Master.CurrentHp,
                     Is.EqualTo(selectedTarget == 0 ? 80 : 313));
@@ -556,7 +559,7 @@ namespace Project333.Tests.EditMode
             var state = State(PlayerId.Player);
             Arm(state, PlayerId.Player);
             state.Player.Hand.Add(TrapReturnCardRules.CardId, "next-copy", false);
-            state.Player.Resources.Add(new ResourceSet(0, 0, 0, 4));
+            state.Player.Resources.Add(new ResourceSet(0, 0, 0, ReturnGold));
             var attacker = PlaceAttacker(state, PlayerId.AI);
             PrepareAttack(state, PlayerId.AI);
             new AttackService().Attack(state, PlayerId.AI, attacker.Position, MasterCoord);

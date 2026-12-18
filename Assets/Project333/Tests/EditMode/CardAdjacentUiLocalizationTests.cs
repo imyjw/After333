@@ -161,7 +161,7 @@ namespace Project333.Tests.EditMode
             Assert.IsTrue(koBomberTips.Any(t => t.Title == "은신"));
             Assert.IsTrue(koBomberTips.Any(t => t.Title == "치명타"));
             Assert.IsTrue(koBomberTips.Any(t => t.Title == "비행"));
-            Assert.IsTrue(koBomberTips.Any(t => t.Title == "전력소모: 2"));
+            Assert.IsTrue(koBomberTips.Any(t => t.Title == "전력소모: 1"));
 
             // English switch check
             After333Localization.SetLanguage(GameLanguage.English, persist: false);
@@ -169,7 +169,7 @@ namespace Project333.Tests.EditMode
             Assert.IsTrue(enBomberTips.Any(t => t.Title == "Stealth"));
             Assert.IsTrue(enBomberTips.Any(t => t.Title == "Critical"));
             Assert.IsTrue(enBomberTips.Any(t => t.Title == "Flying"));
-            Assert.IsTrue(enBomberTips.Any(t => t.Title == "Power Upkeep: 2"));
+            Assert.IsTrue(enBomberTips.Any(t => t.Title == "Power Upkeep: 1"));
             Assert.IsTrue(enBomberTips.Any(t => t.Title == "Drained"));
 
             var enCerbTips = OccupantSpecialEffectTooltipCatalog.Build(cerberus);

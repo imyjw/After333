@@ -9,7 +9,7 @@ namespace Project333.Runtime.Domain.Cards
         public const string CardId = "Jetpack";
         public const string DisplayName = "제트팩";
         public const string EffectId = "jetpack";
-        public const int PowerCost = 5;
+        public const int PowerCost = 4;
         public const string EffectDescription = "선택한 유닛(마스터 제외)에게 비행을 부여한다.";
 
         public static bool IsLegalTarget(

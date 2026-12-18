@@ -1823,10 +1823,10 @@ namespace Project333.Runtime.Infrastructure.Data
             if (card.Cost == null || card.Cost.Mana != 0 || card.Cost.Qi != 3 ||
                 card.Cost.Power != 0 || card.Cost.Gold != 0)
                 result.AddError("Huashan_1st_Disciple must cost exactly 3 qi.");
-            if (card.Attack != 20 || card.Health != 20 ||
+            if (card.Attack != 15 || card.Health != 20 ||
                 card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
                 card.PhysicalDefense != 0 || card.MagicDefense != 0 || !card.CanMove)
-                result.AddError("Huashan_1st_Disciple must use melee Physical ATK 20, HP 20, DEF 0/0 and be movable.");
+                result.AddError("Huashan_1st_Disciple must use melee Physical ATK 15, HP 20, DEF 0/0 and be movable.");
             if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Human)
                 result.AddError("Huashan_1st_Disciple must have exactly the Human race.");
             if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
@@ -1850,10 +1850,10 @@ namespace Project333.Runtime.Infrastructure.Data
             if (card.Cost == null || card.Cost.Mana != 0 || card.Cost.Qi != 6 ||
                 card.Cost.Power != 0 || card.Cost.Gold != 0)
                 result.AddError("HuashanElder must cost exactly 6 qi.");
-            if (card.Attack != 30 || card.Health != 40 ||
+            if (card.Attack != 30 || card.Health != 30 ||
                 card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
                 card.PhysicalDefense != 0 || card.MagicDefense != 0 || !card.CanMove)
-                result.AddError("HuashanElder must use melee Physical ATK 30, HP 40, DEF 0/0 and be movable.");
+                result.AddError("HuashanElder must use melee Physical ATK 30, HP 30, DEF 0/0 and be movable.");
             if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Human)
                 result.AddError("HuashanElder must have exactly the Human race.");
             if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
@@ -3519,7 +3519,7 @@ namespace Project333.Runtime.Infrastructure.Data
                 card.TrapEffect != TrapEffectType.ReturnAttackerToHand || card.TrapActivationCost == null ||
                 card.TrapActivationCost.Mana != 0 || card.TrapActivationCost.Qi != 0 || card.TrapActivationCost.Power != 0 ||
                 card.TrapActivationCost.Gold != TrapReturnCardRules.ActivationGoldCost)
-                result.AddError("TrapReturn must be the released Neutral Rare free spell with Gold4 activation, return-before-damage, draft enabled, rewards disabled, and no damage or upgrades.");
+                result.AddError("TrapReturn must be the released Neutral Rare free spell with Gold3 activation, return-before-damage, draft enabled, rewards disabled, and no damage or upgrades.");
         }
 
         private static void ValidateReplicateText(

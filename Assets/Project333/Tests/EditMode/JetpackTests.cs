@@ -31,7 +31,7 @@ namespace Project333.Tests.EditMode
             Assert.That(record.DisplayName, Is.EqualTo("제트팩"));
             Assert.That(record.Rarity, Is.EqualTo(CardRarity.Common));
             Assert.That(record.Affiliation, Is.EqualTo(CardAffiliation.ScienceCivilization));
-            Assert.That(record.Cost.Power, Is.EqualTo(5));
+            Assert.That(record.Cost.Power, Is.EqualTo(4));
             Assert.That(record.IncludeInDraft, Is.True);
             Assert.That(record.IncludeInRewards, Is.False);
 
@@ -45,7 +45,7 @@ namespace Project333.Tests.EditMode
             Assert.That(asset, Is.Not.Null);
             var native = (ScriptedSpellCardDefinition)asset.ToDefinition();
             Assert.That(native.EffectId, Is.EqualTo(JetpackRules.EffectId));
-            Assert.That(native.Cost.Power, Is.EqualTo(5));
+            Assert.That(native.Cost.Power, Is.EqualTo(4));
             Assert.That(AssetDatabase.LoadAssetAtPath<CardDefinitionCatalogAsset>(CatalogPath).Cards.Any(card => card == asset), Is.True);
             Assert.That(Resources.Load<Sprite>("Project333/CardArtwork/Jetpack"), Is.Not.Null);
         }

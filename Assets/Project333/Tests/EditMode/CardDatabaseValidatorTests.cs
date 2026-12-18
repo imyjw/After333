@@ -411,7 +411,7 @@ namespace Project333.Tests.EditMode
             Assert.That(huashan, Is.Not.Null);
             Assert.That(huashan.DisplayName, Is.EqualTo("화산파1대제자"));
             Assert.That(huashan.Cost.Qi, Is.EqualTo(3));
-            Assert.That(huashan.Attack, Is.EqualTo(20));
+            Assert.That(huashan.Attack, Is.EqualTo(15));
             Assert.That(huashan.Health, Is.EqualTo(20));
             Assert.That(huashan.AttackType, Is.EqualTo(AttackType.Melee));
             Assert.That(huashan.DamageType, Is.EqualTo(DamageType.Physical));
@@ -435,7 +435,7 @@ namespace Project333.Tests.EditMode
             Assert.That(huashanElder.DisplayName, Is.EqualTo("화산파 장로"));
             Assert.That(huashanElder.Cost.Qi, Is.EqualTo(6));
             Assert.That(huashanElder.Attack, Is.EqualTo(30));
-            Assert.That(huashanElder.Health, Is.EqualTo(40));
+            Assert.That(huashanElder.Health, Is.EqualTo(30));
             Assert.That(huashanElder.AttackType, Is.EqualTo(AttackType.Melee));
             Assert.That(huashanElder.DamageType, Is.EqualTo(DamageType.Physical));
             Assert.That(huashanElder.PhysicalDefense, Is.EqualTo(0));

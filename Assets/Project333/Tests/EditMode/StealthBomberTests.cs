@@ -42,7 +42,7 @@ namespace Project333.Tests.EditMode
             Assert.That(record.CanMove, Is.True);
             Assert.That(record.HasHiding, Is.True);
             Assert.That(record.HasFlying, Is.True);
-            Assert.That(record.SciencePowerUpkeep, Is.EqualTo(2));
+            Assert.That(record.SciencePowerUpkeep, Is.EqualTo(StealthBomberRules.PowerUpkeep));
             Assert.That(record.Races, Is.EqualTo(new[] { UnitRace.Robot }));
 
             var definition = database.CreateProvider().GetRequired(StealthBomberRules.CardId);
