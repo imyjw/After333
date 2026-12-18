@@ -4,6 +4,7 @@ using System.Globalization;
 using Project333.Runtime.Application.Services;
 using Project333.Runtime.Domain.Cards;
 using Project333.Runtime.Infrastructure.Data;
+using Project333.Runtime.Presentation.Localization;
 
 namespace Project333.Runtime.Presentation.OwnedCards
 {
@@ -15,13 +16,13 @@ namespace Project333.Runtime.Presentation.OwnedCards
         {
             IsUpgradeable = isUpgradeable;
             EmptyMessage = emptyMessage;
-            EffectLabel = effectLabel;
-            ColumnHeaders = Array.AsReadOnly(new[] { "레벨", "HP", "ATK",
-                string.IsNullOrEmpty(effectLabel) ? "효과" : effectLabel });
+            EffectLabel = LocalizeTableEffectLabel(effectLabel);
+            ColumnHeaders = Array.AsReadOnly(new[] { After333Localization.T("collection.table_col_level"), "HP", "ATK",
+                string.IsNullOrEmpty(EffectLabel) ? After333Localization.T("collection.table_col_effect") : EffectLabel });
             Rows = Array.AsReadOnly(rows);
         }
 
-        public string Title => "레벨별 강화 증가량";
+        public string Title => After333Localization.T("collection.table_title");
         public bool IsUpgradeable { get; }
         public string EmptyMessage { get; }
         public string EffectLabel { get; }
@@ -31,9 +32,9 @@ namespace Project333.Runtime.Presentation.OwnedCards
         public static OwnedCardsUpgradeTableData Build(CardDefinition definition)
         {
             if (definition == null)
-                return Empty(false, "강화 정보를 확인할 수 없습니다.");
+                return Empty(false, After333Localization.T("collection.table_unavailable"));
             if (!CardUpgradeRules.IsCardUpgradeable(definition))
-                return Empty(false, "강화 불가");
+                return Empty(false, After333Localization.T("collection.not_upgradeable"));
 
             var rows = new OwnedCardUpgradeRow[CardUpgradeRules.MaxLevel];
             if (definition is UnitCardDefinition || definition is BuildingCardDefinition)
@@ -50,7 +51,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             }
 
             if (!TryGetEffectValue(definition, 0, out var previousEffect, out var effectLabel))
-                return Empty(true, "강화 정보 없음");
+                return Empty(true, After333Localization.T("collection.table_empty"));
             for (var level = 1; level <= CardUpgradeRules.MaxLevel; level++)
             {
                 TryGetEffectValue(definition, level, out var currentEffect, out _);
@@ -58,6 +59,25 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 previousEffect = currentEffect;
             }
             return new OwnedCardsUpgradeTableData(true, string.Empty, effectLabel, rows);
+        }
+
+        private static string LocalizeTableEffectLabel(string canonicalLabel)
+        {
+            if (string.IsNullOrEmpty(canonicalLabel)) return string.Empty;
+            switch (canonicalLabel)
+            {
+                case "물리 피해": return After333Localization.T("collection.table_effect_physical_damage");
+                case "마법 피해": return After333Localization.T("collection.table_effect_magic_damage");
+                case "고정 피해": return After333Localization.T("collection.table_effect_fixed_damage");
+                case "마스터 공격력 증가량": return After333Localization.T("collection.table_effect_master_atk");
+                case "공격력 증가량": return After333Localization.T("collection.table_effect_atk");
+                case "최대 체력 증가량": return After333Localization.T("collection.table_effect_max_hp");
+                case "체력 회복량": return After333Localization.T("collection.table_effect_heal");
+                case "주문력 증가량": return After333Localization.T("collection.table_effect_spell_power");
+                case "물리 방어력": return After333Localization.T("collection.table_effect_physical_def");
+                case "마법 방어력": return After333Localization.T("collection.table_effect_magic_def");
+                default: return canonicalLabel;
+            }
         }
 
         private static OwnedCardsUpgradeTableData Empty(bool isUpgradeable, string message)

@@ -6,6 +6,7 @@ using Project333.Runtime.Domain.Board;
 using Project333.Runtime.Domain.Cards;
 using Project333.Runtime.Infrastructure.Data;
 using Project333.Runtime.Presentation.Hand;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -15,7 +16,7 @@ using UnityEditor;
 
 namespace Project333.Runtime.Presentation.Battle
 {
-    public sealed class BattlePlayerInputController : MonoBehaviour
+    public sealed partial class BattlePlayerInputController : MonoBehaviour
     {
         private Button _activeEffectButton;
         private TileView _activeEffectTile;
@@ -380,7 +381,7 @@ namespace Project333.Runtime.Presentation.Battle
             var battleState = _battleBootstrapper?.CurrentBattleState;
             if (battleState?.Phase == PhaseType.Mulligan)
             {
-                _interactionStatus = "화면 중앙의 멀리건 카드에서 교체 대상을 선택하세요.";
+                _interactionStatus = After333Localization.T("battle.input_mulligan_center");
                 return;
             }
 
@@ -582,13 +583,14 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (_battleBootstrapper?.CurrentBattleState?.Phase == PhaseType.Mulligan)
             {
-                _interactionStatus = "멀리건에서는 카드를 클릭해 교체 대상을 선택하세요.";
+                _interactionStatus = After333Localization.T("battle.input_mulligan_click");
                 return;
             }
 
             if (_battleBootstrapper != null && _battleBootstrapper.IsBusy)
             {
                 _interactionStatus = "Animations are still resolving.";
+                ShowActionBlockedReason(_battleBootstrapper.DescribeBlockedInput());
                 return;
             }
 
@@ -778,7 +780,6 @@ namespace Project333.Runtime.Presentation.Battle
                 labelRect.offsetMin = new Vector2(10f, 8f);
                 labelRect.offsetMax = new Vector2(-10f, -8f);
                 var label = labelObject.GetComponent<Text>();
-                label.text = "액티브";
                 label.font = ResolveKoreanFont();
                 label.fontStyle = FontStyle.Bold;
                 label.fontSize = 26;
@@ -789,6 +790,8 @@ namespace Project333.Runtime.Presentation.Battle
                 label.color = Color.white;
                 label.raycastTarget = false;
             }
+            var activeLabel = _activeEffectButton.GetComponentInChildren<Text>(true);
+            if (activeLabel != null) activeLabel.text = After333Localization.T("battle.active_button");
             var rect = (RectTransform)_activeEffectButton.transform;
             var anchor = tile.GetComponent<TileTextView>()?.ActiveEffectButtonAnchor;
             var targetParent = anchor != null ? anchor : tile.transform as RectTransform;
@@ -915,7 +918,7 @@ namespace Project333.Runtime.Presentation.Battle
                 _isActiveEffectTargetSelectionMode = true;
                 _pendingActiveEffectSourceCoord = tile.Coord;
                 _pendingActiveEffectRuntimeId = runtimeId;
-                _interactionStatus = "복사할 아군 기계 종족 유닛을 선택하세요.";
+                _interactionStatus = After333Localization.T("battle.giga_select");
                 RefreshHighlights();
                 return;
             }
@@ -969,12 +972,15 @@ namespace Project333.Runtime.Presentation.Battle
             if (_battleBootstrapper.IsBusy)
             {
                 _interactionStatus = "Animations are still resolving.";
+                if (tileView.OwnerId == PlayerId.Player &&
+                    _battleBootstrapper.CurrentBattleState?.PlayerBoard?.GetOccupant(tileView.Coord) != null)
+                    ShowActionBlockedReason(_battleBootstrapper.DescribeBlockedInput());
                 return;
             }
 
             if (_battleBootstrapper.CurrentBattleState?.Phase == PhaseType.Mulligan)
             {
-                _interactionStatus = "멀리건을 확정한 뒤 전장을 조작할 수 있습니다.";
+                _interactionStatus = After333Localization.T("battle.input_confirm_mulligan_first");
                 return;
             }
 
@@ -996,7 +1002,7 @@ namespace Project333.Runtime.Presentation.Battle
                 }
 
                 ClearActiveEffectTargetSelection();
-                _interactionStatus = "기가 팩토리 대상 선택을 취소했습니다.";
+                _interactionStatus = After333Localization.T("battle.giga_cancelled");
                 RefreshHighlights();
                 return;
             }
@@ -1047,6 +1053,7 @@ namespace Project333.Runtime.Presentation.Battle
                         if (!CanOccupantAct(playerOccupant))
                         {
                             _interactionStatus = "This occupant cannot currently move or attack.";
+                            ShowActionBlockedReason(BattleActionBlockReasons.DescribeOccupant(playerOccupant));
                             return;
                         }
 
@@ -1128,6 +1135,7 @@ namespace Project333.Runtime.Presentation.Battle
                     }
 
                     _interactionStatus = "This occupant cannot currently move or attack.";
+                    ShowActionBlockedReason(BattleActionBlockReasons.DescribeOccupant(occupant));
                     return;
                 }
 
@@ -1169,7 +1177,9 @@ namespace Project333.Runtime.Presentation.Battle
                         return;
                     }
 
+                    ClearUnitSelection();
                     _interactionStatus = "This occupant cannot currently move or attack.";
+                    ShowActionBlockedReason(BattleActionBlockReasons.DescribeOccupant(occupant));
                     return;
                 }
 
@@ -1539,15 +1549,24 @@ namespace Project333.Runtime.Presentation.Battle
             if (sourceTile == null ||
                 sourceTile.OwnerId != PlayerId.Player ||
                 _isDraggingCard ||
-                _battleBootstrapper == null ||
-                _battleBootstrapper.IsBusy)
+                _battleBootstrapper == null)
             {
                 return;
             }
 
             var battleState = _battleBootstrapper.CurrentBattleState;
+            var draggedOccupant = battleState?.PlayerBoard?.GetOccupant(sourceTile.Coord);
+            if (_battleBootstrapper.IsBusy)
+            {
+                if (draggedOccupant != null) ShowActionBlockedReason(_battleBootstrapper.DescribeBlockedInput());
+                return;
+            }
+
             if (!TryGetUnitDragSource(battleState, sourceTile.Coord, out _))
             {
+                if (draggedOccupant != null && battleState.Phase == PhaseType.Main &&
+                    battleState.ActivePlayerId == PlayerId.Player)
+                    ShowActionBlockedReason(BattleActionBlockReasons.DescribeOccupant(draggedOccupant));
                 return;
             }
 
@@ -1985,17 +2004,17 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (battleState.Phase != PhaseType.Main || battleState.ActivePlayerId != PlayerId.Player)
             {
-                return "자신의 행동 턴에만 행동할 수 있습니다.";
+                return After333Localization.T("battle.rule_own_main_phase_only");
             }
 
             if (string.IsNullOrWhiteSpace(cardId))
             {
-                return "카드가 선택되지 않았습니다.";
+                return After333Localization.T("battle.no_card_selected");
             }
 
             if (!battleState.Player.Hand.Contains(cardId))
             {
-                return "해당 카드가 핸드에 없습니다.";
+                return After333Localization.T("battle.rule_card_not_in_hand");
             }
 
             if (!_battleBootstrapper.TryGetCardDefinition(cardId, out var definition) || definition == null)
@@ -2005,7 +2024,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (!battleState.Player.Resources.CanAfford(definition.Cost))
             {
-                return "자원이 부족합니다.";
+                return After333Localization.T("battle.rule_not_enough_resources");
             }
 
             if (!IsCardBoardConditionMet(battleState, definition))
@@ -2013,22 +2032,22 @@ namespace Project333.Runtime.Presentation.Battle
                 if (IsGuDefinition(definition))
                 {
                     return GuRules.TryFindDestination(battleState, PlayerId.Player, out _)
-                        ? "복종시킬 수 있는 상대방 유닛이 없습니다."
-                        : "고독을 사용하려면 내 필드에 빈 타일이 필요합니다.";
+                        ? After333Localization.T("battle.gu_no_target")
+                        : After333Localization.T("battle.rule_gu_needs_empty_tile");
                 }
 
                 if (IsHuanShuDefinition(definition))
                 {
-                    return "환술을 부여할 수 있는 상대방 유닛이 없습니다.";
+                    return After333Localization.T("battle.huanshu_no_target");
                 }
 
                 if (definition.HasTrap) return HasDuplicateTrap(battleState, definition.CardId)
-                    ? "이미 설치된 트랩입니다." : "마스터가 살아있지 않습니다.";
+                    ? After333Localization.T("battle.trap_duplicate") : After333Localization.T("battle.rule_master_not_alive");
 
-                return "해당 카드를 사용할 수 없는 상태입니다.";
+                return After333Localization.T("battle.card_unusable");
             }
 
-            if (definition.HasTrap) return "위로 드래그한 뒤 놓아 트랩을 설치하세요.";
+            if (definition.HasTrap) return After333Localization.T("battle.trap_drag_hint");
 
             if (dragReleasedUpwardEnough && !CanCardCastWithoutTarget(battleState, cardId))
             {
@@ -2300,7 +2319,7 @@ namespace Project333.Runtime.Presentation.Battle
         private string BuildDragMessage(string cardId)
         {
             if (_battleBootstrapper != null && _battleBootstrapper.TryGetCardDefinition(cardId, out var definition) && definition?.HasTrap == true)
-                return "위로 드래그한 뒤 놓아 트랩을 설치하세요.";
+                return After333Localization.T("battle.trap_drag_hint");
             return $"Dragging '{cardId}'. Release over a valid tile to use it.";
         }
 

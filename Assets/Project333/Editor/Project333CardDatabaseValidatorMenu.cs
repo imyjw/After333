@@ -19,7 +19,7 @@ namespace Project333.Editor
             {
                 var message = $"cards.json was not found at {CardDatabaseAssetPath}.";
                 Debug.LogError(message);
-                EditorUtility.DisplayDialog("After333 cards.json", message, "OK");
+                EditorUtility.DisplayDialog("33OR3 cards.json", message, "OK");
                 return;
             }
 
@@ -31,19 +31,19 @@ namespace Project333.Editor
                 if (result.IsValid)
                 {
                     Debug.Log(details);
-                    EditorUtility.DisplayDialog("After333 cards.json", "cards.json validation passed.", "OK");
+                    EditorUtility.DisplayDialog("33OR3 cards.json", "cards.json validation passed.", "OK");
                 }
                 else
                 {
                     Debug.LogError(details);
-                    EditorUtility.DisplayDialog("After333 cards.json", "cards.json validation failed. Check the Console.", "OK");
+                    EditorUtility.DisplayDialog("33OR3 cards.json", "cards.json validation failed. Check the Console.", "OK");
                 }
             }
             catch (Exception exception)
             {
                 var message = $"cards.json validation crashed: {exception.Message}";
                 Debug.LogError(message);
-                EditorUtility.DisplayDialog("After333 cards.json", message, "OK");
+                EditorUtility.DisplayDialog("33OR3 cards.json", message, "OK");
             }
         }
 
@@ -51,8 +51,8 @@ namespace Project333.Editor
         {
             var builder = new StringBuilder();
             builder.AppendLine(result.IsValid
-                ? "After333 cards.json validation passed."
-                : "After333 cards.json validation failed.");
+                ? "33OR3 cards.json validation passed."
+                : "33OR3 cards.json validation failed.");
             builder.AppendLine($"Errors: {result.Errors.Count}");
             foreach (var error in result.Errors)
             {

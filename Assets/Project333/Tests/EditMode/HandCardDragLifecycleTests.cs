@@ -34,7 +34,7 @@ namespace Project333.Tests.EditMode
             {
                 var slot = hand.Slots[0];
                 hand.Begin(slot);
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 var relay = slot.Rect.GetComponent<HandCardRuntimeDragRelay>();
                 Object.DestroyImmediate(slot.Text);
                 Assert.That(relay.CancelDrag, Is.Null);
@@ -53,18 +53,18 @@ namespace Project333.Tests.EditMode
             {
                 var slot = hand.Slots[0];
                 hand.Begin(slot);
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 slot.AssertDragging();
                 // Successful play/snapshot removes the visual before Unity supplies OnEndDrag.
                 slot.Rect.gameObject.SetActive(false);
                 slot.AssertNotDragging();
                 slot.View.Present(string.Empty, string.Empty, false);
                 slot.Layout(false);
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 slot.View.Present("TimedBomb", "draw-timed-bomb", false);
                 slot.Layout();
-                yield return null;
-                yield return null;
+                yield return PlayerLoopFrames.Next();
+                yield return PlayerLoopFrames.Next();
                 yield return slot.SettleGeometry();
                 slot.AssertResting();
                 Assert.That(hand.EndCount, Is.Zero, "Cancellation must not submit another card-use command.");
@@ -85,14 +85,14 @@ namespace Project333.Tests.EditMode
                 foreach (var cardId in new[] { "ManaShield", "NuclearPowerPlant" })
                 {
                     hand.Begin(slot);
-                    yield return null;
+                    yield return PlayerLoopFrames.Next();
                     slot.AssertDragging();
                     slot.View.Present(cardId, "different-instance-" + cardId, false);
                     slot.Text.Refresh();
                     slot.AssertNotDragging();
                     slot.Layout();
-                    yield return null;
-                    yield return null;
+                    yield return PlayerLoopFrames.Next();
+                    yield return PlayerLoopFrames.Next();
                     yield return slot.SettleGeometry();
                     slot.AssertResting();
                 }
@@ -112,7 +112,7 @@ namespace Project333.Tests.EditMode
                 var centre = hand.Slots[1];
                 var right = hand.Slots[2];
                 hand.Begin(centre);
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 centre.AssertDragging();
                 // A card to the left is used; presenter reuses each slot for the next runtime identity.
                 left.View.Present(centre.View.CardId, centre.View.RuntimeId, false);
@@ -120,8 +120,8 @@ namespace Project333.Tests.EditMode
                 right.View.Present(string.Empty, string.Empty, false);
                 foreach (var slot in hand.Slots) slot.Layout(slot.View.HasCard);
                 centre.AssertNotDragging();
-                yield return null;
-                yield return null;
+                yield return PlayerLoopFrames.Next();
+                yield return PlayerLoopFrames.Next();
                 yield return left.SettleGeometry();
                 left.AssertResting();
                 yield return centre.SettleGeometry();
@@ -129,8 +129,8 @@ namespace Project333.Tests.EditMode
                 // A later draw must also be interactive; no residual flag follows the vacated slot.
                 right.View.Present("NuclearPowerPlant", "later-drawn-plant", false);
                 right.Layout();
-                yield return null;
-                yield return null;
+                yield return PlayerLoopFrames.Next();
+                yield return PlayerLoopFrames.Next();
                 yield return right.SettleGeometry();
                 right.AssertResting();
                 hand.Click(centre);
@@ -152,7 +152,7 @@ namespace Project333.Tests.EditMode
                 foreach (var boundary in new[] { "owner-disable", "visual-disable", "focus", "pause" })
                 {
                     hand.Begin(slot);
-                    yield return null;
+                    yield return PlayerLoopFrames.Next();
                     slot.AssertDragging();
                     if (boundary == "owner-disable")
                     {
@@ -169,8 +169,8 @@ namespace Project333.Tests.EditMode
                     else Invoke(slot.Text, "OnApplicationPause", true);
                     slot.AssertNotDragging();
                     slot.Layout();
-                    yield return null;
-                    yield return null;
+                    yield return PlayerLoopFrames.Next();
+                    yield return PlayerLoopFrames.Next();
                     yield return slot.SettleGeometry();
                     slot.AssertResting(boundary);
                 }
@@ -195,13 +195,13 @@ namespace Project333.Tests.EditMode
                 };
                 slot.View.DragEnded += throwOnRelease;
                 hand.Begin(slot);
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 Assert.Throws<InvalidOperationException>(() => slot.Relay.OnEndDrag(hand.Pointer));
                 slot.View.DragEnded -= throwOnRelease;
                 slot.AssertNotDragging();
                 slot.Layout();
-                yield return null;
-                yield return null;
+                yield return PlayerLoopFrames.Next();
+                yield return PlayerLoopFrames.Next();
                 yield return slot.SettleGeometry();
                 slot.AssertResting();
                 Assert.That(activeAtCallback, Is.False, "External release callbacks must see drag already finished.");
@@ -222,19 +222,19 @@ namespace Project333.Tests.EditMode
             {
                 var slot = hand.Slots[0];
                 hand.Begin(slot);
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 var dragPosition = slot.Rect.anchoredPosition;
                 slot.View.Present(slot.View.CardId, slot.View.RuntimeId, false, spellPower: 2);
                 slot.Text.Refresh();
                 slot.Layout();
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 slot.AssertDragging();
                 Assert.That(Vector2.Distance(slot.Rect.anchoredPosition, dragPosition), Is.LessThan(.1f));
                 slot.Relay.OnEndDrag(hand.Pointer);
                 slot.AssertNotDragging();
                 slot.Layout();
-                yield return null;
-                yield return null;
+                yield return PlayerLoopFrames.Next();
+                yield return PlayerLoopFrames.Next();
                 yield return slot.SettleGeometry();
                 slot.AssertResting();
                 Assert.That(hand.StartCount, Is.EqualTo(1));
@@ -252,14 +252,14 @@ namespace Project333.Tests.EditMode
             {
                 var slot = hand.Slots[0];
                 hand.Begin(slot);
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 slot.Relay.OnEndDrag(hand.Pointer);
                 slot.Relay.OnEndDrag(hand.Pointer);
                 Assert.That(hand.EndCount, Is.EqualTo(1));
                 slot.AssertNotDragging();
                 slot.Layout();
-                yield return null;
-                yield return null;
+                yield return PlayerLoopFrames.Next();
+                yield return PlayerLoopFrames.Next();
                 yield return slot.SettleGeometry();
                 slot.AssertResting();
                 Assert.That(hand.StartCount, Is.EqualTo(1));
@@ -306,12 +306,12 @@ namespace Project333.Tests.EditMode
                 hand.Begin(slot);
                 Assert.That(Get<bool>(input, "_isDraggingCard"), Is.True);
                 Assert.That(input.SelectedHandCardRuntimeId, Is.EqualTo(slot.View.RuntimeId));
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 slot.Rect.gameObject.SetActive(false);
                 slot.AssertNotDragging();
                 slot.Layout();
-                yield return null;
-                yield return null;
+                yield return PlayerLoopFrames.Next();
+                yield return PlayerLoopFrames.Next();
                 yield return slot.SettleGeometry();
                 slot.AssertResting();
                 Assert.That(Get<bool>(input, "_isDraggingCard"), Is.False);
@@ -337,7 +337,7 @@ namespace Project333.Tests.EditMode
                 slot.View.Dragged += (_, __) => acceptedMoves++;
                 hand.Begin(slot);
                 var owned = hand.Pointer;
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 slot.AssertDragging();
                 var ownedPosition = slot.Rect.anchoredPosition;
                 var foreign = new PointerEventData(hand.Root.GetComponentInChildren<EventSystem>())
@@ -349,7 +349,7 @@ namespace Project333.Tests.EditMode
                 slot.Relay.OnBeginDrag(foreign);
                 slot.Relay.OnDrag(foreign);
                 slot.Relay.OnEndDrag(foreign);
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 slot.AssertDragging();
                 Assert.That(Vector2.Distance(slot.Rect.anchoredPosition, ownedPosition), Is.LessThan(.1f));
                 Assert.That(hand.StartCount, Is.EqualTo(1));
@@ -373,21 +373,21 @@ namespace Project333.Tests.EditMode
                 Assert.That(Get<bool>(slot.Text, "_isRuntimeDragActive"), Is.False);
                 slot.View.Present("NuclearPowerPlant", "replacement-after-release", false);
                 slot.Layout();
-                yield return null;
-                yield return null;
+                yield return PlayerLoopFrames.Next();
+                yield return PlayerLoopFrames.Next();
                 yield return slot.SettleGeometry();
                 slot.AssertResting();
 
                 hand.Begin(slot);
                 var cancelledPointer = hand.Pointer;
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 slot.Rect.gameObject.SetActive(false);
                 slot.AssertNotDragging();
                 slot.Layout();
                 slot.Relay.OnEndDrag(cancelledPointer);
                 Assert.That(hand.EndCount, Is.EqualTo(1), "Cancel must discard a late release without a command.");
-                yield return null;
-                yield return null;
+                yield return PlayerLoopFrames.Next();
+                yield return PlayerLoopFrames.Next();
                 yield return slot.SettleGeometry();
                 slot.AssertResting();
 
@@ -409,8 +409,8 @@ namespace Project333.Tests.EditMode
                 Assert.That(hand.EndCount, Is.EqualTo(2));
                 slot.AssertNotDragging();
                 slot.Layout();
-                yield return null;
-                yield return null;
+                yield return PlayerLoopFrames.Next();
+                yield return PlayerLoopFrames.Next();
                 yield return slot.SettleGeometry();
                 slot.AssertResting();
                 Assert.That(hand.EndCount, Is.EqualTo(2));
@@ -601,7 +601,7 @@ namespace Project333.Tests.EditMode
                         Quaternion.Angle(Rect.localRotation, Quaternion.Euler(0f, 0f, _rotation)) >= .2f ||
                         Mathf.Abs(Rect.localScale.x - 1f) >= .005f))
                 {
-                    yield return null;
+                    yield return PlayerLoopFrames.Next();
                 }
             }
             public void AssertResting(string context = null)

@@ -25,6 +25,7 @@ namespace Project333.Runtime.Domain.Battle
             TrapEvents = new List<BattleTrapEvent>();
             ValuePopupEvents = new List<BattleValuePopupEvent>();
             CardDrawEvents = new List<BattleCardDrawEvent>();
+            DiscardedDrawEvents = new List<BattleCardDrawEvent>();
             CardGenerationEvents = new List<BattleCardGenerationEvent>();
             ResourceChangeEvents = new List<BattleResourceChangeEvent>();
             AreaSpellEffectEvents = new List<BattleAreaSpellEffectEvent>();
@@ -64,6 +65,10 @@ namespace Project333.Runtime.Domain.Battle
         public List<BattleValuePopupEvent> ValuePopupEvents { get; }
 
         public List<BattleCardDrawEvent> CardDrawEvents { get; }
+
+        // Draws that found the hand full: the card left the deck and was discarded (user 2026-12-18,
+        // CC-20261218-05). Kept apart from CardDrawEvents so no draw animation or draw count uses them.
+        public List<BattleCardDrawEvent> DiscardedDrawEvents { get; }
 
         public List<BattleCardGenerationEvent> CardGenerationEvents { get; }
 
@@ -214,6 +219,16 @@ namespace Project333.Runtime.Domain.Battle
         public void RecordCardDraw(PlayerId ownerId, string sourceCardId, string drawnCardId = "")
         {
             CardDrawEvents.Add(new BattleCardDrawEvent(ownerId, sourceCardId, drawnCardId));
+        }
+
+        public void RecordDiscardedDraw(PlayerId ownerId, string sourceCardId, string discardedCardId)
+        {
+            DiscardedDrawEvents.Add(new BattleCardDrawEvent(ownerId, sourceCardId, discardedCardId));
+        }
+
+        public void ClearDiscardedDrawEvents()
+        {
+            DiscardedDrawEvents.Clear();
         }
 
         public void RecordCardGeneration(BattleCardGenerationEvent generationEvent)

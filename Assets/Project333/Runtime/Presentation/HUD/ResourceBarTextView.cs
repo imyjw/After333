@@ -16,7 +16,7 @@ namespace Project333.Runtime.Presentation.HUD
         private const string ManaIconResourcePath = "Project333/BattleUI/ResourceIcons/Mana";
         private const string QiIconResourcePath = "Project333/BattleUI/ResourceIcons/Qi";
         private const string PowerIconResourcePath = "Project333/BattleUI/ResourceIcons/Power";
-        private const string GoldIconResourcePath = "Project333/BattleUI/ResourceIcons/Gold";
+        private const string GoldIconResourcePath = "Project333/BattleUI/ResourceIcons/ServerGoldIcon256";
 
         private static readonly ResourceSlotDefinition[] ResourceSlots =
         {

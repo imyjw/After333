@@ -12,6 +12,7 @@ using Project333.Runtime.Domain.Board;
 using Project333.Runtime.Domain.Cards;
 using Project333.Runtime.Infrastructure.Data;
 using Project333.Runtime.Presentation.Battle;
+using Project333.Runtime.Presentation.Localization;
 using Project333.Runtime.Presentation.Tutorial;
 using UnityEngine;
 
@@ -161,7 +162,7 @@ namespace Project333.Runtime.Presentation.Online
             StopPresentationQueue();
             CleanupSender(); // Closing the transport is not surrender and creates no local result.
             ClearQueuedTransportMessages();
-            SetStatus(AccountSessionState.SessionReplacedMessage);
+            SetStatus(After333Localization.T("error.session_replaced", AccountSessionState.SessionReplacedMessage));
         }
 
         private void HandleSocketSessionReplacement()
@@ -278,7 +279,11 @@ namespace Project333.Runtime.Presentation.Online
                 PlayerId.Player,
                 presentStateViewsToBattleScreen: true);
             SetJoinPlayerDeck(playerDeckCardIds);
-            SetJoinRunDeckMetadata(AccountSessionState.ActiveRunId, AccountSessionState.ActiveDeckId);
+            // A Daily Dungeon battle (CC-20261212-08) joins with its daily draft and deck instead of the paid run.
+            if (DailyDungeonSessionState.TryGetBattleBinding(aiChallengeAttemptId, out var dailyDraftId, out var dailyDeckId))
+                SetJoinRunDeckMetadata(dailyDraftId, dailyDeckId);
+            else
+                SetJoinRunDeckMetadata(AccountSessionState.ActiveRunId, AccountSessionState.ActiveDeckId);
             ConfigureJoinMode(useServerAiOpponent: true, useMatchmakingQueue: false);
             _joinGameMode = gameMode ?? "run";
             _joinAiChallengeAttemptId = aiChallengeAttemptId ?? string.Empty;
@@ -444,7 +449,7 @@ namespace Project333.Runtime.Presentation.Online
         {
             if (TutorialRuntimeIsolation.IsActive)
             {
-                message = "튜토리얼에서는 온라인 전투 명령을 사용할 수 없습니다.";
+                message = After333Localization.T("error.tutorial_no_online");
                 return false;
             }
             if (command == null)
@@ -480,7 +485,7 @@ namespace Project333.Runtime.Presentation.Online
         {
             if (TutorialRuntimeIsolation.IsActive)
             {
-                message = "튜토리얼에서는 온라인 전투 명령을 사용할 수 없습니다.";
+                message = After333Localization.T("error.tutorial_no_online");
                 return false;
             }
             if (!IsReadyForCommands)
@@ -509,12 +514,12 @@ namespace Project333.Runtime.Presentation.Online
         {
             if (TutorialRuntimeIsolation.IsActive)
             {
-                message = "튜토리얼에서는 온라인 전투 명령을 사용할 수 없습니다.";
+                message = After333Localization.T("error.tutorial_no_online");
                 return false;
             }
             if (!IsReadyForCommands)
             {
-                message = "항복하려면 서버 연결과 좌석 배정이 완료되어야 합니다.";
+                message = After333Localization.T("error.surrender_not_connected");
                 SetStatus(message);
                 return false;
             }
@@ -522,13 +527,13 @@ namespace Project333.Runtime.Presentation.Online
             try
             {
                 _gateway.SendSurrender();
-                message = "항복 요청을 서버에 전송했습니다.";
+                message = After333Localization.T("battle.surrender_sent");
                 SetStatus(message);
                 return true;
             }
             catch (Exception ex)
             {
-                message = $"항복 요청 전송 실패: {ex.Message}";
+                message = After333Localization.Tf("error.surrender_send_failed", ex.Message);
                 SetStatus(message);
                 return false;
             }
@@ -538,12 +543,12 @@ namespace Project333.Runtime.Presentation.Online
         {
             if (TutorialRuntimeIsolation.IsActive)
             {
-                message = "튜토리얼에서는 온라인 전투 명령을 사용할 수 없습니다.";
+                message = After333Localization.T("error.tutorial_no_online");
                 return false;
             }
             if (!IsReadyForCommands)
             {
-                message = "멀리건을 확정하려면 서버 연결과 좌석 배정이 완료되어야 합니다.";
+                message = After333Localization.T("error.mulligan_not_connected");
                 SetStatus(message);
                 return false;
             }
@@ -553,7 +558,7 @@ namespace Project333.Runtime.Presentation.Online
                 if (selectedCardIds == null || selectedCardIds.Count == 0)
                 {
                     _gateway.PassMulligan(PlayerId.Player);
-                    message = "현재 손패 유지 결정을 서버에 전송했습니다.";
+                    message = After333Localization.T("battle.mulligan_keep_sent");
                 }
                 else
                 {
@@ -561,7 +566,7 @@ namespace Project333.Runtime.Presentation.Online
                         PlayerId.Player,
                         selectedCardIds,
                         new SystemDeckShuffler());
-                    message = $"카드 {selectedCardIds.Count}장의 멀리건 결정을 서버에 전송했습니다.";
+                    message = After333Localization.Tf("battle.mulligan_sent", selectedCardIds.Count);
                 }
 
                 SetStatus(message);
@@ -569,7 +574,7 @@ namespace Project333.Runtime.Presentation.Online
             }
             catch (Exception ex)
             {
-                message = $"멀리건 전송에 실패했습니다: {ex.Message}";
+                message = After333Localization.Tf("error.mulligan_send_failed", ex.Message);
                 SetStatus(message);
                 return false;
             }
@@ -682,7 +687,7 @@ namespace Project333.Runtime.Presentation.Online
                     return;
                 }
                 var timeoutSeconds = Mathf.Max(1f, _connectTimeoutSeconds);
-                _matchmakingFailureMessage = "서버 연결 시간이 초과되었습니다. 나중에 다시 시도해주세요.";
+                _matchmakingFailureMessage = After333Localization.T("match.connection_timeout");
                 SetStatus($"Connection failed: timed out after {timeoutSeconds:0.#} seconds.");
                 PresentConnectionFailure();
                 CleanupSender();
@@ -695,7 +700,7 @@ namespace Project333.Runtime.Presentation.Online
                 {
                     return;
                 }
-                _matchmakingFailureMessage = "서버 연결에 실패했습니다. 나중에 다시 시도해주세요.";
+                _matchmakingFailureMessage = After333Localization.T("match.connection_failed");
                 SetStatus($"Connection failed: {ex.Message}");
                 PresentConnectionFailure();
                 CleanupSender();
@@ -721,7 +726,7 @@ namespace Project333.Runtime.Presentation.Online
                 return;
             }
 
-            const string message = "서버 연결에 실패했습니다. 나중에 다시 시도해주세요.";
+            var message = After333Localization.T("match.connection_failed");
             ShowOnlineErrorToast(message);
             _battleBootstrapper?.ShowPvpMatchmakingConnectionFailure(message);
         }
@@ -905,7 +910,7 @@ namespace Project333.Runtime.Presentation.Online
                 {
                     HandlePreStateTransportFailure(
                         $"Server connection closed: {closeReason}",
-                        "서버 연결이 종료되었습니다. 나중에 다시 시도해주세요.");
+                        After333Localization.T("match.connection_closed"));
                 }
             }
 
@@ -921,7 +926,7 @@ namespace Project333.Runtime.Presentation.Online
                 {
                     HandlePreStateTransportFailure(
                         message,
-                        "서버 연결에 실패했습니다. 나중에 다시 시도해주세요.");
+                        After333Localization.T("match.connection_failed"));
                 }
             }
 
@@ -1474,7 +1479,7 @@ namespace Project333.Runtime.Presentation.Online
             CleanupSender();
             // The server alone decides whether a battle ended or was canceled.
             // Never synthesize a defeat/draw from a missing session.
-            const string message = "전투가 종료되었거나 취소되어 덱 화면으로 돌아갑니다.";
+            var message = After333Localization.T("battle.unavailable_return");
             SetStatus(message);
             _battleBootstrapper?.ReturnFromUnavailableOnlineBattle();
         }
@@ -1489,7 +1494,7 @@ namespace Project333.Runtime.Presentation.Online
             StopAutomaticReconnect(hideStatus: true);
             if (showSuccessToast)
             {
-                ShowOnlineSuccessToast("전투에 재접속했습니다.");
+                ShowOnlineSuccessToast(After333Localization.T("battle.reconnected"));
             }
         }
 
@@ -1502,7 +1507,7 @@ namespace Project333.Runtime.Presentation.Online
             }
             StopAutomaticReconnect(hideStatus: true);
             CleanupSender();
-            const string message = "서버 연결에 실패했습니다. 나중에 다시 시도해주세요.";
+            var message = After333Localization.T("match.connection_failed");
             SetStatus(message);
             ShowOnlineErrorToast(message);
         }
@@ -1540,7 +1545,7 @@ namespace Project333.Runtime.Presentation.Online
                 Mathf.CeilToInt(_automaticReconnectDeadlineRealtime - UnityEngine.Time.unscaledTime));
             AutoAssignBattleBootstrapper();
             _battleBootstrapper?.ShowLocalConnectionRecoveryStatus(
-                $"전투에 재접속하는 중... ({remainingSeconds}초)");
+                After333Localization.Tf("battle.reconnecting_seconds", remainingSeconds));
         }
 
         private void SendClientHeartbeatIfNeeded()
@@ -1611,7 +1616,7 @@ namespace Project333.Runtime.Presentation.Online
                     {
                         if (!_hasReceivedFirstStateView && !_isAutomaticReconnectActive)
                         {
-                            const string projectionFailureMessage = "전투 상태를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.";
+                            var projectionFailureMessage = After333Localization.T("error.battle_state_failed");
                             if (_joinUseMatchmakingQueue)
                             {
                                 _matchmakingFailureMessage = projectionFailureMessage;
@@ -2038,8 +2043,8 @@ namespace Project333.Runtime.Presentation.Online
                         _battleBootstrapper.HideOpponentReconnectCountdown();
                         _battleBootstrapper.ShowOnlineSuccessToast(
                             opponentReconnected
-                                ? "상대 연결이 끊겼다가 재접속했습니다."
-                                : "전투에 재접속했습니다.");
+                                ? After333Localization.T("battle.opponent_reconnected")
+                                : After333Localization.T("battle.reconnected"));
                         break;
 
                     case BattleEventType.BattleEnded:
@@ -2048,7 +2053,7 @@ namespace Project333.Runtime.Presentation.Online
                         if (IsDisconnectTimeoutBattleEnd(battleEvent) &&
                             ToLocalOwnerId(battleEvent.SourceOwnerId) == PlayerId.Player)
                         {
-                            _battleBootstrapper.ShowBattleResultToast("상대가 도망쳤습니다");
+                            _battleBootstrapper.ShowBattleResultToast(After333Localization.T("battle.opponent_fled"));
                         }
 
                         break;
@@ -2126,30 +2131,30 @@ namespace Project333.Runtime.Presentation.Online
             switch (code)
             {
                 case "battle_reconnect_required":
-                    return "진행 중인 전투가 있습니다. 덱 화면에서 재접속해 주세요.";
+                    return After333Localization.T("error.battle_reconnect_required");
                 case "already_in_pve_match":
-                    return "이미 진행 중인 PVE 전투가 있습니다. 기존 전투 창을 닫은 뒤 재접속해 주세요.";
+                    return After333Localization.T("error.battle_already_pve");
                 case "already_in_pvp_match":
-                    return "이미 이 계정으로 진행 중인 PVP 전투 연결이 있습니다. 기존 전투 창을 닫거나 잠시 후 다시 시도해 주세요.";
+                    return After333Localization.T("error.battle_already_pvp");
                 case "battle_deck_required":
-                    return "PVP에 사용할 서버 저장 덱이 없습니다.\n드래프트를 완료한 뒤 다시 시도해 주세요.";
+                    return After333Localization.T("error.battle_deck_required");
                 case "battle_deck_not_found":
-                    return "서버에서 현재 드래프트 덱을 찾지 못했습니다.\n드래프트 화면으로 돌아가 덱 상태를 다시 확인해 주세요.";
+                    return After333Localization.T("error.battle_deck_not_found");
                 case "invalid_battle_deck_size":
-                    return "PVP 전투 덱은 정확히 33장이어야 합니다.\n드래프트를 완료한 뒤 다시 시도해 주세요.";
+                    return After333Localization.T("error.battle_deck_size");
                 case "client_version_mismatch":
-                    return "서버 버전과 현재 클라이언트 버전이 맞지 않습니다.\n최신 게임 클라이언트로 다시 실행해 주세요.";
+                    return After333Localization.T("error.battle_version_mismatch");
                 case "account_required":
                 case "invalid_session":
-                    return "서버 계정 로그인이 필요합니다.\n시작 화면에서 다시 로그인한 뒤 시도해 주세요.";
+                    return After333Localization.T("error.battle_login_required");
                 case "db_not_configured":
-                    return "서버 DB 연결이 설정되지 않았습니다.\nPowerShell 서버의 PROJECT333_DB_CONNECTION 설정을 확인해 주세요.";
+                    return After333Localization.T("error.battle_db_not_configured");
                 case "match_full":
-                    return "매칭 방이 이미 가득 찼습니다.\n잠시 후 다시 시도해 주세요.";
+                    return After333Localization.T("error.battle_match_full");
                 default:
                     return string.IsNullOrWhiteSpace(fallbackMessage)
-                        ? "서버에서 전투 요청을 처리하지 못했습니다."
-                        : fallbackMessage;
+                        ? After333Localization.T("error.battle_request_failed")
+                        : After333Localization.LocalizeKoreanMessage(fallbackMessage, "battle.rule_", "battle.", "error.");
             }
         }
 

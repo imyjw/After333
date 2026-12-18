@@ -5,7 +5,11 @@ namespace Project333.Runtime.Infrastructure.Data
 {
     public static class CardUpgradeRules
     {
-        // User 2026-12-01: max level 13 -> 3. Target Lv.1/2/3 cost 3/33/333 copies and the same account gold.
+        // User 2026-12-01: max level 13 -> 3.
+        // User 2026-12-12 (CC-20261212-07): target Lv.1/2/3 cost card copies 3/13/33, account gold 10/100/333
+        // and Stardust 3/33/333 (previously copies and gold 3/33/333). Server truth: card_upgrade_costs (0032).
+        // User 2026-12-13 (CC-20261213-02, docs/economy_design.md): copies 3/10/30, gold 10/100/333, Stardust 1/5/20
+        // (card_upgrade_costs 0034). The app shows the server economy config; these values are the fallback and tutorial.
         public const int MaxLevel = 3;
         private const string FireboltCardId = "firebolt";
         private const string FirewallCardId = "Firewall";
@@ -65,17 +69,12 @@ namespace Project333.Runtime.Infrastructure.Data
             }
 
             var nextLevel = normalizedCurrentLevel + 1;
-            var requiredAmount = nextLevel switch
+            cost = nextLevel switch
             {
-                1 => 3,
-                2 => 33,
-                _ => 333,
+                1 => new CardUpgradeCost(normalizedCurrentLevel, nextLevel, 3, 10, 1),
+                2 => new CardUpgradeCost(normalizedCurrentLevel, nextLevel, 10, 100, 5),
+                _ => new CardUpgradeCost(normalizedCurrentLevel, nextLevel, 30, 333, 20),
             };
-            cost = new CardUpgradeCost(
-                normalizedCurrentLevel,
-                nextLevel,
-                requiredAmount,
-                requiredAmount);
             return true;
         }
     }

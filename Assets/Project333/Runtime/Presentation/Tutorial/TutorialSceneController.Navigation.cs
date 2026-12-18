@@ -50,10 +50,7 @@ namespace Project333.Runtime.Presentation.Tutorial
         {
             var chapter = DisplayedDialogueChapter;
             _dialogue.text = DisplayedDialogueStep.Dialogue;
-            _stepCounter.text = chapter == 0 ? "개방 방주의 안내" :
-                chapter == 1 ? "1. 게임에 대한 설명" : chapter == 2 ? "2. 덱 빌딩" :
-                chapter == 3 ? "3. 게임 모드" : chapter == 4 ? "4. 자원 시스템과 전투 1" :
-                chapter == 5 ? "5. 전투 2" : "6. 카드 업그레이드 시스템";
+            _stepCounter.text = chapter == 0 ? "개방 방주의 안내" : TutorialChapterSelectionView.ChapterLabel(chapter);
             _nextLabel.text = IsReviewingDialogue ? "다음" : _session.IsComplete ? "튜토리얼 마치기" :
                 _session.CurrentStep.RequiredAction == TutorialAction.CompleteDeck ? "계속" : "다음";
             RefreshGuidePortrait();
@@ -66,7 +63,7 @@ namespace Project333.Runtime.Presentation.Tutorial
         private void RefreshDialogueInputBlocker()
         {
             if (_practiceInputBlocker != null)
-                _practiceInputBlocker.gameObject.SetActive(IsReviewingDialogue || _session.PracticeBattleStarted || _session.Chapter == 6);
+                _practiceInputBlocker.gameObject.SetActive(IsReviewingDialogue || _session.IsBattleLesson || _session.Chapter == TutorialSession.ShopChapter);
         }
 
         private void RefreshDialogueNavigationLayout()

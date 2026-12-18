@@ -73,6 +73,9 @@ namespace Project333.Runtime.Presentation.Battle
         [Header("Resource Gain Sound")]
         [SerializeField] private AudioClip _resourceGainAudioClip;
         [SerializeField, Range(0f, 1f)] private float _resourceGainVolume = 0.2f;
+        [SerializeField, Range(0f, 1f)] private float _turnTimerTickVolume = 0.45f;
+        private AudioClip _turnTimerTickAudioClip;
+        private bool _turnTimerTickClipLoadAttempted;
         private bool _resourceGainClipLoadAttempted;
         private readonly ResourceGainSoundDetector _resourceGainSoundDetector = new ResourceGainSoundDetector();
 
@@ -343,6 +346,20 @@ namespace Project333.Runtime.Presentation.Battle
             if (_attackIncreaseAudioClip == null) return;
             EnsureSoundEffectAudioSource();
             if (_soundEffectAudioSource != null) After333SoundEffects.PlayOneShot(_soundEffectAudioSource, _attackIncreaseAudioClip, _attackIncreaseVolume);
+        }
+
+        // CC-20261218-05: one tick per second in the last seconds of the player's own turn.
+        public void PlayTurnTimerTick()
+        {
+            if (!UnityEngine.Application.isPlaying || !isActiveAndEnabled || _turnTimerTickVolume <= 0f) return;
+            if (_turnTimerTickAudioClip == null && !_turnTimerTickClipLoadAttempted)
+            {
+                _turnTimerTickClipLoadAttempted = true;
+                _turnTimerTickAudioClip = Resources.Load<AudioClip>("Project333/Audio/Common/TurnTimerTick");
+            }
+            if (_turnTimerTickAudioClip == null) return;
+            EnsureSoundEffectAudioSource();
+            if (_soundEffectAudioSource != null) After333SoundEffects.PlayOneShot(_soundEffectAudioSource, _turnTimerTickAudioClip, _turnTimerTickVolume);
         }
 
         public void PlayResourceGainSound()

@@ -196,7 +196,7 @@ namespace Project333.Tests.EditMode
             {
                 f.MakeTarget(PlayerId.AI,1,0);f.MakeTarget(PlayerId.AI,1,1);
                 var opposite=f.MakeTarget(PlayerId.Player,1,0);var neighbor=f.MakeTarget(PlayerId.AI,2,0);
-                yield return null;f.AddCard();
+                yield return PlayerLoopFrames.Next();f.AddCard();
                 var before=Capture(f.State);
                 f.Gateway.ExecuteCommand(PlayerId.Player,new CastScriptedSpellCommand(FireSpearRules.CardId,PlayerId.AI,new TileCoord(1,1)));
                 Assert.That(f.Column(PlayerId.AI,1).All(t=>t.CurrentOccupant.CurrentHp==70),Is.True);
@@ -212,7 +212,7 @@ namespace Project333.Tests.EditMode
                 f.SampleFlight(FireSpearVfx.ImpactDelaySeconds + .001f);Assert.That(spell.MoveNext(),Is.False);Assert.That(sequence.MoveNext(),Is.True);
                 foreach(var tile in f.Column(PlayerId.AI,1)){AssertDisplayedHp(tile,70);Assert.That(IsHurt(tile.GetComponent<TileTextView>()),Is.True);}
                 Assert.That((int)typeof(TileTextView).GetField("_lastCommonHitFrame",Static).GetValue(null),Is.EqualTo(Time.frameCount));
-                yield return null;Assert.That(f.PopupCount,Is.EqualTo(2),"Both confirmed victims receive simultaneous damage popups.");
+                yield return PlayerLoopFrames.Next();Assert.That(f.PopupCount,Is.EqualTo(2),"Both confirmed victims receive simultaneous damage popups.");
                 Assert.That(f.Effect.GetComponents<AudioSource>(),Is.Empty,"The spear adds no duplicate impact source.");
                 f.Bootstrapper.CancelCombatPresentation();f.AssertHidden();
             }
@@ -226,14 +226,14 @@ namespace Project333.Tests.EditMode
             using(var f=new Fixture())
             {
                 f.MakeTarget(PlayerId.Player,1,0);f.MakeTarget(PlayerId.Player,1,1);
-                var enemy=f.MakeTarget(PlayerId.AI,1,0);yield return null;f.AddCard();
+                var enemy=f.MakeTarget(PlayerId.AI,1,0);yield return PlayerLoopFrames.Next();f.AddCard();
                 Assert.That(f.Bootstrapper.TryUsePlayerCardOnTile(FireSpearRules.CardId,PlayerId.Player,new TileCoord(1,0),out _),Is.True);
                 Assert.That(f.IsPlaying,Is.True);Assert.That(f.Column(PlayerId.Player,1).All(t=>t.CurrentOccupant.CurrentHp==70),Is.True);
                 Assert.That(enemy.CurrentHp,Is.EqualTo(100));
                 var start=(float)Get(f.Effect,"_startedAt");
                 Assert.That(f.Bootstrapper.TryUsePlayerCardOnTile(FireSpearRules.CardId,PlayerId.AI,new TileCoord(1,0),out _),Is.False);
                 Assert.That((float)Get(f.Effect,"_startedAt"),Is.EqualTo(start));Assert.That(enemy.CurrentHp,Is.EqualTo(100));
-                var timeout=Time.unscaledTime+3f;while(f.Bootstrapper.IsBusy&&Time.unscaledTime<timeout)yield return null;
+                var timeout=Time.unscaledTime+3f;while(f.Bootstrapper.IsBusy&&Time.unscaledTime<timeout)yield return PlayerLoopFrames.Next();
                 Assert.That(f.Bootstrapper.IsBusy,Is.False);f.AssertHidden();
                 LogAssert.Expect(LogType.Warning,new System.Text.RegularExpressions.Regex("Play card interaction failed.*"));
                 Assert.That(f.Bootstrapper.TryUsePlayerCardOnTile(FireSpearRules.CardId,PlayerId.Player,new TileCoord(1,0),out _),Is.False);
@@ -248,7 +248,7 @@ namespace Project333.Tests.EditMode
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);yield return new EnterPlayMode();
             using(var f=new Fixture())
             {
-                f.MakeTarget(PlayerId.AI,1,0);f.MakeTarget(PlayerId.AI,1,1);yield return null;f.AddCard();
+                f.MakeTarget(PlayerId.AI,1,0);f.MakeTarget(PlayerId.AI,1,1);yield return PlayerLoopFrames.Next();f.AddCard();
                 var before=Capture(f.State);f.Gateway.ExecuteCommand(PlayerId.Player,new CastScriptedSpellCommand(FireSpearRules.CardId,PlayerId.AI,new TileCoord(1,0)));
                 var request=Build(before,Capture(f.State),f.State.ValuePopupEvents.ToArray(),PlayerId.Player);Configure(request,PlayerId.AI,new TileCoord(1,0));
                 var sequence=(IEnumerator)Invoke(f.Bootstrapper,"PlayImpactAnimationSequence",request);
@@ -258,7 +258,7 @@ namespace Project333.Tests.EditMode
                 Invoke(view,"LateUpdate");Assert.That(view.VisualRuntimeId,Is.EqualTo(replacement.RuntimeId));
                 f.SampleFlight(FireSpearVfx.ImpactDelaySeconds + .001f);Assert.That(spell.MoveNext(),Is.False);Assert.That(sequence.MoveNext(),Is.True);
                 Assert.That(IsHurt(view),Is.False);AssertDisplayedHp(tile,100);Assert.That(replacement.CurrentHp,Is.EqualTo(100));
-                yield return null;Assert.That(f.PopupCount,Is.EqualTo(1));
+                yield return PlayerLoopFrames.Next();Assert.That(f.PopupCount,Is.EqualTo(1));
                 f.Bootstrapper.CancelCombatPresentation();f.AssertHidden();
                 var next=(IEnumerator)Invoke(f.Bootstrapper,"PlayImpactAnimationSequence",request);
                 Assert.That(next.MoveNext(),Is.True);var nextSpell=(IEnumerator)next.Current;Assert.That(nextSpell.MoveNext(),Is.True);
@@ -280,7 +280,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(f.Bootstrapper.PlayOnlineBattleEventAnimations(events),Is.GreaterThanOrEqualTo(2*FireSpearVfx.DurationSeconds));
                 Assert.That(f.Bootstrapper.IsFireSpearOnlinePresentationPending&&f.Bootstrapper.IsBusy,Is.True);
                 var timeout=Time.unscaledTime+4f;
-                while((int)Get(f.Effect,"_column")!=3&&Time.unscaledTime<timeout)yield return null;
+                while((int)Get(f.Effect,"_column")!=3&&Time.unscaledTime<timeout)yield return PlayerLoopFrames.Next();
                 Assert.That((int)Get(f.Effect,"_column"),Is.EqualTo(3));Assert.That(f.Bootstrapper.IsBusy,Is.True);
                 f.Bootstrapper.CancelCombatPresentation();f.AssertHidden();
                 yield return new WaitForSecondsRealtime(.85f);
@@ -302,7 +302,7 @@ namespace Project333.Tests.EditMode
                 f.State.RestoreRuntimeState(1,PlayerId.AI,PhaseType.Main);
                 foreach(var card in f.State.AI.Hand.Cards.ToArray())f.State.AI.Hand.Remove(card.CardId,card.RuntimeId);
                 f.State.AI.Hand.Add(FireSpearRules.CardId);f.State.AI.Resources.Add(new ResourceSet(3,0,0,0));
-                f.MakeTarget(PlayerId.Player,1,0);f.MakeTarget(PlayerId.Player,1,1);yield return null;
+                f.MakeTarget(PlayerId.Player,1,0);f.MakeTarget(PlayerId.Player,1,1);yield return PlayerLoopFrames.Next();
                 var ai=new AiDecisionService(f.Provider,new TargetingService(),ZeroCardUpgradeLevelProvider.Instance,
                     new AiSearchOptions{MaxDepth=1,BeamWidth=5,MaxSimulations=1200,MaxMilliseconds=500});
                 var command=ai.GetNextCommand(f.State) as CastScriptedSpellCommand;
@@ -313,7 +313,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(sequence.MoveNext(),Is.True);
                 Assert.That(f.State.GetBoard(command.TargetOwnerId).GetOccupant(command.TargetCoord).CurrentHp,Is.EqualTo(original-30)); // FireSpear balance revision: magic damage 30
                 f.Bootstrapper.StartCoroutine((IEnumerator)sequence.Current);
-                var timeout=Time.unscaledTime+1f;while(!f.IsPlaying&&Time.unscaledTime<timeout)yield return null;
+                var timeout=Time.unscaledTime+1f;while(!f.IsPlaying&&Time.unscaledTime<timeout)yield return PlayerLoopFrames.Next();
                 Assert.That(f.IsPlaying,Is.True);Assert.That((PlayerId)Get(f.Effect,"_caster"),Is.EqualTo(PlayerId.AI));
                 Assert.That((PlayerId)Get(f.Effect,"_targetOwner"),Is.EqualTo(command.TargetOwnerId));
                 Assert.That((int)Get(f.Effect,"_column"),Is.EqualTo(command.TargetCoord.Column));
@@ -330,7 +330,7 @@ namespace Project333.Tests.EditMode
             {
                 foreach(var owner in new[]{PlayerId.Player,PlayerId.AI})foreach(var row in new[]{0,1})
                     f.MakeTarget(owner,1,row);
-                f.AddCard();yield return null;
+                f.AddCard();yield return PlayerLoopFrames.Next();
                 var input=f.MakeInput();
                 f.ClearHighlights();Invoke(input,"HighlightCardTargets",f.State);
                 foreach(var tile in f.AllTiles.Where(t=>t.GetComponent<TileTextView>()!=null))

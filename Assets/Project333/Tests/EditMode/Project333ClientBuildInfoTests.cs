@@ -74,6 +74,7 @@ namespace Project333.Tests.EditMode
             Assert.That(parsed.SourceSha256, Does.Match("^[0-9a-f]{64}$"));
             Assert.That(Project333ClientBuildInfo.FormatDisplay(parsed), Does.Contain(parsed.BuildId));
             Assert.That(Project333ClientBuildInfo.FormatDisplay(parsed), Does.Contain("2026-09-13 01:11 UTC"));
+            Assert.That(Project333ClientBuildInfo.FormatDisplay(parsed), Does.StartWith("33OR3 1.2.3"));
         }
 
         [Test]

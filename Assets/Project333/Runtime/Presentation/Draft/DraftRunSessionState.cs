@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Project333.Runtime.Application.Accounts;
+using Project333.Runtime.Presentation.Localization;
 
 namespace Project333.Runtime.Presentation.Draft
 {
@@ -38,7 +39,9 @@ namespace Project333.Runtime.Presentation.Draft
 
         public static int Losses { get; private set; }
 
-        public static string LastBattleOutcomeText { get; private set; } = string.Empty;
+        // Built on read so the outcome line follows a language change after the battle.
+        private static Func<string> _lastBattleOutcomeText;
+        public static string LastBattleOutcomeText => _lastBattleOutcomeText?.Invoke() ?? string.Empty;
 
         public static string ServerRunId { get; private set; } = string.Empty;
 
@@ -99,7 +102,7 @@ namespace Project333.Runtime.Presentation.Draft
             ServerDeckId = string.Empty;
             Wins = 0;
             Losses = 0;
-            LastBattleOutcomeText = string.Empty;
+            _lastBattleOutcomeText = null;
             PendingAiChallengeResultAttemptId = string.Empty;
             ActiveBattleIsReconnect = false;
             ActiveBattleGameMode = "run";
@@ -341,7 +344,7 @@ namespace Project333.Runtime.Presentation.Draft
             LastConsumedBattleStartWasPvpReconnect = false;
             ClearPveReconnectLaunch();
             RestoreCurrentDraftDeckFromCompletedDeckIfNeeded();
-            LastBattleOutcomeText = string.Empty;
+            _lastBattleOutcomeText = null;
         }
         public static void QueueAiChallengeReceiptRefresh()
         {
@@ -352,23 +355,32 @@ namespace Project333.Runtime.Presentation.Draft
         public static void RecordAiChallengeOutcome(bool won, bool draw)
         {
             PendingAiChallengeResultAttemptId = ActiveAiChallengeAttemptId;
-            LastBattleOutcomeText = draw ? "골드 던전 무승부" : won ? "골드 던전 승리" : "골드 던전 패배";
+            var isDaily = DailyDungeonSessionState.IsDailyAttempt(ActiveAiChallengeAttemptId);
+            var key = draw
+                ? isDaily ? "draft.outcome_daily_draw" : "draft.outcome_bonus_draw"
+                : won
+                    ? isDaily ? "draft.outcome_daily_win" : "draft.outcome_bonus_win"
+                    : isDaily ? "draft.outcome_daily_loss" : "draft.outcome_bonus_loss";
+            _lastBattleOutcomeText = () => After333Localization.T(key);
         }
 
         public static void ApplyAiChallengeReceipt(AiChallengeAttemptResponse receipt)
         {
             if (receipt == null || !receipt.IsFinished ||
                 receipt.AttemptId != PendingAiChallengeResultAttemptId) return;
-            LastBattleOutcomeText = receipt.Status == "completed"
-                ? receipt.Won == true ? $"골드 던전 승리 · 서버 골드 +{Math.Max(0, receipt.RewardGold)}"
-                    : "골드 던전 종료 · 보상 없음"
-                : "골드 던전 취소";
+            var rewardGold = Math.Max(0, receipt.RewardGold);
+            var key = receipt.Status == "completed"
+                ? receipt.Won == true
+                    ? receipt.RunWinAwarded ? "draft.receipt_bonus_win_run" : "draft.receipt_bonus_win"
+                    : "draft.receipt_bonus_none"
+                : "draft.receipt_bonus_cancelled";
+            _lastBattleOutcomeText = () => After333Localization.Tf(key, rewardGold);
             PendingAiChallengeResultAttemptId = string.Empty;
         }
 
         public static void SetLastBattleOutcome(DraftBattleOutcome outcome)
         {
-            LastBattleOutcomeText = outcome.ToString();
+            _lastBattleOutcomeText = () => outcome.ToString();
         }
 
         public static void ApplyServerRunRecord(int wins, int losses)

@@ -183,6 +183,52 @@ namespace Project333.Tests.EditMode
             Assert.That(AccountSessionState.ResourceGold, Is.EqualTo(gold));
             Assert.That(AccountSessionState.Tickets, Is.EqualTo(tickets));
         }
+        [Test]
+        public void CardPackGiftAttachmentsParseBothCasingsFormatKoreanAndScopeInventoryUpdates()
+        {
+            const string inboxJson =
+                "{\"gifts\":[{\"giftId\":\"pack-gift-1\",\"title\":\"카드팩 6종\",\"tickets\":0,\"resourceGold\":0,\"stardust\":0,\"status\":\"unclaimed\",\"cardPacks\":[{\"packId\":\"general_5\",\"quantity\":3},{\"packId\":\"rarity_common_5\",\"quantity\":1},{\"packId\":\"rarity_uncommon_5\",\"quantity\":1},{\"packId\":\"rarity_rare_5\",\"quantity\":1},{\"packId\":\"rarity_unique_5\",\"quantity\":1},{\"packId\":\"rarity_legendary_5\",\"quantity\":2}]}],\"unclaimedCount\":1}";
+            var inbox = JsonUtility.FromJson<GiftInboxResponse>(inboxJson);
+            var item = inbox.ResolvedGifts.Single();
+            Assert.That(item.ResolvedCardPacks.Length, Is.EqualTo(6));
+            var text = GiftInboxController.BuildAttachmentText(item);
+            Assert.That(text, Does.Contain("일반 카드팩 3개"));
+            Assert.That(text, Does.Contain("커먼 카드팩 1개"));
+            Assert.That(text, Does.Contain("언커먼 카드팩 1개"));
+            Assert.That(text, Does.Contain("레어 카드팩 1개"));
+            Assert.That(text, Does.Contain("유니크 카드팩 1개"));
+            Assert.That(text, Does.Contain("전설 카드팩 2개"));
+
+            const string claimJson =
+                "{\"giftId\":\"pack-gift-1\",\"alreadyClaimed\":false,\"wallet\":{\"resourceGold\":10,\"tickets\":3,\"stardust\":1},\"packInventory\":[{\"packId\":\"general_5\",\"quantity\":3},{\"packId\":\"rarity_legendary_5\",\"quantity\":2}]}";
+            var claimed = GiftInboxClient.ParseClaimResponse(claimJson);
+            Assert.That(claimed.ResolvedPackInventory.Length, Is.EqualTo(2));
+            Assert.That(claimed.ResolvedPackInventory[0].ResolvedPackId, Is.EqualTo("general_5"));
+            Assert.That(claimed.ResolvedPackInventory[0].ResolvedQuantity, Is.EqualTo(3));
+
+            var oldAccount = AccountSessionState.AccountId;
+            var oldToken = AccountSessionState.SessionToken;
+            var oldInv = AccountSessionState.GetUnopenedPackInventorySnapshot()
+                .Select(p => new PackInventoryItemDto { PackId = p.Key, Quantity = p.Value }).ToArray();
+            try
+            {
+                SetAccountProperty("AccountId", "gift-pack-owner");
+                SetAccountProperty("SessionToken", "gift-pack-token");
+                AccountSessionState.ApplyPackInventory(Array.Empty<PackInventoryItemDto>());
+                Assert.That(AccountSessionState.ApplyGiftPackInventory("other-owner", "gift-pack-token", claimed.ResolvedPackInventory), Is.False);
+                Assert.That(AccountSessionState.TotalUnopenedPackCount, Is.Zero);
+                Assert.That(AccountSessionState.ApplyGiftPackInventory("gift-pack-owner", "gift-pack-token", claimed.ResolvedPackInventory), Is.True);
+                Assert.That(AccountSessionState.TotalUnopenedPackCount, Is.EqualTo(5));
+                Assert.That(AccountSessionState.GetUnopenedPackCount("rarity_legendary_5"), Is.EqualTo(2));
+            }
+            finally
+            {
+                SetAccountProperty("AccountId", oldAccount);
+                SetAccountProperty("SessionToken", oldToken);
+                AccountSessionState.ApplyPackInventory(oldInv);
+            }
+        }
+
         [UnityEngine.TestTools.UnityTest]
         public System.Collections.IEnumerator RebuildingSameGiftInOneFrameKeepsVisibleRowsAndClaimControls()
         {

@@ -15,11 +15,12 @@ namespace Project333.Tests.EditMode
         private static IReadOnlyList<JsonCardDefinitionRecord> Records =>
             s_records ?? (s_records = JsonCardDefinitionDatabase.FromJson(Resources.Load<TextAsset>("Project333/Data/cards").text).Cards);
 
-        private static OwnedCardDetailModel Build(string cardId, int copies = 0, int level = 0, long gold = 0)
+        private static OwnedCardDetailModel Build(string cardId, int copies = 0, int level = 0, long gold = 0,
+            long stardust = long.MaxValue)
         {
             var record = Records.Single(card => card.Id == cardId);
             return OwnedCardDetailModel.Build(record.ToDefinition(), record.DisplayName, record.Rarity, record.Affiliation,
-                record.EffectText, record.SpecialEffectText, copies, level, gold);
+                record.EffectText, record.SpecialEffectText, copies, level, gold, stardust);
         }
 
         private static string[] Labels(OwnedCardDetailModel model) => model.StatCells.Select(cell => cell.Label).ToArray();
@@ -150,19 +151,27 @@ namespace Project333.Tests.EditMode
             Assert.That(shortCards.ButtonTitle, Is.EqualTo("카드 부족"));
             Assert.That(shortCards.ButtonIncreaseText, Is.EqualTo("공격력+1 체력+1")); // User 2026-12-11 standard
             Assert.That(shortCards.ButtonShowsGoldCost, Is.True);
-            Assert.That(shortCards.RequiredGold, Is.EqualTo(3));
+            Assert.That(shortCards.RequiredGold, Is.EqualTo(10)); // 2026-12-13 costs: copies 3, gold 10, Stardust 1.
+            Assert.That(shortCards.RequiredStardust, Is.EqualTo(1));
             Assert.That(shortCards.CopyProgressText, Is.EqualTo("보유 카드 2 / 3"));
             Assert.That(shortCards.CopyProgress, Is.EqualTo(2f / 3f).Within(.0001f));
 
-            var shortGold = Build("Kraken", copies: 3, level: 0, gold: 2);
+            var shortGold = Build("Kraken", copies: 3, level: 0, gold: 9);
             Assert.That(shortGold.ButtonState, Is.EqualTo(OwnedCardUpgradeButtonState.NotEnoughGold));
             Assert.That(shortGold.ButtonTitle, Is.EqualTo("골드 부족"));
 
-            var ready = Build("Kraken", copies: 33, level: 1, gold: 33);
+            var shortStardust = Build("Kraken", copies: 3, level: 0, gold: 10, stardust: 0);
+            Assert.That(shortStardust.ButtonState, Is.EqualTo(OwnedCardUpgradeButtonState.NotEnoughStardust));
+            Assert.That(shortStardust.ButtonTitle, Is.EqualTo("별의 조각 부족"));
+            Assert.That(Build("Kraken", copies: 3, level: 0, gold: 10, stardust: 1).ButtonState, Is.EqualTo(OwnedCardUpgradeButtonState.Ready));
+
+            var ready = Build("Kraken", copies: 10, level: 1, gold: 100, stardust: 5);
             Assert.That(ready.ButtonState, Is.EqualTo(OwnedCardUpgradeButtonState.Ready));
             Assert.That(ready.ButtonTitle, Is.EqualTo("Level Up"));
             Assert.That(ready.ButtonIncreaseText, Is.EqualTo("공격력+2 체력+2"));
-            Assert.That(ready.RequiredGold, Is.EqualTo(33));
+            Assert.That(ready.RequiredGold, Is.EqualTo(100));
+            Assert.That(ready.RequiredStardust, Is.EqualTo(5));
+            Assert.That(ready.CopyProgressText, Is.EqualTo("보유 카드 10 / 10"));
 
             Assert.That(Build("Kraken", 333, 2, 333).ButtonIncreaseText, Is.EqualTo("공격력+3 체력+3"));
             Assert.That(Build("Cerberus", 333, 2, 333).ButtonIncreaseText, Is.EqualTo("공격력+1 체력+3"));

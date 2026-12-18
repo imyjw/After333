@@ -135,7 +135,7 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void RerollButton_HiddenForTutorialOtherHostsLoadingErrorsAndUnknownState()
+        public void RerollButton_HiddenForOtherHostsLoadingErrorsAndUnknownState_AndLocalInTheTutorial()
         {
             var scene = EditorSceneManager.OpenScene("Assets/DeckBuilding_VSlice.unity", OpenSceneMode.Additive);
             try
@@ -159,7 +159,25 @@ namespace Project333.Tests.EditMode
 
                 presenter.BindTutorial(host, null, () => true);
                 presenter.ShowOffer(offer, new List<string>());
-                Assert.That(presenter.IsRerollButtonVisible, Is.False, "The tutorial never shows a reroll.");
+                Assert.That(presenter.IsRerollButtonVisible, Is.False, "A real run's reroll state never carries into the tutorial.");
+                // CC-20261218-07: the tutorial shows the real button with its local practice count.
+                var tutorialRerolls = 0;
+                presenter.ConfigureTutorialReroll(0, 3, false, () => tutorialRerolls++);
+                Assert.That(presenter.IsRerollButtonVisible, Is.True);
+                Assert.That(presenter.RerollLabelText, Is.EqualTo("리롤 3/3"));
+                Assert.That(presenter.IsRerollButtonInteractable, Is.False, "Only the reroll practice step accepts the press.");
+                Assert.That(presenter.TutorialRerollButtonRect, Is.Not.Null);
+                presenter.TutorialRerollButtonRect.GetComponent<Button>().onClick.Invoke();
+                Assert.That(tutorialRerolls, Is.Zero);
+                presenter.ConfigureTutorialReroll(0, 3, true, () => tutorialRerolls++);
+                Assert.That(presenter.IsRerollButtonInteractable, Is.True);
+                presenter.TutorialRerollButtonRect.GetComponent<Button>().onClick.Invoke();
+                Assert.That(tutorialRerolls, Is.EqualTo(1));
+                Assert.That(host.RerollRequests, Is.Zero, "The tutorial never asks the server to reroll.");
+                presenter.ConfigureTutorialReroll(1, 3, false, () => tutorialRerolls++);
+                Assert.That(presenter.RerollLabelText, Is.EqualTo("리롤 2/3"));
+                presenter.TutorialRerollButtonRect.GetComponent<Button>().onClick.Invoke();
+                Assert.That(tutorialRerolls, Is.EqualTo(1));
 
                 var plainHost = new FakePlainHost(host);
                 presenter.Bind(plainHost);

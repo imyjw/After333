@@ -18,9 +18,9 @@ namespace Project333.Runtime.Presentation.Tutorial
         { if (CanPractice && _session.CancelMulliganSelection()) PresentStep(); }
         private void RefreshBattlePracticeInput()
         {
-            if (_practiceBattle == null || _session.Chapter < 4) return;
+            if (_practiceBattle == null || !_session.IsBattleLesson) return;
             RefreshPracticeAdvanceButton();
-            if (_session.Chapter == 5) { RefreshCombatPracticeGuidance(); return; }
+            if (_session.Chapter == TutorialSession.CombatChapter) { RefreshCombatPracticeGuidance(); return; }
             // A collapsed-hand drag also expands through the common HandPresenter.
             if (CanPractice && _session.CurrentStep.RequiredAction == TutorialAction.ExpandHand &&
                 _practiceBattle.TutorialScreen?.TutorialHand?.IsExpanded == true)
@@ -47,7 +47,7 @@ namespace Project333.Runtime.Presentation.Tutorial
         {
             var screen = _practiceBattle.TutorialScreen;
             if (screen == null) return;
-            if (_session.Chapter == 5) { ConfigureCombatPracticeHighlights(); return; }
+            if (_session.Chapter == TutorialSession.CombatChapter) { ConfigureCombatPracticeHighlights(); return; }
             var action = _session.CurrentStep.RequiredAction;
             var resources = FindInScene<ResourceBarTextView>(_practiceScene);
             switch (action)
@@ -93,8 +93,8 @@ namespace Project333.Runtime.Presentation.Tutorial
         }
         private bool AllowsBattlePracticePointer(Vector2 point, Camera eventCamera)
         {
-            if (_session.Chapter == 6) return AllowsUpgradePracticePointer(point);
-            if (_practiceBattle == null || _session.Chapter < 4 || !CanPractice || !RequiresPlayerPractice) return false;
+            if (_session.Chapter == TutorialSession.ShopChapter) return AllowsUpgradePracticePointer(point);
+            if (_practiceBattle == null || !_session.IsBattleLesson || !CanPractice || !RequiresPlayerPractice) return false;
             foreach (var highlight in _practiceHighlights)
                 if (highlight.Assigned && highlight.Frame.gameObject.activeInHierarchy &&
                     RectTransformUtility.RectangleContainsScreenPoint(highlight.Frame, point, EventCameraFor(highlight.Frame))) return true;
@@ -108,7 +108,7 @@ namespace Project333.Runtime.Presentation.Tutorial
         {
             var mulligan = _practiceBattle.IsMulliganPresentationActive || _practiceBattle.CurrentBattleState?.Phase == PhaseType.Mulligan;
             var stepCue = IsReviewingDialogue ? DisplayedDialogueStep.Cue : _session.CurrentStep.Cue;
-            if (_session.Chapter == 5 && (TileTextView.VisibleCardPreviewArtwork != null ||
+            if (_session.Chapter == TutorialSession.CombatChapter && (TileTextView.VisibleCardPreviewArtwork != null ||
                 stepCue == TutorialCue.PracticeVictory || stepCue == TutorialCue.PracticeVictoryIsolation))
             {
                 Place(panel, new Vector2(.24f,.018f), new Vector2(.77f,.19f));

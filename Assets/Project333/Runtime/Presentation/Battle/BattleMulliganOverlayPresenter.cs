@@ -7,6 +7,7 @@ using Project333.Runtime.Application.Services;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Infrastructure.Data;
 using Project333.Runtime.Presentation.Cards;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
@@ -163,6 +164,7 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void OnDestroy()
         {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
             CancelCardDeal(finishPendingFinalResult: false);
             UnbindButtons();
         }
@@ -222,7 +224,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (_battleBootstrapper == null)
             {
-                SetStatus("전투 연결을 확인할 수 없습니다.");
+                SetStatus(After333Localization.T("battle.mulligan_no_connection"));
                 return;
             }
 
@@ -239,7 +241,7 @@ namespace Project333.Runtime.Presentation.Battle
             HidePendingReplacementSlots();
             SetSelectionInteractable(false);
             RefreshSelectionVisuals();
-            SetStatus(Project333.Runtime.Presentation.Tutorial.TutorialRuntimeIsolation.IsActive ? string.Empty : "멀리건을 처리하는 중...");
+            SetStatus(Project333.Runtime.Presentation.Tutorial.TutorialRuntimeIsolation.IsActive ? string.Empty : After333Localization.T("battle.mulligan_processing"));
 
             if (_battleBootstrapper.SubmitPlayerMulligan(selectedCardIds))
             {
@@ -306,7 +308,7 @@ namespace Project333.Runtime.Presentation.Battle
                 {
                     _displayCardIds.Clear();
                     _displayCardIds.AddRange(_openingHandCardIds);
-                    SetTitle("시작 카드를 선택하세요");
+                    SetTitle("battle.mulligan_title_select");
                     SetSelectionInteractable(true);
                     UpdateSelectionStatus();
                     RefreshCardVisuals();
@@ -320,8 +322,8 @@ namespace Project333.Runtime.Presentation.Battle
                 CaptureConfirmedHand(battleState.Player.Hand.CardIds);
             }
 
-            SetTitle("멀리건 완료");
-            SetStatus(IsDealingReplacementHand ? string.Empty : "상대의 멀리건을 기다리는 중...");
+            SetTitle("battle.mulligan_title_done");
+            SetStatus(IsDealingReplacementHand ? string.Empty : After333Localization.T("battle.mulligan_waiting"));
             SetSelectionInteractable(false);
             RefreshCardVisuals();
         }
@@ -347,8 +349,8 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             SetVisible(true);
-            SetTitle("멀리건 결과");
-            SetStatus(IsDealingReplacementHand ? string.Empty : "잠시 후 전투가 시작됩니다.");
+            SetTitle("battle.mulligan_title_result");
+            SetStatus(IsDealingReplacementHand ? string.Empty : After333Localization.T("battle.mulligan_starting_soon"));
             SetSelectionInteractable(false);
             if (_confirmButton != null) _confirmButton.gameObject.SetActive(false);
             RefreshCardVisuals();
@@ -366,7 +368,7 @@ namespace Project333.Runtime.Presentation.Battle
             if (!_sessionActive || _isShowingFinalResult || IsDealingCards) return;
             _finalResultPending = false;
             _isShowingFinalResult = true;
-            SetStatus("잠시 후 전투가 시작됩니다.");
+            SetStatus(After333Localization.T("battle.mulligan_starting_soon"));
             SetSelectionInteractable(false);
             if (_confirmButton != null) _confirmButton.gameObject.SetActive(false);
             RefreshSelectionVisuals();
@@ -376,7 +378,8 @@ namespace Project333.Runtime.Presentation.Battle
 
         public static string BuildTurnOrderTitle(bool isLocalFirstPlayer, string title)
         {
-            return $"{(isLocalFirstPlayer ? "선공" : "후공")}\n{title ?? string.Empty}";
+            var turnOrder = After333Localization.T(isLocalFirstPlayer ? "battle.mulligan_first" : "battle.mulligan_second");
+            return $"{turnOrder}\n{title ?? string.Empty}";
         }
 
         // Keep existing scene slots and extend them when the actual opening hand needs more.
@@ -463,7 +466,7 @@ namespace Project333.Runtime.Presentation.Battle
             _sessionActive = true;
 
             SetVisible(true);
-            SetTitle("시작 카드를 선택하세요");
+            SetTitle("battle.mulligan_title_select");
             SetSelectionInteractable(true);
             UpdateSelectionStatus();
             RefreshCardVisuals();
@@ -545,6 +548,7 @@ namespace Project333.Runtime.Presentation.Battle
 
                 if (!hasCard)
                 {
+                    CardLocalizedFaceOverlay.Clear(GetAt(_cardArtworkImages, slotIndex));
                     SetCardStatVisible(slotIndex, false);
                     continue;
                 }
@@ -555,9 +559,11 @@ namespace Project333.Runtime.Presentation.Battle
                 var hasArtwork = CardArtworkLibrary.TryGetArtwork(cardId, out var artwork);
                 if (artworkImage != null)
                 {
-                    artworkImage.sprite = artwork;
-                    artworkImage.color = hasArtwork ? Color.white : new Color(0.12f, 0.14f, 0.19f, 1f);
                     artworkImage.preserveAspect = true;
+                    artworkImage.color = Color.white;
+                    CardLocalizedFaceOverlay.Apply(artworkImage, cardId, hasArtwork ? artwork : null);
+                    hasArtwork = artworkImage.sprite != null;
+                    artworkImage.color = hasArtwork ? Color.white : new Color(0.12f, 0.14f, 0.19f, 1f);
                 }
 
                 if (fallbackText != null)
@@ -612,7 +618,9 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (_confirmButtonText != null)
             {
-                _confirmButtonText.text = interactable || IsDealingCards ? "확인" : (_confirmationSent && !_hasReceivedConfirmedHand ? "확인 중..." : "확인 완료");
+                _confirmButtonText.text = After333Localization.T(interactable || IsDealingCards
+                    ? "common.ok"
+                    : (_confirmationSent && !_hasReceivedConfirmedHand ? "battle.mulligan_confirming" : "battle.mulligan_confirmed"));
             }
         }
 
@@ -620,8 +628,8 @@ namespace Project333.Runtime.Presentation.Battle
         {
             if (IsDealingCards) return;
             SetStatus(_selectedSlotIndices.Count == 0
-                ? "교체하지 않으려면 바로 확정하세요."
-                : $"선택한 카드 {_selectedSlotIndices.Count}장을 교체합니다.");
+                ? After333Localization.T("battle.mulligan_keep_hint")
+                : After333Localization.Tf("battle.mulligan_replace_count", _selectedSlotIndices.Count));
         }
 
         private void SetVisible(bool visible)
@@ -650,12 +658,40 @@ namespace Project333.Runtime.Presentation.Battle
             if (visible) ApplyPendingReplacementVisibility();
         }
 
-        private void SetTitle(string value)
+        private string _titleKey;
+
+        private void SetTitle(string titleKey)
         {
+            SubscribeLanguageChanged();
+            _titleKey = titleKey;
             if (_titleText != null)
             {
-                _titleText.text = _designApplied ? "시작 핸드 카드" : BuildTurnOrderTitle(_isLocalFirstPlayer, value);
+                _titleText.text = _designApplied
+                    ? After333Localization.T("battle.mulligan_opening_hand")
+                    : BuildTurnOrderTitle(_isLocalFirstPlayer, After333Localization.T(titleKey));
             }
+        }
+
+        private void SubscribeLanguageChanged()
+        {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            After333Localization.LanguageChanged += HandleLanguageChanged;
+        }
+
+        private void HandleLanguageChanged(GameLanguage _)
+        {
+            if (!string.IsNullOrEmpty(_titleKey)) SetTitle(_titleKey);
+            if (_statusText != null)
+                _statusText.text = After333Localization.Relocalize(_statusText.text, "battle.mulligan_");
+            if (_confirmButtonText != null)
+                _confirmButtonText.text = After333Localization.Relocalize(_confirmButtonText.text, "battle.mulligan_", "common.");
+            if (_turnOrderText != null)
+                _turnOrderText.text = After333Localization.Relocalize(_turnOrderText.text, "battle.mulligan_");
+            if (_instructionText != null)
+                _instructionText.text = After333Localization.Relocalize(_instructionText.text, "battle.mulligan_");
+            if (_replaceLabels == null) return;
+            foreach (var label in _replaceLabels)
+                if (label != null) label.text = After333Localization.T("battle.mulligan_replace");
         }
 
         private void SetStatus(string value)
@@ -681,11 +717,41 @@ namespace Project333.Runtime.Presentation.Battle
                 if (_cardButtons[slotIndex] != null)
                 {
                     _cardButtons[slotIndex].onClick.AddListener(_cardButtonActions[slotIndex]);
+                    AttachCardHoldPreview(_cardButtons[slotIndex], capturedSlotIndex);
                 }
             }
 
             _confirmButton?.onClick.AddListener(ConfirmSelectionFromUi);
             _buttonsBound = true;
+        }
+
+        // CC-20261218-08: the opening hand can be read in full before choosing, with the same long-press preview
+        // (card + keyword tooltips) as the hand. A completed hold suppresses the tap, so it never toggles the card.
+        private void AttachCardHoldPreview(UnityEngine.UI.Button button, int slotIndex)
+        {
+            var hold = button.GetComponent<Project333.Runtime.Presentation.Draft.CardHoldPreview>();
+            if (hold == null) hold = button.gameObject.AddComponent<Project333.Runtime.Presentation.Draft.CardHoldPreview>();
+            hold.Configure(() => ResolveHoldPreviewIdentity(slotIndex), owner => ShowCardHoldPreview(owner, slotIndex));
+        }
+
+        public string ResolveHoldPreviewIdentity(int slotIndex) =>
+            _sessionActive && slotIndex >= 0 && slotIndex < _openingHandCardIds.Count &&
+            !string.IsNullOrWhiteSpace(_openingHandCardIds[slotIndex])
+                ? _openingHandCardIds[slotIndex] + "|" + slotIndex
+                : null;
+
+        private void ShowCardHoldPreview(Component owner, int slotIndex)
+        {
+            if (slotIndex < 0 || slotIndex >= _openingHandCardIds.Count) return;
+            var cardId = _openingHandCardIds[slotIndex];
+            CardDefinition definition = null;
+            CardStatDisplay? stats = null;
+            if (_battleBootstrapper != null && _battleBootstrapper.TryGetCardDefinition(cardId, out definition) &&
+                CardStatDisplay.TryCreate(definition, Project333.Runtime.Presentation.Tutorial.TutorialRuntimeIsolation.IsActive
+                    ? 0 : AccountSessionState.GetOwnedCardUpgradeLevel(cardId), out var value))
+                stats = value;
+            Project333.Runtime.Presentation.Draft.DeckCardPreviewOverlay.ShowFor(owner, cardId, null, ResolveKoreanFont(), stats,
+                definition, null, () => _battleBootstrapper != null ? _battleBootstrapper.CurrentBattleState : null);
         }
 
         private void UnbindButtons()

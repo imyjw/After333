@@ -1,4 +1,5 @@
 using Project333.Runtime.Domain.Draft;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -8,8 +9,10 @@ namespace Project333.Runtime.Presentation.Draft
     // - Replaces the "스크롤해서 전체 목록 보기" hint under the current-deck panel.
     // - Icon (pixel refresh tile, Resources/Project333/UI/DeckBuildingRerollIcon) + "리롤 n/3" text.
     // - 3 per run, free, the Legendary opening offer included; at 0 the button stays visible but grey and disabled.
-    // - Only shown for a real deck-building host (IDraftOfferRerollHost) with a server reroll state;
-    //   the tutorial and loading/error/celebration states never show it. The server decides every reroll.
+    // - Only shown for a real deck-building host (IDraftOfferRerollHost) with a server reroll state, or for the
+    //   tutorial's local practice (CC-20261218-07); loading/error/celebration states never show it.
+    //   The server decides every real reroll. The tutorial never calls the server: its host swaps in an authored
+    //   offer, and the button only responds during the reroll practice step.
     public sealed partial class DraftOverlayPresenter
     {
         public const string RerollButtonName = "DeckRerollButton";
@@ -33,12 +36,16 @@ namespace Project333.Runtime.Presentation.Draft
         private int _rerollsUsed;
         private int _rerollLimit;
         private bool _rerollBusy;
+        private System.Action _tutorialRerollRequested;
+        private bool _tutorialRerollEnabled;
 
         public bool IsRerollButtonVisible => _rerollButton != null && _rerollButton.gameObject.activeSelf;
         public bool IsRerollButtonInteractable => IsRerollButtonVisible && _rerollButton.interactable;
         public string RerollLabelText => _rerollLabel != null ? _rerollLabel.text : string.Empty;
+        public RectTransform TutorialRerollButtonRect => IsRerollButtonVisible ? (RectTransform)_rerollButton.transform : null;
 
-        public static string FormatRerollLabel(int remaining, int limit) => $"리롤 {remaining}/{limit}";
+        public static string FormatRerollLabel(int remaining, int limit) =>
+            After333Localization.Tf("draft.reroll", remaining, limit);
 
         // Server-reported state: rerolls already used in this run and the per-run limit.
         public void SetRerollState(int rerollsUsed, int rerollLimit)
@@ -47,6 +54,16 @@ namespace Project333.Runtime.Presentation.Draft
             _rerollsUsed = Mathf.Max(0, rerollsUsed);
             _rerollLimit = Mathf.Max(0, rerollLimit);
             RefreshRerollButton();
+        }
+
+        // Tutorial practice state: shown like the real button, pressable only while the lesson asks for it.
+        public void ConfigureTutorialReroll(int rerollsUsed, int rerollLimit, bool clickable, System.Action requested)
+        {
+            if (!_tutorialMode) return;
+            _tutorialRerollRequested = requested;
+            _tutorialRerollEnabled = clickable && requested != null;
+            _rerollBusy = false;
+            SetRerollState(rerollsUsed, rerollLimit);
         }
 
         public void ClearRerollState()
@@ -66,12 +83,11 @@ namespace Project333.Runtime.Presentation.Draft
 
         private bool ShouldShowRerollButton =>
             _rerollStateKnown &&
-            !_tutorialMode &&
             !_isShowingLoading &&
             _lastPresentedOfferKey != null &&
             _deckBuildingVisualVersion >= 1 &&
             _deckPanelRectTransform != null &&
-            _host is IDraftOfferRerollHost;
+            (_tutorialMode ? _tutorialRerollRequested != null : _host is IDraftOfferRerollHost);
 
         private void RefreshRerollButton()
         {
@@ -86,7 +102,7 @@ namespace Project333.Runtime.Presentation.Draft
             var remaining = DraftRerollRules.GetRemaining(_rerollsUsed, _rerollLimit);
             var hasRerolls = remaining > 0;
             _rerollButton.gameObject.SetActive(true);
-            _rerollButton.interactable = hasRerolls && !_rerollBusy;
+            _rerollButton.interactable = hasRerolls && !_rerollBusy && (!_tutorialMode || _tutorialRerollEnabled);
             _rerollLabel.text = FormatRerollLabel(remaining, displayLimit);
             _rerollLabel.color = hasRerolls ? RerollLabelColor : RerollDisabledLabelColor;
             _rerollFace.color = hasRerolls ? RerollFaceColor : RerollDisabledFaceColor;
@@ -98,6 +114,11 @@ namespace Project333.Runtime.Presentation.Draft
         {
             if (!ShouldShowRerollButton || _rerollBusy || !TutorialInputAllowed) return;
             if (DraftRerollRules.GetRemaining(_rerollsUsed, _rerollLimit) <= 0) return;
+            if (_tutorialMode)
+            {
+                if (_tutorialRerollEnabled) _tutorialRerollRequested?.Invoke();
+                return;
+            }
             (_host as IDraftOfferRerollHost)?.RerollDraftOffer();
         }
 

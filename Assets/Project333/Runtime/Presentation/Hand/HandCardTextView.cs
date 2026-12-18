@@ -4,6 +4,7 @@ using Project333.Runtime.Application.Services;
 using Project333.Runtime.Infrastructure.Data;
 using Project333.Runtime.Presentation.Battle;
 using Project333.Runtime.Presentation.Cards;
+using Project333.Runtime.Presentation.Localization;
 using Project333.Runtime.Presentation.Tutorial;
 using System;
 using System.Collections.Generic;
@@ -406,6 +407,7 @@ namespace Project333.Runtime.Presentation.Hand
             if (!hasCard)
             {
                 _lastArtworkCardId = string.Empty;
+                CardLocalizedFaceOverlay.Clear(_runtimeCardImage);
                 _runtimeCardImage.sprite = null;
                 _runtimeCardImage.enabled = false;
                 if (_runtimePlayableGlowImage != null)
@@ -439,11 +441,13 @@ namespace Project333.Runtime.Presentation.Hand
 
                 _runtimeCardImage.enabled = true;
                 _runtimeCardImage.color = ForceOpaque(ResolveRuntimeArtworkColor(highlightState));
+                CardLocalizedFaceOverlay.Apply(_runtimeCardImage, cardId, artworkSprite);
                 _runtimeFallbackText.enabled = false;
             }
             else
             {
                 _lastArtworkCardId = string.Empty;
+                CardLocalizedFaceOverlay.Clear(_runtimeCardImage);
                 _runtimeCardImage.sprite = null;
                 _runtimeCardImage.enabled = false;
                 _runtimeFallbackText.text = ResolveRuntimeFallbackLabel(cardId);
@@ -1133,6 +1137,7 @@ namespace Project333.Runtime.Presentation.Hand
             if (!hasCard || !CardArtworkLibrary.TryGetArtwork(cardId, out var artworkSprite))
             {
                 _lastArtworkCardId = string.Empty;
+                CardLocalizedFaceOverlay.Clear(_artworkImage);
                 _artworkImage.sprite = null;
                 _artworkImage.enabled = false;
                 _artworkImage.rectTransform.localScale = _artworkBaseScale;
@@ -1148,6 +1153,7 @@ namespace Project333.Runtime.Presentation.Hand
             var highlightState = _handCardView == null ? BattleHighlightState.None : _handCardView.HighlightState;
             _artworkImage.color = ResolveRuntimeArtworkColor(highlightState);
             _artworkImage.enabled = true;
+            CardLocalizedFaceOverlay.Apply(_artworkImage, cardId, artworkSprite);
         }
 
         private Color ResolveRuntimeArtworkColor(BattleHighlightState highlightState)

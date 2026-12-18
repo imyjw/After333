@@ -29,24 +29,30 @@ namespace Project333.Tests.EditMode
         public void TearDown() => Object.DestroyImmediate(_root);
 
         [Test]
-        public void Render_ReplacesLabelsWithTwoSpritesAndLiveNumbers()
+        public void Render_ReplacesLabelsWithThreeSpritesAndLiveNumbers()
         {
             var view = AccountWalletView.Attach(_host, false, false);
-            view.Render(true, 9, 12345678901L);
+            view.Render(true, 9, 12345678901L, null, 1234);
             Assert.That(_host.text, Is.Empty);
             Assert.That(view.TicketValue.text, Is.EqualTo("9"));
             // Thousands separators match the gift inbox amounts (2026-12-08).
             Assert.That(view.GoldValue.text, Is.EqualTo("12,345,678,901"));
+            // Stardust (2026-12-12, CC-20261212-07) is the third currency.
+            Assert.That(view.StardustValue.text, Is.EqualTo("1,234"));
             foreach (var icon in _host.GetComponentsInChildren<Image>(true))
             {
                 Assert.That(icon.sprite, Is.Not.Null);
                 Assert.That(icon.preserveAspect, Is.True);
                 Assert.That(icon.raycastTarget, Is.False);
             }
-            Assert.That(_host.GetComponentsInChildren<Image>(true).Length, Is.EqualTo(2));
+            Assert.That(_host.GetComponentsInChildren<Image>(true).Length, Is.EqualTo(3));
             view.Render(true, 6, 4);
             Assert.That(view.TicketValue.text, Is.EqualTo("6"));
             Assert.That(view.GoldValue.text, Is.EqualTo("4"));
+            // Without a Stardust amount (user 2026-12-12: only Shop, Owned Cards, Daily Dungeon deck screen) it is hidden.
+            Assert.That(view.ShowsStardust, Is.False);
+            Assert.That(view.StardustValue.gameObject.activeSelf, Is.False);
+            Assert.That(view.TicketValue.rectTransform.anchorMax.x, Is.EqualTo(0.48f).Within(0.001f), "Two-currency layout returns.");
         }
 
         [Test]
@@ -57,6 +63,7 @@ namespace Project333.Tests.EditMode
             view.Render(false, 12, 99, "Login");
             Assert.That(view.TicketValue.text, Is.EqualTo("-"));
             Assert.That(view.GoldValue.text, Is.EqualTo("-"));
+            Assert.That(view.StardustValue.text, Is.EqualTo("-"));
             Assert.That(view.AccountNameText.text, Is.EqualTo("Login"));
             Assert.That(view.AccountNameText.gameObject.activeSelf, Is.True);
         }
@@ -113,12 +120,25 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
+        public void ShowSession_ShowsStardustOnlyWhenRequested()
+        {
+            var view = AccountWalletView.ShowSession(_host);
+            Assert.That(view.ShowsStardust, Is.False);
+            Assert.That(view.StardustValue.gameObject.activeSelf, Is.False);
+            Assert.That(view.GoldValue.rectTransform.anchorMin.x, Is.EqualTo(0.52f).Within(0.001f));
+            AccountWalletView.ShowSession(_host, showStardust: true);
+            Assert.That(view.ShowsStardust, Is.True);
+            Assert.That(view.StardustValue.gameObject.activeSelf, Is.True);
+            Assert.That(view.StardustValue.rectTransform.anchorMin.x, Is.EqualTo(0.69f).Within(0.001f));
+        }
+
+        [Test]
         public void RepeatedAttach_DoesNotDuplicateChildren()
         {
             for (var i = 0; i < 5; i++)
                 AccountWalletView.Attach(_host, true, false).Render(true, i, i);
             Assert.That(_host.GetComponents<AccountWalletView>().Length, Is.EqualTo(1));
-            Assert.That(_host.transform.childCount, Is.EqualTo(4));
+            Assert.That(_host.transform.childCount, Is.EqualTo(6));
         }
 
         [Test]

@@ -139,17 +139,18 @@ namespace Project333.Tests.EditMode
             "IllusionArray",
         };
 
-        // User 2026-12-01: max level 3; target Lv.1/2/3 cost 3/33/333 copies and account gold.
-        [TestCase(1, 3)]
-        [TestCase(2, 33)]
-        [TestCase(3, 333)]
-        public void TryGetNextUpgradeCost_AllTargetLevelsUseConfirmedSchedule(int targetLevel, int amount)
+        // User 2026-12-12 (CC-20261212-07): target Lv.1/2/3 cost copies 3/13/33, gold 10/100/333, Stardust 3/33/333.
+        [TestCase(1, 3, 10, 1)]
+        [TestCase(2, 10, 100, 5)]
+        [TestCase(3, 30, 333, 20)]
+        public void TryGetNextUpgradeCost_AllTargetLevelsUseConfirmedSchedule(int targetLevel, int copies, int gold, int stardust)
         {
             Assert.That(CardUpgradeRules.TryGetNextUpgradeCost(targetLevel - 1, out var cost), Is.True);
             Assert.That(cost.LevelFrom, Is.EqualTo(targetLevel - 1));
             Assert.That(cost.LevelTo, Is.EqualTo(targetLevel));
-            Assert.That(cost.RequiredCopyCount, Is.EqualTo(amount));
-            Assert.That(cost.RequiredResourceGold, Is.EqualTo(amount));
+            Assert.That(cost.RequiredCopyCount, Is.EqualTo(copies));
+            Assert.That(cost.RequiredResourceGold, Is.EqualTo(gold));
+            Assert.That(cost.RequiredStardust, Is.EqualTo(stardust));
         }
 
         [TestCase(-1)]
@@ -158,7 +159,7 @@ namespace Project333.Tests.EditMode
         {
             Assert.That(CardUpgradeRules.TryGetNextUpgradeCost(currentLevel, out var cost), Is.True);
             Assert.That(cost.LevelFrom, Is.EqualTo(0)); Assert.That(cost.LevelTo, Is.EqualTo(1));
-            Assert.That(cost.RequiredCopyCount, Is.EqualTo(3)); Assert.That(cost.RequiredResourceGold, Is.EqualTo(3));
+            Assert.That(cost.RequiredCopyCount, Is.EqualTo(3)); Assert.That(cost.RequiredResourceGold, Is.EqualTo(10)); Assert.That(cost.RequiredStardust, Is.EqualTo(1));
         }
 
         [TestCase(4)]
@@ -178,7 +179,8 @@ namespace Project333.Tests.EditMode
             Assert.That(cost.LevelFrom, Is.EqualTo(0));
             Assert.That(cost.LevelTo, Is.EqualTo(1));
             Assert.That(cost.RequiredCopyCount, Is.EqualTo(3));
-            Assert.That(cost.RequiredResourceGold, Is.EqualTo(3));
+            Assert.That(cost.RequiredResourceGold, Is.EqualTo(10));
+            Assert.That(cost.RequiredStardust, Is.EqualTo(1));
         }
 
         [Test]
@@ -190,8 +192,9 @@ namespace Project333.Tests.EditMode
             Assert.That(hasCost, Is.True);
             Assert.That(cost.LevelFrom, Is.EqualTo(2));
             Assert.That(cost.LevelTo, Is.EqualTo(3));
-            Assert.That(cost.RequiredCopyCount, Is.EqualTo(333));
+            Assert.That(cost.RequiredCopyCount, Is.EqualTo(30));
             Assert.That(cost.RequiredResourceGold, Is.EqualTo(333));
+            Assert.That(cost.RequiredStardust, Is.EqualTo(20));
         }
 
         [Test]

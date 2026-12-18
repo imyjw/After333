@@ -176,7 +176,7 @@ namespace Project333.Tests.EditMode
             try
             {
                 Assert.That(source.LoadImage(File.ReadAllBytes(ArtPath), false), Is.True);
-                Assert.That(new Vector2Int(source.width, source.height), Is.EqualTo(new Vector2Int(1086, 1448))); // standard card frame art (user replacement)
+                Assert.That(new Vector2Int(source.width, source.height), Is.EqualTo(new Vector2Int(768, 1024))); // unified 768x1024 blank-base card frame art (2026-12-15)
                 Assert.That(new Vector2Int(sprite.texture.width, sprite.texture.height),
                     Is.EqualTo(new Vector2Int(source.width, source.height)), "The native import must not resize this non-power-of-two image.");
                 Assert.That(sprite.rect, Is.EqualTo(new Rect(0, 0, source.width, source.height)));

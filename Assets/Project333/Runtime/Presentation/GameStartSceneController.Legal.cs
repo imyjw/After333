@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Project333.Runtime.Application.Accounts;
 using Project333.Runtime.Presentation.Draft;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 
 namespace Project333.Runtime.Presentation.Startup
@@ -77,7 +78,7 @@ namespace Project333.Runtime.Presentation.Startup
 
                 _consentRequired = true;
                 _consentPrefillApplied = false;
-                SetStatus(AccountLoginGateView.ConsentOnlyStatus);
+                SetStatus(After333Localization.T("login.consent_only_status", AccountLoginGateView.ConsentOnlyStatus));
             }
             catch (OperationCanceledException)
             {
@@ -98,13 +99,13 @@ namespace Project333.Runtime.Presentation.Startup
             if (IsTutorialPracticeMode || !_consentRequired || _isRecordingConsent || !AccountSessionState.IsAuthenticated) return;
             if (_accountLoginGate == null || !_accountLoginGate.HasRequiredConsent)
             {
-                SetErrorStatus(ConsentMissingStatus);
+                SetErrorStatus(After333Localization.T("login.consent_missing", ConsentMissingStatus));
                 RefreshUi();
                 return;
             }
 
             _isRecordingConsent = true;
-            SetStatus("약관 동의를 저장하는 중입니다.");
+            SetStatus(After333Localization.T("start.consent_saving"));
             RefreshUi();
             try
             {
@@ -118,7 +119,7 @@ namespace Project333.Runtime.Presentation.Startup
                     _consentVerifiedKey = CurrentConsentKey;
                     _consentRequired = false;
                     LocalConsentStore.RememberCurrent();
-                    SetStatus("약관 동의가 저장되었습니다.");
+                    SetStatus(After333Localization.T("start.consent_saved"));
                 }
                 else
                 {
@@ -141,7 +142,7 @@ namespace Project333.Runtime.Presentation.Startup
         public async Task<string> DeleteAccountFromSettingsMenuAsync()
         {
             if (IsTutorialPracticeMode) return string.Empty;
-            if (!CanDeleteAccount) return "현재 계정 작업이 끝난 뒤 다시 시도해주세요.";
+            if (!CanDeleteAccount) return After333Localization.T("settings.logout_wait_body");
 
             _isDeletingAccount = true;
             RefreshUi();
@@ -163,8 +164,8 @@ namespace Project333.Runtime.Presentation.Startup
                 _consentRequired = false;
                 ResetNicknameState();
                 ClearServerUnreachable();
-                SetStatus("계정이 삭제되었습니다. 이용해 주셔서 감사합니다.");
-                return "계정이 삭제되었습니다.\n이용해 주셔서 감사합니다.";
+                SetStatus(After333Localization.T("start.account_deleted_status"));
+                return After333Localization.T("start.account_deleted_dialog");
             }
             catch (Exception ex)
             {

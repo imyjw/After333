@@ -125,7 +125,7 @@ namespace Project333.Editor
                     {
                         // Neutral authoring labels; Play supplies the run's real availability/counts.
                         serialized.Update();
-                        if (serialized.FindProperty("_startPveBattleButtonLabel").objectReferenceValue is Text pve) pve.text = "골드 던전";
+                        if (serialized.FindProperty("_startPveBattleButtonLabel").objectReferenceValue is Text pve) pve.text = "보너스 던전";
                         if (serialized.FindProperty("_startPvpBattleButtonLabel").objectReferenceValue is Text pvp) pvp.text = "전투";
                     }
                     if (path == Paths[0])

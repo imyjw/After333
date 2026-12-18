@@ -17,7 +17,7 @@ namespace Project333.Runtime.Presentation.Tutorial
         private bool _combatArcherPlaced, _combatWasResolving;
         private void RefreshCombatDamageComparison()
         {
-            var visible = _session.Chapter == 5 && CanPractice && _session.CurrentStep.Cue == TutorialCue.DamageTypes;
+            var visible = _session.Chapter == TutorialSession.CombatChapter && CanPractice && _session.CurrentStep.Cue == TutorialCue.DamageTypes;
             if (visible && _combatDamageComparison == null)
             {
                 _combatDamageComparison = Panel(_safeRoot, "DamageTypeComparison", new Vector2(.33f,.735f), new Vector2(.72f,.86f));

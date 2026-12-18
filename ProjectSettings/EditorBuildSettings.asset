@@ -26,5 +26,8 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Tutorial_VSlice.unity
     guid: e81bbd52d0b07ba4888d39759a1b31f9
+  - enabled: 1
+    path: Assets/CardPackOpening_VSlice.unity
+    guid: 6056924538a9407f97e1e3ebd22d8d4a
   m_configObjects: {}
   m_UseUCBPForAssetBundles: 0

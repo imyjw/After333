@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Project333.Runtime.Application.Accounts;
 using Project333.Runtime.Presentation.Development;
 using Project333.Runtime.Presentation.Draft;
+using Project333.Runtime.Presentation.Localization;
 using Project333.Runtime.Presentation.Tutorial;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -94,7 +95,7 @@ namespace Project333.Runtime.Presentation.Online
             if (host != null) s_hosts.Remove(host);
         }
 
-        // Look again as soon as the screen allows it, including a reserved Gold Dungeon attempt
+        // Look again as soon as the screen allows it, including a reserved Bonus Dungeon attempt
         // (after sign-in, account refresh, scene entry or the app returning to the foreground).
         public static void RequestCheck()
         {
@@ -258,6 +259,22 @@ namespace Project333.Runtime.Presentation.Online
             _includeChallengeInNextCheck = true;
         }
 
+        // Daily Dungeon lookups never block the existing checks: an older server without the API is ignored.
+        private static async Task<DailyDungeonStatusResponse> TryGetDailyStatusAsync(string endpoint, string token, CancellationToken ct)
+        {
+            try { return await new DailyDungeonClient(endpoint).GetStatusAsync(token, ct); }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception) { return null; }
+        }
+
+        private static async Task<AiChallengeAttemptResponse> TryGetAttemptAsync(string endpoint, string token,
+            string attemptId, CancellationToken ct)
+        {
+            try { return await new AiChallengeClient(endpoint).GetAttemptAsync(token, attemptId, ct); }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception) { return null; }
+        }
+
         private async Task PollAsync()
         {
             _polling = true;
@@ -275,13 +292,22 @@ namespace Project333.Runtime.Presentation.Online
                 var status = await new GuestAuthClient(endpoint)
                     .GetBattleReconnectStatusAsync(token, cancellation.Token);
                 AiChallengeStatusResponse challenge = null;
-                if ((status == null || !status.ResolvedHasReconnectableBattle) &&
-                    includeChallenge &&
-                    !string.IsNullOrWhiteSpace(runId))
+                DailyDungeonStatusResponse daily = null;
+                AiChallengeAttemptResponse liveAttempt = null;
+                var hasLiveBattle = status != null && status.ResolvedHasReconnectableBattle;
+                if (!hasLiveBattle && includeChallenge)
                 {
                     // A reserved attempt only appears through this account's own start request, so it is
                     // checked on entry/sign-in/resume rather than on every interval.
-                    challenge = await new AiChallengeClient(endpoint).GetStatusAsync(token, cancellation.Token);
+                    if (!string.IsNullOrWhiteSpace(runId))
+                        challenge = await new AiChallengeClient(endpoint).GetStatusAsync(token, cancellation.Token);
+                    daily = await TryGetDailyStatusAsync(endpoint, token, cancellation.Token);
+                }
+                else if (hasLiveBattle && status.ResolvedIsAiChallenge &&
+                         !string.IsNullOrWhiteSpace(status.ResolvedAiChallengeAttemptId))
+                {
+                    // A dungeon battle: the attempt says whether it is a Daily Dungeon battle (CC-20261212-08).
+                    liveAttempt = await TryGetAttemptAsync(endpoint, token, status.ResolvedAiChallengeAttemptId, cancellation.Token);
                 }
 
                 _lastPollFailed = false;
@@ -293,7 +319,13 @@ namespace Project333.Runtime.Presentation.Online
 
                 if (BattleAutoReturnRules.TryResolve(accountId, runId, status, challenge, out var target))
                 {
+                    BattleAutoReturnRules.ApplyDailyDungeonBinding(target, liveAttempt);
                     TryLaunch(target);
+                }
+                else if (BattleAutoReturnRules.TryResolveDailyReserved(accountId, daily, out var dailyTarget))
+                {
+                    BattleAutoReturnRules.ApplyDailyDungeonBinding(dailyTarget, daily.PendingAttempt);
+                    TryLaunch(dailyTarget);
                 }
             }
             catch (OperationCanceledException)
@@ -371,7 +403,7 @@ namespace Project333.Runtime.Presentation.Online
             _launching = true;
             CancelPoll();
             _launchSceneHandle = SceneManager.GetActiveScene().handle;
-            ShowOverlay(BattleAutoReturnRules.BuildNoticeDetail(target.Kind));
+            ShowOverlay(BattleAutoReturnRules.BuildNoticeDetail(target));
             Debug.Log(
                 $"[After333 BattleAutoReturn] returning match={target.MatchId} kind={target.Kind} " +
                 $"remaining={target.RemainingSeconds}s previousAttempts={BattleAutoReturnAttempts.CountFor(target.AccountId, target.MatchId)}");
@@ -413,6 +445,7 @@ namespace Project333.Runtime.Presentation.Online
                 {
                     // Same as continuing it from the deck screen: the server keeps the reserved attempt.
                     new AiChallengeClient(AccountSessionState.ServerUrl).AcknowledgePendingAttempt();
+                    if (target.IsDailyDungeon) new DailyDungeonClient(AccountSessionState.ServerUrl).AcknowledgePendingAttempt();
                 }
 
                 SceneManager.LoadScene(DraftRunSessionState.BattleSceneName);
@@ -449,7 +482,8 @@ namespace Project333.Runtime.Presentation.Online
             _lastExhaustedNoticeKey = target.Key;
             Debug.LogWarning(
                 $"[After333 BattleAutoReturn] stopped after {BattleAutoReturnAttempts.MaxConsecutiveAttempts} attempts: match={target.MatchId}");
-            SimpleNoticeToast.Show(ExhaustedNoticeCanvasName, ExhaustedNotice);
+            SimpleNoticeToast.Show(
+                ExhaustedNoticeCanvasName, After333Localization.T("battle.auto_return_exhausted", ExhaustedNotice));
         }
 
         private IEnumerator HideOverlayAfterFrame()
@@ -463,10 +497,12 @@ namespace Project333.Runtime.Presentation.Online
             EnsureOverlay();
             _dotCount = 0;
             _nextDotAt = Time.unscaledTime + DotIntervalSeconds;
-            _overlayTitle.text = NoticeTitle;
+            _overlayTitle.text = LocalizedNoticeTitle;
             _overlayDetail.text = detail ?? string.Empty;
             _overlayRoot.SetActive(true);
         }
+
+        private static string LocalizedNoticeTitle => After333Localization.T("battle.auto_return_title", NoticeTitle);
 
         private void HideOverlay()
         {
@@ -478,7 +514,7 @@ namespace Project333.Runtime.Presentation.Online
             if (_overlayTitle == null || !IsOverlayVisible || Time.unscaledTime < _nextDotAt) return;
             _dotCount = (_dotCount + 1) % 4;
             _nextDotAt = Time.unscaledTime + DotIntervalSeconds;
-            _overlayTitle.text = NoticeTitle + new string('.', _dotCount);
+            _overlayTitle.text = LocalizedNoticeTitle + new string('.', _dotCount);
         }
 
         private void EnsureOverlay()

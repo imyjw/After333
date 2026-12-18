@@ -14,6 +14,9 @@ namespace Project333.Runtime.Application.Accounts
             "Project333.AutomaticGoogleSignInSuppressed";
         private static readonly Dictionary<string, int> OwnedCardUpgradeLevels =
             new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        // AG-20261213-02: unopened card-pack counts from user_pack_inventory (/me and /packs/*).
+        private static readonly Dictionary<string, int> UnopenedPackInventory =
+            new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private static readonly List<string> ActiveDraftPickCardIds = new List<string>();
         private static readonly List<string> ActiveDraftOfferCardIds = new List<string>();
         private static readonly List<string> LatestDraftPickCardIds = new List<string>();
@@ -113,6 +116,8 @@ namespace Project333.Runtime.Application.Accounts
         public static string LatestDeckType { get; private set; } = string.Empty;
         public static int LatestDeckCardCount { get; private set; }
         public static long ResourceGold { get; private set; }
+        // 2026-12-12 (CC-20261212-07): Stardust upgrade material.
+        public static long Stardust { get; private set; }
         public static int Tickets { get; private set; }
         public static bool IsAuthenticated => !string.IsNullOrWhiteSpace(SessionToken);
         public static IReadOnlyList<string> ActiveDraftPicks => ActiveDraftPickCardIds;
@@ -121,6 +126,46 @@ namespace Project333.Runtime.Application.Accounts
         public static IReadOnlyList<string> LatestDraftOffer => LatestDraftOfferCardIds;
 
         public static IEnumerable<string> OwnedCardIds => new List<string>(OwnedCardUpgradeLevels.Keys);
+
+        public static int TotalUnopenedPackCount
+        {
+            get
+            {
+                var total = 0;
+                foreach (var count in UnopenedPackInventory.Values)
+                    if (count > 0) total += count;
+                return total;
+            }
+        }
+
+        public static int GetUnopenedPackCount(string packId)
+        {
+            if (string.IsNullOrWhiteSpace(packId)) return 0;
+            return UnopenedPackInventory.TryGetValue(packId.Trim(), out var count) ? Math.Max(0, count) : 0;
+        }
+
+        public static IReadOnlyList<KeyValuePair<string, int>> GetUnopenedPackInventorySnapshot()
+        {
+            var list = new List<KeyValuePair<string, int>>();
+            foreach (var pair in UnopenedPackInventory)
+                if (pair.Value > 0) list.Add(pair);
+            return list;
+        }
+
+        public static void ApplyPackInventory(IReadOnlyList<PackInventoryItemDto> items)
+        {
+            UnopenedPackInventory.Clear();
+            if (items == null) return;
+            for (var i = 0; i < items.Count; i++)
+            {
+                var item = items[i];
+                if (item == null) continue;
+                var id = item.ResolvedPackId;
+                var qty = item.ResolvedQuantity;
+                if (!string.IsNullOrWhiteSpace(id) && qty > 0)
+                    UnopenedPackInventory[id.Trim()] = qty;
+            }
+        }
 
         public static int GetOwnedCardUpgradeLevel(string cardId)
         {
@@ -190,6 +235,7 @@ namespace Project333.Runtime.Application.Accounts
             AccountKind = account?.ResolvedAccountKind ?? string.Empty;
             ResourceGold = wallet?.ResolvedResourceGold ?? 0;
             Tickets = wallet?.ResolvedTickets ?? 0;
+            Stardust = wallet?.ResolvedStardust ?? 0;
             ClearActiveRunState();
             ClearLatestRunState();
 
@@ -219,6 +265,7 @@ namespace Project333.Runtime.Application.Accounts
             AccountKind = account?.ResolvedAccountKind ?? AccountKind;
             ResourceGold = wallet?.ResolvedResourceGold ?? ResourceGold;
             Tickets = wallet?.ResolvedTickets ?? Tickets;
+            Stardust = wallet?.ResolvedStardust ?? Stardust;
 
             AccountCredentialStore.SetString(ScopedKey(SessionTokenKey), SessionToken);
             AccountCredentialStore.SetString(ScopedKey(RefreshTokenKey), RefreshToken);
@@ -248,6 +295,7 @@ namespace Project333.Runtime.Application.Accounts
             {
                 ResourceGold = wallet.ResolvedResourceGold;
                 Tickets = wallet.ResolvedTickets;
+                Stardust = wallet.ResolvedStardust;
             }
 
             if (activeRun != null)
@@ -266,6 +314,25 @@ namespace Project333.Runtime.Application.Accounts
             CopyCardIds(response.ResolvedCurrentOfferCardIds, ActiveDraftOfferCardIds);
             CopyCardIds(response.ResolvedDraftPickCardIds, LatestDraftPickCardIds);
             CopyCardIds(response.ResolvedCurrentOfferCardIds, LatestDraftOfferCardIds);
+        }
+
+        public static void ApplyPurchaseStardustResponse(PurchaseStardustResponse response)
+        {
+            var wallet = response?.ResolvedWallet;
+            if (wallet == null) return;
+            ResourceGold = wallet.ResolvedResourceGold;
+            Tickets = wallet.ResolvedTickets;
+            Stardust = wallet.ResolvedStardust;
+        }
+
+        // CC-20261213-03: direct card copy purchase. The owned-card list is refreshed by the caller from /me.
+        public static void ApplyPurchaseCardCopiesResponse(PurchaseCardCopiesResponse response)
+        {
+            var wallet = response?.ResolvedWallet;
+            if (wallet == null) return;
+            ResourceGold = wallet.ResolvedResourceGold;
+            Tickets = wallet.ResolvedTickets;
+            Stardust = wallet.ResolvedStardust;
         }
 
         public static void ApplyPurchaseTicketResponse(PurchaseTicketResponse response)
@@ -288,6 +355,7 @@ namespace Project333.Runtime.Application.Accounts
             {
                 ResourceGold = wallet.ResolvedResourceGold;
                 Tickets = wallet.ResolvedTickets;
+                Stardust = wallet.ResolvedStardust;
             }
         }
 
@@ -298,6 +366,17 @@ namespace Project333.Runtime.Application.Accounts
                 !string.Equals(SessionToken, expectedSessionToken, StringComparison.Ordinal)) return false;
             ResourceGold = wallet.ResolvedResourceGold;
             Tickets = wallet.ResolvedTickets;
+            Stardust = wallet.ResolvedStardust;
+            return true;
+        }
+
+        public static bool ApplyGiftPackInventory(string expectedAccountId, string expectedSessionToken,
+            IReadOnlyList<PackInventoryItemDto> packs)
+        {
+            if (packs == null || string.IsNullOrWhiteSpace(expectedAccountId) || string.IsNullOrWhiteSpace(expectedSessionToken) ||
+                !string.Equals(AccountId, expectedAccountId, StringComparison.Ordinal) ||
+                !string.Equals(SessionToken, expectedSessionToken, StringComparison.Ordinal)) return false;
+            ApplyPackInventory(packs);
             return true;
         }
 
@@ -310,6 +389,7 @@ namespace Project333.Runtime.Application.Accounts
 
             ResourceGold = wallet.ResolvedResourceGold;
             Tickets = wallet.ResolvedTickets;
+            Stardust = wallet.ResolvedStardust;
         }
 
         public static void ApplyUpgradeCardResponse(UpgradeCardResponse response)
@@ -332,6 +412,7 @@ namespace Project333.Runtime.Application.Accounts
             {
                 ResourceGold = wallet.ResolvedResourceGold;
                 Tickets = wallet.ResolvedTickets;
+                Stardust = wallet.ResolvedStardust;
             }
 
             ApplyOwnedCardCollection(response.ResolvedCollectionSummary, replaceExisting: false);
@@ -360,6 +441,7 @@ namespace Project333.Runtime.Application.Accounts
             {
                 ResourceGold = wallet.ResolvedResourceGold;
                 Tickets = wallet.ResolvedTickets;
+                Stardust = wallet.ResolvedStardust;
             }
 
             if (activeRun != null)
@@ -404,6 +486,7 @@ namespace Project333.Runtime.Application.Accounts
             {
                 ResourceGold = wallet.ResolvedResourceGold;
                 Tickets = wallet.ResolvedTickets;
+                Stardust = wallet.ResolvedStardust;
             }
 
             if (activeRun != null)
@@ -516,6 +599,7 @@ namespace Project333.Runtime.Application.Accounts
             {
                 ResourceGold = wallet.ResolvedResourceGold;
                 Tickets = wallet.ResolvedTickets;
+                Stardust = wallet.ResolvedStardust;
             }
 
             if (run != null)
@@ -536,6 +620,12 @@ namespace Project333.Runtime.Application.Accounts
                 return;
             }
 
+            EconomyConfigState.Apply(response.ResolvedEconomy);
+            if (response.PackInventory != null || response.packInventory != null)
+            {
+                ApplyPackInventory(response.ResolvedPackInventory);
+            }
+
             var account = response.ResolvedAccount;
             var wallet = response.ResolvedWallet;
             var activeRun = response.ResolvedActiveRun;
@@ -554,6 +644,7 @@ namespace Project333.Runtime.Application.Accounts
             {
                 ResourceGold = wallet.ResolvedResourceGold;
                 Tickets = wallet.ResolvedTickets;
+                Stardust = wallet.ResolvedStardust;
             }
 
             if (activeRun != null)
@@ -754,6 +845,7 @@ namespace Project333.Runtime.Application.Accounts
             {
                 ResourceGold = wallet.ResolvedResourceGold;
                 Tickets = wallet.ResolvedTickets;
+                Stardust = wallet.ResolvedStardust;
             }
 
             if (activeRun != null)
@@ -773,6 +865,7 @@ namespace Project333.Runtime.Application.Accounts
             if (replaceExisting)
             {
                 OwnedCardUpgradeLevels.Clear();
+            UnopenedPackInventory.Clear();
             }
 
             if (collection == null)
@@ -815,8 +908,11 @@ namespace Project333.Runtime.Application.Accounts
             ClearActiveRunState();
             ClearLatestRunState();
             OwnedCardUpgradeLevels.Clear();
+            UnopenedPackInventory.Clear();
             ResourceGold = 0;
             Tickets = 0;
+            Stardust = 0;
+            EconomyConfigState.Reset();
             AccountCredentialStore.DeleteKey(ScopedKey(LegacyGuestTokenKey));
             AccountCredentialStore.DeleteKey(ScopedKey(SessionTokenKey));
             AccountCredentialStore.DeleteKey(ScopedKey(RefreshTokenKey));

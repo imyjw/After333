@@ -3,6 +3,7 @@ using Project333.Runtime.Presentation.Tutorial;
 using System.Threading;
 using Project333.Runtime.Application.Accounts;
 using Project333.Runtime.Application.Ads;
+using Project333.Runtime.Presentation.Localization;
 using Project333.Runtime.Presentation.Shop;
 using Project333.Runtime.Presentation.Startup;
 using UnityEngine;
@@ -60,6 +61,7 @@ namespace Project333.Runtime.Presentation.Ads
         private bool _buttonNeedsDefaultLayout;
         private bool _buttonLabelNeedsDefaultLayout;
         private bool _statusNeedsDefaultLayout;
+        private bool _subscribedLanguageChanged;
 #if UNITY_EDITOR
         private bool _editorRefreshQueued;
 #endif
@@ -101,6 +103,7 @@ namespace Project333.Runtime.Presentation.Ads
 
         private void OnEnable()
         {
+            SubscribeLanguageChanged();
             if (IsTutorialAdMode)
             {
                 _tutorialAdLoaded = true;
@@ -133,15 +136,33 @@ namespace Project333.Runtime.Presentation.Ads
 
         private void OnDisable()
         {
+            UnsubscribeLanguageChanged();
             UnsubscribeAdService();
             CancelOperations();
         }
 
         private void OnDestroy()
         {
+            UnsubscribeLanguageChanged();
             UnsubscribeAdService();
             CancelOperations();
         }
+
+        private void SubscribeLanguageChanged()
+        {
+            if (_subscribedLanguageChanged) return;
+            After333Localization.LanguageChanged += HandleLanguageChanged;
+            _subscribedLanguageChanged = true;
+        }
+
+        private void UnsubscribeLanguageChanged()
+        {
+            if (!_subscribedLanguageChanged) return;
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            _subscribedLanguageChanged = false;
+        }
+
+        private void HandleLanguageChanged(GameLanguage _) => RefreshUi();
 
         private void OnValidate()
         {
@@ -225,6 +246,7 @@ namespace Project333.Runtime.Presentation.Ads
             }
 
             ApplyVisuals();
+            SubscribeLanguageChanged();
             RefreshUi();
 #if UNITY_EDITOR
             if (!UnityEngine.Application.isPlaying && gameObject.scene.IsValid())
@@ -244,8 +266,13 @@ namespace Project333.Runtime.Presentation.Ads
 
             if (IsTutorialAdMode)
             {
-                _watchAdButton.interactable = false; _watchAdButtonLabel.text = "광고 보고 티켓 +1";
-                if (_rewardedAdStatusText != null) { _rewardedAdStatusText.text = "튜토리얼에서는 실제 광고를 재생하지 않습니다."; _rewardedAdStatusText.gameObject.SetActive(true); }
+                _watchAdButton.interactable = false;
+                _watchAdButtonLabel.text = After333Localization.T("ad.button_watch");
+                if (_rewardedAdStatusText != null)
+                {
+                    _rewardedAdStatusText.text = After333Localization.T("ad.tutorial_disabled");
+                    _rewardedAdStatusText.gameObject.SetActive(true);
+                }
                 return;
             }
             var authenticated = AccountSessionState.IsAuthenticated;
@@ -320,12 +347,12 @@ namespace Project333.Runtime.Presentation.Ads
                 PendingRewardedAd.IsBlocking(AccountServerUrl, AccountSessionState.AccountId)) return;
             if (!AccountSessionState.IsAuthenticated)
             {
-                SetStatus("로그인 후 광고 보상을 받을 수 있습니다.");
+                SetStatus(After333Localization.T("ad.login_required"));
                 return;
             }
             if (!IsConfigured || _adService == null || !_adService.IsReady)
             {
-                SetStatus("광고가 아직 준비되지 않았습니다.");
+                SetStatus(After333Localization.T("ad.not_ready"));
                 return;
             }
             var cancellation = _cancellation;
@@ -373,7 +400,7 @@ namespace Project333.Runtime.Presentation.Ads
                 if (!_adService.TryShow(placement, attempt.ResolvedDynamicUserId, out var errorMessage))
                 {
                     PendingRewardedAd.Clear(url, owner, id); // SDK confirmed that display never began.
-                    SetStatus(errorMessage);
+                    SetStatus(After333Localization.LocalizeKoreanMessage(errorMessage, "ad."));
                     return;
                 }
                 // Playback/loading status belongs to the SDK and must not survive a closed ad.
@@ -402,27 +429,27 @@ namespace Project333.Runtime.Presentation.Ads
             if (url != AccountServerUrl || owner != AccountSessionState.AccountId) return;
             RefreshHostWalletUi();
             SetStatus(attempt.ResolvedStatus == "granted"
-                ? $"티켓 +{Mathf.Max(1, attempt.ResolvedRewardTicketCount)} 지급 완료!"
-                : "광고 보상이 지급되지 않았습니다.");
+                ? After333Localization.Tf("ad.reward_granted", Mathf.Max(1, attempt.ResolvedRewardTicketCount))
+                : After333Localization.T("ad.reward_not_granted"));
         }
         private string BuildButtonLabel(bool authenticated)
         {
             if (!IsConfigured)
             {
-                return "광고 설정 필요";
+                return After333Localization.T("ad.button_config_needed");
             }
 
             if (!authenticated)
             {
-                return "로그인 후 광고 시청";
+                return After333Localization.T("ad.button_login_required");
             }
 
             if (_adService?.IsShowing ?? false)
             {
-                return "광고 재생 중...";
+                return After333Localization.T("ad.button_playing");
             }
 
-            return "광고 보고 티켓 +1";
+            return After333Localization.T("ad.button_watch");
         }
 
         private string BuildStatusText(bool authenticated)
@@ -435,30 +462,30 @@ namespace Project333.Runtime.Presentation.Ads
 
             if (!IsConfigured)
             {
-                return "LevelPlay 설정 후 활성화됩니다.";
+                return After333Localization.T("ad.status_config_needed");
             }
 
             if (!authenticated)
             {
-                return "로그인이 필요합니다.";
+                return After333Localization.T("ad.status_login_needed");
             }
 
-            return _adService?.StatusMessage ?? string.Empty;
+            return After333Localization.LocalizeKoreanMessage(_adService?.StatusMessage, "ad.") ?? string.Empty;
         }
 
         private static string BuildEligibilityMessage(RewardedAdAttemptDto attempt)
         {
             return attempt.ResolvedReasonCode switch
             {
-                "daily_limit_reached" => "오늘 받을 수 있는 광고 티켓을 모두 받았습니다.",
-                "reward_cooldown" => $"다음 광고 보상까지 {Mathf.Max(1, attempt.ResolvedCooldownSeconds)}초 남았습니다.",
-                "server_not_configured" => "서버의 광고 보상 설정이 아직 완료되지 않았습니다.",
-                "attempt_expired" => "광고 보상 확인 시간이 만료되었습니다. 다시 시도해 주세요.",
-                "placement_mismatch" => "LevelPlay Placement 설정이 서버와 일치하지 않습니다.",
-                "app_key_mismatch" => "LevelPlay App Key 설정이 서버와 일치하지 않습니다.",
-                "attempt_rejected" => "광고 시청이 완료되지 않아 보상이 지급되지 않았습니다.",
+                "daily_limit_reached" => After333Localization.T("ad.err_daily_limit"),
+                "reward_cooldown" => After333Localization.Tf("ad.err_cooldown", Mathf.Max(1, attempt.ResolvedCooldownSeconds)),
+                "server_not_configured" => After333Localization.T("ad.err_server_not_configured"),
+                "attempt_expired" => After333Localization.T("ad.err_attempt_expired"),
+                "placement_mismatch" => After333Localization.T("ad.err_placement_mismatch"),
+                "app_key_mismatch" => After333Localization.T("ad.err_app_key_mismatch"),
+                "attempt_rejected" => After333Localization.T("ad.err_attempt_rejected"),
                 _ => string.IsNullOrWhiteSpace(attempt.ResolvedMessage)
-                    ? "지금은 광고 보상을 받을 수 없습니다."
+                    ? After333Localization.T("ad.err_generic")
                     : attempt.ResolvedMessage
             };
         }
@@ -469,31 +496,31 @@ namespace Project333.Runtime.Presentation.Ads
             if (errorMessage.Contains("404", StringComparison.OrdinalIgnoreCase) ||
                 errorMessage.Contains("Not Found", StringComparison.OrdinalIgnoreCase))
             {
-                return "광고 보상 서버가 이전 버전입니다. 서버를 최신 코드로 다시 실행해 주세요.";
+                return After333Localization.T("ad.err_outdated_server");
             }
 
             if (errorMessage.Contains("server_not_configured", StringComparison.OrdinalIgnoreCase))
             {
-                return "서버의 LevelPlay 광고 보상 설정이 아직 완료되지 않았습니다.";
+                return After333Localization.T("ad.err_server_levelplay");
             }
 
             if (errorMessage.Contains("db_not_configured", StringComparison.OrdinalIgnoreCase))
             {
-                return "광고 보상 DB가 연결되지 않았습니다. 서버 설정을 확인해 주세요.";
+                return After333Localization.T("ad.err_db_unavailable");
             }
 
             if (errorMessage.Contains("401", StringComparison.OrdinalIgnoreCase) ||
                 errorMessage.Contains("Unauthorized", StringComparison.OrdinalIgnoreCase))
             {
-                return "로그인 세션을 확인하지 못했습니다. 다시 로그인해 주세요.";
+                return After333Localization.T("ad.err_session");
             }
 
             if (errorMessage.Contains("429", StringComparison.OrdinalIgnoreCase))
             {
-                return "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.";
+                return After333Localization.T("ad.err_rate_limited");
             }
 
-            return "광고 보상 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+            return After333Localization.T("ad.err_network");
         }
 
         private void SetStatus(string message)

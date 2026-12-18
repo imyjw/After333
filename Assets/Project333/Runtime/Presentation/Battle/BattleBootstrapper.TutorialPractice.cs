@@ -7,6 +7,7 @@ using Project333.Runtime.Application.Services;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Domain.Board;
 using Project333.Runtime.Presentation.Hand;
+using Project333.Runtime.Presentation.Localization;
 using Project333.Runtime.Presentation.Tutorial;
 using UnityEngine;
 
@@ -36,7 +37,7 @@ namespace Project333.Runtime.Presentation.Battle
         public void ConfigureTutorialChapterFour(TutorialSession session, Func<bool> canInteract,
             Action<TutorialAction> completed, Action selectionCanceled)
         {
-            if (!TutorialRuntimeIsolation.IsActive || session == null || (session.Chapter != 4 && session.Chapter != 5))
+            if (!TutorialRuntimeIsolation.IsActive || session == null || !session.IsBattleLesson)
                 throw new InvalidOperationException("Chapter four requires its isolated tutorial host.");
             _tutorialCanInteract = canInteract; _tutorialCompleted = completed; _tutorialSelectionCanceled = selectionCanceled;
             if (!_tutorialChapterFour || _tutorialSession != session || _tutorialRevision != session.Revision)
@@ -51,7 +52,7 @@ namespace Project333.Runtime.Presentation.Battle
                 _endTurnSubmittedBattle = null; _endTurnSubmittedNumber = -1;
                 ConfigureLocalInput();
                 _cardDefinitionProvider = _cardCatalogAsset.CreateProvider();
-                _battleGateway = session.Chapter == 5 ? TutorialCombatBattle.Create(_cardDefinitionProvider) : TutorialResourceBattle.Create(_cardDefinitionProvider);
+                _battleGateway = session.Chapter == TutorialSession.CombatChapter ? TutorialCombatBattle.Create(_cardDefinitionProvider) : TutorialResourceBattle.Create(_cardDefinitionProvider);
                 _battleScreenPresenter?.ResetTutorialPractice();
                 _battleScreenPresenter?.Bind(this); _battleScreenPresenter?.SetBattleUiVisible(true);
                 _battleScreenPresenter?.TutorialHand?.SetExpanded(false);
@@ -59,14 +60,14 @@ namespace Project333.Runtime.Presentation.Battle
                 ClearCombatLog(); InitializeTutorialCombatLog();
                 RefreshPresenter();
             }
-            _tutorialChapterFive = session.Chapter == 5;
+            _tutorialChapterFive = session.Chapter == TutorialSession.CombatChapter;
             if (_tutorialChapterFive) ConfigureTutorialCombatStage();
             if (!_tutorialGrantApplied && session.CurrentStep.Cue == TutorialCue.PracticeGrant)
             {
                 _tutorialGrantApplied = true;
                 var grant = TutorialResourceBattle.GrantPracticeResources(CurrentBattleState);
                 TutorialGoldGrant = grant.Gold; TutorialManaGrant = grant.Mana;
-                AddCombatLogEntry("연습 자원: 마나 +" + TutorialManaGrant + " · 골드 +" + TutorialGoldGrant);
+                AddCombatLogEntry(After333Localization.Tf("battle.tutorial_resources", TutorialManaGrant, TutorialGoldGrant));
                 RefreshPresenter();
             }
         }

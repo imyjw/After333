@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 
 namespace Project333.Runtime.Presentation
@@ -54,12 +55,12 @@ namespace Project333.Runtime.Presentation
 
         public static string FormatDisplay(ClientBuildMetadata metadata)
         {
-            var title = $"After333 {metadata.ApplicationVersion}";
-            if (metadata.BuildId == "editor") return title + "\nUnity Editor · 빌드 전";
-            if (metadata.BuildId == "unavailable") return title + "\n빌드 정보 없음";
+            var title = $"33OR3 {metadata.ApplicationVersion}";
+            if (metadata.BuildId == "editor") return After333Localization.Tf("build.editor", title);
+            if (metadata.BuildId == "unavailable") return After333Localization.Tf("build.unavailable", title);
             var timestamp = DateTimeOffset.ParseExact(metadata.BuiltAtUtc, "O", CultureInfo.InvariantCulture)
                 .UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
-            return $"{title}\n빌드 {metadata.BuildId}\n{timestamp}";
+            return After333Localization.Tf("build.label", title, metadata.BuildId, timestamp);
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]

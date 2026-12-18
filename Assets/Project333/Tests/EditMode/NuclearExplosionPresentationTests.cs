@@ -79,7 +79,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(board, Is.Not.Null);
                 board.ApplyResponsiveLayoutNow();
                 Canvas.ForceUpdateCanvases();
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 host = new GameObject("ActualSceneNuclearFixture");
                 var effect = host.AddComponent<NuclearExplosionVfx>();
                 foreach (var caster in new[] { PlayerId.Player, PlayerId.AI, PlayerId.Player })
@@ -124,7 +124,7 @@ namespace Project333.Tests.EditMode
                 }
                 Object.Destroy(host);
                 host = null;
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 Assert.That(Object.FindObjectsByType<Image>(FindObjectsSortMode.None).Any(i => i.name == "NuclearMushroomExplosion"), Is.False);
                 yield return new ExitPlayMode();
             }
@@ -175,9 +175,9 @@ namespace Project333.Tests.EditMode
             {
                 fixture.Play(PlayerId.Player);
                 fixture.Bootstrapper.CancelCombatPresentation();
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 System.Threading.Thread.Sleep(250);
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 fixture.Play(PlayerId.Player);
                 typeof(NuclearExplosionVfx).GetMethod("LateUpdate", Hidden).Invoke(fixture.Effect, null);
                 Assert.That(fixture.Image.sprite.name, Is.EqualTo("MushroomExplosion_00"), "A hitch before casting is not animation age.");
@@ -218,7 +218,7 @@ namespace Project333.Tests.EditMode
                     fixture.Play(PlayerId.AI);
                     Assert.That(fixture.Effect.GetComponents<AudioSource>().Length, Is.EqualTo(1));
                     Object.Destroy(fixture.Effect);
-                    yield return null;
+                    yield return PlayerLoopFrames.Next();
                     Assert.That(fixture.Root.GetComponentsInChildren<Image>(true).Any(i => i.name == "NuclearMushroomExplosion"), Is.False);
                 }
             }

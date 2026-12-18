@@ -890,6 +890,12 @@ namespace Project333.Runtime.Application.Accounts
         public string[] latestDeckCardIds;
         public string[] latestDraftPickCardIds;
         public string[] latestDraftOfferCardIds;
+        // CC-20261213-02: server economy numbers (prices, upgrade costs, rewards) shown by the app.
+        public EconomyConfigDto Economy;
+        public EconomyConfigDto economy;
+        // AG-20261213-02: unopened card packs in user_pack_inventory.
+        public PackInventoryItemDto[] PackInventory;
+        public PackInventoryItemDto[] packInventory;
 
         public AuthAccountDto ResolvedAccount => Account ?? account;
         public WalletDto ResolvedWallet => Wallet ?? wallet;
@@ -904,6 +910,9 @@ namespace Project333.Runtime.Application.Accounts
         public IReadOnlyList<string> ResolvedLatestDeckCardIds => LatestDeckCardIds ?? latestDeckCardIds ?? Array.Empty<string>();
         public IReadOnlyList<string> ResolvedLatestDraftPickCardIds => LatestDraftPickCardIds ?? latestDraftPickCardIds ?? Array.Empty<string>();
         public IReadOnlyList<string> ResolvedLatestDraftOfferCardIds => LatestDraftOfferCardIds ?? latestDraftOfferCardIds ?? Array.Empty<string>();
+        public EconomyConfigDto ResolvedEconomy => Economy != null && Economy.ResolvedVersion > 0 ? Economy : economy;
+        public IReadOnlyList<PackInventoryItemDto> ResolvedPackInventory =>
+            PackInventory != null && PackInventory.Length > 0 ? PackInventory : (packInventory ?? Array.Empty<PackInventoryItemDto>());
     }
 
     [Serializable]
@@ -927,12 +936,15 @@ namespace Project333.Runtime.Application.Accounts
     {
         public long ResourceGold;
         public int Tickets;
+        public long Stardust;
 
         public long resourceGold;
         public int tickets;
+        public long stardust;
 
         public long ResolvedResourceGold => ResourceGold != 0 ? ResourceGold : resourceGold;
         public int ResolvedTickets => Tickets != 0 ? Tickets : tickets;
+        public long ResolvedStardust => Stardust != 0 ? Stardust : stardust;
     }
 
     [Serializable]

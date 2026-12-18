@@ -4,6 +4,7 @@ using Project333.Runtime.Application.Online;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Domain.Cards;
 using Project333.Runtime.Infrastructure.Data;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 
 namespace Project333.Runtime.Presentation.Battle
@@ -310,8 +311,8 @@ namespace Project333.Runtime.Presentation.Battle
                 Owner = ToRowOwner(first.SourceOwnerId),
                 Tone = CombatLogRowTone.Default,
                 Icon = CombatLogRowIcon.Draw,
-                PrimaryText = ColorizeName($"카드 드로우 ×{drawCount}", first.SourceOwnerId),
-                BadgeText = $"드로우 +{totalCards}",
+                PrimaryText = ColorizeName(After333Localization.Tf("battle.row_draws", drawCount), first.SourceOwnerId),
+                BadgeText = After333Localization.Tf("battle.row_draw_badge", totalCards),
                 BadgeColor = MagicBadgeColor,
                 SourceIndex = index,
                 HasHoldPreview = customPreview != null && customPreview.HasHoldPreview,
@@ -445,7 +446,7 @@ namespace Project333.Runtime.Presentation.Battle
                 Owner = ToRowOwner(first.SourceOwnerId),
                 Tone = CombatLogRowTone.Subtle,
                 Icon = CombatLogRowIcon.ResourcePower,
-                PrimaryText = $"{ColorizeName($"전력 유지비 ×{distinctUnits}", first.SourceOwnerId)}",
+                PrimaryText = ColorizeName(After333Localization.Tf("battle.row_upkeep", distinctUnits), first.SourceOwnerId),
                 SourceIndex = index,
                 HasHoldPreview = previewEntry != null && previewEntry.HasHoldPreview,
                 CustomHoldPreviewEntry = previewEntry,
@@ -529,7 +530,7 @@ namespace Project333.Runtime.Presentation.Battle
                 Owner = ToRowOwner(first.SourceOwnerId),
                 Tone = CombatLogRowTone.Subtle,
                 Icon = CombatLogRowIcon.Move,
-                PrimaryText = $"{coloredSource} 이동",
+                PrimaryText = After333Localization.Tf("battle.row_moved", coloredSource),
                 BadgeText = $"×{moveCount}",
                 BadgeColor = SubtleBadgeColor,
                 SourceIndex = index,
@@ -632,8 +633,10 @@ namespace Project333.Runtime.Presentation.Battle
                 Owner = ToRowOwner(first.TargetOwnerId),
                 Tone = CombatLogRowTone.Default,
                 Icon = CombatLogRowIcon.Damage,
-                PrimaryText = "낙진 피해",
-                BadgeText = totalDamage > 0 ? $"{hitCount}대상 -{totalDamage}" : $"{hitCount}대상",
+                PrimaryText = After333Localization.T("battle.row_fallout"),
+                BadgeText = totalDamage > 0
+                    ? After333Localization.Tf("battle.row_hits_damage", hitCount, totalDamage)
+                    : After333Localization.Tf("battle.row_hits", hitCount),
                 BadgeColor = FixedBadgeColor,
                 SourceIndex = index,
                 HasHoldPreview = headerPreview != null && headerPreview.HasHoldPreview,
@@ -672,6 +675,7 @@ namespace Project333.Runtime.Presentation.Battle
                 case BattleCombatLogEntryType.BattleEnded:
                 case BattleCombatLogEntryType.UpgradeApplied:
                 case BattleCombatLogEntryType.CardDrawn:
+                case BattleCombatLogEntryType.HandFullDiscarded:
                 case BattleCombatLogEntryType.TrapInstalled:
                 case BattleCombatLogEntryType.TimedBombCountdown:
                 case BattleCombatLogEntryType.PersistentEffectTriggered:
@@ -820,12 +824,12 @@ namespace Project333.Runtime.Presentation.Battle
                 }
 
                 var parts = new List<string>(3);
-                if (actionCount > 0) parts.Add($"행동 {actionCount}");
-                if (totalDamage > 0) parts.Add($"피해 -{totalDamage}");
-                if (killCount > 0) parts.Add($"처치 {killCount}");
+                if (actionCount > 0) parts.Add(After333Localization.Tf("battle.row_actions", actionCount));
+                if (totalDamage > 0) parts.Add(After333Localization.Tf("battle.row_damage", totalDamage));
+                if (killCount > 0) parts.Add(After333Localization.Tf("battle.row_kills", killCount));
                 currentDivider.CollapsedSummaryText = parts.Count > 0
                     ? $"{currentDivider.PrimaryText} — {string.Join(" · ", parts)}"
-                    : $"{currentDivider.PrimaryText} (접힘)";
+                    : After333Localization.Tf("battle.row_collapsed", currentDivider.PrimaryText);
 
                 var isCollapsed = collapsedTurnKeys != null &&
                                   !string.IsNullOrEmpty(currentDivider.TurnGroupKey) &&
@@ -1046,7 +1050,7 @@ namespace Project333.Runtime.Presentation.Battle
                 row.PrimaryText = $"{coloredSource} → {coloredTarget}";
                 row.ExtraBadgeSegments.Add(new CombatLogBadgeSegment(
                     CombatLogRowIcon.Heal,
-                    healed > 0 ? $"+{healed}" : "회복",
+                    healed > 0 ? $"+{healed}" : After333Localization.T("battle.row_heal"),
                     HealBadgeColor));
                 if (follow.HasHoldPreview)
                 {
@@ -1061,12 +1065,12 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 // 기가 팩토리: "기가 팩토리 → {기계 카드 / 카드} [액티브 획득]" (free active since 2026-12-07)
                 var targetText = string.IsNullOrWhiteSpace(follow.TargetCardId)
-                    ? "카드"
+                    ? After333Localization.T("battle.card_generic")
                     : ColorizeName(ResolveCardName(follow.TargetCardId, cardNameResolver), follow.TargetOwnerId);
                 row.PrimaryText = $"{coloredSource} → {targetText}";
                 row.ExtraBadgeSegments.Add(new CombatLogBadgeSegment(
                     CombatLogRowIcon.Draw,
-                    "획득",
+                    After333Localization.T("battle.row_gained"),
                     MagicBadgeColor));
                 if (follow.HasHoldPreview)
                 {
@@ -1099,8 +1103,8 @@ namespace Project333.Runtime.Presentation.Battle
                 }
 
                 var label = next.EntryType == BattleCombatLogEntryType.HidingApplied
-                    ? "은신"
-                    : $"봉인 {Math.Max(1, next.Amount)}턴";
+                    ? After333Localization.T("battle.row_stealth")
+                    : After333Localization.Tf("battle.row_sealed", Math.Max(1, next.Amount));
                 if (string.IsNullOrEmpty(row.BadgeText))
                 {
                     row.BadgeText = label;
@@ -1167,7 +1171,7 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 row.ExtraBadgeSegments.Add(new CombatLogBadgeSegment(
                     CombatLogRowIcon.Draw,
-                    $"드로우 +{Math.Max(1, follow.Amount)}",
+                    After333Localization.Tf("battle.row_draw_badge", Math.Max(1, follow.Amount)),
                     MagicBadgeColor));
                 if (follow.HasHoldPreview)
                 {
@@ -1382,23 +1386,25 @@ namespace Project333.Runtime.Presentation.Battle
                 case BattleCombatLogEntryType.BattleStarted:
                     row.Kind = CombatLogRowKind.BattleBanner;
                     row.Owner = ToRowOwner(entry.SourceOwnerId);
-                    row.PrimaryText = entry.SourceOwnerId == PlayerId.Player ? "전투 시작 · 내 선공" : "전투 시작 · 상대 선공";
+                    row.PrimaryText = After333Localization.T(entry.SourceOwnerId == PlayerId.Player
+                        ? "battle.row_start_mine"
+                        : "battle.row_start_opponent");
                     return row;
 
                 case BattleCombatLogEntryType.TurnStarted:
                     row.Kind = CombatLogRowKind.TurnDivider;
                     row.Owner = ToRowOwner(entry.SourceOwnerId);
                     row.TurnGroupKey = $"turn:{Math.Max(1, entry.TurnNumber)}:{(int)entry.SourceOwnerId}";
-                    row.PrimaryText = entry.SourceOwnerId == PlayerId.Player
-                        ? $"{Math.Max(1, entry.TurnNumber)}턴 · 내 턴"
-                        : $"{Math.Max(1, entry.TurnNumber)}턴 · 상대 턴";
+                    row.PrimaryText = After333Localization.Tf(
+                        entry.SourceOwnerId == PlayerId.Player ? "battle.row_turn_mine" : "battle.row_turn_opponent",
+                        Math.Max(1, entry.TurnNumber));
                     return row;
 
                 case BattleCombatLogEntryType.TurnTimedOut:
                     row.Tone = CombatLogRowTone.Subtle;
                     row.Icon = CombatLogRowIcon.Status;
-                    row.PrimaryText = "시간 초과 · 턴 종료";
-                    row.BadgeText = "초과";
+                    row.PrimaryText = After333Localization.T("battle.row_timeout");
+                    row.BadgeText = After333Localization.T("battle.row_timeout_badge");
                     row.BadgeColor = SubtleBadgeColor;
                     return row;
 
@@ -1406,32 +1412,32 @@ namespace Project333.Runtime.Presentation.Battle
                     row.Kind = CombatLogRowKind.BattleBanner;
                     row.Owner = entry.IsDraw ? CombatLogRowOwner.Neutral : ToRowOwner(entry.TargetOwnerId);
                     row.Tone = CombatLogRowTone.Highlight;
-                    row.PrimaryText = entry.IsDraw
-                        ? "전투 종료 · 무승부"
-                        : (entry.TargetOwnerId == PlayerId.Player ? "전투 종료 · 승리" : "전투 종료 · 패배");
+                    row.PrimaryText = After333Localization.T(entry.IsDraw
+                        ? "battle.row_end_draw"
+                        : (entry.TargetOwnerId == PlayerId.Player ? "battle.row_end_win" : "battle.row_end_loss"));
                     return row;
 
                 case BattleCombatLogEntryType.UnitSummoned:
                     row.Icon = CombatLogRowIcon.Summon;
-                    row.PrimaryText = $"{coloredSource} 소환";
+                    row.PrimaryText = After333Localization.Tf("battle.row_summoned", coloredSource);
                     return row;
 
                 case BattleCombatLogEntryType.BuildingConstructed:
                     row.Icon = CombatLogRowIcon.Build;
-                    row.PrimaryText = $"{coloredSource} 건설";
+                    row.PrimaryText = After333Localization.Tf("battle.row_built", coloredSource);
                     return row;
 
                 case BattleCombatLogEntryType.OccupantMoved:
                     row.Tone = CombatLogRowTone.Subtle;
                     row.Icon = CombatLogRowIcon.Move;
-                    row.PrimaryText = $"{coloredSource} 이동";
+                    row.PrimaryText = After333Localization.Tf("battle.row_moved", coloredSource);
                     return row;
 
                 case BattleCombatLogEntryType.OccupantsSwapped:
                     row.Tone = CombatLogRowTone.Subtle;
                     row.Icon = CombatLogRowIcon.Move;
                     row.PrimaryText = $"{coloredSource} · {coloredTarget}";
-                    row.BadgeText = "교환";
+                    row.BadgeText = After333Localization.T("battle.row_swap");
                     row.BadgeColor = SubtleBadgeColor;
                     return row;
 
@@ -1444,7 +1450,7 @@ namespace Project333.Runtime.Presentation.Battle
                     row.PrimaryText = string.IsNullOrWhiteSpace(entry.TargetCardId)
                         ? coloredSource
                         : $"{coloredSource} → {coloredTarget}";
-                    row.BadgeText = string.IsNullOrEmpty(triggerSuffix) ? "마법" : triggerSuffix.Trim();
+                    row.BadgeText = string.IsNullOrEmpty(triggerSuffix) ? After333Localization.T("battle.row_spell") : triggerSuffix.Trim();
                     row.BadgeColor = MagicBadgeColor;
                     return row;
 
@@ -1479,9 +1485,9 @@ namespace Project333.Runtime.Presentation.Battle
                 case BattleCombatLogEntryType.TrapInstalled:
                     row.Icon = CombatLogRowIcon.Trap;
                     row.PrimaryText = entry.SourceOwnerId == PlayerId.Player && !string.IsNullOrWhiteSpace(entry.SourceCardId)
-                        ? $"{coloredSource} 설치"
-                        : "트랩 설치";
-                    row.BadgeText = "트랩";
+                        ? (After333Localization.IsEnglish ? $"{coloredSource} Armed" : $"{coloredSource} 설치")
+                        : (After333Localization.IsEnglish ? "Trap Armed" : "트랩 설치");
+                    row.BadgeText = After333Localization.IsEnglish ? "Trap" : "트랩";
                     row.BadgeColor = GoldColor;
                     return row;
 
@@ -1496,13 +1502,13 @@ namespace Project333.Runtime.Presentation.Battle
                 case BattleCombatLogEntryType.ActiveEffectActivated:
                     row.Icon = CombatLogRowIcon.Spell;
                     row.PrimaryText = coloredSource;
-                    row.BadgeText = "액티브";
+                    row.BadgeText = After333Localization.IsEnglish ? "Active" : "액티브";
                     row.BadgeColor = MagicBadgeColor;
                     return row;
 
                 case BattleCombatLogEntryType.ShielderRedirected:
                     row.Icon = CombatLogRowIcon.Shield;
-                    row.PrimaryText = $"{coloredSource} → {coloredTarget} 보호";
+                    row.PrimaryText = After333Localization.Tf("battle.row_protected", coloredSource, coloredTarget);
                     ApplyTargetOutcomeBadge(row, entry.SourceHpHistory, entry.SourceRemoved, entry.SourceDamagePrevented, DamageType.Physical, 0, string.Empty);
                     return row;
 
@@ -1511,15 +1517,15 @@ namespace Project333.Runtime.Presentation.Battle
                     row.Tone = CombatLogRowTone.Highlight;
                     row.Icon = CombatLogRowIcon.Shield;
                     row.PrimaryText = coloredTarget;
-                    row.BadgeText = "불굴";
+                    row.BadgeText = After333Localization.T("battle.keyword_endure");
                     row.BadgeColor = GoldColor;
                     return row;
 
                 case BattleCombatLogEntryType.TimedBombCountdown:
                     row.Tone = CombatLogRowTone.Subtle;
                     row.Icon = CombatLogRowIcon.Status;
-                    row.PrimaryText = $"{coloredSource} 카운트다운";
-                    row.BadgeText = string.IsNullOrEmpty(triggerSuffix) ? "대기" : triggerSuffix.Trim();
+                    row.PrimaryText = After333Localization.Tf("battle.row_countdown", coloredSource);
+                    row.BadgeText = string.IsNullOrEmpty(triggerSuffix) ? After333Localization.T("battle.row_waiting") : triggerSuffix.Trim();
                     row.BadgeColor = SubtleBadgeColor;
                     return row;
 
@@ -1527,8 +1533,8 @@ namespace Project333.Runtime.Presentation.Battle
                     var isClosedDoor = string.Equals(entry.SourceCardId, ClosedDoorTrainingRules.CardId, StringComparison.OrdinalIgnoreCase);
                     row.Tone = CombatLogRowTone.Subtle;
                     row.Icon = isClosedDoor ? CombatLogRowIcon.Status : CombatLogRowIcon.Spell;
-                    row.PrimaryText = $"{coloredSource} 발동";
-                    row.BadgeText = string.IsNullOrEmpty(triggerSuffix) ? "발동" : triggerSuffix.Trim();
+                    row.PrimaryText = After333Localization.Tf("battle.row_triggered", coloredSource);
+                    row.BadgeText = string.IsNullOrEmpty(triggerSuffix) ? After333Localization.T("battle.row_trigger_badge") : triggerSuffix.Trim();
                     row.BadgeColor = isClosedDoor ? StatusBadgeColor : MagicBadgeColor;
                     return row;
 
@@ -1548,26 +1554,34 @@ namespace Project333.Runtime.Presentation.Battle
                     row.BadgeColor = HealBadgeColor;
                     return row;
 
+                case BattleCombatLogEntryType.HandFullDiscarded:
+                    row.Owner = ToRowOwner(entry.SourceOwnerId);
+                    row.Icon = CombatLogRowIcon.Draw;
+                    row.PrimaryText = coloredSource;
+                    row.BadgeText = After333Localization.T("battle.row_discarded");
+                    row.BadgeColor = KillBadgeColor;
+                    return row;
+
                 case BattleCombatLogEntryType.CardDrawn:
                     row.Icon = CombatLogRowIcon.Draw;
                     row.PrimaryText = coloredSource;
-                    row.BadgeText = $"드로우 +{Math.Max(1, entry.Amount)}";
+                    row.BadgeText = After333Localization.Tf("battle.row_draw_badge", Math.Max(1, entry.Amount));
                     row.BadgeColor = MagicBadgeColor;
                     return row;
 
                 case BattleCombatLogEntryType.CardGenerated:
                     row.Icon = CombatLogRowIcon.Draw;
                     row.PrimaryText = string.IsNullOrWhiteSpace(entry.TargetCardId)
-                        ? $"{coloredSource} → 카드"
+                        ? $"{coloredSource} → {After333Localization.T("battle.card_generic")}"
                         : $"{coloredSource} → {coloredTarget}";
-                    row.BadgeText = "획득";
+                    row.BadgeText = After333Localization.T("battle.row_gained");
                     row.BadgeColor = MagicBadgeColor;
                     return row;
 
                 case BattleCombatLogEntryType.DestructionMarked:
                     row.Icon = CombatLogRowIcon.Skull;
                     row.PrimaryText = $"{coloredSource} → {coloredTarget}";
-                    row.BadgeText = "파괴 표식";
+                    row.BadgeText = After333Localization.T("battle.row_destroy_mark");
                     row.BadgeColor = KillBadgeColor;
                     return row;
 
@@ -1583,48 +1597,48 @@ namespace Project333.Runtime.Presentation.Battle
                     row.Owner = ToRowOwner(entry.TargetOwnerId);
                     row.Tone = CombatLogRowTone.Highlight;
                     row.Icon = CombatLogRowIcon.Skull;
-                    row.PrimaryText = $"{coloredTarget} 처치";
+                    row.PrimaryText = After333Localization.Tf("battle.row_defeated", coloredTarget);
                     row.BadgeUsesSkullIcon = true;
                     row.BadgeColor = KillBadgeColor;
                     return row;
 
                 case BattleCombatLogEntryType.DrainedApplied:
-                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, "방전", false);
+                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, After333Localization.IsEnglish ? "Drained" : "방전", false);
                 case BattleCombatLogEntryType.DrainedCleared:
-                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, "방전 해제", true);
+                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, After333Localization.IsEnglish ? "Drained Cleared" : "방전 해제", true);
                 case BattleCombatLogEntryType.StunApplied:
-                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, "스턴", false);
+                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, After333Localization.IsEnglish ? "Stun" : "스턴", false);
                 case BattleCombatLogEntryType.StunCleared:
-                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, "스턴 해제", true);
+                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, After333Localization.IsEnglish ? "Stun Cleared" : "스턴 해제", true);
                 case BattleCombatLogEntryType.FreezeApplied:
-                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, "빙결", false);
+                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, After333Localization.IsEnglish ? "Frozen" : "빙결", false);
                 case BattleCombatLogEntryType.FreezeCleared:
-                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, "빙결 해제", true);
+                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, After333Localization.IsEnglish ? "Frozen Cleared" : "빙결 해제", true);
                 case BattleCombatLogEntryType.ErasureApplied:
-                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, "망각", false);
+                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, After333Localization.IsEnglish ? "Oblivion" : "망각", false);
                 case BattleCombatLogEntryType.ErasureCleared:
-                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, "망각 해제", true);
+                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, After333Localization.IsEnglish ? "Oblivion Cleared" : "망각 해제", true);
                 case BattleCombatLogEntryType.HidingApplied:
-                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, "은신", false);
+                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, After333Localization.IsEnglish ? "Stealth" : "은신", false);
                 case BattleCombatLogEntryType.HidingRevealed:
-                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, "은신 해제", true);
+                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, After333Localization.IsEnglish ? "Stealth Revealed" : "은신 해제", true);
                 case BattleCombatLogEntryType.HuanShuApplied:
-                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, "환술", false);
+                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, After333Localization.IsEnglish ? "Huan Shu" : "환술", false);
                 case BattleCombatLogEntryType.HuanShuCleared:
-                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, "환술 해제", true);
+                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, After333Localization.IsEnglish ? "Huan Shu Cleared" : "환술 해제", true);
                 case BattleCombatLogEntryType.SealboundApplied:
-                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, $"봉인 {Math.Max(1, entry.Amount)}턴", false);
+                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, After333Localization.IsEnglish ? $"Sealed {Math.Max(1, entry.Amount)}T" : $"봉인 {Math.Max(1, entry.Amount)}턴", false);
                 case BattleCombatLogEntryType.SealboundReleased:
-                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, "봉인 해제", true);
+                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, After333Localization.IsEnglish ? "Seal Released" : "봉인 해제", true);
 
                 case BattleCombatLogEntryType.DemonKingRevivalStarted:
-                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, $"봉인 {Math.Max(1, entry.Amount)}턴", false);
+                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, After333Localization.IsEnglish ? $"Sealed {Math.Max(1, entry.Amount)}T" : $"봉인 {Math.Max(1, entry.Amount)}턴", false);
 
                 case BattleCombatLogEntryType.DemonKingRevived:
                     row.Owner = ToRowOwner(entry.TargetOwnerId);
                     row.Tone = CombatLogRowTone.Highlight;
                     row.Icon = CombatLogRowIcon.Buff;
-                    row.PrimaryText = $"{coloredTarget} 부활";
+                    row.PrimaryText = After333Localization.IsEnglish ? $"{coloredTarget} Revived" : $"{coloredTarget} 부활";
                     row.BadgeText = $"+{Math.Max(0, entry.AttackBonus)}";
                     row.BadgeColor = GoldColor;
                     return row;
@@ -1632,15 +1646,15 @@ namespace Project333.Runtime.Presentation.Battle
                 case BattleCombatLogEntryType.OccupantControlled:
                     row.Tone = CombatLogRowTone.Highlight;
                     row.Icon = CombatLogRowIcon.Status;
-                    row.PrimaryText = $"고독 → {coloredSource}";
-                    row.BadgeText = "복종";
+                    row.PrimaryText = $"{After333Localization.ResolveUiCardName("Gu", "고독")} → {coloredSource}";
+                    row.BadgeText = After333Localization.IsEnglish ? "Control" : "복종";
                     row.BadgeColor = StatusBadgeColor;
                     return row;
 
                 case BattleCombatLogEntryType.HuanShuRedirected:
                     row.Icon = CombatLogRowIcon.Status;
                     row.PrimaryText = $"{coloredSource} → {coloredTarget}";
-                    row.BadgeText = "환술";
+                    row.BadgeText = After333Localization.IsEnglish ? "Huan Shu" : "환술";
                     row.BadgeColor = StatusBadgeColor;
                     return row;
 
@@ -1672,7 +1686,7 @@ namespace Project333.Runtime.Presentation.Battle
                 }
                 else if (entry.SourceDamagePrevented)
                 {
-                    row.SourceBadgeText = "방어";
+                    row.SourceBadgeText = After333Localization.T("battle.row_blocked");
                     row.SourceBadgeColor = SubtleBadgeColor;
                 }
                 else
@@ -1717,7 +1731,7 @@ namespace Project333.Runtime.Presentation.Battle
             var cause = ResolveShortHealCause(entry.ValueCause, entry.SourceCardId);
             row.PrimaryText = $"{ColorizeName(cause, entry.TargetOwnerId)} → {coloredTarget}";
             var healed = ComputeHealDelta(entry.TargetHpHistory, entry.Amount);
-            row.BadgeText = healed > 0 ? $"+{healed}{triggerSuffix}" : $"회복{triggerSuffix}";
+            row.BadgeText = (healed > 0 ? $"+{healed}" : After333Localization.T("battle.row_heal")) + triggerSuffix;
             row.BadgeColor = HealBadgeColor;
         }
 
@@ -1759,7 +1773,7 @@ namespace Project333.Runtime.Presentation.Battle
             if (prevented)
             {
                 // User decision 2026-12-08: an Invincible stop shows "무적" (like its popup); others keep "방어".
-                row.BadgeText = invinciblePrevented ? $"무적{triggerSuffix}" : $"방어{triggerSuffix}";
+                row.BadgeText = After333Localization.T(invinciblePrevented ? "battle.keyword_invincible" : "battle.row_blocked") + triggerSuffix;
                 row.BadgeColor = SubtleBadgeColor;
                 return;
             }
@@ -1773,10 +1787,10 @@ namespace Project333.Runtime.Presentation.Battle
         {
             if (string.IsNullOrWhiteSpace(fallbackLine)) return null;
             var trimmed = fallbackLine.Trim();
-            if (trimmed == "전투 기록이 없습니다.") return null;
-            var owner = trimmed.StartsWith("플레이어", StringComparison.Ordinal)
+            if (After333Localization.IsStockText(trimmed, "battle.log_empty")) return null;
+            var owner = trimmed.StartsWith(After333Localization.T("battle.owner_player"), StringComparison.Ordinal)
                 ? CombatLogRowOwner.Player
-                : (trimmed.StartsWith("상대방", StringComparison.Ordinal) ? CombatLogRowOwner.Opponent : CombatLogRowOwner.Neutral);
+                : (trimmed.StartsWith(After333Localization.T("battle.owner_opponent"), StringComparison.Ordinal) ? CombatLogRowOwner.Opponent : CombatLogRowOwner.Neutral);
             return new CombatLogCompactRowModel
             {
                 Kind = CombatLogRowKind.Normal,
@@ -1820,43 +1834,46 @@ namespace Project333.Runtime.Presentation.Battle
 
         private static string ResolveShortDamageCause(BattleValueChangeCause cause, string sourceName)
         {
+            var isEn = After333Localization.IsEnglish;
             return cause switch
             {
-                BattleValueChangeCause.RedDragon => "레드 드래곤",
-                BattleValueChangeCause.Firewall => "파이어월",
-                BattleValueChangeCause.Piercing => "관통",
-                BattleValueChangeCause.NuclearPowerPlant => "원자력 발전소",
-                BattleValueChangeCause.Fallout => "낙진",
-                BattleValueChangeCause.BiochemicalBomb => "생화학폭탄",
-                BattleValueChangeCause.DeckExhaustion => "덱 고갈",
+                BattleValueChangeCause.RedDragon => isEn ? "Red Dragon" : "레드 드래곤",
+                BattleValueChangeCause.Firewall => isEn ? "Firewall" : "파이어월",
+                BattleValueChangeCause.Piercing => isEn ? "Piercing" : "관통",
+                BattleValueChangeCause.NuclearPowerPlant => isEn ? "Nuclear Power Plant" : "원자력 발전소",
+                BattleValueChangeCause.Fallout => isEn ? "Fallout" : "낙진",
+                BattleValueChangeCause.BiochemicalBomb => isEn ? "Biochemical Bomb" : "생화학폭탄",
+                BattleValueChangeCause.DeckExhaustion => isEn ? "Deck Empty" : "덱 고갈",
                 BattleValueChangeCause.Spell => sourceName,
-                _ => string.IsNullOrWhiteSpace(sourceName) ? "효과" : sourceName
+                _ => string.IsNullOrWhiteSpace(sourceName) ? (isEn ? "Effect" : "효과") : sourceName
             };
         }
 
         private static string ResolveShortHealCause(BattleValueChangeCause cause, string sourceCardId)
         {
+            var isEn = After333Localization.IsEnglish;
             return cause switch
             {
-                BattleValueChangeCause.LifeSteal => "흡혈",
-                BattleValueChangeCause.BlueDragon => "블루 드래곤",
-                BattleValueChangeCause.GreenDragon => "청룡",
-                BattleValueChangeCause.Spell when string.Equals(sourceCardId, NanoMachineRules.CardId, StringComparison.OrdinalIgnoreCase) => "나노머신",
-                BattleValueChangeCause.Spell when string.Equals(sourceCardId, HPPotionRules.CardId, StringComparison.OrdinalIgnoreCase) => "체력 포션",
-                BattleValueChangeCause.Spell when string.Equals(sourceCardId, FastingPillRules.CardId, StringComparison.OrdinalIgnoreCase) => "벽곡단",
+                BattleValueChangeCause.LifeSteal => isEn ? "Lifesteal" : "흡혈",
+                BattleValueChangeCause.BlueDragon => isEn ? "Blue Dragon" : "블루 드래곤",
+                BattleValueChangeCause.GreenDragon => isEn ? "Green Dragon" : "청룡",
+                BattleValueChangeCause.Spell when string.Equals(sourceCardId, NanoMachineRules.CardId, StringComparison.OrdinalIgnoreCase) => isEn ? "Nano Machine" : "나노머신",
+                BattleValueChangeCause.Spell when string.Equals(sourceCardId, HPPotionRules.CardId, StringComparison.OrdinalIgnoreCase) => isEn ? "HP Potion" : "체력 포션",
+                BattleValueChangeCause.Spell when string.Equals(sourceCardId, FastingPillRules.CardId, StringComparison.OrdinalIgnoreCase) => isEn ? "Fasting Pill" : "벽곡단",
                 BattleValueChangeCause.Spell when string.Equals(sourceCardId, R320Rules.CardId, StringComparison.OrdinalIgnoreCase) => "R-320",
-                _ => "회복"
+                _ => isEn ? "Heal" : "회복"
             };
         }
 
         private static string ResolveTrapShortResult(string cardId)
         {
-            if (cardId == TrapMirrorFieldCardRules.CardId) return "반사";
-            if (cardId == ReboundingQiCardRules.CardId) return "반격 피해";
-            if (cardId == IllusionArrayCardRules.CardId) return "대상 변경";
-            if (cardId == ExplosiveReactiveArmourCardRules.CardId || cardId == IronDomeCardRules.CardId) return "파괴";
-            if (cardId == SummonTrapCardRules.CardId) return "피해";
-            return "반환";
+            var isEn = After333Localization.IsEnglish;
+            if (cardId == TrapMirrorFieldCardRules.CardId) return isEn ? "Reflect" : "반사";
+            if (cardId == ReboundingQiCardRules.CardId) return isEn ? "Counter" : "반격 피해";
+            if (cardId == IllusionArrayCardRules.CardId) return isEn ? "Redirect" : "대상 변경";
+            if (cardId == ExplosiveReactiveArmourCardRules.CardId || cardId == IronDomeCardRules.CardId) return isEn ? "Destroy" : "파괴";
+            if (cardId == SummonTrapCardRules.CardId) return isEn ? "Damage" : "피해";
+            return isEn ? "Return" : "반환";
         }
 
         private static CombatLogRowIcon ResolveResourceIcon(BattleCombatLogResourceType resourceType)
@@ -1905,10 +1922,10 @@ namespace Project333.Runtime.Presentation.Battle
 
         private static string ResolveCardName(string cardId, Func<string, string> resolver)
         {
-            if (string.IsNullOrWhiteSpace(cardId)) return "카드";
-            if (string.Equals(cardId, "Master", StringComparison.OrdinalIgnoreCase)) return "마스터";
+            if (string.IsNullOrWhiteSpace(cardId)) return After333Localization.IsEnglish ? "Card" : "카드";
+            if (string.Equals(cardId, "Master", StringComparison.OrdinalIgnoreCase)) return After333Localization.IsEnglish ? "Master" : "마스터";
             var resolved = resolver?.Invoke(cardId);
-            return string.IsNullOrWhiteSpace(resolved) ? cardId : resolved;
+            return After333Localization.ResolveUiCardName(cardId, string.IsNullOrWhiteSpace(resolved) ? null : resolved);
         }
 
         private static string BuildStableKey(BattleCombatLogEntryDto entry, string fallbackLine)

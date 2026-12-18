@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using Project333.Runtime.Application.Accounts;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 
 namespace Project333.Runtime.Presentation.Startup
@@ -129,8 +130,8 @@ namespace Project333.Runtime.Presentation.Startup
                 {
                     _nicknameChangeOpen = false;
                     SetStatus(wasChange
-                        ? $"닉네임을 '{AccountSessionState.DisplayName}'(으)로 바꿨습니다."
-                        : $"{AccountSessionState.DisplayName} 님, 환영합니다!");
+                        ? After333Localization.Tf("nickname.changed_status", AccountSessionState.DisplayName)
+                        : After333Localization.Tf("nickname.welcome_status", AccountSessionState.DisplayName));
                 }
             }
             catch (Exception ex)
@@ -161,16 +162,18 @@ namespace Project333.Runtime.Presentation.Startup
         public string OpenNicknameChangeFromSettingsMenu()
         {
             if (IsTutorialPracticeMode) return string.Empty;
-            if (!IsNicknameChosen) return "닉네임 정보를 불러오지 못했습니다.\n잠시 후 다시 시도해주세요.";
+            if (!IsNicknameChosen) return After333Localization.T("nickname.load_failed");
 
             if (TryGetNicknameCooldownEnd(out var availableAt))
             {
                 return $"{AccountSessionState.DisplayName}  {NicknameRules.FormatPlayerCode(AccountSessionState.PlayerCode)}\n" +
-                       $"닉네임은 {availableAt.ToLocalTime():yyyy-MM-dd HH:mm} 이후에 바꿀 수 있습니다.\n" +
-                       $"({NicknameRules.ChangeCooldownDays}일에 한 번 변경 가능)";
+                       After333Localization.Tf(
+                           "nickname.cooldown_blocked",
+                           availableAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
+                           NicknameRules.ChangeCooldownDays);
             }
 
-            if (!CanOpenNicknameChange) return "현재 계정 작업이 끝난 뒤 다시 시도해주세요.";
+            if (!CanOpenNicknameChange) return After333Localization.T("settings.logout_wait_body");
 
             _nicknameChangeOpen = true;
             RefreshUi();
@@ -191,8 +194,10 @@ namespace Project333.Runtime.Presentation.Startup
 
         private string BuildAccountDisplayName()
         {
-            if (_nicknameRequired) return "닉네임 미설정";
-            return string.IsNullOrWhiteSpace(AccountSessionState.DisplayName) ? "계정" : AccountSessionState.DisplayName;
+            if (_nicknameRequired) return After333Localization.T("nickname.unset");
+            return string.IsNullOrWhiteSpace(AccountSessionState.DisplayName)
+                ? After333Localization.T("nickname.default_account")
+                : AccountSessionState.DisplayName;
         }
 
         // Account panel first line: nickname plus the small, dimmed player code. The panel uses

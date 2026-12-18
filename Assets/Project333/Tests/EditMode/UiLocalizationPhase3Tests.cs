@@ -1,0 +1,462 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using Project333.Editor;
+using Project333.Runtime.Application.Accounts;
+using Project333.Runtime.Application.Services;
+using Project333.Runtime.Infrastructure.Data;
+using Project333.Runtime.Presentation.Draft;
+using Project333.Runtime.Presentation.Localization;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace Project333.Tests.EditMode
+{
+    // CC-20261218-01 phase 3: run flow — draft / deck building, Daily Dungeon, run rewards and matchmaking.
+    public sealed class UiLocalizationPhase3Tests
+    {
+        private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        private const BindingFlags HiddenStatic = BindingFlags.Static | BindingFlags.NonPublic;
+        private readonly List<Object> _created = new List<Object>();
+        private readonly Dictionary<FieldInfo, object> _savedSession = new Dictionary<FieldInfo, object>();
+
+        [SetUp]
+        public void SetUp()
+        {
+            foreach (var field in typeof(AccountSessionState).GetFields(HiddenStatic)
+                         .Where(f => f.Name.EndsWith(">k__BackingField", StringComparison.Ordinal)))
+                _savedSession[field] = field.GetValue(null);
+            After333Localization.ResetForTests();
+            After333Localization.SetLanguage(GameLanguage.Korean, persist: false);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            for (var i = _created.Count - 1; i >= 0; i--)
+                if (_created[i] != null) Object.DestroyImmediate(_created[i]);
+            _created.Clear();
+            foreach (var item in _savedSession) item.Key.SetValue(null, item.Value);
+            _savedSession.Clear();
+            DailyDungeonSessionState.EnsureAccountScope("phase3-reset");
+            DailyDungeonSessionState.Exit();
+            DraftRunSessionState.ResetForNewDraft();
+            After333Localization.SetLanguage(GameLanguage.Korean, persist: false);
+            After333Localization.ResetForTests();
+        }
+
+        [Test]
+        public void UiCatalogs_IncludePhase3KeysWithZeroValidatorIssues()
+        {
+            var errors = new List<string>();
+            var warnings = new List<string>();
+            Project333CardLocalizationValidatorMenu.RunUiValidation(errors, warnings);
+            Assert.That(errors, Is.Empty, string.Join("\n", errors));
+            Assert.That(warnings, Is.Empty, string.Join("\n", warnings));
+            var keys = After333Localization.GetRegisteredUiKeys();
+            Assert.That(keys.Count, Is.GreaterThanOrEqualTo(630));
+            foreach (var prefix in new[] { "draft.", "daily.", "reward.", "match." })
+                Assert.That(keys.Any(key => key.StartsWith(prefix, StringComparison.Ordinal)), Is.True, prefix);
+        }
+
+        [Test]
+        public void EnglishCatalog_ContainsNoKorean()
+        {
+            foreach (var key in After333Localization.GetRegisteredUiKeys())
+            {
+                Assert.That(After333Localization.TryGetUiString(key, GameLanguage.English, out var english), Is.True, key);
+                Assert.That(UiLocalizationSourceScan.ContainsHangul(english), Is.False, key + ": " + english);
+            }
+        }
+
+        [Test]
+        public void Phase3Sources_HaveNoKoreanLiteralsOutsideTheCatalog()
+        {
+            UiLocalizationSourceScan.AssertNoKoreanLiterals(
+                new[]
+                {
+                    "Presentation/Draft/DraftOverlayPresenter.cs",
+                    "Presentation/Draft/DraftOverlayPresenter.DeckBuilding.cs",
+                    "Presentation/Draft/DraftOverlayPresenter.Reroll.cs",
+                    "Presentation/Draft/DraftPvpMatchmakingOverlayView.cs",
+                    "Presentation/Draft/DraftRunSessionState.cs",
+                    "Presentation/Draft/DraftSceneController.cs",
+                    "Presentation/Draft/DraftSceneController.DailyDungeon.cs",
+                    "Presentation/Draft/DraftSceneController.TutorialPractice.cs",
+                    "Presentation/Draft/RunRewardDisplayContent.cs",
+                    "Presentation/Draft/RunRewardRevealView.cs",
+                    "Application/Accounts/DailyDungeonSessionState.cs",
+                    "Application/Accounts/DailyDungeonClient.cs",
+                    "Application/Accounts/EconomyConfigState.cs",
+                });
+        }
+
+        [Test]
+        public void Relocalize_SwitchesDisplayedTextBothWays_AndKeepsUnknownText()
+        {
+            var auto = After333Localization.Tf("draft.status_auto_return_seconds", 42);
+            var nested = After333Localization.Tf("draft.status_abandon_failed", After333Localization.T("error.session_expired"));
+            var ad = After333Localization.Tf("ad.err_cooldown", 5);
+            After333Localization.SetLanguage(GameLanguage.English, persist: false);
+            Assert.That(After333Localization.Relocalize(auto), Is.EqualTo("Returning to your battle in progress. (42s)"));
+            Assert.That(After333Localization.Relocalize(nested),
+                Is.EqualTo("Could not abandon the run. Your session has expired. Please sign in again."));
+            Assert.That(After333Localization.Relocalize(ad), Is.EqualTo("Next ad reward available in 5s."));
+            Assert.That(After333Localization.Relocalize("닉네임333"), Is.EqualTo("닉네임333"), "Player text is never translated.");
+            Assert.That(After333Localization.Relocalize("Ready."), Is.EqualTo("Ready."));
+            Assert.That(After333Localization.LocalizeKoreanMessage("매칭을 취소했습니다."), Is.EqualTo("Matchmaking canceled."));
+
+            var english = After333Localization.Relocalize(auto);
+            After333Localization.SetLanguage(GameLanguage.Korean, persist: false);
+            Assert.That(After333Localization.Relocalize(english), Is.EqualTo(auto));
+            Assert.That(After333Localization.LocalizeKoreanMessage("매칭을 취소했습니다."), Is.EqualTo("매칭을 취소했습니다."));
+            Assert.That(After333Localization.LocalizeAuthored("내 맞춤 문구", "draft.claim_rewards"), Is.EqualTo("내 맞춤 문구"));
+        }
+
+        [Test]
+        public void DeckBuildingScene_SwitchesOfferDeckSummaryAndErrorLive()
+        {
+            WithScene("Assets/DeckBuilding_VSlice.unity", scene =>
+            {
+                var presenter = Single<DraftOverlayPresenter>(scene);
+                var host = new FakeHost();
+                presenter.Bind(host);
+                var card = host.Add(CreateCard("common_a"));
+                presenter.ShowOffer(new DraftOffer(new[] { card, card, card }, 1, true), new List<string>());
+                var deckTitle = Field<Text>(presenter, "_deckPanelTitleText");
+                var deckList = Field<Text>(presenter, "_deckListText");
+                Assert.That(presenter.TitleTextValue, Is.EqualTo(DraftOverlayPresenter.LegendaryOfferTitle));
+                Assert.That(deckTitle.text, Is.EqualTo("현재 덱 (0/33)"));
+                Assert.That(deckList.text, Is.EqualTo(DraftOverlayPresenter.EmptyDeckText));
+
+                After333Localization.SetLanguage(GameLanguage.English, persist: false);
+                Assert.That(presenter.TitleTextValue, Is.EqualTo("Choose 1 Legendary Card"));
+                Assert.That(presenter.StatusTextValue, Is.EqualTo("Pick one card at a time to complete your deck."));
+                Assert.That(deckTitle.text, Is.EqualTo("Current Deck (0/33)"));
+                Assert.That(deckList.text, Is.EqualTo("No cards picked yet."));
+                Assert.That(presenter.DeckSummaryTypeText, Is.EqualTo("Units 0 · Buildings 0 · Spells 0"));
+                Assert.That(presenter.DeckSummaryCivilizationText, Is.EqualTo("Fantasy 0 · Murim 0 · Sci-Fi 0 · Neutral 0"));
+                Assert.That(DraftOverlayPresenter.FormatRerollLabel(2, 3), Is.EqualTo("Reroll 2/3"));
+
+                presenter.ShowOffer(new DraftOffer(new[] { card, card, card }, 2, false), new List<string> { "common_a" });
+                Assert.That(presenter.TitleTextValue, Is.EqualTo("Choose 1 Card"));
+                Assert.That(deckTitle.text, Is.EqualTo("Current Deck (1/33)"));
+
+                presenter.ShowValidationMessage(After333Localization.T("draft.run_already_ended"));
+                Assert.That(presenter.TitleTextValue, Is.EqualTo("Deck Building Unavailable"));
+                After333Localization.SetLanguage(GameLanguage.Korean, persist: false);
+                Assert.That(presenter.TitleTextValue, Is.EqualTo(DraftOverlayPresenter.ErrorTitle));
+                Assert.That(presenter.StatusTextValue, Is.EqualTo("이 런은 이미 끝났습니다. 시작 화면으로 돌아가주세요."));
+            });
+        }
+
+        [Test]
+        public void DraftScene_SwitchesHeadingsButtonsAndStatusLive()
+        {
+            WithScene("Assets/Draft_VSlice.unity", scene =>
+            {
+                var controller = Single<DraftSceneController>(scene);
+                Invoke(controller, "RefreshStaticUi");
+                var sceneTitle = LabelAt(controller, "HeaderPanel/SceneTitle");
+                var runHeading = LabelAt(controller, "RunStatusPanel/RunStatusHeading");
+                var battleHeading = LabelAt(controller, "ControlPanel/BattleModeHeading");
+                var deckTitle = LabelAt(controller, "DeckPanel/DeckTitleText");
+                var pve = Field<Text>(controller, "_startPveBattleButtonLabel");
+                var pvp = Field<Text>(controller, "_startPvpBattleButtonLabel");
+                var status = Field<Text>(controller, "_statusText");
+                Assert.That(sceneTitle.text, Is.EqualTo("전투 준비"));
+                Assert.That(runHeading.text, Is.EqualTo("이번 런"));
+                Assert.That(battleHeading.text, Is.EqualTo("다음 전투"));
+                Assert.That(deckTitle.text, Is.EqualTo("현재 덱"));
+                Assert.That(pve.text, Is.EqualTo("보너스 던전 (0/33)"));
+                Assert.That(pvp.text, Is.EqualTo("전투 (0/33)"));
+                Invoke(controller, "SetStatus", After333Localization.T("match.cancelled"));
+
+                After333Localization.SetLanguage(GameLanguage.English, persist: false);
+                Assert.That(sceneTitle.text, Is.EqualTo("Battle Prep"));
+                Assert.That(runHeading.text, Is.EqualTo("This Run"));
+                Assert.That(battleHeading.text, Is.EqualTo("Next Battle"));
+                Assert.That(deckTitle.text, Is.EqualTo("Current Deck"));
+                Assert.That(pve.text, Is.EqualTo("Bonus Dungeon (0/33)"));
+                Assert.That(pvp.text, Is.EqualTo("Battle (0/33)"));
+                Assert.That(status.text, Is.EqualTo("Matchmaking canceled."));
+                foreach (var label in new[] { sceneTitle, runHeading, battleHeading, deckTitle, pve, pvp })
+                    UiLocalizationSourceScan.AssertFits(label);
+
+                After333Localization.SetLanguage(GameLanguage.Korean, persist: false);
+                Assert.That(sceneTitle.text, Is.EqualTo("전투 준비"));
+                Assert.That(pve.text, Is.EqualTo("보너스 던전 (0/33)"));
+                Assert.That(status.text, Is.EqualTo("매칭을 취소했습니다."));
+            });
+        }
+
+        [Test]
+        public void DraftScene_DailyDungeonMode_SwitchesLive()
+        {
+            WithScene("Assets/Draft_VSlice.unity", scene =>
+            {
+                var controller = Single<DraftSceneController>(scene);
+                DailyDungeonSessionState.Enter("phase3-account");
+                typeof(DraftSceneController).GetField("_dailyStatus", Hidden).SetValue(controller, new DailyDungeonStatusResponse
+                {
+                    DayOfWeek = "Wednesday", RewardKind = DailyDungeonClient.RewardStardust, RewardAmount = 1,
+                    AttemptLimit = 3, RemainingAttempts = 2,
+                    ServerNowUtc = DateTimeOffset.UtcNow, NextResetUtc = DateTimeOffset.UtcNow.AddHours(5),
+                });
+                Invoke(controller, "RefreshStaticUi");
+                var record = Field<Text>(controller, "_recordText");
+                var last = Field<Text>(controller, "_lastResultText");
+                var build = Field<Text>(controller, "_startPveBattleButtonLabel");
+                var enter = Field<Text>(controller, "_startPvpBattleButtonLabel");
+                Assert.That(record.text, Is.EqualTo("요일 던전 · 수요일 별의 조각 던전"));
+                Assert.That(last.text, Does.StartWith("승리 보상 별의 조각 1개 · 초기화까지 "));
+                Assert.That(build.text, Is.EqualTo("덱 빌딩"));
+                Assert.That(enter.text, Is.EqualTo("요일 던전 입장\n(2/3)"));
+
+                After333Localization.SetLanguage(GameLanguage.English, persist: false);
+                Assert.That(record.text, Is.EqualTo("Daily · Wednesday Stardust Dungeon"));
+                Assert.That(last.text, Does.StartWith("Win: 1 Stardust · Resets in "));
+                Assert.That(build.text, Is.EqualTo("Build Deck"));
+                Assert.That(enter.text, Is.EqualTo("Enter Daily Dungeon\n(2/3)"));
+                Assert.That(Field<Text>(controller, "_deckListText").text, Does.Contain("Build Deck"));
+                foreach (var label in new[] { record, last, build, enter })
+                    UiLocalizationSourceScan.AssertFits(label);
+
+                typeof(DraftSceneController).GetField("_dailyMessage", Hidden)
+                    .SetValue(controller, After333Localization.T("daily.entering"));
+                After333Localization.SetLanguage(GameLanguage.Korean, persist: false);
+                Assert.That(last.text, Is.EqualTo("요일 던전에 입장하는 중입니다..."));
+            });
+        }
+
+        [Test]
+        public void MatchmakingOverlay_SwitchesMessageAndButtonLive()
+        {
+            var overlay = DraftPvpMatchmakingOverlayView.GetOrCreate(SceneManager.GetActiveScene());
+            _created.Add(overlay.gameObject);
+            var message = Field<Text>(overlay, "_statusText");
+            var button = Field<Text>(overlay, "_cancelButtonLabel");
+            overlay.ShowWaiting(false);
+            Assert.That(message.text, Is.EqualTo("상대를 찾는 중입니다..."));
+            Assert.That(button.text, Is.EqualTo("취소"));
+
+            After333Localization.SetLanguage(GameLanguage.English, persist: false);
+            Assert.That(message.text, Is.EqualTo("Searching for an opponent..."));
+            Assert.That(button.text, Is.EqualTo("Cancel"));
+            overlay.ShowCancelling();
+            Assert.That(message.text, Is.EqualTo("Canceling matchmaking..."));
+            overlay.ShowFailure(null);
+            Assert.That(message.text, Is.EqualTo("Could not connect to the server. Please try again later."));
+            UiLocalizationSourceScan.AssertFits(message);
+            UiLocalizationSourceScan.AssertFits(button);
+            After333Localization.SetLanguage(GameLanguage.Korean, persist: false);
+            Assert.That(message.text, Is.EqualTo("서버 연결에 실패했습니다. 나중에 다시 시도해주세요."));
+            Assert.That(button.text, Is.EqualTo("돌아가기"));
+        }
+
+        [Test]
+        public void RunRewardReveal_SwitchesClosedChestAndSummaryLive()
+        {
+            var canvas = new GameObject("Phase3Reward", typeof(RectTransform), typeof(Canvas));
+            _created.Add(canvas);
+            ((RectTransform)canvas.transform).sizeDelta = new Vector2(1920, 1080);
+            var view = RunRewardRevealView.Create((RectTransform)canvas.transform, () => { }, () => { }, () => { });
+            view.ShowClosed(7, 3, true);
+            Assert.That(Child<Text>(view, "Title").text, Is.EqualTo("런 종료"));
+            Assert.That(Child<Text>(view, "FinalRecord").text, Is.EqualTo("7승  ·  3패"));
+            After333Localization.SetLanguage(GameLanguage.English, persist: false);
+            Assert.That(Child<Text>(view, "Title").text, Is.EqualTo("Run Over"));
+            Assert.That(Child<Text>(view, "FinalRecord").text, Is.EqualTo("7W  ·  3L"));
+            Assert.That(Child<Text>(view, "Hint").text, Is.EqualTo("Tap the chest to see your rewards"));
+            After333Localization.SetLanguage(GameLanguage.Korean, persist: false);
+
+            Assert.That(view.TryBeginOpening(), Is.True);
+            view.SetReceipt(RunRewardDisplayContent.Build(new RewardGrantDto
+            {
+                ResourceGoldDelta = 70,
+                StardustDelta = 2,
+                PackRewardItems = new[]
+                {
+                    new RewardItemDto { Id = RunRewardDisplayContent.GeneralPackKind, Count = 4 },
+                    new RewardItemDto { Id = RunRewardDisplayContent.RarePackKind, Count = 1 },
+                },
+            }, 7, 3, 1234));
+            typeof(RunRewardRevealView).GetMethod("Advance", Hidden).Invoke(view, new object[] { 2f });
+            Assert.That(view.Phase, Is.EqualTo(RunRewardRevealPhase.Rewards));
+            Assert.That(Child<Text>(view, "RewardTitle").text, Is.EqualTo("보상 획득"));
+            Assert.That(Child<Text>(view, "CardSummary").text, Is.EqualTo("카드팩 5개 보관함 지급 (일반 4 · 희귀도 1)"));
+            typeof(RunRewardRevealView).GetMethod("Advance", Hidden).Invoke(view, new object[] { 1f });
+
+            After333Localization.SetLanguage(GameLanguage.English, persist: false);
+            Assert.That(view.Phase, Is.EqualTo(RunRewardRevealPhase.Rewards), "A language change never restarts the reveal.");
+            Assert.That(Child<Button>(view, "Confirm").interactable, Is.True, "The confirm delay is not started again.");
+            Assert.That(Child<Text>(view, "RewardTitle").text, Is.EqualTo("Rewards"));
+            Assert.That(Child<Text>(view, "RewardRecord").text, Is.EqualTo("Final Record  7W · 3L"));
+            Assert.That(Child<Text>(view, "GoldLabel").text, Is.EqualTo("Gold Earned"));
+            Assert.That(Child<Text>(view, "StardustLabel").text, Is.EqualTo("Stardust Earned"));
+            Assert.That(Child<Text>(view, "CardSummary").text, Is.EqualTo("5 Packs Added to Pack Box (4 Standard · 1 Rarity)"));
+            Assert.That(Child<Text>(view, "Wallet").text, Is.EqualTo("Gold Owned  1,234"));
+            Assert.That(Child<Text>(view, "OpenPacksLabel").text, Is.EqualTo("Open Packs (5)"));
+            var rowNames = view.GetComponentsInChildren<Text>(false).Where(t => t.name == "Name").Select(t => t.text).ToArray();
+            Assert.That(rowNames, Is.EqualTo(new[] { "Standard Pack", "Rare Pack (5 Rare Cards)" }));
+            UiLocalizationSourceScan.AssertFits(Child<Text>(view, "OpenPacksLabel"));
+        }
+
+        [Test]
+        public void DailyDungeonTexts_ErrorsAndOutcomes_LocalizeInEnglish()
+        {
+            DraftRunSessionState.RecordAiChallengeOutcome(won: true, draw: false);
+            Assert.That(DraftRunSessionState.LastBattleOutcomeText, Is.EqualTo("보너스 던전 승리"));
+            After333Localization.SetLanguage(GameLanguage.English, persist: false);
+            Assert.That(DraftRunSessionState.LastBattleOutcomeText, Is.EqualTo("Bonus Dungeon Victory"), "Read after the switch.");
+            Assert.That(DailyDungeonSessionState.DayName("Sunday"), Is.EqualTo("Sunday"));
+            Assert.That(DailyDungeonSessionState.DungeonName("gold"), Is.EqualTo("Gold Dungeon"));
+            Assert.That(DailyDungeonSessionState.RewardText("card_pack", 1), Is.EqualTo("1 Card Pack(s) (5 cards each)"));
+            Assert.That(DailyDungeonClient.DescribeError("daily_dungeon_limit"),
+                Is.EqualTo("You've used all of today's Daily Dungeon attempts."));
+            Assert.That(DailyDungeonClient.DescribeError("unknown_code"), Is.Null);
+            Assert.That(DraftSceneController.BuildDailyResultText(new AiChallengeAttemptResponse
+            {
+                Status = "completed", Won = true, Kind = "daily", DailyRewardKind = "card_pack", RewardPackId = "general_5",
+            }), Is.EqualTo("Daily Dungeon Victory · 1 Standard Pack (Added to Pack Box · Open it in Open Packs)"));
+            Assert.That(CardCopyConversionDto.Describe(
+                new[] { new CardCopyConversionDto { CardId = "Goblin", Copies = 2, Gold = 6 } }, 6),
+                Is.EqualTo("2 max-level card(s) → +6 Gold"));
+        }
+
+        private static void WithScene(string path, Action<Scene> action)
+        {
+            var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+            try { action(scene); }
+            finally { EditorSceneManager.CloseScene(scene, true); }
+        }
+
+        private static T Single<T>(Scene scene) where T : Component =>
+            scene.GetRootGameObjects().SelectMany(x => x.GetComponentsInChildren<T>(true)).Single();
+
+        private static Text LabelAt(Component root, string path)
+        {
+            var found = root.transform.Find(path);
+            Assert.That(found, Is.Not.Null, path);
+            return found.GetComponent<Text>();
+        }
+
+        private static T Child<T>(Component root, string name) where T : Component =>
+            root.GetComponentsInChildren<T>(true).First(x => x.name == name);
+
+        private static T Field<T>(object owner, string name)
+        {
+            var field = owner.GetType().GetField(name, Hidden);
+            Assert.That(field, Is.Not.Null, "Missing field " + name);
+            return (T)field.GetValue(owner);
+        }
+
+        private static void Invoke(object owner, string name, params object[] arguments) =>
+            owner.GetType().GetMethod(name, Hidden).Invoke(owner, arguments);
+
+        private UnitCardDefinitionAsset CreateCard(string id)
+        {
+            var asset = ScriptableObject.CreateInstance<UnitCardDefinitionAsset>();
+            _created.Add(asset);
+            var type = typeof(CardDefinitionAsset);
+            type.GetField("_cardId", Hidden).SetValue(asset, id);
+            type.GetField("_displayName", Hidden).SetValue(asset, id);
+            return asset;
+        }
+
+        private sealed class FakeHost : IDraftOverlayHost
+        {
+            private readonly Dictionary<string, CardDefinitionAsset> _cards = new Dictionary<string, CardDefinitionAsset>();
+
+            public T Add<T>(T card) where T : CardDefinitionAsset
+            {
+                _cards[card.CardId] = card;
+                return card;
+            }
+
+            public void SelectDraftCard(string cardId) { }
+            public void ReturnFromDraftOverlay() { }
+
+            public bool TryGetCardDefinitionAsset(string cardId, out CardDefinitionAsset cardAsset) =>
+                _cards.TryGetValue(cardId ?? string.Empty, out cardAsset);
+        }
+    }
+
+    /// <summary>
+    /// Shared checks for UiLocalizationPhase3Tests and UiLocalizationPhase4Tests: Korean UI wording must come from ui_ko.json, and an English
+    /// label must fit the box the Korean one was laid out for.
+    /// </summary>
+    internal static class UiLocalizationSourceScan
+    {
+        private static readonly Regex HangulPattern = new Regex("[\uac00-\ud7a3\u3131-\u318e]", RegexOptions.Compiled);
+
+        public static bool ContainsHangul(string text) => !string.IsNullOrEmpty(text) && HangulPattern.IsMatch(text);
+
+        // Allowed: comments, the preserved public/private const originals, serialized Inspector defaults
+        // (localized through LocalizeAuthored) and operating-system font names.
+        public static void AssertNoKoreanLiterals(IEnumerable<string> runtimeRelativePaths, params string[] allowedFragments)
+        {
+            var offenders = new List<string>();
+            foreach (var relativePath in runtimeRelativePaths)
+            {
+                var path = Path.Combine(Application.dataPath, "Project333/Runtime", relativePath);
+                Assert.That(File.Exists(path), Is.True, path);
+                var lines = File.ReadAllLines(path);
+                for (var i = 0; i < lines.Length; i++)
+                {
+                    var code = StripLineComment(lines[i]);
+                    if (!ContainsHangul(code) ||
+                        code.Contains("const string") ||
+                        code.Contains("[SerializeField]") ||
+                        code.Contains("맑은 고딕") ||
+                        allowedFragments.Any(fragment => code.Contains(fragment)))
+                    {
+                        continue;
+                    }
+
+                    offenders.Add(relativePath + ":" + (i + 1) + " " + code.Trim());
+                }
+            }
+
+            Assert.That(offenders, Is.Empty, string.Join("\n", offenders));
+        }
+
+        public static void AssertFits(Text text)
+        {
+            Canvas.ForceUpdateCanvases();
+            var size = text.rectTransform.rect.size;
+            Assert.That(size.x, Is.GreaterThan(1f), text.name + " has no laid out width.");
+            var settings = text.GetGenerationSettings(new Vector2(text.horizontalOverflow == HorizontalWrapMode.Wrap ? size.x : 0f, 0f));
+            settings.generateOutOfBounds = true;
+            if (text.resizeTextForBestFit) settings.fontSize = Mathf.Max(1, text.resizeTextMinSize);
+            settings.resizeTextForBestFit = false;
+            var generator = new TextGenerator();
+            var scale = text.pixelsPerUnit;
+            var width = generator.GetPreferredWidth(text.text, settings) / scale;
+            var height = generator.GetPreferredHeight(text.text, settings) / scale;
+            if (text.horizontalOverflow != HorizontalWrapMode.Wrap)
+                Assert.That(width, Is.LessThanOrEqualTo(size.x + 1f), $"'{text.text}' ({text.name}) is wider than its box.");
+            Assert.That(height, Is.LessThanOrEqualTo(size.y * 1.15f + 1f), $"'{text.text}' ({text.name}) is taller than its box.");
+        }
+
+        private static string StripLineComment(string line)
+        {
+            var inString = false;
+            for (var i = 0; i < line.Length; i++)
+            {
+                if (line[i] == '\\' && inString) { i++; continue; }
+                if (line[i] == '"') inString = !inString;
+                else if (!inString && line[i] == '/' && i + 1 < line.Length && line[i + 1] == '/') return line.Substring(0, i);
+            }
+
+            return line;
+        }
+    }
+}

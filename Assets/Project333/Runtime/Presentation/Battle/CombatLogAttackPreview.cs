@@ -3,6 +3,7 @@ using Project333.Runtime.Application.Online;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Presentation.Cards;
 using Project333.Runtime.Presentation.Hand;
+using Project333.Runtime.Presentation.Localization;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -101,8 +102,8 @@ namespace Project333.Runtime.Presentation.Battle
                 _swords.SetVerticesDirty(); _swords.SetMaterialDirty();
                 _swords.gameObject.SetActive(true);
             }
-            Bind(_left, attacker, "공격자 · " + Owner(attackerOwner));
-            Bind(_right, defender, "피격자 · " + Owner(defenderOwner));
+            Bind(_left, attacker, After333Localization.Tf("battle.preview_attacker", Owner(attackerOwner)));
+            Bind(_right, defender, After333Localization.Tf("battle.preview_defender", Owner(defenderOwner)));
             Canvas.ForceUpdateCanvases(); RefreshLayout(); BeginEntranceAnimation();
         }
         public void ShowSingle(BattleCombatLogCardSnapshotDto card, PlayerId owner)
@@ -217,7 +218,8 @@ namespace Project333.Runtime.Presentation.Battle
             _targetGrid.gameObject.SetActive(false);
             for (var i = 0; i < _gridPanels.Count; i++) _gridPanels[i].Root.gameObject.SetActive(false);
         }
-        private static string Owner(PlayerId owner) => owner == PlayerId.Player ? "플레이어" : "상대방";
+        private static string Owner(PlayerId owner) =>
+            After333Localization.T(owner == PlayerId.Player ? "battle.owner_player" : "battle.owner_opponent");
         private static RectTransform Node(Transform parent, string name)
         {
             var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
@@ -259,7 +261,10 @@ namespace Project333.Runtime.Presentation.Battle
         private static void Bind(CardPanel p, BattleCombatLogCardSnapshotDto snapshot, string role)
         {
             var hasArt = CardArtworkLibrary.TryGetArtwork(snapshot.CardId, out var sprite);
-            p.Artwork.sprite = hasArt ? sprite : null; p.Artwork.color = hasArt ? Color.white : new Color(.04f, .07f, .1f);
+            p.Artwork.color = Color.white;
+            CardLocalizedFaceOverlay.Apply(p.Artwork, snapshot.CardId, hasArt ? sprite : null);
+            hasArt = p.Artwork.sprite != null;
+            p.Artwork.color = hasArt ? Color.white : new Color(.04f, .07f, .1f);
             p.Name.text = snapshot.CardId; p.Name.gameObject.SetActive(!hasArt);
             var showSpellValue = ShouldShowSpellValue(snapshot);
             p.Attack.gameObject.SetActive(snapshot.HasCombatStats || showSpellValue);

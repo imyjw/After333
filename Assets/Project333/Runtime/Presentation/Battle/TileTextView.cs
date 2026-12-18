@@ -7,6 +7,7 @@ using Project333.Runtime.Domain.Cards;
 using Project333.Runtime.Infrastructure.Data;
 using Project333.Runtime.Presentation.Cards;
 using Project333.Runtime.Presentation.Hand;
+using Project333.Runtime.Presentation.Localization;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Serialization;
@@ -14,7 +15,7 @@ using UnityEngine.UI;
 
 namespace Project333.Runtime.Presentation.Battle
 {
-    public sealed class TileTextView : MonoBehaviour
+    public sealed partial class TileTextView : MonoBehaviour
     {
         private TileTargetPulse _cardTargetPulse;
         private TrapStatusMarker _trapStatusMarker;
@@ -1141,7 +1142,7 @@ namespace Project333.Runtime.Presentation.Battle
         public void QueueEndurePopup(float delaySeconds = 0f, int stackIndex = 0)
         {
             if (!UnityEngine.Application.isPlaying) return;
-            StartCoroutine(PlayFloatingPopupSequence("불굴", new Color(1f, 0.58f, 0.18f, 1f), false, delaySeconds,
+            StartCoroutine(PlayFloatingPopupSequence(After333Localization.T("battle.keyword_endure"), new Color(1f, 0.58f, 0.18f, 1f), false, delaySeconds,
                 stackIndex + 1));
         }
 
@@ -1224,7 +1225,7 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             StartCoroutine(PlayFloatingPopupSequence(
-                "무적",
+                After333Localization.T("battle.keyword_invincible"),
                 new Color(1f, 0.82f, 0.2f, 1f),
                 false,
                 delaySeconds,
@@ -1258,8 +1259,10 @@ namespace Project333.Runtime.Presentation.Battle
                 return false;
             }
 
-            s_previewCardImage.sprite = previewSprite;
-            s_previewCardImage.enabled = true;
+            var cardId = _tileView == null ? string.Empty : _tileView.CurrentOccupantCardId;
+            s_previewCardImage.color = Color.white;
+            CardLocalizedFaceOverlay.Apply(s_previewCardImage, cardId, previewSprite);
+            s_previewCardImage.enabled = s_previewCardImage.sprite != null;
             s_previewOwner = this;
             _previewOccupantRuntimeId = _tileView.CurrentOccupantRuntimeId;
             ShowCurrentSpecialEffectTooltips();
@@ -1292,6 +1295,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (s_previewCardImage != null)
             {
+                CardLocalizedFaceOverlay.Clear(s_previewCardImage);
                 s_previewCardImage.sprite = null;
                 s_previewCardImage.enabled = false;
             }
@@ -1822,6 +1826,7 @@ namespace Project333.Runtime.Presentation.Battle
                 OccupantAttackReadiness.ShouldShow(_attackIndicatorBattleState, occupant));
             SetHuanShuStatusIconActive(
                 _showHuanShuStatusIcon && occupant.IsUnderHuanShu);
+            RefreshDefenseStrip(occupant);
         }
 
         public static string FormatOccupantAttackStatText(

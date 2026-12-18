@@ -1,4 +1,5 @@
 using System.Collections;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -299,7 +300,7 @@ namespace Project333.Runtime.Presentation.Development
                 _buttonText.font = ResolveRuntimeFont();
                 _buttonText.fontSize = 30;
                 _buttonText.color = new Color(1f, 0.96f, 0.82f, 1f);
-                _buttonText.text = "확인";
+                _buttonText.text = After333Localization.T("common.ok");
             }
             NoticeTheme.Dialog(_panelRect);
         }

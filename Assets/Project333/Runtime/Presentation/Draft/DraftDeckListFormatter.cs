@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Project333.Runtime.Infrastructure.Data;
+using Project333.Runtime.Presentation.Localization;
 
 namespace Project333.Runtime.Presentation.Draft
 {
@@ -41,12 +42,13 @@ namespace Project333.Runtime.Presentation.Draft
                 if (!entriesByCardId.TryGetValue(cardId, out var entry))
                 {
                     var cardAsset = cardAssetResolver != null ? cardAssetResolver(cardId) : null;
+                    var fallbackName = cardAsset != null && !string.IsNullOrWhiteSpace(cardAsset.DisplayName)
+                        ? cardAsset.DisplayName
+                        : null;
                     entry = new DeckListEntry
                     {
                         CardId = cardId,
-                        DisplayName = cardAsset != null && !string.IsNullOrWhiteSpace(cardAsset.DisplayName)
-                            ? cardAsset.DisplayName
-                            : cardId,
+                        DisplayName = After333Localization.ResolveUiCardName(cardId, fallbackName),
                         Cost = cardAsset != null ? cardAsset.Cost : default,
                         Rarity = cardAsset != null ? cardAsset.Rarity : CardRarity.Common,
                         Count = 0,

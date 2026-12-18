@@ -1,7 +1,9 @@
 using System;
 using Project333.Runtime.Presentation.Battle;
 using Project333.Runtime.Presentation.Draft;
+using Project333.Runtime.Presentation.Localization;
 using Project333.Runtime.Presentation.OwnedCards;
+using Project333.Runtime.Presentation.PackOpening;
 using Project333.Runtime.Presentation.Startup;
 using Project333.Runtime.Presentation.Tutorial;
 using UnityEngine;
@@ -25,7 +27,8 @@ namespace Project333.Runtime.Presentation.Settings
             "DeckBuilding_VSlice",
             "Battle_VSlice",
             "OwnedCards_VSlice",
-            "Shop_VSlice"
+            "Shop_VSlice",
+            "CardPackOpening_VSlice"
         };
 
         [Header("Canvas")]
@@ -68,6 +71,34 @@ namespace Project333.Runtime.Presentation.Settings
         [SerializeField] private Text _effectsVolumeValueText;
         [SerializeField] private Button _audioBackButton;
 
+        private Text _audioTitleText;
+        private Text _masterVolumeLabel;
+        private Text _musicVolumeLabel;
+        private Text _effectsVolumeLabel;
+        private Text _combatLogSizeLabel;
+        private Text _combatLogHiddenLabel;
+        private Text _combatLogCompactLabel;
+        private Text _combatLogExpandedLabel;
+        private Text _combatLogFontSizeLabel;
+        private Text _combatLogFontSmallLabel;
+        private Text _combatLogFontNormalLabel;
+        private Text _combatLogFontLargeLabel;
+        private Text _combatLogOpacityLabel;
+        private Text _combatLogOpacityLightLabel;
+        private Text _combatLogOpacityNormalLabel;
+        private Text _combatLogOpacityDarkLabel;
+        private Text _languageLabel;
+        private Text _vibrationLabel;
+        private Button _vibrationOnButton;
+        private Button _vibrationOffButton;
+        private Text _vibrationOnLabel;
+        private Text _vibrationOffLabel;
+        private Text _frameRateLabel;
+        private Button _frameRate30Button;
+        private Button _frameRate60Button;
+        private Text _frameRate30Label;
+        private Text _frameRate60Label;
+        private Text _audioBackButtonLabel;
         private Button _combatLogHiddenButton;
         private Button _combatLogCompactButton;
         private Button _combatLogExpandedButton;
@@ -77,6 +108,8 @@ namespace Project333.Runtime.Presentation.Settings
         private Button _combatLogOpacityLightButton;
         private Button _combatLogOpacityNormalButton;
         private Button _combatLogOpacityDarkButton;
+        private Button _languageKoreanButton;
+        private Button _languageEnglishButton;
 
         [Header("Confirmation")]
         [SerializeField] private RectTransform _confirmationPanel;
@@ -92,6 +125,7 @@ namespace Project333.Runtime.Presentation.Settings
         private string _sceneName = string.Empty;
         private bool _isHandlingSceneBackNavigation;
         private bool _tutorialPracticeLoaded;
+        private bool _subscribedLanguageChanged;
         private bool IsTutorialPracticeMode => _tutorialPracticeLoaded || TutorialRuntimeIsolation.IsActive;
 
         public static bool IsSupportedScene(string sceneName)
@@ -187,6 +221,8 @@ namespace Project333.Runtime.Presentation.Settings
             }
             EnsureGearButton();
             EnsureModalHierarchy();
+            SubscribeLanguageChanged();
+            RefreshLocalizedLabels();
         }
 
         private void Awake()
@@ -200,6 +236,8 @@ namespace Project333.Runtime.Presentation.Settings
 
         private void OnEnable()
         {
+            SubscribeLanguageChanged();
+            RefreshLocalizedLabels();
             if (IsTutorialPracticeMode)
             {
                 if (_gearButton != null) _gearButton.interactable = true;
@@ -216,11 +254,38 @@ namespace Project333.Runtime.Presentation.Settings
 
         private void OnDisable()
         {
+            UnsubscribeLanguageChanged();
             if (!IsTutorialPracticeMode)
             {
                 After333AudioSettings.Save();
                 After333CombatLogSettings.Save();
+                After333Localization.Save();
             }
+        }
+
+        private void OnDestroy()
+        {
+            UnsubscribeLanguageChanged();
+        }
+
+        private void SubscribeLanguageChanged()
+        {
+            if (_subscribedLanguageChanged) return;
+            After333Localization.LanguageChanged += HandleLanguageChanged;
+            _subscribedLanguageChanged = true;
+        }
+
+        private void UnsubscribeLanguageChanged()
+        {
+            if (!_subscribedLanguageChanged) return;
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            _subscribedLanguageChanged = false;
+        }
+
+        private void HandleLanguageChanged(GameLanguage _)
+        {
+            RefreshLocalizedLabels();
+            RefreshLanguageSettingButtons();
         }
 
         private void OnApplicationPause(bool paused)
@@ -229,6 +294,7 @@ namespace Project333.Runtime.Presentation.Settings
             {
                 After333AudioSettings.Save();
                 After333CombatLogSettings.Save();
+                After333Localization.Save();
             }
         }
 
@@ -238,6 +304,7 @@ namespace Project333.Runtime.Presentation.Settings
             {
                 After333AudioSettings.Save();
                 After333CombatLogSettings.Save();
+                After333Localization.Save();
             }
         }
 
@@ -329,6 +396,19 @@ namespace Project333.Runtime.Presentation.Settings
                     SceneManager.LoadScene("GameStart_VSlice");
                     return;
 
+                case "CardPackOpening_VSlice":
+                    var packOpeningController = FindSceneComponent<CardPackOpeningSceneController>(gameObject.scene);
+                    if (packOpeningController != null)
+                    {
+                        if (packOpeningController.AltarView != null && packOpeningController.AltarView.IsBusy) return;
+                        _isHandlingSceneBackNavigation = true;
+                        packOpeningController.ReturnFromUi();
+                        return;
+                    }
+                    _isHandlingSceneBackNavigation = true;
+                    SceneManager.LoadScene("GameStart_VSlice");
+                    return;
+
                 case "Draft_VSlice":
                 case "DeckBuilding_VSlice":
                     _isHandlingSceneBackNavigation = true;
@@ -348,6 +428,7 @@ namespace Project333.Runtime.Presentation.Settings
         {
             if (IsTutorialPracticeMode) return;
             ClearBattleSelection();
+            RefreshLocalizedLabels();
             RefreshContextButtons();
             SetActive(_modalRoot, true);
             ShowOnly(_mainPanel);
@@ -448,7 +529,7 @@ namespace Project333.Runtime.Presentation.Settings
                 new Vector2(0f, -42f),
                 36,
                 FontStyle.Bold,
-                "게임 메뉴");
+                After333Localization.T("settings.menu_title"));
             _closeButton = ResolveOrCreateButton(
                 _closeButton,
                 "CloseButton",
@@ -488,7 +569,7 @@ namespace Project333.Runtime.Presentation.Settings
                 stack,
                 new Color(0.65f, 0.055f, 0.045f, 1f),
                 out _abandonRunButtonLabel);
-            ConfigureLabel(_abandonRunButtonLabel, "포기", 28);
+            ConfigureLabel(_abandonRunButtonLabel, After333Localization.T("settings.abandon_run"), 28);
             if (_abandonRunButton != null)
             {
                 _abandonRunButton.transform.SetAsFirstSibling();
@@ -499,14 +580,14 @@ namespace Project333.Runtime.Presentation.Settings
                 stack,
                 new Color(0.65f, 0.055f, 0.045f, 1f),
                 out _surrenderButtonLabel);
-            ConfigureLabel(_surrenderButtonLabel, "게임 항복", 28);
+            ConfigureLabel(_surrenderButtonLabel, After333Localization.T("settings.surrender"), 28);
             _settingsButton = ResolveOrCreateStackButton(
                 _settingsButton,
                 "SettingsButton",
                 stack,
                 new Color(0.05f, 0.3f, 0.4f, 1f),
                 out _settingsButtonLabel);
-            ConfigureLabel(_settingsButtonLabel, "설정", 28);
+            ConfigureLabel(_settingsButtonLabel, After333Localization.T("settings.settings"), 28);
             RemoveObsoleteChild(stack, "AccountButton");
             _logoutButton = ResolveOrCreateStackButton(
                 _logoutButton,
@@ -514,7 +595,7 @@ namespace Project333.Runtime.Presentation.Settings
                 stack,
                 new Color(0.34f, 0.17f, 0.08f, 1f),
                 out _logoutButtonLabel);
-            ConfigureLabel(_logoutButtonLabel, "로그아웃", 28);
+            ConfigureLabel(_logoutButtonLabel, After333Localization.T("settings.logout"), 28);
             // Start scene only, signed in with a chosen nickname (2026-12-10, CC-20261210-01).
             _nicknameButton = ResolveOrCreateStackButton(
                 _nicknameButton,
@@ -522,7 +603,7 @@ namespace Project333.Runtime.Presentation.Settings
                 stack,
                 new Color(0.05f, 0.3f, 0.4f, 1f),
                 out _nicknameButtonLabel);
-            ConfigureLabel(_nicknameButtonLabel, "닉네임 변경", 28);
+            ConfigureLabel(_nicknameButtonLabel, After333Localization.T("settings.change_nickname"), 28);
             if (_nicknameButton != null && _logoutButton != null &&
                 _nicknameButton.transform.parent == _logoutButton.transform.parent &&
                 _nicknameButton.transform.GetSiblingIndex() != _logoutButton.transform.GetSiblingIndex() - 1)
@@ -536,14 +617,14 @@ namespace Project333.Runtime.Presentation.Settings
                 stack,
                 new Color(0.4f, 0.06f, 0.05f, 1f),
                 out _deleteAccountButtonLabel);
-            ConfigureLabel(_deleteAccountButtonLabel, "계정 삭제", 28);
+            ConfigureLabel(_deleteAccountButtonLabel, After333Localization.T("settings.delete_account"), 28);
             _quitButton = ResolveOrCreateStackButton(
                 _quitButton,
                 "QuitButton",
                 stack,
                 new Color(0.16f, 0.19f, 0.21f, 1f),
                 out _quitButtonLabel);
-            ConfigureLabel(_quitButtonLabel, "게임 종료", 28);
+            ConfigureLabel(_quitButtonLabel, After333Localization.T("settings.quit_game"), 28);
 
             if (UnityEngine.Application.isPlaying)
             {
@@ -630,10 +711,10 @@ namespace Project333.Runtime.Presentation.Settings
                 _modalRoot,
                 new Vector2(720f, 720f),
                 new Color(0.025f, 0.065f, 0.085f, 0.99f));
-            // Existing saved panels retain their authored dimensions; make room for audio + combat log settings.
-            _audioPanel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.Max(980f, _audioPanel.rect.height));
-            ResolveOrCreateText(
-                null,
+            // Existing saved panels retain their authored dimensions; make room for audio, combat log, and language settings.
+            _audioPanel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.Max(1040f, _audioPanel.rect.height));
+            _audioTitleText = ResolveOrCreateText(
+                _audioTitleText,
                 "TitleText",
                 _audioPanel,
                 new Vector2(0.5f, 1f),
@@ -642,9 +723,9 @@ namespace Project333.Runtime.Presentation.Settings
                 new Vector2(0f, -46f),
                 36,
                 FontStyle.Bold,
-                "오디오 설정");
-            ResolveOrCreateText(
-                null,
+                After333Localization.T("settings.audio_title"));
+            _masterVolumeLabel = ResolveOrCreateText(
+                _masterVolumeLabel,
                 "MasterVolumeLabel",
                 _audioPanel,
                 new Vector2(0f, 1f),
@@ -653,7 +734,7 @@ namespace Project333.Runtime.Presentation.Settings
                 new Vector2(72f, -150f),
                 26,
                 FontStyle.Bold,
-                "마스터 볼륨",
+                After333Localization.T("settings.master_volume"),
                 TextAnchor.MiddleLeft);
             _masterVolumeSlider = ResolveOrCreateSlider(
                 _masterVolumeSlider,
@@ -672,8 +753,8 @@ namespace Project333.Runtime.Presentation.Settings
                 FontStyle.Bold,
                 "100%");
 
-            ResolveOrCreateText(
-                null,
+            _musicVolumeLabel = ResolveOrCreateText(
+                _musicVolumeLabel,
                 "MusicVolumeLabel",
                 _audioPanel,
                 new Vector2(0f, 1f),
@@ -682,7 +763,7 @@ namespace Project333.Runtime.Presentation.Settings
                 new Vector2(72f, -296f),
                 26,
                 FontStyle.Bold,
-                "배경음악 볼륨",
+                After333Localization.T("settings.bgm_volume"),
                 TextAnchor.MiddleLeft);
             _musicVolumeSlider = ResolveOrCreateSlider(
                 _musicVolumeSlider,
@@ -701,8 +782,8 @@ namespace Project333.Runtime.Presentation.Settings
                 FontStyle.Bold,
                 "100%");
 
-            ResolveOrCreateText(
-                null,
+            _effectsVolumeLabel = ResolveOrCreateText(
+                _effectsVolumeLabel,
                 "EffectsVolumeLabel",
                 _audioPanel,
                 new Vector2(0f, 1f),
@@ -711,7 +792,7 @@ namespace Project333.Runtime.Presentation.Settings
                 new Vector2(72f, -442f),
                 26,
                 FontStyle.Bold,
-                "효과음 볼륨",
+                After333Localization.T("settings.sfx_volume"),
                 TextAnchor.MiddleLeft);
             _effectsVolumeSlider = ResolveOrCreateSlider(
                 _effectsVolumeSlider,
@@ -730,17 +811,17 @@ namespace Project333.Runtime.Presentation.Settings
                 FontStyle.Bold,
                 "100%");
 
-            ResolveOrCreateText(
-                null,
+            _combatLogSizeLabel = ResolveOrCreateText(
+                _combatLogSizeLabel,
                 "CombatLogSizeLabel",
                 _audioPanel,
                 new Vector2(0f, 1f),
                 new Vector2(0f, 1f),
                 new Vector2(300f, 44f),
-                new Vector2(72f, -586f),
+                new Vector2(72f, -580f),
                 25,
                 FontStyle.Bold,
-                "전투기록 창",
+                After333Localization.T("settings.combat_log_window"),
                 TextAnchor.MiddleLeft);
             _combatLogHiddenButton = ResolveOrCreateButton(
                 _combatLogHiddenButton,
@@ -749,10 +830,10 @@ namespace Project333.Runtime.Presentation.Settings
                 new Vector2(1f, 1f),
                 new Vector2(1f, 1f),
                 new Vector2(90f, 48f),
-                new Vector2(-272f, -586f),
+                new Vector2(-272f, -580f),
                 new Color(0.08f, 0.20f, 0.28f, 1f),
-                out var hiddenLabel);
-            ConfigureLabel(hiddenLabel, "숨김", 22);
+                out _combatLogHiddenLabel);
+            ConfigureToggleLabel(_combatLogHiddenLabel, After333Localization.T("settings.combat_log_hidden"), 22);
             _combatLogCompactButton = ResolveOrCreateButton(
                 _combatLogCompactButton,
                 "CombatLogCompactButton",
@@ -760,10 +841,10 @@ namespace Project333.Runtime.Presentation.Settings
                 new Vector2(1f, 1f),
                 new Vector2(1f, 1f),
                 new Vector2(90f, 48f),
-                new Vector2(-172f, -586f),
+                new Vector2(-172f, -580f),
                 new Color(0.08f, 0.20f, 0.28f, 1f),
-                out var compactLabel);
-            ConfigureLabel(compactLabel, "축소", 22);
+                out _combatLogCompactLabel);
+            ConfigureToggleLabel(_combatLogCompactLabel, After333Localization.T("settings.combat_log_compact"), 22);
             _combatLogExpandedButton = ResolveOrCreateButton(
                 _combatLogExpandedButton,
                 "CombatLogExpandedButton",
@@ -771,22 +852,22 @@ namespace Project333.Runtime.Presentation.Settings
                 new Vector2(1f, 1f),
                 new Vector2(1f, 1f),
                 new Vector2(90f, 48f),
-                new Vector2(-72f, -586f),
+                new Vector2(-72f, -580f),
                 new Color(0.08f, 0.20f, 0.28f, 1f),
-                out var expandedLabel);
-            ConfigureLabel(expandedLabel, "확대", 22);
+                out _combatLogExpandedLabel);
+            ConfigureToggleLabel(_combatLogExpandedLabel, After333Localization.T("settings.combat_log_expanded"), 22);
 
-            ResolveOrCreateText(
-                null,
+            _combatLogFontSizeLabel = ResolveOrCreateText(
+                _combatLogFontSizeLabel,
                 "CombatLogFontSizeLabel",
                 _audioPanel,
                 new Vector2(0f, 1f),
                 new Vector2(0f, 1f),
                 new Vector2(300f, 44f),
-                new Vector2(72f, -668f),
+                new Vector2(72f, -654f),
                 25,
                 FontStyle.Bold,
-                "전투기록 글자",
+                After333Localization.T("settings.combat_log_font"),
                 TextAnchor.MiddleLeft);
             _combatLogFontSmallButton = ResolveOrCreateButton(
                 _combatLogFontSmallButton,
@@ -795,10 +876,10 @@ namespace Project333.Runtime.Presentation.Settings
                 new Vector2(1f, 1f),
                 new Vector2(1f, 1f),
                 new Vector2(90f, 48f),
-                new Vector2(-272f, -668f),
+                new Vector2(-272f, -654f),
                 new Color(0.08f, 0.20f, 0.28f, 1f),
-                out var smallLabel);
-            ConfigureLabel(smallLabel, "작게", 22);
+                out _combatLogFontSmallLabel);
+            ConfigureToggleLabel(_combatLogFontSmallLabel, After333Localization.T("settings.combat_log_small"), 22);
             _combatLogFontNormalButton = ResolveOrCreateButton(
                 _combatLogFontNormalButton,
                 "CombatLogFontNormalButton",
@@ -806,10 +887,10 @@ namespace Project333.Runtime.Presentation.Settings
                 new Vector2(1f, 1f),
                 new Vector2(1f, 1f),
                 new Vector2(90f, 48f),
-                new Vector2(-172f, -668f),
+                new Vector2(-172f, -654f),
                 new Color(0.08f, 0.20f, 0.28f, 1f),
-                out var normalLabel);
-            ConfigureLabel(normalLabel, "보통", 22);
+                out _combatLogFontNormalLabel);
+            ConfigureToggleLabel(_combatLogFontNormalLabel, After333Localization.T("settings.combat_log_normal"), 22);
             _combatLogFontLargeButton = ResolveOrCreateButton(
                 _combatLogFontLargeButton,
                 "CombatLogFontLargeButton",
@@ -817,22 +898,22 @@ namespace Project333.Runtime.Presentation.Settings
                 new Vector2(1f, 1f),
                 new Vector2(1f, 1f),
                 new Vector2(90f, 48f),
-                new Vector2(-72f, -668f),
+                new Vector2(-72f, -654f),
                 new Color(0.08f, 0.20f, 0.28f, 1f),
-                out var largeLabel);
-            ConfigureLabel(largeLabel, "크게", 22);
+                out _combatLogFontLargeLabel);
+            ConfigureToggleLabel(_combatLogFontLargeLabel, After333Localization.T("settings.combat_log_large"), 22);
 
-            ResolveOrCreateText(
-                null,
+            _combatLogOpacityLabel = ResolveOrCreateText(
+                _combatLogOpacityLabel,
                 "CombatLogOpacityLabel",
                 _audioPanel,
                 new Vector2(0f, 1f),
                 new Vector2(0f, 1f),
                 new Vector2(300f, 44f),
-                new Vector2(72f, -750f),
+                new Vector2(72f, -728f),
                 25,
                 FontStyle.Bold,
-                "전투기록 배경",
+                After333Localization.T("settings.combat_log_bg"),
                 TextAnchor.MiddleLeft);
             _combatLogOpacityLightButton = ResolveOrCreateButton(
                 _combatLogOpacityLightButton,
@@ -841,10 +922,10 @@ namespace Project333.Runtime.Presentation.Settings
                 new Vector2(1f, 1f),
                 new Vector2(1f, 1f),
                 new Vector2(90f, 48f),
-                new Vector2(-272f, -750f),
+                new Vector2(-272f, -728f),
                 new Color(0.08f, 0.20f, 0.28f, 1f),
-                out var opacityLightLabel);
-            ConfigureLabel(opacityLightLabel, "연하게", 21);
+                out _combatLogOpacityLightLabel);
+            ConfigureToggleLabel(_combatLogOpacityLightLabel, After333Localization.T("settings.combat_log_bg_light"), 21);
             _combatLogOpacityNormalButton = ResolveOrCreateButton(
                 _combatLogOpacityNormalButton,
                 "CombatLogOpacityNormalButton",
@@ -852,10 +933,10 @@ namespace Project333.Runtime.Presentation.Settings
                 new Vector2(1f, 1f),
                 new Vector2(1f, 1f),
                 new Vector2(90f, 48f),
-                new Vector2(-172f, -750f),
+                new Vector2(-172f, -728f),
                 new Color(0.08f, 0.20f, 0.28f, 1f),
-                out var opacityNormalLabel);
-            ConfigureLabel(opacityNormalLabel, "보통", 21);
+                out _combatLogOpacityNormalLabel);
+            ConfigureToggleLabel(_combatLogOpacityNormalLabel, After333Localization.T("settings.combat_log_bg_normal"), 21);
             _combatLogOpacityDarkButton = ResolveOrCreateButton(
                 _combatLogOpacityDarkButton,
                 "CombatLogOpacityDarkButton",
@@ -863,10 +944,117 @@ namespace Project333.Runtime.Presentation.Settings
                 new Vector2(1f, 1f),
                 new Vector2(1f, 1f),
                 new Vector2(90f, 48f),
-                new Vector2(-72f, -750f),
+                new Vector2(-72f, -728f),
                 new Color(0.08f, 0.20f, 0.28f, 1f),
-                out var opacityDarkLabel);
-            ConfigureLabel(opacityDarkLabel, "진하게", 21);
+                out _combatLogOpacityDarkLabel);
+            ConfigureToggleLabel(_combatLogOpacityDarkLabel, After333Localization.T("settings.combat_log_bg_dark"), 21);
+
+            _languageLabel = ResolveOrCreateText(
+                _languageLabel,
+                "LanguageLabel",
+                _audioPanel,
+                new Vector2(0f, 1f),
+                new Vector2(0f, 1f),
+                new Vector2(300f, 44f),
+                new Vector2(72f, -802f),
+                25,
+                FontStyle.Bold,
+                After333Localization.T("settings.language"),
+                TextAnchor.MiddleLeft);
+            _languageKoreanButton = ResolveOrCreateButton(
+                _languageKoreanButton,
+                "LanguageKoreanButton",
+                _audioPanel,
+                new Vector2(1f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(140f, 48f),
+                new Vector2(-222f, -802f),
+                new Color(0.08f, 0.20f, 0.28f, 1f),
+                out var koreanLabel);
+            ConfigureLabel(koreanLabel, "한국어", 22);
+            _languageEnglishButton = ResolveOrCreateButton(
+                _languageEnglishButton,
+                "LanguageEnglishButton",
+                _audioPanel,
+                new Vector2(1f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(140f, 48f),
+                new Vector2(-72f, -802f),
+                new Color(0.08f, 0.20f, 0.28f, 1f),
+                out var englishLabel);
+            ConfigureLabel(englishLabel, "English", 22);
+
+            // CC-20261218-05: vibration on/off (on by default), under the language row.
+            _vibrationLabel = ResolveOrCreateText(
+                _vibrationLabel,
+                "VibrationLabel",
+                _audioPanel,
+                new Vector2(0f, 1f),
+                new Vector2(0f, 1f),
+                new Vector2(116f, 44f),
+                new Vector2(72f, -876f),
+                23,
+                FontStyle.Bold,
+                After333Localization.T("settings.vibration"),
+                TextAnchor.MiddleLeft);
+            _vibrationOnButton = ResolveOrCreateButton(
+                _vibrationOnButton,
+                "VibrationOnButton",
+                _audioPanel,
+                new Vector2(0f, 1f),
+                new Vector2(0f, 1f),
+                new Vector2(76f, 48f),
+                new Vector2(192f, -876f),
+                new Color(0.08f, 0.20f, 0.28f, 1f),
+                out _vibrationOnLabel);
+            ConfigureToggleLabel(_vibrationOnLabel, After333Localization.T("settings.vibration_on"), 22);
+            _vibrationOffButton = ResolveOrCreateButton(
+                _vibrationOffButton,
+                "VibrationOffButton",
+                _audioPanel,
+                new Vector2(0f, 1f),
+                new Vector2(0f, 1f),
+                new Vector2(76f, 48f),
+                new Vector2(274f, -876f),
+                new Color(0.08f, 0.20f, 0.28f, 1f),
+                out _vibrationOffLabel);
+            ConfigureToggleLabel(_vibrationOffLabel, After333Localization.T("settings.vibration_off"), 22);
+
+            // CC-20261218-08: frame rate 30/60 (60 by default) shares the vibration row; the panel has no room left.
+            _frameRateLabel = ResolveOrCreateText(
+                _frameRateLabel,
+                "FrameRateLabel",
+                _audioPanel,
+                new Vector2(0f, 1f),
+                new Vector2(0f, 1f),
+                new Vector2(76f, 44f),
+                new Vector2(366f, -876f),
+                23,
+                FontStyle.Bold,
+                After333Localization.T("settings.frame_rate"),
+                TextAnchor.MiddleLeft);
+            _frameRate30Button = ResolveOrCreateButton(
+                _frameRate30Button,
+                "FrameRate30Button",
+                _audioPanel,
+                new Vector2(0f, 1f),
+                new Vector2(0f, 1f),
+                new Vector2(76f, 48f),
+                new Vector2(446f, -876f),
+                new Color(0.08f, 0.20f, 0.28f, 1f),
+                out _frameRate30Label);
+            ConfigureToggleLabel(_frameRate30Label, After333Localization.T("settings.frame_rate_30"), 22);
+            _frameRate60Button = ResolveOrCreateButton(
+                _frameRate60Button,
+                "FrameRate60Button",
+                _audioPanel,
+                new Vector2(0f, 1f),
+                new Vector2(0f, 1f),
+                new Vector2(76f, 48f),
+                new Vector2(528f, -876f),
+                new Color(0.08f, 0.20f, 0.28f, 1f),
+                out _frameRate60Label);
+            ConfigureToggleLabel(_frameRate60Label, After333Localization.T("settings.frame_rate_60"), 22);
 
             _audioBackButton = ResolveOrCreateButton(
                 _audioBackButton,
@@ -877,8 +1065,8 @@ namespace Project333.Runtime.Presentation.Settings
                 new Vector2(300f, 68f),
                 new Vector2(0f, 38f),
                 new Color(0.06f, 0.31f, 0.4f, 1f),
-                out var backLabel);
-            ConfigureLabel(backLabel, "뒤로", 27);
+                out _audioBackButtonLabel);
+            ConfigureLabel(_audioBackButtonLabel, After333Localization.T("common.back"), 27);
             _audioPanel.gameObject.SetActive(false);
         }
 
@@ -900,7 +1088,7 @@ namespace Project333.Runtime.Presentation.Settings
                 new Vector2(0f, -44f),
                 34,
                 FontStyle.Bold,
-                "확인");
+                After333Localization.T("common.ok"));
             _confirmationMessageText = ResolveOrCreateText(
                 _confirmationMessageText,
                 "MessageText",
@@ -922,7 +1110,7 @@ namespace Project333.Runtime.Presentation.Settings
                 new Vector2(-142f, 34f),
                 new Color(0.15f, 0.18f, 0.2f, 1f),
                 out _confirmationCancelButtonLabel);
-            ConfigureLabel(_confirmationCancelButtonLabel, "취소", 26);
+            ConfigureLabel(_confirmationCancelButtonLabel, After333Localization.T("common.cancel"), 26);
             _confirmationAcceptButton = ResolveOrCreateButton(
                 _confirmationAcceptButton,
                 "AcceptButton",
@@ -933,8 +1121,47 @@ namespace Project333.Runtime.Presentation.Settings
                 new Vector2(142f, 34f),
                 new Color(0.58f, 0.075f, 0.055f, 1f),
                 out _confirmationAcceptButtonLabel);
-            ConfigureLabel(_confirmationAcceptButtonLabel, "확인", 26);
+            ConfigureLabel(_confirmationAcceptButtonLabel, After333Localization.T("common.ok"), 26);
             _confirmationPanel.gameObject.SetActive(false);
+        }
+
+        private void RefreshLocalizedLabels()
+        {
+            if (_mainTitleText != null) _mainTitleText.text = After333Localization.T("settings.menu_title");
+            ConfigureLabel(_abandonRunButtonLabel, After333Localization.T("settings.abandon_run"), 28);
+            ConfigureLabel(_surrenderButtonLabel, After333Localization.T("settings.surrender"), 28);
+            ConfigureLabel(_settingsButtonLabel, After333Localization.T("settings.settings"), 28);
+            ConfigureLabel(_logoutButtonLabel, After333Localization.T("settings.logout"), 28);
+            ConfigureLabel(_nicknameButtonLabel, After333Localization.T("settings.change_nickname"), 28);
+            ConfigureLabel(_deleteAccountButtonLabel, After333Localization.T("settings.delete_account"), 28);
+            ConfigureLabel(_quitButtonLabel, After333Localization.T("settings.quit_game"), 28);
+            if (_buildInfoText != null) _buildInfoText.text = Project333ClientBuildInfo.BuildDisplayText;
+
+            if (_audioTitleText != null) _audioTitleText.text = After333Localization.T("settings.audio_title");
+            if (_masterVolumeLabel != null) _masterVolumeLabel.text = After333Localization.T("settings.master_volume");
+            if (_musicVolumeLabel != null) _musicVolumeLabel.text = After333Localization.T("settings.bgm_volume");
+            if (_effectsVolumeLabel != null) _effectsVolumeLabel.text = After333Localization.T("settings.sfx_volume");
+            if (_combatLogSizeLabel != null) _combatLogSizeLabel.text = After333Localization.T("settings.combat_log_window");
+            if (_vibrationLabel != null) _vibrationLabel.text = After333Localization.T("settings.vibration");
+            ConfigureToggleLabel(_vibrationOnLabel, After333Localization.T("settings.vibration_on"), 22);
+            ConfigureToggleLabel(_vibrationOffLabel, After333Localization.T("settings.vibration_off"), 22);
+            if (_frameRateLabel != null) _frameRateLabel.text = After333Localization.T("settings.frame_rate");
+            ConfigureToggleLabel(_frameRate30Label, After333Localization.T("settings.frame_rate_30"), 22);
+            ConfigureToggleLabel(_frameRate60Label, After333Localization.T("settings.frame_rate_60"), 22);
+            ConfigureToggleLabel(_combatLogHiddenLabel, After333Localization.T("settings.combat_log_hidden"), 22);
+            ConfigureToggleLabel(_combatLogCompactLabel, After333Localization.T("settings.combat_log_compact"), 22);
+            ConfigureToggleLabel(_combatLogExpandedLabel, After333Localization.T("settings.combat_log_expanded"), 22);
+            if (_combatLogFontSizeLabel != null) _combatLogFontSizeLabel.text = After333Localization.T("settings.combat_log_font");
+            ConfigureToggleLabel(_combatLogFontSmallLabel, After333Localization.T("settings.combat_log_small"), 22);
+            ConfigureToggleLabel(_combatLogFontNormalLabel, After333Localization.T("settings.combat_log_normal"), 22);
+            ConfigureToggleLabel(_combatLogFontLargeLabel, After333Localization.T("settings.combat_log_large"), 22);
+            if (_combatLogOpacityLabel != null) _combatLogOpacityLabel.text = After333Localization.T("settings.combat_log_bg");
+            ConfigureToggleLabel(_combatLogOpacityLightLabel, After333Localization.T("settings.combat_log_bg_light"), 21);
+            ConfigureToggleLabel(_combatLogOpacityNormalLabel, After333Localization.T("settings.combat_log_bg_normal"), 21);
+            ConfigureToggleLabel(_combatLogOpacityDarkLabel, After333Localization.T("settings.combat_log_bg_dark"), 21);
+            if (_languageLabel != null) _languageLabel.text = After333Localization.T("settings.language");
+            ConfigureLabel(_audioBackButtonLabel, After333Localization.T("common.back"), 27);
+            ConfigureLabel(_confirmationCancelButtonLabel, After333Localization.T("common.cancel"), 26);
         }
 
         private void BindUi()
@@ -959,6 +1186,12 @@ namespace Project333.Runtime.Presentation.Settings
             BindButton(_combatLogOpacityLightButton, () => SetCombatLogBackgroundOpacity(CombatLogOpacityOption.Light));
             BindButton(_combatLogOpacityNormalButton, () => SetCombatLogBackgroundOpacity(CombatLogOpacityOption.Normal));
             BindButton(_combatLogOpacityDarkButton, () => SetCombatLogBackgroundOpacity(CombatLogOpacityOption.Dark));
+            BindButton(_languageKoreanButton, () => SetGameLanguage(GameLanguage.Korean));
+            BindButton(_languageEnglishButton, () => SetGameLanguage(GameLanguage.English));
+            BindButton(_vibrationOnButton, () => SetVibrationEnabled(true));
+            BindButton(_vibrationOffButton, () => SetVibrationEnabled(false));
+            BindButton(_frameRate30Button, () => SetFrameRate(After333DisplaySettings.LowFrameRate));
+            BindButton(_frameRate60Button, () => SetFrameRate(After333DisplaySettings.HighFrameRate));
             BindButton(_confirmationCancelButton, ReturnToMainMenu);
             BindButton(_confirmationAcceptButton, AcceptConfirmation);
 
@@ -1081,6 +1314,9 @@ namespace Project333.Runtime.Presentation.Settings
 
             RefreshVolumeLabels();
             RefreshCombatLogSettingButtons();
+            RefreshLanguageSettingButtons();
+            RefreshVibrationSettingButtons();
+            RefreshFrameRateSettingButtons();
             ShowOnly(_audioPanel);
         }
 
@@ -1110,6 +1346,45 @@ namespace Project333.Runtime.Presentation.Settings
             if (IsTutorialPracticeMode) return;
             After333CombatLogSettings.SetBackgroundOpacity(opacity);
             RefreshCombatLogSettingButtons();
+        }
+
+        private void SetGameLanguage(GameLanguage language)
+        {
+            if (IsTutorialPracticeMode) return;
+            After333Localization.SetLanguage(language);
+            RefreshLanguageSettingButtons();
+        }
+
+        private void SetVibrationEnabled(bool enabled)
+        {
+            if (IsTutorialPracticeMode) return;
+            After333HapticsSettings.SetEnabled(enabled);
+            RefreshVibrationSettingButtons();
+        }
+
+        private void SetFrameRate(int framesPerSecond)
+        {
+            if (IsTutorialPracticeMode) return;
+            After333DisplaySettings.SetFrameRate(framesPerSecond);
+            RefreshFrameRateSettingButtons();
+        }
+
+        private void RefreshFrameRateSettingButtons()
+        {
+            ApplyToggleOptionStyle(_frameRate30Button, After333DisplaySettings.FrameRate == After333DisplaySettings.LowFrameRate);
+            ApplyToggleOptionStyle(_frameRate60Button, After333DisplaySettings.FrameRate == After333DisplaySettings.HighFrameRate);
+        }
+
+        private void RefreshVibrationSettingButtons()
+        {
+            ApplyToggleOptionStyle(_vibrationOnButton, After333HapticsSettings.IsEnabled);
+            ApplyToggleOptionStyle(_vibrationOffButton, !After333HapticsSettings.IsEnabled);
+        }
+
+        private void RefreshLanguageSettingButtons()
+        {
+            ApplyToggleOptionStyle(_languageKoreanButton, After333Localization.CurrentLanguage == GameLanguage.Korean);
+            ApplyToggleOptionStyle(_languageEnglishButton, After333Localization.CurrentLanguage == GameLanguage.English);
         }
 
         private void RefreshCombatLogSettingButtons()
@@ -1144,6 +1419,7 @@ namespace Project333.Runtime.Presentation.Settings
             {
                 After333AudioSettings.Save();
                 After333CombatLogSettings.Save();
+                After333Localization.Save();
             }
             ApplyMainPanelTheme();
             RefreshContextButtons();
@@ -1195,14 +1471,16 @@ namespace Project333.Runtime.Presentation.Settings
             var draftController = FindSceneComponent<DraftSceneController>(gameObject.scene);
             if (draftController == null || !draftController.CanAbandonCurrentRun)
             {
-                ShowNotice("포기 불가", "현재 포기할 수 있는 진행 중인 런이 없습니다.");
+                ShowNotice(
+                    After333Localization.T("settings.abandon_unavailable_title"),
+                    After333Localization.T("settings.abandon_unavailable_body"));
                 return;
             }
 
             ShowConfirmation(
-                "런 포기",
-                "정말 포기하시겠습니까?\n포기하시면 즉시 런 패배 처리가 되고, 보상을 수령합니다.",
-                "포기",
+                After333Localization.T("settings.abandon_confirm_title"),
+                After333Localization.T("settings.abandon_confirm_body"),
+                After333Localization.T("settings.abandon_confirm_accept"),
                 () =>
                 {
                     var controller = FindSceneComponent<DraftSceneController>(gameObject.scene);
@@ -1217,14 +1495,16 @@ namespace Project333.Runtime.Presentation.Settings
             var currentBattle = FindSceneComponent<BattleBootstrapper>(gameObject.scene);
             if (currentBattle == null || !currentBattle.CanPlayerSurrender)
             {
-                ShowNotice("항복 요청 실패", "현재 진행 중인 전투가 없습니다.");
+                ShowNotice(
+                    After333Localization.T("settings.surrender_failed_title"),
+                    After333Localization.T("settings.surrender_no_battle"));
                 return;
             }
 
             ShowConfirmation(
-                "게임 항복",
-                "정말 항복하시겠습니까?\n이 전투는 패배로 기록됩니다.",
-                "항복",
+                After333Localization.T("settings.surrender_confirm_title"),
+                After333Localization.T("settings.surrender_confirm_body"),
+                After333Localization.T("settings.surrender_confirm_accept"),
                 () =>
                 {
                     var bootstrapper = FindSceneComponent<BattleBootstrapper>(gameObject.scene);
@@ -1234,7 +1514,9 @@ namespace Project333.Runtime.Presentation.Settings
                         return;
                     }
 
-                    ShowNotice("항복 요청 실패", "현재 전투에 항복 요청을 보낼 수 없습니다.");
+                    ShowNotice(
+                        After333Localization.T("settings.surrender_failed_title"),
+                        After333Localization.T("settings.surrender_cannot_send"));
                 });
         }
 
@@ -1244,20 +1526,24 @@ namespace Project333.Runtime.Presentation.Settings
             var gameStartController = FindSceneComponent<GameStartSceneController>(gameObject.scene);
             if (gameStartController == null || !gameStartController.IsAccountLoggedIn)
             {
-                ShowNotice("로그아웃 실패", "현재 로그인된 계정이 없습니다.");
+                ShowNotice(
+                    After333Localization.T("settings.logout_failed_title"),
+                    After333Localization.T("settings.logout_no_account"));
                 return;
             }
 
             if (!gameStartController.CanLogoutAccount)
             {
-                ShowNotice("로그아웃 대기", "현재 계정 작업이 끝난 뒤 다시 시도해주세요.");
+                ShowNotice(
+                    After333Localization.T("settings.logout_wait_title"),
+                    After333Localization.T("settings.logout_wait_body"));
                 return;
             }
 
             ShowConfirmation(
-                "로그아웃",
-                "현재 계정에서 로그아웃하시겠습니까?\n다시 플레이하려면 로그인이 필요합니다.",
-                "로그아웃",
+                After333Localization.T("settings.logout_confirm_title"),
+                After333Localization.T("settings.logout_confirm_body"),
+                After333Localization.T("settings.logout"),
                 () =>
                 {
                     var controller = FindSceneComponent<GameStartSceneController>(gameObject.scene);
@@ -1274,14 +1560,16 @@ namespace Project333.Runtime.Presentation.Settings
             var gameStartController = FindSceneComponent<GameStartSceneController>(gameObject.scene);
             if (gameStartController == null || !gameStartController.IsAccountLoggedIn)
             {
-                ShowNotice("닉네임 변경", "현재 로그인된 계정이 없습니다.");
+                ShowNotice(
+                    After333Localization.T("settings.change_nickname"),
+                    After333Localization.T("settings.logout_no_account"));
                 return;
             }
 
             var blockedMessage = gameStartController.OpenNicknameChangeFromSettingsMenu();
             if (!string.IsNullOrWhiteSpace(blockedMessage))
             {
-                ShowNotice("닉네임 변경", blockedMessage);
+                ShowNotice(After333Localization.T("settings.change_nickname"), blockedMessage);
                 return;
             }
 
@@ -1295,24 +1583,28 @@ namespace Project333.Runtime.Presentation.Settings
             var gameStartController = FindSceneComponent<GameStartSceneController>(gameObject.scene);
             if (gameStartController == null || !gameStartController.IsAccountLoggedIn)
             {
-                ShowNotice("계정 삭제", "현재 로그인된 계정이 없습니다.");
+                ShowNotice(
+                    After333Localization.T("settings.delete_account"),
+                    After333Localization.T("settings.logout_no_account"));
                 return;
             }
 
             if (!gameStartController.CanDeleteAccount)
             {
-                ShowNotice("계정 삭제", "현재 계정 작업이 끝난 뒤 다시 시도해주세요.");
+                ShowNotice(
+                    After333Localization.T("settings.delete_account"),
+                    After333Localization.T("settings.logout_wait_body"));
                 return;
             }
 
             ShowConfirmation(
-                "계정 삭제",
-                "계정을 삭제하면 보유 카드·골드·티켓·진행 중인 런과\nGoogle 계정 연결이 모두 삭제되며 되돌릴 수 없습니다.",
-                "계속",
+                After333Localization.T("settings.delete_account"),
+                After333Localization.T("settings.delete_confirm1_body"),
+                After333Localization.T("common.continue"),
                 () => ShowConfirmation(
-                    "정말 삭제할까요?",
-                    "삭제한 계정은 복구할 수 없습니다.\n같은 Google 계정으로 다시 로그인하면 새 계정으로 시작합니다.",
-                    "계정 삭제",
+                    After333Localization.T("settings.delete_confirm2_title"),
+                    After333Localization.T("settings.delete_confirm2_body"),
+                    After333Localization.T("settings.delete_account"),
                     DeleteAccountConfirmed));
         }
 
@@ -1320,10 +1612,12 @@ namespace Project333.Runtime.Presentation.Settings
         {
             var controller = FindSceneComponent<GameStartSceneController>(gameObject.scene);
             if (controller == null) return;
-            ShowNotice("계정 삭제", "계정을 삭제하는 중입니다.");
+            ShowNotice(
+                After333Localization.T("settings.delete_account"),
+                After333Localization.T("settings.delete_in_progress"));
             var message = await controller.DeleteAccountFromSettingsMenuAsync();
             if (this == null || string.IsNullOrWhiteSpace(message)) return;
-            ShowNotice("계정 삭제", message);
+            ShowNotice(After333Localization.T("settings.delete_account"), message);
             RefreshContextButtons();
         }
 
@@ -1331,9 +1625,13 @@ namespace Project333.Runtime.Presentation.Settings
         {
             if (IsTutorialPracticeMode) return;
             var message = string.Equals(_sceneName, "Battle_VSlice", StringComparison.Ordinal)
-                ? "게임을 종료하시겠습니까?\n진행 중인 온라인 전투는 재접속 대기 상태가 됩니다."
-                : "게임을 종료하시겠습니까?";
-            ShowConfirmation("게임 종료", message, "종료", QuitApplication);
+                ? After333Localization.T("settings.quit_confirm_battle")
+                : After333Localization.T("settings.quit_confirm_default");
+            ShowConfirmation(
+                After333Localization.T("settings.quit_game"),
+                message,
+                After333Localization.T("settings.quit_accept"),
+                QuitApplication);
         }
 
         private void ShowConfirmation(string title, string message, string acceptLabel, Action action)
@@ -1349,6 +1647,7 @@ namespace Project333.Runtime.Presentation.Settings
                 _confirmationMessageText.text = message;
             }
 
+            ConfigureLabel(_confirmationCancelButtonLabel, After333Localization.T("common.cancel"), 26);
             ConfigureLabel(_confirmationAcceptButtonLabel, acceptLabel, 26);
             SetActive(_confirmationCancelButton == null ? null : _confirmationCancelButton.transform as RectTransform, true);
             NoticeTheme.Dialog(_confirmationPanel);
@@ -1368,7 +1667,7 @@ namespace Project333.Runtime.Presentation.Settings
                 _confirmationMessageText.text = message;
             }
 
-            ConfigureLabel(_confirmationAcceptButtonLabel, "확인", 26);
+            ConfigureLabel(_confirmationAcceptButtonLabel, After333Localization.T("common.ok"), 26);
             SetActive(_confirmationCancelButton == null ? null : _confirmationCancelButton.transform as RectTransform, false);
             NoticeTheme.Dialog(_confirmationPanel);
             ShowOnly(_confirmationPanel);
@@ -1764,6 +2063,15 @@ namespace Project333.Runtime.Presentation.Settings
             label.verticalOverflow = VerticalWrapMode.Truncate;
             label.raycastTarget = false;
             return label;
+        }
+
+        private static void ConfigureToggleLabel(Text label, string value, int fontSize)
+        {
+            ConfigureLabel(label, value, fontSize);
+            if (label == null) return;
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 14;
+            label.resizeTextMaxSize = fontSize;
         }
 
         private static void ConfigureLabel(Text label, string value, int fontSize)

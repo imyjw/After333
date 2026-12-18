@@ -141,7 +141,7 @@ namespace Project333.Tests.EditMode
             yield return new EnterPlayMode();
             using (var f = new HandFixture())
             {
-                var state = f.State(); f.Hand.Present(state); yield return null;
+                var state = f.State(); f.Hand.Present(state); yield return PlayerLoopFrames.Next();
                 var temporary = f.Hand.HandCardViews[1];
                 var artwork = temporary.GetComponent<HandCardTextView>().TutorialArtwork;
                 Assert.That(temporary.GetComponentsInChildren<TemporaryReplicateHourglass>(), Is.Empty, "Runtime icon belongs to the detached artwork.");
@@ -155,7 +155,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(effect.GetComponent<CanvasGroup>().blocksRaycasts, Is.False);
                 Assert.That(state.CardIds.Count, Is.EqualTo(2));
                 Assert.That(f.Hand.HandCardViews.Take(2).All(view => view.HasCard && !view.IsTemporaryReplicate), Is.True);
-                f.Hand.Present(state); yield return null;
+                f.Hand.Present(state); yield return PlayerLoopFrames.Next();
                 Assert.That(f.Effects().Length, Is.EqualTo(1), "Duplicate refresh must not replay disappearance.");
                 Assert.That(Vector3.Distance(position,effect.transform.position), Is.LessThan(.01f), "Recycled card slot moved the visual snapshot.");
                 Assert.That(f.Hand.HandCardViews.Take(2).All(view => view.GetComponent<HandCardTextView>().TutorialArtwork.GetComponentsInChildren<TemporaryReplicateHourglass>().Length == 0), Is.True);
@@ -174,17 +174,17 @@ namespace Project333.Tests.EditMode
             yield return new EnterPlayMode();
             using (var f = new HandFixture())
             {
-                var state = f.State(); f.Hand.Present(state); yield return null;
+                var state = f.State(); f.Hand.Present(state); yield return PlayerLoopFrames.Next();
                 state.Remove("Werewolf","temporary"); f.Hand.Present(state);
                 Assert.That(f.Effects(), Is.Empty, "Playing a temporary card is not expiration.");
-                state = f.State(); f.Hand.Present(state); yield return null;
+                state = f.State(); f.Hand.Present(state); yield return PlayerLoopFrames.Next();
                 f.Hand.QueueTemporaryReplicateExpiry(); f.Hand.CancelTemporaryReplicateExpiry();
                 state.Remove("Werewolf","temporary"); f.Hand.Present(state);
                 Assert.That(f.Effects(), Is.Empty, "Reconnection snapshot must not replay an old pending cue.");
-                state = f.State(); f.Hand.Present(state); yield return null;
+                state = f.State(); f.Hand.Present(state); yield return PlayerLoopFrames.Next();
                 f.Hand.QueueTemporaryReplicateExpiry(); state.RemoveTemporaryReplicates(); f.Hand.Present(state);
                 Assert.That(f.Effects().Length, Is.EqualTo(1));
-                f.Hand.enabled = false; yield return null;
+                f.Hand.enabled = false; yield return PlayerLoopFrames.Next();
                 Assert.That(f.Effects(), Is.Empty);
             }
             yield return new ExitPlayMode();
@@ -205,20 +205,20 @@ namespace Project333.Tests.EditMode
                 {
                     Set(connection,"_localPlayerId",seat);
                     var opponent = seat == PlayerId.Player ? PlayerId.AI : PlayerId.Player;
-                    var state = f.State(); f.Hand.Present(state); yield return null;
+                    var state = f.State(); f.Hand.Present(state); yield return PlayerLoopFrames.Next();
                     var remote = new List<BattleEventDto> { new BattleEventDto { EventType=BattleEventType.TurnEnded,SourceOwnerId=opponent } };
                     var projected = (IReadOnlyList<BattleEventDto>)Call(connection,"ProjectBattleEventsToLocalPerspective",remote);
                     bootstrapper.PlayOnlineBattleEventAnimations(projected);
                     state.RemoveTemporaryReplicates(); f.Hand.Present(state);
                     Assert.That(f.Effects(), Is.Empty);
-                    state = f.State(); f.Hand.Present(state); yield return null;
+                    state = f.State(); f.Hand.Present(state); yield return PlayerLoopFrames.Next();
                     remote = new List<BattleEventDto> { new BattleEventDto { EventType=BattleEventType.TurnTimerExpired,SourceOwnerId=seat },
                         new BattleEventDto { EventType=BattleEventType.TurnEnded,SourceOwnerId=seat } };
                     projected = (IReadOnlyList<BattleEventDto>)Call(connection,"ProjectBattleEventsToLocalPerspective",remote);
                     bootstrapper.PlayOnlineBattleEventAnimations(projected);
                     state.RemoveTemporaryReplicates(); f.Hand.Present(state);
                     Assert.That(f.Effects().Length, Is.EqualTo(1));
-                    bootstrapper.CancelCombatPresentation(); yield return null;
+                    bootstrapper.CancelCombatPresentation(); yield return PlayerLoopFrames.Next();
                     Assert.That(f.Effects(), Is.Empty);
                 }
             }
@@ -242,7 +242,7 @@ namespace Project333.Tests.EditMode
                 var screen = inactive.AddComponent<BattleScreenPresenter>(); Set(screen,"_handPresenter",f.Hand);
                 var bootstrapper = inactive.AddComponent<BattleBootstrapper>(); Set(bootstrapper,"_battleScreenPresenter",screen);
                 Set(bootstrapper,"_battleGateway",gateway); Set(bootstrapper,"_autoRunAiTurns",false); Set(bootstrapper,"_animateAttackSequences",false);
-                screen.Present(state); yield return null;
+                screen.Present(state); yield return PlayerLoopFrames.Next();
                 Assert.That(bootstrapper.CanPlayerEndTurn, Is.True);
                 bootstrapper.EndTurn();
                 Assert.That(state.Player.Hand.Contains("Werewolf","ordinary"), Is.True);

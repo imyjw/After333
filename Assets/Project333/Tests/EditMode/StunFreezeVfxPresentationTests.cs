@@ -53,7 +53,7 @@ namespace Project333.Tests.EditMode
                 {
                     var unit = Unit(PlayerId.Player, card, "native-pose-" + card);
                     fixture.Present(fixture.Left, unit, true);
-                    yield return null; yield return null;
+                    yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                     var animator = AnimatorOf(fixture.Left);
                     animator.speed = .73f; fixture.Left.PlayIdleAnimation(); animator.Update(.21f); Sync(fixture.Left);
                     var before = new NativePose(fixture.Left);
@@ -88,7 +88,7 @@ namespace Project333.Tests.EditMode
                 var fixture = new Fixture();
                 try
                 {
-                    yield return null; yield return null;
+                    yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                     fixture.LeftUnit.IsDrained = startsDrained; fixture.Left.Refresh();
                     var animator = AnimatorOf(fixture.Left); animator.speed = .77f;
                     animator.Update(.23f); Sync(fixture.Left);
@@ -123,7 +123,7 @@ namespace Project333.Tests.EditMode
             try
             {
                 var unit = Unit(PlayerId.Player, "Gwangma", "sampled-pose");
-                fixture.Present(fixture.Left, unit, true); yield return null; yield return null;
+                fixture.Present(fixture.Left, unit, true); yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 var animator = AnimatorOf(fixture.Left); animator.speed = .67f; animator.enabled = false;
                 // A held passive loop resumes in place; a held Run/Attack/BeAttacked returns to Idle
                 // instead (IceThawReturnsHeldCombatMotionToPassivePose*).
@@ -169,7 +169,7 @@ namespace Project333.Tests.EditMode
                     var unit = Unit(PlayerId.Player, card, "thaw-" + card + "-" + held);
                     unit.IsDrained = drained;
                     fixture.Present(fixture.Left, unit, true);
-                    yield return null; yield return null;
+                    yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                     var animator = AnimatorOf(fixture.Left);
                     Invoke(fixture.Left, "PlayAnimationState", held); animator.Update(.1f); Sync(fixture.Left);
                     AssertNativeState(fixture.Left, held);
@@ -202,7 +202,7 @@ namespace Project333.Tests.EditMode
             try
             {
                 var unit = Unit(PlayerId.Player, "Hero", "sampled-thaw");
-                fixture.Present(fixture.Left, unit, true); yield return null; yield return null;
+                fixture.Present(fixture.Left, unit, true); yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 var animator = AnimatorOf(fixture.Left); animator.enabled = false;
                 fixture.Left.PlayRunAnimation();
                 Assert.That(Get(fixture.Left, "_activeSpriteSequence"), Is.Not.Null);
@@ -217,7 +217,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(Get(fixture.Left, "_lastPlayedStateName"), Is.EqualTo("Idle"), "Thawing starts Idle instead of resuming Run.");
                 for (var i = 0; i < 20; i++)
                 {
-                    yield return null;
+                    yield return PlayerLoopFrames.Next();
                     Assert.That(idleFrames, Does.Contain(Visual(fixture.Left).sprite));
                 }
             }
@@ -233,7 +233,7 @@ namespace Project333.Tests.EditMode
             var fixture = new Fixture();
             try
             {
-                yield return null; yield return null;
+                yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 var animator = AnimatorOf(fixture.Left); animator.speed = .61f;
                 fixture.Left.PlayIdleAnimation(); animator.Update(.23f); Sync(fixture.Left);
                 fixture.LeftUnit.ApplyStun(3); fixture.LeftUnit.ApplyFreeze(3); fixture.Left.Refresh();
@@ -249,7 +249,7 @@ namespace Project333.Tests.EditMode
                     var restored = BattleStateViewProjector.CreateLocalPerspectiveState(wire);
                     var snapshot = restored.PlayerBoard.GetOccupant(new TileCoord(0, 0));
                     fixture.Present(fixture.Left, snapshot);
-                    yield return null; yield return null;
+                    yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                     Assert.That(fixture.Left.GetComponent<TileView>().CurrentOccupant, Is.SameAs(snapshot));
                     Assert.That(fixture.Left.VisualRuntimeId, Is.EqualTo(snapshot.RuntimeId));
                     AssertPose(fixture.Left, frozenPose);
@@ -263,7 +263,7 @@ namespace Project333.Tests.EditMode
                 fixture.LeftUnit.ClearActionDebuffs(); fixture.Left.Refresh();
                 Assert.That(animator.speed, Is.EqualTo(.61f)); AssertPose(fixture.Left, frozenPose);
                 var fresh = Unit(PlayerId.Player, "ManaCannon", "new-frozen-occupant"); fresh.ApplyFreeze(2);
-                fixture.Present(fixture.Left, fresh); yield return null; yield return null;
+                fixture.Present(fixture.Left, fresh); yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 Assert.That(fixture.Left.VisualRuntimeId, Is.EqualTo(fresh.RuntimeId));
                 Assert.That(fixture.Left.GetComponent<TileView>().CurrentOccupant, Is.SameAs(fresh));
                 Assert.That(animator.speed, Is.Zero); AssertNativeState(fixture.Left, "Idle");
@@ -288,7 +288,7 @@ namespace Project333.Tests.EditMode
             var fixture = new Fixture();
             try
             {
-                yield return null; yield return null;
+                yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 var animator = AnimatorOf(fixture.Left); animator.speed = .79f;
                 fixture.Left.PlayRunAnimation(); animator.Update(.19f); Sync(fixture.Left);
                 fixture.LeftUnit.ApplyStun(2); fixture.LeftUnit.ApplyFreeze(2); fixture.Left.Refresh();
@@ -307,7 +307,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(fixture.LeftUnit.CurrentHp, Is.EqualTo(hp), "A presentation cannot apply authoritative death damage.");
                 fixture.Capture("stun-freeze-death-no-overlays.png");
                 fixture.LeftUnit.ClearActionDebuffs(); fixture.Left.ResetCombatPresentation();
-                yield return null; yield return null;
+                yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 AssertNativeState(fixture.Left, "Idle"); Assert.That(animator.speed, Is.EqualTo(.79f));
             }
             finally { fixture.Dispose(); }
@@ -322,7 +322,7 @@ namespace Project333.Tests.EditMode
             var fixture = new Fixture(); var oldScale = Time.timeScale;
             try
             {
-                yield return null; yield return null;
+                yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 var animator = AnimatorOf(fixture.Left); animator.speed = .64f;
                 fixture.LeftUnit.IsDrained = true; fixture.Left.Refresh();
                 fixture.LeftUnit.ApplyStun(4); fixture.LeftUnit.ApplyFreeze(4); fixture.Left.Refresh();
@@ -338,7 +338,7 @@ namespace Project333.Tests.EditMode
                     if (Visible(star)) stars.Add(star.sprite);
                     if (Visible(ice)) iceAlphas.Add(ice.color.a);
                     var arc = Overlay(fixture.Left, "DrainedElectricArcs"); if (Visible(arc)) arcs.Add(arc.sprite);
-                    yield return null;
+                    yield return PlayerLoopFrames.Next();
                 }
                 Assert.That(stars.Count, Is.GreaterThan(1), "The orbital stars use their own unscaled clock.");
                 Assert.That(arcs.Count, Is.GreaterThan(1), "Existing Drained electricity keeps its independent unscaled clock.");
@@ -394,33 +394,33 @@ namespace Project333.Tests.EditMode
             var fixture = new Fixture();
             try
             {
-                yield return null; yield return null;
+                yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 var animator = AnimatorOf(fixture.Left); animator.speed = .82f;
                 fixture.LeftUnit.ApplyStun(3); fixture.LeftUnit.ApplyFreeze(3); fixture.Left.Refresh();
                 yield return WaitVisible(fixture.Left, StarName);
                 var stars = Overlay(fixture.Left, StarName); var ice = Overlay(fixture.Left, IceName);
-                fixture.Left.enabled = false; yield return null;
+                fixture.Left.enabled = false; yield return PlayerLoopFrames.Next();
                 Assert.That(animator.speed, Is.EqualTo(.82f));
                 Assert.That(Visible(stars) || Visible(ice), Is.False);
                 fixture.Left.Refresh(); Assert.That(animator.speed, Is.EqualTo(.82f));
                 fixture.Left.enabled = true; yield return WaitVisible(fixture.Left, IceName);
                 Assert.That(animator.speed, Is.Zero); Assert.That(Overlay(fixture.Left, StarName), Is.SameAs(stars));
-                fixture.Left.gameObject.SetActive(false); yield return null;
+                fixture.Left.gameObject.SetActive(false); yield return PlayerLoopFrames.Next();
                 Assert.That(animator.speed, Is.EqualTo(.82f));
                 Assert.That(Visible(stars) || Visible(ice), Is.False);
                 fixture.Left.gameObject.SetActive(true); yield return WaitVisible(fixture.Left, StarName);
                 Assert.That(animator.speed, Is.Zero);
                 var effect = Effect(fixture.Left); effect.enabled = false;
-                yield return null; yield return null;
+                yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 Assert.That(Visible(stars) || Visible(ice), Is.False);
                 effect.enabled = true; yield return WaitVisible(fixture.Left, IceName);
-                Object.Destroy(effect); yield return null; yield return null;
+                Object.Destroy(effect); yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 yield return WaitVisible(fixture.Left, StarName);
                 Assert.That(stars == null && ice == null, Is.True, "Destroying the visual component cleans its old Images.");
                 Assert.That(Overlays(fixture.Left, StarName).Length, Is.EqualTo(1));
                 Assert.That(Overlays(fixture.Left, IceName).Length, Is.EqualTo(1));
                 var currentStars = Overlay(fixture.Left, StarName); var currentIce = Overlay(fixture.Left, IceName);
-                Object.Destroy(fixture.Left); yield return null; yield return null;
+                Object.Destroy(fixture.Left); yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 Assert.That(animator.speed, Is.EqualTo(.82f));
                 Assert.That(currentStars == null && currentIce == null, Is.True);
             }
@@ -446,15 +446,15 @@ namespace Project333.Tests.EditMode
                 enemy.RevealHiding(); yield return WaitVisible(fixture.Right, IceName);
                 Assert.That(Visible(Overlay(fixture.Right, StarName)), Is.True);
                 fixture.Capture("stun-freeze-hidden-owner-visibility.png");
-                enemy.EnterSealbound(2); yield return null; yield return null;
+                enemy.EnterSealbound(2); yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 Assert.That(Visible(Overlay(fixture.Right, StarName)) && Visible(Overlay(fixture.Right, IceName)), Is.True,
                     "Sealbound blocks new debuffs, but existing Stun and Freeze retain their presentation.");
                 Assert.That(AnimatorOf(fixture.Right).speed, Is.Zero);
                 enemy.ResolveSealboundOwnerTurnStart(); enemy.ResolveSealboundOwnerTurnStart();
                 yield return WaitVisible(fixture.Right, IceName);
-                enemy.CurrentHp = 0; yield return null; yield return null;
+                enemy.CurrentHp = 0; yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 Assert.That(Visible(Overlay(fixture.Right, StarName)) || Visible(Overlay(fixture.Right, IceName)), Is.False);
-                fixture.Present(fixture.Left, null); yield return null; yield return null;
+                fixture.Present(fixture.Left, null); yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 Assert.That(Visible(Overlay(fixture.Left, StarName)) || Visible(Overlay(fixture.Left, IceName)), Is.False);
                 Assert.That(AnimatorOf(fixture.Left).speed, Is.GreaterThan(0f), "A cleared tile releases its Animator pause.");
             }
@@ -496,10 +496,10 @@ namespace Project333.Tests.EditMode
                     var viewToMove = fixture.Left; var star = Overlay(viewToMove, StarName); var ice = Overlay(viewToMove, IceName);
                     var starOffset = star.rectTransform.position - Visual(viewToMove).rectTransform.position;
                     viewToMove.SetVisualWorldPosition(viewToMove.GetVisualWorldPosition() + new Vector3(17, -8, 0));
-                    yield return null; yield return null;
+                    yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                     Assert.That(Vector3.Distance(star.rectTransform.position - Visual(viewToMove).rectTransform.position, starOffset), Is.LessThan(.03f));
                     var oldIceSize = ice.rectTransform.rect.size;
-                    Visual(viewToMove).rectTransform.sizeDelta *= .7f; yield return null; yield return null;
+                    Visual(viewToMove).rectTransform.sizeDelta *= .7f; yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                     Assert.That(ice.rectTransform.rect.width, Is.LessThan(oldIceSize.x * .85f));
                     Assert.That(ice.rectTransform.rect.height, Is.LessThan(oldIceSize.y * .85f));
                     AssertStatusPlacement(viewToMove);
@@ -667,9 +667,9 @@ namespace Project333.Tests.EditMode
         private static bool Visible(Image image) => image != null && image.enabled && image.gameObject.activeInHierarchy && image.sprite != null && image.color.a > .01f;
         private static IEnumerator WaitVisible(TileTextView view, string name)
         {
-            yield return null; yield return null;
+            yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
             var deadline = Time.realtimeSinceStartup + 3f;
-            while (!Visible(Overlay(view, name)) && Time.realtimeSinceStartup < deadline) yield return null;
+            while (!Visible(Overlay(view, name)) && Time.realtimeSinceStartup < deadline) yield return PlayerLoopFrames.Next();
             Assert.That(Visible(Overlay(view, name)), Is.True, "Expected visible native status " + name);
         }
         private static object Get(object target, string field) => target.GetType().GetField(field, Hidden).GetValue(target);

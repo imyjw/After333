@@ -42,6 +42,8 @@ namespace Project333.Tests.EditMode
         [TestCase("시1발")]
         [TestCase("Fu1ck")]
         [TestCase("Team333")]
+        [TestCase("33OR3")]
+        [TestCase("After333")]
         [TestCase("모험가")]
         public void Rejects_BlockedWords_IgnoringCaseAndDigits(string input)
         {

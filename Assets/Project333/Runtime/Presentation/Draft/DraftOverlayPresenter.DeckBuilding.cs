@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Project333.Runtime.Application.Accounts;
 using Project333.Runtime.Infrastructure.Data;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -15,6 +16,7 @@ namespace Project333.Runtime.Presentation.Draft
     // - Every text in the scene uses NeoDunggeunmo.
     public sealed partial class DraftOverlayPresenter
     {
+        // Korean originals; the screen shows them through After333Localization (keys below, ui_ko/ui_en.json).
         public const string OfferTitle = "카드 1장을 고르세요";
         public const string LegendaryOfferTitle = "전설 카드 1장을 고르세요";
         public const string GuideText = "카드 한 장을 선택해 덱을 완성하세요.";
@@ -23,6 +25,16 @@ namespace Project333.Runtime.Presentation.Draft
         public const string ErrorTitle = "덱 빌딩을 진행할 수 없습니다";
         public const string ErrorFallbackMessage = "덱 빌딩 정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.";
         public const string BackButtonDefaultLabel = "시작 화면";
+        private const string OfferTitleKey = "draft.offer_title";
+        private const string LegendaryOfferTitleKey = "draft.legendary_offer_title";
+        private const string GuideTextKey = "draft.guide";
+        private const string DeckTitleKey = "draft.deck_title";
+        private const string DeckTitleCountKey = "draft.deck_title_count";
+        private const string EmptyDeckTextKey = "draft.deck_empty";
+        private const string ErrorTitleKey = "draft.error_title";
+        private const string ErrorFallbackMessageKey = "draft.error_fallback";
+        private const string BackButtonDefaultLabelKey = "draft.back_to_start";
+        private const string CostLabelKey = "draft.summary_cost";
         public const string UpgradeStarsName = "UpgradeStars";
         public const string DeckSummaryName = "DeckSummary";
         private const int MaxUpgradeStars = 3;
@@ -42,6 +54,7 @@ namespace Project333.Runtime.Presentation.Draft
         private RectTransform _deckSummaryRoot;
         private Text _deckSummaryTypeText;
         private Text _deckSummaryCivilizationText;
+        private Text _deckSummaryCostLabel;
         private readonly List<Image> _costBars = new List<Image>();
         private readonly List<Text> _costCountTexts = new List<Text>();
 
@@ -338,8 +351,10 @@ namespace Project333.Runtime.Presentation.Draft
                 }
             }
 
-            _deckSummaryTypeText.text = $"유닛 {units} · 건물 {buildings} · 마법 {spells}";
-            _deckSummaryCivilizationText.text = $"판타지 {fantasy} · 무림 {murim} · 과학 {science} · 중립 {neutral}";
+            _deckSummaryTypeText.text = After333Localization.Tf("draft.summary_types", units, buildings, spells);
+            _deckSummaryCivilizationText.text =
+                After333Localization.Tf("draft.summary_civilizations", fantasy, murim, science, neutral);
+            if (_deckSummaryCostLabel != null) _deckSummaryCostLabel.text = After333Localization.T(CostLabelKey);
             var max = 1;
             foreach (var count in buckets) max = Mathf.Max(max, count);
             for (var i = 0; i < buckets.Length && i < _costBars.Count; i++)
@@ -378,7 +393,8 @@ namespace Project333.Runtime.Presentation.Draft
             curve.SetParent(_deckSummaryRoot, false);
             SetRegion(curve, 0f, 0f, 1f, 0.58f);
             var label = CreateSummaryText("CostLabel", curve, 0f, 0.36f, 16, SummaryMutedColor);
-            label.text = "비용";
+            label.text = After333Localization.T(CostLabelKey);
+            _deckSummaryCostLabel = label;
             label.alignment = TextAnchor.MiddleLeft;
             SetRegion(label.rectTransform, 0f, 0f, 0.13f, 0.36f);
 

@@ -86,7 +86,7 @@ namespace Project333.Editor
                 Region(title.rectTransform, 0.025f, 0.25f, 0.35f, 0.85f, 0f);
                 StyleText(title, font, 44, Cream, TextAnchor.MiddleLeft);
                 title.text = "보유 카드";
-                var subtitle = Label(header, "CollectionSubtitle", font, 16, Muted, "COLLECTION / AFTER333");
+                var subtitle = Label(header, "CollectionSubtitle", font, 16, Muted, "COLLECTION / 33OR3");
                 Region(subtitle.rectTransform, 0.028f, 0.07f, 0.35f, 0.30f, 0f);
                 var account = Ref<Text>(serialized, "_accountText");
                 Region(account.rectTransform, 0.37f, 0.16f, 0.70f, 0.85f, 0f);

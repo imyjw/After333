@@ -66,7 +66,7 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void UpgradeLevelPolicy_GoldDungeonFloorsPlayerDeckAverage_NormalBattleScalesWithWinsAndDeck()
+        public void UpgradeLevelPolicy_BonusDungeonFloorsPlayerDeckAverage_NormalBattleScalesWithWinsAndDeck()
         {
             var provider = LoadRealProvider();
             var deck = Enumerable.Repeat("Goblin", 33).ToArray();
@@ -77,19 +77,19 @@ namespace Project333.Tests.EditMode
 
             // Gold dungeon (CC-20261210-05): floor of the player's upgradeable-card average, Lv.0..Lv.3.
             // Run wins are ignored, and an un-upgraded player faces an un-upgraded AI.
-            Assert.That(AiUpgradeLevelPolicy.ResolveGoldDungeonLevel(deck, lv0, provider), Is.EqualTo(0));
-            Assert.That(AiUpgradeLevelPolicy.ResolveGoldDungeonLevel(deck, lv1, provider), Is.EqualTo(1));
-            Assert.That(AiUpgradeLevelPolicy.ResolveGoldDungeonLevel(deck, lv2, provider), Is.EqualTo(2));
-            Assert.That(AiUpgradeLevelPolicy.ResolveGoldDungeonLevel(deck, lv3, provider), Is.EqualTo(3));
+            Assert.That(AiUpgradeLevelPolicy.ResolveDungeonLevel(deck, lv0, provider), Is.EqualTo(0));
+            Assert.That(AiUpgradeLevelPolicy.ResolveDungeonLevel(deck, lv1, provider), Is.EqualTo(1));
+            Assert.That(AiUpgradeLevelPolicy.ResolveDungeonLevel(deck, lv2, provider), Is.EqualTo(2));
+            Assert.That(AiUpgradeLevelPolicy.ResolveDungeonLevel(deck, lv3, provider), Is.EqualTo(3));
 
             // Mixed deck: 17 Goblin + 16 Cerberus (both upgradeable). The AI never exceeds the average.
             var mixedDeck = Enumerable.Repeat("Goblin", 17).Concat(Enumerable.Repeat("Cerberus", 16)).ToArray();
             var fewUpgrades = new Dictionary<string, int> { ["Goblin"] = 1 }; // avg 17/33 = 0.52
             var mostlyHigh = new Dictionary<string, int> { ["Goblin"] = 3 }; // avg 51/33 = 1.55
             var nearMax = new Dictionary<string, int> { ["Goblin"] = 3, ["Cerberus"] = 2 }; // avg 83/33 = 2.52
-            Assert.That(AiUpgradeLevelPolicy.ResolveGoldDungeonLevel(mixedDeck, fewUpgrades, provider), Is.EqualTo(0));
-            Assert.That(AiUpgradeLevelPolicy.ResolveGoldDungeonLevel(mixedDeck, mostlyHigh, provider), Is.EqualTo(1));
-            Assert.That(AiUpgradeLevelPolicy.ResolveGoldDungeonLevel(mixedDeck, nearMax, provider), Is.EqualTo(2));
+            Assert.That(AiUpgradeLevelPolicy.ResolveDungeonLevel(mixedDeck, fewUpgrades, provider), Is.EqualTo(0));
+            Assert.That(AiUpgradeLevelPolicy.ResolveDungeonLevel(mixedDeck, mostlyHigh, provider), Is.EqualTo(1));
+            Assert.That(AiUpgradeLevelPolicy.ResolveDungeonLevel(mixedDeck, nearMax, provider), Is.EqualTo(2));
 
             // Lv.0 target leaves every AI card un-upgraded.
             Assert.That(AiUpgradeLevelPolicy.BuildAiCardUpgradeLevels(deck, provider, 0), Is.Empty);

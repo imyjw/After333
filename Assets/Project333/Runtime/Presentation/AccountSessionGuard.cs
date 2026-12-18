@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Project333.Runtime.Application.Accounts;
 using Project333.Runtime.Presentation.Development;
 using Project333.Runtime.Presentation.Draft;
+using Project333.Runtime.Presentation.Localization;
 using Project333.Runtime.Presentation.Startup;
 using Project333.Runtime.Presentation.Tutorial;
 using UnityEngine;
@@ -131,7 +132,7 @@ namespace Project333.Runtime.Presentation
             foreach (var root in scene.GetRootGameObjects())
                 foreach (var start in root.GetComponentsInChildren<GameStartSceneController>(true))
                     start.HandleSessionReplacementFromServer();
-            SimpleNoticeToast.Show("SessionReplacedNoticeCanvas", AccountSessionState.SessionReplacedMessage,
+            SimpleNoticeToast.Show("SessionReplacedNoticeCanvas", After333Localization.T("error.session_replaced"),
                 sortingOrder: AccountLoginGateView.SortingOrder + 1);
             _pendingNotice = false;
         }

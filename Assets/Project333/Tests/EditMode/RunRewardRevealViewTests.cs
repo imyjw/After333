@@ -190,6 +190,118 @@ namespace Project333.Tests.EditMode
             Assert.That(Find<Image>("Handle").raycastTarget, Is.True);
         }
 
+        [Test]
+        public void PackGroupedReveal_StepsThroughPacksAndShowsSummaryWithSurplusRow()
+        {
+            var receipt = RunRewardDisplayContent.Build(new RewardGrantDto
+            {
+                ResourceGoldDelta = 30,
+                StardustDelta = 1,
+                SurplusGoldDelta = 4,
+                SurplusConversions = new[] { new CardCopyConversionDto { CardId = "Goblin", Copies = 4, Gold = 4 } },
+                OpenedPacks = new[]
+                {
+                    new OpenedCardPackDto { PackKind = "general_5", CardIds = new[] { "Goblin", "Goblin", "Skeleton", "firebolt", "OrcWarrior" } },
+                    new OpenedCardPackDto { PackKind = "general_5", CardIds = new[] { "Goblin", "Skeleton", "firebolt", "OrcWarrior", "A-111" } },
+                    new OpenedCardPackDto { PackKind = "rarity_common_5", CardIds = new[] { "Goblin", "Goblin", "Skeleton", "firebolt", "A-111" } },
+                },
+            }, 3, 3, 134, id => "카드-" + id);
+
+            Find<Button>("RewardChest").onClick.Invoke();
+            _view.SetReceipt(receipt);
+            Advance(2);
+
+            Assert.That(_view.Phase, Is.EqualTo(RunRewardRevealPhase.PackReveal));
+            Assert.That(_view.IsShowingRewards, Is.True);
+            Assert.That(_view.CurrentPackIndex, Is.EqualTo(0));
+            Assert.That(Find<Text>("PackProgress").text, Is.EqualTo("카드팩 1 / 3"));
+            Assert.That(Find<Text>("PackTitle").text, Is.EqualTo("일반 카드팩 (1/2)"));
+
+            var next = Find<Button>("NextPack");
+            next.onClick.Invoke();
+            Assert.That(_view.CurrentPackIndex, Is.EqualTo(1));
+            Assert.That(Find<Text>("PackProgress").text, Is.EqualTo("카드팩 2 / 3"));
+
+            next.onClick.Invoke();
+            Assert.That(_view.CurrentPackIndex, Is.EqualTo(2));
+            Assert.That(Find<Text>("PackTitle").text, Is.EqualTo("승수 달성 보너스 팩 (커먼 5장 확정)"));
+            Assert.That(Find<Text>("NextPackLabel").text, Is.EqualTo("전체 요약"));
+
+            next.onClick.Invoke();
+            Assert.That(_view.Phase, Is.EqualTo(RunRewardRevealPhase.Rewards));
+            Assert.That(Find<RectTransform>("PackRevealPanel").gameObject.activeSelf, Is.False);
+            Assert.That(Find<RectTransform>("RewardPanel").gameObject.activeSelf, Is.True);
+            Assert.That(Find<Text>("CardSummary").text, Is.EqualTo("카드팩 3개 (일반 2 · 희귀도 1) · 카드 15장"));
+            var rowNames = Find<ScrollRect>("RewardList").content.GetComponentsInChildren<Text>(true)
+                .Where(t => t.name == "Name").Select(t => t.text).ToArray();
+            Assert.That(rowNames, Does.Contain("승수 달성 보너스 팩 (커먼 5장 확정)"));
+            Assert.That(rowNames, Does.Contain("완성 카드 4장 → 골드"));
+        }
+
+        [Test]
+        public void SkipButtons_JumpDirectlyToScrollablePackGroupedSummaryForThirtyThreeWins()
+        {
+            var packs = Enumerable.Range(0, 17)
+                .Select(_ => new OpenedCardPackDto { PackKind = "general_5", CardIds = new[] { "Goblin", "Skeleton", "firebolt", "OrcWarrior", "A-111" } })
+                .Concat(new[]
+                {
+                    new OpenedCardPackDto { PackKind = "rarity_common_5", CardIds = new[] { "Goblin", "Skeleton", "firebolt", "OrcWarrior", "A-111" } },
+                    new OpenedCardPackDto { PackKind = "rarity_uncommon_5", CardIds = new[] { "OrcBerserker", "ManaCannon", "Earthquake", "ManaWeaver", "ElfLongbowScout" } },
+                    new OpenedCardPackDto { PackKind = "rarity_rare_5", CardIds = new[] { "ElfElder", "OrcChieftain", "ElfElder", "OrcChieftain", "ElfElder" } },
+                    new OpenedCardPackDto { PackKind = "rarity_unique_5", CardIds = new[] { "Meteor", "GaebangChief", "Meteor", "GaebangChief", "Meteor" } },
+                })
+                .Concat(Enumerable.Range(0, 5).Select(_ => new OpenedCardPackDto
+                {
+                    PackKind = "rarity_legendary_5",
+                    CardIds = new[] { "RedDragon", "Nuclear", "RedDragon", "Nuclear", "RedDragon" },
+                }))
+                .ToArray();
+            var receipt = RunRewardDisplayContent.Build(new RewardGrantDto
+            {
+                ResourceGoldDelta = 330,
+                StardustDelta = 11,
+                OpenedPacks = packs,
+            }, 33, 0, 800, id => "<b>" + id + "</b>");
+
+            Find<Button>("RewardChest").onClick.Invoke();
+            _view.SetReceipt(receipt);
+            Advance(2);
+            Assert.That(_view.Phase, Is.EqualTo(RunRewardRevealPhase.PackReveal));
+
+            Find<Button>("SkipPacks").onClick.Invoke();
+            Canvas.ForceUpdateCanvases();
+            Assert.That(_view.Phase, Is.EqualTo(RunRewardRevealPhase.Rewards));
+            var scroll = Find<ScrollRect>("RewardList");
+            Assert.That(scroll.content.rect.height, Is.GreaterThan(scroll.viewport.rect.height));
+            Assert.That(Find<Text>("CardSummary").text, Is.EqualTo("카드팩 26개 (일반 17 · 희귀도 9) · 카드 130장"));
+            foreach (var text in _view.GetComponentsInChildren<Text>(true))
+            {
+                Assert.That(text.supportRichText, Is.False);
+                Assert.That(text.font, Is.EqualTo(NoticeTheme.Font));
+            }
+        }
+
+        [Test]
+        public void SkipDuringOpening_SkipsStraightToRewardsSummary()
+        {
+            var receipt = RunRewardDisplayContent.Build(new RewardGrantDto
+            {
+                ResourceGoldDelta = 10,
+                OpenedPacks = new[]
+                {
+                    new OpenedCardPackDto { PackKind = "general_5", CardIds = new[] { "Goblin", "Skeleton", "firebolt", "OrcWarrior", "A-111" } },
+                },
+            }, 1, 3, 20);
+
+            Find<Button>("RewardChest").onClick.Invoke();
+            _view.SetReceipt(receipt);
+            Advance(.2f);
+            Assert.That(_view.Phase, Is.EqualTo(RunRewardRevealPhase.Opening));
+            Find<Button>("SkipOpening").onClick.Invoke();
+            Assert.That(_view.Phase, Is.EqualTo(RunRewardRevealPhase.Rewards));
+            Assert.That(Find<RectTransform>("RewardPanel").gameObject.activeSelf, Is.True);
+        }
+
         private RunRewardDisplayContent Receipt() => RunRewardDisplayContent.Build(new RewardGrantDto
             { ResourceGoldDelta = 99, CardRewardItems = new[] { new RewardItemDto { Id = "A", Count = 99 } } }, 33, 2, 132);
         private T Find<T>(string name) where T : Component =>

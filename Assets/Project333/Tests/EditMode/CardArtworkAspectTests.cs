@@ -71,7 +71,7 @@ namespace Project333.Tests.EditMode
         public void LowercaseFireboltId_UsesTheSameFullArtwork()
         {
             Assert.That(CardArtworkLibrary.TryGetArtwork("firebolt", out var sprite), Is.True);
-            Assert.That(sprite, Is.SameAs(AssetDatabase.LoadAssetAtPath<Sprite>(ArtworkRoot + "/Firebolt.png")));
+            Assert.That(sprite, Is.SameAs(AssetDatabase.LoadAssetAtPath<Sprite>(ArtworkRoot + "/firebolt.png")));
         }
     }
 }

@@ -7,6 +7,7 @@ using Project333.Runtime.Infrastructure.Data;
 using Project333.Runtime.Presentation.Battle;
 using Project333.Runtime.Presentation.Cards;
 using Project333.Runtime.Presentation.Hand;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -157,9 +158,49 @@ namespace Project333.Runtime.Presentation.Draft
             }
         }
 
+        private void OnEnable()
+        {
+            SubscribeLanguageChanged();
+        }
+
+        private void SubscribeLanguageChanged()
+        {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            After333Localization.LanguageChanged += HandleLanguageChanged;
+        }
+
+        private void OnDisable()
+        {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+        }
+
+        private void OnDestroy()
+        {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+        }
+
+        private void HandleLanguageChanged(GameLanguage _)
+        {
+            // The title and the status line keep whatever they show (offer, error, server message), only translated.
+            if (_titleText != null) _titleText.text = After333Localization.Relocalize(_titleText.text, "draft.");
+            if (_statusText != null)
+                _statusText.text = After333Localization.Relocalize(_statusText.text, "draft.", "daily.", "error.");
+            if (_backButtonText != null) _backButtonText.text = ResolveBackButtonLabel();
+            if (_shownDraftCardIds != null && _deckListText != null)
+            {
+                RefreshDeckList(_shownDraftCardIds);
+            }
+
+            RefreshRerollButton();
+        }
+
+        private string ResolveBackButtonLabel() =>
+            After333Localization.LocalizeAuthored(_backButtonLabel, BackButtonDefaultLabelKey);
+
         private void LateUpdate()
         {
             RefreshResponsiveOptionLayout();
+            AdvanceDeckListAutoScroll(Time.unscaledDeltaTime);
 
             for (var optionIndex = 0; optionIndex < _optionViews.Count; optionIndex++)
             {
@@ -177,6 +218,8 @@ namespace Project333.Runtime.Presentation.Draft
             _tutorialPreviewReleased = null;
             _tutorialInputAllowed = null;
             _tutorialOfferClicksEnabled = true;
+            _tutorialRerollRequested = null;
+            _tutorialRerollEnabled = false;
             RefreshRerollButton();
         }
 
@@ -191,6 +234,8 @@ namespace Project333.Runtime.Presentation.Draft
             _tutorialPreviewReleased = previewReleased;
             _tutorialInputAllowed = inputAllowed;
             _tutorialOfferClicksEnabled = false;
+            // Practice reroll state comes only from ConfigureTutorialReroll, never from a real run.
+            _rerollStateKnown = false;
             EnsureUi();
             RefreshTutorialOfferRects();
             RefreshRerollButton();
@@ -253,8 +298,8 @@ namespace Project333.Runtime.Presentation.Draft
             RefreshTutorialOfferRects();
 
             _titleText.text = draftOffer.IsLegendaryOpeningOffer
-                ? LegendaryOfferTitle
-                : OfferTitle;
+                ? After333Localization.T(LegendaryOfferTitleKey, LegendaryOfferTitle)
+                : After333Localization.T(OfferTitleKey, OfferTitle);
             _titleText.color = _titleColor;
             _statusText.text = BuildStatusSummary(draftedCardIds);
             _statusText.color = _bodyColor;
@@ -348,9 +393,11 @@ namespace Project333.Runtime.Presentation.Draft
             _lastPresentedOfferKey = null;
             SetVisible(true);
             _isShowingLoading = false;
-            _titleText.text = ErrorTitle;
+            _titleText.text = After333Localization.T(ErrorTitleKey, ErrorTitle);
             _titleText.color = _titleColor;
-            _statusText.text = string.IsNullOrWhiteSpace(message) ? ErrorFallbackMessage : message;
+            _statusText.text = string.IsNullOrWhiteSpace(message)
+                ? After333Localization.T(ErrorFallbackMessageKey, ErrorFallbackMessage)
+                : message;
             _statusText.color = _bodyColor;
             RefreshDeckList(null);
 
@@ -377,6 +424,7 @@ namespace Project333.Runtime.Presentation.Draft
             }
 
             _lastPresentedOfferKey = null;
+            StopDeckListAutoScroll();
             _effectsController?.ClearAllEffects();
             RefreshRerollButton();
             if (_rootCanvasGroup == null)
@@ -410,15 +458,14 @@ namespace Project333.Runtime.Presentation.Draft
                 }
             });
 
-            if (cardAsset != null && CardArtworkLibrary.TryGetArtwork(cardAsset.CardId, out var artwork))
+            Sprite artwork = null;
+            var hasArtwork = cardAsset != null && CardArtworkLibrary.TryGetArtwork(cardAsset.CardId, out artwork);
+            var resolvedCardId = cardAsset != null ? cardAsset.CardId : cardId;
+            optionView.ArtworkImage.color = hasArtwork ? Color.white : _cardFallbackColor;
+            CardLocalizedFaceOverlay.Apply(optionView.ArtworkImage, resolvedCardId, hasArtwork ? artwork : null);
+            if (optionView.ArtworkImage.sprite != null)
             {
-                optionView.ArtworkImage.sprite = artwork;
                 optionView.ArtworkImage.color = Color.white;
-            }
-            else
-            {
-                optionView.ArtworkImage.sprite = null;
-                optionView.ArtworkImage.color = _cardFallbackColor;
             }
 
             RefreshOptionStatOverlay(optionView, cardAsset);
@@ -657,6 +704,7 @@ namespace Project333.Runtime.Presentation.Draft
 
         private void EnsureUi()
         {
+            SubscribeLanguageChanged();
             if (TryInitializeFromSceneReferences())
             {
                 EnsureBackButton();
@@ -866,7 +914,7 @@ namespace Project333.Runtime.Presentation.Draft
 
             if (_backButtonText != null)
             {
-                _backButtonText.text = string.IsNullOrWhiteSpace(_backButtonLabel) ? BackButtonDefaultLabel : _backButtonLabel;
+                _backButtonText.text = ResolveBackButtonLabel();
                 if (_deckBuildingVisualVersion == 0 || createdButton)
                 {
                     _backButtonText.font = ResolveFont();
@@ -876,6 +924,9 @@ namespace Project333.Runtime.Presentation.Draft
                     _backButtonText.fontStyle = FontStyle.Bold;
                 }
             }
+
+            // Unified top-left 3-D Back icon button (AG-20261214-04) matching all other scenes.
+            CommonBackButtonPresenter.Apply(_backButton, _rootRectTransform);
         }
 
         private void NotifyBackButtonClicked()
@@ -1104,7 +1155,8 @@ namespace Project333.Runtime.Presentation.Draft
 
         private void ApplyResponsiveBackButtonLayout(float layoutScale)
         {
-            if (_backButton == null || _deckBuildingVisualVersion > 0)
+            if (_backButton == null || _deckBuildingVisualVersion > 0 ||
+                _backButton.GetComponent<CommonBackButtonPresenter>() != null)
             {
                 return;
             }
@@ -1166,10 +1218,10 @@ namespace Project333.Runtime.Presentation.Draft
             _deckPanelTitleText = CreateText("DeckPanelTitle", deckPanelRectTransform, 26, FontStyle.Bold, TextAnchor.MiddleCenter);
             _deckPanelTitleText.color = _titleColor;
             StretchTop(_deckPanelTitleText.rectTransform, 14f, 38f, 16f);
-            _deckPanelTitleText.text = DeckTitlePrefix;
+            _deckPanelTitleText.text = After333Localization.T(DeckTitleKey, DeckTitlePrefix);
 
             _deckListScrollRect = CreateDeckListScrollView(deckPanelRectTransform, out _deckListText);
-            _deckListText.text = EmptyDeckText;
+            _deckListText.text = After333Localization.T(EmptyDeckTextKey, EmptyDeckText);
         }
 
         private ScrollRect CreateDeckListScrollView(RectTransform parent, out Text listText)
@@ -1297,6 +1349,10 @@ namespace Project333.Runtime.Presentation.Draft
             _rootCanvasGroup.alpha = isVisible ? 1f : 0f;
             _rootCanvasGroup.interactable = isVisible;
             _rootCanvasGroup.blocksRaycasts = isVisible;
+            if (_backButton != null && _backButton.TryGetComponent<CommonBackButtonPresenter>(out var backPresenter))
+            {
+                backPresenter.ApplyVisualStateImmediate();
+            }
         }
 
         private Text CreateText(string name, RectTransform parent, int fontSize, FontStyle fontStyle, TextAnchor alignment)
@@ -1398,19 +1454,23 @@ namespace Project333.Runtime.Presentation.Draft
             // while the player was scrolling. Keep the reading position unless this is a new/shrunk deck.
             var previousCount = _shownDraftCardIds?.Length ?? 0;
             var resetToTop = previousCount == 0 || cardCount < previousCount;
+            var pickedCardId = ResolveJustPickedCardId(draftedCardIds);
             _shownDraftCardIds = new string[cardCount];
             for (var i = 0; i < cardCount; i++) _shownDraftCardIds[i] = draftedCardIds[i];
             if (_deckPanelTitleText != null)
             {
-                _deckPanelTitleText.text = _isShowingLoading ? DeckTitlePrefix : $"{DeckTitlePrefix} ({cardCount}/33)";
+                _deckPanelTitleText.text = _isShowingLoading
+                    ? After333Localization.T(DeckTitleKey, DeckTitlePrefix)
+                    : After333Localization.Tf(DeckTitleCountKey, cardCount);
             }
 
             DeckListCardHoldPreview.Configure(
-                _deckListText, draftedCardIds, ResolveCardAsset, _isShowingLoading ? string.Empty : EmptyDeckText, namesAndCostsOnly: true,
+                _deckListText, draftedCardIds, ResolveCardAsset, _isShowingLoading ? string.Empty : After333Localization.T(EmptyDeckTextKey, EmptyDeckText), namesAndCostsOnly: true,
                 upgradeLevelOverride: _localUpgradeLevelOverride,
                 previewReleased: _tutorialMode ? NotifyTutorialDeckPreviewReleased : null);
             RefreshDeckSummary(draftedCardIds);
             RefreshDeckListScrollLayout(resetToTop);
+            if (pickedCardId != null) ShowJustPickedCard(pickedCardId);
         }
 
         private void NotifyTutorialDeckPreviewReleased(string cardId)
@@ -1558,12 +1618,13 @@ namespace Project333.Runtime.Presentation.Draft
 
         // The header line under the title shows the guide (moved from the removed footer, 2026-12-10);
         // the deck counts live in the deck panel title and summary.
-        private static string BuildStatusSummary(IReadOnlyList<string> draftedCardIds) => GuideText;
+        private static string BuildStatusSummary(IReadOnlyList<string> draftedCardIds) =>
+            After333Localization.T(GuideTextKey, GuideText);
 
         private string BuildDeckListText(IReadOnlyList<string> draftedCardIds)
         {
             return DraftDeckListFormatter.BuildNameAndCostRows(
-                draftedCardIds, ResolveCardAsset, EmptyDeckText, null);
+                draftedCardIds, ResolveCardAsset, After333Localization.T(EmptyDeckTextKey, EmptyDeckText), null);
         }
 
         private CardDefinitionAsset ResolveCardAsset(string cardId)

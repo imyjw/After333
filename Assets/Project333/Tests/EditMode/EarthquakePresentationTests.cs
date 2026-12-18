@@ -48,7 +48,7 @@ namespace Project333.Tests.EditMode
             Assert.That(board, Is.Not.Null, "The authored BoardPresenter must remain active after entering Play Mode.");
             board.ApplyResponsiveLayoutNow();
             Canvas.ForceUpdateCanvases();
-            yield return null;
+            yield return PlayerLoopFrames.Next();
             var effectHost = new GameObject("ActualSceneEarthquakeFixture");
             var effect = effectHost.AddComponent<EarthquakeVfx>();
             foreach (var caster in new[] { PlayerId.Player, PlayerId.AI })
@@ -236,7 +236,7 @@ namespace Project333.Tests.EditMode
             {
                 var hand = fixture.Hand.localPosition;
                 fixture.Play(PlayerId.Player);
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 yield return new WaitForSecondsRealtime(.10f);
                 fixture.SampleAge(.1f);
                 Assert.That(Vector3.Distance(fixture.Hand.localPosition, hand), Is.GreaterThan(.001f));
@@ -251,7 +251,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(Vector3.Distance(fixture.Hand.localPosition, hand), Is.LessThan(.001f));
                 fixture.Play(PlayerId.Player); fixture.SampleAge(.1f);
                 var effectHost = fixture.Effect.gameObject;
-                Object.Destroy(fixture.Effect); yield return null; yield return null;
+                Object.Destroy(fixture.Effect); yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 Assert.That(fixture.Root.GetComponentsInChildren<Image>(true).Any(i => i.name.StartsWith("EarthquakeCrack_")), Is.False);
                 Assert.That(effectHost.GetComponents<AudioSource>(), Is.Empty, "Destroying only the effect component releases its owned sound source.");
                 Assert.That(Vector3.Distance(fixture.Hand.localPosition, hand), Is.LessThan(.001f));
@@ -314,7 +314,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(unit.CurrentHp, Is.EqualTo(40));
                 fixture.Bootstrapper.CancelCombatPresentation(); fixture.AssertHiddenAndSilent();
                 var timeout = Time.unscaledTime + EarthquakeVfx.DurationSeconds + 1f;
-                while (fixture.Bootstrapper.IsBusy && Time.unscaledTime < timeout) yield return null;
+                while (fixture.Bootstrapper.IsBusy && Time.unscaledTime < timeout) yield return PlayerLoopFrames.Next();
                 Assert.That(fixture.Bootstrapper.IsBusy, Is.False, "The canceled presentation must finish releasing its input lock before validating a new command.");
                 LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("Cast persistent spell interaction failed.*"));
                 Assert.That(fixture.Bootstrapper.TryCastPlayerPersistentSpell(EarthquakeRules.CardId, out _), Is.False);

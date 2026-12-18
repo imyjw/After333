@@ -1,3 +1,4 @@
+using Project333.Runtime.Presentation.Localization;
 using Project333.Runtime.Presentation.OwnedCards;
 using Project333.Runtime.Presentation.Settings;
 using Project333.Runtime.Presentation.Tutorial;
@@ -145,7 +146,7 @@ namespace Project333.Runtime.Presentation.Battle
             // The scene's old LiberationSans font has no Korean glyphs.
             _font = TMP_FontAsset.CreateFontAsset(NoticeTheme.Font);
             _font.name = "BattleOutcomeKoreanRuntime";
-            _font.TryAddCharacters("무승부");
+            _font.TryAddCharacters(After333Localization.T("battle.draw"));
             _title.font = _font;
             _title.alignment = TextAlignmentOptions.Center;
             _title.fontStyle = FontStyles.Bold;
@@ -177,13 +178,21 @@ namespace Project333.Runtime.Presentation.Battle
             _art.enabled = outcome != "Draw";
             // Victory/defeat lettering is part of the user-approved artwork.
             // Do not overlay a different runtime font or duplicate its title.
-            _title.text = outcome == "Draw" ? "무승부" : string.Empty;
+            _title.text = outcome == "Draw" ? After333Localization.T("battle.draw") : string.Empty;
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            After333Localization.LanguageChanged += HandleLanguageChanged;
             _title.color = new Color(.98f, .89f, .65f);
             Resize();
             EnsureReviewControls();
             SyncReviewControlsVisual();
             ApplyAnimation(0f);
             PlayOutcomeSound(outcome);
+        }
+
+        private void HandleLanguageChanged(GameLanguage _)
+        {
+            if (_title != null && _outcome == "Draw") _title.text = After333Localization.T("battle.draw");
+            SyncReviewControlsVisual();
         }
 
         public void ToggleCombatLogReview()
@@ -323,7 +332,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (_reviewButtonLabel != null)
             {
-                _reviewButtonLabel.text = _isReviewingCombatLog ? "계속하기" : "전투기록 보기";
+                _reviewButtonLabel.text = After333Localization.T(_isReviewingCombatLog ? "battle.continue" : "battle.view_log");
             }
 
             if (_reviewButtonBg != null)
@@ -362,6 +371,7 @@ namespace Project333.Runtime.Presentation.Battle
 
         public void Hide()
         {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
             _outcome = null;
             _elapsed = 0f;
             ClearContinueRequest();
@@ -424,6 +434,7 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void OnDisable()
         {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
             if (_soundSource != null) _soundSource.Stop();
             _outcome = null;
             _elapsed = 0f;
@@ -435,6 +446,7 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void OnDestroy()
         {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
             if (ReferenceEquals(s_reviewingInstance, this)) s_reviewingInstance = null;
             ClearContinueRequest();
             if (_reviewControlsRoot != null)

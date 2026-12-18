@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using Project333.Runtime.Application.Accounts;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -69,9 +70,36 @@ namespace Project333.Runtime.Presentation.Startup
         private Text _label;
         private Button _closeButton;
         private string _message = string.Empty;
+        private bool _subscribedLanguageChanged;
 
         public bool IsShowing => _canvas != null && _canvas.enabled;
         public string Label => _label == null ? string.Empty : _label.text;
+
+        private void OnEnable() => SubscribeLanguageChanged();
+        private void OnDisable() => UnsubscribeLanguageChanged();
+        private void OnDestroy() => UnsubscribeLanguageChanged();
+
+        private void SubscribeLanguageChanged()
+        {
+            if (_subscribedLanguageChanged) return;
+            After333Localization.LanguageChanged += HandleLanguageChanged;
+            _subscribedLanguageChanged = true;
+        }
+
+        private void UnsubscribeLanguageChanged()
+        {
+            if (!_subscribedLanguageChanged) return;
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            _subscribedLanguageChanged = false;
+        }
+
+        private void HandleLanguageChanged(GameLanguage _)
+        {
+            if (_label != null && _canvas != null && _canvas.enabled && !string.IsNullOrWhiteSpace(_message))
+            {
+                _label.text = After333Localization.Tf("start.notice_banner_prefix", _message);
+            }
+        }
 
         public static StartNoticeBanner EnsureUnder(Transform parent)
         {
@@ -92,10 +120,11 @@ namespace Project333.Runtime.Presentation.Startup
         public void Show(string message)
         {
             EnsureVisuals();
+            SubscribeLanguageChanged();
             _message = message ?? string.Empty;
             var visible = !string.IsNullOrWhiteSpace(_message) &&
                           !string.Equals(_message, _dismissedMessage, StringComparison.Ordinal);
-            _label.text = visible ? "공지 · " + _message : string.Empty;
+            _label.text = visible ? After333Localization.Tf("start.notice_banner_prefix", _message) : string.Empty;
             _canvas.enabled = visible;
         }
 

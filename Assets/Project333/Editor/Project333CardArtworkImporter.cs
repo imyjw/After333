@@ -18,11 +18,17 @@ namespace Project333.Editor
 
         private static bool IsCardFront(string path)
         {
-            return string.Equals(Path.GetDirectoryName(path)?.Replace('\\', '/'), ArtworkRoot,
-                       StringComparison.Ordinal) &&
-                   string.Equals(Path.GetExtension(path), ".png", StringComparison.OrdinalIgnoreCase) &&
-                   !string.Equals(Path.GetFileNameWithoutExtension(path), "OpponentCardBack",
-                       StringComparison.OrdinalIgnoreCase);
+            var dir = Path.GetDirectoryName(path)?.Replace('\\', '/');
+            if (!string.Equals(Path.GetExtension(path), ".png", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            var stem = Path.GetFileNameWithoutExtension(path);
+            if (string.Equals(dir, ArtworkRoot, StringComparison.Ordinal))
+            {
+                return !string.Equals(stem, "OpponentCardBack", StringComparison.OrdinalIgnoreCase);
+            }
+
+            return false;
         }
 
         public static bool Normalize(TextureImporter importer)

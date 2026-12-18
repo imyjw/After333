@@ -22,12 +22,15 @@ namespace Project333.Tests.EditMode
         private Scene _scene;
         private OwnedCardsSceneController _controller;
         private long _originalGold;
+        private long _originalStardust;
 
         [SetUp]
         public void OpenPreviewScene()
         {
             _originalGold = AccountSessionState.ResourceGold;
+            _originalStardust = AccountSessionState.Stardust;
             DetailWindowTestAccess.SetGold(100000);
+            DetailWindowTestAccess.SetStardust(100000);
             _scene = EditorSceneManager.OpenPreviewScene("Assets/OwnedCards_VSlice.unity");
             _controller = _scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<OwnedCardsSceneController>(true)).Single();
             _controller.enabled = false;
@@ -42,6 +45,7 @@ namespace Project333.Tests.EditMode
         {
             if (_scene.IsValid()) EditorSceneManager.ClosePreviewScene(_scene);
             DetailWindowTestAccess.SetGold(_originalGold);
+            DetailWindowTestAccess.SetStardust(_originalStardust);
         }
 
         private T Field<T>(string name) => DetailWindowTestAccess.Field<T>(_controller, name);
@@ -49,6 +53,44 @@ namespace Project333.Tests.EditMode
 
         private RectTransform[] ActiveStatCells() => Panel.Find("StatGrid").Cast<Transform>()
             .Where(child => child.gameObject.activeSelf).Cast<RectTransform>().ToArray();
+
+        // CC-20261213-03: buy copies of the selected card, by rarity price, never beyond what Lv.3 still needs.
+        [Test]
+        public void CopyPurchaseShowsTheRarityPriceAndStaysWithinTheRemainingNeed()
+        {
+            DetailWindowTestAccess.SetGold(1000);
+            DetailWindowTestAccess.Present(_controller, new OwnedCardDto { CardId = "Kraken", CopyCount = 40, UpgradeLevel = 0 });
+            _controller.SelectCardFromGrid("Kraken"); // Uncommon: 20 gold per copy; 43 - 40 = 3 still needed.
+            var button = Field<Button>("_copyPurchaseButton");
+            Assert.That(button.gameObject.activeSelf, Is.True);
+            Assert.That(button.interactable, Is.True);
+            Assert.That(Field<Text>("_copyPurchaseButtonLabel").text, Is.EqualTo("카드 구매 · 장당 골드 20"));
+            Assert.That(_controller.IsCopyPurchasePopupOpen, Is.False);
+
+            _controller.OpenCopyPurchaseFromUi();
+            Assert.That(_controller.IsCopyPurchasePopupOpen, Is.True);
+            Assert.That(_controller.CopyPurchaseQuantity, Is.EqualTo(1));
+            _controller.ChangeCopyPurchaseQuantityFromUi(10);
+            Assert.That(_controller.CopyPurchaseQuantity, Is.EqualTo(3), "Never beyond the 3 copies still needed.");
+            _controller.ChangeCopyPurchaseQuantityFromUi(-5);
+            Assert.That(_controller.CopyPurchaseQuantity, Is.EqualTo(1));
+            _controller.SetCopyPurchaseQuantityToMaxFromUi();
+            Assert.That(_controller.CopyPurchaseQuantity, Is.EqualTo(3));
+            Assert.That(Field<Text>("_copyPurchaseTotalText").text, Is.EqualTo("합계 골드 60 (보유 골드 1000)"));
+            Assert.That(Field<Text>("_copyPurchaseInfoText").text, Does.Contain("Lv.3까지 더 필요한 카드 3장 · 장당 골드 20"));
+            Assert.That(Field<Button>("_copyPurchaseConfirmButton").interactable, Is.True);
+
+            DetailWindowTestAccess.SetGold(50);
+            _controller.SetCopyPurchaseQuantityToMaxFromUi();
+            Assert.That(_controller.CopyPurchaseQuantity, Is.EqualTo(2), "Max is what the gold can pay for.");
+            _controller.CloseCopyPurchaseFromUi();
+            Assert.That(_controller.IsCopyPurchasePopupOpen, Is.False);
+
+            DetailWindowTestAccess.Present(_controller, new OwnedCardDto { CardId = "Kraken", CopyCount = 43, UpgradeLevel = 0 });
+            _controller.SelectCardFromGrid("Kraken");
+            Assert.That(button.interactable, Is.False);
+            Assert.That(Field<Text>("_copyPurchaseButtonLabel").text, Is.EqualTo("Lv.3 카드 모두 모음"));
+        }
 
         [Test]
         public void BackgroundFollowsRarityAndTriangleHasTwoBrighteningTiers()
@@ -133,7 +175,8 @@ namespace Project333.Tests.EditMode
             Assert.That(button.interactable, Is.True);
             Assert.That(Field<Text>("_upgradeButtonLabel").text, Is.EqualTo("Level Up"));
             Assert.That(Field<Text>("_upgradeIncreaseText").text, Is.EqualTo("공격력+1 체력+1"), "User 2026-12-11 standard Lv.1 gain.");
-            Assert.That(Field<Text>("_upgradeGoldText").text, Is.EqualTo("3"));
+            Assert.That(Field<Text>("_upgradeGoldText").text, Is.EqualTo("10")); // 2026-12-13 Lv.1 cost.
+            Assert.That(Field<Text>("_upgradeStardustText").text, Is.EqualTo("1"));
             Assert.That(Field<RectTransform>("_upgradeArrowBadge").gameObject.activeSelf, Is.True);
             var readyImage = button.GetComponent<Image>();
             Assert.That(readyImage.sprite, Is.Not.Null);
@@ -412,14 +455,14 @@ namespace Project333.Tests.EditMode
         [Test]
         public void CopyBarShowsTheFullTrackBehindTheFill()
         {
-            DetailWindowTestAccess.Present(_controller, new OwnedCardDto { CardId = "Kraken", CopyCount = 12, UpgradeLevel = 1 });
+            DetailWindowTestAccess.Present(_controller, new OwnedCardDto { CardId = "Kraken", CopyCount = 9, UpgradeLevel = 1 });
             _controller.SelectCardFromGrid("Kraken");
             var track = (RectTransform)Panel.Find("CopyProgressBar");
             Assert.That(track.gameObject.activeSelf, Is.True);
             Assert.That(track.GetComponent<Image>().color.a, Is.GreaterThanOrEqualTo(.4f), "The 100% track stays visible.");
             Assert.That(track.Find("TrackOutline").GetComponent<Image>().color.a, Is.GreaterThan(.4f));
             var fill = (RectTransform)track.Find("Fill");
-            Assert.That(fill.anchorMax.x, Is.EqualTo(12f / 33f).Within(.001f));
+            Assert.That(fill.anchorMax.x, Is.EqualTo(9f / 10f).Within(.001f)); // Lv.2 needs 10 copies since 2026-12-13.
             Assert.That(fill.GetSiblingIndex(), Is.GreaterThan(track.Find("TrackOutline").GetSiblingIndex()));
             DetailWindowTestAccess.Present(_controller, new OwnedCardDto { CardId = "Kraken", CopyCount = 0, UpgradeLevel = 1 });
             Assert.That(fill.gameObject.activeSelf, Is.False, "No sliver for zero copies.");
@@ -437,7 +480,7 @@ namespace Project333.Tests.EditMode
             Assert.That(gold.transform.parent, Is.SameAs(row));
             Assert.That(increase.transform.GetSiblingIndex(), Is.LessThan(gold.transform.GetSiblingIndex()));
             // Two-stat unit gains (user 2026-12-11) use the existing long-gain step-down; the gold amount stays 30.
-            Assert.That(increase.fontSize, Is.EqualTo(24));
+            Assert.That(increase.fontSize, Is.EqualTo(20)); // Steps further down since the Stardust cost shares the line (2026-12-12).
             Assert.That(gold.fontSize, Is.EqualTo(30));
             Assert.That(row.Find("ServerGoldIcon").GetComponent<LayoutElement>().preferredWidth, Is.EqualTo(40f));
             Assert.That(Field<Button>("_upgradeButton").transform.Find("IncreaseText"), Is.Null, "No leftover second line.");
@@ -508,7 +551,7 @@ namespace Project333.Tests.EditMode
             Assert.That(_controller.enabled, Is.False, "Disable account OnEnable; test only the actual scene's presentation.");
             DetailWindowTestAccess.Present(_controller, new OwnedCardDto { CardId = "Kraken", CopyCount = 1, UpgradeLevel = 0 });
             _controller.SelectCardFromGrid("Kraken");
-            yield return null;
+            yield return PlayerLoopFrames.Next();
         }
 
         [UnityTearDown]
@@ -530,7 +573,7 @@ namespace Project333.Tests.EditMode
             while (seen.Count < 2 && Time.realtimeSinceStartup < deadline)
             {
                 if (renderer.sprite != null) seen.Add(renderer.sprite);
-                yield return null;
+                yield return PlayerLoopFrames.Next();
             }
 
             Assert.That(seen.Count, Is.GreaterThanOrEqualTo(2), "Idle frames advance.");
@@ -559,8 +602,8 @@ namespace Project333.Tests.EditMode
             DetailWindowTestAccess.Present(_controller, new OwnedCardDto { CardId = "Kraken", CopyCount = 1, UpgradeLevel = 1 });
             var after = DetailWindowTestAccess.Field<OwnedCardDetailModel>(_controller, "_detailModel");
             DetailWindowTestAccess.Call(_controller, "PlayUpgradeCelebration", before, after);
-            yield return null;
-            yield return null;
+            yield return PlayerLoopFrames.Next();
+            yield return PlayerLoopFrames.Next();
             var panel = DetailWindowTestAccess.Field<RectTransform>(_controller, "_detailPanelRoot");
             var floats = panel.Find("StatGrid").GetComponentsInChildren<Text>(false).Where(text => text.name == "UpgradeFloat").ToArray();
             Assert.That(floats.Select(text => text.text).ToArray(), Is.EqualTo(new[] { "+1", "+1" }), "Kraken Lv.0 → Lv.1: ATK +1 and HP +1 (user 2026-12-11).");
@@ -576,7 +619,7 @@ namespace Project333.Tests.EditMode
             yield return WaitRealtime(.3f);
             var animator = DetailWindowTestAccess.Field<Animator>(_controller, "_detailIdleAnimator");
             DetailWindowTestAccess.Call(_controller, "OnDetailStageTapped");
-            yield return null;
+            yield return PlayerLoopFrames.Next();
             Assert.That(animator.GetCurrentAnimatorStateInfo(0).IsName("Attack"), Is.True, "A short tap plays Attack.");
             yield return WaitRealtime(2.5f);
             Assert.That(animator.GetCurrentAnimatorStateInfo(0).IsName("Idle"), Is.True, "Then it returns to Idle.");
@@ -589,14 +632,14 @@ namespace Project333.Tests.EditMode
             _controller.SelectCardFromGrid("ManaPond");
             yield return WaitRealtime(.3f);
             Assert.That(DetailWindowTestAccess.Call(_controller, "PlayDetailTapAnimation"), Is.Null, "User 2026-12-02: units only.");
-            yield return null;
+            yield return PlayerLoopFrames.Next();
             Assert.That(DetailWindowTestAccess.Field<Animator>(_controller, "_detailIdleAnimator").GetCurrentAnimatorStateInfo(0).IsName("BeAttacked"), Is.False);
         }
 
         private static IEnumerator WaitRealtime(float seconds)
         {
             var end = Time.realtimeSinceStartup + seconds;
-            while (Time.realtimeSinceStartup < end) yield return null;
+            while (Time.realtimeSinceStartup < end) yield return PlayerLoopFrames.Next();
         }
     }
 
@@ -635,5 +678,8 @@ namespace Project333.Tests.EditMode
 
         internal static void SetGold(long value) =>
             typeof(AccountSessionState).GetField("<ResourceGold>k__BackingField", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, value);
+
+        internal static void SetStardust(long value) =>
+            typeof(AccountSessionState).GetField("<Stardust>k__BackingField", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, value);
     }
 }

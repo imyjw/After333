@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -48,6 +49,7 @@ namespace Project333.Runtime.Application.Accounts
 
         public async Task<PurchaseTicketResponse> PurchaseTicketAsync(
             string sessionToken,
+            long expectedUnitGoldCost,
             CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(sessionToken))
@@ -56,9 +58,31 @@ namespace Project333.Runtime.Application.Accounts
             }
 
             using var operation = PendingAccountOperation.Begin(_baseUrl, "ticket_purchase");
-            var request = new PurchaseTicketRequest { TicketCount = 1, RequestId = operation.RequestId };
+            var request = new PurchaseTicketRequest { TicketCount = 1, RequestId = operation.RequestId, ExpectedUnitGoldCost = expectedUnitGoldCost };
             var response = await operation.PostAsync<PurchaseTicketRequest, PurchaseTicketResponse>(
                 _baseUrl, "/wallet/purchase-ticket", sessionToken, request, BuildErrorMessage, cancellationToken);
+            if (response == null || response.ResolvedWallet == null)
+            {
+                throw new InvalidOperationException("Server did not return an updated wallet.");
+            }
+            operation.Complete(response.ResolvedRequestId, response.ResolvedAccount?.ResolvedId);
+            return response;
+        }
+
+        public async Task<PurchaseStardustResponse> PurchaseStardustAsync(
+            string sessionToken,
+            long expectedUnitGoldCost,
+            CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(sessionToken))
+            {
+                throw new InvalidOperationException("Server session token is missing.");
+            }
+
+            using var operation = PendingAccountOperation.Begin(_baseUrl, "stardust_purchase");
+            var request = new PurchaseStardustRequest { StardustCount = 1, RequestId = operation.RequestId, ExpectedUnitGoldCost = expectedUnitGoldCost };
+            var response = await operation.PostAsync<PurchaseStardustRequest, PurchaseStardustResponse>(
+                _baseUrl, "/wallet/purchase-stardust", sessionToken, request, BuildErrorMessage, cancellationToken);
             if (response == null || response.ResolvedWallet == null)
             {
                 throw new InvalidOperationException("Server did not return an updated wallet.");
@@ -401,22 +425,33 @@ namespace Project333.Runtime.Application.Accounts
                     {
                         if (resolvedError.ResolvedCode == "insufficient_tickets")
                         {
-                            return "서버 티켓이 부족합니다.";
+                            return After333Localization.T("error.run_no_tickets");
                         }
 
                         if (resolvedError.ResolvedCode == "insufficient_resource_gold")
                         {
-                            return "서버 골드가 부족합니다.";
+                            return After333Localization.T("error.run_no_gold");
+                        }
+
+                        // CC-20261213-02: purchase price checks.
+                        if (resolvedError.ResolvedCode == "price_changed")
+                        {
+                            return After333Localization.T("error.price_changed");
+                        }
+
+                        if (resolvedError.ResolvedCode == "client_update_required")
+                        {
+                            return After333Localization.T("error.update_required");
                         }
 
                         if (resolvedError.ResolvedCode == "reward_already_claimed")
                         {
-                            return "이미 보상을 받았습니다.";
+                            return After333Localization.T("error.reward_already_claimed");
                         }
 
                         if (resolvedError.ResolvedCode == "run_not_completed")
                         {
-                            return "런이 아직 완료되지 않았습니다.";
+                            return After333Localization.T("error.run_not_completed");
                         }
 
                         return $"Server error [{resolvedError.ResolvedCode}]: {resolvedError.ResolvedMessage}";
@@ -522,6 +557,8 @@ namespace Project333.Runtime.Application.Accounts
     {
         public int TicketCount;
         public string RequestId;
+        // CC-20261213-02: the unit price the app showed; the server refuses a purchase whose price changed.
+        public long ExpectedUnitGoldCost;
     }
 
     [Serializable]
@@ -574,6 +611,38 @@ namespace Project333.Runtime.Application.Accounts
         public AuthAccountDto ResolvedAccount => Account ?? account;
         public WalletDto ResolvedWallet => Wallet ?? wallet;
         public int ResolvedTicketCount => TicketCount != 0 ? TicketCount : ticketCount;
+        public long ResolvedResourceGoldCost => ResourceGoldCost != 0 ? ResourceGoldCost : resourceGoldCost;
+    }
+
+    // 2026-12-12 (CC-20261212-07): shop Stardust purchase (50 account gold each since CC-20261213-02).
+    [Serializable]
+    public sealed class PurchaseStardustRequest
+    {
+        public int StardustCount;
+        public string RequestId;
+        public long ExpectedUnitGoldCost;
+    }
+
+    [Serializable]
+    public sealed class PurchaseStardustResponse
+    {
+        public string RequestId;
+        public string requestId;
+        public bool Replayed;
+        public bool replayed;
+        public AuthAccountDto Account;
+        public AuthAccountDto account;
+        public WalletDto Wallet;
+        public WalletDto wallet;
+        public int StardustCount;
+        public int stardustCount;
+        public long ResourceGoldCost;
+        public long resourceGoldCost;
+        public string ResolvedRequestId => RequestId ?? requestId;
+        public bool ResolvedReplayed => Replayed || replayed;
+        public AuthAccountDto ResolvedAccount => Account ?? account;
+        public WalletDto ResolvedWallet => Wallet ?? wallet;
+        public int ResolvedStardustCount => StardustCount != 0 ? StardustCount : stardustCount;
         public long ResolvedResourceGoldCost => ResourceGoldCost != 0 ? ResourceGoldCost : resourceGoldCost;
     }
 
@@ -741,6 +810,7 @@ namespace Project333.Runtime.Application.Accounts
         public string SourceId;
         public long ResourceGoldDelta;
         public int TicketDelta;
+        public long StardustDelta;
         public RewardItemDto[] CardRewardItems;
         public RewardItemDto[] PackRewardItems;
         public string CreatedAt;
@@ -750,15 +820,27 @@ namespace Project333.Runtime.Application.Accounts
         public string sourceId;
         public long resourceGoldDelta;
         public int ticketDelta;
+        public long stardustDelta;
         public RewardItemDto[] cardRewardItems;
         public RewardItemDto[] packRewardItems;
         public string createdAt;
+        // CC-20261213-03: spare copies that became gold, paid on top of ResourceGoldDelta.
+        public long SurplusGoldDelta, surplusGoldDelta;
+        public CardCopyConversionDto[] SurplusConversions, surplusConversions;
+        // AG-20261213-01: opened general + rarity milestone packs for pack-grouped reveal and replay.
+        public OpenedCardPackDto[] OpenedPacks, openedPacks;
+        public long ResolvedSurplusGoldDelta => SurplusGoldDelta != 0 ? SurplusGoldDelta : surplusGoldDelta;
+        public CardCopyConversionDto[] ResolvedSurplusConversions =>
+            SurplusConversions != null && SurplusConversions.Length > 0 ? SurplusConversions : surplusConversions;
+        public OpenedCardPackDto[] ResolvedOpenedPacks =>
+            OpenedPacks != null && OpenedPacks.Length > 0 ? OpenedPacks : openedPacks ?? Array.Empty<OpenedCardPackDto>();
 
         public string ResolvedId => string.IsNullOrWhiteSpace(Id) ? id : Id;
         public string ResolvedSourceType => string.IsNullOrWhiteSpace(SourceType) ? sourceType : SourceType;
         public string ResolvedSourceId => string.IsNullOrWhiteSpace(SourceId) ? sourceId : SourceId;
         public long ResolvedResourceGoldDelta => ResourceGoldDelta != 0 ? ResourceGoldDelta : resourceGoldDelta;
         public int ResolvedTicketDelta => TicketDelta != 0 ? TicketDelta : ticketDelta;
+        public long ResolvedStardustDelta => StardustDelta != 0 ? StardustDelta : stardustDelta;
         public RewardItemDto[] ResolvedCardRewardItems => ResolveRewardItems(CardRewardItems, cardRewardItems);
         public RewardItemDto[] ResolvedPackRewardItems => ResolveRewardItems(PackRewardItems, packRewardItems);
         public string ResolvedCreatedAt => string.IsNullOrWhiteSpace(CreatedAt) ? createdAt : CreatedAt;
@@ -774,6 +856,20 @@ namespace Project333.Runtime.Application.Accounts
                 ? camelItems
                 : Array.Empty<RewardItemDto>();
         }
+    }
+
+    [Serializable]
+    public sealed class OpenedCardPackDto
+    {
+        public string PackKind;
+        public string[] CardIds;
+
+        public string packKind;
+        public string[] cardIds;
+
+        public string ResolvedPackKind => !string.IsNullOrWhiteSpace(PackKind) ? PackKind : packKind ?? string.Empty;
+        public string[] ResolvedCardIds =>
+            CardIds != null && CardIds.Length > 0 ? CardIds : cardIds ?? Array.Empty<string>();
     }
 
     [Serializable]

@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using Project333.Runtime.Presentation.Hand;
+using Project333.Runtime.Presentation.Localization;
 using Project333.Runtime.Presentation.OwnedCards;
 using Project333.Runtime.Presentation.Settings;
 using TMPro;
@@ -171,6 +172,7 @@ namespace Project333.Runtime.Presentation.Battle
         private void OnDisable()
         {
             After333CombatLogSettings.Changed -= HandleCombatLogSettingsChanged;
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
             if (_holdTarget != null) _holdTarget.CancelHold();
             SetOverlayButtonsVisible(false);
         }
@@ -178,6 +180,7 @@ namespace Project333.Runtime.Presentation.Battle
         private void OnDestroy()
         {
             After333CombatLogSettings.Changed -= HandleCombatLogSettingsChanged;
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
             if (_holdTarget != null) _holdTarget.CancelHold();
             UnbindScrollListener();
             if (_jumpToLatestButton != null) Destroy(_jumpToLatestButton.gameObject);
@@ -199,10 +202,24 @@ namespace Project333.Runtime.Presentation.Battle
         {
             After333CombatLogSettings.Changed -= HandleCombatLogSettingsChanged;
             After333CombatLogSettings.Changed += HandleCombatLogSettingsChanged;
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            After333Localization.LanguageChanged += HandleLanguageChanged;
             EnsureScrollArea();
             ApplyRightOfPlayerTilesBelowOpponentHandLayout(force: true);
             ApplyKoreanFont();
         }
+
+        private void HandleLanguageChanged(GameLanguage _)
+        {
+            if (!After333CombatLogSettings.IsHidden && _showingCompactRows && _battleBootstrapper != null)
+            {
+                RenderCompactCardRows();
+            }
+
+            RefreshJumpToLatestButton();
+        }
+
+        private string FallbackText => After333Localization.LocalizeAuthored(_fallbackText, "battle.log_empty");
 
         private void HandleCombatLogSettingsChanged()
         {
@@ -850,8 +867,8 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 var hasUnread = _unreadRowsWhileScrolledUp > 0;
                 _jumpToLatestLabel.text = hasUnread
-                    ? $"새 기록 +{_unreadRowsWhileScrolledUp}"
-                    : "최신으로";
+                    ? After333Localization.Tf("battle.log_new_rows", _unreadRowsWhileScrolledUp)
+                    : After333Localization.T("battle.log_latest");
                 if (_jumpToLatestRect != null)
                 {
                     _jumpToLatestRect.sizeDelta = hasUnread ? new Vector2(86f, 26f) : new Vector2(72f, 26f);
@@ -1079,9 +1096,9 @@ namespace Project333.Runtime.Presentation.Battle
             if (removed <= 0) return 0f;
             var width = Mathf.Max(1f, _text.rectTransform.rect.width);
             var allHeight = _text.GetPreferredValues(
-                BattleRichTextStyler.StyleCombatLog(previousRawLog, _fallbackText), width, Mathf.Infinity).y;
+                BattleRichTextStyler.StyleCombatLog(previousRawLog, FallbackText), width, Mathf.Infinity).y;
             var keptHeight = _text.GetPreferredValues(
-                BattleRichTextStyler.StyleCombatLog(string.Join("\n", oldLines, removed, oldLines.Length - removed), _fallbackText),
+                BattleRichTextStyler.StyleCombatLog(string.Join("\n", oldLines, removed, oldLines.Length - removed), FallbackText),
                 width, Mathf.Infinity).y;
             return Mathf.Max(0f, allHeight - keptHeight);
         }
@@ -1104,13 +1121,13 @@ namespace Project333.Runtime.Presentation.Battle
         private string FormatInteractiveLog(string logText)
         {
             if (_battleBootstrapper == null || logText != _battleBootstrapper.CombatLogText)
-                return BattleRichTextStyler.StyleCombatLog(logText, _fallbackText);
+                return BattleRichTextStyler.StyleCombatLog(logText, FallbackText);
             var lines = logText.Split(new[] { "\r\n", "\n" }, System.StringSplitOptions.None);
             var result = new System.Text.StringBuilder();
             for (var i = 0; i < lines.Length; i++)
             {
                 if (i > 0) result.AppendLine();
-                var styled = BattleRichTextStyler.StyleCombatLog(lines[i], _fallbackText);
+                var styled = BattleRichTextStyler.StyleCombatLog(lines[i], FallbackText);
                 if (_battleBootstrapper.TryGetCombatLogAttackPreview(i, out _))
                     result.Append("<link=\"combat-").Append(i).Append("\">").Append(styled).Append("</link>");
                 else result.Append(styled);

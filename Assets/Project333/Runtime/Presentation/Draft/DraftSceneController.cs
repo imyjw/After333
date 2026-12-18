@@ -8,6 +8,7 @@ using Project333.Runtime.Application.Services;
 using Project333.Runtime.Domain.Draft;
 using Project333.Runtime.Infrastructure.Data;
 using Project333.Runtime.Presentation.Development;
+using Project333.Runtime.Presentation.Localization;
 using Project333.Runtime.Presentation.Online;
 using UnityEngine;
 using UnityEngine.Events;
@@ -311,6 +312,7 @@ namespace Project333.Runtime.Presentation.Draft
         private async void Start()
         {
             if (IsTutorialPracticeMode) return;
+            if (IsDailyDungeonMode) { StartDailyDungeonMode(); return; }
             // Cover the screen with the deck-building view's loading state until the server answers,
             // instead of showing the controller's development panel (2026-12-10, CC-20261210-04).
             var showsDeckBuildingLoading = IsDeckBuildingScene() && _draftOverlayPresenter != null;
@@ -358,14 +360,15 @@ namespace Project333.Runtime.Presentation.Draft
 
         private static string BuildDeckBuildingUnavailableMessage()
         {
-            if (!AccountSessionState.IsAuthenticated) return "로그인 정보를 확인할 수 없습니다. 시작 화면으로 돌아가주세요.";
-            if (DraftRunSessionState.HasDraftedDeckReady) return "덱이 이미 완성되었습니다. 시작 화면에서 이어서 진행해주세요.";
-            return "진행 중인 덱 빌딩이 없습니다. 시작 화면으로 돌아가주세요.";
+            if (!AccountSessionState.IsAuthenticated) return After333Localization.T("draft.unavailable_login");
+            if (DraftRunSessionState.HasDraftedDeckReady) return After333Localization.T("draft.unavailable_complete");
+            return After333Localization.T("error.run_not_drafting");
         }
 
         private void Update()
         {
             if (IsTutorialPracticeMode) return;
+            if (IsDailyDungeonMode) { UpdateDailyDungeonMode(); return; }
             if (_runRewardReveal != null && !string.IsNullOrEmpty(_rewardPresentationAccountId) &&
                 (!string.Equals(_rewardPresentationAccountId, AccountSessionState.AccountId, StringComparison.OrdinalIgnoreCase) ||
                  !string.Equals(_rewardPresentationSession, AccountSessionState.SessionToken, StringComparison.Ordinal) ||
@@ -444,7 +447,7 @@ namespace Project333.Runtime.Presentation.Draft
             if (remainingSeconds <= 0)
             {
                 ClearBattleReconnectStatus();
-                SetStatus("재접속 가능 시간이 끝났습니다. 서버 전투 결과를 확인합니다.");
+                SetStatus(After333Localization.T("draft.reconnect_expired"));
                 _ = RefreshServerAccountStateAsync();
             }
 
@@ -453,7 +456,9 @@ namespace Project333.Runtime.Presentation.Draft
 
         private void OnDisable()
         {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
             BattleAutoReturnCoordinator.Unregister(this);
+            CancelDailyDungeonRequests();
             CancelCompleteDraftSave();
             CancelDraftPickSave();
             CancelAccountRefresh();
@@ -478,7 +483,9 @@ namespace Project333.Runtime.Presentation.Draft
 
         private void OnDestroy()
         {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
             CancelCompleteDraftSave();
+            CancelDailyDungeonRequests();
             CancelDraftPickSave();
             CancelAccountRefresh();
             CancelClaimRewards();
@@ -495,6 +502,7 @@ namespace Project333.Runtime.Presentation.Draft
         public async void BeginDraftFromUi()
         {
             if (IsTutorialPracticeMode) return;
+            if (IsDailyDungeonMode) return;
             if (!CanBeginDraftInThisScene())
             {
                 SetStatus("Return to the start screen to begin a new server run.");
@@ -506,7 +514,7 @@ namespace Project333.Runtime.Presentation.Draft
             if (IsRunEndedForUi())
             {
                 SetStatus(BuildRunCompleteStatusText());
-                if (IsDeckBuildingScene()) _draftOverlayPresenter?.ShowValidationMessage("이 런은 이미 끝났습니다. 시작 화면으로 돌아가주세요.");
+                if (IsDeckBuildingScene()) _draftOverlayPresenter?.ShowValidationMessage(After333Localization.T("draft.run_already_ended"));
                 RefreshStaticUi();
                 return;
             }
@@ -568,6 +576,7 @@ namespace Project333.Runtime.Presentation.Draft
         public async void SelectDraftCard(string cardId)
         {
             if (IsTutorialPracticeMode) { _tutorialDraftHost?.SelectDraftCard(cardId); return; }
+            if (IsDailyDungeonMode) { SelectDailyDraftCard(cardId); return; }
             if (_isSavingDraftPicks)
             {
                 SetStatus("Saving the current deck-building pick. Please wait a moment.");
@@ -645,7 +654,7 @@ namespace Project333.Runtime.Presentation.Draft
         public void StartBattleFromUi()
         {
             if (IsTutorialPracticeMode) { StartPveBattleFromUi(); return; }
-            // Legacy StartBattleButton is reused as the Gold Dungeon button.
+            // Legacy StartBattleButton is reused as the Bonus Dungeon button.
             StartPveBattleFromUi();
         }
 
@@ -653,15 +662,17 @@ namespace Project333.Runtime.Presentation.Draft
         {
             if (IsTutorialPracticeMode)
             {
-                if (_tutorialCanInteract == null || _tutorialCanInteract()) _tutorialGoldDungeonAction?.Invoke();
+                if (_tutorialCanInteract == null || _tutorialCanInteract()) _tutorialBonusDungeonAction?.Invoke();
                 return;
             }
+            if (IsDailyDungeonMode) { OpenDailyDeckBuildingFromUi(); return; }
             StartBattleWithMode(DraftBattleLaunchMode.OnlineAiChallenge);
         }
 
         public void StartPvpBattleFromUi()
         {
             if (IsTutorialPracticeMode) return;
+            if (IsDailyDungeonMode) { StartDailyDungeonBattleFromUi(); return; }
             StartBattleWithMode(DraftBattleLaunchMode.OnlineMatchmaking);
         }
 
@@ -674,18 +685,18 @@ namespace Project333.Runtime.Presentation.Draft
             {
                 if (!AccountSessionState.IsAuthenticated)
                 {
-                    SetStatus("서버 계정으로 로그인한 뒤 전투를 시작해 주세요.");
+                    SetStatus(After333Localization.T("draft.status_login_first"));
                     return;
                 }
                 if (_hasReconnectableBattle)
                 {
                     // Interrupted battles are rejoined only by BattleAutoReturnCoordinator (CC-20261212-05).
-                    SetStatus("진행 중인 전투로 자동 복귀합니다.");
+                    SetStatus(After333Localization.T("draft.status_auto_return"));
                     return;
                 }
                 if (!DraftRunSessionState.HasDraftedDeckReady)
                 {
-                    SetStatus("33장의 덱을 완성한 뒤 전투를 시작해 주세요.");
+                    SetStatus(After333Localization.T("draft.status_need_deck"));
                     return;
                 }
                 if (IsRunEndedForUi())
@@ -716,12 +727,12 @@ namespace Project333.Runtime.Presentation.Draft
                         !string.Equals(runId, AccountSessionState.ActiveRunId, StringComparison.OrdinalIgnoreCase)) return;
                     if (attempt.IsFinished)
                     {
-                        SetStatus("이전 골드 던전이 종료되었습니다. 새로운 도전을 시작할 수 있습니다.");
+                        SetStatus(After333Localization.T("draft.status_bonus_ended"));
                         await RefreshAiChallengeStatusAsync(CancellationToken.None);
                         return;
                     }
                     if (!string.Equals(attempt.RunId, runId, StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidOperationException("현재 런의 골드 던전 정보를 다시 확인해 주세요.");
+                        throw new InvalidOperationException(After333Localization.T("draft.status_bonus_mismatch"));
                     DraftRunSessionState.QueueAiChallengeBattleStart(attempt.MatchId, attempt.AttemptId);
                 }
                 else
@@ -731,7 +742,7 @@ namespace Project333.Runtime.Presentation.Draft
                 }
                 _isLoadingBattleScene = true;
                 SetBattleModeButtonsInteractable(false);
-                SetStatus("골드 던전을 시작합니다.");
+                SetStatus(After333Localization.T("draft.status_bonus_starting"));
                 SceneManager.LoadScene(_battleSceneName);
             }
             catch (OperationCanceledException) { }
@@ -753,7 +764,7 @@ namespace Project333.Runtime.Presentation.Draft
             _returnToStartAfterPvpCancellation = false;
 
             SetBattleModeButtonsInteractable(false);
-            SetStatus("상대를 찾는 중입니다...");
+            SetStatus(After333Localization.T("match.searching"));
             _pvpMatchmakingOverlay?.ShowWaiting(false);
 
             var playerToken = $"player-a-{Guid.NewGuid():N}";
@@ -789,7 +800,7 @@ namespace Project333.Runtime.Presentation.Draft
             {
                 _hasPresentedPvpMatchmakingFailure = true;
                 var message = _pvpSessionCoordinator.Phase == OnlineBattleSessionPhase.Ended
-                    ? "이전 전투가 이미 종료되었습니다."
+                    ? After333Localization.T("match.battle_already_ended")
                     : _pvpSessionCoordinator.LastError;
                 SetStatus(message);
                 _pvpMatchmakingOverlay?.ShowFailure(message);
@@ -819,7 +830,7 @@ namespace Project333.Runtime.Presentation.Draft
 
             _isLoadingBattleScene = true;
             SetBattleModeButtonsInteractable(false);
-            SetStatus("상대를 찾았습니다. 전투 화면으로 이동합니다.");
+            SetStatus(After333Localization.T("match.found"));
             Debug.Log(
                 $"[After333 Draft Matchmaking] battle ready match={FormatLogValue(_pvpSessionCoordinator.ConnectionTester?.CurrentMatchId)}");
             SceneManager.LoadScene(_battleSceneName);
@@ -841,7 +852,7 @@ namespace Project333.Runtime.Presentation.Draft
 
             _isCancellingPvpMatchmaking = true;
             _pvpMatchmakingOverlay?.ShowCancelling();
-            SetStatus("매칭을 취소하는 중입니다...");
+            SetStatus(After333Localization.T("match.cancelling"));
 
             var cancelled = _pvpSessionCoordinator == null ||
                             await _pvpSessionCoordinator.CancelMatchmakingAndDisposeAsync();
@@ -872,7 +883,7 @@ namespace Project333.Runtime.Presentation.Draft
                 return;
             }
 
-            SetStatus("매칭을 취소했습니다.");
+            SetStatus(After333Localization.T("match.cancelled"));
             RefreshStaticUi();
         }
 
@@ -898,6 +909,7 @@ namespace Project333.Runtime.Presentation.Draft
         public void ReturnToStartSceneFromUi()
         {
             if (IsTutorialPracticeMode) { _tutorialPracticeReturn?.Invoke(); return; }
+            if (IsDailyDungeonMode) { ReturnFromDailyDungeon(); return; }
             if (_isPvpMatchmakingActive)
             {
                 _returnToStartAfterPvpCancellation = true;
@@ -1008,7 +1020,7 @@ namespace Project333.Runtime.Presentation.Draft
                 if (!AccountSessionState.IsAuthenticated || string.IsNullOrWhiteSpace(accountId))
                 {
                     ResetRunRewardPresentationContext();
-                    SetStatus("로그인이 필요합니다. 시작 화면으로 돌아갑니다.");
+                    SetStatus(After333Localization.T("collection.login_required"));
                     ReturnToStartSceneFromUi();
                     return;
                 }
@@ -1022,13 +1034,13 @@ namespace Project333.Runtime.Presentation.Draft
                         return;
                     }
                     if (!DraftRunSessionState.HasRunEnded) return;
-                    SetStatus("전투 결과를 확인하고 있습니다.");
+                    SetStatus(After333Localization.T("reward.status_checking_result"));
                     await RefreshServerAccountStateAsync();
                     if (!CanApplyRewardAttempt(attempt, sessionToken, accountId, serverUrl)) return;
                     if (!IsLatestServerRunCompleted() && !HasPendingRunRewardPresentation())
                     {
                         QueueCompletedRunServerSyncRetry();
-                        _runRewardReveal?.ShowError("전투 결과가 아직 확정되지 않았습니다. 상자를 눌러 다시 확인하세요.");
+                        _runRewardReveal?.ShowError(After333Localization.T("reward.result_not_confirmed"));
                         return;
                     }
                 }
@@ -1071,7 +1083,7 @@ namespace Project333.Runtime.Presentation.Draft
                 var gold = response.ResolvedWallet?.ResolvedResourceGold ?? AccountSessionState.ResourceGold;
                 Debug.Log($"After333 run rewards confirmed: run={runId}, rewards={BuildRewardSummaryText(reward.ResolvedResourceGoldDelta, reward.ResolvedTicketDelta, reward)}");
                 DraftRunSessionState.ResetForNewDraft();
-                SetStatus("런 보상을 수령했습니다.");
+                SetStatus(After333Localization.T("reward.status_claimed"));
                 _runRewardReveal.SetReceipt(RunRewardDisplayContent.Build(reward,
                     response.ResolvedRun.ResolvedWins, response.ResolvedRun.ResolvedLosses, gold, ResolveRewardItemDisplayName));
                 // Refresh the collection from its authority, not by applying receipt counts a second time.
@@ -1080,15 +1092,15 @@ namespace Project333.Runtime.Presentation.Draft
             catch (OperationCanceledException)
             {
                 if (CanApplyRewardAttempt(attempt, sessionToken, accountId, serverUrl))
-                    _runRewardReveal?.ShowError("보상을 확인하지 못했습니다. 상자를 눌러 다시 확인하세요.");
+                    _runRewardReveal?.ShowError(After333Localization.T("reward.error_retry_chest"));
             }
             catch (Exception ex)
             {
                 Debug.LogWarning($"After333 run reward confirmation failed: {ex.Message}");
                 if (CanApplyRewardAttempt(attempt, sessionToken, accountId, serverUrl))
                 {
-                    SetStatus("보상을 확인하지 못했습니다. 다시 시도해 주세요.");
-                    _runRewardReveal?.ShowError("보상을 확인하지 못했습니다. 상자를 눌러 다시 확인하세요.");
+                    SetStatus(After333Localization.T("reward.error_retry"));
+                    _runRewardReveal?.ShowError(After333Localization.T("reward.error_retry_chest"));
                 }
             }
             finally
@@ -1157,7 +1169,7 @@ namespace Project333.Runtime.Presentation.Draft
             }
 
             _isAbandoningRun = true;
-            SetStatus("런을 포기하고 보상을 준비하고 있습니다.");
+            SetStatus(After333Localization.T("draft.status_abandoning"));
             RefreshStaticUi();
             try
             {
@@ -1190,7 +1202,9 @@ namespace Project333.Runtime.Presentation.Draft
                 Debug.LogWarning($"After333 abandon run failed: {ex.Message}");
                 if (this != null && isActiveAndEnabled)
                 {
-                    SetStatus("런 포기 처리에 실패했습니다. " + AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
+                    SetStatus(After333Localization.Tf(
+                        "draft.status_abandon_failed",
+                        AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding)));
                     RefreshStaticUi();
                 }
             }
@@ -1223,7 +1237,11 @@ namespace Project333.Runtime.Presentation.Draft
         private void EnsureRunRewardReveal()
         {
             if (_runRewardReveal != null) return;
-            _runRewardReveal = RunRewardRevealView.Create(EnsureClaimRewardsCanvasRoot(), ClaimRewardsFromUi, ConfirmRunRewardPresentation);
+            _runRewardReveal = RunRewardRevealView.Create(
+                EnsureClaimRewardsCanvasRoot(),
+                ClaimRewardsFromUi,
+                ConfirmRunRewardPresentation,
+                OpenCardPackOpeningFromRunReward);
         }
 
         private void ResetRunRewardPresentationContext()
@@ -1241,9 +1259,27 @@ namespace Project333.Runtime.Presentation.Draft
             ReturnToStartSceneFromUi();
         }
 
+        private void OpenCardPackOpeningFromRunReward()
+        {
+            PendingRunRewardPresentation.Clear(_rewardPresentationServerUrl, _rewardPresentationAccountId, _rewardPresentationRunId);
+            var sceneName = Project333.Runtime.Presentation.PackOpening.CardPackOpeningNavigation.SceneName;
+            if (UnityEngine.Application.CanStreamedLevelBeLoaded(sceneName))
+            {
+                Project333.Runtime.Presentation.PackOpening.CardPackOpeningNavigation.PrepareEntry(
+                    string.IsNullOrWhiteSpace(_startSceneName) ? "GameStart_VSlice" : _startSceneName);
+                SceneManager.LoadScene(sceneName);
+                return;
+            }
+            ReturnToStartSceneFromUi();
+        }
+
         private void RefreshStaticUi()
         {
+            EnsureLanguageBinding();
+            RefreshBonusDungeonInfoButton();
             if (IsTutorialPracticeMode) { RefreshTutorialPracticeUi(); return; }
+            if (IsDailyDungeonMode) { RefreshDailyDungeonUi(); return; }
+            if (_dailyOpenPacksButton != null) _dailyOpenPacksButton.gameObject.SetActive(false);
             _draftOverlayPresenter?.SetRerollBusy(_isSavingDraftPicks);
             ReconcileLocalRunRecordFromAccountState();
             EnsureReturnToStartButton();
@@ -1333,13 +1369,15 @@ namespace Project333.Runtime.Presentation.Draft
             RefreshBattleModeButton(
                 _startPveBattleButton,
                 BuildAiChallengeButtonLabel(),
-                hasDraftDeck ? BuildAiChallengeButtonLabel() : $"골드 던전 ({visibleDeckCount}/33)",
+                hasDraftDeck
+                    ? BuildAiChallengeButtonLabel()
+                    : After333Localization.Tf("draft.bonus_dungeon_count", visibleDeckCount, 33),
                 _startPveBattleButtonLabel,
                 canStartPveBattle);
             RefreshBattleModeButton(
                 _startPvpBattleButton,
-                "전투",
-                BuildBattleModeLockedLabel("전투 ({0}/33)", visibleDeckCount),
+                After333Localization.T("draft.battle"),
+                BuildBattleModeLockedLabel(After333Localization.T("draft.battle_count"), visibleDeckCount),
                 _startPvpBattleButtonLabel,
                 canStartPvpBattle);
             if (_startPveBattleButton != null)
@@ -1469,12 +1507,12 @@ namespace Project333.Runtime.Presentation.Draft
             {
                 if (AccountSessionState.HasUnclaimedLatestRunRewards)
                 {
-                    return "보상 받기를 누릅니다. 예상 결과: 골드 보상 지급 후 시작 씬으로 이동.";
+                    return After333Localization.T("draft.smoke_claim_server");
                 }
 
                 if (DraftRunSessionState.HasRunEnded)
                 {
-                    return "보상 받기를 눌러 로컬 런 결과를 서버와 동기화합니다.";
+                    return After333Localization.T("draft.smoke_claim_local");
                 }
 
                 return "Run ended. Refresh server state or return to Start.";
@@ -1492,7 +1530,7 @@ namespace Project333.Runtime.Presentation.Draft
 
             if (canStartBattle)
             {
-                return "전투 또는 골드 던전을 선택해 주세요.";
+                return After333Localization.T("draft.choose_mode");
             }
 
             return "Review status text; battle start is currently blocked.";
@@ -1950,7 +1988,7 @@ namespace Project333.Runtime.Presentation.Draft
             labelText.fontStyle = FontStyle.Bold;
             labelText.fontSize = _claimRewardsButtonFontSize;
             labelText.color = Color.white;
-            labelText.text = _claimRewardsButtonReadyLabel;
+            labelText.text = After333Localization.LocalizeAuthored(_claimRewardsButtonReadyLabel, "draft.claim_rewards");
             labelText.raycastTarget = false;
             labelText.font = ResolveRuntimeFont();
             buttonObject.SetActive(false);
@@ -2061,19 +2099,19 @@ namespace Project333.Runtime.Presentation.Draft
 
             if (_isClaimingRewards)
             {
-                label.text = _claimRewardsButtonClaimingLabel;
+                label.text = After333Localization.LocalizeAuthored(_claimRewardsButtonClaimingLabel, "draft.claim_rewards");
             }
             else if (rewardsAlreadyClaimed)
             {
-                label.text = _claimRewardsButtonClaimedLabel;
+                label.text = After333Localization.LocalizeAuthored(_claimRewardsButtonClaimedLabel, "draft.rewards_claimed");
             }
             else if (!canClaimRewards && localRunEnded)
             {
-                label.text = "서버 결과 확인";
+                label.text = After333Localization.T("draft.check_server_result");
             }
             else
             {
-                label.text = _claimRewardsButtonReadyLabel;
+                label.text = After333Localization.LocalizeAuthored(_claimRewardsButtonReadyLabel, "draft.claim_rewards");
             }
         }
 
@@ -2158,7 +2196,7 @@ namespace Project333.Runtime.Presentation.Draft
                     return false;
                 }
 
-                SetStatus("Draft complete. Server deck verified (33/33). 전투 또는 골드 던전을 선택해 주세요.");
+                SetStatus(After333Localization.T("draft.status_deck_verified"));
                 return true;
             }
             catch (OperationCanceledException)
@@ -2371,6 +2409,7 @@ namespace Project333.Runtime.Presentation.Draft
         public async void RerollDraftOffer()
         {
             if (IsTutorialPracticeMode) return;
+            if (IsDailyDungeonMode) { RerollDailyDraftOffer(); return; }
             if (_isSavingDraftPicks)
             {
                 SetStatus("Saving the current deck-building pick. Please wait a moment.");
@@ -2591,7 +2630,7 @@ namespace Project333.Runtime.Presentation.Draft
                 var client = new GuestAuthClient(serverUrl);
                 if (!AccountSessionState.IsAuthenticated)
                 {
-                    SetStatus("로그인이 필요합니다. 시작 화면으로 돌아갑니다.");
+                    SetStatus(After333Localization.T("collection.login_required"));
                     RefreshStaticUi();
                     ReturnToStartSceneFromUi();
                     return;
@@ -2744,8 +2783,7 @@ namespace Project333.Runtime.Presentation.Draft
                     DraftRunSessionState.HasDraftedDeckReady &&
                     !IsRunEndedForUi())
                 {
-                    SetStatus(
-                        $"진행 중인 전투로 자동 복귀합니다. ({_reconnectRemainingSeconds}초)");
+                    SetStatus(After333Localization.Tf("draft.status_auto_return_seconds", _reconnectRemainingSeconds));
                 }
             }
             catch (OperationCanceledException)
@@ -2865,7 +2903,7 @@ namespace Project333.Runtime.Presentation.Draft
                 }
             }
             catch (OperationCanceledException) { throw; }
-            catch (Exception ex) { Debug.LogWarning("After333 Gold Dungeon status refresh failed: " + ex.Message); }
+            catch (Exception ex) { Debug.LogWarning("After333 Bonus Dungeon status refresh failed: " + ex.Message); }
         }
 
         private bool CanApplyAiChallengeStatus(string session, string accountId, string runId,
@@ -2879,9 +2917,10 @@ namespace Project333.Runtime.Presentation.Draft
         private string BuildAiChallengeButtonLabel()
         {
             var status = CurrentRunAiChallengeStatus;
-            if (status == null) return "골드 던전 확인 중...";
+            if (status == null) return After333Localization.T("draft.bonus_dungeon_checking");
             var limit = Math.Max(0, status.RunLimit);
-            return $"골드 던전 ({Math.Min(limit, Math.Max(0, status.RemainingAttempts))}/{limit})";
+            return After333Localization.Tf(
+                "draft.bonus_dungeon_count", Math.Min(limit, Math.Max(0, status.RemainingAttempts)), limit);
         }
 
         private void ClearBattleReconnectStatus()
@@ -3188,6 +3227,12 @@ namespace Project333.Runtime.Presentation.Draft
             if (_returnToStartButton != null)
             {
                 ConfigureReturnToStartButton(_returnToStartButton);
+                if (transform.Find("HeaderPanel") is RectTransform headerPanel)
+                {
+                    CommonBackButtonPresenter.Apply(_returnToStartButton, headerPanel);
+                    var sceneTitle = headerPanel.Find("SceneTitle")?.GetComponent<Text>();
+                    CommonBackButtonPresenter.ShiftHeaderTitleRightOfBackButton(sceneTitle, 0.42f);
+                }
                 if (controlPanel != null)
                 {
                     RepositionControlPanelStatusArea(controlPanel);
@@ -3416,7 +3461,9 @@ namespace Project333.Runtime.Presentation.Draft
             }
 
             ApplyServerWalletDisplaySettings();
-            AccountWalletView.ShowSession(_serverWalletText, vertical: false);
+            // Stardust only on the Daily Dungeon deck screen (user 2026-12-12), not the run deck or deck building.
+            AccountWalletView.ShowSession(_serverWalletText, vertical: false,
+                showStardust: IsDailyDungeonMode && !IsDeckBuildingScene());
         }
 
         private void ApplyServerWalletDisplaySettings()
@@ -3486,19 +3533,19 @@ namespace Project333.Runtime.Presentation.Draft
         private string BuildRewardClaimPopupText(long resourceGoldDelta, int ticketDelta, long serverGold, RewardGrantDto reward)
         {
             var builder = new System.Text.StringBuilder();
-            builder.AppendLine("보상 획득!");
+            builder.AppendLine(After333Localization.T("reward.popup_title"));
             builder.AppendLine();
 
             var hasRewardLine = false;
             if (resourceGoldDelta > 0)
             {
-                builder.AppendLine($"골드 +{resourceGoldDelta}");
+                builder.AppendLine(After333Localization.Tf("reward.popup_gold", resourceGoldDelta));
                 hasRewardLine = true;
             }
 
             if (ticketDelta > 0)
             {
-                builder.AppendLine($"티켓 +{ticketDelta}");
+                builder.AppendLine(After333Localization.Tf("reward.popup_tickets", ticketDelta));
                 hasRewardLine = true;
             }
 
@@ -3509,11 +3556,11 @@ namespace Project333.Runtime.Presentation.Draft
             }
 
             hasRewardLine |= AppendGroupedCardRewardPopupItems(builder, cardRewardItems);
-            hasRewardLine |= AppendRewardPopupItems(builder, "팩", reward?.ResolvedPackRewardItems, " Pack");
+            hasRewardLine |= AppendRewardPopupItems(builder, After333Localization.T("reward.popup_packs"), reward?.ResolvedPackRewardItems, " Pack");
 
             if (!hasRewardLine)
             {
-                builder.AppendLine("지급된 보상 변화가 없습니다.");
+                builder.AppendLine(After333Localization.T("reward.popup_none"));
             }
 
             return builder.ToString().TrimEnd();
@@ -3592,7 +3639,7 @@ namespace Project333.Runtime.Presentation.Draft
                 return false;
             }
 
-            builder.AppendLine("카드 보상");
+            builder.AppendLine(After333Localization.T("reward.popup_cards"));
             AppendCardRewardGroup(builder, rewards, CardRarity.Legendary);
             AppendCardRewardGroup(builder, rewards, CardRarity.Unique);
             AppendCardRewardGroup(builder, rewards, CardRarity.Rare);
@@ -3653,9 +3700,9 @@ namespace Project333.Runtime.Presentation.Draft
                 _cardCatalogAsset.TryGetCardAsset(cardId, out var cardAsset) &&
                 cardAsset != null)
             {
-                item.DisplayName = string.IsNullOrWhiteSpace(cardAsset.DisplayName)
-                    ? cardAsset.CardId
-                    : cardAsset.DisplayName;
+                item.DisplayName = After333Localization.ResolveUiCardName(
+                    cardAsset.CardId,
+                    string.IsNullOrWhiteSpace(cardAsset.DisplayName) ? cardAsset.CardId : cardAsset.DisplayName);
                 item.Rarity = cardAsset.Rarity;
                 item.HasRarity = true;
             }
@@ -3757,7 +3804,7 @@ namespace Project333.Runtime.Presentation.Draft
                 return;
             }
 
-            builder.AppendLine($"[{FormatRewardRarityLabel(rarity)}] {groupTotalCount}장");
+            builder.AppendLine(After333Localization.Tf("reward.popup_group", FormatRewardRarityLabel(rarity), groupTotalCount));
             foreach (var reward in group)
             {
                 builder.AppendLine($"- {FormatRewardCardLine(reward)}");
@@ -3786,7 +3833,7 @@ namespace Project333.Runtime.Presentation.Draft
                 return;
             }
 
-            builder.AppendLine($"[Unknown] {groupTotalCount}장");
+            builder.AppendLine(After333Localization.Tf("reward.popup_group", "Unknown", groupTotalCount));
             foreach (var reward in group)
             {
                 builder.AppendLine($"- {FormatRewardCardLine(reward)}");
@@ -3825,6 +3872,44 @@ namespace Project333.Runtime.Presentation.Draft
             }
         }
 
+        private GameLanguage? _draftSceneLabelsLanguage;
+
+        // Also called from RefreshStaticUi: EditMode tests and the tutorial practice never reach OnEnable first.
+        private void EnsureLanguageBinding()
+        {
+            if (this == null || (UnityEngine.Application.isPlaying && !isActiveAndEnabled)) return;
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            After333Localization.LanguageChanged += HandleLanguageChanged;
+            ApplyDraftSceneLabels();
+        }
+
+        private void HandleLanguageChanged(GameLanguage _)
+        {
+            if (_statusText != null)
+                _statusText.text = After333Localization.Relocalize(
+                    _statusText.text, "draft.", "daily.", "match.", "reward.", "error.");
+            _dailyMessage = After333Localization.Relocalize(_dailyMessage, "daily.", "draft.", "error.");
+            RefreshStaticUi();
+        }
+
+        // Headings written only in Draft_VSlice (the scene file is not edited).
+        private void ApplyDraftSceneLabels()
+        {
+            if (_draftSceneLabelsLanguage == After333Localization.CurrentLanguage) return;
+            _draftSceneLabelsLanguage = After333Localization.CurrentLanguage;
+            ApplyDraftSceneLabel("HeaderPanel/SceneTitle", "draft.scene_title");
+            ApplyDraftSceneLabel("RunStatusPanel/RunStatusHeading", "draft.scene_this_run");
+            ApplyDraftSceneLabel("ControlPanel/BattleModeHeading", "draft.scene_next_battle");
+            ApplyDraftSceneLabel("DeckPanel/DeckTitleText", "draft.deck_title");
+            ApplyDraftSceneLabel("DeckPanel/DeckScrollHint", "draft.scene_scroll_hint");
+        }
+
+        private void ApplyDraftSceneLabel(string path, string key)
+        {
+            var label = transform.Find(path);
+            if (label != null) After333Localization.ApplySceneLabel(label.GetComponent<Text>(), key);
+        }
+
         private string ResolveRewardItemDisplayName(string cardId)
         {
             if (!string.IsNullOrWhiteSpace(cardId) && _cardCatalogAsset?.Cards != null)
@@ -3837,13 +3922,16 @@ namespace Project333.Runtime.Presentation.Draft
                         continue;
                     }
 
-                    return string.IsNullOrWhiteSpace(cardAsset.DisplayName)
-                        ? cardAsset.CardId
+                    var fallback = string.IsNullOrWhiteSpace(cardAsset.DisplayName)
+                        ? null
                         : cardAsset.DisplayName;
+                    return After333Localization.ResolveUiCardName(cardAsset.CardId, fallback);
                 }
             }
 
-            return string.IsNullOrWhiteSpace(cardId) ? "Unknown" : cardId;
+            return string.IsNullOrWhiteSpace(cardId)
+                ? "Unknown"
+                : After333Localization.ResolveUiCardName(cardId, null);
         }
 
         private static string BuildRewardSummaryText(long resourceGoldDelta, int ticketDelta, RewardGrantDto reward)
@@ -4289,7 +4377,7 @@ namespace Project333.Runtime.Presentation.Draft
         {
             return string.IsNullOrWhiteSpace(_returnToStartButtonLabel)
                 ? "Back To Start"
-                : _returnToStartButtonLabel;
+                : After333Localization.LocalizeAuthored(_returnToStartButtonLabel, "draft.back_to_start");
         }
 
         private string ResolveDeckBuildingSceneName()

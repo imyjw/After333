@@ -125,7 +125,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(fixture.Effect.GetComponents<AudioSource>().Length, Is.EqualTo(1)); fixture.SampleFlight(.66f);
                 yield return new WaitForSecondsRealtime(MeteorVfx.ImpactDurationSeconds + .05f); fixture.AssertHiddenAndSilent();
                 Assert.That(fixture.Camera.transform.position, Is.EqualTo(cameraPosition)); Assert.That(fixture.CanvasRect.position, Is.EqualTo(canvasPosition));
-                fixture.Play(PlayerId.Player); var host = fixture.Effect.gameObject; Object.Destroy(fixture.Effect); yield return null; yield return null;
+                fixture.Play(PlayerId.Player); var host = fixture.Effect.gameObject; Object.Destroy(fixture.Effect); yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 Assert.That(host.GetComponents<AudioSource>(), Is.Empty); Assert.That(fixture.Root.GetComponentsInChildren<Image>(true).Any(i => i.name == "MeteorFlight" || i.name == "MeteorImpact"), Is.False);
             }
             yield return new ExitPlayMode();
@@ -156,7 +156,7 @@ namespace Project333.Tests.EditMode
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); yield return new EnterPlayMode();
             using (var fixture = new Fixture())
             {
-                fixture.MakeTenFeedbackTargets(); yield return null;
+                fixture.MakeTenFeedbackTargets(); yield return PlayerLoopFrames.Next();
                 var hpBefore = fixture.FeedbackViews.ToDictionary(tile => tile.CurrentOccupantRuntimeId, tile => tile.CurrentOccupant.CurrentHp);
                 fixture.State.Player.Hand.Add(MeteorRules.CardId); fixture.State.Player.Resources.Add(new ResourceSet(7, 0, 0, 0));
                 var before = Capture(fixture.State); fixture.Gateway.ExecuteCommand(PlayerId.Player, new CastScriptedSpellCommand(MeteorRules.CardId));
@@ -173,7 +173,7 @@ namespace Project333.Tests.EditMode
                 Assert.That((int)typeof(TileTextView).GetField("_lastCommonHitFrame", Static).GetValue(null), Is.EqualTo(impactFrame));
                 foreach (var tile in fixture.FeedbackViews.Where(v => v.CurrentOccupantCardId == "A-301")) Assert.That(IsHurt(tile.GetComponent<TileTextView>()), Is.True, "Every living unit reacts in the same impact invocation.");
                 foreach (var tile in fixture.FeedbackViews) AssertDisplayedHp(tile, tile.CurrentOccupant.CurrentHp);
-                yield return null; Assert.That(fixture.PopupCount, Is.EqualTo(10), "All unique victims, including Master, display damage without a per-tile cascade.");
+                yield return PlayerLoopFrames.Next(); Assert.That(fixture.PopupCount, Is.EqualTo(10), "All unique victims, including Master, display damage without a per-tile cascade.");
                 Assert.That(fixture.Impact.gameObject.activeInHierarchy, Is.True); Assert.That(fixture.Remaining, Is.GreaterThan(.7f));
                 fixture.Bootstrapper.CancelCombatPresentation(); fixture.AssertHiddenAndSilent();
             }
@@ -186,7 +186,7 @@ namespace Project333.Tests.EditMode
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); yield return new EnterPlayMode();
             using (var fixture = new Fixture())
             {
-                fixture.MakeTenFeedbackTargets(); yield return null;
+                fixture.MakeTenFeedbackTargets(); yield return PlayerLoopFrames.Next();
                 fixture.State.Player.Hand.Add(MeteorRules.CardId); fixture.State.Player.Resources.Add(new ResourceSet(7, 0, 0, 0));
                 var before = Capture(fixture.State); fixture.Gateway.ExecuteCommand(PlayerId.Player, new CastScriptedSpellCommand(MeteorRules.CardId));
                 var request = Build(before, Capture(fixture.State), fixture.State.ValuePopupEvents.ToArray(), MeteorRules.CardId, PlayerId.Player);
@@ -197,7 +197,7 @@ namespace Project333.Tests.EditMode
                 fixture.Play(PlayerId.AI); fixture.SampleFlight(.2f);
                 Assert.That(spell.MoveNext(), Is.False); Assert.That(sequence.MoveNext(), Is.False);
                 Assert.That(fixture.Flight.gameObject.activeInHierarchy, Is.True); Assert.That(fixture.Impact.gameObject.activeInHierarchy, Is.False);
-                yield return null; Assert.That(fixture.PopupCount, Is.Zero); Assert.That(fixture.FeedbackViews.Any(v => IsHurt(v.GetComponent<TileTextView>())), Is.False);
+                yield return PlayerLoopFrames.Next(); Assert.That(fixture.PopupCount, Is.Zero); Assert.That(fixture.FeedbackViews.Any(v => IsHurt(v.GetComponent<TileTextView>())), Is.False);
                 Assert.That(fixture.State.AI.Master.CurrentHp, Is.EqualTo(293), "Presentation cancellation never rolls back or repeats gateway damage."); fixture.Cancel();
             }
             yield return new ExitPlayMode();
@@ -209,7 +209,7 @@ namespace Project333.Tests.EditMode
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); yield return new EnterPlayMode();
             using (var fixture = new Fixture())
             {
-                fixture.MakeTenFeedbackTargets(); yield return null;
+                fixture.MakeTenFeedbackTargets(); yield return PlayerLoopFrames.Next();
                 fixture.State.Player.Hand.Add(MeteorRules.CardId); fixture.State.Player.Resources.Add(new ResourceSet(7, 0, 0, 0));
                 var before = Capture(fixture.State); fixture.Gateway.ExecuteCommand(PlayerId.Player, new CastScriptedSpellCommand(MeteorRules.CardId));
                 var request = Build(before, Capture(fixture.State), fixture.State.ValuePopupEvents.ToArray(), MeteorRules.CardId, PlayerId.Player);
@@ -221,7 +221,7 @@ namespace Project333.Tests.EditMode
                 fixture.SampleFlight(.66f); Assert.That(spell.MoveNext(), Is.False); Assert.That(sequence.MoveNext(), Is.True);
                 Assert.That(IsHurt(view), Is.False); Assert.That(replacement.CurrentHp, Is.EqualTo(150)); AssertDisplayedHp(replacementTile, 150);
                 foreach (var tile in fixture.FeedbackViews.Where(v => v != replacementTile && v.CurrentOccupantCardId == "A-301")) Assert.That(IsHurt(tile.GetComponent<TileTextView>()), Is.True);
-                yield return null; Assert.That(fixture.PopupCount, Is.EqualTo(9), "Only the nine matching original runtime IDs show damage, including Master."); fixture.Bootstrapper.CancelCombatPresentation();
+                yield return PlayerLoopFrames.Next(); Assert.That(fixture.PopupCount, Is.EqualTo(9), "Only the nine matching original runtime IDs show damage, including Master."); fixture.Bootstrapper.CancelCombatPresentation();
             }
             yield return new ExitPlayMode();
         }
@@ -238,7 +238,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(fixture.Flight.gameObject.activeInHierarchy, Is.True); Assert.That(fixture.State.AI.Master.CurrentHp, Is.EqualTo(293));
                 Assert.That(fixture.Bootstrapper.TryCastPlayerPersistentSpell(MeteorRules.CardId, out _), Is.False); Assert.That(fixture.State.AI.Master.CurrentHp, Is.EqualTo(293));
                 fixture.Bootstrapper.CancelCombatPresentation(); fixture.AssertHiddenAndSilent();
-                var timeout = Time.unscaledTime + MeteorVfx.DurationSeconds + 1f; while (fixture.Bootstrapper.IsBusy && Time.unscaledTime < timeout) yield return null;
+                var timeout = Time.unscaledTime + MeteorVfx.DurationSeconds + 1f; while (fixture.Bootstrapper.IsBusy && Time.unscaledTime < timeout) yield return PlayerLoopFrames.Next();
                 Assert.That(fixture.Bootstrapper.IsBusy, Is.False); LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("Cast persistent spell interaction failed.*"));
                 Assert.That(fixture.Bootstrapper.TryCastPlayerPersistentSpell(MeteorRules.CardId, out _), Is.False); fixture.AssertHiddenAndSilent(); Assert.That(fixture.State.AI.Master.CurrentHp, Is.EqualTo(293));
             }

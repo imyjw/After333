@@ -2,7 +2,6 @@ using Project333.Runtime.Application.Tutorial;
 using Project333.Runtime.Presentation.OwnedCards;
 using Project333.Runtime.Presentation.Shop;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace Project333.Runtime.Presentation.Tutorial
 {
@@ -10,74 +9,59 @@ namespace Project333.Runtime.Presentation.Tutorial
     {
         private OwnedCardsSceneController _practiceCollection;
         private ShopSceneController _practiceShop;
-        private TutorialAction _pendingUpgradeAction;
-        private int _upgradeActionRevision;
-        private bool IsShopLesson => _session.StepIndex < TutorialSession.SixthChapterStep + 6;
-        private bool IsConclusionLesson => _session.StepIndex >= TutorialSession.SixthChapterStep + 18;
-        private bool UpgradeActionAllowed(TutorialAction action) => CanPractice && _session.Chapter == 6 && _session.WaitingForAction && _session.CurrentStep.RequiredAction == action;
-        private void OnUpgradePracticeCompleted(TutorialAction action)
+
+        // Topic 4 (CC-20261218-07) explains over the real scenes only: no purchase, card-pack or upgrade practice.
+        // Shop_VSlice (ShopIntro, ShopPacks) → OwnedCards_VSlice (CollectionIntro, CollectionDetail, UpgradeMaximum)
+        // → conclusion on the start scene. Scene choice follows the cue, not step offsets.
+        private bool IsShopLesson
         {
-            if (_returning || _session.IsExited || _session.Chapter != 6) return;
-            _pendingUpgradeAction = action; _upgradeActionRevision = _session.Revision;
-            RefreshUpgradePractice();
+            get
+            {
+                var cue = _session.CurrentStep.Cue;
+                return cue == TutorialCue.ShopIntro || cue == TutorialCue.ShopPacks;
+            }
         }
-        private void RefreshUpgradePractice()
-        {
-            if (_session.Chapter != 6) { _pendingUpgradeAction = TutorialAction.None; return; }
-            RefreshPracticeAdvanceButton();
-            if (_pendingUpgradeAction == TutorialAction.None || !CanPractice) return;
-            var action = _pendingUpgradeAction; _pendingUpgradeAction = TutorialAction.None;
-            if (_upgradeActionRevision == _session.Revision && _session.PerformAction(action)) PresentStep();
-        }
+        private bool IsConclusionLesson => _session.Chapter == TutorialSession.ShopChapter &&
+            _session.CurrentStep.Cue == TutorialCue.TutorialConclusion;
+
+        private static bool NoTopicFourAction(TutorialAction action) => false;
+
         private void PresentUpgradePracticeScene()
         {
             _practiceShop = FindInScene<ShopSceneController>(_practiceScene);
             _practiceCollection = FindInScene<OwnedCardsSceneController>(_practiceScene);
-            _practiceShop?.ConfigureTutorialShop();
-            _practiceCollection?.ConfigureTutorialCollection(_session.UpgradePractice, UpgradeActionAllowed, OnUpgradePracticeCompleted);
+            // The borrowed scenes keep their local practice display; every purchase/upgrade control stays disabled.
+            _practiceShop?.ConfigureTutorialShop(false, NoTopicFourAction, null);
+            _practiceCollection?.ConfigureTutorialCollection(_session.UpgradePractice, NoTopicFourAction, null);
+            var cue = _session.CurrentStep.Cue;
+            if (_practiceCollection != null && (cue == TutorialCue.CollectionDetail || cue == TutorialCue.UpgradeMaximum))
+                _practiceCollection.ShowTutorialCardDetail();
             ConfigurePracticeHighlights();
         }
+
         private void ConfigureUpgradePracticeHighlights()
         {
-            if (_session.Chapter != 6 || IsConclusionLesson) return;
+            if (_session.Chapter != TutorialSession.ShopChapter || IsConclusionLesson) return;
             var cue = _session.CurrentStep.Cue;
             if (_practiceShop != null)
             {
                 if (cue == TutorialCue.ShopIntro)
-                { AssignPracticeHighlight(0, _practiceShop.TutorialTicketPanel); AssignPracticeHighlight(1, _practiceShop.TutorialAdPanel); AssignPracticeHighlight(2, _practiceShop.TutorialPackPanel); }
-                else if (cue == TutorialCue.ShopAds) AssignPracticeHighlight(0, _practiceShop.TutorialAdPanel);
-                else if (cue == TutorialCue.ShopTickets) AssignPracticeHighlight(0, _practiceShop.TutorialTicketPanel);
-                else if (cue == TutorialCue.ShopAccountGold) AssignPracticeHighlight(0, _practiceShop.TutorialWalletRect);
+                { AssignPracticeHighlight(0, _practiceShop.TutorialTicketPanel); AssignPracticeHighlight(1, _practiceShop.TutorialAdPanel); }
                 else AssignPracticeHighlight(0, _practiceShop.TutorialPackPanel);
                 return;
             }
             if (_practiceCollection == null) return;
             switch (cue)
             {
-                case TutorialCue.CollectionIntro:
-                case TutorialCue.CollectionEligibility: AssignPracticeHighlight(0, _practiceCollection.TutorialGoblinCardRect); break;
-                case TutorialCue.CollectionDetail:
-                case TutorialCue.UpgradePracticeIntro:
-                case TutorialCue.UpgradeMaximum:
-                case TutorialCue.UpgradeAccountIsolation: AssignPracticeHighlight(0, _practiceCollection.TutorialOwnershipRect); break;
-                // The level table was removed (user 2026-12-02): the Level Up button shows the next increase.
-                case TutorialCue.UpgradeTableFlip:
-                case TutorialCue.UpgradeTableExplanation:
-                case TutorialCue.UpgradeVariations: AssignPracticeHighlight(0, _practiceCollection.TutorialUpgradeButtonRect); break;
-                case TutorialCue.UpgradeTableReturn: AssignPracticeHighlight(0, _practiceCollection.TutorialOwnershipRect); break;
-                case TutorialCue.UpgradePracticeCost: AssignPracticeHighlight(0, _practiceCollection.TutorialUpgradeButtonRect); break;
-                case TutorialCue.UpgradePracticeResult:
-                    AssignPracticeHighlight(0, _practiceCollection.TutorialOwnershipRect); AssignPracticeHighlight(1, _practiceCollection.TutorialHpRect); break;
+                case TutorialCue.CollectionIntro: AssignPracticeHighlight(0, _practiceCollection.TutorialGoblinCardRect); break;
+                case TutorialCue.CollectionDetail: AssignPracticeHighlight(0, _practiceCollection.TutorialUpgradeButtonRect); break;
+                case TutorialCue.UpgradeMaximum: AssignPracticeHighlight(0, _practiceCollection.TutorialOwnershipRect); break;
             }
         }
-        private bool AllowsUpgradePracticePointer(Vector2 point)
-        {
-            if (!CanPractice || !RequiresPlayerPractice) return false;
-            foreach (var highlight in _practiceHighlights)
-                if (highlight.Assigned && highlight.Frame.gameObject.activeInHierarchy &&
-                    RectTransformUtility.RectangleContainsScreenPoint(highlight.Frame, point, EventCameraFor(highlight.Frame))) return true;
-            return false;
-        }
+
+        // Topic 4 has no required practice, so the input blocker lets nothing through.
+        private bool AllowsUpgradePracticePointer(Vector2 point) => false;
+
         private void RefreshUpgradeDialogueLayout(RectTransform panel)
         {
             if (IsConclusionLesson)

@@ -5,13 +5,15 @@ using System.Threading.Tasks;
 using System.Text;
 using UnityEngine;
 using UnityEngine.Networking;
+using Project333.Runtime.Presentation.Localization;
 using Project333.Runtime.Presentation.Tutorial;
 
 namespace Project333.Runtime.Application.Accounts
 {
     public sealed class AccountSessionReplacedException : InvalidOperationException
     {
-        public AccountSessionReplacedException() : base(AccountSessionState.SessionReplacedMessage) { }
+        public AccountSessionReplacedException() : base(
+            After333Localization.T("error.session_replaced", AccountSessionState.SessionReplacedMessage)) { }
     }
 
     internal static class AccountHttpTransport
@@ -65,7 +67,7 @@ namespace Project333.Runtime.Application.Accounts
                     TutorialRuntimeIsolation.ThrowIfActive();
                     // Bound the whole request even if native redirect/platform timeout behavior differs.
                     if (elapsed.Elapsed.TotalSeconds >= TimeoutSeconds)
-                        throw new TimeoutException("서버 응답 시간이 초과되었습니다.");
+                        throw new TimeoutException(After333Localization.T("error.response_timeout"));
                     await Task.Yield();
                 }
                 attempt.Token.ThrowIfCancellationRequested();

@@ -255,7 +255,7 @@ namespace Project333.Tests.EditMode
             state.SetPhase(PhaseType.Main);
             var before = BattleMulliganDesignTestScene.TruthSnapshot(state);
             fixture.Presenter.Present(state);
-            yield return null;
+            yield return PlayerLoopFrames.Next();
             Assert.That(fixture.Presenter.IsDealingOpeningHand, Is.False);
             Assert.That(BattleMulliganDesignTestScene.Ghosts(fixture.Presenter), Is.Empty);
             Assert.That(fixture.Presenter.IsSessionActive, Is.True);
@@ -286,7 +286,7 @@ namespace Project333.Tests.EditMode
             state.Player.MarkMulliganUsed();
             var before = BattleMulliganDesignTestScene.TruthSnapshot(state);
             fixture.Presenter.Present(state);
-            yield return null;
+            yield return PlayerLoopFrames.Next();
             Assert.That(fixture.Presenter.IsDealingOpeningHand, Is.False);
             Assert.That(BattleMulliganDesignTestScene.Ghosts(fixture.Presenter), Is.Empty);
             Assert.That(fixture.Text("StatusText").text, Is.EqualTo("상대의 멀리건을 기다리는 중..."));
@@ -307,9 +307,9 @@ namespace Project333.Tests.EditMode
             var fixture = BattleMulliganDesignTestScene.Current();
             var state = BattleMulliganDesignTestScene.State();
             fixture.Presenter.Present(state);
-            yield return null;
+            yield return PlayerLoopFrames.Next();
             fixture.Presenter.Present(null);
-            yield return null;
+            yield return PlayerLoopFrames.Next();
             Assert.That(fixture.Presenter.IsSessionActive, Is.False);
             Assert.That(fixture.Presenter.IsDealingOpeningHand, Is.False);
             Assert.That(BattleMulliganDesignTestScene.Ghosts(fixture.Presenter), Is.Empty);
@@ -320,11 +320,11 @@ namespace Project333.Tests.EditMode
             Assert.That(fixture.Confirm.interactable, Is.True);
             Assert.That(fixture.Text("StatusText").text, Does.Not.Contain("뽑는 중"), "Canceling a deal must restore selection guidance.");
             fixture.Presenter.Present(null);
-            yield return null;
+            yield return PlayerLoopFrames.Next();
             fixture.Presenter.Present(state);
             Assert.That(fixture.Presenter.IsDealingOpeningHand, Is.True);
             fixture.Presenter.gameObject.SetActive(false);
-            yield return null;
+            yield return PlayerLoopFrames.Next();
             Assert.That(fixture.Presenter.IsDealingOpeningHand, Is.False);
             Assert.That(BattleMulliganDesignTestScene.Ghosts(fixture.Presenter), Is.Empty);
             foreach (var card in fixture.ActiveCards)

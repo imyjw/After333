@@ -203,7 +203,7 @@ namespace Project333.Tests.EditMode
             Assert.That(resolved, Is.SameAs(sprite));
             using (var sha = System.Security.Cryptography.SHA256.Create())
                 Assert.That(BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(ArtPath))).Replace("-", ""),
-                    Is.EqualTo("5682087C85950654CF445F884BB5A327E3AE8CE32D74A051E20FA8CD1D793062")); // user-replaced card frame art, 2026-12
+                    Is.EqualTo("D43F15AD86D7C7DA8313D224A7EE74C517A2E4A75F6A8DFC7F99E97A012200B5")); // unified 768x1024 blank-base card frame art, 2026-12-15
         }
     }
 }

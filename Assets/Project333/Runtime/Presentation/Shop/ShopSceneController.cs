@@ -5,6 +5,8 @@ using Project333.Runtime.Application.Accounts;
 using Project333.Runtime.Infrastructure.Data;
 using Project333.Runtime.Presentation.Ads;
 using Project333.Runtime.Presentation.Cards;
+using Project333.Runtime.Presentation.Localization;
+using Project333.Runtime.Presentation.PackOpening;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -29,11 +31,25 @@ namespace Project333.Runtime.Presentation.Shop
         [SerializeField] private string _accountServerUrl = Project333ServerEndpointSettings.LocalHttpUrl;
         [SerializeField] private string _startSceneName = "GameStart_VSlice";
         [SerializeField] private int _ticketPurchaseGoldCost = 3;
+        // CC-20261213-02: the server economy config is the price source; the serialized value is only the fallback.
+        private long TicketGoldCost => EconomyConfigState.HasServerConfig ? EconomyConfigState.TicketGoldCost : _ticketPurchaseGoldCost;
+        private Text _cardPackTitleText;
+        private Text _cardPackDescriptionText;
+        private Text _cardPackPriceText;
+        private Text _ticketTitleText;
+        private Text _ticketDescriptionText;
+        private Text _rewardedTitleText;
+        private Text _rewardedDescriptionText;
+        private Text _rewardedPriceText;
+        private bool _refreshAfterPurchaseError;
+        private bool _subscribedLanguageChanged;
 
         private CancellationTokenSource _requestCancellation;
         private bool _isBusy;
         private Button _purchaseCardPackButton;
         private Text _cardPackButtonLabel;
+        private Button _openCardPacksButton;
+        private Text _openCardPacksButtonLabel;
         private ShopCardPackRevealView _cardPackReveal;
         private RectTransform _revealHost;
         private string _shownPackId, _shownPackOwner, _shownPackUrl;
@@ -52,11 +68,13 @@ namespace Project333.Runtime.Presentation.Shop
             EnsureShopProducts();
             LoadCardDisplayData();
             BindButtons();
+            SubscribeLanguageChanged();
             RefreshUi();
         }
 
         private void OnEnable()
         {
+            SubscribeLanguageChanged();
             if (TryInitializeTutorialShop()) return;
             Project333.Runtime.Presentation.Online.BattleAutoReturnCoordinator.Register(this);
             AccountOperationRecovery.Resolved += OnOperationResolved;
@@ -69,6 +87,7 @@ namespace Project333.Runtime.Presentation.Shop
 
         private void OnDisable()
         {
+            UnsubscribeLanguageChanged();
             Project333.Runtime.Presentation.Online.BattleAutoReturnCoordinator.Unregister(this);
             AccountOperationRecovery.Resolved -= OnOperationResolved;
             CancelRequest();
@@ -77,12 +96,38 @@ namespace Project333.Runtime.Presentation.Shop
 
         private void OnDestroy()
         {
+            UnsubscribeLanguageChanged();
             CancelRequest();
             if (_revealHost != null)
             {
                 if (UnityEngine.Application.isPlaying) Destroy(_revealHost.gameObject);
                 else DestroyImmediate(_revealHost.gameObject);
             }
+        }
+
+        private void SubscribeLanguageChanged()
+        {
+            if (_subscribedLanguageChanged) return;
+            After333Localization.LanguageChanged += HandleLanguageChanged;
+            _subscribedLanguageChanged = true;
+        }
+
+        private void UnsubscribeLanguageChanged()
+        {
+            if (!_subscribedLanguageChanged) return;
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            _subscribedLanguageChanged = false;
+        }
+
+        private void HandleLanguageChanged(GameLanguage _)
+        {
+            if (this == null)
+            {
+                UnsubscribeLanguageChanged();
+                return;
+            }
+
+            RefreshUi();
         }
 
         private void Update()
@@ -108,58 +153,89 @@ namespace Project333.Runtime.Presentation.Shop
             if (IsTutorialShopMode) return;
             if (IsInteractionLocked || RewardedAdIsActive) return;
             if (!AccountSessionState.IsAuthenticated) { ReturnToStartSceneFromUi(); return; }
-            if (AccountSessionState.ResourceGold < _ticketPurchaseGoldCost)
+            if (AccountSessionState.ResourceGold < TicketGoldCost)
             {
-                SetStatus($"골드가 부족합니다. 티켓 1개 구매에는 골드 {_ticketPurchaseGoldCost}개가 필요합니다.");
+                SetStatus(After333Localization.Tf("shop.ticket_no_gold", TicketGoldCost));
                 RefreshUi(); return;
             }
             var request = BeginRequest();
             var owner = AccountSessionState.AccountId; var token = AccountSessionState.SessionToken; var url = AccountServerUrl;
-            SetStatus("티켓을 구매하는 중입니다..."); RefreshUi();
+            SetStatus(After333Localization.T("shop.ticket_buying")); RefreshUi();
             try
             {
-                var response = await new ServerRunClient(url).PurchaseTicketAsync(token, request.Token);
+                var response = await new ServerRunClient(url).PurchaseTicketAsync(token, TicketGoldCost, request.Token);
                 if (!IsCurrentRequest(request, owner, token, url)) return;
                 AccountSessionState.ApplyPurchaseTicketResponse(response);
-                var goldCost = response.ResolvedResourceGoldCost > 0 ? response.ResolvedResourceGoldCost : _ticketPurchaseGoldCost;
+                var goldCost = response.ResolvedResourceGoldCost > 0 ? response.ResolvedResourceGoldCost : TicketGoldCost;
                 var ticketCount = response.ResolvedTicketCount > 0 ? response.ResolvedTicketCount : 1;
-                SetStatus($"구매 완료: 골드 -{goldCost}, 티켓 +{ticketCount}");
+                SetStatus(After333Localization.Tf("shop.ticket_bought", goldCost, ticketCount));
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
                 if (IsCurrentRequest(request, owner, token, url)) SetStatus(HasPendingPurchase ? string.Empty : ex.Message);
+                _refreshAfterPurchaseError = true;
             }
-            finally { EndRequest(request); }
+            finally { EndRequest(request); RefreshPricesAfterPurchaseError(); }
         }
 
         public async void PurchaseCardPackFromUi()
         {
-            if (IsTutorialShopMode) return;
+            if (IsTutorialShopMode) { HandleTutorialCardPackPurchase(); return; }
             // The next pack cannot overwrite an unread receipt or an uncertain economic operation.
             if (IsInteractionLocked || RewardedAdIsActive || !string.IsNullOrEmpty(UnreadPackId)) return;
             if (!AccountSessionState.IsAuthenticated) { ReturnToStartSceneFromUi(); return; }
-            if (AccountSessionState.ResourceGold < ServerShopClient.CardPackGoldCost)
+            if (AccountSessionState.ResourceGold < EconomyConfigState.CardPackGoldCost)
             {
-                SetStatus("골드가 부족합니다. 카드팩 구매에는 골드 33개가 필요합니다."); RefreshUi(); return;
+                SetStatus(After333Localization.Tf("shop.pack_no_gold", EconomyConfigState.CardPackGoldCost)); RefreshUi(); return;
             }
             var request = BeginRequest();
             var owner = AccountSessionState.AccountId; var token = AccountSessionState.SessionToken; var url = AccountServerUrl;
-            SetStatus("카드팩을 구매하는 중입니다..."); RefreshUi();
+            SetStatus(After333Localization.T("shop.pack_buying")); RefreshUi();
             try
             {
                 var receipt = await new ServerShopClient(url).PurchaseCardPackAsync(token, request.Token);
                 if (!IsCurrentRequest(request, owner, token, url)) return;
-                ShowPaidCardPack(receipt, owner, url);
-                SetStatus("카드 10장이 보유 카드에 추가되었습니다.");
+                if (receipt.IsInventoryPurchase)
+                {
+                    var added = receipt.ResolvedPackCount > 0 ? receipt.ResolvedPackCount : 1;
+                    var owned = AccountSessionState.TotalUnopenedPackCount;
+                    SetStatus(After333Localization.Tf("shop.pack_bought_inventory", added, owned));
+                }
+                else
+                {
+                    ShowPaidCardPack(receipt, owner, url);
+                    var spareNote = After333Localization.FormatSurplusConversionNote(
+                        CardCopyConversionDto.TotalCopies(receipt.ResolvedSurplusConversions),
+                        receipt.ResolvedSurplusGold);
+                    SetStatus(string.IsNullOrEmpty(spareNote)
+                        ? After333Localization.Tf("shop.pack_added_cards", receipt.ResolvedCardIds.Count)
+                        : After333Localization.Tf("shop.pack_opened_surplus", receipt.ResolvedCardIds.Count, spareNote));
+                }
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
                 if (IsCurrentRequest(request, owner, token, url))
                     SetStatus(PendingAccountOperation.HasPending(url, ServerShopClient.OperationType) ? string.Empty : ex.Message);
+                _refreshAfterPurchaseError = true;
             }
-            finally { EndRequest(request); }
+            finally { EndRequest(request); RefreshPricesAfterPurchaseError(); }
+        }
+
+        public void OpenCardPackOpeningFromUi()
+        {
+            if (IsTutorialShopMode) return;
+            if (IsInteractionLocked || RewardedAdIsActive || !AccountSessionState.IsAuthenticated) return;
+            var sceneName = CardPackOpeningNavigation.SceneName;
+            if (!UnityEngine.Application.CanStreamedLevelBeLoaded(sceneName))
+            {
+                SetStatus(After333Localization.T("start.scene_missing_card_packs"));
+                RefreshUi();
+                return;
+            }
+            CardPackOpeningNavigation.PrepareEntry("Shop_VSlice", CardPackVisualCatalog.GeneralPackId);
+            SceneManager.LoadScene(sceneName);
         }
 
         public void ReturnToStartSceneFromUi()
@@ -169,29 +245,33 @@ namespace Project333.Runtime.Presentation.Shop
             SceneManager.LoadScene(string.IsNullOrWhiteSpace(_startSceneName) ? "GameStart_VSlice" : _startSceneName);
         }
 
-        private async void RefreshAccountFromServerAsync()
+        private void RefreshAccountFromServerAsync() => RefreshAccountFromServerAsync(keepStatus: false);
+
+        // keepStatus: reload prices after a refused purchase without hiding the refusal message.
+        private async void RefreshAccountFromServerAsync(bool keepStatus)
         {
             if (IsTutorialShopMode) return;
             if (_isBusy || !AccountSessionState.IsAuthenticated) return;
             var request = BeginRequest();
             var owner = AccountSessionState.AccountId; var token = AccountSessionState.SessionToken; var url = AccountServerUrl;
-            SetStatus("상점 정보를 불러오는 중입니다..."); RefreshUi();
+            if (!keepStatus) SetStatus(After333Localization.T("shop.loading"));
+            RefreshUi();
             try
             {
                 var response = await new GuestAuthClient(url).GetMeAsync(token, request.Token);
                 if (!IsCurrentRequest(request, owner, token, url)) return;
                 if (response?.ResolvedAccount == null || !string.Equals(response.ResolvedAccount.ResolvedId, owner, StringComparison.OrdinalIgnoreCase) ||
                     response.ResolvedWallet == null || response.ResolvedCollectionSummary == null)
-                    throw new InvalidOperationException("서버 계정 정보를 확인하지 못했습니다.");
+                    throw new InvalidOperationException(After333Localization.T("shop.verify_account_failed"));
                 AccountSessionState.ApplyMeResponse(response);
-                SetStatus("구매할 상품을 선택해주세요.");
+                if (!keepStatus) SetStatus(After333Localization.T("shop.select_product"));
             }
             catch (OperationCanceledException) { }
             catch (Exception)
             {
-                if (IsCurrentRequest(request, owner, token, url)) SetStatus("서버 계정 정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.");
+                if (!keepStatus && IsCurrentRequest(request, owner, token, url)) SetStatus(After333Localization.T("shop.load_failed"));
             }
-            finally { EndRequest(request); }
+            finally { EndRequest(request); RefreshUi(); }
         }
 
         private async void RestoreCardPackAsync()
@@ -209,8 +289,16 @@ namespace Project333.Runtime.Presentation.Shop
                 // Read-only receipt lookup. Recovery never resends the purchase or rerolls the cards.
                 var receipt = await new ServerShopClient(url).GetCardPackPurchaseAsync(token, id, request.Token);
                 if (!IsCurrentRequest(request, owner, token, url)) return;
-                ShowPaidCardPack(receipt, owner, url);
-                SetStatus("이전에 구매한 카드팩입니다. 카드 10장은 이미 지급되었습니다.");
+                if (receipt.IsInventoryPurchase)
+                {
+                    PendingCardPackPresentation.Clear(url, owner, id);
+                    SetStatus(After333Localization.T("shop.pack_restored_inventory"));
+                }
+                else
+                {
+                    ShowPaidCardPack(receipt, owner, url);
+                    SetStatus(After333Localization.Tf("shop.pack_prev_granted", receipt.ResolvedCardIds.Count));
+                }
             }
             catch (CardPackReceiptException ex)
             {
@@ -222,7 +310,7 @@ namespace Project333.Runtime.Presentation.Shop
             catch (OperationCanceledException) { }
             catch (Exception)
             {
-                if (IsCurrentRequest(request, owner, token, url)) SetStatus("카드팩 구매 내역을 확인하는 중입니다. 잠시 후 다시 시도합니다.");
+                if (IsCurrentRequest(request, owner, token, url)) SetStatus(After333Localization.T("shop.pack_checking_receipt"));
             }
             finally { EndRequest(request); }
         }
@@ -231,17 +319,22 @@ namespace Project333.Runtime.Presentation.Shop
         {
             EnsureCardPackReveal();
             if (_cardPackReveal == null) throw new InvalidOperationException("카드팩을 표시할 화면을 찾지 못했습니다.");
-            var items = new ShopCardPackRevealItem[ServerShopClient.CardPackCardCount];
+            // Show the receipt's own cards: earlier purchases had 10, new ones have 5.
+            var items = new ShopCardPackRevealItem[receipt.ResolvedCardIds.Count];
             for (var i = 0; i < items.Length; i++)
             {
                 var id = receipt.ResolvedCardIds[i];
                 _cards.TryGetValue(id, out var card);
                 CardArtworkLibrary.TryGetArtwork(id, out var artwork);
-                items[i] = new ShopCardPackRevealItem(id, card?.DisplayName ?? id, card?.Rarity ?? CardRarity.Common, artwork);
+                items[i] = new ShopCardPackRevealItem(id, After333Localization.ResolveUiCardName(id, card?.DisplayName), card?.Rarity ?? CardRarity.Common, artwork);
             }
             _shownPackId = receipt.ResolvedRequestId; _shownPackOwner = owner; _shownPackUrl = url;
             _revealHost.gameObject.SetActive(true);
-            _cardPackReveal.ShowPack(items);
+            _cardPackReveal.ShowPack(
+                items,
+                After333Localization.FormatSurplusConversionNote(
+                    CardCopyConversionDto.TotalCopies(receipt.ResolvedSurplusConversions),
+                    receipt.ResolvedSurplusGold));
         }
 
         private void DismissCardPack()
@@ -249,7 +342,7 @@ namespace Project333.Runtime.Presentation.Shop
             if (_shownPackOwner == AccountSessionState.AccountId && _shownPackUrl == AccountServerUrl)
                 PendingCardPackPresentation.Clear(_shownPackUrl, _shownPackOwner, _shownPackId);
             HideCardPack();
-            SetStatus("카드팩에서 얻은 카드는 보유 카드에서 확인할 수 있습니다.");
+            SetStatus(After333Localization.T("shop.pack_check_owned"));
             RefreshUi();
         }
 
@@ -284,10 +377,11 @@ namespace Project333.Runtime.Presentation.Shop
 
         private void OnOperationResolved(string operation, string card, bool completed, MeResponse me)
         {
-            if (operation == "ticket_purchase") SetStatus(completed ? "구매 완료" : "구매 취소");
+            if (operation == "ticket_purchase") SetStatus(After333Localization.T(completed ? "shop.op_ticket_done" : "shop.op_ticket_cancel"));
+            else if (operation == StardustPurchaseOperation) SetStatus(After333Localization.T(completed ? "shop.op_stardust_done" : "shop.op_stardust_cancel"));
             else if (operation == ServerShopClient.OperationType)
             {
-                SetStatus(completed ? "카드팩 구매가 완료되었습니다." : "카드팩 구매가 취소되었습니다.");
+                SetStatus(After333Localization.T(completed ? "shop.op_pack_done" : "shop.op_pack_cancel"));
                 _nextPackRestore = 0;
             }
             RefreshUi();
@@ -297,26 +391,76 @@ namespace Project333.Runtime.Presentation.Shop
         {
             if (_purchaseTicketButton != null) { _purchaseTicketButton.onClick.RemoveListener(PurchaseTicketFromUi); _purchaseTicketButton.onClick.AddListener(PurchaseTicketFromUi); }
             if (_purchaseCardPackButton != null) { _purchaseCardPackButton.onClick.RemoveListener(PurchaseCardPackFromUi); _purchaseCardPackButton.onClick.AddListener(PurchaseCardPackFromUi); }
+            if (_openCardPacksButton != null) { _openCardPacksButton.onClick.RemoveListener(OpenCardPackOpeningFromUi); _openCardPacksButton.onClick.AddListener(OpenCardPackOpeningFromUi); }
+            BindStardustButton();
             if (_backButton != null) { _backButton.onClick.RemoveListener(ReturnToStartSceneFromUi); _backButton.onClick.AddListener(ReturnToStartSceneFromUi); }
         }
 
         private void RefreshUi()
         {
+            SubscribeLanguageChanged();
+            RefreshLocalizedProductLabels();
             if (IsTutorialShopMode) { RefreshTutorialShopUi(); return; }
-            if (_titleText != null && _shopVisualVersion == 0) _titleText.text = "상점";
-            if (_accountText != null) AccountWalletView.ShowSession(_accountText);
+            if (_accountText != null) AccountWalletView.ShowSession(_accountText, showStardust: true);
             var canBuy = !IsInteractionLocked && !RewardedAdIsActive && AccountSessionState.IsAuthenticated;
-            if (_purchaseTicketButton != null) _purchaseTicketButton.interactable = canBuy && AccountSessionState.ResourceGold >= _ticketPurchaseGoldCost;
-            if (_purchaseTicketButtonLabel != null) _purchaseTicketButtonLabel.text = "티켓 구매";
-            if (_ticketPriceText != null) _ticketPriceText.text = $"골드 {_ticketPurchaseGoldCost}";
-            if (_purchaseCardPackButton != null) _purchaseCardPackButton.interactable = canBuy && string.IsNullOrEmpty(UnreadPackId) && AccountSessionState.ResourceGold >= ServerShopClient.CardPackGoldCost;
-            if (_cardPackButtonLabel != null) _cardPackButtonLabel.text = "카드팩 구매";
+            if (_purchaseTicketButton != null) _purchaseTicketButton.interactable = canBuy && AccountSessionState.ResourceGold >= TicketGoldCost;
+            if (_purchaseTicketButtonLabel != null) _purchaseTicketButtonLabel.text = After333Localization.T("shop.buy_ticket");
+            if (_ticketPriceText != null) _ticketPriceText.text = After333Localization.Tf("common.gold_amount", TicketGoldCost);
+            if (_purchaseCardPackButton != null) _purchaseCardPackButton.interactable = canBuy && string.IsNullOrEmpty(UnreadPackId) && AccountSessionState.ResourceGold >= EconomyConfigState.CardPackGoldCost;
+            if (_cardPackButtonLabel != null) _cardPackButtonLabel.text = After333Localization.T("shop.buy_pack");
+            if (_cardPackDescriptionText != null) _cardPackDescriptionText.text = CardPackDescription();
+            if (_cardPackPriceText != null) _cardPackPriceText.text = After333Localization.Tf("common.gold_amount", EconomyConfigState.CardPackGoldCost);
+            RefreshStardustProductUi(canBuy);
+            if (_openCardPacksButton != null)
+            {
+                _openCardPacksButton.gameObject.SetActive(AccountSessionState.IsAuthenticated);
+                _openCardPacksButton.interactable = !_isBusy && !PackIsShowing && !RewardedAdIsActive && AccountSessionState.IsAuthenticated;
+                if (_openCardPacksButtonLabel != null)
+                {
+                    var owned = AccountSessionState.TotalUnopenedPackCount;
+                    _openCardPacksButtonLabel.text = owned > 0
+                        ? After333Localization.Tf("shop.open_packs_count", owned)
+                        : After333Localization.T("shop.open_packs");
+                }
+                if (_accountText != null && _accountText.TryGetComponent<AccountWalletHeaderLayout>(out var headerLayout))
+                {
+                    headerLayout.SetExtraRightButton(_openCardPacksButton.GetComponent<RectTransform>(), 420f);
+                }
+            }
             if (_backButton != null) _backButton.interactable = !_isBusy && !PackIsShowing;
-            if (_backButtonLabel != null && _shopVisualVersion == 0) _backButtonLabel.text = "시작 화면으로";
+            if (_backButtonLabel != null && _shopVisualVersion == 0) _backButtonLabel.text = After333Localization.T("shop.back_to_start");
             _rewardedTicketController?.RefreshUi();
         }
 
+        private void RefreshLocalizedProductLabels()
+        {
+            if (_titleText != null && (_shopVisualVersion == 0 || After333Localization.IsEnglish || _titleText.text == "상점" || _titleText.text == "Shop"))
+                _titleText.text = After333Localization.T("shop.title");
+            if (_ticketTitleText != null) _ticketTitleText.text = After333Localization.T("shop.product_ticket_title");
+            if (_ticketDescriptionText != null) _ticketDescriptionText.text = After333Localization.T("shop.product_ticket_desc");
+            if (_cardPackTitleText != null) _cardPackTitleText.text = After333Localization.T("shop.product_pack_title");
+            if (_stardustTitleText != null) _stardustTitleText.text = After333Localization.T("shop.product_stardust_title");
+            if (_stardustDescriptionText != null) _stardustDescriptionText.text = After333Localization.T("shop.product_stardust_desc");
+            if (_rewardedTitleText != null) _rewardedTitleText.text = After333Localization.T("shop.product_ad_title");
+            if (_rewardedDescriptionText != null) _rewardedDescriptionText.text = After333Localization.T("shop.product_ad_desc_server");
+            if (_rewardedPriceText != null) _rewardedPriceText.text = After333Localization.T("shop.product_ad_price");
+        }
+
         public void RefreshUiFromExternalState() => RefreshUi();
+
+        private static string CardPackDescription() => CardPackDescription(EconomyConfigState.CardPackCardCount);
+
+        private static string CardPackDescription(int cardCount) =>
+            After333Localization.Tf("shop.product_pack_desc", cardCount);
+
+        // A refused purchase (for example a changed price) reloads the server prices so the shop shows them.
+        private void RefreshPricesAfterPurchaseError()
+        {
+            if (!_refreshAfterPurchaseError) return;
+            _refreshAfterPurchaseError = false;
+            // Any uncertain purchase (ticket, card pack, Stardust) is left to the automatic recovery first.
+            if (AccountSessionState.IsAuthenticated && !PendingAccountOperation.HasAnyPending(AccountServerUrl)) RefreshAccountFromServerAsync(keepStatus: true);
+        }
 
         // Editor preparation builds presentation only. Do not call Awake/OnEnable:
         // those paths also restore purchases, initialize ads and contact the server.
@@ -337,39 +481,144 @@ namespace Project333.Runtime.Presentation.Shop
             _rewardedTicketController.EnsureEditableHierarchy();
             _rewardedTicketController.ConfigureShopUi(rewardedPanel);
             var cardPackPanel = EnsureCardPackProductPanel(root);
+            var stardustCreated = EnsureStardustProductPanel(root, out var stardustPanel);
+            EnsureOpenCardPacksButton();
+            var ticketPanel = root.Find("TicketProductPanel") as RectTransform;
+            CacheTicketAndRewardedLabels(ticketPanel, rewardedPanel);
             // Rebind existing controls, but retain the scene's Inspector-authored
             // positions, fonts, artwork and attached button components in Play.
-            if (hasAuthoredProducts) return;
-            var ticketPanel = root.Find("TicketProductPanel") as RectTransform;
+            if (hasAuthoredProducts)
+            {
+                // 2026-12-12 (CC-20261212-07): a scene saved before the Stardust product makes room for it once;
+                // after the scene is saved with the panel, its authored positions are kept again.
+                if (stardustCreated)
+                {
+                    stardustPanel.anchorMin = new Vector2(0f, cardPackPanel.anchorMin.y);
+                    stardustPanel.anchorMax = new Vector2(0f, cardPackPanel.anchorMax.y);
+                    stardustPanel.offsetMin = new Vector2(0f, cardPackPanel.offsetMin.y);
+                    stardustPanel.offsetMax = new Vector2(0f, cardPackPanel.offsetMax.y);
+                    FitFourProducts(ticketPanel, cardPackPanel, stardustPanel, rewardedPanel);
+                }
+                return;
+            }
             FitProduct(ticketPanel, .055f, .335f);
             FitProduct(rewardedPanel, .665f, .945f);
             FitProduct(cardPackPanel, .36f, .64f);
+            FitProduct(stardustPanel, .36f, .64f);
+            FitFourProducts(ticketPanel, cardPackPanel, stardustPanel, rewardedPanel);
             StyleTicketProduct(ticketPanel, false);
             StyleTicketProduct(rewardedPanel, true);
+        }
+
+        private void CacheTicketAndRewardedLabels(RectTransform ticketPanel, RectTransform rewardedPanel)
+        {
+            if (ticketPanel != null)
+            {
+                _ticketTitleText = ticketPanel.Find("ProductTitleText")?.GetComponent<Text>();
+                _ticketDescriptionText = ticketPanel.Find("ProductDescriptionText")?.GetComponent<Text>();
+            }
+            if (rewardedPanel != null)
+            {
+                _rewardedTitleText = rewardedPanel.Find("RewardedProductTitleText")?.GetComponent<Text>();
+                _rewardedDescriptionText = rewardedPanel.Find("RewardedProductDescriptionText")?.GetComponent<Text>();
+                _rewardedPriceText = rewardedPanel.Find("AdPriceText")?.GetComponent<Text>();
+            }
         }
 
         private RectTransform EnsureCardPackProductPanel(RectTransform root)
         {
             if (root.Find("CardPackProductPanel") is RectTransform existing)
             {
+                _cardPackTitleText = existing.Find("CardPackTitle")?.GetComponent<Text>();
                 _purchaseCardPackButton = existing.Find("PurchaseCardPackButton")?.GetComponent<Button>();
                 _cardPackButtonLabel = _purchaseCardPackButton?.GetComponentInChildren<Text>();
+                _cardPackDescriptionText = existing.Find("CardPackDescription")?.GetComponent<Text>();
+                _cardPackPriceText = existing.Find("CardPackPrice")?.GetComponent<Text>();
                 return existing;
             }
             var panel = Rect("CardPackProductPanel", root, Vector2.zero, Vector2.one);
             NoticeTheme.Panel(panel.gameObject.AddComponent<Image>(), false);
-            ProductText("CardPackTitle", panel, "카드팩", 42, new Vector2(.08f, .84f), new Vector2(.92f, .97f), new Color(1f, .86f, .54f));
+            _cardPackTitleText = ProductText("CardPackTitle", panel, After333Localization.T("shop.product_pack_title"), 42, new Vector2(.08f, .84f), new Vector2(.92f, .97f), new Color(1f, .86f, .54f));
             var art = Rect("CardPackArtwork", panel, new Vector2(.15f, .48f), new Vector2(.85f, .84f)).gameObject.AddComponent<Image>();
             foreach (var sprite in Resources.LoadAll<Sprite>("Project333/UI/Shop/CardPackStates")) if (sprite.name == "CardPackClosed") art.sprite = sprite;
             art.preserveAspect = true; art.raycastTarget = false;
-            ProductText("CardPackDescription", panel, "랜덤 카드 10장\n커먼 40% · 언커먼 30% · 레어 18%\n유니크 9% · 레전더리 3%", 24, new Vector2(.04f, .33f), new Vector2(.96f, .48f), Color.white);
-            ProductText("CardPackPrice", panel, "골드 33", 36, new Vector2(.08f, .23f), new Vector2(.92f, .32f), new Color(1f, .86f, .54f));
+            _cardPackDescriptionText = ProductText("CardPackDescription", panel, CardPackDescription(), 24, new Vector2(.04f, .33f), new Vector2(.96f, .48f), Color.white);
+            _cardPackPriceText = ProductText("CardPackPrice", panel, After333Localization.Tf("common.gold_amount", EconomyConfigState.CardPackGoldCost), 36, new Vector2(.08f, .23f), new Vector2(.92f, .32f), new Color(1f, .86f, .54f));
             var buttonRect = Rect("PurchaseCardPackButton", panel, new Vector2(.08f, .075f), new Vector2(.92f, .21f));
             buttonRect.gameObject.AddComponent<Image>();
             _purchaseCardPackButton = buttonRect.gameObject.AddComponent<Button>();
-            _cardPackButtonLabel = ProductText("Label", buttonRect, "카드팩 구매", 28, Vector2.zero, Vector2.one, Color.white);
+            _cardPackButtonLabel = ProductText("Label", buttonRect, After333Localization.T("shop.buy_pack"), 28, Vector2.zero, Vector2.one, Color.white);
             NoticeTheme.Button(_purchaseCardPackButton);
             return panel;
+        }
+
+        private void EnsureOpenCardPacksButton()
+        {
+            if (_backButton == null || _backButton.transform.parent == null) return;
+            var parent = _backButton.transform.parent as RectTransform;
+            if (parent == null) return;
+            if (_openCardPacksButton == null && parent.Find("OpenCardPacksButton") is Transform existing)
+                _openCardPacksButton = existing.GetComponent<Button>();
+            if (_openCardPacksButton == null)
+            {
+                var clone = Instantiate(_backButton.gameObject, parent, false);
+                clone.name = "OpenCardPacksButton";
+                var inheritedBackPresenter = clone.GetComponent<CommonBackButtonPresenter>();
+                if (inheritedBackPresenter != null)
+                {
+                    if (UnityEngine.Application.isPlaying) Destroy(inheritedBackPresenter);
+                    else DestroyImmediate(inheritedBackPresenter);
+                }
+                for (var i = 0; i < clone.transform.childCount; i++)
+                    clone.transform.GetChild(i).gameObject.SetActive(true);
+                _openCardPacksButton = clone.GetComponent<Button>();
+                _openCardPacksButton.onClick = new Button.ButtonClickedEvent();
+                NoticeTheme.Button(_openCardPacksButton);
+            }
+
+            // Place OpenCardPacksButton cleanly on the right side of the header (next to GearButton at -24..-110)
+            // now that BackButton sits at the unified top-left slot.
+            var packBtnRect = _openCardPacksButton.GetComponent<RectTransform>();
+            if (packBtnRect != null)
+            {
+                packBtnRect.anchorMin = new Vector2(1f, 0.5f);
+                packBtnRect.anchorMax = new Vector2(1f, 0.5f);
+                packBtnRect.pivot = new Vector2(1f, 0.5f);
+                packBtnRect.sizeDelta = new Vector2(250f, 65f);
+                packBtnRect.anchoredPosition = new Vector2(-130f, 0f);
+            }
+
+            // Unified top-left 3-D Back button (AG-20261214-04) + shift Shop title right of it.
+            CommonBackButtonPresenter.Apply(_backButton, parent);
+            CommonBackButtonPresenter.ShiftHeaderTitleRightOfBackButton(_titleText, 0.30f);
+
+            if (_accountText != null && packBtnRect != null && _accountText.transform.parent == parent)
+            {
+                if (_accountText.TryGetComponent<AccountWalletHeaderLayout>(out var headerLayout))
+                {
+                    // AccountWalletHeaderLayout updates AccountText every frame;
+                    // register OpenCardPacksButton as an extra right obstacle so the wallet stays cleanly to its left.
+                    headerLayout.SetExtraRightButton(packBtnRect, 420f);
+                }
+                else
+                {
+                    // Fallback when a synthetic scene has no AccountWalletHeaderLayout component.
+                    var accountRect = _accountText.rectTransform;
+                    accountRect.anchorMin = new Vector2(1f, 0.5f);
+                    accountRect.anchorMax = new Vector2(1f, 0.5f);
+                    accountRect.pivot = new Vector2(1f, 0.5f);
+                    accountRect.sizeDelta = new Vector2(Mathf.Max(420f, accountRect.sizeDelta.x), accountRect.sizeDelta.y);
+                    accountRect.anchoredPosition = new Vector2(
+                        packBtnRect.anchoredPosition.x - packBtnRect.sizeDelta.x - 24f,
+                        packBtnRect.anchoredPosition.y);
+                }
+            }
+            _openCardPacksButtonLabel = _openCardPacksButton.GetComponentInChildren<Text>(true);
+            if (_openCardPacksButtonLabel != null)
+            {
+                _openCardPacksButtonLabel.text = After333Localization.T("shop.open_packs");
+                _openCardPacksButtonLabel.supportRichText = false;
+            }
         }
 
         // Match the card pack's product layout while retaining the existing ticket art and controls.
@@ -380,7 +629,7 @@ namespace Project333.Runtime.Presentation.Shop
             foreach (var name in new[] { "TopAccent", "ProductCategory", "PriceGoldIcon" })
                 if (panel.Find(name) != null) panel.Find(name).gameObject.SetActive(false);
             var title = panel.Find(rewarded ? "RewardedProductTitleText" : "ProductTitleText")?.GetComponent<Text>();
-            if (title != null) title.text = rewarded ? "광고 보상" : "게임 티켓";
+            if (title != null) title.text = After333Localization.T(rewarded ? "shop.product_ad_title" : "shop.product_ticket_title");
             StyleProductText(title, 42, new Vector2(.08f, .84f), new Vector2(.92f, .97f), new Color(1f, .86f, .54f));
             StyleProductText(panel.Find(rewarded ? "RewardedProductDescriptionText" : "ProductDescriptionText")?.GetComponent<Text>(),
                 24, new Vector2(.04f, .33f), new Vector2(.96f, .48f), Color.white);
@@ -393,9 +642,10 @@ namespace Project333.Runtime.Presentation.Shop
             var priceName = rewarded ? "AdPriceText" : "TicketPriceText";
             var price = panel.Find(priceName)?.GetComponent<Text>();
             if (price == null) price = ProductText(priceName, panel, "", 36, Vector2.zero, Vector2.one, Color.white);
-            price.text = rewarded ? "광고 시청" : $"골드 {_ticketPurchaseGoldCost}";
+            price.text = rewarded ? After333Localization.T("shop.product_ad_price") : After333Localization.Tf("common.gold_amount", TicketGoldCost);
             StyleProductText(price, 36, new Vector2(.08f, .23f), new Vector2(.92f, .32f), new Color(1f, .86f, .54f));
-            if (!rewarded) _ticketPriceText = price;
+            if (rewarded) _rewardedPriceText = price;
+            else _ticketPriceText = price;
             var button = panel.Find(rewarded ? "WatchRewardedAdButton" : "PurchaseTicketButton")?.GetComponent<Button>();
             if (button != null)
             {
@@ -445,8 +695,8 @@ namespace Project333.Runtime.Presentation.Shop
             if (root.Find("RewardedTicketProductPanel") is RectTransform existing) return existing;
             var panel = Rect("RewardedTicketProductPanel", root, new Vector2(.52f, .18f), new Vector2(.93f, .7f));
             NoticeTheme.Panel(panel.gameObject.AddComponent<Image>(), false);
-            ProductText("RewardedProductTitleText", panel, "광고 보상", 42, new Vector2(.08f, .72f), new Vector2(.92f, .94f), new Color(1f, .9f, .56f));
-            ProductText("RewardedProductDescriptionText", panel, "광고를 끝까지 시청하면 게임 티켓 1개를 받습니다.", 28, new Vector2(.08f, .5f), new Vector2(.92f, .7f), Color.white);
+            ProductText("RewardedProductTitleText", panel, After333Localization.T("shop.product_ad_title"), 42, new Vector2(.08f, .72f), new Vector2(.92f, .94f), new Color(1f, .9f, .56f));
+            ProductText("RewardedProductDescriptionText", panel, After333Localization.T("shop.product_ad_desc"), 28, new Vector2(.08f, .5f), new Vector2(.92f, .7f), Color.white);
             return panel;
         }
 

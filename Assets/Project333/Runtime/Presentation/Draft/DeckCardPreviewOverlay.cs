@@ -6,6 +6,7 @@ using Project333.Runtime.Domain.Cards;
 using Project333.Runtime.Infrastructure.Data;
 using Project333.Runtime.Presentation.Cards;
 using Project333.Runtime.Presentation.Hand;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -128,10 +129,12 @@ namespace Project333.Runtime.Presentation.Draft
             _font = font;
             _fallback.font = _attack.font = _hp.font = font;
             var hasArtwork = CardArtworkLibrary.TryGetArtwork(cardId, out var sprite);
-            _artwork.sprite = hasArtwork ? sprite : null;
-            _artwork.color = hasArtwork ? Color.white : new Color(0.035f, 0.055f, 0.085f, 0.98f);
+            _artwork.color = Color.white;
+            CardLocalizedFaceOverlay.Apply(_artwork, cardId, hasArtwork ? sprite : null);
+            var resolvedArtwork = _artwork.sprite != null;
+            _artwork.color = resolvedArtwork ? Color.white : new Color(0.035f, 0.055f, 0.085f, 0.98f);
             _fallback.text = _definition != null ? _definition.DisplayName : cardId;
-            _fallback.gameObject.SetActive(!hasArtwork);
+            _fallback.gameObject.SetActive(!resolvedArtwork);
 
             var stats = default(CardStatDisplay);
             var hasStats = _definition != null && CardStatDisplay.TryCreate(
@@ -161,6 +164,8 @@ namespace Project333.Runtime.Presentation.Draft
                 VisibleCount(_abilities), VisibleCount(_attached), VisibleCount(_influences), MeasureTooltip,
                 preferredPanelWidth: 442f, preferredPanelHeight: 151f);
             SetPreviewRect(_artwork.rectTransform, layout.Card);
+            var localizedOverlay = _artwork.GetComponent<CardLocalizedFaceOverlay>();
+            if (localizedOverlay != null) localizedOverlay.SyncLayoutAndColor(force: true);
             TemporaryReplicateHourglass.Present(ref _temporaryReplicateHourglass, _artwork, _shownTemporary);
             LayoutPanels(_abilities, layout.Abilities, layout.TextScale);
             LayoutPanels(_attached, layout.Attached, layout.TextScale);
@@ -197,29 +202,62 @@ namespace Project333.Runtime.Presentation.Draft
         private int? _upgradeLevelOverride;
         private int CurrentUpgradeLevel => _upgradeLevelOverride ?? AccountSessionState.GetOwnedCardUpgradeLevel(_cardId);
         private bool _shownTemporary;
+        private GameLanguage _shownLanguage = GameLanguage.Korean;
         private Vector2 _layoutSize;
         private bool _layoutDirty;
 
         private string _shownInfluences = string.Empty;
 
+        private void SubscribeLanguageChanged()
+        {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            After333Localization.LanguageChanged += HandleLanguageChanged;
+        }
+
+        private void OnEnable()
+        {
+            SubscribeLanguageChanged();
+        }
+
+        private void OnDisable()
+        {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+        }
+
+        private void HandleLanguageChanged(GameLanguage _)
+        {
+            if (_definition != null || !string.IsNullOrEmpty(_cardId))
+            {
+                BindTooltips(force: true);
+            }
+        }
+
         private void BindTooltips(bool force = true)
         {
-
+            SubscribeLanguageChanged();
+            var isEn = After333Localization.IsEnglish;
             var attached = new System.Collections.Generic.List<OccupantSpecialEffectTooltip>();
             if (_handCard != null && _handCard.IsTemporaryReplicate)
-                attached.Add(new OccupantSpecialEffectTooltip("임시 복제",
-                    "사용하지 않으면 이번 턴 종료 시 손패에서 사라집니다.", OccupantTooltipKind.State));
+                attached.Add(new OccupantSpecialEffectTooltip(
+                    isEn ? "Temporary Copy" : "임시 복제",
+                    isEn ? "Disappears from your hand at the end of this turn if not played." : "사용하지 않으면 이번 턴 종료 시 손패에서 사라집니다.",
+                    OccupantTooltipKind.State));
 
             var influences = new System.Collections.Generic.List<OccupantSpecialEffectTooltip>();
             var battle = _handCard != null ? _battleProvider?.Invoke() : null;
             if (battle != null) influences.AddRange(OccupantStatusTooltipCatalog.BuildHandInfluences(battle, PlayerId.Player));
             else if (_handCard != null && _handCard.SpellPower > 0)
-                influences.Add(new OccupantSpecialEffectTooltip($"주문력 +{_handCard.SpellPower}", string.Empty, OccupantTooltipKind.Influence));
+                influences.Add(new OccupantSpecialEffectTooltip(
+                    isEn ? $"Spell Power +{_handCard.SpellPower}" : $"주문력 +{_handCard.SpellPower}",
+                    string.Empty, OccupantTooltipKind.Influence));
             var influenceKey = string.Empty;
             foreach (var influence in influences) influenceKey += influence.Title + "\n";
             var upgradeLevel = CurrentUpgradeLevel;
-            var unchanged = _shownUpgradeLevel == upgradeLevel && _shownSpellPower == (_handCard != null ? _handCard.SpellPower : 0) &&
+            var currentLanguage = After333Localization.CurrentLanguage;
+            var unchanged = _shownLanguage == currentLanguage && _shownUpgradeLevel == upgradeLevel &&
+                _shownSpellPower == (_handCard != null ? _handCard.SpellPower : 0) &&
                 _shownTemporary == (_handCard != null && _handCard.IsTemporaryReplicate) && _shownInfluences == influenceKey;
+            _shownLanguage = currentLanguage;
             _shownInfluences = influenceKey;
             _shownBattle = battle;
             _nextBattleRefresh = Time.unscaledTime + 0.15f;
@@ -228,12 +266,6 @@ namespace Project333.Runtime.Presentation.Draft
             _shownTemporary = _handCard != null && _handCard.IsTemporaryReplicate;
             if (!force && unchanged) return;
             var abilities = new System.Collections.Generic.List<OccupantSpecialEffectTooltip>(OccupantSpecialEffectTooltipCatalog.Build(_definition));
-            if (_definition is ScriptedSpellCardDefinition earthquake && earthquake.CardId == EarthquakeRules.CardId && earthquake.EffectId == EarthquakeRules.EffectId)
-                abilities.Add(new OccupantSpecialEffectTooltip(earthquake.DisplayName,
-                    CardStatDisplay.GetEffectText(earthquake, EarthquakeRules.EffectDescription, upgradeLevel)));
-            if (_definition is ScriptedSpellCardDefinition meteor && meteor.CardId == MeteorRules.CardId && meteor.EffectId == MeteorRules.EffectId)
-                abilities.Add(new OccupantSpecialEffectTooltip(meteor.DisplayName,
-                    CardStatDisplay.GetEffectText(meteor, MeteorRules.EffectDescription, upgradeLevel)));
             BindPanels(_abilities, "Ability", abilities);
             BindPanels(_attached, "Attached", attached);
             BindPanels(_influences, "Influence", influences);
@@ -379,6 +411,7 @@ namespace Project333.Runtime.Presentation.Draft
 
         private void OnDestroy()
         {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
             if (_instance == this)
                 _instance = null;
         }

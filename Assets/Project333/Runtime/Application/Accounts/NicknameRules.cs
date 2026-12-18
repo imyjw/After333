@@ -27,7 +27,7 @@ namespace Project333.Runtime.Application.Accounts
         private static readonly string[] BlockedFragments =
         {
             // Impersonating the operator or the game.
-            "운영자", "운영진", "운영팀", "관리자", "개발자", "공식", "after333", "team333", "탈퇴한사용자",
+            "운영자", "운영진", "운영팀", "관리자", "개발자", "공식", "33or3", "after333", "team333", "탈퇴한사용자",
             "administrator", "moderator", "official",
             // Korean profanity and slurs.
             "시발", "씨발", "씨빨", "씨팔", "시팔", "씹", "병신", "븅신", "빙신", "좆", "존나", "졸라",

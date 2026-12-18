@@ -70,7 +70,7 @@ namespace Project333.Tests.EditMode
             using(var f=new Fixture())
             {
                 var hand=new HandState(); hand.Add("Earthquake","quake",false);
-                f.Hand.Present(hand); yield return null;
+                f.Hand.Present(hand); yield return PlayerLoopFrames.Next();
                 var artwork=f.Hand.HandCardViews[0].GetComponent<HandCardTextView>().TutorialArtwork;
                 artwork.rectTransform.position+=new Vector3(150,170,0);
                 f.Hand.PrepareSpellCardUse("Earthquake","quake");
@@ -81,14 +81,14 @@ namespace Project333.Tests.EditMode
                 Assert.That(artwork.GetComponentInParent<CanvasGroup>().alpha,Is.Zero,"Consumed artwork must not return to the hand.");
                 f.Hand.Present(hand);
                 Assert.That(f.Active().Single().transform.position,Is.EqualTo(position));
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 Assert.That(artwork.GetComponentInParent<CanvasGroup>().alpha,Is.Zero,"Old-state refresh must not resurrect the card.");
                 yield return new WaitForSecondsRealtime(SpellCardUseVfx.Duration+.05f);
                 Assert.That(f.All(),Is.Empty,"Short breakup finishes while the area effect can still be playing.");
                 Assert.That(artwork.GetComponentInParent<CanvasGroup>().alpha,Is.Zero);
                 hand.Remove("Earthquake","quake"); f.Hand.Present(hand);
                 Assert.That(f.All(),Is.Empty,"The delayed hand refresh cannot replay breakup.");
-                hand.Add("Earthquake","new-copy",false); f.Hand.Present(hand); yield return null;
+                hand.Add("Earthquake","new-copy",false); f.Hand.Present(hand); yield return PlayerLoopFrames.Next();
                 Assert.That(f.Hand.HandCardViews[0].GetComponent<HandCardTextView>().TutorialArtwork.GetComponentInParent<CanvasGroup>().alpha,Is.EqualTo(1f),"A reused slot must not inherit suppression.");
             }
             yield return new ExitPlayMode();
@@ -102,7 +102,7 @@ namespace Project333.Tests.EditMode
             using(var f=new Fixture())
             {
                 var hand=new HandState(); hand.Add("ManaStone","waiting",false); hand.Add("ManaStone","other",false);
-                f.Hand.Present(hand); yield return null;
+                f.Hand.Present(hand); yield return PlayerLoopFrames.Next();
                 var artwork=f.Hand.HandCardViews[0].GetComponent<HandCardTextView>().TutorialArtwork;
                 var other=f.Hand.HandCardViews[1].GetComponent<HandCardTextView>().TutorialArtwork;
                 artwork.rectTransform.position+=new Vector3(100,180,0);
@@ -119,7 +119,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(held.IsPlaying,Is.False);
                 Assert.That(held.transform.position,Is.EqualTo(drop));
                 Assert.That(artwork.GetComponentInParent<CanvasGroup>().alpha,Is.Zero);
-                f.Boot.CancelPendingSpellCardUse(); yield return null;
+                f.Boot.CancelPendingSpellCardUse(); yield return PlayerLoopFrames.Next();
                 Assert.That(f.All(),Is.Empty);
                 Assert.That(artwork.GetComponentInParent<CanvasGroup>().alpha,Is.EqualTo(1));
                 Assert.That(other.GetComponentInParent<CanvasGroup>().alpha,Is.EqualTo(1));
@@ -144,7 +144,7 @@ namespace Project333.Tests.EditMode
                     foreach(var old in state.Player.Hand.CardIds.ToArray()) state.Player.Hand.Remove(old);
                     state.Player.Resources.Add(new ResourceSet(100,100,100,100));
                     state.Player.Hand.Add(id,"used",true); state.Player.Hand.Add(id,"kept",false);
-                    f.Screen.Present(state); yield return null;
+                    f.Screen.Present(state); yield return PlayerLoopFrames.Next();
                     var source=f.Hand.HandCardViews[0].GetComponent<HandCardTextView>().TutorialArtwork;
                     source.rectTransform.position+=new Vector3(120,150,0);
                     Assert.That(f.Boot.TryCastPlayerPersistentSpell(id,"used",out var message),Is.True,message);
@@ -155,10 +155,10 @@ namespace Project333.Tests.EditMode
                     Assert.That(effect.GetComponent<CanvasGroup>().blocksRaycasts,Is.False);
                     Assert.That(effect.GetComponentsInChildren<Graphic>().All(g=>!g.raycastTarget),Is.True);
                     Assert.That(f.Root.GetComponentsInChildren<TemporaryReplicateDissolveView>(),Is.Empty);
-                    f.Screen.Present(state); yield return null;
+                    f.Screen.Present(state); yield return PlayerLoopFrames.Next();
                     Assert.That(effect.transform.position,Is.EqualTo(position));
                     Assert.That(f.Active().Length,Is.EqualTo(1));
-                    f.Hand.CancelSpellCardUses(); yield return null;
+                    f.Hand.CancelSpellCardUses(); yield return PlayerLoopFrames.Next();
                 }
             }
             yield return new ExitPlayMode();
@@ -178,17 +178,17 @@ namespace Project333.Tests.EditMode
                 state.Player.Resources.Spend(state.Player.Resources.Clone());
                 state.Player.Hand.Add("PowerBank","blocked",false);
                 Set(f.Boot,"_battleGateway",gateway); Set(f.Boot,"_cardDefinitionProvider",provider);
-                f.Screen.Present(state); yield return null;
+                f.Screen.Present(state); yield return PlayerLoopFrames.Next();
                 // This fixture deliberately keeps the scene driver inactive. Only its toast coroutine logs this.
                 LogAssert.Expect(LogType.Error, "Coroutine couldn't be started because the the game object 'Driver' is inactive!");
                 Assert.That(f.Boot.TryCastPlayerPersistentSpell("PowerBank","blocked",out _),Is.False);
                 Assert.That(state.Player.Hand.Contains("PowerBank","blocked"),Is.True);
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 Assert.That(f.All(),Is.Empty);
                 f.Hand.PrepareSpellCardUse("PowerBank","blocked");
                 Assert.That(f.All().Length,Is.EqualTo(1));
                 Assert.That(f.Active(),Is.Empty,"Waiting copy must not disintegrate before confirmation.");
-                state.Player.Hand.Remove("PowerBank","blocked"); f.Hand.Present(state.Player.Hand); yield return null;
+                state.Player.Hand.Remove("PowerBank","blocked"); f.Hand.Present(state.Player.Hand); yield return PlayerLoopFrames.Next();
                 Assert.That(f.All(),Is.Empty,"A bare snapshot cannot confirm card use.");
             }
             yield return new ExitPlayMode();
@@ -206,7 +206,7 @@ namespace Project333.Tests.EditMode
                 {
                     Set(connection,"_localPlayerId",seat);
                     var hand=new HandState(); hand.Add("ManaStone","first",false); hand.Add("ManaStone","second",false);
-                    f.Hand.Present(hand); yield return null;
+                    f.Hand.Present(hand); yield return PlayerLoopFrames.Next();
                     f.Hand.PrepareSpellCardUse("ManaStone","second");
                     f.Hand.PrepareSpellCardUse("ManaStone","second");
                     Assert.That(f.All().Length,Is.EqualTo(1));
@@ -231,7 +231,7 @@ namespace Project333.Tests.EditMode
                     Assert.That(f.Active()[0].transform.position,Is.EqualTo(position));
                     f.Boot.PlayOnlineBattleEventAnimations((IReadOnlyList<BattleEventDto>)Call(connection,"ProjectBattleEventsToLocalPerspective",events));
                     f.Hand.Present(hand); Assert.That(f.Active().Length,Is.EqualTo(1));
-                    f.Boot.CancelCombatPresentation(); yield return null;
+                    f.Boot.CancelCombatPresentation(); yield return PlayerLoopFrames.Next();
                     Assert.That(f.All(),Is.Empty);
                 }
             }
@@ -246,13 +246,13 @@ namespace Project333.Tests.EditMode
             using(var f=new Fixture())
             {
                 var hand=new HandState(); hand.Add("ManaStone","one",false);
-                f.Hand.Present(hand); yield return null;
-                f.Hand.PrepareSpellCardUse("ManaStone","one"); f.Boot.CancelPendingSpellCardUse(); yield return null;
+                f.Hand.Present(hand); yield return PlayerLoopFrames.Next();
+                f.Hand.PrepareSpellCardUse("ManaStone","one"); f.Boot.CancelPendingSpellCardUse(); yield return PlayerLoopFrames.Next();
                 Assert.That(f.All(),Is.Empty);
                 Assert.That(f.Hand.HandCardViews[0].GetComponent<HandCardTextView>().TutorialArtwork.GetComponentInParent<CanvasGroup>().alpha,Is.EqualTo(1f));
-                f.Hand.PrepareSpellCardUse("ManaStone","one"); f.Screen.ResetTutorialPractice(); yield return null;
+                f.Hand.PrepareSpellCardUse("ManaStone","one"); f.Screen.ResetTutorialPractice(); yield return PlayerLoopFrames.Next();
                 Assert.That(f.All(),Is.Empty);
-                f.Hand.PrepareSpellCardUse("ManaStone","one"); f.Hand.enabled=false; yield return null;
+                f.Hand.PrepareSpellCardUse("ManaStone","one"); f.Hand.enabled=false; yield return PlayerLoopFrames.Next();
                 Assert.That(f.All(),Is.Empty); f.Hand.enabled=true;
                 f.Hand.PrepareSpellCardUse("ManaStone","one"); f.Hand.ConfirmSpellCardUse("ManaStone");
                 Time.timeScale=0; hand.Remove("ManaStone","one"); f.Hand.Present(hand);
@@ -281,7 +281,7 @@ namespace Project333.Tests.EditMode
                 foreach(var id in new[]{"TrapReturn","TrapMirrorField","ExplosiveReactiveArmour","IronDome","SummonTrap"})
                 {
                     foreach(var old in state.Player.Hand.CardIds.ToArray()) state.Player.Hand.Remove(old);
-                    state.Player.Hand.Add(id,"install-"+id,false); f.Screen.Present(state); f.Hand.SetExpanded(true); yield return null;
+                    state.Player.Hand.Add(id,"install-"+id,false); f.Screen.Present(state); f.Hand.SetExpanded(true); yield return PlayerLoopFrames.Next();
                     var card=f.Hand.HandCardViews[0];
                     Assert.That((bool)Call(input,"CanCardCastWithoutTarget",state,id),Is.True,id);
                     Assert.That((bool)Call(input,"CanCardUseOnTile",state,id,tile),Is.False,"No master target/highlight.");
@@ -298,7 +298,7 @@ namespace Project333.Tests.EditMode
                     Assert.That(state.Player.Resources.Gold,Is.Zero,"Activation cost is not charged on installation.");
                     Assert.That(f.Active().Length,Is.EqualTo(1),id);
                     Assert.That(Vector3.Distance(f.Active()[0].transform.position,drop),Is.LessThan(.05f));
-                    f.Hand.CancelSpellCardUses(); yield return null;
+                    f.Hand.CancelSpellCardUses(); yield return PlayerLoopFrames.Next();
                 }
             }
             yield return new ExitPlayMode();
@@ -319,19 +319,19 @@ namespace Project333.Tests.EditMode
                 state.Player.Hand.Add("TrapReturn","cancel",false);
                 Set(f.Boot,"_battleGateway",gateway); Set(f.Boot,"_cardDefinitionProvider",provider);
                 var input=f.Driver.AddComponent<BattlePlayerInputController>(); Set(input,"_battleBootstrapper",f.Boot); Set(input,"_handPresenter",f.Hand);
-                f.Screen.Present(state); f.Hand.SetExpanded(true); yield return null;
+                f.Screen.Present(state); f.Hand.SetExpanded(true); yield return PlayerLoopFrames.Next();
                 var card=f.Hand.HandCardViews[0];
                 Call(input,"HandleHandCardDragStarted",card,new Vector2(100,100));
                 Call(input,"HandleHandCardDragEnded",card,new Vector2(100,130));
                 Assert.That(state.ArmedTraps,Is.Empty); Assert.That(f.All(),Is.Empty);
                 Assert.That(state.Player.Hand.Contains("TrapReturn","cancel"),Is.True);
                 Assert.That(f.Boot.TryCastPlayerPersistentSpell("TrapReturn","cancel",out var message),Is.True,message);
-                f.Hand.CancelSpellCardUses(); yield return null;
-                state.Player.Hand.Add("TrapReturn","duplicate",false); f.Screen.Present(state); yield return null;
+                f.Hand.CancelSpellCardUses(); yield return PlayerLoopFrames.Next();
+                state.Player.Hand.Add("TrapReturn","duplicate",false); f.Screen.Present(state); yield return PlayerLoopFrames.Next();
                 Assert.That((bool)Call(input,"CanCardCastWithoutTarget",state,"TrapReturn"),Is.False);
                 LogAssert.Expect(LogType.Error,"Coroutine couldn't be started because the the game object 'Driver' is inactive!");
                 Assert.That(f.Boot.TryCastPlayerPersistentSpell("TrapReturn","duplicate",out _),Is.False);
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 Assert.That(state.ArmedTraps.Count,Is.EqualTo(1));
                 Assert.That(state.Player.Hand.Contains("TrapReturn","duplicate"),Is.True);
                 Assert.That(f.All(),Is.Empty);
@@ -352,7 +352,7 @@ namespace Project333.Tests.EditMode
                 {
                     Set(connection,"_localPlayerId",seat);
                     var hand=new HandState(); hand.Add("ManaStone","mana",false); hand.Add("TrapReturn","return",false); hand.Add("TrapMirrorField","mirror",false);
-                    f.Hand.Present(hand); yield return null;
+                    f.Hand.Present(hand); yield return PlayerLoopFrames.Next();
                     f.Hand.PrepareSpellCardUse("ManaStone","mana");
                     f.Hand.PrepareTrapCardUse("TrapReturn","return");
                     f.Hand.PrepareTrapCardUse("TrapMirrorField","mirror");
@@ -373,7 +373,7 @@ namespace Project333.Tests.EditMode
                     events[0]=new BattleEventDto{EventType=BattleEventType.SpellCast,SourceOwnerId=seat,CardId="ManaStone"};
                     f.Boot.PlayOnlineBattleEventAnimations((IReadOnlyList<BattleEventDto>)Call(connection,"ProjectBattleEventsToLocalPerspective",events));
                     Assert.That(f.Active().Length,Is.EqualTo(3));
-                    f.Boot.CancelCombatPresentation(); yield return null;
+                    f.Boot.CancelCombatPresentation(); yield return PlayerLoopFrames.Next();
                     Assert.That(f.All(),Is.Empty);
                 }
             }
@@ -401,7 +401,7 @@ namespace Project333.Tests.EditMode
                 Set(input, "_handPresenter", f.Hand);
                 f.Screen.Present(state);
                 f.Hand.SetExpanded(true);
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 var card = f.Hand.HandCardViews[0];
                 var start = RectTransformUtility.WorldToScreenPoint(null, card.GetComponent<HandCardTextView>().TutorialArtwork.transform.position);
                 Call(input, "HandleHandCardDragStarted", card, start);
@@ -455,7 +455,7 @@ namespace Project333.Tests.EditMode
                 Set(input, "_boardPresenter", board);
                 f.Screen.Present(state);
                 f.Hand.SetExpanded(true);
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 var card = f.Hand.HandCardViews[0];
                 var start = RectTransformUtility.WorldToScreenPoint(null, card.GetComponent<HandCardTextView>().TutorialArtwork.transform.position);
                 var drop = RectTransformUtility.WorldToScreenPoint(null, tileObj.transform.position);

@@ -1,5 +1,6 @@
 using System;
 using Project333.Runtime.Application.Accounts;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.SceneManagement;
@@ -29,6 +30,10 @@ namespace Project333.Runtime.Presentation.Startup
 
         private Image _backdrop;
         private RectTransform _panel;
+        private Text _titleText;
+        private Text _nicknameRowLabel;
+        private Text _playerCodeRowLabel;
+        private Text _runRowLabel;
         private Text _nicknameValue;
         private Text _codeValue;
         private Text _runValue;
@@ -36,6 +41,8 @@ namespace Project333.Runtime.Presentation.Startup
         private Button _copyButton;
         private Button _closeButton;
         private string _playerCode = string.Empty;
+        private bool _showingCopiedFeedback;
+        private bool _subscribedLanguageChanged;
 
         public event Action Closed;
 
@@ -86,8 +93,8 @@ namespace Project333.Runtime.Presentation.Startup
             _panel.anchoredPosition = Vector2.zero;
             NoticeTheme.Panel(panelImage, true);
 
-            var title = CreateText("TitleText", TitleText, 32, new Color(1f, 0.9f, 0.62f, 1f), TextAnchor.MiddleCenter);
-            Place(title.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, -28f), new Vector2(560f, 52f));
+            _titleText = CreateText("TitleText", After333Localization.T("profile.title", TitleText), 32, new Color(1f, 0.9f, 0.62f, 1f), TextAnchor.MiddleCenter);
+            Place(_titleText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, -28f), new Vector2(560f, 52f));
 
             _closeButton = CreateButton("CloseButton", "X", new Vector2(56f, 56f));
             var closeRect = (RectTransform)_closeButton.transform;
@@ -96,11 +103,11 @@ namespace Project333.Runtime.Presentation.Startup
             closeRect.anchoredPosition = new Vector2(-16f, -16f);
             _closeButton.onClick.AddListener(Close);
 
-            CreateRowLabel("NicknameLabel", "닉네임", -110f);
+            _nicknameRowLabel = CreateRowLabel("NicknameLabel", After333Localization.T("profile.label_nickname"), -110f);
             _nicknameValue = CreateRowValue("NicknameValue", -110f, 410f);
-            CreateRowLabel("PlayerCodeLabel", "플레이어 코드", -178f);
+            _playerCodeRowLabel = CreateRowLabel("PlayerCodeLabel", After333Localization.T("profile.label_player_code"), -178f);
             _codeValue = CreateRowValue("PlayerCodeValue", -178f, 240f);
-            CreateRowLabel("RunLabel", "현재 런", -246f);
+            _runRowLabel = CreateRowLabel("RunLabel", After333Localization.T("profile.label_run"), -246f);
             _runValue = CreateRowValue("RunValue", -246f, 410f);
             _runValue.fontSize = 24;
             _runValue.horizontalOverflow = HorizontalWrapMode.Wrap;
@@ -109,18 +116,68 @@ namespace Project333.Runtime.Presentation.Startup
             _copyButton = CreateCopyButton();
             _copyButton.onClick.AddListener(PressCopy);
 
-            _feedbackText = CreateText("FeedbackText", HintMessage, 22, HintColor, TextAnchor.MiddleCenter);
+            _feedbackText = CreateText("FeedbackText", After333Localization.T("profile.hint", HintMessage), 22, HintColor, TextAnchor.MiddleCenter);
             Place(_feedbackText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, -318f), new Vector2(620f, 44f));
+            SubscribeLanguageChanged();
+        }
+
+        private void OnEnable()
+        {
+            SubscribeLanguageChanged();
+            RefreshLocalizedLabels();
+        }
+
+        private void OnDisable() => UnsubscribeLanguageChanged();
+        private void OnDestroy() => UnsubscribeLanguageChanged();
+
+        private void SubscribeLanguageChanged()
+        {
+            if (_subscribedLanguageChanged) return;
+            After333Localization.LanguageChanged += HandleLanguageChanged;
+            _subscribedLanguageChanged = true;
+        }
+
+        private void UnsubscribeLanguageChanged()
+        {
+            if (!_subscribedLanguageChanged) return;
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            _subscribedLanguageChanged = false;
+        }
+
+        private void HandleLanguageChanged(GameLanguage _) => RefreshLocalizedLabels();
+
+        private void RefreshLocalizedLabels()
+        {
+            if (_titleText != null) _titleText.text = After333Localization.T("profile.title", TitleText);
+            if (_nicknameRowLabel != null) _nicknameRowLabel.text = After333Localization.T("profile.label_nickname");
+            if (_playerCodeRowLabel != null) _playerCodeRowLabel.text = After333Localization.T("profile.label_player_code");
+            if (_runRowLabel != null) _runRowLabel.text = After333Localization.T("profile.label_run");
+            if (_codeValue != null && string.IsNullOrEmpty(_playerCode))
+            {
+                _codeValue.text = After333Localization.T("profile.missing_code", MissingCodeText);
+            }
+            if (_feedbackText != null)
+            {
+                SetFeedback(
+                    _showingCopiedFeedback
+                        ? After333Localization.T("profile.copied", CopiedMessage)
+                        : After333Localization.T("profile.hint", HintMessage),
+                    _showingCopiedFeedback ? CopiedColor : HintColor);
+            }
         }
 
         public void Show(string nickname, string playerCode, string runSummary)
         {
             Build();
             _playerCode = playerCode ?? string.Empty;
+            _showingCopiedFeedback = false;
             _nicknameValue.text = string.IsNullOrWhiteSpace(nickname) ? "-" : nickname;
-            _codeValue.text = string.IsNullOrEmpty(_playerCode) ? MissingCodeText : NicknameRules.FormatPlayerCode(_playerCode);
+            _codeValue.text = string.IsNullOrEmpty(_playerCode)
+                ? After333Localization.T("profile.missing_code", MissingCodeText)
+                : NicknameRules.FormatPlayerCode(_playerCode);
             _runValue.text = runSummary ?? string.Empty;
-            SetFeedback(HintMessage, HintColor);
+            RefreshLocalizedLabels();
+            SetFeedback(After333Localization.T("profile.hint", HintMessage), HintColor);
             _copyButton.gameObject.SetActive(!string.IsNullOrEmpty(_playerCode));
             PlaceCopyButton();
             if (!gameObject.activeSelf) gameObject.SetActive(true);
@@ -130,10 +187,16 @@ namespace Project333.Runtime.Presentation.Startup
         public void Refresh(string nickname, string playerCode, string runSummary)
         {
             if (!IsOpen) return;
+            var wasCopied = _showingCopiedFeedback;
             var feedback = FeedbackText;
             var color = _feedbackText.color;
             Show(nickname, playerCode, runSummary);
-            SetFeedback(feedback, color);
+            _showingCopiedFeedback = wasCopied;
+            SetFeedback(
+                wasCopied
+                    ? After333Localization.T("profile.copied", CopiedMessage)
+                    : feedback,
+                color);
         }
 
         public void Close()
@@ -147,7 +210,8 @@ namespace Project333.Runtime.Presentation.Startup
         {
             if (string.IsNullOrEmpty(_playerCode)) return;
             GUIUtility.systemCopyBuffer = NicknameRules.FormatPlayerCode(_playerCode);
-            SetFeedback(CopiedMessage, CopiedColor);
+            _showingCopiedFeedback = true;
+            SetFeedback(After333Localization.T("profile.copied", CopiedMessage), CopiedColor);
         }
 
         private void SetFeedback(string message, Color color)
@@ -166,10 +230,11 @@ namespace Project333.Runtime.Presentation.Startup
             rect.anchoredPosition = new Vector2(ValueX + width + 16f, -178f);
         }
 
-        private void CreateRowLabel(string name, string value, float y)
+        private Text CreateRowLabel(string name, string value, float y)
         {
             var label = CreateText(name, value, 24, LabelColor, TextAnchor.MiddleLeft);
             Place(label.rectTransform, new Vector2(0f, 0.5f), new Vector2(LabelX, y), new Vector2(200f, 48f));
+            return label;
         }
 
         private Text CreateRowValue(string name, float y, float width)

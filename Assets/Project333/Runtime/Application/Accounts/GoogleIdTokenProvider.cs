@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 
 namespace Project333.Runtime.Application.Accounts
@@ -134,20 +135,20 @@ namespace Project333.Runtime.Application.Accounts
                     if (!query.TryGetValue("state", out var returnedState) ||
                         !string.Equals(state, returnedState, StringComparison.Ordinal))
                     {
-                        await TryWriteBrowserResponseAsync(stream, false, "로그인 요청을 확인할 수 없습니다.");
+                        await TryWriteBrowserResponseAsync(stream, false, After333Localization.T("error.google_request_invalid"));
                         throw new InvalidOperationException("Google OAuth state validation failed.");
                     }
 
                     if (query.TryGetValue("error", out var oauthError))
                     {
-                        await TryWriteBrowserResponseAsync(stream, false, "Google 로그인이 취소되었습니다.");
+                        await TryWriteBrowserResponseAsync(stream, false, After333Localization.T("error.google_cancelled"));
                         throw new InvalidOperationException($"Google login failed: {oauthError}");
                     }
 
                     if (!query.TryGetValue("code", out var authorizationCode) ||
                         string.IsNullOrWhiteSpace(authorizationCode))
                     {
-                        await TryWriteBrowserResponseAsync(stream, false, "Google 인증 코드가 없습니다.");
+                        await TryWriteBrowserResponseAsync(stream, false, After333Localization.T("error.google_no_code"));
                         throw new InvalidOperationException("Google OAuth callback did not include an authorization code.");
                     }
 
@@ -162,7 +163,7 @@ namespace Project333.Runtime.Application.Accounts
                         await TryWriteBrowserResponseAsync(
                             stream,
                             true,
-                            "Google 인증이 완료되었습니다. After333으로 돌아가세요.");
+                            After333Localization.T("error.google_browser_done"));
                         return idToken;
                     }
                     catch
@@ -170,7 +171,7 @@ namespace Project333.Runtime.Application.Accounts
                         await TryWriteBrowserResponseAsync(
                             stream,
                             false,
-                            "Google 인증을 완료하지 못했습니다. After333에서 다시 시도해주세요.");
+                            After333Localization.T("error.google_browser_failed"));
                         throw;
                     }
                 }
@@ -318,7 +319,7 @@ namespace Project333.Runtime.Application.Accounts
         {
             try
             {
-                var title = success ? "After333 Google Login" : "After333 Google Login Error";
+                var title = success ? "33OR3 Google Login" : "33OR3 Google Login Error";
                 var color = success ? "#22c55e" : "#ef4444";
                 var html = $"<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>{title}</title></head><body style=\"margin:0;background:#07111f;color:#eef6ff;font-family:sans-serif;display:grid;place-items:center;min-height:100vh\"><main style=\"text-align:center;padding:40px\"><h1 style=\"color:{color}\">{title}</h1><p>{message}</p></main></body></html>";
                 var body = Encoding.UTF8.GetBytes(html);

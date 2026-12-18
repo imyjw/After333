@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 
 namespace Project333.Runtime.Application.Accounts
@@ -242,21 +243,21 @@ namespace Project333.Runtime.Application.Accounts
             switch (code)
             {
                 case "cancelled":
-                    return new InvalidOperationException("Google 로그인이 취소되었습니다.");
+                    return new InvalidOperationException(After333Localization.T("error.google_cancelled"));
                 case "no_credential":
                     return new InvalidOperationException(
-                        "기기에서 사용할 수 있는 Google 계정을 찾지 못했습니다.");
+                        After333Localization.T("error.google_no_account"));
                 case "provider_configuration":
                     return new InvalidOperationException(
-                        "Google 로그인 설정을 확인해주세요. Android OAuth 클라이언트의 패키지 이름과 SHA 인증서가 현재 앱과 일치해야 합니다.");
+                        After333Localization.T("error.google_config"));
                 case "unsupported":
                     return new PlatformNotSupportedException(
-                        "이 Android 기기에서는 Google Credential Manager를 사용할 수 없습니다.");
+                        After333Localization.T("error.google_credential_manager"));
                 default:
                     return new InvalidOperationException(
                         string.IsNullOrWhiteSpace(nativeMessage)
-                            ? "Google 로그인 중 알 수 없는 오류가 발생했습니다."
-                            : $"Google 로그인 오류: {nativeMessage}");
+                            ? After333Localization.T("error.google_unknown")
+                            : After333Localization.Tf("error.google_native", nativeMessage));
             }
         }
 

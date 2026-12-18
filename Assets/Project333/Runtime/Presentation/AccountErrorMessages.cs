@@ -1,5 +1,6 @@
 using System;
 using Project333.Runtime.Application.Accounts;
+using Project333.Runtime.Presentation.Localization;
 
 namespace Project333.Runtime.Presentation
 {
@@ -15,7 +16,7 @@ namespace Project333.Runtime.Presentation
         DeckBuilding
     }
 
-    // Player-facing Korean text for account/run request failures. Raw HTTP status,
+    // Player-facing localized text for account/run request failures. Raw HTTP status,
     // response bodies and configuration names stay in Debug logs only (2026-12-08).
     public static class AccountErrorMessages
     {
@@ -33,11 +34,12 @@ namespace Project333.Runtime.Presentation
             switch (AccountRequestFailure.Classify(exception))
             {
                 case AccountRequestFailureKind.Connection:
-                    return ServerUnreachable;
+                    return After333Localization.T("error.server_unreachable", ServerUnreachable);
                 case AccountRequestFailureKind.Timeout:
-                    return ServerTimeout;
+                    return After333Localization.T("error.server_timeout", ServerTimeout);
                 case AccountRequestFailureKind.ServerUnavailable:
-                    return DescribeCode(AccountRequestFailure.GetErrorCode(exception)) ?? ServerUnavailable;
+                    return DescribeCode(AccountRequestFailure.GetErrorCode(exception))
+                           ?? After333Localization.T("error.server_unavailable", ServerUnavailable);
             }
 
             return DescribeCode(AccountRequestFailure.GetErrorCode(exception)) ?? Fallback(context);
@@ -48,62 +50,62 @@ namespace Project333.Runtime.Presentation
             switch (code)
             {
                 case "account_inactive":
-                    return "현재 이용할 수 없는 계정입니다.";
+                    return After333Localization.T("error.account_inactive");
                 case "google_identity_taken":
                 case "google_identity_already_linked":
-                    return "이 Google 계정은 이미 다른 계정에 연결되어 있습니다.";
+                    return After333Localization.T("error.google_identity_taken");
                 case "invalid_google_id_token":
                 case "google_token_exchange_failed":
                 case "google_desktop_client_mismatch":
                 case "invalid_google_desktop_code_request":
-                    return "Google 인증을 확인하지 못했습니다. 다시 시도해주세요.";
+                    return After333Localization.T("error.google_verify_failed");
                 case "google_auth_not_configured":
                 case "google_desktop_exchange_not_configured":
                 case "google_token_exchange_unavailable":
                 case "google_token_verification_unavailable":
-                    return GoogleUnavailable;
+                    return After333Localization.T("error.google_unavailable", GoogleUnavailable);
                 case "missing_session_token":
                 case "invalid_session_token":
                 case "missing_refresh_token":
                 case "invalid_refresh_token":
                 case "refresh_token_expired":
                 case "refresh_token_reused":
-                    return SessionExpired;
+                    return After333Localization.T("error.session_expired", SessionExpired);
                 case "insufficient_tickets":
-                    return "티켓이 부족해 새 게임을 시작할 수 없습니다.";
+                    return After333Localization.T("error.insufficient_tickets");
                 case "active_run_exists":
-                    return "이미 진행 중인 런이 있습니다. 잠시 후 다시 시도해주세요.";
+                    return After333Localization.T("error.active_run_exists");
                 case "db_not_configured":
-                    return ServerUnavailable;
+                    return After333Localization.T("error.server_unavailable", ServerUnavailable);
                 case "invalid_consent":
-                    return "약관 버전이 바뀌었습니다. 내용을 확인하고 다시 동의해주세요.";
+                    return After333Localization.T("error.invalid_consent");
                 case "battle_in_progress":
-                    return "진행 중인 전투가 끝난 뒤 다시 시도해주세요.";
+                    return After333Localization.T("error.battle_in_progress");
                 case "invalid_confirmation":
-                    return "계정 삭제 확인이 완료되지 않았습니다. 다시 시도해주세요.";
+                    return After333Localization.T("error.invalid_confirmation");
                 case "invalid_nickname":
-                    return "닉네임은 2~10자 한글·영문·숫자로 입력해주세요. (띄어쓰기·특수문자 불가)";
+                    return After333Localization.T("error.invalid_nickname");
                 case "nickname_not_allowed":
-                    return "사용할 수 없는 단어가 들어 있습니다. 다른 닉네임을 입력해주세요.";
+                    return After333Localization.T("error.nickname_not_allowed");
                 case "nickname_unchanged":
-                    return "현재 닉네임과 같습니다.";
+                    return After333Localization.T("error.nickname_unchanged");
                 case "nickname_change_cooldown":
-                    return "닉네임은 30일에 한 번 바꿀 수 있습니다.";
+                    return After333Localization.T("error.nickname_change_cooldown");
                 case "nickname_required":
-                    return "게임을 시작하려면 닉네임을 정해주세요.";
+                    return After333Localization.T("error.nickname_required");
                 case "stale_draft_pick_index":
                 case "stale_draft_picks":
                 case "stale_draft_reroll":
                 case "card_not_in_draft_offer":
                 case "invalid_draft_pick_index":
-                    return "덱 빌딩 상태가 바뀌었습니다. 화면을 다시 불러와주세요.";
+                    return After333Localization.T("error.stale_draft");
                 case "draft_reroll_limit_reached":
-                    return "이번 런의 리롤을 모두 사용했습니다.";
+                    return After333Localization.T("error.draft_reroll_limit");
                 case "run_not_found":
                 case "run_not_drafting":
-                    return "진행 중인 덱 빌딩이 없습니다. 시작 화면으로 돌아가주세요.";
+                    return After333Localization.T("error.run_not_drafting");
                 case "run_abandon_failed":
-                    return "이미 끝난 런이라 포기할 수 없습니다.";
+                    return After333Localization.T("error.run_abandon_failed");
                 default:
                     return null;
             }
@@ -114,19 +116,19 @@ namespace Project333.Runtime.Presentation
             switch (context)
             {
                 case AccountErrorContext.Google:
-                    return "Google 로그인을 완료하지 못했습니다. 다시 시도해주세요.";
+                    return After333Localization.T("error.fallback_google");
                 case AccountErrorContext.RunStart:
-                    return "새 게임을 시작하지 못했습니다. 잠시 후 다시 시도해주세요.";
+                    return After333Localization.T("error.fallback_run_start");
                 case AccountErrorContext.Consent:
-                    return "약관 동의를 저장하지 못했습니다. 잠시 후 다시 시도해주세요.";
+                    return After333Localization.T("error.fallback_consent");
                 case AccountErrorContext.AccountDeletion:
-                    return "계정을 삭제하지 못했습니다. 잠시 후 다시 시도해주세요.";
+                    return After333Localization.T("error.fallback_delete");
                 case AccountErrorContext.Nickname:
-                    return "닉네임을 저장하지 못했습니다. 잠시 후 다시 시도해주세요.";
+                    return After333Localization.T("error.fallback_nickname");
                 case AccountErrorContext.DeckBuilding:
-                    return "덱 빌딩 정보를 처리하지 못했습니다. 잠시 후 다시 시도해주세요.";
+                    return After333Localization.T("error.fallback_deck");
                 default:
-                    return AccountLoadFailed;
+                    return After333Localization.T("error.account_load_failed", AccountLoadFailed);
             }
         }
     }

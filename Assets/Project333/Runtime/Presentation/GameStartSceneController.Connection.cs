@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Threading;
 using Project333.Runtime.Application.Accounts;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 
 namespace Project333.Runtime.Presentation.Startup
@@ -116,7 +117,7 @@ namespace Project333.Runtime.Presentation.Startup
                 _serverStatusFailure = null;
                 ApplyServerNotice(status);
                 ClearServerUnreachable();
-                SetStatus(LoginPromptStatus);
+                SetStatus(After333Localization.T("start.login_prompt", LoginPromptStatus));
                 RefreshUi();
             }
             catch (OperationCanceledException)
@@ -136,7 +137,7 @@ namespace Project333.Runtime.Presentation.Startup
                 else
                 {
                     ClearServerUnreachable();
-                    SetStatus(LoginPromptStatus);
+                    SetStatus(After333Localization.T("start.login_prompt", LoginPromptStatus));
                 }
 
                 RefreshUi();
@@ -172,13 +173,13 @@ namespace Project333.Runtime.Presentation.Startup
             var remaining = ServerRetryRemainingSeconds;
             // The last notice (e.g. a scheduled maintenance) explains the outage better than a guess.
             var reason = StartNoticeCache.TryGetActive(DateTimeOffset.UtcNow, out var notice)
-                ? "공지: " + notice
-                : "점검 중이거나 네트워크가 불안정할 수 있습니다.";
+                ? After333Localization.Tf("start.notice_prefix", notice)
+                : After333Localization.T("start.conn_reason_default");
             _connectionOverlay.Show(
-                "서버에 연결할 수 없습니다",
+                After333Localization.T("start.conn_title_unreachable"),
                 remaining > 0 && !_isAuthenticating
-                    ? $"{reason}\n{remaining}초 후 자동으로 다시 연결합니다."
-                    : $"{reason}\n다시 연결을 시도하고 있습니다.",
+                    ? After333Localization.Tf("start.conn_retry_in", reason, remaining)
+                    : After333Localization.Tf("start.conn_retrying", reason),
                 false,
                 0f);
         }
@@ -239,17 +240,17 @@ namespace Project333.Runtime.Presentation.Startup
         {
             if (!AccountSessionState.IsAuthenticated || _serverUnreachable)
             {
-                return "왼쪽: 게임 티켓 · 오른쪽: 골드\n로그인 후 보유량을 확인할 수 있습니다.";
+                return After333Localization.T("start.wallet_logged_out");
             }
 
             var tickets = AccountSessionState.Tickets.ToString("N0", CultureInfo.InvariantCulture);
             var gold = AccountSessionState.ResourceGold.ToString("N0", CultureInfo.InvariantCulture);
-            return $"게임 티켓 {tickets}장 · 골드 {gold}\n누르면 상점으로 이동합니다.";
+            return After333Localization.Tf("start.wallet_logged_in", tickets, gold);
         }
 
         private static string BuildExpiredLoginStatus()
         {
-            return "자동 로그인 정보가 만료되었습니다. Google로 다시 로그인해주세요.";
+            return After333Localization.T("start.expired_login");
         }
 
         private void OpenShopFromWallet()

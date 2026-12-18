@@ -74,7 +74,7 @@ namespace Project333.Tests.EditMode
             {
                 fixture.WarmResources();
                 // Resource preparation can take a frame; begin timing from a settled frame.
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 var size = fixture.Left.GetComponentInChildren<Image>().rectTransform.sizeDelta;
                 Time.timeScale = 0f;
                 fixture.Strike(fixture.Left, fixture.Right, 4, false);
@@ -92,7 +92,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(fixture.Effect.GetComponents<AudioSource>().Length, Is.EqualTo(2), "One reusable saw emitter per direction, independent of four hits.");
                 Assert.That(fixture.Effect.GetComponents<AudioSource>().All(a => Mathf.Abs(a.volume - 1f) < .001f), Is.True);
                 fixture.Right.SetVisualWorldPosition(fixture.Right.GetVisualWorldPosition() + new Vector3(12, -7, 0));
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 Assert.That(Vector3.Distance(fixture.Sparks(false).rectTransform.position,
                     fixture.Right.GetVisualImpactWorldPosition()), Is.LessThan(.01f));
                 Assert.That(fixture.Left.GetComponentInChildren<Image>().rectTransform.sizeDelta, Is.EqualTo(size), "VFX cannot rescale the unit.");
@@ -136,7 +136,7 @@ namespace Project333.Tests.EditMode
             {
                 fixture.WarmResources();
                 // Resource preparation can take a frame; begin timing from a settled frame.
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 var request = fixture.Request(true, true);
                 var origin = fixture.Left.GetVisualWorldPosition();
                 var completion = fixture.Play(request);
@@ -160,7 +160,7 @@ namespace Project333.Tests.EditMode
                         observedContactWithAllPackets = true;
                         break;
                     }
-                    yield return null;
+                    yield return PlayerLoopFrames.Next();
                 }
                 Assert.That(observedContactWithAllPackets, Is.True,
                     "Both saw directions must visibly contact during Attack with four outgoing and four independent counter packets shown.");
@@ -177,7 +177,7 @@ namespace Project333.Tests.EditMode
                 {
                     var animator = (Animator)typeof(TileTextView).GetField("_occupantVisualAnimator", Hidden).GetValue(fixture.Left);
                     attackerSawBeAttacked |= animator.GetCurrentAnimatorStateInfo(0).IsName("BeAttacked");
-                    yield return null;
+                    yield return PlayerLoopFrames.Next();
                 }
                 Assert.That(completion.Done, Is.True);
                 Assert.That(attackerSawBeAttacked, Is.True, "Counter damage plays the attacker's BeAttacked before it returns.");
@@ -210,7 +210,7 @@ namespace Project333.Tests.EditMode
             {
                 fixture.WarmResources();
                 // Resource preparation can take a frame; begin timing from a settled frame.
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 var request = fixture.Request(true, false);
                 request.GetType().GetProperty("AttackerDied").SetValue(request, true);
                 var impactType = typeof(BattleBootstrapper).GetNestedType("AttackAnimationImpact", BindingFlags.NonPublic);
@@ -223,7 +223,7 @@ namespace Project333.Tests.EditMode
                 while (!IsState(fixture.Left, "Death") && Time.realtimeSinceStartup < deadline)
                 {
                     sawBeAttackedBeforeDeath |= IsState(fixture.Left, "BeAttacked");
-                    yield return null;
+                    yield return PlayerLoopFrames.Next();
                 }
                 AssertState(fixture.Left, "Death"); AssertState(fixture.Right, "Death");
                 // User decision 2026-11-24: a lethal counter plays BeAttacked, then Death at the contact spot.
@@ -235,7 +235,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(fixture.Effect.GetComponents<AudioSource>().Any(a => a.isPlaying), Is.False);
                 yield return new WaitForSecondsRealtime(.5f);
                 Assert.That(completion.Done, Is.False, "The full one-second Death clip must remain visible.");
-                while (!completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return null;
+                while (!completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return PlayerLoopFrames.Next();
                 Assert.That(completion.Done, Is.True);
                 Assert.That(Time.realtimeSinceStartup - deathStarted, Is.GreaterThanOrEqualTo(.95f));
                 Assert.That(fixture.Left.GetComponent<TileView>().CurrentOccupant.CurrentHp, Is.EqualTo(100));
@@ -255,7 +255,7 @@ namespace Project333.Tests.EditMode
             try
             {
                 fixture.WarmResources();
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 var saw = (AudioClip)AssetsType.GetProperty("AttackSound", Static).GetValue(null);
                 var hitAt = .25f + saw.length; // contact windup + saw one-shot
                 var completion = fixture.Play(fixture.Request(false, true));
@@ -269,7 +269,7 @@ namespace Project333.Tests.EditMode
                     var audio = (AudioSource)audioField.GetValue(fixture.Right);
                     if (attackStarted >= 0f && firstHit < 0f && audio != null && audio.isPlaying)
                         firstHit = Time.realtimeSinceStartup - attackStarted;
-                    yield return null;
+                    yield return PlayerLoopFrames.Next();
                 }
                 Assert.That(attackStarted, Is.GreaterThan(0f));
                 Assert.That(completion.Done, Is.True);
@@ -292,24 +292,24 @@ namespace Project333.Tests.EditMode
             try
             {
                 fixture.WarmResources();
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 var origin = fixture.Left.GetVisualWorldPosition();
                 var request = fixture.Request(true, false);
                 request.GetType().GetProperty("AttackerDied").SetValue(request, true);
                 var completion = fixture.Play(request);
                 var deadline = Time.realtimeSinceStartup + 3f;
-                while (!IsState(fixture.Left, "Death") && Time.realtimeSinceStartup < deadline) yield return null;
+                while (!IsState(fixture.Left, "Death") && Time.realtimeSinceStartup < deadline) yield return PlayerLoopFrames.Next();
                 AssertState(fixture.Left, "Death");
                 Assert.That(Vector3.Distance(fixture.Left.GetVisualWorldPosition(), origin), Is.GreaterThan(.01f), "dies at the contact spot");
 
                 // The confirmed state says the attacker came back on its tile (소생 used, alive).
                 fixture.Left.GetComponent<TileView>().CurrentOccupant.RestoreReviveUsage(true);
                 deadline = Time.realtimeSinceStartup + 4f;
-                while (IsState(fixture.Left, "Death") && Time.realtimeSinceStartup < deadline) yield return null;
+                while (IsState(fixture.Left, "Death") && Time.realtimeSinceStartup < deadline) yield return PlayerLoopFrames.Next();
                 AssertState(fixture.Left, "Idle");
                 Assert.That(Vector3.Distance(fixture.Left.GetVisualWorldPosition(), origin), Is.LessThan(.01f),
                     "the revived attacker returns to its own tile");
-                while (!completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return null;
+                while (!completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return PlayerLoopFrames.Next();
             }
             finally { fixture.Dispose(); }
             yield return new ExitPlayMode();
@@ -326,7 +326,7 @@ namespace Project333.Tests.EditMode
             {
                 fixture.WarmResources();
                 // Resource preparation can take a frame; begin timing from a settled frame.
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 var request = fixture.Request(true, false);
                 var impactType = typeof(BattleBootstrapper).GetNestedType("AttackAnimationImpact", BindingFlags.NonPublic);
                 ((IList)request.GetType().GetProperty("DefenderImpacts").GetValue(request)).Add(
@@ -359,7 +359,7 @@ namespace Project333.Tests.EditMode
             try
             {
                 fixture.WarmResources();
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 var origin = fixture.Left.GetVisualWorldPosition();
                 var destination = origin + new Vector3(120f, 24f, 0f);
                 travel = (IEnumerator)typeof(BattleBootstrapper).GetMethod("AnimateVisualTravel", Hidden).Invoke(

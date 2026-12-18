@@ -40,7 +40,7 @@ namespace Project333.Tests.EditMode
             Assert.That(summary, Does.Contain("unit-1"));
             Assert.That(summary, Does.Contain("Unit / Melee"));
             Assert.That(summary, Does.Contain("ATK 3 / HP 4/6"));
-            Assert.That(summary, Does.Contain("Erasure"));
+            Assert.That(summary, Does.Contain("Oblivion"));
         }
 
         [Test]

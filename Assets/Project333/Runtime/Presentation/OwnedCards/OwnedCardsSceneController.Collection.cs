@@ -5,6 +5,7 @@ using Project333.Runtime.Application.Accounts;
 using Project333.Runtime.Domain.Cards;
 using Project333.Runtime.Infrastructure.Data;
 using Project333.Runtime.Presentation.Draft;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -25,6 +26,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
         private readonly List<OwnedCardCollectionItem> _collectionItems = new List<OwnedCardCollectionItem>();
         private readonly List<CollectionTabView> _collectionTabs = new List<CollectionTabView>();
         private readonly List<CollectionChipView> _filterChips = new List<CollectionChipView>();
+        private readonly List<Action> _collectionLocalizedRefreshers = new List<Action>();
         private readonly List<Image> _pageDots = new List<Image>();
         private readonly List<string> _activeRunDeckIds = new List<string>();
         private RunSummaryDto _activeRun;
@@ -64,9 +66,10 @@ namespace Project333.Runtime.Presentation.OwnedCards
                     : definition is BuildingCardDefinition ? OwnedCardDetailKind.Building
                     : OwnedCardDetailKind.Spell;
                 var cost = definition?.Cost;
+                var fallbackDisplayName = string.IsNullOrWhiteSpace(asset.DisplayName) ? null : asset.DisplayName;
                 _collectionItems.Add(new OwnedCardCollectionItem(
                     asset.CardId,
-                    string.IsNullOrWhiteSpace(asset.DisplayName) ? asset.CardId : asset.DisplayName,
+                    After333Localization.ResolveUiCardName(asset.CardId, fallbackDisplayName),
                     record?.Affiliation ?? asset.Affiliation,
                     record?.Rarity ?? asset.Rarity,
                     kind,
@@ -131,6 +134,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
         private void BuildCollectionChrome(RectTransform root, RectTransform collection)
         {
             var tutorial = IsTutorialCollectionMode;
+            _collectionLocalizedRefreshers.Clear();
 
             // No owned-card count (user 2026-12-02); hide a copy left by an earlier materialize.
             SetChildActive(collection, "CollectionOwnedCount", false);
@@ -141,23 +145,24 @@ namespace Project333.Runtime.Presentation.OwnedCards
             MoveCollectionChild(collection, chromeParent, "CivilizationTabs");
             MoveCollectionChild(collection, chromeParent, "FilterButton");
             var tabStrip = GalleryRect(chromeParent, "CivilizationTabs");
-            if (header != null) Region(tabStrip, .135f, .2f, .505f, .8f);
+            if (header != null) Region(tabStrip, .185f, .2f, .555f, .8f);
             else Region(tabStrip, .2f, .912f, .78f, .985f);
             tabStrip.gameObject.SetActive(!tutorial);
-            var tabSpecs = new (string Name, string Label, CardAffiliation? Value)[]
+            var tabSpecs = new (string Name, Func<string> Label, CardAffiliation? Value)[]
             {
-                ("Tab_All", "전체", null),
-                ("Tab_Fantasy", "판타지", CardAffiliation.Fantasy),
-                ("Tab_Murim", "무림", CardAffiliation.Murim),
-                ("Tab_Science", "과학문명", CardAffiliation.ScienceCivilization),
-                ("Tab_Neutral", "중립", CardAffiliation.Neutral)
+                ("Tab_All", () => After333Localization.T("collection.tab_all"), null),
+                ("Tab_Fantasy", () => After333Localization.T("collection.tab_fantasy"), CardAffiliation.Fantasy),
+                ("Tab_Murim", () => After333Localization.T("collection.tab_murim"), CardAffiliation.Murim),
+                ("Tab_Science", () => After333Localization.T("collection.tab_science"), CardAffiliation.ScienceCivilization),
+                ("Tab_Neutral", () => After333Localization.T("collection.tab_neutral"), CardAffiliation.Neutral)
             };
             _collectionTabs.Clear();
             for (var i = 0; i < tabSpecs.Length; i++)
             {
                 var spec = tabSpecs[i];
                 var x0 = i / (float)tabSpecs.Length;
-                var view = CollectionChip(tabStrip, spec.Name, spec.Label, x0 + .006f, 0f, x0 + 1f / tabSpecs.Length - .006f, 1f);
+                var view = CollectionChip(tabStrip, spec.Name, spec.Label(), x0 + .006f, 0f, x0 + 1f / tabSpecs.Length - .006f, 1f);
+                RegisterLocalizedLabel(view.Label, spec.Label);
                 var value = spec.Value;
                 view.Button.onClick.RemoveAllListeners();
                 view.Button.onClick.AddListener(() => SelectCollectionTabFromUi(value));
@@ -165,7 +170,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             }
 
             var filter = GalleryRect(chromeParent, "FilterButton");
-            if (header != null) Region(filter, .515f, .2f, .595f, .8f);
+            if (header != null) Region(filter, .565f, .2f, .645f, .8f);
             else Region(filter, .8f, .912f, .985f, .985f);
             filter.gameObject.SetActive(!tutorial);
             PaintCollectionPanel(filter, CollectionInk);
@@ -174,7 +179,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             _collectionFilterButton.targetGraphic = filter.GetComponent<Image>();
             _collectionFilterButton.onClick.RemoveAllListeners();
             _collectionFilterButton.onClick.AddListener(ToggleCollectionFilterPopupFromUi);
-            _collectionFilterLabel = CollectionLabel(filter, "Label", "필터", 22, CollectionCream, TextAnchor.MiddleCenter);
+            _collectionFilterLabel = CollectionLabel(filter, "Label", After333Localization.T("collection.filter"), 22, CollectionCream, TextAnchor.MiddleCenter);
             StretchFull(_collectionFilterLabel.rectTransform);
 
             _collectionPageDots = GalleryRect(collection, "PageDots");
@@ -209,7 +214,8 @@ namespace Project333.Runtime.Presentation.OwnedCards
             RoundCorners(_runDeckPanel, 18);
             _runDeckPanel.gameObject.SetActive(!IsTutorialCollectionMode);
 
-            var title = CollectionLabel(_runDeckPanel, "Title", "현재 런 덱", 26, CollectionCream, TextAnchor.MiddleCenter);
+            var title = CollectionLabel(_runDeckPanel, "Title", After333Localization.T("collection.run_deck_title"), 26, CollectionCream, TextAnchor.MiddleCenter);
+            RegisterLocalizedLabel(title, () => After333Localization.T("collection.run_deck_title"));
             Region(title.rectTransform, .04f, .925f, .96f, .985f);
             _runDeckSummaryText = CollectionLabel(_runDeckPanel, "Summary", string.Empty, 20, CollectionMuted, TextAnchor.MiddleCenter);
             Region(_runDeckSummaryText.rectTransform, .04f, .875f, .96f, .925f);
@@ -243,7 +249,8 @@ namespace Project333.Runtime.Presentation.OwnedCards
             scroll.movementType = ScrollRect.MovementType.Clamped;
             scroll.scrollSensitivity = 36f;
 
-            _runDeckEmptyText = CollectionLabel(list, "EmptyText", "진행 중인 런이 없습니다.", 20, CollectionMuted, TextAnchor.MiddleCenter);
+            _runDeckEmptyText = CollectionLabel(list, "EmptyText", After333Localization.T("collection.run_deck_empty"), 20, CollectionMuted, TextAnchor.MiddleCenter);
+            RegisterLocalizedLabel(_runDeckEmptyText, () => After333Localization.T("collection.run_deck_empty"));
             StretchFull(_runDeckEmptyText.rectTransform, 12f);
             _runDeckDirty = true;
         }
@@ -266,55 +273,58 @@ namespace Project333.Runtime.Presentation.OwnedCards
             Region(panel, .17f, .1f, .83f, .9f);
             PaintCollectionPanel(panel, CollectionPanel);
             RoundCorners(panel, 24);
-            var title = CollectionLabel(panel, "Title", "필터", 30, CollectionCream, TextAnchor.MiddleLeft);
+            var title = CollectionLabel(panel, "Title", After333Localization.T("collection.filter"), 30, CollectionCream, TextAnchor.MiddleLeft);
+            RegisterLocalizedLabel(title, () => After333Localization.T("collection.filter"));
             Region(title.rectTransform, .04f, .9f, .5f, .97f);
 
             _filterChips.Clear();
-            FilterSection(panel, "Kinds", "종류", .79f, .865f, new (string, Action, Func<bool>)[]
+            FilterSection(panel, "Kinds", () => After333Localization.T("collection.filter_kinds"), .79f, .865f, new (Func<string>, Action, Func<bool>)[]
             {
-                ("유닛", () => Toggle(_collectionFilter.Kinds, OwnedCardDetailKind.Unit), () => _collectionFilter.Kinds.Contains(OwnedCardDetailKind.Unit)),
-                ("건물", () => Toggle(_collectionFilter.Kinds, OwnedCardDetailKind.Building), () => _collectionFilter.Kinds.Contains(OwnedCardDetailKind.Building)),
-                ("마법", () => Toggle(_collectionFilter.Kinds, OwnedCardDetailKind.Spell), () => _collectionFilter.Kinds.Contains(OwnedCardDetailKind.Spell))
+                (() => After333Localization.T("collection.filter_kind_unit"), () => Toggle(_collectionFilter.Kinds, OwnedCardDetailKind.Unit), () => _collectionFilter.Kinds.Contains(OwnedCardDetailKind.Unit)),
+                (() => After333Localization.T("collection.filter_kind_building"), () => Toggle(_collectionFilter.Kinds, OwnedCardDetailKind.Building), () => _collectionFilter.Kinds.Contains(OwnedCardDetailKind.Building)),
+                (() => After333Localization.T("collection.filter_kind_spell"), () => Toggle(_collectionFilter.Kinds, OwnedCardDetailKind.Spell), () => _collectionFilter.Kinds.Contains(OwnedCardDetailKind.Spell))
             });
             var rarities = new[] { CardRarity.Common, CardRarity.Uncommon, CardRarity.Rare, CardRarity.Unique, CardRarity.Legendary };
-            var rarityChips = new (string, Action, Func<bool>)[rarities.Length];
+            var rarityChips = new (Func<string>, Action, Func<bool>)[rarities.Length];
             for (var i = 0; i < rarities.Length; i++)
             {
                 var rarity = rarities[i];
-                rarityChips[i] = (OwnedCardDetailModel.FormatRarityLabel(rarity), () => Toggle(_collectionFilter.Rarities, rarity), () => _collectionFilter.Rarities.Contains(rarity));
+                rarityChips[i] = (() => OwnedCardDetailModel.FormatRarityLabel(rarity), () => Toggle(_collectionFilter.Rarities, rarity), () => _collectionFilter.Rarities.Contains(rarity));
             }
-            FilterSection(panel, "Rarities", "희귀도", .7f, .775f, rarityChips);
-            FilterSection(panel, "Costs", "비용 자원", .61f, .685f, new (string, Action, Func<bool>)[]
+            FilterSection(panel, "Rarities", () => After333Localization.T("collection.filter_rarities"), .7f, .775f, rarityChips);
+            FilterSection(panel, "Costs", () => After333Localization.T("collection.filter_costs"), .61f, .685f, new (Func<string>, Action, Func<bool>)[]
             {
-                ("마나", () => Toggle(_collectionFilter.CostResources, OwnedCardCostResource.Mana), () => _collectionFilter.CostResources.Contains(OwnedCardCostResource.Mana)),
-                ("기", () => Toggle(_collectionFilter.CostResources, OwnedCardCostResource.Qi), () => _collectionFilter.CostResources.Contains(OwnedCardCostResource.Qi)),
-                ("전력", () => Toggle(_collectionFilter.CostResources, OwnedCardCostResource.Power), () => _collectionFilter.CostResources.Contains(OwnedCardCostResource.Power)),
-                ("골드", () => Toggle(_collectionFilter.CostResources, OwnedCardCostResource.Gold), () => _collectionFilter.CostResources.Contains(OwnedCardCostResource.Gold)),
-                ("무료", () => _collectionFilter.FreeCost = !_collectionFilter.FreeCost, () => _collectionFilter.FreeCost)
+                (() => After333Localization.T("collection.filter_cost_mana"), () => Toggle(_collectionFilter.CostResources, OwnedCardCostResource.Mana), () => _collectionFilter.CostResources.Contains(OwnedCardCostResource.Mana)),
+                (() => After333Localization.T("collection.filter_cost_qi"), () => Toggle(_collectionFilter.CostResources, OwnedCardCostResource.Qi), () => _collectionFilter.CostResources.Contains(OwnedCardCostResource.Qi)),
+                (() => After333Localization.T("collection.filter_cost_power"), () => Toggle(_collectionFilter.CostResources, OwnedCardCostResource.Power), () => _collectionFilter.CostResources.Contains(OwnedCardCostResource.Power)),
+                (() => After333Localization.T("collection.filter_cost_gold"), () => Toggle(_collectionFilter.CostResources, OwnedCardCostResource.Gold), () => _collectionFilter.CostResources.Contains(OwnedCardCostResource.Gold)),
+                (() => After333Localization.T("collection.filter_cost_free"), () => _collectionFilter.FreeCost = !_collectionFilter.FreeCost, () => _collectionFilter.FreeCost)
             });
-            FilterSection(panel, "Ownership", "보유", .52f, .595f, new (string, Action, Func<bool>)[]
+            FilterSection(panel, "Ownership", () => After333Localization.T("collection.filter_ownership"), .52f, .595f, new (Func<string>, Action, Func<bool>)[]
             {
-                ("전체", () => _collectionFilter.Ownership = OwnedCardOwnershipFilter.All, () => _collectionFilter.Ownership == OwnedCardOwnershipFilter.All),
-                ("보유", () => _collectionFilter.Ownership = OwnedCardOwnershipFilter.Owned, () => _collectionFilter.Ownership == OwnedCardOwnershipFilter.Owned),
-                ("미보유", () => _collectionFilter.Ownership = OwnedCardOwnershipFilter.Unowned, () => _collectionFilter.Ownership == OwnedCardOwnershipFilter.Unowned)
+                (() => After333Localization.T("collection.tab_all"), () => _collectionFilter.Ownership = OwnedCardOwnershipFilter.All, () => _collectionFilter.Ownership == OwnedCardOwnershipFilter.All),
+                (() => After333Localization.T("collection.filter_owned"), () => _collectionFilter.Ownership = OwnedCardOwnershipFilter.Owned, () => _collectionFilter.Ownership == OwnedCardOwnershipFilter.Owned),
+                (() => After333Localization.T("collection.filter_unowned"), () => _collectionFilter.Ownership = OwnedCardOwnershipFilter.Unowned, () => _collectionFilter.Ownership == OwnedCardOwnershipFilter.Unowned)
             });
-            FilterSection(panel, "Upgrade", "강화", .43f, .505f, new (string, Action, Func<bool>)[]
+            FilterSection(panel, "Upgrade", () => After333Localization.T("collection.filter_upgrade"), .43f, .505f, new (Func<string>, Action, Func<bool>)[]
             {
-                ("강화 가능만", () => _collectionFilter.UpgradeReadyOnly = !_collectionFilter.UpgradeReadyOnly, () => _collectionFilter.UpgradeReadyOnly)
+                (() => After333Localization.T("collection.filter_upgrade_ready"), () => _collectionFilter.UpgradeReadyOnly = !_collectionFilter.UpgradeReadyOnly, () => _collectionFilter.UpgradeReadyOnly)
             });
             var races = new[] { UnitRace.Human, UnitRace.Elf, UnitRace.Orc, UnitRace.Goblin, UnitRace.Undead, UnitRace.Vampire, UnitRace.Dragon, UnitRace.Beast, UnitRace.Elemental, UnitRace.Robot };
-            var raceChips = new (string, Action, Func<bool>)[races.Length];
+            var raceChips = new (Func<string>, Action, Func<bool>)[races.Length];
             for (var i = 0; i < races.Length; i++)
             {
                 var race = races[i];
-                raceChips[i] = (OwnedCardDetailModel.FormatUnitRaces(new[] { race }), () => Toggle(_collectionFilter.Races, race), () => _collectionFilter.Races.Contains(race));
+                raceChips[i] = (() => OwnedCardDetailModel.FormatUnitRaces(new[] { race }), () => Toggle(_collectionFilter.Races, race), () => _collectionFilter.Races.Contains(race));
             }
-            FilterSection(panel, "Races", "종족", .25f, .415f, raceChips);
+            FilterSection(panel, "Races", () => After333Localization.T("collection.filter_races"), .25f, .415f, raceChips);
 
-            var reset = CollectionChip(panel, "ResetButton", "초기화", .52f, .05f, .72f, .14f);
+            var reset = CollectionChip(panel, "ResetButton", After333Localization.T("collection.filter_reset"), .52f, .05f, .72f, .14f);
+            RegisterLocalizedLabel(reset.Label, () => After333Localization.T("collection.filter_reset"));
             reset.Button.onClick.RemoveAllListeners();
             reset.Button.onClick.AddListener(() => { _collectionFilter.ResetPopupSections(); ApplyCollectionFilterFromUi(); });
-            var close = CollectionChip(panel, "CloseButton", "닫기", .75f, .05f, .95f, .14f);
+            var close = CollectionChip(panel, "CloseButton", After333Localization.T("common.close"), .75f, .05f, .95f, .14f);
+            RegisterLocalizedLabel(close.Label, () => After333Localization.T("common.close"));
             close.Button.onClick.RemoveAllListeners();
             close.Button.onClick.AddListener(CloseCollectionFilterPopupFromUi);
 
@@ -324,9 +334,10 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
         private bool _filterPopupOpen;
 
-        private void FilterSection(RectTransform panel, string name, string label, float y0, float y1, (string Label, Action Toggle, Func<bool> IsOn)[] chips)
+        private void FilterSection(RectTransform panel, string name, Func<string> label, float y0, float y1, (Func<string> Label, Action Toggle, Func<bool> IsOn)[] chips)
         {
-            var caption = CollectionLabel(panel, name + "Label", label, 24, CollectionMuted, TextAnchor.MiddleLeft);
+            var caption = CollectionLabel(panel, name + "Label", label(), 24, CollectionMuted, TextAnchor.MiddleLeft);
+            RegisterLocalizedLabel(caption, label);
             Region(caption.rectTransform, .04f, y0, .2f, y1);
             var area = GalleryRect(panel, name + "Chips");
             Region(area, .21f, y0, .96f, y1);
@@ -339,12 +350,34 @@ namespace Project333.Runtime.Presentation.OwnedCards
             for (var i = 0; i < chips.Length; i++)
             {
                 var spec = chips[i];
-                var view = CollectionChip(area, name + "_" + i, spec.Label, 0f, 0f, 1f, 1f);
+                var view = CollectionChip(area, name + "_" + i, spec.Label(), 0f, 0f, 1f, 1f);
+                RegisterLocalizedLabel(view.Label, spec.Label);
                 view.Button.onClick.RemoveAllListeners();
                 view.Button.onClick.AddListener(() => { spec.Toggle(); ApplyCollectionFilterFromUi(); });
                 view.IsOn = spec.IsOn;
                 _filterChips.Add(view);
             }
+        }
+
+        private void RegisterLocalizedLabel(Text label, Func<string> resolver)
+        {
+            if (label == null || resolver == null) return;
+            _collectionLocalizedRefreshers.Add(() =>
+            {
+                if (label != null) label.text = resolver();
+            });
+        }
+
+        private void RefreshLocalizedCollectionChrome()
+        {
+            if (_titleText != null) _titleText.text = After333Localization.T("collection.title");
+            if (_backButtonLabel != null) _backButtonLabel.text = After333Localization.T("collection.back_to_start");
+            if (_detailCloseButtonLabel != null) _detailCloseButtonLabel.text = After333Localization.T("common.close");
+            for (var i = 0; i < _collectionLocalizedRefreshers.Count; i++)
+            {
+                _collectionLocalizedRefreshers[i]?.Invoke();
+            }
+            RefreshCollectionChrome();
         }
 
         private CollectionChipView CollectionChip(RectTransform parent, string name, string label, float x0, float y0, float x1, float y1)
@@ -394,7 +427,9 @@ namespace Project333.Runtime.Presentation.OwnedCards
             if (_collectionFilterLabel != null)
             {
                 var active = _collectionFilter.ActiveSectionCount;
-                _collectionFilterLabel.text = active > 0 ? $"필터 ({active})" : "필터";
+                _collectionFilterLabel.text = active > 0
+                    ? After333Localization.Tf("collection.filter_active", active)
+                    : After333Localization.T("collection.filter");
             }
 
             var pageCount = CalculatePageCount();
@@ -421,7 +456,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
         {
             return _collectionFilter.Affiliation.HasValue
                 ? OwnedCardDetailModel.FormatAffiliation(_collectionFilter.Affiliation.Value)
-                : "전체";
+                : After333Localization.T("collection.tab_all");
         }
 
         private void RenderRunDeckPanel()
@@ -449,8 +484,11 @@ namespace Project333.Runtime.Presentation.OwnedCards
             if (_runDeckEmptyText != null) _runDeckEmptyText.gameObject.SetActive(!hasDeck);
             if (_runDeckSummaryText != null)
             {
-                var record = _activeRun != null ? $" · {_activeRun.ResolvedWins}승 {_activeRun.ResolvedLosses}패" : string.Empty;
-                _runDeckSummaryText.text = hasDeck ? $"{_activeRunDeckIds.Count}장{record}" : string.Empty;
+                _runDeckSummaryText.text = !hasDeck
+                    ? string.Empty
+                    : _activeRun != null
+                        ? After333Localization.Tf("collection.run_deck_summary_record", _activeRunDeckIds.Count, _activeRun.ResolvedWins, _activeRun.ResolvedLosses)
+                        : After333Localization.Tf("collection.run_deck_summary", _activeRunDeckIds.Count);
             }
 
             for (var i = 0; i < Mathf.Max(order.Count, _runDeckContent.childCount); i++)

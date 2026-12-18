@@ -1,9 +1,11 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using Project333.Runtime.Application.Accounts;
 using Project333.Runtime.Presentation;
 using Project333.Runtime.Presentation.Startup;
+using Project333.Runtime.Presentation.Tutorial;
 using UnityEngine;
 
 namespace Project333.Tests.EditMode
@@ -105,6 +107,28 @@ namespace Project333.Tests.EditMode
             Assert.That(button.GetComponent<UnityEngine.UI.Image>().raycastTarget, Is.True);
             Assert.That(button.GetComponentInChildren<UnityEngine.UI.Text>(true).raycastTarget, Is.False);
         }
+        // CC-20261218-07: every press opens the vertical topic list first; closing it stays on the start scene.
+        [Test]
+        public void TutorialButtonOpensTheTopicListEveryTimeAndCloseStaysOnTheStartScene()
+        {
+            Invoke("EnsureTutorialEntryButton");
+            var button = GetButton();
+            for (var press = 0; press < 2; press++)
+            {
+                button.onClick.Invoke();
+                Assert.That(_controller.IsTutorialSelectionOpen, Is.True);
+                var entry = _controller.transform.Find("TutorialEntryCanvas");
+                TutorialSceneControllerTests.AssertSelectionListIsVerticalTitlesOnly(entry);
+                Assert.That(TutorialRuntimeIsolation.IsActive, Is.False, "Opening the list does not enter the tutorial yet.");
+                button.onClick.Invoke();
+                Assert.That(entry.GetComponentsInChildren<RectTransform>(true).Count(x => x.name == TutorialChapterSelectionView.ModalName), Is.EqualTo(1));
+                entry.GetComponentsInChildren<UnityEngine.UI.Button>(true).Single(b => b.name == TutorialChapterSelectionView.CloseButtonName).onClick.Invoke();
+                Assert.That(_controller.IsTutorialSelectionOpen, Is.False);
+                Assert.That(entry.GetComponentsInChildren<RectTransform>(true).Any(x => x.name == TutorialChapterSelectionView.ModalName), Is.False);
+                Assert.That(AccountSessionState.ActiveRunId, Is.EqualTo("real-run-sentinel"));
+            }
+        }
+
         [Test]
         public void RepeatedEnsureReusesOneButtonAndKeepsLocalSceneRoute()
         {

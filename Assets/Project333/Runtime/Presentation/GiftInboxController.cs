@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Project333.Runtime.Application.Accounts;
+using Project333.Runtime.Presentation.Localization;
 using Project333.Runtime.Presentation.Settings;
 using Project333.Runtime.Presentation.Tutorial;
 using UnityEngine;
@@ -40,6 +41,12 @@ namespace Project333.Runtime.Presentation.Startup
         private string _nextCursor;
         private long _unclaimedCount;
         private float _nextRefreshAt;
+        private Text _giftButtonLabel;
+        private Text _titleLabel;
+        private Text _closeButtonLabel;
+        private Text _moreButtonLabel;
+        private Text _refreshButtonLabel;
+        private bool _subscribedLanguageChanged;
         private static readonly Color Gold = new Color(1f, 0.84f, 0.48f);
         private static readonly Color PanelColor = new Color(0.022f, 0.07f, 0.086f, 0.98f);
         private string ServerUrl => Project333ServerEndpointSettings.ResolveHttpUrl(_serverUrl);
@@ -81,9 +88,12 @@ namespace Project333.Runtime.Presentation.Startup
             Place((RectTransform)_giftButton.transform, Vector2.one, Vector2.one, new Vector2(86f, 86f), new Vector2(-126f, -24f));
             Outline(_giftButton.gameObject);
             DrawGiftIcon(_giftButton.transform);
-            var label = Label("Label", _giftButton.transform, "선물함", 18, Gold);
-            Place(label.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(80, 27), new Vector2(0, 3));
-            label.alignment = TextAnchor.MiddleCenter;
+            _giftButtonLabel = Label("Label", _giftButton.transform, After333Localization.T("gift.button"), 18, Gold);
+            Place(_giftButtonLabel.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(80, 27), new Vector2(0, 3));
+            _giftButtonLabel.alignment = TextAnchor.MiddleCenter;
+            _giftButtonLabel.resizeTextForBestFit = true;
+            _giftButtonLabel.resizeTextMinSize = 12;
+            _giftButtonLabel.resizeTextMaxSize = 18;
             _giftButton.onClick.RemoveListener(Open);
             _giftButton.onClick.AddListener(Open);
             var badgeRoot = Rect("Badge", _giftButton.transform);
@@ -111,11 +121,12 @@ namespace Project333.Runtime.Presentation.Startup
             _panel.offsetMin = _panel.offsetMax = Vector2.zero;
             Image(_panel, PanelColor);
             Outline(_panel.gameObject);
-            var title = Label("Title", _panel, "선물함", 38, Gold);
-            Place(title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(600f, 55f), new Vector2(32f, -22f));
+            _titleLabel = Label("Title", _panel, After333Localization.T("gift.title"), 38, Gold);
+            Place(_titleLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(600f, 55f), new Vector2(32f, -22f));
             _summary = Label("Summary", _panel, "", 22, new Color(0.65f, 0.78f, 0.79f));
             Place(_summary.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(750f, 36f), new Vector2(34f, -80f));
-            var close = Button("CloseButton", _panel, "닫기", new Color(0.1f, 0.22f, 0.26f));
+            var close = Button("CloseButton", _panel, After333Localization.T("common.close"), new Color(0.1f, 0.22f, 0.26f));
+            _closeButtonLabel = close.GetComponentInChildren<Text>(true);
             Place((RectTransform)close.transform, Vector2.one, Vector2.one, new Vector2(90f, 56f), new Vector2(-24f, -22f));
             close.onClick.RemoveListener(Close);
             close.onClick.AddListener(Close);
@@ -154,15 +165,19 @@ namespace Project333.Runtime.Presentation.Startup
             _status.rectTransform.pivot = new Vector2(0f, 0f);
             _status.rectTransform.offsetMin = new Vector2(34f, 22f);
             _status.rectTransform.offsetMax = new Vector2(-365f, 73f);
-            _moreButton = Button("MoreButton", _panel, "더 보기", new Color(0.13f, 0.29f, 0.32f));
+            _moreButton = Button("MoreButton", _panel, After333Localization.T("common.more"), new Color(0.13f, 0.29f, 0.32f));
+            _moreButtonLabel = _moreButton.GetComponentInChildren<Text>(true);
             Place((RectTransform)_moreButton.transform, new Vector2(1, 0), new Vector2(1, 0), new Vector2(150, 52), new Vector2(-194, 24));
             _moreButton.onClick.RemoveListener(LoadMore);
             _moreButton.onClick.AddListener(LoadMore);
-            _refreshButton = Button("RefreshButton", _panel, "새로고침", new Color(0.13f, 0.29f, 0.32f));
+            _refreshButton = Button("RefreshButton", _panel, After333Localization.T("common.refresh"), new Color(0.13f, 0.29f, 0.32f));
+            _refreshButtonLabel = _refreshButton.GetComponentInChildren<Text>(true);
             Place((RectTransform)_refreshButton.transform, new Vector2(1, 0), new Vector2(1, 0), new Vector2(150, 52), new Vector2(-28, 24));
             _refreshButton.onClick.RemoveListener(Refresh);
             _refreshButton.onClick.AddListener(Refresh);
             if (!modalExists) _modalRoot.gameObject.SetActive(false);
+            SubscribeLanguageChanged();
+            RefreshLocalizedLabels();
             RefreshHeader();
             if (IsTutorialPracticeMode && _giftButton != null) _giftButton.interactable = true;
         }
@@ -173,9 +188,52 @@ namespace Project333.Runtime.Presentation.Startup
             EnsureEditableHierarchy();
             Close();
         }
-        private void OnEnable() { _nextRefreshAt = 0; }
-        private void OnDisable() { ResetAccount(); }
-        private void OnDestroy() { ResetAccount(); }
+        private void OnEnable()
+        {
+            _nextRefreshAt = 0;
+            SubscribeLanguageChanged();
+            RefreshLocalizedLabels();
+        }
+        private void OnDisable()
+        {
+            UnsubscribeLanguageChanged();
+            ResetAccount();
+        }
+        private void OnDestroy()
+        {
+            UnsubscribeLanguageChanged();
+            ResetAccount();
+        }
+
+        private void SubscribeLanguageChanged()
+        {
+            if (_subscribedLanguageChanged) return;
+            After333Localization.LanguageChanged += HandleLanguageChanged;
+            _subscribedLanguageChanged = true;
+        }
+
+        private void UnsubscribeLanguageChanged()
+        {
+            if (!_subscribedLanguageChanged) return;
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            _subscribedLanguageChanged = false;
+        }
+
+        private void HandleLanguageChanged(GameLanguage _)
+        {
+            RefreshLocalizedLabels();
+            RefreshHeader();
+            if (_items.Count > 0) BuildRows();
+        }
+
+        private void RefreshLocalizedLabels()
+        {
+            if (_giftButtonLabel != null) _giftButtonLabel.text = After333Localization.T("gift.button");
+            if (_titleLabel != null) _titleLabel.text = After333Localization.T("gift.title");
+            if (_closeButtonLabel != null) _closeButtonLabel.text = After333Localization.T("common.close");
+            if (_moreButtonLabel != null) _moreButtonLabel.text = After333Localization.T("common.more");
+            if (_refreshButtonLabel != null) _refreshButtonLabel.text = After333Localization.T("common.refresh");
+        }
         private void OnApplicationFocus(bool focused) { if (focused) _nextRefreshAt = 0; }
         private void Update()
         {
@@ -225,7 +283,7 @@ namespace Project333.Runtime.Presentation.Startup
             _modalRoot.gameObject.SetActive(true);
             if (!_scope.IsAuthenticated)
             {
-                _status.text = "로그인 후 선물함을 이용할 수 있습니다.";
+                _status.text = After333Localization.T("gift.login_required");
                 RefreshHeader();
                 return;
             }
@@ -245,7 +303,7 @@ namespace Project333.Runtime.Presentation.Startup
             var scope = _scope;
             var token = _lifetime.Token;
             _loading = true;
-            _status.text = "불러오는 중…";
+            _status.text = After333Localization.T("gift.loading");
             RefreshHeader();
             try
             {
@@ -267,13 +325,13 @@ namespace Project333.Runtime.Presentation.Startup
                     cursor = _nextCursor;
                     // Older unclaimed gifts must remain reachable when a whole page is claimed history.
                 } while (!_items.Any(x => !x.IsClaimed) && !string.IsNullOrEmpty(cursor));
-                _status.text = !_items.Any(x => !x.IsClaimed) ? "표시할 선물이 없습니다." : string.Empty;
+                _status.text = !_items.Any(x => !x.IsClaimed) ? After333Localization.T("gift.empty") : string.Empty;
                 BuildRows();
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
-                if (IsCurrent(generation, scope)) _status.text = ex is GiftInboxException ? ex.Message : "선물 정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.";
+                if (IsCurrent(generation, scope)) _status.text = ex is GiftInboxException ? ex.Message : After333Localization.T("gift.load_failed");
             }
             finally
             {
@@ -296,7 +354,7 @@ namespace Project333.Runtime.Presentation.Startup
             var scope = _scope;
             var token = _lifetime.Token;
             _claimingId = giftId;
-            _status.text = "받는 중…";
+            _status.text = After333Localization.T("gift.claiming");
             BuildRows();
             RefreshHeader();
             try
@@ -308,15 +366,21 @@ namespace Project333.Runtime.Presentation.Startup
                     {
                         var result = await client.ClaimAsync(scope.SessionToken, giftId, token);
                         if (!IsCurrent(generation, scope)) return;
-                        // Apply only the authoritative wallet and only to the captured current account.
+                        // Apply only the authoritative wallet/inventory and only to the captured current account.
                         AccountSessionState.ApplyGiftWallet(scope.AccountId, scope.SessionToken, result.ResolvedWallet);
+                        if (result.ResolvedPackInventory.Length > 0)
+                            AccountSessionState.ApplyGiftPackInventory(scope.AccountId, scope.SessionToken, result.ResolvedPackInventory);
+                        var hadCardPacks = false;
                         foreach (var item in _items.Where(x => x.ResolvedGiftId == giftId))
                         {
+                            if (item.ResolvedCardPacks.Length > 0) hadCardPacks = true;
                             item.Status = "claimed";
                             item.ClaimedAtUtc = DateTimeOffset.UtcNow.ToString("O");
                         }
                         _unclaimedCount = Math.Max(0, _unclaimedCount - 1);
-                        _status.text = "선물을 받았습니다.";
+                        _status.text = hadCardPacks
+                            ? After333Localization.T("gift.claimed_with_packs")
+                            : After333Localization.T("gift.claimed");
                         var start = gameObject.scene.GetRootGameObjects().SelectMany(x => x.GetComponentsInChildren<GameStartSceneController>(true)).FirstOrDefault();
                         start?.RefreshUiFromExternalState();
                         break;
@@ -335,7 +399,7 @@ namespace Project333.Runtime.Presentation.Startup
                         foreach (var item in _items.Where(x => x.ResolvedGiftId == giftId)) item.Status = "expired";
                 }
             }
-            catch (Exception) { if (IsCurrent(generation, scope)) _status.text = "선물을 받지 못했습니다. 잠시 후 다시 시도해주세요."; }
+            catch (Exception) { if (IsCurrent(generation, scope)) _status.text = After333Localization.T("gift.claim_failed"); }
             finally
             {
                 if (IsCurrent(generation, scope))
@@ -355,7 +419,12 @@ namespace Project333.Runtime.Presentation.Startup
                 _badge.text = _unclaimedCount > 99 ? "99+" : _unclaimedCount.ToString(CultureInfo.InvariantCulture);
                 _badge.transform.parent.gameObject.SetActive(_unclaimedCount > 0);
             }
-            if (_summary != null) _summary.text = _unclaimedCount > 0 ? $"받을 수 있는 선물 {_unclaimedCount:N0}개" : "관리자가 보낸 선물을 확인하세요.";
+            if (_summary != null)
+            {
+                _summary.text = _unclaimedCount > 0
+                    ? After333Localization.Tf("gift.summary_unclaimed", _unclaimedCount.ToString("N0", CultureInfo.InvariantCulture))
+                    : After333Localization.T("gift.summary_empty");
+            }
             if (_moreButton != null)
             {
                 _moreButton.gameObject.SetActive(!string.IsNullOrEmpty(_nextCursor));
@@ -404,7 +473,15 @@ namespace Project333.Runtime.Presentation.Startup
                 var attachments = Label("Attachments", footer, BuildAttachmentText(gift), 25, Gold);
                 var attachmentLayout = attachments.gameObject.AddComponent<LayoutElement>();
                 attachmentLayout.flexibleWidth = 1f;
-                var label = _claimingId == gift.ResolvedGiftId ? "받는 중…" : gift.IsClaimed ? "수령 완료" : gift.CanClaim ? "받기" : gift.ResolvedStatus == "expired" ? "기간 만료" : "받을 수 없음";
+                var label = _claimingId == gift.ResolvedGiftId
+                    ? After333Localization.T("gift.claiming")
+                    : gift.IsClaimed
+                        ? After333Localization.T("gift.action_claimed")
+                        : gift.CanClaim
+                            ? After333Localization.T("gift.action_claim")
+                            : gift.ResolvedStatus == "expired"
+                                ? After333Localization.T("gift.action_expired")
+                                : After333Localization.T("gift.action_unavailable");
                 var claim = Button("ClaimButton", footer, label, gift.CanClaim ? new Color(0.25f, 0.37f, 0.25f) : new Color(0.15f, 0.2f, 0.21f));
                 var claimLayout = claim.gameObject.AddComponent<LayoutElement>();
                 claimLayout.minWidth = claimLayout.preferredWidth = 152f;
@@ -419,16 +496,50 @@ namespace Project333.Runtime.Presentation.Startup
         public static string BuildAttachmentText(GiftInboxItemDto gift)
         {
             var values = new List<string>();
-            if (gift.ResolvedTickets > 0) values.Add($"게임 티켓 {gift.ResolvedTickets:N0}장");
-            if (gift.ResolvedResourceGold > 0) values.Add($"골드 {gift.ResolvedResourceGold:N0}");
+            if (gift.ResolvedTickets > 0)
+            {
+                values.Add(After333Localization.Tf("gift.reward_tickets", gift.ResolvedTickets.ToString("N0", CultureInfo.InvariantCulture)));
+            }
+            if (gift.ResolvedResourceGold > 0)
+            {
+                values.Add(After333Localization.Tf("gift.reward_gold", gift.ResolvedResourceGold.ToString("N0", CultureInfo.InvariantCulture)));
+            }
+            if (gift.ResolvedStardust > 0)
+            {
+                values.Add(After333Localization.Tf("gift.reward_stardust", gift.ResolvedStardust.ToString("N0", CultureInfo.InvariantCulture)));
+            }
+            foreach (var pack in gift.ResolvedCardPacks)
+            {
+                if (pack == null || pack.ResolvedQuantity <= 0 || string.IsNullOrWhiteSpace(pack.ResolvedPackId)) continue;
+                values.Add(After333Localization.Tf(
+                    "gift.reward_pack",
+                    FormatGiftPackLabel(pack.ResolvedPackId),
+                    pack.ResolvedQuantity.ToString("N0", CultureInfo.InvariantCulture)));
+            }
             return string.Join("    ·    ", values);
+        }
+
+        public static string FormatGiftPackLabel(string packId)
+        {
+            if (string.IsNullOrWhiteSpace(packId)) return After333Localization.T("gift.pack_generic");
+            switch (packId.Trim().ToLowerInvariant())
+            {
+                case "general_5": return After333Localization.T("gift.pack_general");
+                case "rarity_common_5": return After333Localization.T("gift.pack_common");
+                case "rarity_uncommon_5": return After333Localization.T("gift.pack_uncommon");
+                case "rarity_rare_5": return After333Localization.T("gift.pack_rare");
+                case "rarity_unique_5": return After333Localization.T("gift.pack_unique");
+                case "rarity_legendary_5": return After333Localization.T("gift.pack_legendary");
+                default: return packId.Trim();
+            }
         }
         public static string BuildDateText(GiftInboxItemDto gift)
         {
-            if (gift.IsClaimed) return "수령 완료";
-            if (string.IsNullOrEmpty(gift.ResolvedExpiresAtUtc)) return "수령 기한 없음";
+            if (gift.IsClaimed) return After333Localization.T("gift.action_claimed");
+            if (string.IsNullOrEmpty(gift.ResolvedExpiresAtUtc)) return After333Localization.T("gift.no_expiry");
             return DateTimeOffset.TryParse(gift.ResolvedExpiresAtUtc, CultureInfo.InvariantCulture, DateTimeStyles.None, out var expires)
-                ? $"수령 기한  {expires.ToLocalTime():yyyy.MM.dd HH:mm}" : string.Empty;
+                ? After333Localization.Tf("gift.expires_at", expires.ToLocalTime().ToString("yyyy.MM.dd HH:mm", CultureInfo.InvariantCulture))
+                : string.Empty;
         }
         private void ResolveFont()
         {

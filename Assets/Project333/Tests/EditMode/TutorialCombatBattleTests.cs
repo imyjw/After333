@@ -86,12 +86,12 @@ namespace Project333.Tests.EditMode
             Assert.That(b.IsEnded,Is.True);Assert.That(b.Result.Winner,Is.EqualTo(PlayerId.Player));
         }
         [Test]
-        public void FifthChapterPracticeActionsCannotBeSkippedAndReplayHasTheSameSequence()
+        public void CombatTopicPracticeActionsCannotBeSkippedAndReplayHasTheSameSequence()
         {
-            var s=new TutorialSession();Assert.That(s.SelectChapter(5),Is.True);
-            Assert.That(s.StepIndex,Is.EqualTo(TutorialSession.FifthChapterStep));Assert.That(s.Chapter,Is.EqualTo(5));
+            var s=new TutorialSession();Assert.That(s.SelectChapter(TutorialSession.CombatChapter),Is.True);
+            Assert.That(s.StepIndex,Is.EqualTo(TutorialSession.ThirdChapterStep));Assert.That(s.Chapter,Is.EqualTo(TutorialSession.CombatChapter));
             var actions=new System.Collections.Generic.List<TutorialAction>();
-            while (s.Chapter == 5)
+            while (s.Chapter == TutorialSession.CombatChapter)
             {
                 if (!s.WaitingForAction) { Assert.That(s.TryAdvance(),Is.True); continue; }
                 Assert.That(s.TryAdvance(),Is.False);Assert.That(s.PerformAction(TutorialAction.EndTurn),Is.False);
@@ -99,7 +99,7 @@ namespace Project333.Tests.EditMode
             }
             Assert.That(s.CurrentStep.Cue,Is.EqualTo(TutorialCue.ShopIntro));Assert.That(s.IsComplete,Is.False);
             Assert.That(actions,Is.EqualTo(new[]{TutorialAction.AttemptBlockedAttack,TutorialAction.SummonArcherAndEndTurn,TutorialAction.RangedMasterAttack,TutorialAction.MeleeCounterattack,TutorialAction.EndTurnForGolem,TutorialAction.AttackGolem,TutorialAction.CastPracticeFireball,TutorialAction.PreviewOccupant,TutorialAction.MovePracticeUnit,TutorialAction.SwapPracticeUnits,TutorialAction.AttemptBuildingMove,TutorialAction.FinishPracticeBattle}));
-            Assert.That(s.SelectChapter(5),Is.True);Assert.That(s.CurrentStep.Cue,Is.EqualTo(TutorialCue.CombatReady));Assert.That(s.IsComplete,Is.False);
+            Assert.That(s.SelectChapter(TutorialSession.CombatChapter),Is.True);Assert.That(s.CurrentStep.Cue,Is.EqualTo(TutorialCue.CombatAttackLimit));Assert.That(s.IsComplete,Is.False);
         }
 
         [Test]
@@ -119,7 +119,7 @@ namespace Project333.Tests.EditMode
                     .SetValue(bootstrapper, catalog);
 
                 var session = new TutorialSession();
-                Assert.That(session.SelectChapter(5), Is.True);
+                Assert.That(session.SelectChapter(TutorialSession.CombatChapter), Is.True);
                 while (session.CurrentStep.RequiredAction != TutorialAction.AttemptBuildingMove)
                 {
                     if (!session.WaitingForAction)
@@ -188,7 +188,7 @@ namespace Project333.Tests.EditMode
                     .SetValue(bootstrapper, catalog);
 
                 var session = new TutorialSession();
-                Assert.That(session.SelectChapter(5), Is.True);
+                Assert.That(session.SelectChapter(TutorialSession.CombatChapter), Is.True);
                 while (session.CurrentStep.RequiredAction != TutorialAction.PreviewOccupant)
                 {
                     if (!session.WaitingForAction)
@@ -201,7 +201,7 @@ namespace Project333.Tests.EditMode
                 }
 
                 Assert.That(session.CurrentStep.Dialogue,
-                    Is.EqualTo("소환물을 꾹 누르면 카드와 현재 상태를 자세히 볼 수 있네. 소환된 우리 스켈레톤 아처를 길게 눌러보게."));
+                    Is.EqualTo("잘했네! 소환물을 꾹 누르면 카드와 현재 상태를 자세히 볼 수 있네. 스펠 카드도 꾹 누르면 적용 중인 주문력을 볼 수 있지. 소환된 우리 스켈레톤 아처를 길게 눌러보게."));
 
                 TutorialAction? completedAction = null;
                 bootstrapper.ConfigureTutorialChapterFour(
@@ -248,7 +248,7 @@ namespace Project333.Tests.EditMode
                     var refreshLayout = typeof(TutorialSceneController)
                         .GetMethod("RefreshBattlePracticeDialogueLayout", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-                    Assert.That(controller.Session.SelectChapter(5), Is.True);
+                    Assert.That(controller.Session.SelectChapter(TutorialSession.CombatChapter), Is.True);
                     while (controller.Session.CurrentStep.Cue != TutorialCue.PracticeVictory)
                     {
                         if (!controller.Session.WaitingForAction)
@@ -263,11 +263,10 @@ namespace Project333.Tests.EditMode
                     Assert.That(panel.anchorMin.y, Is.EqualTo(0.018f).Within(0.001f));
                     Assert.That(panel.anchorMax.y, Is.EqualTo(0.19f).Within(0.001f));
 
+                    // The victory line now also carries the local-only notice (CC-20261218-07); the shop topic follows.
                     Assert.That(controller.Session.TryAdvance(), Is.True);
-                    Assert.That(controller.Session.CurrentStep.Cue, Is.EqualTo(TutorialCue.PracticeVictoryIsolation));
-                    refreshLayout.Invoke(controller, new object[] { panel });
-                    Assert.That(panel.anchorMin.y, Is.EqualTo(0.018f).Within(0.001f));
-                    Assert.That(panel.anchorMax.y, Is.EqualTo(0.19f).Within(0.001f));
+                    Assert.That(controller.Session.CurrentStep.Cue, Is.EqualTo(TutorialCue.ShopIntro));
+                    Assert.That(controller.Session.Chapter, Is.EqualTo(TutorialSession.ShopChapter));
                 }
                 finally
                 {

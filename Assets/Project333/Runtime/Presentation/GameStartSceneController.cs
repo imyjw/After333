@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Project333.Runtime.Application.Accounts;
 using Project333.Runtime.Presentation.Development;
 using Project333.Runtime.Presentation.Draft;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.Serialization;
@@ -140,7 +141,7 @@ namespace Project333.Runtime.Presentation.Startup
         private bool _isLoggingOut;
         private bool _isStartingRun;
         private bool _authFailed;
-        private string _accountLoginGateStatus = AccountLoginGateView.DefaultStatus;
+        private string _accountLoginGateStatus = string.Empty;
         private ServerStatusResponse _serverStatus;
         private string _serverStatusError = string.Empty;
         private ServerAccountSmokePanel _developmentSmokePanel;
@@ -172,6 +173,7 @@ namespace Project333.Runtime.Presentation.Startup
         private HorizontalWrapMode _startGameButtonLabelOriginalHorizontalOverflow;
         private bool _startGameButtonLabelOriginalLayoutCaptured;
         private bool _startUiInitialized;
+        private bool _subscribedLanguageChanged;
         private static Font _cachedRuntimeFont;
         private static int _editorAuthoringChangeCount;
 #if UNITY_EDITOR
@@ -216,7 +218,10 @@ namespace Project333.Runtime.Presentation.Startup
 
         private void OnEnable()
         {
+            SubscribeLanguageChanged();
             if (TryInitializeTutorialPractice()) return;
+            // The start screen is outside the Daily Dungeon (CC-20261212-08): its deck screens open in normal run mode again.
+            DailyDungeonSessionState.Exit();
             // Awake already built the UI; a later re-enable only needs the listener OnDisable removed.
             if (_startUiInitialized) EnsureTutorialEntryButton();
             else InitializeStartUi();
@@ -229,6 +234,7 @@ namespace Project333.Runtime.Presentation.Startup
         private void InitializeStartUi()
         {
             _startUiInitialized = true;
+            SubscribeLanguageChanged();
             EnsureTutorialEntryButton();
             _useServerAccount = true;
             LoadSavedAccountCredentials();
@@ -256,6 +262,9 @@ namespace Project333.Runtime.Presentation.Startup
             ApplyAccountInfoVisual();
             ApplyShopButtonVisual();
             ApplyOwnedCardsButtonVisual();
+            EnsureDailyDungeonButton();
+            EnsureCardPacksButton();
+            ApplyStartIconMenuLayout();
             ApplyServerSettingsPanelVisual();
             BindAccountLoginGate();
             EnsureDevelopmentSmokePanel();
@@ -267,7 +276,9 @@ namespace Project333.Runtime.Presentation.Startup
 
         private void OnDisable()
         {
+            UnsubscribeLanguageChanged();
             UnregisterBattleAutoReturnHost();
+            CancelDailyDungeonStatus();
             UnbindTutorialEntryButton();
             CancelAccountRestore();
             CancelReplacementLoginReadiness();
@@ -281,16 +292,37 @@ namespace Project333.Runtime.Presentation.Startup
         {
             if (IsTutorialPracticeMode) return;
             UpdateServerReconnect();
+            UpdateDailyDungeonStatus();
         }
 
         private void OnDestroy()
         {
+            UnsubscribeLanguageChanged();
             CancelLoginStatusRetry();
             CancelAccountRestore();
             CancelGoogleAuth();
             CancelLogout();
             CancelRunStart();
             DestroyAccountProfileView();
+        }
+
+        private void SubscribeLanguageChanged()
+        {
+            if (_subscribedLanguageChanged) return;
+            After333Localization.LanguageChanged += HandleLanguageChanged;
+            _subscribedLanguageChanged = true;
+        }
+
+        private void UnsubscribeLanguageChanged()
+        {
+            if (!_subscribedLanguageChanged) return;
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            _subscribedLanguageChanged = false;
+        }
+
+        private void HandleLanguageChanged(GameLanguage _)
+        {
+            RefreshUi();
         }
 
         private void OnValidate()
@@ -374,6 +406,9 @@ namespace Project333.Runtime.Presentation.Startup
             ApplyAccountInfoVisual();
             ApplyShopButtonVisual();
             ApplyOwnedCardsButtonVisual();
+            EnsureDailyDungeonButton();
+            EnsureCardPacksButton();
+            ApplyStartIconMenuLayout();
             ApplyServerSettingsPanelVisual();
 #if UNITY_EDITOR
             // Validation runs on every scene open/recompile; only a real UI change may dirty the scene.
@@ -428,7 +463,7 @@ namespace Project333.Runtime.Presentation.Startup
 
             if (!_useServerAccount)
             {
-                SetStatus("서버 계정 모드에서만 게임을 시작할 수 있습니다.");
+                SetStatus(After333Localization.T("start.server_mode_only"));
                 RefreshUi();
                 return;
             }
@@ -456,7 +491,7 @@ namespace Project333.Runtime.Presentation.Startup
             var requestedUrl = GetInputText(_serverHttpUrlInput);
             if (string.IsNullOrWhiteSpace(requestedUrl))
             {
-                SetStatus("서버 주소를 입력해주세요.");
+                SetStatus(After333Localization.T("start.server_url_required"));
                 RefreshUi();
                 return;
             }
@@ -466,7 +501,7 @@ namespace Project333.Runtime.Presentation.Startup
             Project333.Runtime.Presentation.Project333ServerEndpointSettings.SaveBattleWebSocketUrlOverride(string.Empty);
             var newUrl = AccountServerUrl;
             SetServerHttpUrlInputText(newUrl);
-            HandleServerEndpointChanged(previousUrl, newUrl, $"서버 주소 저장: {newUrl}");
+            HandleServerEndpointChanged(previousUrl, newUrl, After333Localization.Tf("start.server_url_saved", newUrl));
         }
 
         public void ResetServerEndpointFromUi()
@@ -476,7 +511,7 @@ namespace Project333.Runtime.Presentation.Startup
             Project333.Runtime.Presentation.Project333ServerEndpointSettings.ClearOverrides();
             var newUrl = AccountServerUrl;
             SetServerHttpUrlInputText(newUrl);
-            HandleServerEndpointChanged(previousUrl, newUrl, $"서버 주소 초기화: {newUrl}");
+            HandleServerEndpointChanged(previousUrl, newUrl, After333Localization.Tf("start.server_url_reset", newUrl));
         }
         public async void LoginGoogleFromUi()
         {
@@ -484,7 +519,7 @@ namespace Project333.Runtime.Presentation.Startup
             // The gate's terms/privacy and age boxes come first (2026-12-09).
             if (_accountLoginGate != null && !_accountLoginGate.HasRequiredConsent)
             {
-                SetErrorStatus(ConsentMissingStatus);
+                SetErrorStatus(After333Localization.T("login.consent_missing", ConsentMissingStatus));
                 RefreshUi();
                 return;
             }
@@ -506,7 +541,7 @@ namespace Project333.Runtime.Presentation.Startup
             var sessionToken = AccountSessionState.SessionToken;
             var refreshToken = AccountSessionState.RefreshToken;
             _isLoggingOut = true;
-            SetStatus("로그아웃 중입니다.");
+            SetStatus(After333Localization.T("start.logging_out"));
             RefreshUi();
 
             try
@@ -532,7 +567,7 @@ namespace Project333.Runtime.Presentation.Startup
                 _authFailed = false;
                 _isLoggingOut = false;
                 CancelLogout();
-                SetStatus("로그아웃했습니다. 다시 로그인해주세요.");
+                SetStatus(After333Localization.T("start.logged_out"));
                 RefreshUi();
             }
         }
@@ -546,7 +581,7 @@ namespace Project333.Runtime.Presentation.Startup
 
             if (!_useServerAccount)
             {
-                SetStatus("서버 계정 모드에서만 Google 로그인을 사용할 수 있습니다.");
+                SetStatus(After333Localization.T("start.google_server_mode_only"));
                 RefreshUi();
                 return;
             }
@@ -554,7 +589,7 @@ namespace Project333.Runtime.Presentation.Startup
             var providerKind = GoogleIdTokenProviderFactory.CurrentPlatformKind;
             if (providerKind == GoogleIdTokenProviderKind.Unsupported)
             {
-                SetStatus("현재 플랫폼에서는 Google 로그인을 사용할 수 없습니다.");
+                SetStatus(After333Localization.T("start.google_platform_unsupported"));
                 RefreshUi();
                 return;
             }
@@ -567,7 +602,7 @@ namespace Project333.Runtime.Presentation.Startup
             {
                 var fieldName = GoogleIdTokenProviderFactory.GetConfigurationFieldName(providerKind);
                 Debug.LogWarning($"After333 Google login is not configured: set GameStartSceneController.{fieldName}.");
-                SetStatus(AccountErrorMessages.GoogleUnavailable);
+                SetStatus(After333Localization.T("error.google_unavailable", AccountErrorMessages.GoogleUnavailable));
                 RefreshUi();
                 return;
             }
@@ -578,8 +613,8 @@ namespace Project333.Runtime.Presentation.Startup
                     ? "After333 server Google Desktop Client ID/Secret is not configured."
                     : "After333 server PROJECT333_GOOGLE_CLIENT_IDS is not configured.");
                 SetStatus(_serverStatus == null && AccountRequestFailure.IsTransient(_serverStatusFailure)
-                    ? AccountErrorMessages.ServerUnreachable
-                    : AccountErrorMessages.GoogleUnavailable);
+                    ? After333Localization.T("error.server_unreachable", AccountErrorMessages.ServerUnreachable)
+                    : After333Localization.T("error.google_unavailable", AccountErrorMessages.GoogleUnavailable));
                 RefreshUi();
                 return;
             }
@@ -589,9 +624,9 @@ namespace Project333.Runtime.Presentation.Startup
             _isGoogleAuthBusy = true;
             _authFailed = false;
             var selectionSurface = providerKind == GoogleIdTokenProviderKind.AndroidCredentialManager
-                ? "Google 계정 선택창에서"
-                : "브라우저에서";
-            SetStatus($"{selectionSurface} 로그인할 Google 계정을 선택해주세요.");
+                ? After333Localization.T("start.google_surface_picker")
+                : After333Localization.T("start.google_surface_browser");
+            SetStatus(After333Localization.Tf("start.google_select_account", selectionSurface));
             RefreshUi();
 
             try
@@ -615,8 +650,8 @@ namespace Project333.Runtime.Presentation.Startup
                 if (consent != null) LocalConsentStore.RememberCurrent();
                 await RefreshServerAccountStateAsync(_googleAuthCancellation.Token);
                 SetStatus(_nicknameRequired
-                    ? "Google 로그인 완료. " + NicknameRequiredStatus
-                    : $"Google 로그인 완료: {AccountSessionState.DisplayName}");
+                    ? After333Localization.Tf("start.google_login_done_nickname", After333Localization.T("error.nickname_required", NicknameRequiredStatus))
+                    : After333Localization.Tf("start.google_login_done", AccountSessionState.DisplayName));
 
                 _authFailed = false;
                 Debug.Log($"After333 Google login succeeded: account={AccountSessionState.AccountId}, displayName={AccountSessionState.DisplayName}, kind={AccountSessionState.AccountKind}");
@@ -645,7 +680,7 @@ namespace Project333.Runtime.Presentation.Startup
 
             if (!UnityEngine.Application.CanStreamedLevelBeLoaded(sceneName))
             {
-                SetStatus("보유 카드 씬이 아직 생성되지 않았습니다. Tools > Project333 > Owned Cards > Create Owned Cards Scene을 실행해주세요.");
+                SetStatus(After333Localization.T("start.scene_missing_owned_cards"));
                 RefreshUi();
                 return;
             }
@@ -662,7 +697,7 @@ namespace Project333.Runtime.Presentation.Startup
 
             if (!UnityEngine.Application.CanStreamedLevelBeLoaded(sceneName))
             {
-                SetStatus("상점 씬을 찾을 수 없습니다. Build Settings에 Shop_VSlice가 포함되어 있는지 확인해 주세요.");
+                SetStatus(After333Localization.T("start.scene_missing_shop"));
                 RefreshUi();
                 return;
             }
@@ -759,7 +794,7 @@ namespace Project333.Runtime.Presentation.Startup
 
             if (_shopButtonLabel != null)
             {
-                _shopButtonLabel.text = "상점";
+                _shopButtonLabel.text = After333Localization.T("start.shop");
             }
 
             if (_ownedCardsButton != null)
@@ -776,8 +811,12 @@ namespace Project333.Runtime.Presentation.Startup
 
             if (_ownedCardsButtonLabel != null)
             {
-                _ownedCardsButtonLabel.text = "보유 카드";
+                _ownedCardsButtonLabel.text = After333Localization.T("start.owned_cards");
             }
+
+            RefreshDailyDungeonButton();
+            RefreshCardPacksButton();
+            RefreshAllIconMenuStates();
 
             RefreshServerSettingsPanelUi();
 
@@ -817,7 +856,7 @@ namespace Project333.Runtime.Presentation.Startup
             var cancellationToken = _authCancellation.Token;
             _isAuthenticating = true;
             _authFailed = false;
-            SetStatus("저장된 로그인 정보를 확인하는 중입니다.");
+            SetStatus(After333Localization.T("start.checking_saved_login"));
             RefreshUi();
 
             try
@@ -838,7 +877,7 @@ namespace Project333.Runtime.Presentation.Startup
                         _authFailed = false;
                         Debug.Log($"After333 saved session restored: account={AccountSessionState.AccountId}, displayName={AccountSessionState.DisplayName}, accountKind={AccountSessionState.AccountKind}, tickets={AccountSessionState.Tickets}, gold={AccountSessionState.ResourceGold}");
                         ClearServerUnreachable();
-                        SetStatus("자동 로그인 완료.");
+                        SetStatus(After333Localization.T("start.auto_login_done"));
                         return;
                     }
                     catch (Exception ex) when (!(ex is OperationCanceledException) && !(ex is AccountSessionReplacedException))
@@ -859,7 +898,7 @@ namespace Project333.Runtime.Presentation.Startup
                 {
                     try
                     {
-                        SetStatus("로그인 세션을 자동으로 갱신하는 중입니다.");
+                        SetStatus(After333Localization.T("start.refreshing_session"));
                         RefreshUi();
                         var refreshResponse = await client.RefreshSessionAsync(
                             AccountSessionState.RefreshToken,
@@ -870,7 +909,7 @@ namespace Project333.Runtime.Presentation.Startup
                         _authFailed = false;
                         Debug.Log($"After333 refresh-token login restored: account={AccountSessionState.AccountId}, displayName={AccountSessionState.DisplayName}, accountKind={AccountSessionState.AccountKind}");
                         ClearServerUnreachable();
-                        SetStatus("자동 로그인 완료.");
+                        SetStatus(After333Localization.T("start.auto_login_done"));
                         return;
                     }
                     catch (Exception ex) when (!(ex is OperationCanceledException) && !(ex is AccountSessionReplacedException))
@@ -904,12 +943,12 @@ namespace Project333.Runtime.Presentation.Startup
                 }
 
                 _authFailed = false;
-                SetStatus(hadSavedLogin ? BuildExpiredLoginStatus() : LoginPromptStatus);
+                SetStatus(hadSavedLogin ? BuildExpiredLoginStatus() : After333Localization.T("start.login_prompt", LoginPromptStatus));
             }
             catch (AccountSessionReplacedException)
             {
                 _authFailed = false;
-                SetStatus(AccountSessionState.SessionReplacedMessage);
+                SetStatus(After333Localization.T("error.session_replaced", AccountSessionState.SessionReplacedMessage));
             }
             catch (OperationCanceledException)
             {
@@ -924,7 +963,7 @@ namespace Project333.Runtime.Presentation.Startup
                 else
                 {
                     _authFailed = true;
-                    SetStatus(AccountErrorMessages.AccountLoadFailed);
+                    SetStatus(After333Localization.T("error.account_load_failed", AccountErrorMessages.AccountLoadFailed));
                 }
             }
             finally
@@ -948,7 +987,7 @@ namespace Project333.Runtime.Presentation.Startup
             _isAuthenticating = false;
             _isLoggingOut = false;
             _authFailed = false;
-            SetStatus(AccountSessionState.SessionReplacedMessage);
+            SetStatus(After333Localization.T("error.session_replaced", AccountSessionState.SessionReplacedMessage));
             RefreshUi();
             RefreshReplacementLoginReadiness();
         }
@@ -1039,7 +1078,7 @@ namespace Project333.Runtime.Presentation.Startup
                 return false;
             }
 
-            SetStatus("Google 계정으로 자동 로그인하는 중입니다.");
+            SetStatus(After333Localization.T("start.google_auto_login_ing"));
             RefreshUi();
 
             try
@@ -1071,7 +1110,7 @@ namespace Project333.Runtime.Presentation.Startup
                 }
 
                 _authFailed = false;
-                SetStatus("Google 계정 자동 로그인 완료.");
+                SetStatus(After333Localization.T("start.google_auto_login_done"));
                 Debug.Log(
                     $"After333 automatic Google login succeeded: account={AccountSessionState.AccountId}, " +
                     $"displayName={AccountSessionState.DisplayName}");
@@ -1137,21 +1176,21 @@ namespace Project333.Runtime.Presentation.Startup
 
             if (_isAuthenticating)
             {
-                SetStatus("계정 정보를 불러오는 중입니다.");
+                SetStatus(After333Localization.T("start.loading_account"));
                 RefreshUi();
                 return;
             }
 
             if (_authFailed)
             {
-                SetStatus(AccountErrorMessages.AccountLoadFailed);
+                SetStatus(After333Localization.T("error.account_load_failed", AccountErrorMessages.AccountLoadFailed));
                 RefreshUi();
                 return;
             }
 
             if (!AccountSessionState.IsAuthenticated)
             {
-                SetStatus("게임을 이용하려면 먼저 로그인해주세요.");
+                SetStatus(After333Localization.T("start.login_required_action"));
                 RefreshUi();
                 return;
             }
@@ -1167,8 +1206,8 @@ namespace Project333.Runtime.Presentation.Startup
             if (AccountSessionState.HasUnclaimedLatestRunRewards || HasPendingRunRewardPresentation)
             {
                 SetStatus(HasPendingRunRewardPresentation
-                    ? "이전 런의 보상 결과를 확인합니다."
-                    : "이전 런 보상을 먼저 수령해야 새 게임을 시작할 수 있습니다.");
+                    ? After333Localization.T("start.checking_prev_rewards")
+                    : After333Localization.T("start.claim_prev_rewards_first"));
                 RefreshUi();
                 SceneManager.LoadScene(_draftSceneName);
                 return;
@@ -1176,7 +1215,7 @@ namespace Project333.Runtime.Presentation.Startup
 
             if (AccountSessionState.Tickets < _ticketCost)
             {
-                SetStatus($"서버 티켓이 부족합니다. 필요 티켓: {_ticketCost}");
+                SetStatus(After333Localization.Tf("start.insufficient_tickets", _ticketCost));
                 RefreshUi();
                 return;
             }
@@ -1184,7 +1223,7 @@ namespace Project333.Runtime.Presentation.Startup
             CancelRunStart();
             _runStartCancellation = new CancellationTokenSource();
             _isStartingRun = true;
-            SetStatus("서버 티켓을 차감하고 새 드래프트 런을 시작하는 중입니다.");
+            SetStatus(After333Localization.T("start.starting_run"));
             RefreshUi();
 
             try
@@ -1198,7 +1237,7 @@ namespace Project333.Runtime.Presentation.Startup
                 DraftRunSessionState.EnsureAccountScope(AccountSessionState.AccountId);
                 DraftRunSessionState.ResetForNewDraft();
                 Debug.Log($"After333 server draft run started: run={AccountSessionState.ActiveRunId}, mode={AccountSessionState.ActiveRunMode}, tickets={AccountSessionState.Tickets}");
-                SetStatus("서버 런 생성 완료. 드래프트로 이동합니다.");
+                SetStatus(After333Localization.T("start.run_created"));
                 RefreshUi();
                 LoadDeckBuildingSceneOrDraftFallback();
             }
@@ -1235,16 +1274,18 @@ namespace Project333.Runtime.Presentation.Startup
             if (_useServerAccount && AccountSessionState.HasResumableRun)
             {
                 return AccountSessionState.HasSavedDraftDeck
-                    ? "이어하기"
-                    : "드래프트 이어하기";
+                    ? After333Localization.T("start.resume_run")
+                    : After333Localization.T("start.resume_draft");
             }
 
             if (_useServerAccount && (AccountSessionState.HasUnclaimedLatestRunRewards || HasPendingRunRewardPresentation))
             {
-                return HasPendingRunRewardPresentation ? "보상 확인하기" : "보상 수령하기";
+                return HasPendingRunRewardPresentation
+                    ? After333Localization.T("start.check_rewards")
+                    : After333Localization.T("start.claim_rewards");
             }
 
-            return $"게임 시작 (-{_ticketCost} Tickets)";
+            return After333Localization.Tf("start.start_game_tickets", _ticketCost);
         }
 
         private bool ShouldShowStartButtonTicketCost()
@@ -1285,7 +1326,16 @@ namespace Project333.Runtime.Presentation.Startup
 
             if (!showTicketIcon)
             {
-                if (labelRect != null && _startGameButtonLabelOriginalLayoutCaptured)
+                if (_isIconMenuApplied)
+                {
+                    ApplyIconMenuLabelStyle(
+                        _startGameButtonLabel,
+                        TopRowLabelBandHeight,
+                        TopRowLabelBottomInset,
+                        21,
+                        13);
+                }
+                else if (labelRect != null && _startGameButtonLabelOriginalLayoutCaptured)
                 {
                     labelRect.anchorMin = Vector2.zero;
                     labelRect.anchorMax = Vector2.one;
@@ -1320,7 +1370,7 @@ namespace Project333.Runtime.Presentation.Startup
             }
 
             EnsureStartButtonTicketCostWidgets(parentRect);
-            var prefixText = $"게임 시작 (-{_ticketCost}";
+            var prefixText = After333Localization.Tf("start.start_game_prefix", _ticketCost);
             const string suffixText = ")";
             _startGameButtonLabel.text = prefixText;
             if (_startGameButtonClosingParenLabel != null)
@@ -1438,6 +1488,11 @@ namespace Project333.Runtime.Presentation.Startup
                 effectiveFontSize = 30;
             }
 
+            if (_isIconMenuApplied)
+            {
+                effectiveFontSize = Mathf.Min(effectiveFontSize, 20);
+            }
+
             var extents = parentRect.rect.size;
             if (extents.x <= 1f || extents.y <= 1f)
             {
@@ -1462,14 +1517,18 @@ namespace Project333.Runtime.Presentation.Startup
                 suffixText,
                 extents,
                 effectiveFontSize);
-            var iconSize = Mathf.Clamp(effectiveFontSize * 1.15f, 26f, 40f);
+            var iconSize = Mathf.Clamp(effectiveFontSize * 1.15f, _isIconMenuApplied ? 18f : 26f, 40f);
             const float gapBeforeIcon = 0f;
             const float gapAfterIcon = 0f;
             var totalWidth = prefixWidth + gapBeforeIcon + iconSize + gapAfterIcon + suffixWidth;
-            var maxContentWidth = Mathf.Max(220f, extents.x - 72f);
+            var maxContentWidth = _isIconMenuApplied
+                ? Mathf.Max(140f, extents.x - 16f)
+                : Mathf.Max(220f, extents.x - 72f);
             if (totalWidth > maxContentWidth && totalWidth > 1f)
             {
-                var minFontSize = useBestFit ? Mathf.Max(14, _startGameButtonLabel.resizeTextMinSize) : 14;
+                var minFontSize = _isIconMenuApplied
+                    ? 12
+                    : (useBestFit ? Mathf.Max(14, _startGameButtonLabel.resizeTextMinSize) : 14);
                 effectiveFontSize = Mathf.Clamp(
                     Mathf.FloorToInt(effectiveFontSize * (maxContentWidth / totalWidth)),
                     minFontSize,
@@ -1486,18 +1545,19 @@ namespace Project333.Runtime.Presentation.Startup
                     suffixText,
                     extents,
                     effectiveFontSize);
-                iconSize = Mathf.Clamp(effectiveFontSize * 1.15f, 24f, 40f);
+                iconSize = Mathf.Clamp(effectiveFontSize * 1.15f, _isIconMenuApplied ? 16f : 24f, 40f);
                 totalWidth = prefixWidth + gapBeforeIcon + iconSize + gapAfterIcon + suffixWidth;
             }
 
             var startX = -totalWidth * 0.5f;
             var boxHeight = Mathf.Max(effectiveFontSize + 18f, iconSize + 8f);
+            var labelCenterY = _isIconMenuApplied ? TopRowTicketLabelCenterY : 0f;
 
             labelRect.anchorMin = new Vector2(0.5f, 0.5f);
             labelRect.anchorMax = new Vector2(0.5f, 0.5f);
             labelRect.pivot = new Vector2(0.5f, 0.5f);
             labelRect.sizeDelta = new Vector2(prefixWidth, boxHeight);
-            labelRect.anchoredPosition = new Vector2(startX + prefixWidth * 0.5f, 0f);
+            labelRect.anchoredPosition = new Vector2(startX + prefixWidth * 0.5f, labelCenterY);
 
             if (_startGameButtonTicketIcon != null)
             {
@@ -1506,7 +1566,7 @@ namespace Project333.Runtime.Presentation.Startup
                 iconRect.anchorMax = new Vector2(0.5f, 0.5f);
                 iconRect.pivot = new Vector2(0.5f, 0.5f);
                 iconRect.sizeDelta = new Vector2(iconSize, iconSize);
-                iconRect.anchoredPosition = new Vector2(startX + prefixWidth + gapBeforeIcon + iconSize * 0.5f, 0f);
+                iconRect.anchoredPosition = new Vector2(startX + prefixWidth + gapBeforeIcon + iconSize * 0.5f, labelCenterY);
             }
 
             if (_startGameButtonClosingParenLabel != null)
@@ -1518,7 +1578,7 @@ namespace Project333.Runtime.Presentation.Startup
                 suffixRect.sizeDelta = new Vector2(suffixWidth, boxHeight);
                 suffixRect.anchoredPosition = new Vector2(
                     startX + prefixWidth + gapBeforeIcon + iconSize + gapAfterIcon + suffixWidth * 0.5f,
-                    0f);
+                    labelCenterY);
             }
         }
 
@@ -1561,34 +1621,34 @@ namespace Project333.Runtime.Presentation.Startup
             {
                 if (_isGoogleAuthBusy)
                 {
-                    return "Google 계정 인증을 처리하는 중입니다.";
+                    return After333Localization.T("start.google_auth_busy");
                 }
 
                 if (_isStartingRun)
                 {
-                    return "서버 티켓을 차감하고 새 드래프트 런을 시작하는 중입니다.";
+                    return After333Localization.T("start.starting_run");
                 }
 
                 if (_isAuthenticating)
                 {
-                    return "서버 계정에 로그인하는 중입니다.";
+                    return After333Localization.T("start.logging_in_server");
                 }
 
                 if (_serverUnreachable)
                 {
-                    return AccountErrorMessages.ServerUnreachable;
+                    return After333Localization.T("error.server_unreachable", AccountErrorMessages.ServerUnreachable);
                 }
 
                 if (_authFailed)
                 {
-                    return AccountErrorMessages.AccountLoadFailed;
+                    return After333Localization.T("error.account_load_failed", AccountErrorMessages.AccountLoadFailed);
                 }
 
                 if (AccountSessionState.IsAuthenticated)
                 {
                     if (_nicknameRequired && !_consentRequired)
                     {
-                        return NicknameRequiredStatus;
+                        return After333Localization.T("error.nickname_required", NicknameRequiredStatus);
                     }
 
                     var displayName = BuildAccountDisplayName();
@@ -1600,26 +1660,26 @@ namespace Project333.Runtime.Presentation.Startup
                     if (AccountSessionState.HasUnclaimedLatestRunRewards || HasPendingRunRewardPresentation)
                     {
                         return HasPendingRunRewardPresentation
-                            ? $"{displayName} 계정의 이전 런 보상 결과를 확인해주세요."
-                            : $"{displayName} 계정의 이전 런 보상을 먼저 수령해야 새 게임을 시작할 수 있습니다.";
+                            ? After333Localization.Tf("start.prev_rewards_check_for", displayName)
+                            : After333Localization.Tf("start.prev_rewards_claim_for", displayName);
                     }
 
                     if (AccountSessionState.IsLatestRunRewardClaimed)
                     {
-                        return $"{displayName} 계정으로 로그인됨. 이전 런 보상을 받았습니다. 새 게임 시작 시 서버 티켓 {_ticketCost}개를 차감합니다.";
+                        return After333Localization.Tf("start.logged_in_claimed_start", displayName, _ticketCost);
                     }
 
                     return AccountSessionState.Tickets >= _ticketCost
-                        ? $"{displayName} 계정으로 로그인됨. 게임 시작 시 서버 티켓 {_ticketCost}개를 차감합니다."
-                        : $"{displayName} 계정으로 로그인됨. 서버 티켓이 부족합니다. 필요 티켓: {_ticketCost}";
+                        ? After333Localization.Tf("start.logged_in_ready_start", displayName, _ticketCost)
+                        : After333Localization.Tf("start.logged_in_no_tickets", displayName, _ticketCost);
                 }
 
                 return string.IsNullOrWhiteSpace(_accountLoginGateStatus)
-                    ? "Google 계정으로 로그인한 뒤 게임을 시작할 수 있습니다."
+                    ? After333Localization.T("start.google_login_needed")
                     : _accountLoginGateStatus;
             }
 
-            return "서버 계정으로 로그인한 뒤 게임을 시작할 수 있습니다.";
+            return After333Localization.T("start.server_login_needed");
         }
 
         // Player-facing account card (2026-12-08): name and run progress. Server/DB/card/version
@@ -1636,32 +1696,32 @@ namespace Project333.Runtime.Presentation.Startup
             if (_isAuthenticating && (!AccountSessionState.IsAuthenticated ||
                                       string.IsNullOrWhiteSpace(AccountSessionState.AccountId)))
             {
-                return "계정 정보를 불러오는 중...";
+                return After333Localization.T("start.summary_loading");
             }
 
             if (_serverUnreachable)
             {
-                return "서버 연결 대기 중";
+                return After333Localization.T("start.summary_waiting_server");
             }
 
             if (_isStartingRun)
             {
-                return "새 런을 준비하는 중...";
+                return After333Localization.T("start.summary_starting_run");
             }
 
             if (_isGoogleAuthBusy)
             {
-                return "로그인 처리 중...";
+                return After333Localization.T("start.summary_logging_in");
             }
 
             if (_authFailed)
             {
-                return "계정 정보를 불러오지 못했습니다.";
+                return After333Localization.T("start.summary_load_failed");
             }
 
             if (!_useServerAccount || !AccountSessionState.IsAuthenticated)
             {
-                return "로그인이 필요합니다.";
+                return After333Localization.T("start.summary_login_needed");
             }
 
             return $"{BuildAccountPanelNameLine()}\n{BuildRunSummaryText()}";
@@ -1672,16 +1732,16 @@ namespace Project333.Runtime.Presentation.Startup
             if (AccountSessionState.HasResumableRun)
             {
                 return AccountSessionState.HasSavedDraftDeck
-                    ? $"진행 중인 런 · {AccountSessionState.ActiveRunWins}승 {AccountSessionState.ActiveRunLosses}패"
-                    : "덱 구성 진행 중";
+                    ? After333Localization.Tf("start.run_in_progress", AccountSessionState.ActiveRunWins, AccountSessionState.ActiveRunLosses)
+                    : After333Localization.T("start.run_drafting");
             }
 
             if (AccountSessionState.HasUnclaimedLatestRunRewards || HasPendingRunRewardPresentation)
             {
-                return $"지난 런 {AccountSessionState.LatestRunWins}승 {AccountSessionState.LatestRunLosses}패 · 보상 대기";
+                return After333Localization.Tf("start.run_pending_reward", AccountSessionState.LatestRunWins, AccountSessionState.LatestRunLosses);
             }
 
-            return "진행 중인 런 없음";
+            return After333Localization.T("start.run_none");
         }
 
         private string BuildServerStatusLine()
@@ -1870,32 +1930,36 @@ namespace Project333.Runtime.Presentation.Startup
 
             if (_googleLoginButtonLabel != null)
             {
-                _googleLoginButtonLabel.text = _isGoogleAuthBusy ? "처리 중" : "Google 로그인";
+                _googleLoginButtonLabel.text = _isGoogleAuthBusy
+                    ? After333Localization.T("common.processing")
+                    : After333Localization.T("start.google_btn_login");
             }
 
             if (_googleLinkButtonLabel != null)
             {
-                _googleLinkButtonLabel.text = _isGoogleAuthBusy ? "처리 중" : "현재 계정 연결";
+                _googleLinkButtonLabel.text = _isGoogleAuthBusy
+                    ? After333Localization.T("common.processing")
+                    : After333Localization.T("start.google_btn_link");
             }
 
             if (_googleAuthTitleText != null)
             {
                 if (!platformSupported)
                 {
-                    _googleAuthTitleText.text = "Google 계정 (현재 플랫폼 미지원)";
+                    _googleAuthTitleText.text = After333Localization.T("start.google_title_unsupported");
                 }
                 else if (!clientConfigured)
                 {
-                    _googleAuthTitleText.text = "Google 계정 (Client ID 필요)";
+                    _googleAuthTitleText.text = After333Localization.T("start.google_title_client_id");
                 }
                 else if (!serverConfigured)
                 {
-                    _googleAuthTitleText.text = "Google 계정 (서버 설정 필요)";
+                    _googleAuthTitleText.text = After333Localization.T("start.google_title_server_config");
                 }
                 else
                 {
                     var platformName = GoogleIdTokenProviderFactory.GetPlatformDisplayName(providerKind);
-                    _googleAuthTitleText.text = $"Google 계정 ({platformName})";
+                    _googleAuthTitleText.text = After333Localization.Tf("start.google_title_platform", platformName);
                 }
             }
         }
@@ -2012,7 +2076,7 @@ namespace Project333.Runtime.Presentation.Startup
                 _serverStatusError = string.Empty;
                 _serverStatusFailure = null;
                 _authFailed = false;
-                SetStatus($"{statusMessage}. 계정 세션을 다시 연결합니다.");
+                SetStatus(After333Localization.Tf("start.reconnecting_session", statusMessage));
                 RefreshUi();
                 StartAccountRestoreIfNeeded();
                 return;
@@ -2176,14 +2240,20 @@ namespace Project333.Runtime.Presentation.Startup
         private string BuildResumeStatusText(string displayName = null)
         {
             var name = string.IsNullOrWhiteSpace(displayName)
-                ? string.IsNullOrWhiteSpace(AccountSessionState.DisplayName) ? "계정" : AccountSessionState.DisplayName
+                ? string.IsNullOrWhiteSpace(AccountSessionState.DisplayName)
+                    ? After333Localization.T("nickname.default_account")
+                    : AccountSessionState.DisplayName
                 : displayName;
             if (AccountSessionState.HasSavedDraftDeck)
             {
-                return $"{name} 계정의 진행 중인 덱을 이어갑니다. W:{AccountSessionState.ActiveRunWins} L:{AccountSessionState.ActiveRunLosses}";
+                return After333Localization.Tf(
+                    "start.resume_deck_status",
+                    name,
+                    AccountSessionState.ActiveRunWins,
+                    AccountSessionState.ActiveRunLosses);
             }
 
-            return $"{name} 계정의 진행 중인 드래프트를 이어갑니다. 티켓은 추가로 차감하지 않습니다.";
+            return After333Localization.Tf("start.resume_draft_status", name);
         }
 
         private void SetStatus(string status)
@@ -2508,7 +2578,9 @@ namespace Project333.Runtime.Presentation.Startup
                 _accountLoginGateStatus,
                 _accountLoginGateStatusIsError || _serverUnreachable,
                 googleAvailable,
-                _serverUnreachable ? "서버 연결 대기 중" : "Google 로그인 준비 중");
+                _serverUnreachable
+                    ? After333Localization.T("start.summary_waiting_server")
+                    : After333Localization.T("login.google_preparing"));
             _accountLoginGate.SetVisible(visible);
         }
         private void AutoAssignGoogleAuthPanel()
@@ -3276,7 +3348,7 @@ namespace Project333.Runtime.Presentation.Startup
                 _shopButtonLabelNeedsDefaultLayout = false;
             }
 
-            _shopButtonLabel.text = "상점";
+            _shopButtonLabel.text = After333Localization.T("start.shop");
         }
 
         private void ApplyOwnedCardsButtonVisual()
@@ -3350,7 +3422,7 @@ namespace Project333.Runtime.Presentation.Startup
                 _ownedCardsButtonLabel.supportRichText = false;
                 _ownedCardsButtonLabel.raycastTarget = false;
             }
-            _ownedCardsButtonLabel.text = "보유 카드";
+            _ownedCardsButtonLabel.text = After333Localization.T("start.owned_cards");
 
             if (_ownedCardsButtonLabelNeedsDefaultLayout)
             {

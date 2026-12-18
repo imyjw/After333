@@ -16,6 +16,7 @@ using Project333.Runtime.Domain.Cards;
 using Project333.Runtime.Infrastructure.Data;
 using Project333.Runtime.Presentation.Cards;
 using Project333.Runtime.Presentation.Draft;
+using Project333.Runtime.Presentation.Localization;
 using Project333.Runtime.Presentation.Online;
 using UnityEngine;
 using UnityEngine.Events;
@@ -370,7 +371,14 @@ namespace Project333.Runtime.Presentation.Battle
                 if (tile != null) tile.GetComponent<TileTextView>()?.ResetCombatPresentation();
         }
 
-        private void OnDisable() { CancelCombatPresentation(); ClearOpponentPlayedCardReveals(); }
+        private void OnEnable() => SubscribeLanguageChanged();
+
+        private void OnDisable()
+        {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            CancelCombatPresentation();
+            ClearOpponentPlayedCardReveals();
+        }
 
         private BlueDragonWaterCannon GetBlueDragonWaterCannon()
         {
@@ -1411,8 +1419,8 @@ namespace Project333.Runtime.Presentation.Battle
             ApplyPvpMatchmakingOverlaySettings();
             _isPvpMatchmakingOverlayVisible = true;
             _isCancellingPvpMatchmaking = false;
-            _pvpMatchmakingText.text = _pvpMatchmakingWaitingText;
-            SetPvpMatchmakingCancelButtonLabel(_pvpMatchmakingCancelButtonLabel);
+            _pvpMatchmakingText.text = After333Localization.LocalizeKoreanMessage(_pvpMatchmakingWaitingText, "match.");
+            SetPvpMatchmakingCancelButtonLabel(After333Localization.LocalizeKoreanMessage(_pvpMatchmakingCancelButtonLabel, "common."));
             if (_pvpMatchmakingCancelButton != null)
             {
                 _pvpMatchmakingCancelButton.interactable = true;
@@ -1433,7 +1441,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (showFoundMessage)
             {
-                ShowOnlineSuccessToast(_pvpMatchmakingFoundText);
+                ShowOnlineSuccessToast(After333Localization.LocalizeKoreanMessage(_pvpMatchmakingFoundText, "match."));
             }
 
             _isPvpMatchmakingOverlayVisible = false;
@@ -1461,9 +1469,9 @@ namespace Project333.Runtime.Presentation.Battle
             _isPvpMatchmakingOverlayVisible = true;
             _isCancellingPvpMatchmaking = false;
             _pvpMatchmakingText.text = string.IsNullOrWhiteSpace(message)
-                ? _pvpMatchmakingConnectionFailedText
-                : message;
-            SetPvpMatchmakingCancelButtonLabel(_pvpMatchmakingReturnButtonLabel);
+                ? After333Localization.LocalizeKoreanMessage(_pvpMatchmakingConnectionFailedText, "match.")
+                : After333Localization.LocalizeKoreanMessage(message, RuleMessageKeyPrefixes);
+            SetPvpMatchmakingCancelButtonLabel(After333Localization.LocalizeKoreanMessage(_pvpMatchmakingReturnButtonLabel, "match."));
             if (_pvpMatchmakingCancelButton != null)
             {
                 _pvpMatchmakingCancelButton.interactable = true;
@@ -1483,7 +1491,7 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             _pvpMatchmakingText.text = string.IsNullOrWhiteSpace(message)
-                ? _pvpMatchmakingWaitingText
+                ? After333Localization.LocalizeKoreanMessage(_pvpMatchmakingWaitingText, "match.")
                 : message;
         }
 
@@ -1503,8 +1511,8 @@ namespace Project333.Runtime.Presentation.Battle
 
             _isCancellingPvpMatchmaking = true;
             _lastInteractionStatus = "PvP matchmaking cancelled.";
-            SetPvpMatchmakingOverlayMessage("매칭을 취소하는 중입니다...");
-            SetPvpMatchmakingCancelButtonLabel(_pvpMatchmakingCancelButtonLabel);
+            SetPvpMatchmakingOverlayMessage(After333Localization.T("match.cancelling"));
+            SetPvpMatchmakingCancelButtonLabel(After333Localization.LocalizeKoreanMessage(_pvpMatchmakingCancelButtonLabel, "common."));
             if (_pvpMatchmakingCancelButton != null)
             {
                 _pvpMatchmakingCancelButton.interactable = false;
@@ -1544,7 +1552,8 @@ namespace Project333.Runtime.Presentation.Battle
             var shouldResumeReconnectCountdown = HasActiveOpponentReconnectCountdown();
             _isLocalConnectionRecoveryStatusVisible = false;
             StopOnlineReconnectCountdown();
-            var displayMessage = message;
+            // Reasons from the shared battle rules and the server arrive in Korean (see ui_*.json "battle.rule_*").
+            var displayMessage = After333Localization.LocalizeKoreanMessage(message, RuleMessageKeyPrefixes);
 
             _lastInteractionStatus = displayMessage;
             EnsureOnlineErrorToast();
@@ -1625,7 +1634,7 @@ namespace Project333.Runtime.Presentation.Battle
             while (true)
             {
                 var remainingSeconds = Mathf.Max(0, Mathf.CeilToInt(_opponentReconnectCountdownEndTime - Time.unscaledTime));
-                var message = $"상대의 재접속을 기다리는 중...{remainingSeconds}";
+                var message = After333Localization.Tf("battle.opponent_reconnect_wait", remainingSeconds);
                 _lastInteractionStatus = message;
                 if (_onlineErrorToastText != null)
                 {
@@ -1719,21 +1728,25 @@ namespace Project333.Runtime.Presentation.Battle
                 if (isMulligan)
                 {
                     _onlineTurnTimerText.text = remainingSeconds <= 0
-                        ? "멀리건 처리 중..."
-                        : localMulliganConfirmed
-                            ? $"상대 멀리건 대기 중... {remainingSeconds}"
-                            : $"멀리건 {remainingSeconds}";
+                        ? After333Localization.T("battle.timer_mulligan_processing")
+                        : After333Localization.Tf(
+                            localMulliganConfirmed ? "battle.timer_mulligan_waiting" : "battle.timer_mulligan",
+                            remainingSeconds);
                 }
                 else
                 {
-                    var turnLabel = isLocalPlayerTurn ? "내 턴" : "상대 턴";
                     _onlineTurnTimerText.text = remainingSeconds <= 0
-                        ? $"{turnLabel} 처리 중..."
-                        : $"{turnLabel} {remainingSeconds}";
+                        ? After333Localization.T(isLocalPlayerTurn
+                            ? "battle.timer_my_turn_processing"
+                            : "battle.timer_opponent_turn_processing")
+                        : After333Localization.Tf(
+                            isLocalPlayerTurn ? "battle.timer_my_turn" : "battle.timer_opponent_turn",
+                            remainingSeconds);
                 }
                 _onlineTurnTimerText.color = isDanger ? _onlineTurnTimerDangerTextColor : _onlineTurnTimerTextColor;
             }
             NoticeTheme.Inline(_onlineTurnTimerPanelRect, _onlineTurnTimerText);
+            ApplyTurnTimerTick(isMulligan, isLocalPlayerTurn, remainingSeconds);
         }
 
         private IEnumerator ShowYourTurnBannerAfterCountdowns(float delay)
@@ -1761,6 +1774,8 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             _yourTurnBannerCoroutine = StartCoroutine(YourTurnBannerSequence());
+            // CC-20261218-05: a short vibration as the player's turn begins (settings: 진동, on by default).
+            if (!_tutorialBattleEntry) Project333.Runtime.Presentation.Settings.After333Haptics.PulseTurnStart();
         }
 
         private void HideYourTurnBanner()
@@ -2069,7 +2084,18 @@ namespace Project333.Runtime.Presentation.Battle
                 ? (artwork = TrapPresentationAssets.HiddenArtwork) != null
                 : CardArtworkLibrary.TryGetArtwork(request.CardId, out artwork) && artwork != null;
             SetTrapRevealTitle(request.IsHiddenTrap);
-            _opponentPlayedCardRevealImage.sprite = hasArtwork ? artwork : null;
+            _opponentPlayedCardRevealImage.color = Color.white;
+            if (request.IsHiddenTrap)
+            {
+                CardLocalizedFaceOverlay.Clear(_opponentPlayedCardRevealImage);
+                _opponentPlayedCardRevealImage.sprite = hasArtwork ? artwork : null;
+            }
+            else
+            {
+                CardLocalizedFaceOverlay.Apply(_opponentPlayedCardRevealImage, request.CardId, hasArtwork ? artwork : null);
+                hasArtwork = _opponentPlayedCardRevealImage.sprite != null;
+            }
+
             _opponentPlayedCardRevealImage.color = hasArtwork
                 ? Color.white
                 : new Color(0.035f, 0.055f, 0.085f, 0.96f);
@@ -2122,7 +2148,7 @@ namespace Project333.Runtime.Presentation.Battle
                 outline.effectColor = Color.black;
                 outline.effectDistance = new Vector2(1f, -1f);
             }
-            _opponentPlayedCardTrapTitleText.text = "트랩";
+            _opponentPlayedCardTrapTitleText.text = After333Localization.T("battle.trap");
             _opponentPlayedCardTrapTitleText.gameObject.SetActive(true);
         }
 
@@ -2225,6 +2251,12 @@ namespace Project333.Runtime.Presentation.Battle
                 {
                     cardDrawCount += Mathf.Max(1, battleEvent.Amount);
                 }
+
+                // CC-20261218-05: a draw into a full hand shows the lost card (either side), non-blocking.
+                if (battleEvent?.EventType == BattleEventType.CardDiscarded &&
+                    !string.IsNullOrWhiteSpace(battleEvent.CardId) && UnityEngine.Application.isPlaying)
+                    Project333.Runtime.Presentation.Hand.HandFullDiscardView.Show(
+                        battleEvent.CardId, battleEvent.SourceOwnerId == PlayerId.Player);
 
                 if (battleEvent?.EventType == BattleEventType.TurnEnded &&
                     battleEvent.SourceOwnerId == PlayerId.Player)
@@ -2896,10 +2928,11 @@ namespace Project333.Runtime.Presentation.Battle
             ShowPvpMatchmakingOverlay();
             if (isReconnectLaunch)
             {
-                SetPvpMatchmakingOverlayMessage("전투에 재접속하는 중...");
+                SetPvpMatchmakingOverlayMessage(After333Localization.T("match.reconnecting"));
             }
 
-            ShowOnlineStatusToast(isReconnectLaunch ? "전투에 재접속하는 중입니다." : "상대를 찾는 중입니다.");
+            ShowOnlineStatusToast(After333Localization.T(
+                isReconnectLaunch ? "battle.reconnecting_toast" : "battle.searching_toast"));
             tester.ConnectForPvpMatchmaking(
                 OnlineServerUrl,
                 playerToken,
@@ -3853,7 +3886,7 @@ namespace Project333.Runtime.Presentation.Battle
                     _pvpMatchmakingCancelButtonText.font = resolvedFont;
                 }
 
-                _pvpMatchmakingCancelButtonText.text = _pvpMatchmakingCancelButtonLabel;
+                _pvpMatchmakingCancelButtonText.text = After333Localization.LocalizeKoreanMessage(_pvpMatchmakingCancelButtonLabel, "common.");
                 _pvpMatchmakingCancelButtonText.color = _pvpMatchmakingTextColor;
                 _pvpMatchmakingCancelButtonText.fontSize = Mathf.Max(1, Mathf.RoundToInt(_pvpMatchmakingCancelFontSize));
             }
@@ -4158,18 +4191,18 @@ namespace Project333.Runtime.Presentation.Battle
 
         public bool TrySurrenderPlayer(out string message)
         {
-            if (_tutorialBattleEntry) { message = "연습 전투에서는 튜토리얼 스킵을 이용하세요."; return false; }
+            if (_tutorialBattleEntry) { message = After333Localization.T("battle.tutorial_use_skip"); return false; }
             var battleState = CurrentBattleState;
             if (battleState == null)
             {
-                message = "진행 중인 전투가 없습니다.";
+                message = After333Localization.T("battle.no_battle");
                 ShowCommandErrorToast(message);
                 return false;
             }
 
             if (battleState.IsEnded)
             {
-                message = "이미 종료된 전투입니다.";
+                message = After333Localization.T("battle.already_ended");
                 ShowCommandErrorToast(message);
                 return false;
             }
@@ -4187,7 +4220,7 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             battleState.EndBattle(PlayerId.AI);
-            message = "항복했습니다.";
+            message = After333Localization.T("battle.surrendered");
             _lastInteractionStatus = message;
             AddCombatLogEntry(message);
             RefreshPresenter();
@@ -4228,7 +4261,7 @@ namespace Project333.Runtime.Presentation.Battle
 
         private bool TryActivatePlayerEffect(TileCoord coord, string runtimeId, bool hasTarget, TileCoord targetCoord, out string message)
         {
-            if (_tutorialBattleEntry) { message = "이번 실습에서는 액티브를 사용하지 않습니다."; return false; }
+            if (_tutorialBattleEntry) { message = After333Localization.T("battle.tutorial_no_active"); return false; }
             EnsureBattleStarted();
             if (IsBusy) { message = BusyMessage; return false; }
             if (ActiveEffectService.CanOfferActivation(CurrentBattleState, PlayerId.Player, coord))
@@ -4241,7 +4274,7 @@ namespace Project333.Runtime.Presentation.Battle
                 ? new ActivateEffectCommand(coord, runtimeId, targetCoord)
                 : new ActivateEffectCommand(coord, runtimeId);
             if (ShouldRoutePlayerActionsOnline())
-                return TrySendOnlinePlayerCommand(command, "액티브 사용 요청", out message);
+                return TrySendOnlinePlayerCommand(command, After333Localization.T("battle.active_requested"), out message);
             try
             {
                 var beforeSnapshot = ShouldAnimateAttackSequences() ? CaptureBattleSnapshot(CurrentBattleState) : null;
@@ -4275,7 +4308,7 @@ namespace Project333.Runtime.Presentation.Battle
         public bool TryMovePlayerOccupant(TileCoord fromCoord, TileCoord toCoord, out string message)
         {
             EnsureBattleStarted();
-            if (!TutorialAllowsMove(fromCoord, toCoord)) { message = "초록색으로 표시한 실습 대상을 이용하세요."; return false; }
+            if (!TutorialAllowsMove(fromCoord, toCoord)) { message = After333Localization.T("battle.tutorial_green_target"); return false; }
 
             if (IsBusy)
             {
@@ -4321,7 +4354,7 @@ namespace Project333.Runtime.Presentation.Battle
         public bool TryAttackWithPlayerOccupant(TileCoord attackerCoord, TileCoord targetCoord, out string message)
         {
             EnsureBattleStarted();
-            if (!TutorialAllowsAttack(attackerCoord, targetCoord)) { message = "초록색으로 표시한 실습 대상을 이용하세요."; return false; }
+            if (!TutorialAllowsAttack(attackerCoord, targetCoord)) { message = After333Localization.T("battle.tutorial_green_target"); return false; }
 
             if (IsBusy)
             {
@@ -4346,7 +4379,7 @@ namespace Project333.Runtime.Presentation.Battle
                     PrimeCombatLogAttack();
                 _battleGateway.ExecuteCommand(PlayerId.Player, attackCommand);
                     message = CurrentBattleState.LastAttackResolution?.WasCancelledByTrap == true
-                        ? "트랩이 발동해 공격이 취소되었습니다." : $"Attacked from {attackerCoord} to {targetCoord}.";
+                        ? After333Localization.T("battle.trap_cancelled_attack") : $"Attacked from {attackerCoord} to {targetCoord}.";
                     _lastInteractionStatus = message;
                     AddCombatLogEntry(message);
                     RefreshPresenter();
@@ -4371,7 +4404,7 @@ namespace Project333.Runtime.Presentation.Battle
                 _battleGateway.ExecuteCommand(PlayerId.Player, attackCommand);
                 if (CurrentBattleState.LastAttackResolution?.WasCancelledByTrap == true)
                 {
-                    message = "트랩이 발동해 공격이 취소되었습니다.";
+                    message = After333Localization.T("battle.trap_cancelled_attack");
                     _lastInteractionStatus = message;
                     AddCombatLogEntry(message);
                     var trapImpact = BuildCancelledTrapImpact(beforeSnapshot);
@@ -4394,7 +4427,7 @@ namespace Project333.Runtime.Presentation.Battle
                 var animationRequest = BuildResolvedLocalAttackAnimationRequest(beforeSnapshot, afterSnapshot, PlayerId.Player, attackerCoord, PlayerId.AI, targetCoord, shielderInfo, attackerIsRanged, defenderCounterattacks, valuePopupEvents, resolution, CurrentBattleState.ValuePopupEvents);
 
                 message = resolution?.WasRedirectedByTrap == true
-                    ? "트랩이 발동해 공격 대상이 변경되었습니다."
+                    ? After333Localization.T("battle.trap_redirected_attack")
                     : $"Attacked from {attackerCoord} to {targetCoord}.";
                 _lastInteractionStatus = message;
                 AddCombatLogEntry(message);
@@ -4462,7 +4495,7 @@ namespace Project333.Runtime.Presentation.Battle
         {
             EnsureBattleStarted();
             if (!TutorialAllowsCardUse(cardId, targetOwnerId, targetCoord))
-                return FailPlayerCardUseSilently("초록색으로 표시한 실습 대상을 이용하세요.", out message);
+                return FailPlayerCardUseSilently(After333Localization.T("battle.tutorial_green_target"), out message);
 
             if (IsBusy)
             {
@@ -4471,7 +4504,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (string.IsNullOrWhiteSpace(cardId))
             {
-                return FailPlayerCardUse("카드가 선택되지 않았습니다.", out message);
+                return FailPlayerCardUse(After333Localization.T("battle.no_card_selected"), out message);
             }
 
             try
@@ -4580,7 +4613,7 @@ namespace Project333.Runtime.Presentation.Battle
                             {
                                 if (targetOwnerId != PlayerId.AI || targetCoord.Column < 0 || targetCoord.Column >= BoardState.ColumnCount ||
                                     targetCoord.Row < 0 || targetCoord.Row >= BoardState.RowCount)
-                                    return FailPlayerCardUseSilently("해당 위치에 카드를 사용할 수 없습니다.", out message);
+                                    return FailPlayerCardUseSilently(After333Localization.T("battle.rule_invalid_card_position"), out message);
                                 return TryCastPlayerPersistentSpell(cardId, handCardRuntimeId, out message);
                             }
                             if (SpellCardUseRules.RequiresBoardTarget(scriptedSpellDefinition))
@@ -4656,7 +4689,7 @@ namespace Project333.Runtime.Presentation.Battle
                         return FailPlayerCardUse($"Card '{cardId}' cannot be used on a board tile in the current slice.", out message);
                 }
 
-                message = scriptedSpellLog ?? (definition.HasTrap ? "트랩을 설치했습니다." : definition.CardType == CardType.Spell
+                message = scriptedSpellLog ?? (definition.HasTrap ? After333Localization.T("battle.trap_installed") : definition.CardType == CardType.Spell
                     ? $"Cast '{cardId}' on {targetOwnerId} {targetCoord}."
                     : $"Played '{cardId}' to {targetCoord}.");
                 _lastInteractionStatus = message;
@@ -4788,7 +4821,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (string.IsNullOrWhiteSpace(cardId))
             {
-                return FailPlayerCardUse("카드가 선택되지 않았습니다.", out message);
+                return FailPlayerCardUse(After333Localization.T("battle.no_card_selected"), out message);
             }
 
             try
@@ -4799,11 +4832,11 @@ namespace Project333.Runtime.Presentation.Battle
                     _battleScreenPresenter?.TutorialHand?.PrepareTrapCardUse(cardId, handCardRuntimeId);
                     var installCommand = new InstallTrapCommand(cardId, handCardRuntimeId);
                     if (ShouldRoutePlayerActionsOnline())
-                        return TrySendOnlinePlayerCommand(installCommand, "트랩을 설치했습니다.", out message);
+                        return TrySendOnlinePlayerCommand(installCommand, After333Localization.T("battle.trap_installed"), out message);
                     PrimeCombatLogAttack();
                     _battleGateway.ExecuteCommand(PlayerId.Player, installCommand);
                     _battleScreenPresenter?.TutorialHand?.ConfirmSpellCardUse(cardId, handCardRuntimeId);
-                    message = "트랩을 설치했습니다.";
+                    message = After333Localization.T("battle.trap_installed");
                 }
                 else if (definition is PersistentResourceSpellCardDefinition)
                 {
@@ -4866,7 +4899,7 @@ namespace Project333.Runtime.Presentation.Battle
                 }
                 else
                 {
-                    return FailPlayerCardUse("사용 가능한 대상이 아닙니다.", out message);
+                    return FailPlayerCardUse(After333Localization.T("battle.rule_unusable_target"), out message);
                 }
 
                 _lastInteractionStatus = message;
@@ -4966,8 +4999,8 @@ namespace Project333.Runtime.Presentation.Battle
         private bool FailPlayerCardUse(string failureMessage, out string message)
         {
             message = string.IsNullOrWhiteSpace(failureMessage)
-                ? "카드 사용이 실패했습니다."
-                : failureMessage;
+                ? After333Localization.T("battle.card_use_failed")
+                : After333Localization.LocalizeKoreanMessage(failureMessage, RuleMessageKeyPrefixes);
             ShowCommandErrorToast(message);
             return false;
         }
@@ -4975,8 +5008,8 @@ namespace Project333.Runtime.Presentation.Battle
         private static bool FailPlayerCardUseSilently(string failureMessage, out string message)
         {
             message = string.IsNullOrWhiteSpace(failureMessage)
-                ? "카드 사용이 실패했습니다."
-                : failureMessage;
+                ? After333Localization.T("battle.card_use_failed")
+                : After333Localization.LocalizeKoreanMessage(failureMessage, RuleMessageKeyPrefixes);
             return false;
         }
 
@@ -5134,16 +5167,59 @@ namespace Project333.Runtime.Presentation.Battle
             RefreshPresenter();
         }
 
+        private static readonly string[] RuleMessageKeyPrefixes = { "battle.rule_", "battle.", "match.", "error." };
+
+        private void SubscribeLanguageChanged()
+        {
+            if (UnityEngine.Application.isPlaying && !isActiveAndEnabled) return;
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            After333Localization.LanguageChanged += HandleLanguageChanged;
+            if (_combatLogEntries.Count == 0 && After333Localization.IsStockText(_combatLogText, "battle.log_empty"))
+                _combatLogText = After333Localization.T("battle.log_empty");
+        }
+
+        private void HandleLanguageChanged(GameLanguage _)
+        {
+            if (this == null) return;
+            for (var i = 0; i < _combatLogEntries.Count; i++)
+            {
+                var structured = i < _combatLogPreviewEntries.Count ? _combatLogPreviewEntries[i] : null;
+                var line = structured != null
+                    ? BattleCombatLogEntryFormatter.Format(structured, ResolveCombatLogCardDisplayName)
+                    : null;
+                _combatLogEntries[i] = string.IsNullOrWhiteSpace(line)
+                    ? After333Localization.Relocalize(_combatLogEntries[i], "battle.log_", "battle.")
+                    : line;
+            }
+
+            _combatLogText = _combatLogEntries.Count == 0
+                ? After333Localization.T("battle.log_empty")
+                : string.Join(Environment.NewLine, _combatLogEntries);
+            _lastInteractionStatus = After333Localization.Relocalize(_lastInteractionStatus, RuleMessageKeyPrefixes);
+            if (_pvpMatchmakingText != null)
+                _pvpMatchmakingText.text = After333Localization.Relocalize(_pvpMatchmakingText.text, "match.", "error.");
+            if (_pvpMatchmakingCancelButtonText != null)
+                _pvpMatchmakingCancelButtonText.text =
+                    After333Localization.Relocalize(_pvpMatchmakingCancelButtonText.text, "match.", "common.");
+            if (_onlineErrorToastText != null)
+                _onlineErrorToastText.text = After333Localization.Relocalize(_onlineErrorToastText.text, RuleMessageKeyPrefixes);
+            if (_opponentPlayedCardTrapTitleText != null)
+                _opponentPlayedCardTrapTitleText.text = After333Localization.T("battle.trap");
+            _onCombatLogChanged?.Invoke(_combatLogText);
+        }
+
         private void ClearCombatLog()
         {
+            SubscribeLanguageChanged();
             _combatLogEntries.Clear();
             ResetCombatLogPreviews();
-            _combatLogText = "전투 기록이 없습니다.";
+            _combatLogText = After333Localization.T("battle.log_empty");
             _onCombatLogChanged.Invoke(_combatLogText);
         }
 
         private void ReplaceCombatLogEntries(IReadOnlyList<BattleCombatLogEntryDto> entries)
         {
+            SubscribeLanguageChanged();
             _combatLogEntries.Clear();
             _combatLogPreviewEntries.Clear();
             if (entries != null)
@@ -5163,7 +5239,7 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             _combatLogText = _combatLogEntries.Count == 0
-                ? "전투 기록이 없습니다."
+                ? After333Localization.T("battle.log_empty")
                 : string.Join(Environment.NewLine, _combatLogEntries);
             _onCombatLogChanged.Invoke(_combatLogText);
         }
@@ -5172,27 +5248,27 @@ namespace Project333.Runtime.Presentation.Battle
         {
             if (string.IsNullOrWhiteSpace(cardId))
             {
-                return "카드";
+                return After333Localization.IsEnglish ? "Card" : "카드";
             }
 
             if (string.Equals(cardId, "master", StringComparison.OrdinalIgnoreCase))
             {
-                return "마스터";
+                return After333Localization.IsEnglish ? "Master" : "마스터";
             }
 
+            string koreanFallback = null;
             if (TryGetCardDefinition(cardId, out var definition) &&
                 !string.IsNullOrWhiteSpace(definition.DisplayName))
             {
-                return definition.DisplayName;
+                koreanFallback = definition.DisplayName;
             }
-
-            if (TryGetCardDefinitionAsset(cardId, out var cardAsset) &&
-                !string.IsNullOrWhiteSpace(cardAsset.DisplayName))
+            else if (TryGetCardDefinitionAsset(cardId, out var cardAsset) &&
+                     !string.IsNullOrWhiteSpace(cardAsset.DisplayName))
             {
-                return cardAsset.DisplayName;
+                koreanFallback = cardAsset.DisplayName;
             }
 
-            return cardId;
+            return After333Localization.ResolveUiCardName(cardId, koreanFallback);
         }
 
         private void AddCombatLogEntry(string entry)
@@ -5218,6 +5294,7 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
 
+            if (preview == null) entry = After333Localization.LocalizeKoreanMessage(entry, "battle.log_", "battle.");
             _combatLogEntries.Add(entry);
             _combatLogPreviewEntries.Add(preview);
             while (_combatLogEntries.Count > MaxCombatLogEntries)
@@ -5389,7 +5466,8 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (string.Equals(DraftRunSessionState.ActiveBattleGameMode, "ai_challenge", StringComparison.Ordinal))
             {
-                // A challenge has its own server receipt; it never changes the current run record.
+                // A Bonus Dungeon has its own server receipt. Since 2026-12-12 (CC-20261212-06) a win also adds one
+                // run win on the server; the record sync above already picked it up.
                 DraftRunSessionState.RecordAiChallengeOutcome(playerWon, isDraw);
             }
             else if (isDraw)

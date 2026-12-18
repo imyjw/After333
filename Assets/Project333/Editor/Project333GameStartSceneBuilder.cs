@@ -67,7 +67,7 @@ namespace Project333.Editor
             centerPanel.rectTransform.anchoredPosition = Vector2.zero;
 
             var titleText = CreateText("TitleText", centerPanel.rectTransform, 56, FontStyle.Bold, TextAnchor.MiddleCenter);
-            titleText.text = "After333";
+            titleText.text = "33OR3";
             titleText.color = AccentColor;
             titleText.rectTransform.anchorMin = new Vector2(0f, 1f);
             titleText.rectTransform.anchorMax = new Vector2(1f, 1f);

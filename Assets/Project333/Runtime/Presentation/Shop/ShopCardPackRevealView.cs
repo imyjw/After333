@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Project333.Runtime.Infrastructure.Data;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 
 namespace Project333.Runtime.Presentation.Shop
@@ -28,7 +29,11 @@ namespace Project333.Runtime.Presentation.Shop
     /// <summary>Reusable, unscaled-time pack opening over the shop's existing Canvas.</summary>
     public sealed class ShopCardPackRevealView : MonoBehaviour
     {
-        private const int CardCount = 10;
+        // CC-20261213-02: new packs have 5 cards; earlier 10-card receipts still restore. Slots are built for the
+        // largest pack and only the shown count is used.
+        private const int MaxCardCount = 10;
+        private int _shownCount = MaxCardCount;
+        private string _resultNote = string.Empty;
         private const float TearDuration = .48f;
         private const float EjectDuration = 1.22f;
         private const float ResultEntranceDuration = .32f;
@@ -48,8 +53,8 @@ namespace Project333.Runtime.Presentation.Shop
         private UnityEngine.UI.Text _title;
         private UnityEngine.UI.Text _hint;
         private UnityEngine.UI.Text _packFallback;
-        private readonly FlyingCard[] _flying = new FlyingCard[CardCount];
-        private readonly CardSlot[] _slots = new CardSlot[CardCount];
+        private readonly FlyingCard[] _flying = new FlyingCard[MaxCardCount];
+        private readonly CardSlot[] _slots = new CardSlot[MaxCardCount];
         private Sprite _glowSprite;
         private Texture2D _glowTexture;
         private Sprite _shimmerSprite;
@@ -102,18 +107,36 @@ namespace Project333.Runtime.Presentation.Shop
             view._dismissed = dismissed;
             view.Build();
             view.Hide();
+            view.SubscribeLanguageChanged();
             return view;
         }
 
-        public void ShowPack(IReadOnlyList<ShopCardPackRevealItem> cards)
+        private void SubscribeLanguageChanged()
         {
-            if (cards == null || cards.Count != CardCount) throw new ArgumentException("A paid pack must contain exactly ten card copies.", nameof(cards));
-            for (var i = 0; i < CardCount; i++)
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            After333Localization.LanguageChanged += HandleLanguageChanged;
+        }
+
+        public void ShowPack(IReadOnlyList<ShopCardPackRevealItem> cards) => ShowPack(cards, null);
+
+        // resultNote (CC-20261213-03): e.g. "완성 카드 2장 → 골드 +6", shown with the result title.
+        public void ShowPack(IReadOnlyList<ShopCardPackRevealItem> cards, string resultNote)
+        {
+            if (cards == null || cards.Count <= 0 || cards.Count > MaxCardCount)
+                throw new ArgumentException("A paid pack must contain between one and ten card copies.", nameof(cards));
+            for (var i = 0; i < cards.Count; i++)
                 if (cards[i] == null) throw new ArgumentException("A paid card copy cannot be null.", nameof(cards));
             // A refresh cannot restart an opening or replace the receipt already being reviewed.
             if (IsShowing) return;
-            _items = new ShopCardPackRevealItem[CardCount];
-            for (var i = 0; i < CardCount; i++) _items[i] = cards[i];
+            _shownCount = cards.Count;
+            _resultNote = resultNote ?? string.Empty;
+            _items = new ShopCardPackRevealItem[_shownCount];
+            for (var i = 0; i < _shownCount; i++) _items[i] = cards[i];
+            for (var i = 0; i < MaxCardCount; i++)
+            {
+                if (_slots[i] != null) _slots[i].Root.gameObject.SetActive(i < _shownCount);
+                if (_flying[i] != null) _flying[i].Root.gameObject.SetActive(i < _shownCount);
+            }
             gameObject.SetActive(true);
             transform.SetAsLastSibling();
             Phase = ShopCardPackRevealPhase.Sealed;
@@ -123,8 +146,8 @@ namespace Project333.Runtime.Presentation.Shop
             _dismissButton.interactable = false;
             _pack.gameObject.SetActive(true);
             _results.gameObject.SetActive(false);
-            _title.text = "카드팩";
-            _hint.text = "카드팩을 눌러 개봉하세요";
+            _title.text = After333Localization.T("shop.product_pack_title");
+            _hint.text = After333Localization.T("shop.reveal_tap_open");
             _hint.gameObject.SetActive(true);
             foreach (var card in _flying) card.Group.alpha = 0;
             SetPackPose(0);
@@ -145,7 +168,7 @@ namespace Project333.Runtime.Presentation.Shop
             Phase = ShopCardPackRevealPhase.Tearing;
             _elapsed = 0;
             _packButton.interactable = false;
-            _hint.text = "카드팩을 여는 중입니다";
+            _hint.text = After333Localization.T("shop.reveal_opening");
         }
 
         private void DismissResults()
@@ -195,14 +218,22 @@ namespace Project333.Runtime.Presentation.Shop
             }
         }
 
+        private void OnEnable()
+        {
+            SubscribeLanguageChanged();
+            RefreshLocalizedSlotLabels();
+        }
+
         private void OnDisable()
         {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
             Phase = ShopCardPackRevealPhase.Hidden;
             _items = null;
         }
 
         private void OnDestroy()
         {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
             Release(_glowSprite);
             Release(_glowTexture);
             Release(_shimmerSprite);
@@ -220,7 +251,7 @@ namespace Project333.Runtime.Presentation.Shop
             _dismissButton.onClick.AddListener(DismissResults);
             _safeArea = Rect("SafeArea", transform);
             Stretch(_safeArea);
-            _title = Text("Title", _safeArea, "카드팩", 40, Gold);
+            _title = Text("Title", _safeArea, After333Localization.T("shop.product_pack_title"), 40, Gold);
             _hint = Text("Hint", _safeArea, "", 26, new Color(.89f, .92f, .98f));
             _pack = Rect("CardPack", _safeArea);
             _glowSprite = CreateGlowSprite();
@@ -248,15 +279,15 @@ namespace Project333.Runtime.Presentation.Shop
             _packButton.targetGraphic = _closed;
             _packButton.transition = UnityEngine.UI.Selectable.Transition.None;
             _packButton.onClick.AddListener(OpenPack);
-            _packFallback = Text("MissingPackArtwork", _pack, "After333\n카드팩", 36, Gold);
+            _packFallback = Text("MissingPackArtwork", _pack, After333Localization.T("shop.reveal_missing_art"), 36, Gold);
             Center(_packFallback.rectTransform, new Vector2(240, 200), Vector2.zero);
             _packFallback.gameObject.SetActive(_closed.sprite == null);
-            for (var i = 0; i < CardCount; i++) BuildFlyingCard(i);
+            for (var i = 0; i < MaxCardCount; i++) BuildFlyingCard(i);
             _results = Rect("PackResults", _safeArea);
             Stretch(_results);
             _grid = Rect("TenCards", _results);
             Stretch(_grid);
-            for (var i = 0; i < CardCount; i++) BuildSlot(i);
+            for (var i = 0; i < MaxCardCount; i++) BuildSlot(i);
         }
 
         private void BuildFlyingCard(int index)
@@ -323,20 +354,25 @@ namespace Project333.Runtime.Presentation.Shop
             _elapsed = 0;
             _pack.gameObject.SetActive(false);
             _results.gameObject.SetActive(true);
-            _title.text = "획득 카드 10장";
-            _hint.text = "화면을 눌러 상점으로 돌아가기";
+            _title.text = string.IsNullOrEmpty(_resultNote)
+                ? After333Localization.Tf("shop.reveal_cards_title", _shownCount)
+                : After333Localization.Tf("shop.reveal_cards_title_note", _shownCount, _resultNote);
+            _hint.text = After333Localization.T("shop.reveal_tap_return");
             _hint.gameObject.SetActive(false);
             _dismissButton.interactable = false;
-            for (var i = 0; i < CardCount; i++)
+            for (var i = 0; i < _shownCount; i++)
             {
                 var item = _items[i];
                 var slot = _slots[i];
-                slot.Name.text = item.CardName;
+                var displayName = After333Localization.ResolveUiCardName(item.CardId, item.CardName);
+                slot.Name.text = displayName;
                 slot.Rarity.text = RarityLabel(item.Rarity);
-                slot.Artwork.sprite = item.Artwork;
-                slot.Artwork.enabled = item.Artwork != null;
-                slot.Fallback.text = item.CardName + "\n" + item.CardId;
-                slot.Fallback.gameObject.SetActive(item.Artwork == null);
+                slot.Artwork.color = Color.white;
+                CardLocalizedFaceOverlay.Apply(slot.Artwork, item.CardId, item.Artwork);
+                var hasArtwork = slot.Artwork.sprite != null;
+                slot.Artwork.enabled = hasArtwork;
+                slot.Fallback.text = displayName + "\n" + item.CardId;
+                slot.Fallback.gameObject.SetActive(!hasArtwork);
                 slot.Aura = RarityColor(item.Rarity);
                 slot.IsUnique = item.Rarity == CardRarity.Unique;
                 slot.HasAura = item.Rarity == CardRarity.Legendary || slot.IsUnique || item.Rarity == CardRarity.Rare;
@@ -376,7 +412,7 @@ namespace Project333.Runtime.Presentation.Shop
             _pack.localEulerAngles = Vector3.zero;
             _packGlow.color = new Color(.8f, .93f, 1f, .42f + .11f * Mathf.Sin(elapsed * 24));
             var scale = _packSize / 620;
-            for (var i = 0; i < CardCount; i++)
+            for (var i = 0; i < _shownCount; i++)
             {
                 var t = (elapsed - i * .067f) / .52f;
                 var card = _flying[i];
@@ -391,7 +427,7 @@ namespace Project333.Runtime.Presentation.Shop
 
         private void AnimateResults()
         {
-            for (var i = 0; i < CardCount; i++)
+            for (var i = 0; i < _shownCount; i++)
             {
                 var slot = _slots[i];
                 var entrance = Mathf.SmoothStep(0, 1, Mathf.Clamp01((_elapsed - i * .012f) / ResultEntranceDuration));
@@ -456,14 +492,20 @@ namespace Project333.Runtime.Presentation.Shop
             var gridHeight = height - 160 * uiScale;
             var gap = 18 * uiScale;
             var cell = new Vector2((gridWidth - gap * 4) / 5, (gridHeight - gap) / 2);
-            for (var i = 0; i < CardCount; i++) LayoutSlot(_slots[i], i, cell, gap, gridWidth, gridHeight, uiScale);
+            for (var i = 0; i < _shownCount; i++) LayoutSlot(_slots[i], i, cell, gap, gridWidth, gridHeight, uiScale);
             if (Phase == ShopCardPackRevealPhase.Sealed) SetPackPose(0);
         }
 
         private void LayoutSlot(CardSlot slot, int index, Vector2 cell, float gap, float gridWidth, float gridHeight, float scale)
         {
-            slot.Position = new Vector2(-gridWidth * .5f + cell.x * .5f + (index % 5) * (cell.x + gap),
-                gridHeight * .5f - cell.y * .5f - (index / 5) * (cell.y + gap));
+            // Rows of up to five, each row and the whole block centered: 10 cards keep the 5x2 grid, 5 cards are one row.
+            var row = index / 5;
+            var rows = (_shownCount + 4) / 5;
+            var inRow = Mathf.Min(5, _shownCount - row * 5);
+            var rowWidth = inRow * cell.x + (inRow - 1) * gap;
+            var blockHeight = rows * cell.y + (rows - 1) * gap;
+            slot.Position = new Vector2(-rowWidth * .5f + cell.x * .5f + (index % 5) * (cell.x + gap),
+                blockHeight * .5f - cell.y * .5f - row * (cell.y + gap));
             Center(slot.Root, cell, slot.Position);
             var max = new Vector2(cell.x - 28 * scale, cell.y - 68 * scale);
             var sprite = slot.Artwork.sprite;
@@ -500,8 +542,54 @@ namespace Project333.Runtime.Presentation.Shop
             return new Color(.74f, .81f, .91f);
         }
 
+        private void HandleLanguageChanged(GameLanguage _)
+        {
+            RefreshLocalizedSlotLabels();
+        }
+
+        private void RefreshLocalizedSlotLabels()
+        {
+            if (_packFallback != null) _packFallback.text = After333Localization.T("shop.reveal_missing_art");
+            if (Phase == ShopCardPackRevealPhase.Sealed)
+            {
+                if (_title != null) _title.text = After333Localization.T("shop.product_pack_title");
+                if (_hint != null) _hint.text = After333Localization.T("shop.reveal_tap_open");
+                return;
+            }
+            if (Phase == ShopCardPackRevealPhase.Tearing || Phase == ShopCardPackRevealPhase.Ejecting)
+            {
+                if (_title != null) _title.text = After333Localization.T("shop.product_pack_title");
+                if (_hint != null) _hint.text = After333Localization.T("shop.reveal_opening");
+                return;
+            }
+            if (Phase != ShopCardPackRevealPhase.Results || _items == null) return;
+            if (_title != null)
+            {
+                _title.text = string.IsNullOrEmpty(_resultNote)
+                    ? After333Localization.Tf("shop.reveal_cards_title", _shownCount)
+                    : After333Localization.Tf("shop.reveal_cards_title_note", _shownCount, _resultNote);
+            }
+            if (_hint != null) _hint.text = After333Localization.T("shop.reveal_tap_return");
+            var count = Math.Min(_shownCount, _items.Length);
+            for (var i = 0; i < count && i < _slots.Length; i++)
+            {
+                var item = _items[i];
+                var slot = _slots[i];
+                if (item == null || slot == null) continue;
+                var displayName = After333Localization.ResolveUiCardName(item.CardId, item.CardName);
+                if (slot.Name != null) slot.Name.text = displayName;
+                if (slot.Fallback != null) slot.Fallback.text = displayName + "\n" + item.CardId;
+                if (slot.Rarity != null) slot.Rarity.text = RarityLabel(item.Rarity);
+            }
+        }
+
         private static string RarityLabel(CardRarity rarity)
         {
+            if (After333Localization.IsEnglish)
+            {
+                return After333Localization.GetLocalizedRarity(rarity);
+            }
+
             switch (rarity)
             {
                 case CardRarity.Common: return "커먼";

@@ -105,6 +105,7 @@ namespace Project333.Tests.EditMode
             {
                 (Panel: "TicketProductPanel", Button: "PurchaseTicketButton"),
                 (Panel: "CardPackProductPanel", Button: "PurchaseCardPackButton"),
+                (Panel: "StardustProductPanel", Button: "PurchaseStardustButton"),
                 (Panel: "RewardedTicketProductPanel", Button: "WatchRewardedAdButton")
             };
             foreach (var product in products)

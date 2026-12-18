@@ -19,12 +19,16 @@ namespace Project333.Runtime.Presentation.Draft
             !_isSavingCompletedDeck &&
             !_isClaimingRewards &&
             !_isAbandoningRun &&
-            !_isReturningToStartFromDeckBuilding;
+            !_isReturningToStartFromDeckBuilding &&
+            !_isDailyBusy;
 
-        public bool ReportsBattleReconnectStatus => !IsTutorialPracticeMode && !IsDeckBuildingScene();
+        // In Daily Dungeon mode (CC-20261212-08) the deck screen does not poll; the coordinator checks for it.
+        public bool ReportsBattleReconnectStatus => !IsTutorialPracticeMode && !IsDeckBuildingScene() && !IsDailyDungeonMode;
 
         private void OnEnable()
         {
+            Project333.Runtime.Presentation.Localization.After333Localization.LanguageChanged -= HandleLanguageChanged;
+            Project333.Runtime.Presentation.Localization.After333Localization.LanguageChanged += HandleLanguageChanged;
             if (IsTutorialPracticeMode) return;
             BattleAutoReturnCoordinator.Register(this);
         }
@@ -39,8 +43,8 @@ namespace Project333.Runtime.Presentation.Draft
                 return;
             }
 
-            // A reserved Gold Dungeon has no reconnect reservation yet: resolve it from the challenge
-            // status so the battle starts as the reserved attempt, as the Gold Dungeon button would.
+            // A reserved Bonus Dungeon has no reconnect reservation yet: resolve it from the challenge
+            // status so the battle starts as the reserved attempt, as the Bonus Dungeon button would.
             var status = _pendingAiChallengeReservation ? null : _battleReconnectStatus;
             var challenge = _pendingAiChallengeReservation ? CurrentRunAiChallengeStatus : null;
             if (BattleAutoReturnRules.TryResolve(

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Domain.Cards;
 using Project333.Runtime.Domain.Resources;
+using Project333.Runtime.Presentation.Localization;
 
 namespace Project333.Runtime.Presentation.Battle
 {
@@ -29,7 +30,7 @@ namespace Project333.Runtime.Presentation.Battle
                           $"ATK {occupant.Attack} / HP {occupant.CurrentHp}/{occupant.MaxHp}";
 
             var statusLabels = new List<string>();
-            if (occupant.FalloutStacks > 0) statusLabels.Add($"낙진 {occupant.FalloutStacks}");
+            if (occupant.FalloutStacks > 0) statusLabels.Add(After333Localization.Tf("battle.tile_fallout", occupant.FalloutStacks));
 
             if (occupant.IsDrained)
             {
@@ -38,13 +39,13 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (occupant.IsErasure)
             {
-                statusLabels.Add("Erasure");
+                statusLabels.Add("Oblivion");
             }
 
             if (occupant.IsStunned)
-                statusLabels.Add($"스턴 {occupant.StunTurnEndsRemaining}");
+                statusLabels.Add(After333Localization.Tf("battle.tile_stun", occupant.StunTurnEndsRemaining));
             if (occupant.IsFrozen)
-                statusLabels.Add($"빙결 {occupant.FreezeTurnEndsRemaining}");
+                statusLabels.Add(After333Localization.Tf("battle.tile_frozen", occupant.FreezeTurnEndsRemaining));
 
             if (occupant.IsSealbound)
             {

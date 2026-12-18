@@ -1,3 +1,4 @@
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -23,6 +24,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
         private bool _isCardDetailOpen;
         private GameObject _selectionBeforeDetail;
         private Vector2 _lastModalAvailableSize;
+        private const int DetailModalWalletSortingOrder = 50;
 
         public bool IsCardDetailOpen => _isCardDetailOpen;
 
@@ -43,6 +45,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             if (_headerInteraction != null) _headerInteraction.interactable = false;
             _detailModalRoot.gameObject.SetActive(true);
             _detailModalRoot.SetAsLastSibling();
+            SetWalletAboveDetailBackdrop(true);
             ResizeCardDetailWindow();
             Canvas.ForceUpdateCanvases();
             if (_detailScroll != null)
@@ -64,6 +67,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             _isCardDetailOpen = false;
             StopDetailPanelAnimation();
             StopUpgradeCelebration();
+            SetWalletAboveDetailBackdrop(false);
             if (_detailModalRoot != null) _detailModalRoot.gameObject.SetActive(false);
             if (_galleryInteraction != null) _galleryInteraction.interactable = _galleryWasInteractable;
             if (_headerInteraction != null) _headerInteraction.interactable = _headerWasInteractable;
@@ -99,10 +103,16 @@ namespace Project333.Runtime.Presentation.OwnedCards
             }
             if (_titleText != null)
             {
-                _titleText.text = "보유 카드";
+                _titleText.text = After333Localization.T("collection.title");
                 GalleryText(_titleText, 42, CollectionCream, TextAnchor.MiddleLeft);
+                if (header != null)
+                    CommonBackButtonPresenter.ShiftHeaderTitleRightOfBackButton(_titleText, 0.18f);
             }
-            if (_backButtonLabel != null) _backButtonLabel.text = "시작 화면";
+            if (_backButtonLabel != null) _backButtonLabel.text = After333Localization.T("collection.back_to_start");
+            if (_backButton != null)
+                CommonBackButtonPresenter.Apply(_backButton, header != null ? header : _backButton.transform.parent as RectTransform);
+            if (_accountText != null && _accountText.TryGetComponent<AccountWalletHeaderLayout>(out var walletHeaderLayout))
+                walletHeaderLayout.ApplyLayout();
 
             var collection = (RectTransform)_cardGridRoot.parent;
             // The right side holds the current run deck panel (user 2026-12-02).
@@ -230,8 +240,26 @@ namespace Project333.Runtime.Presentation.OwnedCards
             var tutorialPosition = new Vector2(0, available.y * .055f);
             if (available == _lastModalAvailableSize && (!IsTutorialCollectionMode || _detailPanelRoot.anchoredPosition == tutorialPosition)) return;
             _lastModalAvailableSize = available;
-            _detailPanelRoot.sizeDelta = new Vector2(Mathf.Min(1360f, available.x * .90f), Mathf.Min(920f, available.y * (IsTutorialCollectionMode ? .68f : .88f)));
+            // Keep top clear of HeaderPanel/AccountText (-107px on 1080p) while remaining centered at Vector2.zero
+            // so the account wallet shines brightly above the dimmed backdrop without touching the detail card window.
+            _detailPanelRoot.sizeDelta = new Vector2(Mathf.Min(1360f, available.x * .90f), Mathf.Min(856f, available.y * (IsTutorialCollectionMode ? .68f : .79f)));
             _detailPanelRoot.anchoredPosition = IsTutorialCollectionMode ? new Vector2(0, available.y * .055f) : Vector2.zero;
+        }
+
+        private void SetWalletAboveDetailBackdrop(bool above)
+        {
+            if (_accountText == null) return;
+            var walletCanvas = _accountText.GetComponent<Canvas>();
+            if (above)
+            {
+                if (walletCanvas == null) walletCanvas = _accountText.gameObject.AddComponent<Canvas>();
+                walletCanvas.overrideSorting = true;
+                walletCanvas.sortingOrder = DetailModalWalletSortingOrder;
+            }
+            else if (walletCanvas != null)
+            {
+                walletCanvas.overrideSorting = false;
+            }
         }
 
         private void GalleryPageArrow(Button button, bool right)

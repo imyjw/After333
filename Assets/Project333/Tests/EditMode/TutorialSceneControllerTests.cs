@@ -44,9 +44,8 @@ namespace Project333.Tests.EditMode
 
         private Scene AttachCurrentScene()
         {
-            var name = _controller.Session.PracticeBattleStarted ? "Battle_VSlice" :
-                _controller.Session.IsDraftReady ? "Draft_VSlice" :
-                _controller.Session.Chapter == 2 ? "DeckBuilding_VSlice" : "GameStart_VSlice";
+            var name = (string)typeof(TutorialSceneController)
+                .GetProperty("DesiredPracticeSceneName", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(_controller);
             if (!_borrowedScenes.TryGetValue(name, out var scene))
             {
                 // Native scene assets are borrowed in memory and are never saved by this fixture.
@@ -82,12 +81,12 @@ namespace Project333.Tests.EditMode
             return _host.GetComponentsInChildren<RectTransform>(true)
                 .Where(x => x.name.StartsWith("PracticeAura_", StringComparison.Ordinal) && x.gameObject.activeInHierarchy).ToArray();
         }
-        private void AssertPracticeFeedback(int targetCount)
+        private void AssertPracticeFeedback(int targetCount, int? expectedAuras = null)
         {
             Assert.That(Button("NextButton").gameObject.activeSelf, Is.EqualTo(targetCount == 0),
                 "Player practice has no Next button; completing it restores normal dialogue navigation.");
             var auras = VisiblePracticeAuras();
-            Assert.That(auras.Length, Is.EqualTo(targetCount));
+            Assert.That(auras.Length, Is.EqualTo(expectedAuras ?? targetCount));
             foreach (var aura in auras)
             {
                 Assert.That(aura.GetComponent<CanvasGroup>().blocksRaycasts, Is.False);
@@ -99,7 +98,7 @@ namespace Project333.Tests.EditMode
         [TestCase(15f, 1f)]
         public void CardGuidanceFollowsAllFourCornersDuringRotationAndScaling(float angle, float scale)
         {
-            Create(); SelectChapterTwo(); AdvanceToAction(_controller, TutorialAction.PreviewOffer);
+            Create(); EnterDeckBuilding(); AdvanceToAction(_controller, TutorialAction.PreviewOffer);
             var art = PracticeComponent<DraftOverlayPresenter>().GetTutorialOfferArtwork(0);
             art.rectTransform.localRotation = Quaternion.Euler(0f, 0f, angle);
             art.rectTransform.localScale = Vector3.one * scale;
@@ -118,7 +117,7 @@ namespace Project333.Tests.EditMode
         [Test]
         public void HeldDeckBuildingPreviewAndTooltipsRenderAbovePracticeBorders()
         {
-            var controller = Create(); SelectChapterTwo(); AdvanceToAction(controller, TutorialAction.PreviewOffer);
+            var controller = Create(); EnterDeckBuilding(); AdvanceToAction(controller, TutorialAction.PreviewOffer);
             var target = Offer(); var step = controller.Session.StepIndex;
             var data = Press(target); AdvanceHold(target, .5f);
             var preview = Resources.FindObjectsOfTypeAll<DeckCardPreviewOverlay>().Single(x => x.gameObject.activeInHierarchy);
@@ -193,12 +192,49 @@ namespace Project333.Tests.EditMode
             if (data.eligibleForClick) ExecuteEvents.Execute(target, data, ExecuteEvents.pointerClickHandler);
         }
 
-        private void SelectChapterTwo()
+        // CC-20261218-07: deck building is part of topic 1, after the practice "게임 시작".
+        private void EnterDeckBuilding()
         {
-            Button("TutorialSelectionButton").onClick.Invoke();
-            Button("Chapter2").onClick.Invoke();
+            AdvanceToAction(_controller, TutorialAction.StartRun);
+            RealStartButton().onClick.Invoke();
+            Assert.That(_controller.Session.IsDeckBuildingLesson, Is.True);
             AttachCurrentScene();
         }
+
+        private void SelectChapter(int chapter)
+        {
+            Button("TutorialSelectionButton").onClick.Invoke();
+            Button("Chapter" + chapter).onClick.Invoke();
+            AttachCurrentScene();
+        }
+
+        // Topic 2 explains on the start scene, then the practice battle starts at the mulligan.
+        private string EnterResourceBattle()
+        {
+            SelectChapter(TutorialSession.ResourceChapter);
+            while (_controller.Session.StepIndex < TutorialSession.ResourceBattleStep - 1) Button("NextButton").onClick.Invoke();
+            var bridge = DialogueText().text;
+            Button("NextButton").onClick.Invoke();
+            Assert.That(_controller.Session.IsBattleLesson, Is.True);
+            AttachCurrentScene();
+            return bridge;
+        }
+
+        private void CompleteDeckBuilding()
+        {
+            AdvanceToAction(_controller, TutorialAction.PreviewOffer);
+            HoldRelease(Offer()); ShortTap(Offer());
+            AdvanceToAction(_controller, TutorialAction.RerollOffer);
+            ShortTap(RerollButton().gameObject);
+            Assert.That(_controller.Session.CurrentStep.RequiredAction, Is.EqualTo(TutorialAction.PickCard));
+            ShortTap(Offer());
+            AdvanceToAction(_controller, TutorialAction.CompleteDeck);
+            ShortTap(Button("NextButton").gameObject);
+            Assert.That(_controller.Session.IsDraftReady, Is.True);
+            AttachCurrentScene();
+        }
+
+        private Button RerollButton() => PracticeComponent<DraftOverlayPresenter>().TutorialRerollButtonRect.GetComponent<Button>();
 
         private void AdvanceToAction(TutorialSceneController controller, TutorialAction action)
         {
@@ -263,7 +299,7 @@ namespace Project333.Tests.EditMode
             Assert.That(button.gameObject.scene.name, Is.EqualTo("GameStart_VSlice"));
             Assert.That(Field<Image>(start, "_backgroundImage").sprite, Is.Not.Null);
             Assert.That(Field<Image>(start, "_startButtonImage").sprite, Is.Not.Null);
-            for (var i = 0; i < TutorialSession.SecondChapterStep - 2; i++) Button("NextButton").onClick.Invoke();
+            for (var i = 0; i < TutorialSession.FirstChapterStep; i++) Button("NextButton").onClick.Invoke();
             Assert.That(button.interactable, Is.True, "The real start button retains its ordinary appearance.");
             Assert.That(Field<Text>(start, "_ticketText").GetComponent<AccountWalletView>().TicketValue.text,
                 Is.EqualTo("3"));
@@ -271,7 +307,7 @@ namespace Project333.Tests.EditMode
             Assert.That(Field<Button>(start, "_ownedCardsButton").interactable, Is.True);
             Field<Button>(start, "_shopButton").onClick.Invoke();
             Field<Button>(start, "_ownedCardsButton").onClick.Invoke();
-            Assert.That(controller.Session.StepIndex, Is.EqualTo(TutorialSession.SecondChapterStep - 2));
+            Assert.That(controller.Session.StepIndex, Is.EqualTo(TutorialSession.FirstChapterStep));
             Assert.That(RealAccountState(), Is.EqualTo(realAccount));
             button.onClick.Invoke();
             Assert.That(controller.Session.TutorialRunStarted, Is.False);
@@ -281,7 +317,8 @@ namespace Project333.Tests.EditMode
             Button("NextButton").onClick.Invoke();
             Assert.That(controller.Session.Chapter, Is.EqualTo(1));
             ShortTap(button.gameObject);
-            Assert.That(controller.Session.Chapter, Is.EqualTo(2));
+            Assert.That(controller.Session.Chapter, Is.EqualTo(1));
+            Assert.That(controller.Session.IsDeckBuildingLesson, Is.True);
             Assert.That(controller.Session.IsComplete, Is.False);
             Assert.That(controller.Session.PracticeTickets, Is.Zero);
             Assert.That(controller.IsPracticeSceneReady, Is.False);
@@ -296,7 +333,7 @@ namespace Project333.Tests.EditMode
         [Test]
         public void OfferPracticeRequiresHoldAndReleaseAndDoesNotSelectFromTheSamePress()
         {
-            var controller = Create(); SelectChapterTwo(); AdvanceToAction(controller, TutorialAction.PreviewOffer);
+            var controller = Create(); EnterDeckBuilding(); AdvanceToAction(controller, TutorialAction.PreviewOffer);
             AssertPracticeFeedback(3);
             var step = controller.Session.StepIndex;
             ShortTap(Offer()); Assert.That(controller.Session.StepIndex, Is.EqualTo(step));
@@ -316,7 +353,7 @@ namespace Project333.Tests.EditMode
         [TestCase(true)]
         public void CanceledOfferHoldAndDifferentFingerCannotCompletePractice(bool move)
         {
-            var controller = Create(); SelectChapterTwo(); AdvanceToAction(controller, TutorialAction.PreviewOffer);
+            var controller = Create(); EnterDeckBuilding(); AdvanceToAction(controller, TutorialAction.PreviewOffer);
             var step = controller.Session.StepIndex; var target = Offer(); var data = Press(target); AdvanceHold(target, .5f);
             var stranger = new PointerEventData(null) { pointerId = 2, button = PointerEventData.InputButton.Left };
             ExecuteEvents.Execute(target, stranger, ExecuteEvents.pointerUpHandler);
@@ -331,27 +368,37 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void NativeDeckHoldThenFivePicksAndContinueReachTheCompletedNativeDraftScene()
+        public void NativeOfferPicksAndRerollPracticeReachTheExplainedNativeDeckScreen()
         {
             var realAccount = RealAccountState();
-            var controller = Create(); SelectChapterTwo(); AdvanceToAction(controller, TutorialAction.PreviewOffer);
-            HoldRelease(Offer()); ShortTap(Offer()); AdvanceToAction(controller, TutorialAction.PreviewDeck);
-            AssertPracticeFeedback(1);
-            var text = RealDeckText();
-            var point = PointForDeckCard(text, controller.Session.DraftCardIds[0]);
-            Assert.That(RectTransformUtility.RectangleContainsScreenPoint(VisiblePracticeAuras()[0], point, null), Is.True,
-                "Deck guidance surrounds the chosen native card row, including its hold target.");
+            var controller = Create(); EnterDeckBuilding(); AdvanceToAction(controller, TutorialAction.PreviewOffer);
+            HoldRelease(Offer()); ShortTap(Offer());
+            Assert.That(controller.Session.ManualPickCount, Is.EqualTo(1));
+            var presenter = PracticeComponent<DraftOverlayPresenter>();
+            Assert.That(presenter.IsRerollButtonVisible, Is.True, "The tutorial shows the real reroll button.");
+            Assert.That(presenter.RerollLabelText, Is.EqualTo("리롤 3/3"));
+
+            while (controller.Session.CurrentStep.Cue != TutorialCue.Reroll) Button("NextButton").onClick.Invoke();
+            AssertPracticeFeedback(0, expectedAuras: 1); // Explained and highlighted, not yet pressable.
             var step = controller.Session.StepIndex;
-            ShortTap(text.gameObject, point); Button("NextButton").onClick.Invoke();
+            ShortTap(RerollButton().gameObject);
             Assert.That(controller.Session.StepIndex, Is.EqualTo(step));
-            var release = HoldRelease(text.gameObject, point);
-            Assert.That(release.eligibleForClick, Is.False);
+            Assert.That(controller.Session.CurrentOfferCardIds, Is.EqualTo(new[] { "Goblin", "ManaPond", "firebolt" }));
+
+            Button("NextButton").onClick.Invoke();
+            Assert.That(controller.Session.CurrentStep.RequiredAction, Is.EqualTo(TutorialAction.RerollOffer));
+            AssertPracticeFeedback(1);
+            ShortTap(Offer()); Assert.That(controller.Session.ManualPickCount, Is.EqualTo(1), "Offers are not pickable during the reroll practice.");
+            ShortTap(RerollButton().gameObject);
+            Assert.That(controller.Session.CurrentStep.RequiredAction, Is.EqualTo(TutorialAction.PickCard));
+            Assert.That(controller.Session.CurrentOfferCardIds, Is.EqualTo(new[] { "SkeletonArcher", "ManaCannon", "GaebangBranch" }));
+            Assert.That(presenter.RerollLabelText, Is.EqualTo("리롤 2/3"));
+            ShortTap(RerollButton().gameObject);
+            Assert.That(controller.Session.PracticeRerollsUsed, Is.EqualTo(1), "One practice reroll only.");
+            AssertPracticeFeedback(3);
+            ShortTap(Offer(1));
+            Assert.That(controller.Session.ManualPickCount, Is.EqualTo(TutorialSession.ManualDraftPicks));
             AssertPracticeFeedback(0);
-            AdvanceToAction(controller, TutorialAction.PickCard);
-            for (var i = 1; i < 5; i++) { AssertPracticeFeedback(3); ShortTap(Offer(i % 3)); }
-            AssertPracticeFeedback(0);
-            Assert.That(controller.Session.ManualPickCount, Is.EqualTo(5));
-            Assert.That(controller.Session.DraftCardIds.Count, Is.EqualTo(5));
             AdvanceToAction(controller, TutorialAction.CompleteDeck);
             Assert.That(Button("NextButton").GetComponentInChildren<Text>().text, Is.EqualTo("계속"));
             ShortTap(Button("NextButton").gameObject);
@@ -364,26 +411,30 @@ namespace Project333.Tests.EditMode
             Assert.That(completedDraft.TutorialDeckListText.GetComponentsInChildren<Text>().Any(t => t.name == "CardName" && t.text.Contains("x ")), Is.True);
             Assert.That(completedDraft.TutorialDeckListText.GetComponentsInChildren<Image>().Any(i => i.name == "RarityStrip"), Is.True);
             Assert.That(completedDraft.TutorialDeckListText.GetComponent<DeckListCardHoldPreview>(), Is.Not.Null);
+            Assert.That(completedDraft.IsBonusDungeonInfoVisible, Is.False, "The deck-screen info icon stays out of the tutorial.");
             Field<Button>(completedDraft, "_startPveBattleButton").onClick.Invoke();
             Field<Button>(completedDraft, "_startPvpBattleButton").onClick.Invoke();
             Assert.That(controller.Session.IsDraftReady, Is.True);
             Assert.That(controller.PracticeSceneName, Is.EqualTo("Draft_VSlice"));
-            Assert.That(RealAccountState(), Is.EqualTo(realAccount), "Future mode controls cannot start a real run.");
+            Assert.That(RealAccountState(), Is.EqualTo(realAccount), "Mode controls cannot start a real run.");
+            Assert.That(controller.Session.CurrentStep.Cue, Is.EqualTo(TutorialCue.GameModes));
             Assert.That(Button("NextButton").gameObject.activeSelf, Is.True);
             Assert.That(Button("NextButton").GetComponentInChildren<Text>().text, Is.EqualTo("다음"));
             var deck = controller.Session.DraftCardIds.ToArray();
             ShortTap(Button("NextButton").gameObject);
-            Assert.That(controller.Session.StepIndex, Is.EqualTo(TutorialSession.ThirdChapterStep));
-            Assert.That(controller.Session.Chapter, Is.EqualTo(3));
+            Assert.That(controller.Session.StepIndex, Is.EqualTo(TutorialSession.SecondChapterStep));
+            Assert.That(controller.Session.Chapter, Is.EqualTo(TutorialSession.ResourceChapter));
             Assert.That(controller.Session.DraftCardIds, Is.EqualTo(deck));
-            Assert.That(controller.PracticeSceneName, Is.EqualTo("Draft_VSlice"));
-            Assert.That(_borrowedScenes.Count, Is.EqualTo(3), "Chapter three keeps the completed native draft lobby.");
+            Assert.That(controller.IsPracticeSceneReady, Is.False, "The resource topic explains on the start scene.");
+            AttachCurrentScene();
+            Assert.That(controller.PracticeSceneName, Is.EqualTo("GameStart_VSlice"));
+            Assert.That(_borrowedScenes.Count, Is.EqualTo(3));
         }
 
         [Test]
         public void SelectionCancelsHeldPreviewAndStartsOnlyImplementedChaptersWithFreshState()
         {
-            var controller = Create(); SelectChapterTwo(); AdvanceToAction(controller, TutorialAction.PreviewOffer);
+            var controller = Create(); EnterDeckBuilding(); AdvanceToAction(controller, TutorialAction.PreviewOffer);
             var target = Offer(); var data = Press(target); AdvanceHold(target, .5f);
             Button("TutorialSelectionButton").onClick.Invoke();
             Assert.That(VisiblePracticeAuras(), Is.Empty, "Practice guidance is hidden while selecting a chapter.");
@@ -394,95 +445,84 @@ namespace Project333.Tests.EditMode
             ExecuteEvents.Execute(target, data, ExecuteEvents.pointerUpHandler);
             Button("NextButton").onClick.Invoke(); Assert.That(controller.Session.StepIndex, Is.EqualTo(step));
             Assert.That(DeckCardPreviewOverlay.IsVisibleFor(target.GetComponent<CardHoldPreview>()), Is.False);
-            Assert.That(Button("Chapter1").interactable && Button("Chapter2").interactable, Is.True);
-            Assert.That(Button("Chapter3").interactable, Is.True);
-            Assert.That(Button("Chapter4").interactable && Button("Chapter5").interactable, Is.True);
-            Assert.That(Button("Chapter6").interactable, Is.True);
-            Button("Chapter6").onClick.Invoke(); Assert.That(controller.Session.StepIndex, Is.EqualTo(TutorialSession.SixthChapterStep));
+            AssertSelectionListIsVerticalTitlesOnly(_host.transform);
+            Button("Chapter4").onClick.Invoke(); Assert.That(controller.Session.StepIndex, Is.EqualTo(TutorialSession.FourthChapterStep));
             Assert.That(controller.Session.CurrentStep.Cue, Is.EqualTo(TutorialCue.ShopIntro));
             Button("TutorialSelectionButton").onClick.Invoke();
             Button("Chapter2").onClick.Invoke();
             Assert.That(controller.Session.StepIndex, Is.EqualTo(TutorialSession.SecondChapterStep));
+            Assert.That(controller.Session.CurrentStep.Cue, Is.EqualTo(TutorialCue.Civilizations));
             Assert.That(controller.Session.DraftCardIds, Is.Empty);
-            Assert.That(controller.IsPracticeSceneReady, Is.True);
-            Button("TutorialSelectionButton").onClick.Invoke(); Button("Chapter1").onClick.Invoke();
-            Assert.That(controller.Session.StepIndex, Is.EqualTo(TutorialSession.FirstChapterStep));
-            Assert.That(controller.Session.PracticeTickets, Is.EqualTo(3));
             Assert.That(controller.IsPracticeSceneReady, Is.False);
             AttachCurrentScene();
+            Button("TutorialSelectionButton").onClick.Invoke(); Button("Chapter1").onClick.Invoke();
+            Assert.That(controller.Session.StepIndex, Is.Zero, "Topic 1 starts with the introduction.");
+            Assert.That(controller.Session.CurrentStep.Cue, Is.EqualTo(TutorialCue.Introduction));
+            Assert.That(controller.Session.PracticeTickets, Is.EqualTo(3));
+            Assert.That(controller.IsPracticeSceneReady, Is.True);
             Assert.That(_borrowedScenes.Count, Is.EqualTo(2));
         }
 
-        private void SelectChapterThree()
+        internal static void AssertSelectionListIsVerticalTitlesOnly(Transform root)
         {
-            Button("TutorialSelectionButton").onClick.Invoke();
-            Button("Chapter3").onClick.Invoke();
-            AttachCurrentScene();
+            var modal = root.GetComponentsInChildren<RectTransform>(true).Single(x => x.name == TutorialChapterSelectionView.ModalName);
+            var buttons = modal.GetComponentsInChildren<Button>(true).Where(b => b.name.StartsWith("Chapter", StringComparison.Ordinal)).ToArray();
+            Assert.That(buttons.Select(b => b.name), Is.EqualTo(new[] { "Chapter1", "Chapter2", "Chapter3", "Chapter4" }));
+            Assert.That(buttons.Select(b => b.GetComponentInChildren<Text>().text),
+                Is.EqualTo(new[] { "1. 게임 흐름과 덱 빌딩", "2. 자원 시스템", "3. 전투 시스템", "4. 상점과 카드 강화" }));
+            Assert.That(buttons.All(b => b.interactable), Is.True);
+            for (var i = 1; i < buttons.Length; i++)
+            {
+                var upper = (RectTransform)buttons[i - 1].transform; var lower = (RectTransform)buttons[i].transform;
+                Assert.That(lower.anchorMax.y, Is.LessThanOrEqualTo(upper.anchorMin.y), "One topic per line, top to bottom.");
+                Assert.That(lower.anchorMin.x, Is.EqualTo(upper.anchorMin.x));
+            }
+            var panel = (RectTransform)buttons[0].transform.parent;
+            Assert.That(panel.anchorMax.y - panel.anchorMin.y, Is.GreaterThan(panel.anchorMax.x - panel.anchorMin.x), "Taller than wide.");
+            Assert.That(modal.GetComponentsInChildren<Text>(true).Any(t => t.text.Contains("처음부터")), Is.False);
+            Assert.That(modal.GetComponentsInChildren<Button>(true).Any(b => b.name == TutorialChapterSelectionView.CloseButtonName), Is.True);
         }
 
         [Test]
-        public void ThirdChapterUsesTheNativeDeckHoldAndOnlyHighlightedRowReleaseCompletesPractice()
+        public void StartSceneTopicRequestOpensTheTutorialAtThatTopic()
+        {
+            TutorialRuntimeIsolation.RequestEntry(TutorialSession.CombatChapter);
+            var controller = Create(attachStartScene: false);
+            Assert.That(controller.Session.Chapter, Is.EqualTo(TutorialSession.CombatChapter));
+            Assert.That(controller.Session.StepIndex, Is.EqualTo(TutorialSession.ThirdChapterStep));
+            Assert.That(TutorialRuntimeIsolation.ConsumeRequestedChapter(), Is.Zero, "The request is used once.");
+            Object.DestroyImmediate(_host);
+            TutorialRuntimeIsolation.RequestEntry(1);
+            controller = Create(attachStartScene: false);
+            Assert.That(controller.Session.StepIndex, Is.Zero);
+        }
+
+        [Test]
+        public void DeckScreenIsExplainedWithoutPracticeAndItsControlsStayLocal()
         {
             var account = RealAccountState();
-            var controller = Create(); SelectChapterThree();
-            Assert.That(controller.Session.DraftCardIds.Count, Is.EqualTo(33));
-            AdvanceToAction(controller, TutorialAction.PreviewDeck);
-            AssertPracticeFeedback(1);
+            var controller = Create(); EnterDeckBuilding(); CompleteDeckBuilding();
             var draft = PracticeComponent<DraftSceneController>();
-            var text = draft.TutorialDeckListText;
-            var point = PointForDeckCard(text, controller.Session.DraftCardIds[0]);
-            Assert.That(RectTransformUtility.RectangleContainsScreenPoint(VisiblePracticeAuras()[0], point, null), Is.True);
+            Assert.That(controller.Session.CurrentStep.Cue, Is.EqualTo(TutorialCue.GameModes));
+            Assert.That(controller.Session.WaitingForAction, Is.False);
+            var auras = VisiblePracticeAuras();
+            Assert.That(auras.Length, Is.EqualTo(2), "The Battle button and the Win/Loss record named by the explanation.");
+            var panel = _host.GetComponentsInChildren<RectTransform>().First(x => x.name == "DialoguePanel");
+            var guide = _host.GetComponentsInChildren<Image>().First(x => x.name == "GuidePortrait");
+            foreach (var aura in auras)
+            {
+                Assert.That(ScreenRect(panel).Overlaps(ScreenRect(aura)), Is.False, "Dialogue covers " + aura.name);
+                Assert.That(ScreenRect(guide.rectTransform).Overlaps(ScreenRect(aura)), Is.False, "Guide covers " + aura.name);
+            }
+            Assert.That(Field<Text>(draft, "_startPveBattleButtonLabel").text, Does.Contain("1/1"));
+            Assert.That(Field<Text>(draft, "_startPvpBattleButtonLabel").text, Is.EqualTo("전투"));
             var step = controller.Session.StepIndex;
-            ShortTap(text.gameObject, point);
-            Button("NextButton").onClick.Invoke();
-            draft.StartPveBattleFromUi(); draft.StartPvpBattleFromUi();
-            Assert.That(controller.Session.StepIndex, Is.EqualTo(step));
-            var otherPoint = PointForDeckCard(text, controller.Session.DraftCardIds[1]);
-            HoldRelease(text.gameObject, otherPoint);
-            Assert.That(controller.Session.StepIndex, Is.EqualTo(step));
-            point = PointForDeckCard(text, controller.Session.DraftCardIds[0]);
-            var data = Press(text.gameObject, point); AdvanceHold(text.gameObject, .5f);
-            Assert.That(controller.Session.StepIndex, Is.EqualTo(step));
-            Button("TutorialSelectionButton").onClick.Invoke();
-            ExecuteEvents.Execute(text.gameObject, data, ExecuteEvents.pointerUpHandler);
-            Assert.That(controller.Session.StepIndex, Is.EqualTo(step));
-            Button("CloseSelectionButton").onClick.Invoke();
-            HoldRelease(text.gameObject, point);
-            Assert.That(controller.Session.CurrentStep.Cue, Is.EqualTo(TutorialCue.PvpMode));
-            Assert.That(Button("NextButton").gameObject.activeSelf, Is.True);
-            Assert.That(RealAccountState(), Is.EqualTo(account));
-        }
-
-        [Test]
-        public void ModeExplanationsShowRealTargetsQuotaExampleAndReconnectWithoutLaunchingOnline()
-        {
-            var controller = Create(); SelectChapterThree();
-            AdvanceToAction(controller, TutorialAction.PreviewDeck);
-            var draft = PracticeComponent<DraftSceneController>();
             var text = draft.TutorialDeckListText;
             HoldRelease(text.gameObject, PointForDeckCard(text, controller.Session.DraftCardIds[0]));
-            for (var remaining = 30; !controller.Session.WaitingForAction && remaining-- > 0;)
-            {
-                var cue = controller.Session.CurrentStep.Cue;
-                var step = controller.Session.StepIndex;
-                var auras = VisiblePracticeAuras();
-                Assert.That(auras.Length, Is.EqualTo(1), cue.ToString());
-                Assert.That(Button("NextButton").gameObject.activeSelf, Is.True);
-                var label = Field<Text>(draft, "_startPveBattleButtonLabel").text;
-                Assert.That(label, Does.Contain(cue == TutorialCue.GoldDungeonRemaining ? "1/3" : "3/3"));
-                // No reconnect button example since CC-20261212-05: the battle is rejoined automatically.
-                Assert.That(Field<Text>(draft, "_startPvpBattleButtonLabel").text, Is.EqualTo("전투"));
-                draft.StartPveBattleFromUi(); draft.StartPvpBattleFromUi();
-                Assert.That(controller.Session.StepIndex, Is.EqualTo(step));
-                Assert.That(controller.Session.PracticeGoldDungeonRemaining, Is.EqualTo(3));
-                var panel = _host.GetComponentsInChildren<RectTransform>().First(x => x.name == "DialoguePanel");
-                var guide = _host.GetComponentsInChildren<Image>().First(x => x.name == "GuidePortrait");
-                Assert.That(ScreenRect(panel).Overlaps(ScreenRect(auras[0])), Is.False, "Dialogue covers " + cue);
-                Assert.That(ScreenRect(guide.rectTransform).Overlaps(ScreenRect(auras[0])), Is.False, "Guide covers " + cue);
-                Button("NextButton").onClick.Invoke();
-            }
-            Assert.That(controller.Session.CurrentStep.RequiredAction, Is.EqualTo(TutorialAction.StartGoldDungeon));
-            AssertPracticeFeedback(1);
+            draft.StartPveBattleFromUi(); draft.StartPvpBattleFromUi();
+            Assert.That(controller.Session.StepIndex, Is.EqualTo(step), "Deck-list holds and mode buttons are not lesson actions.");
+            Assert.That(controller.Session.PracticeBattleStarted, Is.False);
+            Assert.That(RealAccountState(), Is.EqualTo(account));
         }
 
         private static Rect ScreenRect(RectTransform rect)
@@ -494,55 +534,38 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void GoldDungeonPracticeOpensDeterministicLocalBattleAndReplayLeavesRealRunUntouched()
+        public void ResourceTopicStartsTheDeterministicLocalBattleAndReplayLeavesRealRunUntouched()
         {
             var account = RealAccountState();
             var runFields = typeof(DraftRunSessionState).GetFields(BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static)
                 .Where(f => !f.IsLiteral).ToDictionary(f => f, f => f.GetValue(null));
-            var controller = Create(); SelectChapterThree();
-            AdvanceToAction(controller, TutorialAction.PreviewDeck);
-            var draft = PracticeComponent<DraftSceneController>();
-            var text = draft.TutorialDeckListText;
-            HoldRelease(text.gameObject, PointForDeckCard(text, controller.Session.DraftCardIds[0]));
-            AdvanceToAction(controller, TutorialAction.StartGoldDungeon);
-            var gold = draft.TutorialGoldDungeonButtonRect.GetComponent<Button>();
-            AssertPracticeFeedback(1);
-            var step = controller.Session.StepIndex;
+            var controller = Create();
+            SelectChapter(TutorialSession.ResourceChapter);
+            Assert.That(controller.PracticeSceneName, Is.EqualTo("GameStart_VSlice"));
+            while (controller.Session.StepIndex < TutorialSession.ResourceBattleStep - 1)
+            {
+                Assert.That(controller.Session.PracticeBattleStarted, Is.False);
+                Button("NextButton").onClick.Invoke();
+            }
+            Assert.That(controller.Session.CurrentStep.Cue, Is.EqualTo(TutorialCue.PracticeBattleBridge));
+            Assert.That(controller.IsPracticeSceneReady, Is.True);
             Button("NextButton").onClick.Invoke();
-            draft.StartPvpBattleFromUi();
-            Button("TutorialSelectionButton").onClick.Invoke();
-            gold.onClick.Invoke();
-            Assert.That(controller.Session.StepIndex, Is.EqualTo(step));
-            Button("CloseSelectionButton").onClick.Invoke();
-            ShortTap(gold.gameObject);
-            Assert.That(controller.Session.IsComplete, Is.False);
-            Assert.That(controller.Session.PracticeGoldDungeonRemaining, Is.EqualTo(2));
+            Assert.That(controller.Session.PracticeBattleStarted, Is.True);
             Assert.That(controller.IsPracticeSceneReady, Is.False);
-            gold.onClick.Invoke();
             AttachCurrentScene();
             var battle = PracticeComponent<BattleBootstrapper>();
             Assert.That(Field<IBattleGateway>(battle, "_battleGateway"), Is.TypeOf<LocalBattleGateway>());
             Assert.That(battle.OnlineConnectionTester, Is.Null);
             Assert.That(battle.CurrentBattleState.ActivePlayerId, Is.EqualTo(PlayerId.Player));
-            Assert.That(battle.CurrentBattleState.Phase, Is.EqualTo(PhaseType.TurnStart));
+            Assert.That(battle.CurrentBattleState.Phase, Is.EqualTo(PhaseType.Mulligan));
             Assert.That(battle.CurrentBattleState.Player.Master.CurrentHp, Is.EqualTo(333));
             Assert.That(battle.CurrentBattleState.Player.Hand.Count, Is.EqualTo(5));
             var hand = battle.CurrentBattleState.Player.Hand.CardIds.ToArray();
             var state = battle.CurrentBattleState;
             controller.AttachPracticeScene(_borrowedScenes["Battle_VSlice"]);
             Assert.That(battle.CurrentBattleState, Is.SameAs(state), "Refresh must not restart entry.");
-            Assert.That(Button("NextButton").GetComponentInChildren<Text>().text, Is.EqualTo("다음"));
-            ShortTap(Button("NextButton").gameObject);
-            Assert.That(controller.Session.StepIndex, Is.EqualTo(TutorialSession.FourthChapterStep));
-            Assert.That(battle.CurrentBattleState.Phase, Is.EqualTo(PhaseType.Mulligan));
-            // Re-enter chapter three through the real selector instead of ending the whole lesson.
-            
-            SelectChapterThree();
-            AdvanceToAction(controller, TutorialAction.PreviewDeck);
-            draft = PracticeComponent<DraftSceneController>(); text = draft.TutorialDeckListText;
-            HoldRelease(text.gameObject, PointForDeckCard(text, controller.Session.DraftCardIds[0]));
-            AdvanceToAction(controller, TutorialAction.StartGoldDungeon);
-            draft.StartPveBattleFromUi(); AttachCurrentScene();
+            // Re-enter the topic through the real selector instead of ending the whole lesson.
+            EnterResourceBattle();
             Assert.That(PracticeComponent<BattleBootstrapper>().CurrentBattleState.Player.Hand.CardIds, Is.EqualTo(hand));
             Assert.That(RealAccountState(), Is.EqualTo(account));
             foreach (var entry in runFields) Assert.That(entry.Key.GetValue(null), Is.EqualTo(entry.Value), entry.Key.Name);
@@ -577,7 +600,7 @@ namespace Project333.Tests.EditMode
         [Test]
         public void ReviewingARequiredPracticeBlocksInputAndRestoresItsHiddenNextAndAuras()
         {
-            var controller = Create(); SelectChapterTwo(); AdvanceToAction(controller, TutorialAction.PreviewOffer);
+            var controller = Create(); EnterDeckBuilding(); AdvanceToAction(controller, TutorialAction.PreviewOffer);
             HoldRelease(Offer()); // The actual next action is selecting a card.
             Assert.That(controller.Session.CurrentStep.RequiredAction, Is.EqualTo(TutorialAction.PickCard));
             var current = DialogueText().text; var step = controller.Session.StepIndex;
@@ -610,7 +633,7 @@ namespace Project333.Tests.EditMode
         public void ReviewingCompletedCardSelectionDoesNotAddAnotherCardOrResetOffers()
         {
             var account = RealAccountState();
-            var controller = Create(); SelectChapterTwo(); AdvanceToAction(controller, TutorialAction.PreviewOffer);
+            var controller = Create(); EnterDeckBuilding(); AdvanceToAction(controller, TutorialAction.PreviewOffer);
             HoldRelease(Offer()); ShortTap(Offer());
             var cards = controller.Session.DraftCardIds.ToArray();
             var offers = controller.Session.CurrentOfferCardIds.ToArray();
@@ -661,13 +684,14 @@ namespace Project333.Tests.EditMode
             Button("PreviousButton").onClick.Invoke();
             Button("TutorialSelectionButton").onClick.Invoke(); Button("Chapter1").onClick.Invoke(); AttachCurrentScene();
             Assert.That(Button("PreviousButton").interactable, Is.False);
-            Assert.That(controller.Session.StepIndex, Is.EqualTo(TutorialSession.FirstChapterStep));
+            Assert.That(controller.Session.StepIndex, Is.Zero);
         }
 
         [Test]
-        public void ReviewingChapterOneRestoresTheVisualAidForTheDisplayedDialogue()
+        public void ReviewingResourceTopicRestoresTheVisualAidForTheDisplayedDialogue()
         {
             var controller = Create();
+            SelectChapter(TutorialSession.ResourceChapter);
             while (controller.Session.CurrentStep.Cue != TutorialCue.Resources) Button("NextButton").onClick.Invoke();
             var resources = _host.GetComponentsInChildren<RectTransform>(true).Single(x => x.name == "CivilizationResources");
             var gold = _host.GetComponentsInChildren<RectTransform>(true).Single(x => x.name == "GoldSubstitution");
@@ -711,7 +735,7 @@ namespace Project333.Tests.EditMode
         public void BattleReviewPreservesMulliganAndCancellationDoesNotAccumulateHistory()
         {
             var controller = Create();
-            Button("TutorialSelectionButton").onClick.Invoke(); Button("Chapter4").onClick.Invoke(); AttachCurrentScene();
+            var bridge = EnterResourceBattle();
             var battle = PracticeComponent<BattleBootstrapper>();
             Button("NextButton").onClick.Invoke();
             var state = battle.CurrentBattleState;
@@ -736,14 +760,15 @@ namespace Project333.Tests.EditMode
             }
             Button("PreviousButton").onClick.Invoke();
             Assert.That(DialogueText().text, Is.EqualTo(intro));
-            Assert.That(Button("PreviousButton").interactable, Is.False);
+            Button("PreviousButton").onClick.Invoke();
+            Assert.That(DialogueText().text, Is.EqualTo(bridge), "Canceled selections add no extra pages.");
         }
 
         [Test]
         public void BattleResolutionLocksPreviousUntilTheActionCompletes()
         {
             var controller = Create();
-            Button("TutorialSelectionButton").onClick.Invoke(); Button("Chapter4").onClick.Invoke(); AttachCurrentScene();
+            EnterResourceBattle();
             Button("NextButton").onClick.Invoke();
             var battle = PracticeComponent<BattleBootstrapper>(); var instruction = DialogueText().text;
             var resolving = typeof(BattleBootstrapper).GetField("_tutorialResolving", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -760,21 +785,18 @@ namespace Project333.Tests.EditMode
         public void ReviewingTheFarewellDoesNotExitUntilCurrentFinishIsPressed()
         {
             var controller = Create(); var returned = 0; controller.ConfigureReturnAction(() => returned++);
-            // Prepare the existing final chapter model up to the concluding dialogue.
-            controller.Session.SelectChapter(6);
-            while (controller.Session.CurrentStep.Cue != TutorialCue.TutorialConclusion)
+            SelectChapter(TutorialSession.ShopChapter);
+            while (controller.Session.CurrentStep.Cue != TutorialCue.UpgradeMaximum)
             {
-                if (!controller.Session.WaitingForAction) { Assert.That(controller.Session.TryAdvance(), Is.True); continue; }
-                if (controller.Session.CurrentStep.RequiredAction == TutorialAction.UpgradePracticeCard)
-                {
-                    controller.TryGetCardDefinitionAsset("Goblin", out var card);
-                    Assert.That(controller.Session.UpgradePractice.TryUpgrade(card.ToDefinition()), Is.True);
-                }
-                Assert.That(controller.Session.PerformAction(controller.Session.CurrentStep.RequiredAction), Is.True);
+                Assert.That(Button("NextButton").gameObject.activeSelf, Is.True, "Topic 4 has no required practice.");
+                Button("NextButton").onClick.Invoke();
+                if (!controller.IsPracticeSceneReady) AttachCurrentScene();
             }
-            typeof(TutorialSceneController).GetMethod("PresentStep", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(controller, null);
-            while (!controller.Session.IsComplete) Button("NextButton").onClick.Invoke();
+            Button("NextButton").onClick.Invoke();
+            AttachCurrentScene();
+            Assert.That(controller.Session.IsComplete, Is.True);
             var farewell = DialogueText().text;
+            Assert.That(controller.Session.CurrentStep.Cue, Is.EqualTo(TutorialCue.TutorialConclusion));
             Button("PreviousButton").onClick.Invoke();
             Assert.That(Button("NextButton").GetComponentInChildren<Text>().text, Is.EqualTo("다음"));
             Button("NextButton").onClick.Invoke();
@@ -826,7 +848,7 @@ namespace Project333.Tests.EditMode
         public void DeckBuildingTutorialNextDialogueDoesNotReplayOfferEntranceEffects()
         {
             var controller = Create();
-            SelectChapterTwo();
+            EnterDeckBuilding();
 
             var draftPresenter = PracticeComponent<DraftOverlayPresenter>();
             var auras = draftPresenter.GetComponentsInChildren<DraftCardRarityAuraView>(true);
@@ -856,7 +878,7 @@ namespace Project333.Tests.EditMode
         [Test]
         public void SkipClosesTheNativePreviewAndRequestsReturnOnlyOnce()
         {
-            var controller = Create(); SelectChapterTwo(); AdvanceToAction(controller, TutorialAction.PreviewOffer);
+            var controller = Create(); EnterDeckBuilding(); AdvanceToAction(controller, TutorialAction.PreviewOffer);
             var target = Offer(); var data = Press(target); AdvanceHold(target, .5f);
             var requests = 0; controller.ConfigureReturnAction(() => requests++);
             Button("SkipButton").onClick.Invoke(); Button("SkipButton").onClick.Invoke();

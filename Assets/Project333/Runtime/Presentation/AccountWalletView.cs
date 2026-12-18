@@ -12,6 +12,8 @@ namespace Project333.Runtime.Presentation
     {
         public const string TicketResourcePath = "Project333/UI/ServerTicketIcon128";
         public const string GoldResourcePath = "Project333/UI/ServerGoldIcon128";
+        // 2026-12-12 (CC-20261212-07): Stardust upgrade material, shown after gold.
+        public const string StardustResourcePath = "Project333/UI/StardustIcon128";
 
         [SerializeField] private bool _vertical;
         [SerializeField] private bool _showAccountName;
@@ -19,11 +21,14 @@ namespace Project333.Runtime.Presentation
         [SerializeField, Min(0f)] private float _iconNumberGap = 8f;
         [SerializeField] private Sprite _ticketSprite;
         [SerializeField] private Sprite _goldSprite;
+        [SerializeField] private Sprite _stardustSprite;
         [SerializeField] private Text _accountNameText;
         [SerializeField] private Image _ticketIcon;
         [SerializeField] private Text _ticketValue;
         [SerializeField] private Image _goldIcon;
         [SerializeField] private Text _goldValue;
+        [SerializeField] private Image _stardustIcon;
+        [SerializeField] private Text _stardustValue;
         private Text _legacyText;
         private bool _building;
         private bool _layoutValid;
@@ -31,18 +36,25 @@ namespace Project333.Runtime.Presentation
         private Vector2 _lastIconSettings;
         private bool _lastVertical;
         private bool _lastShowAccountName;
+        private bool _showStardust;
+        private bool _lastShowStardust;
+        public bool ShowsStardust => _showStardust;
 
         public Text TicketValue => _ticketValue;
         public Text GoldValue => _goldValue;
+        public Text StardustValue => _stardustValue;
         public Text AccountNameText => _accountNameText;
         public float CurrencyAreaFraction => _showAccountName ? 0.62f : 1f;
 
-        public static AccountWalletView ShowSession(Text host, bool vertical = false, string heading = null)
+        // Stardust is shown only where the caller asks (user 2026-12-12: Shop, Owned Cards and the Daily Dungeon
+        // deck screen). Everywhere else the wallet keeps the two-currency ticket + gold layout.
+        public static AccountWalletView ShowSession(Text host, bool vertical = false, string heading = null,
+            bool showStardust = false)
         {
             var view = Attach(host, vertical, heading != null);
             if (view != null)
                 view.Render(AccountSessionState.IsAuthenticated, AccountSessionState.Tickets,
-                    AccountSessionState.ResourceGold, heading);
+                    AccountSessionState.ResourceGold, heading, showStardust ? AccountSessionState.Stardust : (long?)null);
             return view;
         }
 
@@ -83,14 +95,18 @@ namespace Project333.Runtime.Presentation
             ApplyLayout();
         }
 
-        public void Render(bool authenticated, int tickets, long gold, string heading = null)
+        // stardust null hides the Stardust currency and uses the two-currency layout.
+        public void Render(bool authenticated, int tickets, long gold, string heading = null, long? stardust = null)
         {
+            var showStardust = stardust.HasValue;
+            if (_showStardust != showStardust) { _showStardust = showStardust; _layoutValid = false; }
             EnsureVisuals();
             _legacyText.text = string.Empty;
             if (_accountNameText != null) _accountNameText.text = heading ?? string.Empty;
             // Same thousands separator as the gift inbox ("N0"), 2026-12-08.
             _ticketValue.text = authenticated ? tickets.ToString("N0", CultureInfo.InvariantCulture) : "-";
             _goldValue.text = authenticated ? gold.ToString("N0", CultureInfo.InvariantCulture) : "-";
+            _stardustValue.text = authenticated && stardust.HasValue ? stardust.Value.ToString("N0", CultureInfo.InvariantCulture) : "-";
             ApplyLayout();
         }
 
@@ -105,16 +121,21 @@ namespace Project333.Runtime.Presentation
                 _legacyText.raycastTarget = false;
                 if (_ticketSprite == null) _ticketSprite = Resources.Load<Sprite>(TicketResourcePath);
                 if (_goldSprite == null) _goldSprite = Resources.Load<Sprite>(GoldResourcePath);
+                if (_stardustSprite == null) _stardustSprite = Resources.Load<Sprite>(StardustResourcePath);
                 if (_showAccountName && _accountNameText == null)
                     _accountNameText = CreateText("AccountNameText");
                 if (_ticketIcon == null) _ticketIcon = CreateIcon("ServerTicketIcon", _ticketSprite);
                 if (_ticketValue == null) _ticketValue = CreateText("ServerTicketValue");
                 if (_goldIcon == null) _goldIcon = CreateIcon("ServerGoldIcon", _goldSprite);
                 if (_goldValue == null) _goldValue = CreateText("ServerGoldValue");
+                if (_stardustIcon == null) _stardustIcon = CreateIcon("StardustIcon", _stardustSprite);
+                if (_stardustValue == null) _stardustValue = CreateText("StardustValue");
                 if (_ticketIcon.sprite == null) _ticketIcon.sprite = _ticketSprite;
                 if (_goldIcon.sprite == null) _goldIcon.sprite = _goldSprite;
+                if (_stardustIcon.sprite == null) _stardustIcon.sprite = _stardustSprite;
                 _ticketIcon.enabled = _ticketIcon.sprite != null;
                 _goldIcon.enabled = _goldIcon.sprite != null;
+                _stardustIcon.enabled = _stardustIcon.sprite != null;
             }
             finally { _building = false; }
         }
@@ -162,13 +183,14 @@ namespace Project333.Runtime.Presentation
 
         public void ApplyLayout()
         {
-            if (_building || _ticketIcon == null || _goldIcon == null ||
-                _ticketValue == null || _goldValue == null) return;
+            if (_building || _ticketIcon == null || _goldIcon == null || _stardustIcon == null ||
+                _ticketValue == null || _goldValue == null || _stardustValue == null) return;
             var rect = (RectTransform)transform;
             var size = rect.rect.size;
             var iconSettings = new Vector2(_iconSize, _iconNumberGap);
             if (_layoutValid && _lastSize == size && _lastIconSettings == iconSettings &&
-                _lastVertical == _vertical && _lastShowAccountName == _showAccountName) return;
+                _lastVertical == _vertical && _lastShowAccountName == _showAccountName &&
+                _lastShowStardust == _showStardust) return;
             _building = true;
             try
             {
@@ -181,20 +203,39 @@ namespace Project333.Runtime.Presentation
                     Place(_accountNameText.rectTransform, new Vector2(0f, currencyTop), Vector2.one,
                         Vector2.zero, Vector2.zero);
                 }
-                if (_vertical)
+                _stardustIcon.gameObject.SetActive(_showStardust);
+                _stardustValue.gameObject.SetActive(_showStardust);
+                if (!_showStardust)
                 {
-                    LayoutCurrency(_ticketIcon, _ticketValue, 0f, currencyTop / 2f, 1f, currencyTop, width, height);
-                    LayoutCurrency(_goldIcon, _goldValue, 0f, 0f, 1f, currencyTop / 2f, width, height);
+                    if (_vertical)
+                    {
+                        LayoutCurrency(_ticketIcon, _ticketValue, 0f, currencyTop / 2f, 1f, currencyTop, width, height);
+                        LayoutCurrency(_goldIcon, _goldValue, 0f, 0f, 1f, currencyTop / 2f, width, height);
+                    }
+                    else
+                    {
+                        LayoutCurrency(_ticketIcon, _ticketValue, 0f, 0f, 0.48f, currencyTop, width, height);
+                        LayoutCurrency(_goldIcon, _goldValue, 0.52f, 0f, 1f, currencyTop, width, height);
+                    }
+                }
+                else if (_vertical)
+                {
+                    var third = currencyTop / 3f;
+                    LayoutCurrency(_ticketIcon, _ticketValue, 0f, third * 2f, 1f, currencyTop, width, height);
+                    LayoutCurrency(_goldIcon, _goldValue, 0f, third, 1f, third * 2f, width, height);
+                    LayoutCurrency(_stardustIcon, _stardustValue, 0f, 0f, 1f, third, width, height);
                 }
                 else
                 {
-                    LayoutCurrency(_ticketIcon, _ticketValue, 0f, 0f, 0.48f, currencyTop, width, height);
-                    LayoutCurrency(_goldIcon, _goldValue, 0.52f, 0f, 1f, currencyTop, width, height);
+                    LayoutCurrency(_ticketIcon, _ticketValue, 0f, 0f, 0.31f, currencyTop, width, height);
+                    LayoutCurrency(_goldIcon, _goldValue, 0.345f, 0f, 0.655f, currencyTop, width, height);
+                    LayoutCurrency(_stardustIcon, _stardustValue, 0.69f, 0f, 1f, currencyTop, width, height);
                 }
                 _lastSize = size;
                 _lastIconSettings = iconSettings;
                 _lastVertical = _vertical;
                 _lastShowAccountName = _showAccountName;
+                _lastShowStardust = _showStardust;
                 _layoutValid = true;
             }
             finally { _building = false; }

@@ -87,19 +87,22 @@ namespace Project333.Tests.EditMode
         private Scene _scene;
         private OwnedCardsSceneController _controller;
         private long _originalGold;
+        private long _originalStardust;
 
         [SetUp]
         public void OpenPreviewScene()
         {
             _originalGold = AccountSessionState.ResourceGold;
+            _originalStardust = AccountSessionState.Stardust;
             DetailWindowTestAccess.SetGold(100000);
+            DetailWindowTestAccess.SetStardust(100000); // Upgrades also need Stardust (2026-12-12).
             _scene = EditorSceneManager.OpenPreviewScene("Assets/OwnedCards_VSlice.unity");
             _controller = _scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<OwnedCardsSceneController>(true)).Single();
             _controller.enabled = false;
             _controller.MaterializeOwnedCardsUiForEditor();
             Present(new[] { "Goblin", "Goblin", "Kraken" },
                 new OwnedCardDto { CardId = "Goblin", CopyCount = 3, UpgradeLevel = 1 },
-                new OwnedCardDto { CardId = "Kraken", CopyCount = 12, UpgradeLevel = 1 },
+                new OwnedCardDto { CardId = "Kraken", CopyCount = 9, UpgradeLevel = 1 },
                 new OwnedCardDto { CardId = "firebolt", CopyCount = 2, UpgradeLevel = 3 });
         }
 
@@ -108,6 +111,7 @@ namespace Project333.Tests.EditMode
         {
             if (_scene.IsValid()) EditorSceneManager.ClosePreviewScene(_scene);
             DetailWindowTestAccess.SetGold(_originalGold);
+            DetailWindowTestAccess.SetStardust(_originalStardust);
         }
 
         private void Present(string[] deck, params OwnedCardDto[] cards) =>
@@ -244,9 +248,9 @@ namespace Project333.Tests.EditMode
             Assert.That(Filter.ActiveSectionCount, Is.Zero);
             Assert.That(Header.Find("FilterButton/Label").GetComponent<Text>().text, Is.EqualTo("필터"));
             Present(new string[0], new OwnedCardDto { CardId = "Goblin", CopyCount = 33, UpgradeLevel = 1 },
-                new OwnedCardDto { CardId = "Kraken", CopyCount = 12, UpgradeLevel = 1 });
+                new OwnedCardDto { CardId = "Kraken", CopyCount = 9, UpgradeLevel = 1 });
             popup.Find("UpgradeChips/Upgrade_0").GetComponent<Button>().onClick.Invoke(); // 강화 가능만
-            Assert.That(Entries, Is.EqualTo(new[] { "Goblin" }), "Only cards that can level up now (33 copies, gold available).");
+            Assert.That(Entries, Is.EqualTo(new[] { "Goblin" }), "Only cards that can level up now (enough copies, gold and Stardust).");
         }
 
         [Test]
@@ -260,10 +264,10 @@ namespace Project333.Tests.EditMode
             GoToPage(krakenIndex / 10);
             var slot = grid.GetChild(krakenIndex % 10);
             var caption = slot.Find("CountLevelText").GetComponent<Text>().text;
-            Assert.That(caption, Does.Contain("★").And.Contain("12/33"));
+            Assert.That(caption, Does.Contain("★").And.Contain("9/10"));
             var bar = slot.Find("CopyBar");
             Assert.That(bar.gameObject.activeSelf, Is.True);
-            Assert.That(((RectTransform)bar.Find("Fill")).anchorMax.x, Is.EqualTo(12f / 33f).Within(.001f));
+            Assert.That(((RectTransform)bar.Find("Fill")).anchorMax.x, Is.EqualTo(9f / 10f).Within(.001f)); // Lv.2 needs 10 copies since 2026-12-13.
             var track = bar.GetComponent<Image>().color;
             Assert.That(track.a, Is.EqualTo(1f), "User 2026-12-02: the empty track is a visible dark gray.");
             Assert.That(track.r, Is.InRange(.2f, .4f));
@@ -310,11 +314,11 @@ namespace Project333.Tests.EditMode
             var panel = Root.Find("RunDeckPanel");
             var rows = panel.Find("DeckList/Viewport/Content").Cast<Transform>().Where(r => r.gameObject.activeSelf).ToList();
             Assert.That(rows.All(r => !r.Find("UpgradeArrow").gameObject.activeSelf && !r.Find("UpgradeFrame").gameObject.activeSelf),
-                Is.True, "Goblin 3/33 and Kraken 12/33 are not ready.");
+                Is.True, "Goblin 3/10 and Kraken 9/10 are not ready (Lv.2 needs 10 copies since 2026-12-13).");
 
             Present(new[] { "Goblin", "Kraken" },
                 new OwnedCardDto { CardId = "Goblin", CopyCount = 40, UpgradeLevel = 1 },
-                new OwnedCardDto { CardId = "Kraken", CopyCount = 12, UpgradeLevel = 1 });
+                new OwnedCardDto { CardId = "Kraken", CopyCount = 9, UpgradeLevel = 1 });
             rows = panel.Find("DeckList/Viewport/Content").Cast<Transform>().Where(r => r.gameObject.activeSelf).ToList();
             var goblin = rows.Single(r => r.Find("Name").GetComponent<Text>().text == "고블린");
             var kraken = rows.Single(r => r.Find("Name").GetComponent<Text>().text == "크라켄");
@@ -333,7 +337,7 @@ namespace Project333.Tests.EditMode
             DetailWindowTestAccess.SetGold(0);
             Present(new[] { "Goblin", "Kraken" },
                 new OwnedCardDto { CardId = "Goblin", CopyCount = 40, UpgradeLevel = 1 },
-                new OwnedCardDto { CardId = "Kraken", CopyCount = 12, UpgradeLevel = 1 });
+                new OwnedCardDto { CardId = "Kraken", CopyCount = 9, UpgradeLevel = 1 });
             goblin = panel.Find("DeckList/Viewport/Content").Cast<Transform>().Where(r => r.gameObject.activeSelf)
                 .Single(r => r.Find("Name").GetComponent<Text>().text == "고블린");
             Assert.That(goblin.Find("UpgradeArrow").gameObject.activeSelf, Is.False, "Not enough gold: not upgradeable now.");
@@ -385,6 +389,42 @@ namespace Project333.Tests.EditMode
             {
                 hold.CancelHold();
             }
+        }
+
+        [Test]
+        public void OpeningCardDetailKeepsAccountWalletBrightAboveBackdropWithoutOverlappingPanel()
+        {
+            var accountText = Field<Text>("_accountText");
+            Assert.That(accountText, Is.Not.Null);
+            _controller.SelectCardFromGrid(Entries[0]);
+            Assert.That(_controller.IsCardDetailOpen, Is.True);
+
+            var walletCanvas = accountText.GetComponent<Canvas>();
+            Assert.That(walletCanvas, Is.Not.Null);
+            Assert.That(walletCanvas.overrideSorting, Is.True,
+                "Wallet must render above CardDetailModal's dark backdrop while detail window is open.");
+            Assert.That(walletCanvas.sortingOrder, Is.GreaterThan(0).And.LessThan(30000));
+
+            Canvas.ForceUpdateCanvases();
+            var root = Root;
+            var corners = new Vector3[4];
+            Rect BoundsInRoot(RectTransform target)
+            {
+                target.GetWorldCorners(corners);
+                var bl = root.InverseTransformPoint(corners[0]);
+                var tr = root.InverseTransformPoint(corners[2]);
+                return Rect.MinMaxRect(bl.x, bl.y, tr.x, tr.y);
+            }
+
+            var walletBounds = BoundsInRoot(accountText.rectTransform);
+            var panelBounds = BoundsInRoot(Field<RectTransform>("_detailPanelRoot"));
+            Assert.That(walletBounds.Overlaps(panelBounds), Is.False,
+                $"Wallet {walletBounds} must not overlap CardDetailPanel {panelBounds}.");
+
+            _controller.CloseCardDetailFromUi();
+            Assert.That(_controller.IsCardDetailOpen, Is.False);
+            Assert.That(walletCanvas.overrideSorting, Is.False,
+                "Closing CardDetailModal restores normal wallet sorting.");
         }
     }
 }

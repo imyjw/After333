@@ -111,7 +111,7 @@ namespace Project333.Editor
             headerPanel.rectTransform.anchoredPosition = new Vector2(0f, -24f);
 
             var titleText = CreateText("SceneTitle", headerPanel.rectTransform, 48, FontStyle.Bold, TextAnchor.MiddleCenter);
-            titleText.text = isDeckBuildingScene ? "After333 Deck Building" : "After333 Draft";
+            titleText.text = isDeckBuildingScene ? "33OR3 Deck Building" : "33OR3 Draft";
             titleText.color = AccentColor;
             titleText.rectTransform.anchorMin = new Vector2(0f, 1f);
             titleText.rectTransform.anchorMax = new Vector2(1f, 1f);

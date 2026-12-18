@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Presentation;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -103,7 +104,7 @@ namespace Project333.Runtime.Presentation.Hand
         protected virtual string SafeAreaRootName => PlayerSafeAreaRootName;
         protected virtual string DeckRootName => PlayerDeckRootName;
         protected virtual string CardBackObjectPrefix => PlayerCardBackObjectPrefix;
-        protected virtual string TooltipSubject => "덱";
+        protected virtual string TooltipSubject => After333Localization.T("battle.deck_subject");
         protected virtual string GeneratedSpriteSuffix => "PlayerDeckRuntimeSprite";
 
         protected virtual void Awake()
@@ -124,8 +125,11 @@ namespace Project333.Runtime.Presentation.Hand
             UpdateTooltipText();
         }
 
+        private void HandleLanguageChanged(GameLanguage _) => UpdateTooltipText();
+
         protected virtual void OnDisable()
         {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
             HideDeckCountTooltip();
         }
 
@@ -156,6 +160,7 @@ namespace Project333.Runtime.Presentation.Hand
 
         protected virtual void OnDestroy()
         {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
             if (_generatedCardBackSprite == null)
             {
                 return;
@@ -689,9 +694,11 @@ namespace Project333.Runtime.Presentation.Hand
                 return;
             }
 
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            After333Localization.LanguageChanged += HandleLanguageChanged;
             _tooltipText.text = _remainingDeckCount <= 0
-                ? $"{TooltipSubject}에 남은 카드가 없습니다."
-                : $"{TooltipSubject}에 카드가 {_remainingDeckCount}장 남았습니다.";
+                ? After333Localization.Tf("battle.deck_none", TooltipSubject)
+                : After333Localization.Tf("battle.deck_remaining", TooltipSubject, _remainingDeckCount);
             NoticeTheme.Inline(_tooltipPanel, _tooltipText);
         }
 

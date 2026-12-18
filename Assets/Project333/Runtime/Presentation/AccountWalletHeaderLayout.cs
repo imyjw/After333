@@ -16,11 +16,23 @@ namespace Project333.Runtime.Presentation
         [SerializeField, Min(0f)] private float _verticalPadding = 8f;
         private readonly Vector3[] _corners = new Vector3[4];
         private AccountWalletView _wallet;
+        private RectTransform _extraRightButton;
 
         public void Configure(RectTransform backButton, RectTransform title)
         {
             _backButton = backButton;
             _title = title;
+            ApplyLayout();
+        }
+
+        public void SetExtraRightButton(RectTransform extraRightButton, float minPreferredWidth = 0f)
+        {
+            _extraRightButton = extraRightButton;
+            if (minPreferredWidth > _preferredWidth)
+            {
+                _preferredWidth = minPreferredWidth;
+            }
+
             ApplyLayout();
         }
 
@@ -36,7 +48,16 @@ namespace Project333.Runtime.Presentation
             var left = parent.rect.xMin + Mathf.Max(0f, _titleGap);
             if (_title != null)
                 left = Mathf.Max(left, GetBoundsInParent(_title, parent).xMax + Mathf.Max(0f, _titleGap));
-            var right = buttonBounds.xMin - Mathf.Max(0f, _buttonGap);
+            // When the unified Back button sits on the left side of the header (AG-20261214-04),
+            // align the wallet on the right side leaving room for the top-right GearButton (-24..-110, 20px gap -> -130).
+            var backButtonOnRight = buttonBounds.center.x > parent.rect.center.x;
+            var right = backButtonOnRight
+                ? buttonBounds.xMin - Mathf.Max(0f, _buttonGap)
+                : parent.rect.xMax - 130f;
+            if (_extraRightButton != null && _extraRightButton.gameObject.activeInHierarchy)
+            {
+                right = Mathf.Min(right, GetBoundsInParent(_extraRightButton, parent).xMin - Mathf.Max(0f, _buttonGap));
+            }
             var width = Mathf.Min(Mathf.Max(1f, _preferredWidth), Mathf.Max(0f, right - left));
             var padding = Mathf.Min(Mathf.Max(0f, _verticalPadding), parent.rect.height / 2f);
             var height = Mathf.Min(Mathf.Max(1f, _preferredHeight), Mathf.Max(0f, parent.rect.height - padding * 2f));

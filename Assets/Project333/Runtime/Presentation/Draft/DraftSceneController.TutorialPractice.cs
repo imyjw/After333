@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Project333.Runtime.Presentation.Localization;
 using Project333.Runtime.Presentation.Tutorial;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -15,22 +16,22 @@ namespace Project333.Runtime.Presentation.Draft
         private IDraftOverlayHost _tutorialDraftHost;
         private Action _tutorialPracticeReturn;
         private Action<string> _tutorialDeckPreviewReleased;
-        private Action _tutorialGoldDungeonAction;
+        private Action _tutorialBonusDungeonAction;
         private Func<bool> _tutorialCanInteract;
-        private int _tutorialRemainingAttempts = 3;
+        private int _tutorialRemainingAttempts = 1;
         private bool IsTutorialPracticeMode => _tutorialPracticeLoaded || TutorialRuntimeIsolation.IsActive;
 
         public DraftOverlayPresenter TutorialDraftPresenter => _draftOverlayPresenter;
         public Text TutorialDeckListText => _runtimeDeckPanelText ?? _runtimeDeckListDisplayText ?? _deckListText;
 
-        public RectTransform TutorialGoldDungeonButtonRect => _startPveBattleButton?.GetComponent<RectTransform>();
+        public RectTransform TutorialBonusDungeonButtonRect => _startPveBattleButton?.GetComponent<RectTransform>();
         public RectTransform TutorialBattleButtonRect => _startPvpBattleButton?.GetComponent<RectTransform>();
         public RectTransform TutorialRunRecordRect => _recordText?.rectTransform;
         public RectTransform TutorialDeckListViewport => _deckListScrollRect?.viewport;
 
         public void ConfigureTutorialPractice(IReadOnlyList<string> localDeckCardIds,
             IDraftOverlayHost host = null, Action onReturn = null, Action<string> onDeckPreviewReleased = null,
-            Action onGoldDungeon = null, Func<bool> canInteract = null, int remainingAttempts = 3)
+            Action onBonusDungeon = null, Func<bool> canInteract = null, int remainingAttempts = 1)
         {
             if (!TutorialRuntimeIsolation.IsActive)
                 throw new InvalidOperationException("A tutorial host must be active before borrowing the draft scene.");
@@ -42,9 +43,9 @@ namespace Project333.Runtime.Presentation.Draft
             _tutorialDraftHost = ReferenceEquals(host, this) ? null : host;
             _tutorialPracticeReturn = onReturn;
             _tutorialDeckPreviewReleased = onDeckPreviewReleased;
-            _tutorialGoldDungeonAction = onGoldDungeon;
+            _tutorialBonusDungeonAction = onBonusDungeon;
             _tutorialCanInteract = canInteract;
-            _tutorialRemainingAttempts = Mathf.Clamp(remainingAttempts, 0, 3);
+            _tutorialRemainingAttempts = Mathf.Clamp(remainingAttempts, 0, 1);
             if (_tutorialDraftHost != null) _draftOverlayPresenter?.Bind(_tutorialDraftHost);
             RefreshTutorialPracticeUi();
         }
@@ -88,10 +89,11 @@ namespace Project333.Runtime.Presentation.Draft
             if (_serverWalletText != null)
                 AccountWalletView.Attach(_serverWalletText, true, false)?.Render(true, 0, 0);
             var isDeckBuilding = IsDeckBuildingScene();
-            RefreshBattleModeButton(_startPveBattleButton, $"골드 던전 ({_tutorialRemainingAttempts}/3)",
-                $"골드 던전 ({count}/33)", _startPveBattleButtonLabel, count >= 33);
+            RefreshBattleModeButton(_startPveBattleButton, After333Localization.Tf("draft.bonus_dungeon_count", _tutorialRemainingAttempts, 1),
+                After333Localization.Tf("draft.bonus_dungeon_count", count, 33), _startPveBattleButtonLabel, count >= 33);
             // No reconnect example since 2026-12-12 (CC-20261212-05): a lost battle is rejoined automatically.
-            RefreshBattleModeButton(_startPvpBattleButton, "전투", $"전투 ({count}/33)",
+            RefreshBattleModeButton(_startPvpBattleButton, After333Localization.T("draft.battle"),
+                After333Localization.Tf("draft.battle_count", count),
                 _startPvpBattleButtonLabel, count >= 33);
             if (_startPveBattleButton != null) _startPveBattleButton.gameObject.SetActive(!isDeckBuilding);
             if (_startPvpBattleButton != null) _startPvpBattleButton.gameObject.SetActive(!isDeckBuilding);

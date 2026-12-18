@@ -95,7 +95,7 @@ namespace Project333.Tests.EditMode
                 }
 
                 var duplicate = new GameObject("DuplicateMusicPlayer").AddComponent<After333BackgroundMusic>();
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 Assert.That(duplicate == null, Is.True);
                 Assert.That(MusicPlayers().Single(), Is.SameAs(player));
 

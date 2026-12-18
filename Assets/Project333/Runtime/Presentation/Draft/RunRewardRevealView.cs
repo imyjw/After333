@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
+using Project333.Runtime.Presentation.Localization;
 using Project333.Runtime.Presentation.Settings;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace Project333.Runtime.Presentation.Draft
 {
-    public enum RunRewardRevealPhase { Hidden, Closed, Opening, WaitingForReceipt, Rewards, Error }
+    public enum RunRewardRevealPhase { Hidden, Closed, Opening, WaitingForReceipt, Rewards, Error, PackReveal }
 
     /// <summary>Run reward presentation only. Payment and the original receipt belong to the server.</summary>
     public sealed class RunRewardRevealView : MonoBehaviour
@@ -20,6 +21,7 @@ namespace Project333.Runtime.Presentation.Draft
         private static readonly Color Gold = new Color(1f, .78f, .32f);
         private Action _openRequested;
         private Action _confirmed;
+        private Action _openPacksRequested;
         private RectTransform _safeArea;
         private RectTransform _chest;
         private RectTransform _backEffects;
@@ -37,14 +39,28 @@ namespace Project333.Runtime.Presentation.Draft
         private Text _goldValue;
         private Text _ticketValue;
         private GameObject _ticketTile;
+        private Text _stardustValue;
+        private GameObject _stardustTile;
         private Text _cardSummary;
         private Text _wallet;
         private Button _confirmButton;
+        private Button _openPacksButton;
+        private Text _openPacksLabel;
+        private Button _skipOpeningButton;
+        private RectTransform _packPanel;
+        private Text _packProgress;
+        private Text _packTitle;
+        private Text _packRecord;
+        private RectTransform _packCardContent;
+        private Button _nextPackButton;
+        private Text _nextPackLabel;
+        private Button _skipPacksButton;
         private ScrollRect _scroll;
         private RectTransform _content;
         private readonly List<RectTransform> _rays = new List<RectTransform>();
         private readonly List<Image> _sparks = new List<Image>();
         private readonly List<GameObject> _rows = new List<GameObject>();
+        private readonly List<GameObject> _packCardRows = new List<GameObject>();
         private Sprite _glowSprite;
         private Texture2D _glowTexture;
         private RunRewardDisplayContent _receipt;
@@ -52,15 +68,21 @@ namespace Project333.Runtime.Presentation.Draft
         private float _ambientTime;
         private float _confirmDelay;
         private float _chestLayoutScale = 1f;
+        private int _packIndex;
+        private bool _skipToSummary;
         private bool _canOpen;
+        private int _closedWins;
+        private int _closedLosses;
+        private readonly List<KeyValuePair<Text, string>> _staticLabels = new List<KeyValuePair<Text, string>>();
         private Vector2 _lastSize;
         private Rect _lastSafeArea;
 
         public RunRewardRevealPhase Phase { get; private set; }
         public bool IsBusy => Phase == RunRewardRevealPhase.Opening || Phase == RunRewardRevealPhase.WaitingForReceipt;
-        public bool IsShowingRewards => Phase == RunRewardRevealPhase.Rewards;
+        public bool IsShowingRewards => Phase == RunRewardRevealPhase.Rewards || Phase == RunRewardRevealPhase.PackReveal;
+        public int CurrentPackIndex => _packIndex;
 
-        public static RunRewardRevealView Create(RectTransform parent, Action openRequested, Action confirmed)
+        public static RunRewardRevealView Create(RectTransform parent, Action openRequested, Action confirmed, Action openPacksRequested = null)
         {
             var root = new GameObject("RunRewardReveal", typeof(RectTransform));
             root.transform.SetParent(parent, false);
@@ -69,6 +91,8 @@ namespace Project333.Runtime.Presentation.Draft
             view.Build();
             view._openRequested = openRequested;
             view._confirmed = confirmed;
+            view._openPacksRequested = openPacksRequested;
+            view.SubscribeLanguageChanged();
             view.Hide();
             return view;
         }
@@ -79,13 +103,19 @@ namespace Project333.Runtime.Presentation.Draft
             gameObject.SetActive(true);
             Phase = RunRewardRevealPhase.Closed;
             _receipt = null;
+            _packIndex = 0;
+            _skipToSummary = false;
             _canOpen = canOpen;
-            _title.text = "런 종료";
-            _record.text = $"{wins}승  ·  {losses}패";
-            _hint.text = canOpen ? "상자를 눌러 보상을 확인하세요" :
-                checkingResult ? "전투 결과를 확인하고 있습니다" : "전투 결과 확인을 다시 시도하려면 상자를 누르세요";
+            _closedWins = wins;
+            _closedLosses = losses;
+            _title.text = After333Localization.T("reward.run_over");
+            _record.text = After333Localization.Tf("reward.closed_record", wins, losses);
+            _hint.text = After333Localization.T(canOpen ? "reward.hint_open" :
+                checkingResult ? "reward.hint_checking" : "reward.hint_retry");
             _chestButton.interactable = canOpen || !checkingResult;
             _panel.gameObject.SetActive(false);
+            _packPanel.gameObject.SetActive(false);
+            _skipOpeningButton.gameObject.SetActive(false);
             _chest.gameObject.SetActive(true);
             _chestGroup.alpha = 1;
             SetChestPose(0);
@@ -98,10 +128,28 @@ namespace Project333.Runtime.Presentation.Draft
             Phase = RunRewardRevealPhase.Opening;
             _elapsed = 0;
             _receipt = null;
+            _packIndex = 0;
+            _skipToSummary = false;
             _chestButton.interactable = false;
-            _hint.text = "보상 상자를 여는 중입니다";
+            _skipOpeningButton.gameObject.SetActive(true);
+            _hint.text = After333Localization.T("reward.hint_opening");
             PlayOpeningSound();
             return true;
+        }
+
+        public void SkipToSummary()
+        {
+            if (Phase == RunRewardRevealPhase.PackReveal)
+            {
+                ShowSummary();
+                return;
+            }
+
+            if (Phase == RunRewardRevealPhase.Opening || Phase == RunRewardRevealPhase.WaitingForReceipt)
+            {
+                _skipToSummary = true;
+                if (_receipt != null) ShowSummary();
+            }
         }
 
         private void PlayOpeningSound()
@@ -124,7 +172,8 @@ namespace Project333.Runtime.Presentation.Draft
         {
             if (receipt == null || (Phase != RunRewardRevealPhase.Opening && Phase != RunRewardRevealPhase.WaitingForReceipt)) return;
             _receipt = receipt;
-            if (Phase == RunRewardRevealPhase.WaitingForReceipt) ShowReceipt();
+            if (_skipToSummary) ShowSummary();
+            else if (Phase == RunRewardRevealPhase.WaitingForReceipt) ShowReceipt();
         }
 
         public void ShowError(string message)
@@ -132,10 +181,14 @@ namespace Project333.Runtime.Presentation.Draft
             if (Phase == RunRewardRevealPhase.Hidden || IsShowingRewards) return;
             Phase = RunRewardRevealPhase.Error;
             _receipt = null;
+            _packIndex = 0;
+            _skipToSummary = false;
             _canOpen = true;
             _hint.text = message;
             _chestButton.interactable = true;
             _panel.gameObject.SetActive(false);
+            _packPanel.gameObject.SetActive(false);
+            _skipOpeningButton.gameObject.SetActive(false);
             _chest.gameObject.SetActive(true);
             _chestGroup.alpha = 1;
             SetChestPose(0);
@@ -145,6 +198,8 @@ namespace Project333.Runtime.Presentation.Draft
         {
             Phase = RunRewardRevealPhase.Hidden;
             _receipt = null;
+            _packIndex = 0;
+            _skipToSummary = false;
             gameObject.SetActive(false);
         }
 
@@ -164,7 +219,7 @@ namespace Project333.Runtime.Presentation.Draft
                     else
                     {
                         Phase = RunRewardRevealPhase.WaitingForReceipt;
-                        _hint.text = "보상을 확인하고 있습니다…";
+                        _hint.text = After333Localization.T("reward.hint_confirming");
                     }
                 }
             }
@@ -173,23 +228,70 @@ namespace Project333.Runtime.Presentation.Draft
                 _chest.localScale = Vector3.one * _chestLayoutScale * (1f + .014f * Mathf.Sin(_ambientTime * 2.4f));
                 _glow.color = new Color(1, .68f, .18f, .15f + .035f * Mathf.Sin(_ambientTime * 2.4f));
             }
-            else if (IsShowingRewards)
+            else if (Phase == RunRewardRevealPhase.Rewards)
             {
                 _confirmDelay = Mathf.Max(0, _confirmDelay - delta);
                 _confirmButton.interactable = _confirmDelay <= 0;
+                if (_openPacksButton != null) _openPacksButton.interactable = _confirmDelay <= 0;
             }
             RefreshLayout();
         }
 
+        private void OnEnable()
+        {
+            // AddComponent enables the object before Build() has created the texts.
+            if (_hint == null) return;
+            SubscribeLanguageChanged();
+            RefreshLanguage();
+        }
+
+        private void SubscribeLanguageChanged()
+        {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            After333Localization.LanguageChanged += HandleLanguageChanged;
+        }
+
+        private void HandleLanguageChanged(GameLanguage _) => RefreshLanguage();
+
+        private void RefreshLanguage()
+        {
+            if (_hint == null) return;
+            foreach (var label in _staticLabels)
+                if (label.Key != null) label.Key.text = After333Localization.T(label.Value);
+            _hint.text = After333Localization.Relocalize(_hint.text, "reward.");
+            _record.text = After333Localization.Tf("reward.closed_record", _closedWins, _closedLosses);
+            if (_receipt == null) return;
+            _receipt = _receipt.Relocalized();
+            if (Phase == RunRewardRevealPhase.PackReveal)
+            {
+                ShowPackStep();
+            }
+            else if (Phase == RunRewardRevealPhase.Rewards)
+            {
+                var scrollPosition = _scroll.verticalNormalizedPosition;
+                var confirmDelay = _confirmDelay;
+                var interactable = _confirmButton.interactable;
+                ShowSummary();
+                _confirmDelay = confirmDelay;
+                _confirmButton.interactable = interactable;
+                if (_openPacksButton != null) _openPacksButton.interactable = interactable;
+                _scroll.verticalNormalizedPosition = scrollPosition;
+            }
+        }
+
         private void OnDisable()
         {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
             // An interrupted reveal restarts from authoritative run state on the next enable.
             Phase = RunRewardRevealPhase.Hidden;
             _receipt = null;
+            _packIndex = 0;
+            _skipToSummary = false;
         }
 
         private void OnDestroy()
         {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
             Release(_glowSprite);
             Release(_glowTexture);
         }
@@ -201,7 +303,7 @@ namespace Project333.Runtime.Presentation.Draft
             backdrop.raycastTarget = true; // Outside clicks never dismiss or reach the scene beneath.
             _safeArea = Rect("SafeArea", transform);
             Stretch(_safeArea);
-            _title = Text("Title", _safeArea, "런 종료", 46, Gold);
+            _title = LocalizedText("Title", _safeArea, "reward.run_over", 46, Gold);
             _record = Text("FinalRecord", _safeArea, "", 30, Color.white);
             _hint = Text("Hint", _safeArea, "", 26, new Color(.86f, .89f, .95f));
             _chest = Rect("RewardChest", _safeArea);
@@ -254,6 +356,8 @@ namespace Project333.Runtime.Presentation.Draft
                 _sparks.Add(spark);
             }
             BuildReceiptPanel();
+            BuildPackRevealPanel();
+            BuildSkipOpeningButton();
             if (closed == null || opened == null)
                 Debug.LogWarning("Run reward chest sprites are missing. Check RewardChestStates native sprite import.");
         }
@@ -264,14 +368,14 @@ namespace Project333.Runtime.Presentation.Draft
             NoticeTheme.Panel(panelImage, true);
             _panel = panelImage.rectTransform;
             Center(_panel, new Vector2(1440, 880), Vector2.zero);
-            var heading = Text("RewardTitle", _panel, "보상 획득", 54, Gold);
+            var heading = LocalizedText("RewardTitle", _panel, "reward.heading", 54, Gold);
             Top(heading.rectTransform, new Vector2(28, -24), new Vector2(-28, -82));
             _panelRecord = Text("RewardRecord", _panel, "", 34, new Color(.83f, .87f, .94f));
             Top(_panelRecord.rectTransform, new Vector2(28, -83), new Vector2(-28, -123));
             var goldTile = Image("GoldReward", _panel, new Color(.11f, .15f, .22f));
             NoticeTheme.Panel(goldTile, false);
             Top(goldTile.rectTransform, new Vector2(28, -145), new Vector2(-28, -244));
-            var goldLabel = Text("GoldLabel", goldTile.transform, "획득 골드", 30, new Color(.8f, .85f, .93f));
+            var goldLabel = LocalizedText("GoldLabel", goldTile.transform, "reward.label_gold", 30, new Color(.8f, .85f, .93f));
             Span(goldLabel.rectTransform, new Vector2(0, 0), new Vector2(.58f, 1), new Vector2(24, 0), new Vector2(-8, 0));
             goldLabel.alignment = TextAnchor.MiddleLeft;
             _goldValue = Text("GoldValue", goldTile.transform, "+0", 52, Gold);
@@ -281,13 +385,24 @@ namespace Project333.Runtime.Presentation.Draft
             NoticeTheme.Panel(ticketTile, false);
             Top(ticketTile.rectTransform, new Vector2(28, -251), new Vector2(-28, -310));
             _ticketTile = ticketTile.gameObject;
-            var ticketLabel = Text("TicketLabel", ticketTile.transform, "획득 티켓", 30, new Color(.8f, .85f, .93f));
+            var ticketLabel = LocalizedText("TicketLabel", ticketTile.transform, "reward.label_tickets", 30, new Color(.8f, .85f, .93f));
             Span(ticketLabel.rectTransform, Vector2.zero, new Vector2(.6f, 1), new Vector2(24, 0), Vector2.zero);
             ticketLabel.alignment = TextAnchor.MiddleLeft;
             _ticketValue = Text("TicketValue", ticketTile.transform, "", 38, Gold);
             Span(_ticketValue.rectTransform, new Vector2(.6f, 0), Vector2.one, Vector2.zero, new Vector2(-24, 0));
             _ticketValue.alignment = TextAnchor.MiddleRight;
-            _cardSummary = Text("CardSummary", _panel, "획득 카드", 34, Color.white);
+            // 2026-12-12 (CC-20261212-07): Stardust row (one per three run wins), placed by LayoutReceiptList.
+            var stardustTile = Image("StardustReward", _panel, Color.white);
+            NoticeTheme.Panel(stardustTile, false);
+            Top(stardustTile.rectTransform, new Vector2(28, -251), new Vector2(-28, -310));
+            _stardustTile = stardustTile.gameObject;
+            var stardustLabel = LocalizedText("StardustLabel", stardustTile.transform, "reward.label_stardust", 30, new Color(.8f, .85f, .93f));
+            Span(stardustLabel.rectTransform, Vector2.zero, new Vector2(.6f, 1), new Vector2(24, 0), Vector2.zero);
+            stardustLabel.alignment = TextAnchor.MiddleLeft;
+            _stardustValue = Text("StardustValue", stardustTile.transform, "", 38, Gold);
+            Span(_stardustValue.rectTransform, new Vector2(.6f, 0), Vector2.one, Vector2.zero, new Vector2(-24, 0));
+            _stardustValue.alignment = TextAnchor.MiddleRight;
+            _cardSummary = Text("CardSummary", _panel, After333Localization.T("reward.label_cards"), 34, Color.white);
             _cardSummary.alignment = TextAnchor.MiddleLeft;
             var scrollRoot = Rect("RewardList", _panel);
             _scroll = scrollRoot.gameObject.AddComponent<ScrollRect>();
@@ -335,46 +450,297 @@ namespace Project333.Runtime.Presentation.Draft
             confirmImage.rectTransform.anchorMin = confirmImage.rectTransform.anchorMax = new Vector2(.5f, 0);
             confirmImage.rectTransform.anchoredPosition = new Vector2(0, 64);
             _confirmButton = confirmImage.gameObject.AddComponent<Button>();
-            var label = Text("Label", confirmImage.transform, "확인", 36, Color.white);
+            var label = LocalizedText("Label", confirmImage.transform, "common.ok", 36, Color.white);
             Stretch(label.rectTransform);
             NoticeTheme.Button(_confirmButton);
             label.fontSize = 36;
             _confirmButton.onClick.AddListener(() =>
             {
-                if (!IsShowingRewards || !_confirmButton.interactable) return;
+                if (Phase != RunRewardRevealPhase.Rewards || !_confirmButton.interactable) return;
                 Hide();
                 _confirmed?.Invoke();
             });
+
+            var openPacksImage = Image("OpenPacks", _panel, Color.white);
+            Center(openPacksImage.rectTransform, new Vector2(380, 82), Vector2.zero);
+            openPacksImage.rectTransform.anchorMin = openPacksImage.rectTransform.anchorMax = new Vector2(.5f, 0);
+            openPacksImage.rectTransform.anchoredPosition = new Vector2(210, 64);
+            _openPacksButton = openPacksImage.gameObject.AddComponent<Button>();
+            _openPacksLabel = Text("OpenPacksLabel", openPacksImage.transform, After333Localization.T("shop.open_packs"), 34, Color.white);
+            Stretch(_openPacksLabel.rectTransform);
+            NoticeTheme.Button(_openPacksButton);
+            _openPacksLabel.fontSize = 34;
+            _openPacksButton.onClick.AddListener(() =>
+            {
+                if (Phase != RunRewardRevealPhase.Rewards || !_openPacksButton.interactable) return;
+                Hide();
+                _openPacksRequested?.Invoke();
+            });
+            _openPacksButton.gameObject.SetActive(false);
+
             _panel.gameObject.SetActive(false);
+        }
+
+        private void BuildPackRevealPanel()
+        {
+            var panelImage = Image("PackRevealPanel", _safeArea, Color.white);
+            NoticeTheme.Panel(panelImage, true);
+            _packPanel = panelImage.rectTransform;
+            Center(_packPanel, new Vector2(1440, 880), Vector2.zero);
+            _packProgress = Text("PackProgress", _packPanel, "", 32, new Color(.78f, .84f, .93f));
+            Top(_packProgress.rectTransform, new Vector2(28, -28), new Vector2(-28, -72));
+            _packTitle = Text("PackTitle", _packPanel, "", 44, Color.white);
+            Top(_packTitle.rectTransform, new Vector2(28, -80), new Vector2(-28, -148));
+            _packRecord = Text("PackRecord", _packPanel, "", 28, new Color(.75f, .81f, .90f));
+            Top(_packRecord.rectTransform, new Vector2(28, -152), new Vector2(-28, -190));
+
+            var cardFrame = Image("PackCardFrame", _packPanel, new Color(.03f, .045f, .07f, .55f));
+            Span(cardFrame.rectTransform, Vector2.zero, Vector2.one, new Vector2(32, 146), new Vector2(-32, -206));
+            _packCardContent = Rect("PackCardList", cardFrame.transform);
+            Stretch(_packCardContent);
+            var layout = _packCardContent.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(20, 20, 18, 18);
+            layout.spacing = 10;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+
+            var nextImage = Image("NextPack", _packPanel, Color.white);
+            Center(nextImage.rectTransform, new Vector2(360, 82), Vector2.zero);
+            nextImage.rectTransform.anchorMin = nextImage.rectTransform.anchorMax = new Vector2(.5f, 0);
+            nextImage.rectTransform.anchoredPosition = new Vector2(-180, 64);
+            _nextPackButton = nextImage.gameObject.AddComponent<Button>();
+            _nextPackLabel = Text("NextPackLabel", nextImage.transform, After333Localization.T("reward.next_pack"), 34, Color.white);
+            Stretch(_nextPackLabel.rectTransform);
+            NoticeTheme.Button(_nextPackButton);
+            _nextPackLabel.fontSize = 34;
+            _nextPackButton.onClick.AddListener(AdvancePackStep);
+
+            var skipImage = Image("SkipPacks", _packPanel, Color.white);
+            Center(skipImage.rectTransform, new Vector2(280, 82), Vector2.zero);
+            skipImage.rectTransform.anchorMin = skipImage.rectTransform.anchorMax = new Vector2(.5f, 0);
+            skipImage.rectTransform.anchoredPosition = new Vector2(180, 64);
+            _skipPacksButton = skipImage.gameObject.AddComponent<Button>();
+            var skipLabel = LocalizedText("SkipPacksLabel", skipImage.transform, "reward.skip", 34, Color.white);
+            Stretch(skipLabel.rectTransform);
+            NoticeTheme.Button(_skipPacksButton);
+            skipLabel.fontSize = 34;
+            _skipPacksButton.onClick.AddListener(SkipToSummary);
+
+            _packPanel.gameObject.SetActive(false);
+        }
+
+        private void BuildSkipOpeningButton()
+        {
+            var skipImage = Image("SkipOpening", _safeArea, Color.white);
+            Center(skipImage.rectTransform, new Vector2(240, 68), Vector2.zero);
+            skipImage.rectTransform.anchorMin = skipImage.rectTransform.anchorMax = new Vector2(1f, 1f);
+            skipImage.rectTransform.anchoredPosition = new Vector2(-150, -64);
+            _skipOpeningButton = skipImage.gameObject.AddComponent<Button>();
+            var label = LocalizedText("SkipOpeningLabel", skipImage.transform, "reward.skip", 30, Color.white);
+            Stretch(label.rectTransform);
+            NoticeTheme.Button(_skipOpeningButton);
+            label.fontSize = 30;
+            _skipOpeningButton.onClick.AddListener(SkipToSummary);
+            _skipOpeningButton.gameObject.SetActive(false);
         }
 
         private void ShowReceipt()
         {
             if (_receipt == null) return;
-            Phase = RunRewardRevealPhase.Rewards;
-            _confirmDelay = .25f;
-            _confirmButton.interactable = false;
+            if (!_skipToSummary && _receipt.PackGroups != null && _receipt.PackGroups.Count > 0)
+            {
+                _packIndex = 0;
+                ShowPackStep();
+                return;
+            }
+
+            ShowSummary();
+        }
+
+        private void AdvancePackStep()
+        {
+            if (Phase != RunRewardRevealPhase.PackReveal || _receipt == null) return;
+            _packIndex++;
+            if (_packIndex >= _receipt.PackGroups.Count)
+            {
+                ShowSummary();
+                return;
+            }
+
+            ShowPackStep();
+        }
+
+        private void ShowPackStep()
+        {
+            if (_receipt == null || _receipt.PackGroups == null || _packIndex < 0 || _packIndex >= _receipt.PackGroups.Count)
+            {
+                ShowSummary();
+                return;
+            }
+
+            Phase = RunRewardRevealPhase.PackReveal;
             _chest.gameObject.SetActive(false);
             _title.gameObject.SetActive(false);
             _record.gameObject.SetActive(false);
             _hint.gameObject.SetActive(false);
+            _skipOpeningButton.gameObject.SetActive(false);
+            _panel.gameObject.SetActive(false);
+            _packPanel.gameObject.SetActive(true);
+
+            var group = _receipt.PackGroups[_packIndex];
+            _packProgress.text = After333Localization.Tf("reward.pack_progress", _packIndex + 1, _receipt.PackGroups.Count);
+            _packTitle.text = group.Title;
+            _packTitle.color = PackTitleColor(group.PackKind);
+            _packRecord.text = _receipt.RecordText;
+            _nextPackLabel.text = After333Localization.T(
+                _packIndex + 1 >= _receipt.PackGroups.Count ? "reward.summary" : "reward.next_pack");
+
+            foreach (var row in _packCardRows) { row.SetActive(false); Release(row); }
+            _packCardRows.Clear();
+            foreach (var card in group.Cards)
+            {
+                AddPackStepCardRow(card.Label, "×" + card.Count);
+            }
+
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_packCardContent);
+            RefreshLayout();
+        }
+
+        private void AddPackStepCardRow(string cardName, string count)
+        {
+            var image = Image("PackCardRow", _packCardContent, new Color(.12f, .16f, .23f, .86f));
+            var size = image.gameObject.AddComponent<LayoutElement>();
+            size.minHeight = 82;
+            size.preferredHeight = 82;
+            var nameText = Text("PackCardName", image.transform, cardName, 34, Color.white);
+            Span(nameText.rectTransform, Vector2.zero, Vector2.one, new Vector2(22, 8), new Vector2(-130, -8));
+            nameText.alignment = TextAnchor.MiddleLeft;
+            var countText = Text("PackCardCount", image.transform, count, 36, Gold);
+            Span(countText.rectTransform, new Vector2(1, 0), Vector2.one, new Vector2(-124, 0), new Vector2(-22, 0));
+            countText.alignment = TextAnchor.MiddleRight;
+            _packCardRows.Add(image.gameObject);
+        }
+
+        private void ShowSummary()
+        {
+            if (_receipt == null) return;
+            Phase = RunRewardRevealPhase.Rewards;
+            _confirmDelay = .25f;
+            _confirmButton.interactable = false;
+            var showOpenPacks = _receipt.HasUnopenedPackRewards && _openPacksRequested != null;
+            if (_openPacksButton != null)
+            {
+                _openPacksButton.gameObject.SetActive(showOpenPacks);
+                _openPacksButton.interactable = false;
+                if (showOpenPacks && _openPacksLabel != null)
+                    _openPacksLabel.text = After333Localization.Tf("reward.open_packs_count", _receipt.UnopenedPackTotalCount);
+            }
+            if (_confirmButton != null && _confirmButton.transform is RectTransform confirmRt)
+                confirmRt.anchoredPosition = new Vector2(showOpenPacks ? -210 : 0, 64);
+            _chest.gameObject.SetActive(false);
+            _title.gameObject.SetActive(false);
+            _record.gameObject.SetActive(false);
+            _hint.gameObject.SetActive(false);
+            _skipOpeningButton.gameObject.SetActive(false);
+            _packPanel.gameObject.SetActive(false);
             _panel.gameObject.SetActive(true);
             _panelRecord.text = _receipt.RecordText;
             _goldValue.text = _receipt.GoldText;
             _ticketTile.SetActive(_receipt.TicketAmount > 0);
             _ticketValue.text = _receipt.TicketText;
+            _stardustTile.SetActive(_receipt.StardustAmount > 0);
+            _stardustValue.text = _receipt.StardustText;
             _cardSummary.text = _receipt.CardSummaryText;
             _wallet.text = _receipt.CurrentGoldText;
             foreach (var row in _rows) { row.SetActive(false); Release(row); }
             _rows.Clear();
-            foreach (var row in _receipt.Rows) AddRow(row.Label, "×" + row.Count);
-            if (_receipt.Rows.Count == 0) AddRow(string.IsNullOrEmpty(_receipt.EmptyMessage) ? "획득한 카드가 없습니다." : _receipt.EmptyMessage, "");
+            var hasPacks = _receipt.PackGroups != null && _receipt.PackGroups.Count > 0;
+            if (hasPacks)
+            {
+                foreach (var group in _receipt.PackGroups)
+                {
+                    AddPackHeaderRow(group.Title, After333Localization.Tf("reward.group_count", group.TotalCardCount), group.PackKind);
+                    foreach (var card in group.Cards)
+                    {
+                        AddRow("  " + card.Label, "×" + card.Count);
+                    }
+                }
+                if (_receipt.ExtraRows != null)
+                {
+                    foreach (var extra in _receipt.ExtraRows) AddRow(extra.Label, "×" + extra.Count);
+                }
+            }
+            else
+            {
+                foreach (var row in _receipt.Rows)
+                {
+                    if (!row.IsCard) AddPackHeaderRow(row.Label, After333Localization.Tf("reward.pack_count", row.Count), row.CardId);
+                    else AddRow(row.Label, "×" + row.Count);
+                }
+            }
+            // CC-20261213-03: copies that became gold because the card already had every copy for Lv.3.
+            if (_receipt.SurplusGold > 0) AddRow(_receipt.SurplusRowLabel, _receipt.SurplusRowValue);
+            if (!hasPacks && _receipt.Rows.Count == 0 && _receipt.SurplusGold <= 0)
+                AddRow(string.IsNullOrEmpty(_receipt.EmptyMessage) ? After333Localization.T("reward.no_cards_row") : _receipt.EmptyMessage, "");
             LayoutReceiptList();
             MeasureRows();
             LayoutRebuilder.ForceRebuildLayoutImmediate(_content);
             _scroll.StopMovement();
             _scroll.verticalNormalizedPosition = 1;
             RefreshLayout();
+        }
+
+        private void AddPackHeaderRow(string title, string countLabel, string packKind)
+        {
+            var image = Image("RewardPackHeader", _content, PackHeaderBackground(packKind));
+            var size = image.gameObject.AddComponent<LayoutElement>();
+            size.minHeight = 64;
+            size.preferredHeight = 64;
+            var nameText = Text("Name", image.transform, title, 30, PackTitleColor(packKind));
+            Span(nameText.rectTransform, Vector2.zero, Vector2.one, new Vector2(16, 8), new Vector2(-126, -8));
+            nameText.alignment = TextAnchor.MiddleLeft;
+            var countText = Text("Count", image.transform, countLabel, 28, new Color(.84f, .89f, .96f));
+            Span(countText.rectTransform, new Vector2(1, 0), Vector2.one, new Vector2(-122, 0), new Vector2(-18, 0));
+            countText.alignment = TextAnchor.MiddleRight;
+            _rows.Add(image.gameObject);
+        }
+
+        private static Color PackTitleColor(string packKind)
+        {
+            if (string.IsNullOrWhiteSpace(packKind)) return Color.white;
+            switch (packKind.Trim().ToLowerInvariant())
+            {
+                // docs/economy_design.md §8: Common/Uncommon milestone packs stay understated.
+                case RunRewardDisplayContent.CommonPackKind:
+                case RunRewardDisplayContent.UncommonPackKind:
+                    return new Color(.88f, .92f, .97f);
+                case RunRewardDisplayContent.RarePackKind:
+                    return new Color(.48f, .78f, 1f);
+                case RunRewardDisplayContent.UniquePackKind:
+                    return new Color(1f, .52f, .54f);
+                case RunRewardDisplayContent.LegendaryPackKind:
+                    return Gold;
+                default:
+                    return Color.white;
+            }
+        }
+
+        private static Color PackHeaderBackground(string packKind)
+        {
+            if (string.IsNullOrWhiteSpace(packKind)) return new Color(.16f, .21f, .30f, .92f);
+            switch (packKind.Trim().ToLowerInvariant())
+            {
+                case RunRewardDisplayContent.RarePackKind:
+                    return new Color(.11f, .21f, .34f, .92f);
+                case RunRewardDisplayContent.UniquePackKind:
+                    return new Color(.28f, .13f, .17f, .92f);
+                case RunRewardDisplayContent.LegendaryPackKind:
+                    return new Color(.29f, .23f, .11f, .92f);
+                default:
+                    return new Color(.16f, .21f, .30f, .92f);
+            }
         }
 
         private void AddRow(string name, string count)
@@ -436,6 +802,11 @@ namespace Project333.Runtime.Presentation.Draft
             var scale = Mathf.Min(safeSize.x * .94f / 1440, safeSize.y * .94f / 880);
             _panel.sizeDelta = new Vector2(safeSize.x * .94f / scale, 880);
             _panel.localScale = Vector3.one * scale;
+            if (_packPanel != null)
+            {
+                _packPanel.sizeDelta = _panel.sizeDelta;
+                _packPanel.localScale = _panel.localScale;
+            }
             var chestScale = Mathf.Min(safeSize.x / 1000, safeSize.y / 1100);
             var chestLayoutScale = 1.8f * chestScale;
             // Scale the whole chest, including its light and particles, without losing the animation pulse.
@@ -470,7 +841,16 @@ namespace Project333.Runtime.Presentation.Draft
 
         private void LayoutReceiptList()
         {
-            var top = _receipt.TicketAmount > 0 ? 324 : 266;
+            // Optional rows (tickets, then Stardust) stack under the gold row, 58 units each.
+            var rows = 0;
+            if (_receipt.TicketAmount > 0) rows++;
+            if (_receipt.StardustAmount > 0)
+            {
+                var y = 251 + 58 * rows;
+                Top((RectTransform)_stardustTile.transform, new Vector2(28, -y), new Vector2(-28, -y - 59));
+                rows++;
+            }
+            var top = 266 + 58 * rows;
             Top(_cardSummary.rectTransform, new Vector2(30, -top), new Vector2(-30, -top - 43));
             Span((RectTransform)_scroll.transform, Vector2.zero, Vector2.one, new Vector2(28, 156), new Vector2(-28, -top - 56));
         }
@@ -509,6 +889,14 @@ namespace Project333.Runtime.Presentation.Draft
             image.raycastTarget = false;
             return image;
         }
+        // Fixed labels: remembered with their key so a language change rewrites them.
+        private Text LocalizedText(string name, Transform parent, string key, int size, Color color)
+        {
+            var text = Text(name, parent, After333Localization.T(key), size, color);
+            _staticLabels.Add(new KeyValuePair<Text, string>(text, key));
+            return text;
+        }
+
         private static Text Text(string name, Transform parent, string value, int size, Color color)
         {
             var text = Rect(name, parent).gameObject.AddComponent<Text>();

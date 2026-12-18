@@ -89,8 +89,8 @@ namespace Project333.Tests.EditMode
             var importer=AssetImporter.GetAtPath(PortraitPath) as TextureImporter;Assert.That(importer.spriteImportMode,Is.EqualTo(SpriteImportMode.Single));
             Assert.That(importer.isReadable,Is.False);Assert.That(importer.filterMode,Is.EqualTo(FilterMode.Point));Assert.That(importer.mipmapEnabled,Is.False);
             Assert.That(importer.textureCompression,Is.EqualTo(TextureImporterCompression.Uncompressed));
-            // The extracted 512px spear frame was replaced by the standard 1086x1448 card frame art (committed 2026-10-12).
-            var cardImage=ReadPng(PortraitPath);Assert.That(cardImage.width,Is.EqualTo(1086));Assert.That(cardImage.height,Is.EqualTo(1448));
+            // Single blank-base multilingual card artwork uses the unified 768x1024 3:4 portrait size (2026-12-15).
+            var cardImage=ReadPng(PortraitPath);Assert.That(cardImage.width,Is.EqualTo(768));Assert.That(cardImage.height,Is.EqualTo(1024));
             Assert.That(portrait.rect,Is.EqualTo(new Rect(0,0,cardImage.width,cardImage.height)));
             Assert.That(portrait.pivot,Is.EqualTo(new Vector2(cardImage.width/2f,cardImage.height/2f)));Assert.That(portrait.vertices.Length,Is.EqualTo(4));
             Assert.That(AssetDatabase.LoadAllAssetsAtPath(PortraitPath).OfType<Sprite>().Count(),Is.EqualTo(1),"A whole8-frame sheet cannot become a card portrait.");

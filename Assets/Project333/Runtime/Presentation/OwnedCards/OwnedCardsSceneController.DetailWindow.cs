@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Project333.Runtime.Domain.Cards;
 using Project333.Runtime.Infrastructure.Data;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -47,6 +48,8 @@ namespace Project333.Runtime.Presentation.OwnedCards
         private static readonly Color LevelUpArrowColor = new Color(1f, .83f, .3f, 1f);
         private static readonly Color LevelUpReadyIncreaseColor = new Color(.71f, 1f, .67f, 1f);
         private static readonly Color LevelUpReadyGoldColor = new Color(1f, .89f, .46f, 1f);
+        // 2026-12-12 (CC-20261212-07): Stardust cost shown after the gold cost.
+        private static readonly Color LevelUpReadyStardustColor = new Color(1f, .82f, .32f, 1f);
 
         private static readonly Dictionary<string, Sprite> s_spellDetailSprites = new Dictionary<string, Sprite>(StringComparer.Ordinal);
         private static Sprite s_levelUpReadySprite;
@@ -95,9 +98,12 @@ namespace Project333.Runtime.Presentation.OwnedCards
         private const float LevelUpGoldIconSize = 40f;
         private RectTransform _upgradeGoldRow;
         private Text _upgradeGoldText;
+        private Text _upgradeStardustText;
+        private RectTransform _upgradeStardustIcon;
         private RectTransform _upgradeArrowBadge;
         private Button _detailPreviousCardButton;
         private Button _detailNextCardButton;
+        private Text _detailCloseButtonLabel;
 
         private void BuildDetailWindowLayout()
         {
@@ -240,6 +246,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             Region(_detailStatGrid, RightColumnMin, .3f, RightColumnMax, StatGridTop);
             EnsureDetailEffectBox(panel);
             BuildLevelUpButton();
+            EnsureCopyPurchaseUi(panel);
 
             _detailStatusText = GalleryLabel(panel, "DetailStatusText", _statusText != null ? _statusText.text : string.Empty,
                 16, DetailMutedTextColor, TextAnchor.MiddleCenter);
@@ -254,8 +261,8 @@ namespace Project333.Runtime.Presentation.OwnedCards
             _detailCloseButton.targetGraphic = close.GetComponent<Image>();
             _detailCloseButton.onClick.RemoveListener(CloseCardDetailFromUi);
             _detailCloseButton.onClick.AddListener(CloseCardDetailFromUi);
-            var closeLabel = GalleryLabel(close, "Label", "닫기", 23, DetailTextColor, TextAnchor.MiddleCenter);
-            StretchFull(closeLabel.rectTransform);
+            _detailCloseButtonLabel = GalleryLabel(close, "Label", After333Localization.T("common.close"), 23, DetailTextColor, TextAnchor.MiddleCenter);
+            StretchFull(_detailCloseButtonLabel.rectTransform);
 
             _detailPreviousCardButton = DetailCardArrow(panel, "PreviousCardButton", "<", false);
             _detailPreviousCardButton.onClick.RemoveListener(ShowPreviousCardDetailFromUi);
@@ -484,6 +491,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             Region(_upgradeGoldRow, .03f, .17f, .97f, .51f);
             var row = GalleryComponent<HorizontalLayoutGroup>(_upgradeGoldRow);
             ConfigureIconRow(row, 5f);
+            row.spacing = 3f; // Six items on one line since the Stardust cost (2026-12-12).
             var legacyIncrease = button.Find("IncreaseText");
             if (legacyIncrease != null && legacyIncrease.parent != _upgradeGoldRow) legacyIncrease.SetParent(_upgradeGoldRow, false);
             _upgradeIncreaseText = DetailLabel(_upgradeGoldRow, "IncreaseText", LevelUpDetailFontSize, TextAnchor.MiddleCenter);
@@ -501,10 +509,22 @@ namespace Project333.Runtime.Presentation.OwnedCards
             _upgradeGoldText = DetailLabel(_upgradeGoldRow, "GoldCostText", LevelUpDetailFontSize, TextAnchor.MiddleCenter);
             _upgradeGoldText.horizontalOverflow = HorizontalWrapMode.Overflow;
             _upgradeGoldText.verticalOverflow = VerticalWrapMode.Overflow;
+            _upgradeStardustIcon = GalleryRect(_upgradeGoldRow, "StardustIcon");
+            var stardustImage = GalleryComponent<RawImage>(_upgradeStardustIcon);
+            stardustImage.texture = Resources.Load<Texture2D>(AccountWalletView.StardustResourcePath);
+            stardustImage.raycastTarget = false;
+            var stardustLayout = GalleryComponent<LayoutElement>(_upgradeStardustIcon);
+            stardustLayout.preferredWidth = LevelUpGoldIconSize;
+            stardustLayout.preferredHeight = LevelUpGoldIconSize;
+            _upgradeStardustText = DetailLabel(_upgradeGoldRow, "StardustCostText", LevelUpDetailFontSize, TextAnchor.MiddleCenter);
+            _upgradeStardustText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _upgradeStardustText.verticalOverflow = VerticalWrapMode.Overflow;
             _upgradeIncreaseText.transform.SetSiblingIndex(0);
             _upgradeCostSpacer.SetSiblingIndex(1);
             goldIcon.SetSiblingIndex(2);
             _upgradeGoldText.transform.SetSiblingIndex(3);
+            _upgradeStardustIcon.SetSiblingIndex(4);
+            _upgradeStardustText.transform.SetSiblingIndex(5);
 
             _upgradeArrowBadge = GalleryRect(button, "LevelUpArrow");
             _upgradeArrowBadge.anchorMin = _upgradeArrowBadge.anchorMax = new Vector2(1f, 1f);
@@ -790,13 +810,14 @@ namespace Project333.Runtime.Presentation.OwnedCards
             EnsureLevelUpButtonSpritesLoaded();
             var model = _detailModel;
             var ready = model != null && model.ButtonState == OwnedCardUpgradeButtonState.Ready;
-            if (_upgradeButtonLabel != null) _upgradeButtonLabel.text = model?.ButtonTitle ?? "강화 불가";
+            if (_upgradeButtonLabel != null) _upgradeButtonLabel.text = model?.ButtonTitle ?? After333Localization.T("collection.not_upgradeable");
             var hasDetailLines = model != null && model.ButtonShowsGoldCost;
             if (_upgradeIncreaseText != null)
             {
                 _upgradeIncreaseText.text = model?.ButtonIncreaseText ?? string.Empty;
                 // Long gains (e.g. "마스터 공격력+3", "공격력+1 체력+1") step down so the merged line stays inside the button.
-                _upgradeIncreaseText.fontSize = _upgradeIncreaseText.text.Length > 7 ? 24 : LevelUpDetailFontSize;
+                // With the Stardust cost (2026-12-12) the line holds gain + gold + Stardust, so long gains step down to 20.
+                _upgradeIncreaseText.fontSize = _upgradeIncreaseText.text.Length > 7 ? 20 : LevelUpDetailFontSize;
                 _upgradeIncreaseText.color = ready ? LevelUpReadyIncreaseColor : DetailMutedTextColor;
                 _upgradeIncreaseText.gameObject.SetActive(hasDetailLines);
             }
@@ -806,6 +827,11 @@ namespace Project333.Runtime.Presentation.OwnedCards
             {
                 _upgradeGoldText.text = hasDetailLines ? model.RequiredGold.ToString() : string.Empty;
                 _upgradeGoldText.color = ready ? LevelUpReadyGoldColor : DetailMutedTextColor;
+            }
+            if (_upgradeStardustText != null)
+            {
+                _upgradeStardustText.text = hasDetailLines ? model.RequiredStardust.ToString() : string.Empty;
+                _upgradeStardustText.color = ready ? LevelUpReadyStardustColor : DetailMutedTextColor;
             }
             if (_upgradeButtonLabel != null)
                 Region(_upgradeButtonLabel.rectTransform, .03f, hasDetailLines ? LevelUpTitleBottom : .1f, .97f, hasDetailLines ? LevelUpTitleTop : .9f);
@@ -986,7 +1012,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 case OwnedCardCostResource.Mana: return Resources.Load<Texture2D>(ResourceIconFolder + "Mana");
                 case OwnedCardCostResource.Qi: return Resources.Load<Texture2D>(ResourceIconFolder + "Qi");
                 case OwnedCardCostResource.Power: return Resources.Load<Texture2D>(ResourceIconFolder + "Power");
-                default: return Resources.Load<Texture2D>(ResourceIconFolder + "Gold");
+                default: return Resources.Load<Texture2D>(ResourceIconFolder + "ServerGoldIcon256");
             }
         }
 

@@ -45,6 +45,8 @@ namespace Project333.Runtime.Application.Services
 
                 if (playerState.Hand.Count >= playerState.MaxHandSize)
                 {
+                    // The drawn card is lost; record it so both players see which card it was.
+                    battleState.RecordDiscardedDraw(playerState.Id, sourceCardId, cardId);
                     continue;
                 }
 

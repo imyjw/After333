@@ -37,7 +37,7 @@ namespace Project333.Tests.EditMode
                 var fixture = new Fixture();
                 try
                 {
-                    fixture.WarmResources(); yield return null;
+                    fixture.WarmResources(); yield return PlayerLoopFrames.Next();
                     var source = reverse ? fixture.Right : fixture.Left; var target = reverse ? fixture.Left : fixture.Right;
                     var origin = source.GetVisualWorldPosition(); var targetOrigin = target.GetVisualWorldPosition();
                     var size = source.GetComponentsInChildren<Image>(true).Single(i => i.name == "OccupantVisual").rectTransform.sizeDelta;
@@ -46,7 +46,7 @@ namespace Project333.Tests.EditMode
                     AssertState(source, "Attack"); AssertState(target, "Idle"); Assert.That(fixture.PopupCount, Is.Zero);
                     Assert.That(IsVisible(fixture.Projectile) || IsVisible(fixture.Impact), Is.False, "The cannon charges before emitting a projectile.");
                     if (!reverse) fixture.Capture("mana-cannon-charge.png");
-                    while (!IsVisible(fixture.Projectile) && !completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return null;
+                    while (!IsVisible(fixture.Projectile) && !completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return PlayerLoopFrames.Next();
                     Assert.That(IsVisible(fixture.Projectile), Is.True, "Charged cannon must emit its native mana projectile.");
                     yield return new WaitForSecondsRealtime(.08f);
                     Assert.That(IsVisible(fixture.Projectile), Is.True); Assert.That(fixture.PopupCount, Is.Zero, "Damage must wait until the projectile reaches its target.");
@@ -58,7 +58,7 @@ namespace Project333.Tests.EditMode
                     var sawHurt = false;
                     while ((!IsVisible(fixture.Impact) || fixture.PopupCount == 0) && !completion.Done && Time.realtimeSinceStartup < completion.Deadline)
                     {
-                        sawHurt |= IsState(target, "BeAttacked"); yield return null;
+                        sawHurt |= IsState(target, "BeAttacked"); yield return PlayerLoopFrames.Next();
                     }
                     Assert.That(IsVisible(fixture.Impact), Is.True); Assert.That(fixture.PopupCount, Is.EqualTo(1));
                     Assert.That(IsVisible(fixture.Projectile), Is.False); fixture.AssertImpact(target);
@@ -68,7 +68,7 @@ namespace Project333.Tests.EditMode
                     while (!completion.Done && Time.realtimeSinceStartup < completion.Deadline)
                     {
                         sawHurt |= IsState(target, "BeAttacked");
-                        Assert.That(Vector3.Distance(source.GetVisualWorldPosition(), origin), Is.LessThan(.02f)); yield return null;
+                        Assert.That(Vector3.Distance(source.GetVisualWorldPosition(), origin), Is.LessThan(.02f)); yield return PlayerLoopFrames.Next();
                     }
                     Assert.That(completion.Done, Is.True); Assert.That(sawHurt, Is.True);
                     AssertState(source, "Idle"); AssertState(target, "Idle"); fixture.AssertHiddenAndSilent();
@@ -88,16 +88,16 @@ namespace Project333.Tests.EditMode
             yield return new EnterPlayMode(); var fixture = new Fixture(); var oldScale = Time.timeScale; var oldVolume = AudioListener.volume;
             try
             {
-                fixture.WarmResources(); yield return null; Time.timeScale = 0f; AudioListener.volume = 0f;
+                fixture.WarmResources(); yield return PlayerLoopFrames.Next(); Time.timeScale = 0f; AudioListener.volume = 0f;
                 fixture.Shot(fixture.Left, fixture.Right); var deadline = Time.realtimeSinceStartup + 3f;
-                while (!IsVisible(fixture.Projectile) && Time.realtimeSinceStartup < deadline) yield return null;
+                while (!IsVisible(fixture.Projectile) && Time.realtimeSinceStartup < deadline) yield return PlayerLoopFrames.Next();
                 Assert.That(IsVisible(fixture.Projectile), Is.True); Assert.That(AudioListener.volume, Is.Zero); fixture.AssertFlight(fixture.Left, fixture.Right);
                 Assert.That(fixture.Projectile.raycastTarget, Is.False); Assert.That(fixture.Projectile.GetComponentInParent<CanvasGroup>().blocksRaycasts, Is.False);
                 var audio = fixture.Effect.GetComponents<AudioSource>(); Assert.That(audio.Length, Is.EqualTo(1)); var emitter = audio[0];
                 var position = fixture.Projectile.rectTransform.position; yield return new WaitForSecondsRealtime(.07f);
                 Assert.That(Vector3.Distance(position, fixture.Projectile.rectTransform.position), Is.GreaterThan(.01f), "Flight advances while the scaled clock is paused.");
                 fixture.Right.SetVisualWorldPosition(fixture.Right.GetVisualWorldPosition() + new Vector3(10, -5, 0));
-                while (!IsVisible(fixture.Impact) && Time.realtimeSinceStartup < deadline) yield return null;
+                while (!IsVisible(fixture.Impact) && Time.realtimeSinceStartup < deadline) yield return PlayerLoopFrames.Next();
                 Assert.That(IsVisible(fixture.Impact), Is.True); fixture.AssertImpact(fixture.Right);
                 Assert.That(AudioListener.volume, Is.Zero); Assert.That(fixture.Impact.raycastTarget, Is.False);
                 Assert.That(fixture.Effect.GetComponents<AudioSource>().Single(), Is.SameAs(emitter));
@@ -105,12 +105,12 @@ namespace Project333.Tests.EditMode
                 for (var i = 0; i < 4; i++) fixture.Shot(fixture.Right, fixture.Left);
                 Assert.That(fixture.Effect.GetComponents<AudioSource>().Single(), Is.SameAs(emitter));
                 deadline = Time.realtimeSinceStartup + 3f;
-                while (!IsVisible(fixture.Impact) && Time.realtimeSinceStartup < deadline) yield return null;
+                while (!IsVisible(fixture.Impact) && Time.realtimeSinceStartup < deadline) yield return PlayerLoopFrames.Next();
                 Assert.That(IsVisible(fixture.Impact), Is.True); fixture.AssertImpact(fixture.Left);
                 var reboundCanvas = fixture.Impact.GetComponentInParent<Canvas>();
                 Assert.That(reboundCanvas.overrideSorting, Is.True, "Moving the reused overlay between root Canvases retains its own sorting.");
                 Assert.That(reboundCanvas.sortingOrder, Is.EqualTo(4905));
-                while ((IsVisible(fixture.Impact) || emitter.isPlaying) && Time.realtimeSinceStartup < deadline) yield return null;
+                while ((IsVisible(fixture.Impact) || emitter.isPlaying) && Time.realtimeSinceStartup < deadline) yield return PlayerLoopFrames.Next();
                 fixture.AssertHiddenAndSilent(); Assert.That(AudioListener.volume, Is.Zero);
             }
             finally { Time.timeScale = oldScale; AudioListener.volume = oldVolume; fixture.Dispose(); }
@@ -127,15 +127,15 @@ namespace Project333.Tests.EditMode
                 var fixture = new Fixture();
                 try
                 {
-                    fixture.WarmResources(); yield return null; var completion = fixture.Play(fixture.Request(false));
+                    fixture.WarmResources(); yield return PlayerLoopFrames.Next(); var completion = fixture.Play(fixture.Request(false));
                     if (waitForFlight)
                     {
-                        while (!IsVisible(fixture.Projectile) && Time.realtimeSinceStartup < completion.Deadline) yield return null;
+                        while (!IsVisible(fixture.Projectile) && Time.realtimeSinceStartup < completion.Deadline) yield return PlayerLoopFrames.Next();
                         Assert.That(IsVisible(fixture.Projectile), Is.True);
                     }
                     else yield return new WaitForSecondsRealtime(.1f);
                     fixture.Bootstrapper.CancelCombatPresentation(); fixture.AssertHiddenAndSilent();
-                    while (!completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return null;
+                    while (!completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return PlayerLoopFrames.Next();
                     Assert.That(completion.Done, Is.True); yield return new WaitForSecondsRealtime(.8f);
                     Assert.That(fixture.PopupCount, Is.Zero); fixture.AssertHiddenAndSilent();
                     AssertState(fixture.Left, "Idle"); AssertState(fixture.Right, "Idle");
@@ -154,12 +154,12 @@ namespace Project333.Tests.EditMode
             yield return new EnterPlayMode(); var fixture = new Fixture();
             try
             {
-                fixture.WarmResources(); yield return null; var completion = fixture.Play(fixture.Request(false));
-                while (!IsVisible(fixture.Projectile) && Time.realtimeSinceStartup < completion.Deadline) yield return null;
+                fixture.WarmResources(); yield return PlayerLoopFrames.Next(); var completion = fixture.Play(fixture.Request(false));
+                while (!IsVisible(fixture.Projectile) && Time.realtimeSinceStartup < completion.Deadline) yield return PlayerLoopFrames.Next();
                 Assert.That(IsVisible(fixture.Projectile), Is.True);
                 fixture.Right.GetComponent<TileView>().Present(Unit(PlayerId.AI, "replacement-target"));
                 fixture.Right.SetTile("replacement", "ManaCannon", true);
-                while (!completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return null;
+                while (!completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return PlayerLoopFrames.Next();
                 Assert.That(completion.Done, Is.True); yield return new WaitForSecondsRealtime(.6f);
                 Assert.That(fixture.PopupCount, Is.Zero); fixture.AssertHiddenAndSilent(); AssertState(fixture.Right, "Idle");
                 Assert.That(fixture.Right.GetComponents<AudioSource>().Any(a => a.isPlaying), Is.False);
@@ -176,16 +176,16 @@ namespace Project333.Tests.EditMode
             yield return new EnterPlayMode(); var fixture = new Fixture();
             try
             {
-                fixture.WarmResources(); yield return null;
+                fixture.WarmResources(); yield return PlayerLoopFrames.Next();
                 foreach (var disable in new[] { "source", "target", "effect" })
                 {
                     fixture.Shot(fixture.Left, fixture.Right); var deadline = Time.realtimeSinceStartup + 3f;
-                    while (!IsVisible(fixture.Projectile) && Time.realtimeSinceStartup < deadline) yield return null;
+                    while (!IsVisible(fixture.Projectile) && Time.realtimeSinceStartup < deadline) yield return PlayerLoopFrames.Next();
                     Assert.That(IsVisible(fixture.Projectile), Is.True);
                     if (disable == "source") fixture.Left.enabled = false;
                     else if (disable == "target") fixture.Right.enabled = false;
                     else fixture.Effect.enabled = false;
-                    yield return null; fixture.AssertHiddenAndSilent();
+                    yield return PlayerLoopFrames.Next(); fixture.AssertHiddenAndSilent();
                     fixture.Left.enabled = true; fixture.Right.enabled = true; fixture.Effect.enabled = true;
                     yield return new WaitForSecondsRealtime(.7f); fixture.AssertHiddenAndSilent();
                 }
@@ -201,12 +201,12 @@ namespace Project333.Tests.EditMode
             yield return new EnterPlayMode(); var fixture = new Fixture();
             try
             {
-                fixture.WarmResources(); yield return null; var completion = fixture.Play(fixture.Request(true));
-                while (!IsState(fixture.Right, "Death") && !completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return null;
+                fixture.WarmResources(); yield return PlayerLoopFrames.Next(); var completion = fixture.Play(fixture.Request(true));
+                while (!IsState(fixture.Right, "Death") && !completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return PlayerLoopFrames.Next();
                 AssertState(fixture.Right, "Death"); var deathStart = Time.realtimeSinceStartup;
                 yield return new WaitForSecondsRealtime(.4f); Assert.That(completion.Done, Is.False, "The full authored destruction clip remains visible.");
                 fixture.Capture("mana-cannon-death.png");
-                while (!completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return null;
+                while (!completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return PlayerLoopFrames.Next();
                 Assert.That(completion.Done, Is.True); Assert.That(Time.realtimeSinceStartup - deathStart, Is.GreaterThanOrEqualTo(.9f));
                 AssertState(fixture.Right, "Death"); AssertState(fixture.Left, "Idle"); fixture.AssertHiddenAndSilent();
                 Assert.That(fixture.Right.GetComponent<TileView>().CurrentOccupant.CurrentHp, Is.EqualTo(100));
@@ -222,9 +222,9 @@ namespace Project333.Tests.EditMode
             yield return new EnterPlayMode(); var fixture = new Fixture();
             try
             {
-                fixture.WarmResources(); yield return null; fixture.Shot(fixture.Left, fixture.Right);
+                fixture.WarmResources(); yield return PlayerLoopFrames.Next(); fixture.Shot(fixture.Left, fixture.Right);
                 var host = fixture.Effect.gameObject; Assert.That(host.GetComponents<AudioSource>().Length, Is.EqualTo(1));
-                Object.Destroy(fixture.Effect); yield return null; yield return null;
+                Object.Destroy(fixture.Effect); yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 Assert.That(host, Is.Not.Null); Assert.That(host.GetComponents<AudioSource>().Length, Is.Zero);
                 Assert.That(fixture.Root.GetComponentsInChildren<Image>(true).Any(i => i.name == "ManaCannonProjectile" || i.name == "ManaCannonImpact"), Is.False);
             }

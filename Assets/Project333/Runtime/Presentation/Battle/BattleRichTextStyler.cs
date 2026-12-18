@@ -1,5 +1,6 @@
 using System;
 using System.Text;
+using Project333.Runtime.Presentation.Localization;
 
 namespace Project333.Runtime.Presentation.Battle
 {
@@ -264,7 +265,7 @@ namespace Project333.Runtime.Presentation.Battle
 
         private static string StyleLogLine(string line)
         {
-            var color = "#DCE6F2";
+            var color = DefaultLogLineColor;
 
             if (ContainsAny(line, "회복", "HP +"))
             {
@@ -307,8 +308,29 @@ namespace Project333.Runtime.Presentation.Battle
                 color = "#E4D6FF";
             }
 
+            if (color == DefaultLogLineColor && After333Localization.IsEnglish)
+            {
+                color = ResolveEnglishLogLineColor(line);
+            }
+
             return $"<color={color}>{line}</color>";
         }
+
+        // Same colour groups, in the same order, for the English sentences of ui_en.json ("battle.log_*").
+        private static string ResolveEnglishLogLineColor(string line)
+        {
+            if (ContainsAny(line, "recovered HP", "HP +")) return "#8FF7A7";
+            if (ContainsAny(line, "attack", "damage", "defeated", "countered")) return "#FFB0B0";
+            if (ContainsAny(line, " cast ", " gave ", " gained ", " spent ", " drew ", "destr")) return "#FFD28F";
+            if (ContainsAny(line, " summoned ", " built ")) return "#A8F5B0";
+            if (ContainsAny(line, " moved from ")) return "#A8DFFF";
+            if (ContainsAny(line, " swapped places")) return "#FFE8A8";
+            if (ContainsAny(line, "turn begins")) return "#BFE8FF";
+            if (ContainsAny(line, "ended the turn")) return "#D1D9E6";
+            return ContainsAny(line, "Battle Start") ? "#CFF4FF" : DefaultLogLineColor;
+        }
+
+        private const string DefaultLogLineColor = "#DCE6F2";
 
         private static bool ContainsAny(string value, params string[] candidates)
         {

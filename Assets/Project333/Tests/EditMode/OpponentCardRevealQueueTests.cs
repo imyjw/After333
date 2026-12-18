@@ -41,12 +41,12 @@ namespace Project333.Tests.EditMode
                 Set(f.Connection, "_joinUseServerAiOpponent", serverAi);
                 // An empty keepalive has no animation and may complete synchronously.
                 f.Enqueue(new OnlineBattleEnvelope { MessageType = OnlineBattleMessageType.KeepAlive });
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 Assert.That(Field<Coroutine>(f.Connection, "_presentationQueueCoroutine"), Is.Null,
                     "A completed zero-duration queue must not leave a stale running handle.");
                 f.Enqueue(f.Card("HuanShu"));
-                yield return null;
-                yield return null;
+                yield return PlayerLoopFrames.Next();
+                yield return PlayerLoopFrames.Next();
                 Assert.That(f.Image.sprite, Is.SameAs(CardArt("HuanShu")));
                 Assert.That(f.Group.gameObject.activeSelf, Is.True);
                 Assert.That(f.Group.alpha, Is.GreaterThan(0f));
@@ -86,17 +86,17 @@ namespace Project333.Tests.EditMode
                 state.SetPhase(PhaseType.Main);
                 var view = new BattleStateViewFactory().CreateForPlayer(state, "reveal-lead", PlayerId.Player);
 
-                yield return null; // start on a fresh frame: the lead is timed with Time.unscaledTime
+                yield return PlayerLoopFrames.Next(); // start on a fresh frame: the lead is timed with Time.unscaledTime
                 var startedAt = Time.unscaledTime;
                 f.Enqueue(played);
                 f.Enqueue(new OnlineBattleEnvelope { MessageType = OnlineBattleMessageType.StateView, StateView = view });
-                yield return null;
-                yield return null;
+                yield return PlayerLoopFrames.Next();
+                yield return PlayerLoopFrames.Next();
                 Assert.That(f.Group.gameObject.activeSelf, Is.True, "the card is shown first");
                 if (!unitCard) Assert.That(f.Connection.LatestStateView, Is.Null, "a spell's result is held behind its reveal");
 
                 var deadline = Time.realtimeSinceStartup + 5f;
-                while (f.Connection.LatestStateView == null && Time.realtimeSinceStartup < deadline) yield return null;
+                while (f.Connection.LatestStateView == null && Time.realtimeSinceStartup < deadline) yield return PlayerLoopFrames.Next();
                 Assert.That(f.Connection.LatestStateView, Is.SameAs(view), $"serverAi={serverAi} unit={unitCard}");
                 var waited = Time.unscaledTime - startedAt;
                 Assert.That(Field<int>(f.Bootstrapper, "_opponentRevealShownCount"), Is.GreaterThanOrEqualTo(1), "its reveal appeared first");
@@ -125,7 +125,7 @@ namespace Project333.Tests.EditMode
                     new BattleEventDto { EventType = BattleEventType.SpellCast, SourceOwnerId = PlayerId.AI, CardId = "HuanShu" },
                     new BattleEventDto { EventType = BattleEventType.SpellCast, SourceOwnerId = PlayerId.AI, CardId = "JarOfGreed" }
                 });
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 f.Bootstrapper.ClearOpponentPlayedCardReveals();
                 Assert.That(f.Group.gameObject.activeSelf, Is.False);
                 Assert.That(Field<Coroutine>(f.Bootstrapper, "_opponentPlayedCardRevealCoroutine"), Is.Null);
@@ -134,8 +134,8 @@ namespace Project333.Tests.EditMode
                 {
                     new BattleEventDto { EventType = BattleEventType.SpellCast, SourceOwnerId = PlayerId.AI, CardId = "Daehwandan" }
                 });
-                yield return null;
-                yield return null;
+                yield return PlayerLoopFrames.Next();
+                yield return PlayerLoopFrames.Next();
                 Assert.That(f.Image.sprite, Is.SameAs(CardArt("Daehwandan")));
                 Assert.That(f.Group.alpha, Is.GreaterThan(0f));
             }
@@ -170,7 +170,7 @@ namespace Project333.Tests.EditMode
                         Assert.That(f.Image.sprite, Is.SameAs(CardArt(shownId)));
                     }
                     if (Field<Coroutine>(f.Bootstrapper, "_opponentPlayedCardRevealCoroutine") == null) break;
-                    yield return null;
+                    yield return PlayerLoopFrames.Next();
                 }
                 Assert.That(seen.Count, Is.EqualTo(ids.Length));
                 CollectionAssert.AreEqual(ids, seen);
@@ -206,7 +206,7 @@ namespace Project333.Tests.EditMode
                     outcome.Refresh();
                     Assert.That(f.Root.GetComponentInChildren<BattleOutcomeBannerView>(true), Is.Null);
                     if (f.Group.alpha > 0f && f.Image.sprite == CardArt("HuanShu")) sawHuanShu = true;
-                    yield return null;
+                    yield return PlayerLoopFrames.Next();
                 }
                 Assert.That(sawHuanShu, Is.True);
                 outcome.Refresh();
@@ -235,7 +235,7 @@ namespace Project333.Tests.EditMode
                     Assert.That(returning.Current, Is.Null, "Do not begin the result timer while a reveal is pending.");
                     var deadline = Time.realtimeSinceStartup + 3f;
                     while (Field<Coroutine>(f.Bootstrapper, "_opponentPlayedCardRevealCoroutine") != null && Time.realtimeSinceStartup < deadline)
-                        yield return null;
+                        yield return PlayerLoopFrames.Next();
                     Assert.That(returning.MoveNext(), Is.True);
                     Assert.That(returning.Current, Is.TypeOf<BattleOutcomeReturnWait>());
                     Assert.That(((BattleOutcomeReturnWait)returning.Current).WaitTime, Is.GreaterThanOrEqualTo(BattleOutcomeBannerView.AutoReturnDelaySeconds));

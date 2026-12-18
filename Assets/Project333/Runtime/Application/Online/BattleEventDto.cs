@@ -29,7 +29,9 @@ namespace Project333.Runtime.Application.Online
         CardDrawn = 20,
         TimedBombCountdown = 21,
         TrapInstalled = 22,
-        TrapTriggered = 23
+        TrapTriggered = 23,
+        // A draw found the hand full; CardId is the discarded card, shown to both players (CC-20261218-05).
+        CardDiscarded = 24
     }
 
     public sealed class BattleEventDto

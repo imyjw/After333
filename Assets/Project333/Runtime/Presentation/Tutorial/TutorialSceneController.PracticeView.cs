@@ -27,15 +27,32 @@ namespace Project333.Runtime.Presentation.Tutorial
         public bool IsPracticeSceneReady => !_loadingPracticeScene && _practiceScene.IsValid() &&
             _practiceScene.isLoaded && string.Equals(_practiceScene.name, DesiredPracticeSceneName,
                 System.StringComparison.Ordinal);
-        private string DesiredPracticeSceneName => _session.Chapter == 6 ? (IsConclusionLesson ? ReturnSceneName : IsShopLesson ? "Shop_VSlice" : "OwnedCards_VSlice") : _session.PracticeBattleStarted ? "Battle_VSlice" :
-            _session.IsDraftReady ? "Draft_VSlice" :
-            _session.Chapter == 2 ? "DeckBuilding_VSlice" : ReturnSceneName;
+        // CC-20261218-07 topics: 1 start → deck building → deck screen, 2 start (illustrations) → battle,
+        // 3 battle, 4 shop → owned cards → start (conclusion).
+        private string DesiredPracticeSceneName
+        {
+            get
+            {
+                switch (_session.Chapter)
+                {
+                    case TutorialSession.DeckChapter:
+                        return _session.IsDraftReady ? "Draft_VSlice" : _session.TutorialRunStarted ? "DeckBuilding_VSlice" : ReturnSceneName;
+                    case TutorialSession.ResourceChapter:
+                    case TutorialSession.CombatChapter:
+                        return _session.PracticeBattleStarted ? "Battle_VSlice" : ReturnSceneName;
+                    case TutorialSession.ShopChapter:
+                        return IsConclusionLesson ? ReturnSceneName : IsShopLesson ? "Shop_VSlice" : "OwnedCards_VSlice";
+                    default:
+                        return ReturnSceneName;
+                }
+            }
+        }
 
         private void RequestPracticeScene()
         {
             _requestedPracticeSceneName = DesiredPracticeSceneName;
-            if (_combatActionHint != null && _session.Chapter != 5) _combatActionHint.gameObject.SetActive(false);
-            if (_practiceResourceNote != null && _session.Chapter != 4) _practiceResourceNote.gameObject.SetActive(false);
+            if (_combatActionHint != null && _session.Chapter != TutorialSession.CombatChapter) _combatActionHint.gameObject.SetActive(false);
+            if (_practiceResourceNote != null && _session.Chapter != TutorialSession.ResourceChapter) _practiceResourceNote.gameObject.SetActive(false);
             RefreshTutorialControlsLayout();
             HidePracticeHighlights();
             RefreshDialogueInputBlocker();
@@ -56,7 +73,7 @@ namespace Project333.Runtime.Presentation.Tutorial
                 {
                     var previous = _practiceScene;
                     _practiceScene = default;
-                    _practiceDraft = null; _practiceLobby = null; _practiceBattle = null; _practiceCollection = null; _practiceShop = null; _pendingUpgradeAction = TutorialAction.None;
+                    _practiceDraft = null; _practiceLobby = null; _practiceBattle = null; _practiceCollection = null; _practiceShop = null;
                     if (_ownsPracticeScene)
                     {
                         _ownsPracticeScene = false;
@@ -127,7 +144,7 @@ namespace Project333.Runtime.Presentation.Tutorial
         {
             if (!IsPracticeSceneReady) return;
             CancelPracticePreviews();
-            if (_session.Chapter == 6 && !IsConclusionLesson) { PresentUpgradePracticeScene(); return; }
+            if (_session.Chapter == TutorialSession.ShopChapter && !IsConclusionLesson) { PresentUpgradePracticeScene(); return; }
             var start = FindInScene<GameStartSceneController>(_practiceScene);
             if (start != null)
             {
@@ -141,18 +158,16 @@ namespace Project333.Runtime.Presentation.Tutorial
             if (battle != null)
             {
                 _practiceBattle = battle;
-                if (_session.Chapter >= 4)
+                if (_session.IsBattleLesson)
                     battle.ConfigureTutorialChapterFour(_session, () => CanPractice, OnBattlePracticeCompleted, OnMulliganSelectionCanceled);
-                else battle.ConfigureTutorialBattleEntry(_session.DraftCardIds);
                 ConfigurePracticeHighlights();
                 return;
             }
             var draft = FindInScene<DraftSceneController>(_practiceScene);
             if (draft == null) return;
             _practiceLobby = draft;
-            draft.ConfigureTutorialPractice(_session.DraftCardIds, this, ReturnToStart,
-                OnLobbyDeckPreviewReleased, StartPracticeGoldDungeon, () => CanPractice,
-                _session.CurrentStep.Cue == TutorialCue.GoldDungeonRemaining ? 1 : _session.PracticeGoldDungeonRemaining);
+            // The deck screen is explained only (CC-20261218-07): no deck-list or Bonus Dungeon practice.
+            draft.ConfigureTutorialPractice(_session.DraftCardIds, this, ReturnToStart, null, null, () => CanPractice, 1);
             if (_session.IsDraftReady)
             {
                 _practiceDraft = null;
@@ -174,6 +189,10 @@ namespace Project333.Runtime.Presentation.Tutorial
                 _session.IsLegendaryOpeningOffer), _session.DraftCardIds);
             _practiceDraft.SetTutorialOfferClicksEnabled(_session.WaitingForAction &&
                 _session.CurrentStep.RequiredAction == Project333.Runtime.Application.Tutorial.TutorialAction.PickCard);
+            // The real reroll button, driven locally: only its practice step rerolls, once, to the authored offer.
+            _practiceDraft.ConfigureTutorialReroll(_session.PracticeRerollsUsed, TutorialSession.PracticeRerollLimit,
+                _session.WaitingForAction && _session.CurrentStep.RequiredAction == TutorialAction.RerollOffer,
+                OnTutorialRerollRequested);
             // Tutorial's requested skip/selection controls occupy this same chrome area.
             if (_practiceDraft.TutorialBackButtonRect != null)
                 _practiceDraft.TutorialBackButtonRect.gameObject.SetActive(false);
@@ -220,22 +239,15 @@ namespace Project333.Runtime.Presentation.Tutorial
         {
             HidePracticeHighlights();
             if (!HasPracticeGuidance || !CanPractice) return;
-            if (_session.Chapter == 6) { ConfigureUpgradePracticeHighlights(); RefreshPracticeHighlightLayouts(); return; }
-            if (_practiceBattle != null && _session.Chapter >= 4)
+            if (_session.Chapter == TutorialSession.ShopChapter) { ConfigureUpgradePracticeHighlights(); RefreshPracticeHighlightLayouts(); return; }
+            if (_practiceBattle != null && _session.IsBattleLesson)
             { ConfigureBattlePracticeHighlights(); RefreshPracticeHighlightLayouts(); return; }
-            if (_session.IsDraftReady && _practiceLobby != null)
+            if (_session.IsLobbyLesson && _practiceLobby != null)
             {
-                var cue = _session.CurrentStep.Cue;
-                if (cue == TutorialCue.LobbyDeckPreview && _session.DraftCardIds.Count > 0)
-                    AssignPracticeHighlight(0, _practiceLobby.TutorialDeckListText?.rectTransform,
-                        clip: _practiceLobby.TutorialDeckListViewport, deckCardId: _session.DraftCardIds[0]);
-                else if (cue == TutorialCue.PvpMode || cue == TutorialCue.Reconnect)
-                    AssignPracticeHighlight(0, _practiceLobby.TutorialBattleButtonRect);
-                else if (cue == TutorialCue.RunRecord)
-                    AssignPracticeHighlight(0, _practiceLobby.TutorialRunRecordRect);
-                else if (cue == TutorialCue.GameModes)
-                    AssignPracticeHighlight(0, _practiceLobby.TutorialDeckListViewport ?? _practiceLobby.TutorialDeckListText?.rectTransform);
-                else AssignPracticeHighlight(0, _practiceLobby.TutorialGoldDungeonButtonRect);
+                // The deck list reaches the bottom edge where the dialogue sits, so guide the Battle button and
+                // the Win/Loss record that the explanation names; the list stays visible above the dialogue.
+                AssignPracticeHighlight(0, _practiceLobby.TutorialBattleButtonRect);
+                AssignPracticeHighlight(1, _practiceLobby.TutorialRunRecordRect);
                 RefreshPracticeHighlightLayouts();
                 return;
             }
@@ -245,12 +257,8 @@ namespace Project333.Runtime.Presentation.Tutorial
                 var start = FindInScene<GameStartSceneController>(_practiceScene);
                 AssignPracticeHighlight(0, start?.TutorialStartButtonRect);
             }
-            else if (_practiceDraft != null && action == Project333.Runtime.Application.Tutorial.TutorialAction.PreviewDeck)
-            {
-                if (_session.DraftCardIds.Count > 0)
-                    AssignPracticeHighlight(0, _practiceDraft.TutorialDeckListTextRect,
-                        clip: _practiceDraft.TutorialDeckListRect, deckCardId: _session.DraftCardIds[0]);
-            }
+            else if (_practiceDraft != null && (action == TutorialAction.RerollOffer || _session.CurrentStep.Cue == TutorialCue.Reroll))
+                AssignPracticeHighlight(0, _practiceDraft.TutorialRerollButtonRect);
             else if (_practiceDraft != null)
             {
                 for (var i = 0; i < _practiceDraft.TutorialOfferRects.Count; i++)
@@ -261,8 +269,9 @@ namespace Project333.Runtime.Presentation.Tutorial
             }
             RefreshPracticeHighlightLayouts();
         }
-        private bool HasPracticeGuidance => RequiresPlayerPractice ||
-            ((_session.Chapter == 3 || _session.Chapter >= 4) && !_session.IsComplete);
+        private bool HasPracticeGuidance => RequiresPlayerPractice || (!_session.IsComplete &&
+            (_session.IsLobbyLesson || _session.IsBattleLesson || _session.Chapter == TutorialSession.ShopChapter ||
+             _session.CurrentStep.Cue == TutorialCue.Reroll));
 
         private void AssignPracticeHighlight(int index, RectTransform target, Image artwork = null,
             RectTransform clip = null, string deckCardId = null, bool matchArtworkSorting = false, Rect? artworkRegion = null)
@@ -363,7 +372,7 @@ namespace Project333.Runtime.Presentation.Tutorial
                     highlight.ArtworkLayer.sortingLayerID = sourceLayer.sortingLayerID;
                     highlight.ArtworkLayer.sortingOrder = sourceLayer.sortingOrder;
                 }
-                else if (_session.Chapter < 4)
+                else if (!_session.IsBattleLesson && _session.Chapter != TutorialSession.ShopChapter)
                 {
                     if (highlight.ArtworkLayer == null) highlight.ArtworkLayer = highlight.Frame.gameObject.AddComponent<Canvas>();
                     highlight.ArtworkLayer.overrideSorting = true;
@@ -401,15 +410,15 @@ namespace Project333.Runtime.Presentation.Tutorial
             if (_safeRoot == null || _dialogue == null || _safeRoot.rect.height <= 0f) return;
             var panel = _dialogue.rectTransform.parent as RectTransform;
             if (panel == null) return;
-            if (_session.Chapter == 6) { RefreshUpgradeDialogueLayout(panel); return; }
-            if (_session.Chapter >= 4 && _practiceBattle != null)
+            if (_session.Chapter == TutorialSession.ShopChapter) { RefreshUpgradeDialogueLayout(panel); return; }
+            if (_session.IsBattleLesson && _practiceBattle != null)
             { RefreshBattlePracticeDialogueLayout(panel); return; }
             // Restore standard placement after leaving a combat chapter.
             Place(panel, new Vector2(.15f,.016f), new Vector2(.985f,.165f));
             Place(_guidePortrait.rectTransform, new Vector2(.006f,.002f), new Vector2(.15f,.17f));
             var safeBounds = _safeRoot.rect;
             var ceiling = safeBounds.yMin + safeBounds.height * .165f;
-            if (!_session.IsComplete && IsPracticeSceneReady && _session.Chapter == 2 && _practiceDraft != null)
+            if (!_session.IsComplete && IsPracticeSceneReady && _session.IsDeckBuildingLesson && _practiceDraft != null)
             {
                 // The real game's cards can be taller on wide screens. Fit only the
                 // dialogue to the free space beneath their aspect-fitted artwork.
@@ -473,7 +482,7 @@ namespace Project333.Runtime.Presentation.Tutorial
             if (_ownsPracticeScene && _practiceScene.IsValid() && _practiceScene.isLoaded &&
                 UnityEngine.Application.isPlaying)
                 SceneManager.UnloadSceneAsync(_practiceScene);
-            _practiceScene = default; _practiceDraft = null; _practiceLobby = null; _practiceBattle = null; _practiceCollection = null; _practiceShop = null; _pendingUpgradeAction = TutorialAction.None; _ownsPracticeScene = false;
+            _practiceScene = default; _practiceDraft = null; _practiceLobby = null; _practiceBattle = null; _practiceCollection = null; _practiceShop = null; _ownsPracticeScene = false;
         }
         private static T FindInScene<T>(Scene scene) where T : Component
         {

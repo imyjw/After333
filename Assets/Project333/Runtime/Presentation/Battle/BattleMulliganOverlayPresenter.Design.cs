@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -73,7 +74,7 @@ namespace Project333.Runtime.Presentation.Battle
                 if (_titleText != null) _titleText.transform.SetParent(plate.transform, false);
                 _instructionText = EnsureDesignText(_designRoot, "InstructionText", 30);
                 _turnOrderText = EnsureDesignText(_designRoot, "TurnOrderBadge", 25);
-                _instructionText.text = "교환할 카드 선택";
+                _instructionText.text = After333Localization.T("battle.mulligan_choose");
                 _instructionText.color = new Color(1f, 0.86f, 0.46f, 1f);
                 _turnOrderText.color = new Color(0.85f, 0.94f, 0.95f, 1f);
                 StyleDesignText(_titleText, 48, new Color(1f, 0.93f, 0.70f, 1f));
@@ -152,7 +153,7 @@ namespace Project333.Runtime.Presentation.Battle
                     replaceMark.transform.SetAsLastSibling();
 
                     _replaceLabels[i] = EnsureDesignText(card, "ReplaceLabel", 28);
-                    _replaceLabels[i].text = "교체";
+                    _replaceLabels[i].text = After333Localization.T("battle.mulligan_replace");
                     _replaceLabels[i].color = new Color(1f, 0.43f, 0.36f, 1f);
                     _replaceCrosses[i].SetAsLastSibling();
                     _replaceLabels[i].transform.SetAsLastSibling();
@@ -251,8 +252,10 @@ namespace Project333.Runtime.Presentation.Battle
             if (_keepAuras[slot] != null) _keepAuras[slot].gameObject.SetActive(hasCard && choosing && !selected && !_confirmationSent);
             if (_replaceCrosses[slot] != null) _replaceCrosses[slot].gameObject.SetActive(hasCard && choosing && selected);
             if (_replaceLabels[slot] != null) _replaceLabels[slot].gameObject.SetActive(hasCard && choosing && selected);
-            if (_turnOrderText != null) _turnOrderText.text = _isLocalFirstPlayer ? "선공" : "후공";
-            if (_instructionText != null) _instructionText.text = _hasReceivedConfirmedHand ? (_isShowingFinalResult ? "전투 준비 완료" : "교환 완료") : "교환할 카드 선택";
+            if (_turnOrderText != null) _turnOrderText.text = After333Localization.T(_isLocalFirstPlayer ? "battle.mulligan_first" : "battle.mulligan_second");
+            if (_instructionText != null) _instructionText.text = After333Localization.T(_hasReceivedConfirmedHand
+                ? (_isShowingFinalResult ? "battle.mulligan_battle_ready" : "battle.mulligan_replaced")
+                : "battle.mulligan_choose");
         }
 
         private void AnimateKeepAuras()
@@ -346,7 +349,7 @@ namespace Project333.Runtime.Presentation.Battle
             _isDealingOpeningHand = !replacement;
             _isDealingReplacementHand = replacement;
             SetSelectionInteractable(false);
-            SetStatus(replacement ? string.Empty : "시작 카드를 뽑는 중...");
+            SetStatus(replacement ? string.Empty : After333Localization.T("battle.mulligan_drawing"));
             _openingDeal = StartCoroutine(DealOpeningHand());
         }
 
@@ -363,7 +366,7 @@ namespace Project333.Runtime.Presentation.Battle
             CancelOpeningDeal();
             if (!_sessionActive) yield break;
             if (replacement && !_isShowingFinalResult)
-                SetStatus("상대의 멀리건을 기다리는 중...");
+                SetStatus(After333Localization.T("battle.mulligan_waiting"));
             if (!_confirmationSent && !_hasReceivedConfirmedHand)
             {
                 SetSelectionInteractable(true);
@@ -426,13 +429,14 @@ namespace Project333.Runtime.Presentation.Battle
             if (wasDealing && _sessionActive && !_confirmationSent && !_hasReceivedConfirmedHand && !_isShowingFinalResult)
                 UpdateSelectionStatus();
             if (wasReplacement && _sessionActive && !_finalResultPending && !_isShowingFinalResult)
-                SetStatus("상대의 멀리건을 기다리는 중...");
+                SetStatus(After333Localization.T("battle.mulligan_waiting"));
             if (finishPendingFinalResult && _finalResultPending && isActiveAndEnabled)
                 BeginFinalResultDisplay();
         }
 
         private void OnDisable()
         {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
             CancelCardDeal(finishPendingFinalResult: false);
             if (_resultSequence != null)
             {

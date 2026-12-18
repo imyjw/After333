@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Networking;
+using Project333.Runtime.Presentation.Localization;
 using Project333.Runtime.Presentation.Tutorial;
 
 namespace Project333.Runtime.Application.Accounts
@@ -58,6 +59,12 @@ namespace Project333.Runtime.Application.Accounts
             foreach (var card in PendingCards(baseUrl))
                 yield return new PendingWorkItem(card == "" ? "ticket_purchase" : "card_upgrade", card);
             yield return new PendingWorkItem(ServerShopClient.OperationType, null);
+            // 2026-12-12 (CC-20261212-07): an interrupted Stardust purchase resolves like the ticket purchase.
+            yield return new PendingWorkItem("stardust_purchase", null);
+            // CC-20261213-03: an interrupted direct card copy purchase resolves the same way.
+            yield return new PendingWorkItem("card_copy_purchase", null);
+            // AG-20261213-02: an interrupted card-pack open resolves the same way.
+            yield return new PendingWorkItem(ServerPackOpeningClient.OperationType, null);
         }
         public static IEnumerable<string> PendingCards(string baseUrl)
         {
@@ -88,10 +95,10 @@ namespace Project333.Runtime.Application.Accounts
         public static PendingAccountOperation Begin(string baseUrl, string operation, string cardId = null, int expectedLevel = 0)
         {
             var accountId = AccountSessionState.AccountId;
-            if (string.IsNullOrWhiteSpace(accountId)) throw new InvalidOperationException("서버 계정 정보가 필요합니다. 다시 로그인해주세요.");
+            if (string.IsNullOrWhiteSpace(accountId)) throw new InvalidOperationException(After333Localization.T("error.op_account_required"));
             Register(baseUrl, cardId);
             var key = Key(baseUrl, accountId, operation, cardId);
-            if (!InFlight.Add(key)) throw new InvalidOperationException("이미 처리 중인 요청입니다.");
+            if (!InFlight.Add(key)) throw new InvalidOperationException(After333Localization.T("error.op_in_flight"));
             try
             {
                 SavedIntent intent;
@@ -99,7 +106,7 @@ namespace Project333.Runtime.Application.Accounts
                 {
                     intent = JsonUtility.FromJson<SavedIntent>(PlayerPrefs.GetString(key));
                     if (intent == null || !Guid.TryParseExact(intent.RequestId, "D", out var id) || id == Guid.Empty)
-                        throw new InvalidOperationException("이전 요청 정보를 확인할 수 없습니다. 추가 차감을 방지하기 위해 처리를 중단했습니다.");
+                        throw new InvalidOperationException(After333Localization.T("error.op_previous_invalid"));
                 }
                 else
                 {
@@ -139,7 +146,7 @@ namespace Project333.Runtime.Application.Accounts
                 throw new InvalidOperationException(describeError(request));
             }
             var body = request.downloadHandler?.text;
-            if (string.IsNullOrWhiteSpace(body)) throw new InvalidOperationException("이전 요청의 응답을 받지 못했습니다. 다시 눌러 결과를 확인해주세요.");
+            if (string.IsNullOrWhiteSpace(body)) throw new InvalidOperationException(After333Localization.T("error.op_no_response"));
             return JsonUtility.FromJson<TResponse>(body);
         }
 
@@ -148,7 +155,7 @@ namespace Project333.Runtime.Application.Accounts
             if (!Guid.TryParse(responseRequestId, out var requestId) || requestId.ToString("D") != RequestId ||
                 !string.Equals(responseAccountId, _accountId, StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(AccountSessionState.AccountId, _accountId, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("서버의 요청 처리 결과를 확인하지 못했습니다. 다시 로그인한 뒤 결과를 확인해주세요.");
+                throw new InvalidOperationException(After333Localization.T("error.op_result_unverified"));
             Clear();
         }
 
@@ -174,7 +181,21 @@ namespace Project333.Runtime.Application.Accounts
                 case "max_level_reached":
                 case "insufficient_card_copies":
                 case "insufficient_resource_gold":
+                case "insufficient_stardust":
+                case "invalid_stardust_count":
                 case "card_upgrade_conflict":
+                // CC-20261213-02: purchase price checks reject before any charge.
+                case "price_changed":
+                case "client_update_required":
+                // CC-20261213-03: direct card copy purchase rejections.
+                case "card_copies_complete":
+                case "copy_purchase_exceeds_need":
+                case "card_not_purchasable":
+                case "invalid_copy_quantity":
+                // AG-20261213-02: card-pack open rejections.
+                case "invalid_pack_id":
+                case "invalid_pack_open_count":
+                case "insufficient_card_packs":
                     return true;
                 default: return false;
             }

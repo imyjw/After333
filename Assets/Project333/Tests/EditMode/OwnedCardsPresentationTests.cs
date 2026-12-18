@@ -329,25 +329,34 @@ namespace Project333.Tests.EditMode
         [Test]
         public void UpgradeCostsAndButtonAvailabilityUseNewScheduleAtEveryTargetLevel()
         {
-            var amounts = new[] { 3, 33, 333 }; // User 2026-12-01: target Lv.1/2/3.
-            for (var level = 0; level < amounts.Length; level++)
+            // Target Lv.1/2/3 costs (user 2026-12-13, CC-20261213-02): copies 3/10/30, gold 10/100/333, Stardust 1/5/20.
+            var costs = new[] { (Copies: 3, Gold: 10L, Stardust: 1L), (Copies: 10, Gold: 100L, Stardust: 5L), (Copies: 30, Gold: 333L, Stardust: 20L) };
+            var originalStardust = AccountSessionState.Stardust;
+            try
             {
-                var amount = amounts[level];
-                SetGold(amount);
-                Present(new OwnedCardDto { CardId = "Cerberus", CopyCount = amount, UpgradeLevel = level });
-                _controller.SelectCardFromGrid("Cerberus");
-                Assert.That(Field<Text>("_detailLevelText").text, Is.EqualTo("Lv." + level));
-                Assert.That(Field<Text>("_detailOwnershipText").text, Is.EqualTo($"보유 카드 {amount} / {amount}"));
-                Assert.That(Field<Text>("_upgradeButtonLabel").text, Is.EqualTo("Level Up"));
-                Assert.That(Field<Text>("_upgradeGoldText").text, Is.EqualTo(amount.ToString()));
-                Assert.That(Field<Button>("_upgradeButton").interactable, Is.True, "Exact materials at Lv." + (level + 1));
-                SetGold(amount - 1);
-                Present(new OwnedCardDto { CardId = "Cerberus", CopyCount = amount, UpgradeLevel = level });
-                Assert.That(Field<Button>("_upgradeButton").interactable, Is.False, "One gold short at Lv." + (level + 1));
-                SetGold(amount);
-                Present(new OwnedCardDto { CardId = "Cerberus", CopyCount = amount - 1, UpgradeLevel = level });
-                Assert.That(Field<Button>("_upgradeButton").interactable, Is.False, "One card short at Lv." + (level + 1));
+                for (var level = 0; level < costs.Length; level++)
+                {
+                    var cost = costs[level];
+                    SetGold(cost.Gold); DetailWindowTestAccess.SetStardust(cost.Stardust);
+                    Present(new OwnedCardDto { CardId = "Cerberus", CopyCount = cost.Copies, UpgradeLevel = level });
+                    _controller.SelectCardFromGrid("Cerberus");
+                    Assert.That(Field<Text>("_detailLevelText").text, Is.EqualTo("Lv." + level));
+                    Assert.That(Field<Text>("_detailOwnershipText").text, Is.EqualTo($"보유 카드 {cost.Copies} / {cost.Copies}"));
+                    Assert.That(Field<Text>("_upgradeButtonLabel").text, Is.EqualTo("Level Up"));
+                    Assert.That(Field<Text>("_upgradeGoldText").text, Is.EqualTo(cost.Gold.ToString()));
+                    Assert.That(Field<Button>("_upgradeButton").interactable, Is.True, "Exact materials at Lv." + (level + 1));
+                    SetGold(cost.Gold - 1);
+                    Present(new OwnedCardDto { CardId = "Cerberus", CopyCount = cost.Copies, UpgradeLevel = level });
+                    Assert.That(Field<Button>("_upgradeButton").interactable, Is.False, "One gold short at Lv." + (level + 1));
+                    SetGold(cost.Gold); DetailWindowTestAccess.SetStardust(cost.Stardust - 1);
+                    Present(new OwnedCardDto { CardId = "Cerberus", CopyCount = cost.Copies, UpgradeLevel = level });
+                    Assert.That(Field<Button>("_upgradeButton").interactable, Is.False, "One Stardust short at Lv." + (level + 1));
+                    DetailWindowTestAccess.SetStardust(cost.Stardust);
+                    Present(new OwnedCardDto { CardId = "Cerberus", CopyCount = cost.Copies - 1, UpgradeLevel = level });
+                    Assert.That(Field<Button>("_upgradeButton").interactable, Is.False, "One card short at Lv." + (level + 1));
+                }
             }
+            finally { DetailWindowTestAccess.SetStardust(originalStardust); }
             SetGold(1000);
             Present(new OwnedCardDto { CardId = "Cerberus", CopyCount = 1000, UpgradeLevel = 3 });
             Assert.That(Field<Text>("_detailOwnershipText").text, Does.Contain("MAX"));

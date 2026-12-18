@@ -1,6 +1,7 @@
 using System;
 using Project333.Runtime.Application.Accounts;
 using Project333.Runtime.Application.Tutorial;
+using Project333.Runtime.Presentation.Localization;
 using Project333.Runtime.Presentation.Tutorial;
 using UnityEngine;
 using UnityEngine.UI;
@@ -14,7 +15,8 @@ namespace Project333.Runtime.Presentation.OwnedCards
         private Func<TutorialAction, bool> _tutorialCollectionAllowed;
         private Action<TutorialAction> _tutorialCollectionCompleted;
         private bool IsTutorialCollectionMode => _tutorialCollectionLoaded || TutorialRuntimeIsolation.IsActive;
-        private long DisplayedCollectionGold => IsTutorialCollectionMode ? _tutorialUpgrade?.Gold ?? 3 : AccountSessionState.ResourceGold;
+        private long DisplayedCollectionGold => IsTutorialCollectionMode ? _tutorialUpgrade?.Gold ?? 10 : AccountSessionState.ResourceGold;
+        private long DisplayedCollectionStardust => IsTutorialCollectionMode ? _tutorialUpgrade?.Stardust ?? 1 : AccountSessionState.Stardust;
         public RectTransform TutorialGoblinCardRect => _gridSlots.Count > 0 ? _gridSlots[0].Root : null;
         public RectTransform TutorialCollectionGridRect => _cardGridRoot;
         public RectTransform TutorialArtworkRect => _detailTriangleRoot != null ? _detailTriangleRoot : _detailArtworkImage?.rectTransform;
@@ -22,7 +24,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
         public RectTransform TutorialOwnershipRect => _detailOwnershipText?.rectTransform;
         public RectTransform TutorialMetaRect => _detailMetaText?.GetComponentInParent<ScrollRect>()?.GetComponent<RectTransform>();
         public RectTransform TutorialUpgradeButtonRect => _upgradeButton?.GetComponent<RectTransform>();
-        public RectTransform TutorialHpRect => FindDetailStatCellRect("체력");
+        public RectTransform TutorialHpRect => FindDetailStatCellRect(OwnedCardDetailModel.HpStatLabel);
 
         private bool TryInitializeTutorialCollection()
         {
@@ -32,7 +34,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             AutoAssignSceneReferences(); EnsureCardGridUi(); ApplyStaticVisuals();
             SetBackButtonInteractable(false);
             RefreshTutorialCollectionWallet();
-            SetStatus("튜토리얼 전용 · 실제 카드와 골드는 변경되지 않습니다.");
+            SetStatus(After333Localization.T("collection.tutorial_notice"));
             return true;
         }
         public void ConfigureTutorialCollection(TutorialUpgradePractice practice, Func<TutorialAction, bool> allowed, Action<TutorialAction> completed)
@@ -48,6 +50,16 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 PresentTutorialInventory();
                 _lastModalAvailableSize = Vector2.zero; ResizeCardDetailWindow();
             }
+            RefreshUpgradeButtonState();
+        }
+        // CC-20261218-07: the tutorial explains the detail window without an upgrade practice, so it opens
+        // the practice Goblin itself. Display only: no action is reported and Level Up stays disabled.
+        public void ShowTutorialCardDetail()
+        {
+            if (!IsTutorialCollectionMode || _tutorialUpgrade == null) return;
+            if (_isCardDetailOpen && string.Equals(_selectedCardId, TutorialUpgradePractice.CardId, StringComparison.Ordinal)) return;
+            _selectedCardId = TutorialUpgradePractice.CardId;
+            RenderCurrentPage(); RenderSelectedCardDetail(); OpenCardDetail();
             RefreshUpgradeButtonState();
         }
         private void PresentTutorialInventory()
@@ -71,7 +83,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
         }
         private void RefreshTutorialCollectionWallet()
         {
-            if (_accountText != null) AccountWalletView.Attach(_accountText, false, true)?.Render(true, 3, DisplayedCollectionGold, "튜토리얼 전용");
+            if (_accountText != null) AccountWalletView.Attach(_accountText, false, true)?.Render(true, 3, DisplayedCollectionGold, After333Localization.T("common.tutorial_only"));
         }
         private bool TutorialCollectionActionAllowed(TutorialAction action) => _tutorialCollectionAllowed?.Invoke(action) == true;
         private void UpgradeTutorialCard()
@@ -83,7 +95,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             PlayLevelUpButtonPress();
             PresentTutorialInventory();
             PlayUpgradeCelebration(modelBeforeUpgrade, _detailModel);
-            SetStatus("연습 강화 완료 · 고블린 Lv.1 · 카드 -3 · 골드 -3 · 공격력 +1 · 체력 +1");
+            SetStatus(After333Localization.T("collection.tutorial_upgraded"));
             _tutorialCollectionCompleted?.Invoke(TutorialAction.UpgradePracticeCard);
         }
     }

@@ -7,7 +7,7 @@ namespace Project333.Runtime.Application.Services
 {
     /// <summary>
     /// AI upgrade level policy:
-    /// - Gold Dungeon (user-confirmed 2026-12-10, CC-20261210-05): all upgradeable AI cards use
+    /// - Bonus Dungeon (user-confirmed 2026-12-10, CC-20261210-05): all upgradeable AI cards use
     ///   floor(average upgrade level of the upgradeable cards in the player's deck), Lv.0..Lv.3.
     ///   The AI is never above the player's deck average, so a player with no upgrades faces an
     ///   un-upgraded AI. Run wins are not considered.
@@ -20,14 +20,14 @@ namespace Project333.Runtime.Application.Services
     /// </summary>
     public static class AiUpgradeLevelPolicy
     {
-        public const int GoldDungeonMinLevel = 0;
+        public const int DungeonMinLevel = 0;
         public const int NormalBattleWinsPerStep = 5;
         public const double NormalBattleBonusPerStep = 0.125;
         public const int NormalBattleMaxSteps = 6; // 30+ wins => +0.75
 
         private const double Epsilon = 1e-9;
 
-        public static int ResolveGoldDungeonLevel(
+        public static int ResolveDungeonLevel(
             IReadOnlyList<string>? playerDeckCardIds,
             IReadOnlyDictionary<string, int>? playerCardUpgradeLevels,
             ICardDefinitionProvider cardDefinitionProvider)
@@ -38,7 +38,7 @@ namespace Project333.Runtime.Application.Services
                 cardDefinitionProvider);
             // Small epsilon guards against floating error (e.g. 2.9999999 for an all-Lv.3 subset average).
             var floored = (int)Math.Floor(deckAverageLevel + Epsilon);
-            return Math.Max(GoldDungeonMinLevel, Math.Min(CardUpgradeRules.MaxLevel, floored));
+            return Math.Max(DungeonMinLevel, Math.Min(CardUpgradeRules.MaxLevel, floored));
         }
 
         public static double ResolveNormalBattleWinBonus(int playerRunWins)

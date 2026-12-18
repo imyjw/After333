@@ -110,7 +110,7 @@ namespace Project333.Tests.EditMode
                     }
                     finally { Object.DestroyImmediate(go); }
                 }
-                yield return null;
+                yield return PlayerLoopFrames.Next();
             }
             finally
             {
@@ -145,7 +145,7 @@ namespace Project333.Tests.EditMode
                 second.PlayBeAttackedAnimation();
                 Assert.That(second.GetComponent<AudioSource>(), Is.Null,
                     "Simultaneous AoE damage shares one cue instead of stacking identical waveforms.");
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 second.PlayBeAttackedAnimation();
                 Assert.That(second.GetComponent<AudioSource>(), Is.Not.Null,
                     "A new frame must allow the next strike to sound.");

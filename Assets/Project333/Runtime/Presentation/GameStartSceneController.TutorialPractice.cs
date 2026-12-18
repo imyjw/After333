@@ -1,4 +1,5 @@
 using System;
+using Project333.Runtime.Presentation.Localization;
 using Project333.Runtime.Presentation.Tutorial;
 using UnityEngine;
 using UnityEngine.UI;
@@ -56,6 +57,9 @@ namespace Project333.Runtime.Presentation.Startup
                 ApplyAccountInfoVisual();
                 ApplyShopButtonVisual();
                 ApplyOwnedCardsButtonVisual();
+                EnsureDailyDungeonButton();
+                EnsureCardPacksButton();
+                ApplyStartIconMenuLayout();
                 if (_startGameButton != null)
                 {
                     _startGameButton.onClick.RemoveListener(StartGameFromUi);
@@ -70,14 +74,19 @@ namespace Project333.Runtime.Presentation.Startup
         {
             if (_startGameButton != null)
                 _startGameButton.interactable = true;
-            if (_startGameButtonLabel != null) RefreshStartButtonLabelPresentation(false, "게임 시작");
+            if (_startGameButtonLabel != null) RefreshStartButtonLabelPresentation(false, After333Localization.T("start.start_game"));
             if (_ticketText != null)
                 AccountWalletView.Attach(_ticketText, false, false)?.Render(true, _tutorialPracticeTickets, 0);
             if (_accountInfoText != null)
-                _accountInfoText.text = "튜토리얼";
+                _accountInfoText.text = After333Localization.T("start.tutorial");
             if (_statusText != null) _statusText.text = string.Empty;
             if (_shopButton != null) _shopButton.interactable = true;
+            if (_shopButtonLabel != null) _shopButtonLabel.text = After333Localization.T("start.shop");
             if (_ownedCardsButton != null) _ownedCardsButton.interactable = true;
+            if (_ownedCardsButtonLabel != null) _ownedCardsButtonLabel.text = After333Localization.T("start.owned_cards");
+            RefreshDailyDungeonButton();
+            RefreshCardPacksButton();
+            RefreshAllIconMenuStates();
             _accountLoginGate?.SetVisible(false);
             _nicknameSetupView?.SetVisible(false);
             if (_serverSettingsPanel != null) _serverSettingsPanel.gameObject.SetActive(false);

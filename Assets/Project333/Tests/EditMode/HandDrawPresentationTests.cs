@@ -32,7 +32,7 @@ namespace Project333.Tests.EditMode
             Assert.That(Application.isPlaying,Is.True);
             using(var f=new Fixture())
             {
-                var state=f.State(); f.Hand.Present(state); yield return null;
+                var state=f.State(); f.Hand.Present(state); yield return PlayerLoopFrames.Next();
                 var back=f.Deck.DrawSourceRect.GetComponent<Image>(); back.sprite=AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
                 back.rectTransform.anchoredPosition+=new Vector2(-170,95);
                 Assert.That(CardDrawFlight.Pose.TryCapture(f.Deck.DrawSourceRect,f.Root.GetComponent<RectTransform>(),out var origin),Is.True);
@@ -51,7 +51,7 @@ namespace Project333.Tests.EditMode
                 yield return new WaitForSecondsRealtime(.23f);
                 Assert.That(f.Flights().Any(x=>x.transform.Find("DrawnCard").gameObject.activeSelf),Is.True);
                 Assert.That(f.Flights().Any(x=>x.GetComponentsInChildren<Text>(true).Any(t=>!string.IsNullOrEmpty(t.text))),Is.True,"Numbers travel with card artwork.");
-                f.Hand.SetExpanded(false); yield return null;
+                f.Hand.SetExpanded(false); yield return PlayerLoopFrames.Next();
                 yield return new WaitForSecondsRealtime(.35f);
                 Assert.That(f.Flights(),Is.Empty);
                 foreach(var id in new[]{"draw-a","draw-b"})
@@ -66,16 +66,16 @@ namespace Project333.Tests.EditMode
             Assert.That(Application.isPlaying,Is.True);
             using(var f=new Fixture())
             {
-                var state=f.State(); f.Hand.Present(state); yield return null;
+                var state=f.State(); f.Hand.Present(state); yield return PlayerLoopFrames.Next();
                 f.Hand.QueueCardDraws(1); f.Hand.Present(state); Assert.That(f.Flights(),Is.Empty,"Old refresh must retain the pending draw cue.");
                 state.Add("ManaStone","temporary",true); f.Hand.Present(state); Assert.That(f.Flights(),Is.Empty,"Replicate generation is not a deck draw.");
-                state.Add("PowerBank","draw",false); f.Hand.Present(state); yield return null; Assert.That(f.Flights().Length,Is.EqualTo(1));
+                state.Add("PowerBank","draw",false); f.Hand.Present(state); yield return PlayerLoopFrames.Next(); Assert.That(f.Flights().Length,Is.EqualTo(1));
                 var ghost=f.Flights().Single();
-                state.Remove("ManaStone","base"); f.Hand.Present(state); yield return null;
+                state.Remove("ManaStone","base"); f.Hand.Present(state); yield return PlayerLoopFrames.Next();
                 Assert.That(f.Flights().Single(),Is.SameAs(ghost));
                 Assert.That(f.Artwork("draw").GetComponentInParent<CanvasGroup>().alpha,Is.Zero);
                 Assert.That(f.Artwork("temporary").GetComponentInParent<CanvasGroup>().alpha,Is.EqualTo(1));
-                state.Remove("PowerBank","draw"); state.Add("ManaStone","reuse",false); f.Hand.Present(state); yield return null;
+                state.Remove("PowerBank","draw"); state.Add("ManaStone","reuse",false); f.Hand.Present(state); yield return PlayerLoopFrames.Next();
                 Assert.That(f.Flights(),Is.Empty); Assert.That(f.Artwork("reuse").GetComponentInParent<CanvasGroup>().alpha,Is.EqualTo(1));
             }
         }
@@ -87,14 +87,14 @@ namespace Project333.Tests.EditMode
             Assert.That(Application.isPlaying,Is.True);
             using(var f=new Fixture())
             {
-                var state=f.State(); f.Hand.Present(state); yield return null;
+                var state=f.State(); f.Hand.Present(state); yield return PlayerLoopFrames.Next();
                 Time.timeScale=0; f.Hand.QueueCardDraws(1); state.Add("PowerBank","draw",false); f.Hand.Present(state);
                 yield return new WaitForSecondsRealtime(.5f); Assert.That(f.Flights(),Is.Empty);
-                f.Hand.QueueCardDraws(1); state.Add("ManaStone","cancel",false); f.Hand.Present(state); yield return null; Assert.That(f.Flights().Length,Is.EqualTo(1));
-                f.Boot.CancelCombatPresentation(); yield return null;
+                f.Hand.QueueCardDraws(1); state.Add("ManaStone","cancel",false); f.Hand.Present(state); yield return PlayerLoopFrames.Next(); Assert.That(f.Flights().Length,Is.EqualTo(1));
+                f.Boot.CancelCombatPresentation(); yield return PlayerLoopFrames.Next();
                 Assert.That(f.Flights(),Is.Empty); Assert.That(f.Artwork("cancel").GetComponentInParent<CanvasGroup>().alpha,Is.EqualTo(1));
                 f.Hand.QueueCardDraws(1); state.Add("ManaStone","disable",false); f.Hand.Present(state);
-                f.Root.SetActive(false); f.Root.SetActive(true); f.Hand.Present(state); yield return null;
+                f.Root.SetActive(false); f.Root.SetActive(true); f.Hand.Present(state); yield return PlayerLoopFrames.Next();
                 Assert.That(f.Flights(),Is.Empty); Assert.That(f.Artwork("disable").GetComponentInParent<CanvasGroup>().alpha,Is.EqualTo(1));
                 f.Hand.CancelCardDraws(); var restored=new HandState(); restored.Add("ManaStone","restored",false);
                 f.Hand.QueueCardDraws(5); f.Hand.Present(restored); Assert.That(f.Flights(),Is.Empty,"First authoritative snapshot is a baseline.");
@@ -111,7 +111,7 @@ namespace Project333.Tests.EditMode
                 var connection=f.Driver.AddComponent<OnlineBattleConnectionTester>();
                 foreach(var seat in new[]{PlayerId.Player,PlayerId.AI})
                 {
-                    f.Hand.CancelCardDraws(); var state=f.State(); f.Hand.Present(state); yield return null;
+                    f.Hand.CancelCardDraws(); var state=f.State(); f.Hand.Present(state); yield return PlayerLoopFrames.Next();
                     Set(connection,"_localPlayerId",seat);
                     var opponent=seat==PlayerId.Player?PlayerId.AI:PlayerId.Player;
                     var events=new List<BattleEventDto>{new BattleEventDto{EventType=BattleEventType.CardDrawn,SourceOwnerId=opponent,Amount=1}};
@@ -119,8 +119,8 @@ namespace Project333.Tests.EditMode
                     state.Add("ManaStone","other-change",false); f.Hand.Present(state); Assert.That(f.Flights(),Is.Empty);
                     events[0].SourceOwnerId=seat;
                     f.Boot.PlayOnlineBattleEventAnimations((IReadOnlyList<BattleEventDto>)Call(connection,"ProjectBattleEventsToLocalPerspective",events));
-                    state.Add("PowerBank","own-draw",false); f.Hand.Present(state); yield return null; Assert.That(f.Flights().Length,Is.EqualTo(1));
-                    f.Hand.Present(state); yield return null; Assert.That(f.Flights().Length,Is.EqualTo(1));
+                    state.Add("PowerBank","own-draw",false); f.Hand.Present(state); yield return PlayerLoopFrames.Next(); Assert.That(f.Flights().Length,Is.EqualTo(1));
+                    f.Hand.Present(state); yield return PlayerLoopFrames.Next(); Assert.That(f.Flights().Length,Is.EqualTo(1));
                 }
             }
         }
@@ -145,7 +145,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(after.Player.Hand.Count,Is.EqualTo(before.Player.Hand.Count+1));
 
                 typeof(HandPresenter).GetProperty("PreviewBattleState").GetSetMethod(true).Invoke(f.Hand,new object[]{before});
-                f.Hand.Present(before.Player.Hand); yield return null;
+                f.Hand.Present(before.Player.Hand); yield return PlayerLoopFrames.Next();
                 Assert.That(f.Flights(),Is.Empty);
 
                 var connection=f.Driver.AddComponent<OnlineBattleConnectionTester>();
@@ -164,7 +164,7 @@ namespace Project333.Tests.EditMode
 
                 messages.Enqueue(new OnlineBattleEnvelope{MessageType=OnlineBattleMessageType.StateView,StateView=afterView});
                 Assert.That(Call(connection,"TryPresentFollowingDrawHandPreview",eventsEnvelope),Is.True);
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 Assert.That(f.Flights().Length,Is.EqualTo(1),"The draw flight starts while the board animations would still be playing.");
                 Assert.That(messages.Count,Is.EqualTo(1),"The full StateView stays queued behind the board animations.");
                 Assert.That(connection.CurrentProjectedBattleState,Is.SameAs(before),"Only the hand is previewed; the board state is not advanced.");
@@ -173,7 +173,7 @@ namespace Project333.Tests.EditMode
 
                 // The deferred full state later presents the same hand without replaying the draw.
                 var flight=f.Flights().Single();
-                f.Hand.Present(after.Player.Hand); yield return null;
+                f.Hand.Present(after.Player.Hand); yield return PlayerLoopFrames.Next();
                 Assert.That(f.Flights().Single(),Is.SameAs(flight));
             }
         }
@@ -189,7 +189,7 @@ namespace Project333.Tests.EditMode
                 var gateway=TutorialResourceBattle.Create(provider);
                 Set(f.Boot,"_battleGateway",gateway); Set(f.Boot,"_cardDefinitionProvider",provider);
                 Set(f.Screen,"_playerDeckPresenter",f.Deck);
-                Call(f.Boot,"RefreshPresenter"); yield return null;
+                Call(f.Boot,"RefreshPresenter"); yield return PlayerLoopFrames.Next();
                 gateway.ApplyMulligan(PlayerId.Player,new[]{"firebolt"},new TutorialResourceBattle.MulliganDeck()); gateway.ResolveTurnStart();
                 Call(f.Boot,"RefreshPresenter"); Assert.That(f.Flights().Length,Is.EqualTo(1),"Actual local first-turn draw uses the same path.");
                 var before=f.Flights().Single(); Call(f.Boot,"RefreshPresenter"); Assert.That(f.Flights().Single(),Is.SameAs(before));
@@ -212,7 +212,7 @@ namespace Project333.Tests.EditMode
                 var gateway=TutorialResourceBattle.Create(provider); var deck=TutorialResourceBattle.CreateDeck();
                 gateway.StartBattle(new BattleSetupRequest(deck,deck,PlayerId.Player,aiMulliganEnabled:true));
                 Set(f.Boot,"_battleGateway",gateway); Set(f.Boot,"_cardDefinitionProvider",provider); Set(f.Screen,"_playerDeckPresenter",f.Deck);
-                Call(f.Boot,"RefreshPresenter"); yield return null;
+                Call(f.Boot,"RefreshPresenter"); yield return PlayerLoopFrames.Next();
                 gateway.ApplyMulligan(PlayerId.Player,new[]{"firebolt"},new TutorialResourceBattle.MulliganDeck());
                 Call(f.Boot,"RefreshPresenter"); Assert.That(f.Flights(),Is.Empty,"Waiting for opponent after redraw must not duplicate the mulligan flight.");
                 gateway.PassMulligan(PlayerId.AI); gateway.ResolveTurnStart();
@@ -230,12 +230,12 @@ namespace Project333.Tests.EditMode
             {
                 var overlay=f.Driver.AddComponent<BattleMulliganOverlayPresenter>(); Set(overlay,"_sessionActive",true);
                 f.Hand.ConfigureDeckDrawSource(f.Deck,overlay);
-                var state=f.State(); f.Hand.Present(state); yield return null;
+                var state=f.State(); f.Hand.Present(state); yield return PlayerLoopFrames.Next();
                 f.Deck.PresentCount(1);
                 CardDrawFlight.Pose.TryCapture(f.Deck.DrawSourceRect,f.Root.GetComponent<RectTransform>(),out var origin);
                 f.Hand.QueueCardDraws(1); state.Add("PowerBank","last-deck-card",false); f.Hand.Present(state); f.Deck.PresentCount(0);
                 Assert.That(f.Flights(),Is.Empty); yield return new WaitForSecondsRealtime(.1f); Assert.That(f.Flights(),Is.Empty);
-                Set(overlay,"_sessionActive",false); yield return null;
+                Set(overlay,"_sessionActive",false); yield return PlayerLoopFrames.Next();
                 Assert.That(f.Flights().Length,Is.EqualTo(1));
                 Assert.That(Vector2.Distance(f.Flights()[0].transform.localPosition,origin.Center),Is.LessThan(15),"Hidden last deck layer cannot move the captured origin.");
                 yield return new WaitForSecondsRealtime(.5f); Assert.That(f.Flights(),Is.Empty);
@@ -256,7 +256,7 @@ namespace Project333.Tests.EditMode
                 {
                     var handCanvas=f.Root.GetComponent<Canvas>();
                     f.Root.GetComponent<RectTransform>().pivot=Vector2.zero;
-                    var state=f.State(); f.Hand.Present(state); yield return null;
+                    var state=f.State(); f.Hand.Present(state); yield return PlayerLoopFrames.Next();
                     Canvas.ForceUpdateCanvases();
                     f.Hand.QueueCardDraws(1);state.Add("PowerBank","draw",false);f.Hand.Present(state);
                     var flight=f.Flights().Single(); var originRect=f.Deck.DrawSourceRect;
@@ -301,7 +301,7 @@ namespace Project333.Tests.EditMode
                     var battle=gateway.CurrentBattleState;
                     var overlay=f.Driver.AddComponent<BattleMulliganOverlayPresenter>();
                     Set(f.Screen,"_playerDeckPresenter",f.Deck);Set(f.Screen,"_mulliganOverlayPresenter",overlay);
-                    f.Screen.Present(battle);yield return null;
+                    f.Screen.Present(battle);yield return PlayerLoopFrames.Next();
                     foreach(var turn in new[]{17,19,21})
                     {
                         battle.RestoreRuntimeState(turn,PlayerId.Player,PhaseType.Main);
@@ -329,7 +329,7 @@ namespace Project333.Tests.EditMode
             yield return new EnterPlayMode();Assert.That(Application.isPlaying,Is.True);
             using(var f=new Fixture())
             {
-                var state=f.State();f.Hand.Present(state);yield return null;Canvas.ForceUpdateCanvases();f.Hand.Present(state);
+                var state=f.State();f.Hand.Present(state);yield return PlayerLoopFrames.Next();Canvas.ForceUpdateCanvases();f.Hand.Present(state);
                 var cache=typeof(HandPresenter).GetField("_drawOriginCache",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(f.Hand);
                 Func<int> count=()=>(int)cache.GetType().GetProperty("RecalculationCount",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(cache);
                 var warmed=count();Assert.That(warmed,Is.GreaterThan(0));

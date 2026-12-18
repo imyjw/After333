@@ -18,6 +18,7 @@ namespace Project333.Runtime.Presentation.Draft
             public Text Name;
             public Text Cost;
             public Image Rarity;
+            public Image Background;
         }
 
         private readonly List<Row> _rows = new List<Row>();
@@ -25,6 +26,59 @@ namespace Project333.Runtime.Presentation.Draft
         private bool _layingOut;
         public bool HasRows => _rows.Count > 0;
         public float ContentHeight { get; private set; }
+
+        // The row of a just-picked card glows briefly (user 2026-12-18, CC-20261218-02).
+        public const float HighlightDurationSeconds = 1.2f;
+        private const float HighlightHoldFraction = 0.4f;
+        private static readonly Color HighlightColor = new Color(1f, 0.8f, 0.28f, 0.5f);
+        private Row _highlightedRow;
+        private float _highlightElapsed;
+        public string HighlightedCardId => _highlightedRow?.CardId;
+
+        public bool HighlightCard(string cardId)
+        {
+            ClearHighlight();
+            _highlightedRow = _rows.Find(row => string.Equals(row.CardId, cardId, StringComparison.Ordinal));
+            _highlightElapsed = 0f;
+            AdvanceHighlight(0f);
+            return _highlightedRow != null;
+        }
+
+        public void ClearHighlight()
+        {
+            if (_highlightedRow?.Background != null) _highlightedRow.Background.color = Color.clear;
+            _highlightedRow = null;
+        }
+
+        // Full glow first, then a fade to nothing.
+        public static float EvaluateHighlight(float progress) =>
+            1f - Mathf.Clamp01((progress - HighlightHoldFraction) / (1f - HighlightHoldFraction));
+
+        public void AdvanceHighlight(float deltaSeconds)
+        {
+            if (_highlightedRow == null) return;
+            _highlightElapsed += Mathf.Max(0f, deltaSeconds);
+            if (_highlightElapsed >= HighlightDurationSeconds || _highlightedRow.Background == null)
+            {
+                ClearHighlight();
+                return;
+            }
+            var color = HighlightColor;
+            color.a *= EvaluateHighlight(_highlightElapsed / HighlightDurationSeconds);
+            _highlightedRow.Background.color = color;
+        }
+
+        private void Update() => AdvanceHighlight(Time.unscaledDeltaTime);
+        private void OnDisable() => ClearHighlight();
+
+        // Distance of the row from the top of the list, and its height.
+        public bool TryGetRowSpan(string cardId, out float top, out float height)
+        {
+            var row = _rows.Find(x => string.Equals(x.CardId, cardId, StringComparison.Ordinal));
+            top = row != null ? -row.Rect.anchoredPosition.y : 0f;
+            height = row != null ? row.Rect.rect.height : 0f;
+            return row != null;
+        }
 
         // Rows show a rarity strip left of the "Nx" count (user 2026-12-02); showCosts false hides the cost column (Draft scene).
         public bool Configure(Text source, IReadOnlyList<string> cardIds,
@@ -48,7 +102,7 @@ namespace Project333.Runtime.Presentation.Draft
                     var image = rowObject.GetComponent<Image>();
                     image.color = Color.clear;
                     image.raycastTarget = true;
-                    var row = new Row { CardId = value.Item1, Rect = (RectTransform)rowObject.transform };
+                    var row = new Row { CardId = value.Item1, Rect = (RectTransform)rowObject.transform, Background = image };
                     row.Name = CreateText(row.Rect, "CardName", value.Item2, TextAnchor.UpperLeft);
                     row.Cost = CreateText(row.Rect, "CardCost", value.Item3, TextAnchor.UpperRight);
                     row.Rarity = CreateRarityStrip(row.Rect, resolver?.Invoke(value.Item1)?.Rarity ?? CardRarity.Common);
@@ -175,6 +229,7 @@ namespace Project333.Runtime.Presentation.Draft
 
         public void Clear()
         {
+            ClearHighlight();
             foreach (var row in _rows)
             {
                 row.Rect.gameObject.SetActive(false);

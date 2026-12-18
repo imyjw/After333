@@ -166,12 +166,48 @@ namespace Project333.Tests.EditMode
         public void InvalidReceiptCountOrNullItem_DoesNotShowInventedCards()
         {
             _view.Hide();
-            Assert.Throws<ArgumentException>(() => _view.ShowPack(Items().Take(9).ToArray()));
+            Assert.Throws<ArgumentException>(() => _view.ShowPack(Items().Take(0).ToArray()));
             Assert.Throws<ArgumentException>(() => _view.ShowPack(Items().Concat(Items()).ToArray()));
             var items = Items(); items[2] = null;
             Assert.Throws<ArgumentException>(() => _view.ShowPack(items));
             Assert.That(_view.Phase, Is.EqualTo(ShopCardPackRevealPhase.Hidden));
             Assert.That(_dismissals, Is.Zero);
+        }
+
+        // CC-20261213-03: copies that became gold are named with the result title.
+        [Test]
+        public void SpareCopyNote_IsShownWithTheResultTitle()
+        {
+            _view.Hide();
+            _view.ShowPack(Items().Take(5).ToArray(), "완성 카드 2장 → 골드 +6");
+            Open(); Advance(2); Advance(1);
+            Assert.That(_view.GetComponentsInChildren<Text>(true).Any(t => t.text == "획득 카드 5장 · 완성 카드 2장 → 골드 +6"), Is.True);
+            _view.Hide();
+            _view.ShowPack(Items().Take(5).ToArray());
+            Open(); Advance(2); Advance(1);
+            Assert.That(_view.GetComponentsInChildren<Text>(true).Any(t => t.text == "획득 카드 5장"), Is.True);
+        }
+
+        // CC-20261213-02: new packs have 5 cards; an earlier 10-card receipt still shows all 10.
+        [Test]
+        public void FiveCardPack_ShowsOnlyFiveCenteredResultCards()
+        {
+            _view.Hide();
+            var five = Items().Take(5).ToArray();
+            _view.ShowPack(five); Open(); Advance(2); Advance(1);
+            Assert.That(_view.Phase, Is.EqualTo(ShopCardPackRevealPhase.Results));
+            for (var i = 0; i < 10; i++)
+                Assert.That(Find<RectTransform>("CardSlot" + i).gameObject.activeSelf, Is.EqualTo(i < 5), "slot " + i);
+            for (var i = 0; i < 5; i++)
+                Assert.That(Find<RectTransform>("CardSlot" + i).Find("CardName").GetComponent<Text>().text, Is.EqualTo(five[i].CardName));
+            Assert.That(_view.GetComponentsInChildren<Text>(true).Any(t => t.text == "획득 카드 5장"), Is.True);
+            var row = Enumerable.Range(0, 5).Select(i => Find<RectTransform>("CardSlot" + i).anchoredPosition).ToArray();
+            Assert.That(row.All(p => Mathf.Abs(p.y - row[0].y) < .01f), Is.True, "Five cards form one row.");
+            Assert.That(row[0].x + row[4].x, Is.EqualTo(0).Within(.5f), "The row is centered.");
+
+            _view.Hide();
+            _view.ShowPack(Items());
+            for (var i = 0; i < 10; i++) Assert.That(Find<RectTransform>("CardSlot" + i).gameObject.activeSelf, Is.True);
         }
 
         [Test]

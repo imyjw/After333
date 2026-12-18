@@ -70,14 +70,14 @@ namespace Project333.Tests.EditMode
             var fixture = new Fixture();
             try
             {
-                yield return null; Assert.That(Visible(Arc(fixture.Left)), Is.False);
+                yield return PlayerLoopFrames.Next(); Assert.That(Visible(Arc(fixture.Left)), Is.False);
                 fixture.LeftUnit.IsDrained = true;
                 yield return WaitVisible(fixture.Left);
                 var image = Arc(fixture.Left); var effect = Effect(fixture.Left);
                 for (var i = 0; i < 3; i++)
                 {
                     fixture.LeftUnit.IsDrained = false;
-                    yield return null; yield return null;
+                    yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                     Assert.That(image.enabled, Is.False, "A same-object state mutation must be observed without Present or SetTile.");
                     AssertNativeState(fixture.Left, "Idle");
                     fixture.LeftUnit.IsDrained = true;
@@ -136,7 +136,7 @@ namespace Project333.Tests.EditMode
                 var startedAt = (float)EffectType.GetField("_startedAt", Hidden).GetValue(effect);
                 var snapshot = Unit(PlayerId.Player, fixture.LeftUnit.CardId, fixture.LeftUnit.RuntimeId);
                 snapshot.IsDrained = true; fixture.Present(fixture.Left, snapshot);
-                yield return null; yield return null;
+                yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 Assert.That(fixture.Left.GetComponent<TileView>().CurrentOccupant, Is.SameAs(snapshot));
                 Assert.That((float)EffectType.GetField("_startedAt", Hidden).GetValue(effect), Is.EqualTo(startedAt),
                     "A fresh snapshot of the same drained RuntimeId must retain its burst phase rather than restart at frame zero.");
@@ -144,7 +144,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(Visible(pooled), Is.True, "The already-visible burst continues across a same-id snapshot.");
                 var sameId = Unit(PlayerId.Player, fixture.LeftUnit.CardId, fixture.LeftUnit.RuntimeId);
                 fixture.Present(fixture.Left, sameId);
-                yield return null; yield return null;
+                yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 Assert.That(pooled.enabled, Is.False, "The old drained object cannot leak through a fresh object with the same RuntimeId.");
                 sameId.IsDrained = true; yield return WaitVisible(fixture.Left);
                 Assert.That(Arc(fixture.Left), Is.SameAs(pooled));
@@ -159,7 +159,7 @@ namespace Project333.Tests.EditMode
                     "A genuinely different occupant starts its own burst.");
                 Assert.That(Arc(fixture.Left), Is.SameAs(pooled));
                 fixture.Present(fixture.Left, Unit(PlayerId.Player, "GaebangChief", "replacement-idle"));
-                yield return null; yield return null;
+                yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 Assert.That(pooled.enabled, Is.False); Assert.That(Images(fixture.Left).Length, Is.EqualTo(1));
             }
             finally { fixture.Dispose(); }
@@ -177,20 +177,20 @@ namespace Project333.Tests.EditMode
                 fixture.LeftUnit.IsDrained = true; yield return WaitVisible(fixture.Left);
                 var image = Arc(fixture.Left);
                 fixture.LeftUnit.ApplyErasure();
-                yield return null; yield return null;
+                yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 Assert.That(fixture.LeftUnit.IsDrained, Is.False); Assert.That(image.enabled, Is.False);
                 var replacement = Unit(PlayerId.Player, "ManaCannon", "visual-toggle"); replacement.IsDrained = true;
                 fixture.Present(fixture.Left, replacement); yield return WaitVisible(fixture.Left);
                 Set(fixture.Left, "_showOccupantVisual", false);
-                yield return null; yield return null; Assert.That(image.enabled, Is.False);
+                yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next(); Assert.That(image.enabled, Is.False);
                 Set(fixture.Left, "_showOccupantVisual", true);
                 yield return WaitVisible(fixture.Left);
                 replacement.CurrentHp = 0;
-                yield return null; yield return null; Assert.That(image.enabled, Is.False);
+                yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next(); Assert.That(image.enabled, Is.False);
                 replacement.CurrentHp = 100;
                 yield return WaitVisible(fixture.Left);
                 fixture.Present(fixture.Left, null);
-                yield return null; yield return null; Assert.That(image.enabled, Is.False);
+                yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next(); Assert.That(image.enabled, Is.False);
             }
             finally { fixture.Dispose(); }
             yield return new ExitPlayMode();
@@ -207,12 +207,12 @@ namespace Project333.Tests.EditMode
                 fixture.LeftUnit.IsDrained = true; yield return WaitVisible(fixture.Left);
                 var image = Arc(fixture.Left); var hp = fixture.LeftUnit.CurrentHp;
                 fixture.LeftUnit.EnterSealbound(1);
-                yield return null; yield return null; Assert.That(image.enabled, Is.False);
+                yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next(); Assert.That(image.enabled, Is.False);
                 fixture.LeftUnit.ResolveSealboundOwnerTurnStart();
                 fixture.LeftUnit.IsDrained = true;
                 yield return WaitVisible(fixture.Left);
                 fixture.Left.PlayDeathAnimation();
-                yield return null; yield return null;
+                yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 AssertNativeState(fixture.Left, "Death"); Assert.That(image.enabled, Is.False);
                 yield return new WaitForSecondsRealtime(.12f); Assert.That(image.enabled, Is.False);
                 fixture.Capture("drained-status-death-no-arcs.png");
@@ -235,7 +235,7 @@ namespace Project333.Tests.EditMode
                 var own = Unit(PlayerId.Player, "ManaCannon", "own-hidden", true);
                 var enemy = Unit(PlayerId.AI, "GaebangChief", "enemy-hidden", true);
                 fixture.Present(fixture.Left, own); fixture.Present(fixture.Right, enemy);
-                yield return null; yield return null;
+                yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 Assert.That(own.IsHiding && enemy.IsHiding, Is.True);
                 Assert.That(Visible(Arc(fixture.Left)) || Visible(Arc(fixture.Right)), Is.False);
                 // A legal Drained transition reveals Hiding. This deliberately models only a
@@ -266,19 +266,19 @@ namespace Project333.Tests.EditMode
                 fixture.LeftUnit.IsDrained = true; yield return WaitVisible(fixture.Left);
                 var image = Arc(fixture.Left); var effect = Effect(fixture.Left);
                 fixture.Left.enabled = false;
-                yield return null; yield return null; Assert.That(image.enabled, Is.False);
+                yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next(); Assert.That(image.enabled, Is.False);
                 fixture.Left.enabled = true; yield return WaitVisible(fixture.Left);
                 effect.enabled = false;
-                yield return null; yield return null;
+                yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 Assert.That(image.enabled, Is.False, "Tile refresh must not restart an explicitly disabled effect.");
                 effect.enabled = true; yield return WaitVisible(fixture.Left);
                 fixture.Left.gameObject.SetActive(false);
-                yield return null; Assert.That(image.enabled, Is.False);
+                yield return PlayerLoopFrames.Next(); Assert.That(image.enabled, Is.False);
                 fixture.Left.gameObject.SetActive(true); yield return WaitVisible(fixture.Left);
                 Assert.That(Arc(fixture.Left), Is.SameAs(image)); Assert.That(Effect(fixture.Left), Is.SameAs(effect));
                 Assert.That(Images(fixture.Left).Length, Is.EqualTo(1)); Assert.That(Effects(fixture.Left).Length, Is.EqualTo(1));
                 Object.Destroy(fixture.Left);
-                yield return null; yield return null;
+                yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 Assert.That(image == null, Is.True); Assert.That(effect == null, Is.True);
                 Assert.That(fixture.Root.GetComponentsInChildren<Image>(true).Any(i => i.name == ImageName), Is.False);
             }
@@ -309,7 +309,7 @@ namespace Project333.Tests.EditMode
                         if (sawRest && image.color.a > .01f) sawResume = true;
                     }
                     else sawRest = true;
-                    yield return null;
+                    yield return PlayerLoopFrames.Next();
                 }
                 Assert.That(frames.Count, Is.GreaterThan(1), "Native arc frames advance while Time.timeScale is zero.");
                 Assert.That(alphas.Max() - alphas.Min(), Is.GreaterThan(.15f), "The burst fades using the unscaled clock.");
@@ -319,10 +319,10 @@ namespace Project333.Tests.EditMode
                 var offset = image.rectTransform.position - body.rectTransform.position;
                 var move = new Vector3(24, -13, 0);
                 fixture.Left.SetVisualWorldPosition(fixture.Left.GetVisualWorldPosition() + move);
-                yield return null; yield return null;
+                yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 Assert.That(Vector3.Distance(image.rectTransform.position - body.rectTransform.position, offset), Is.LessThan(.03f));
                 body.rectTransform.sizeDelta *= .65f;
-                yield return null; yield return null;
+                yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 Assert.That(image.rectTransform.rect.width, Is.LessThan(oldSize.x * .8f));
                 Assert.That(image.rectTransform.rect.height, Is.LessThan(oldSize.y * .8f));
                 AssertBodyRegion(fixture.Left);
@@ -469,9 +469,9 @@ namespace Project333.Tests.EditMode
         {
             // A previous occupant can still have a visible pooled Image at this call.
             // Let the real LateUpdate bind the current object/controller before observing it.
-            yield return null; yield return null;
+            yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
             var deadline = Time.realtimeSinceStartup + 3f;
-            while (!Visible(Arc(view)) && Time.realtimeSinceStartup < deadline) yield return null;
+            while (!Visible(Arc(view)) && Time.realtimeSinceStartup < deadline) yield return PlayerLoopFrames.Next();
             Assert.That(Visible(Arc(view)), Is.True, "Expected visible native weak electricity for " + view.name);
         }
         private static void AssertNativeState(TileTextView view, string state)

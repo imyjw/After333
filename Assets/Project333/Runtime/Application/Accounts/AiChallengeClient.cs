@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Project333.Runtime.Presentation.Localization;
 using Newtonsoft.Json;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -21,6 +22,19 @@ namespace Project333.Runtime.Application.Accounts
         public bool Replayed;
         public int RewardGold;
         public bool? Won;
+        public bool RunWinAwarded;
+        // Daily Dungeon receipts (CC-20261212-08): kind "daily", reward kind and paid amounts or opened pack cards.
+        public string Kind;
+        public string DailyRewardKind;
+        public int RewardTickets;
+        public long RewardStardust;
+        public string[] RewardCardIds;
+        // CC-20261213-03: card-pack copies that became gold (the card already had every copy for Lv.3).
+        public long SurplusGold;
+        public CardCopyConversionDto[] SurplusConversions;
+        // AG-20261213-02: unopened card pack credited into user_pack_inventory on Tuesday/Friday card dungeon wins.
+        public string RewardPackId;
+        public bool IsDaily => string.Equals(Kind, "daily", StringComparison.OrdinalIgnoreCase);
         public bool IsFinished => string.Equals(Status, "completed", StringComparison.OrdinalIgnoreCase) ||
                                   string.Equals(Status, "canceled", StringComparison.OrdinalIgnoreCase) ||
                                   string.Equals(Status, "cancelled", StringComparison.OrdinalIgnoreCase);
@@ -29,7 +43,7 @@ namespace Project333.Runtime.Application.Accounts
     [Serializable]
     public sealed class AiChallengeStatusResponse
     {
-        public int RunLimit = 3;
+        public int RunLimit = 1;
         public int RemainingAttempts;
         public string RunId;
         public AiChallengeAttemptResponse PendingAttempt;
@@ -61,7 +75,7 @@ namespace Project333.Runtime.Application.Accounts
         public async Task<AiChallengeAttemptResponse> StartAsync(string token, string runId, string deckId, CancellationToken ct)
         {
             var accountId = AccountSessionState.AccountId;
-            if (string.IsNullOrWhiteSpace(accountId)) throw new InvalidOperationException("서버 로그인이 필요합니다.");
+            if (string.IsNullOrWhiteSpace(accountId)) throw new InvalidOperationException(After333Localization.T("error.server_login_required"));
             var key = PendingKey(accountId);
             var intent = PlayerPrefs.HasKey(key)
                 ? JsonConvert.DeserializeObject<StartRequest>(PlayerPrefs.GetString(key)) : null;
@@ -78,7 +92,7 @@ namespace Project333.Runtime.Application.Accounts
                 () => { PlayerPrefs.DeleteKey(key); PlayerPrefs.Save(); });
             if (response == null || string.IsNullOrWhiteSpace(response.AttemptId) ||
                 string.IsNullOrWhiteSpace(response.MatchId))
-                throw new InvalidOperationException("골드 던전 응답을 확인하지 못했습니다.");
+                throw new InvalidOperationException(After333Localization.T("error.bonus_unconfirmed"));
             if (!string.Equals(accountId, AccountSessionState.AccountId, StringComparison.OrdinalIgnoreCase))
                 throw new OperationCanceledException("The signed-in account changed.");
             PlayerPrefs.DeleteKey(key);
@@ -102,7 +116,7 @@ namespace Project333.Runtime.Application.Accounts
         private async Task<T> SendAsync<T>(string path, string token, string body, CancellationToken ct,
             Action definitiveRejection = null)
         {
-            if (string.IsNullOrWhiteSpace(token)) throw new InvalidOperationException("서버 로그인이 필요합니다.");
+            if (string.IsNullOrWhiteSpace(token)) throw new InvalidOperationException(After333Localization.T("error.server_login_required"));
             using var request = new UnityWebRequest(_baseUrl + path,
                 body == null ? UnityWebRequest.kHttpVerbGET : UnityWebRequest.kHttpVerbPOST)
             {
@@ -132,8 +146,8 @@ namespace Project333.Runtime.Application.Accounts
                      code == "battle_already_active" || code == "battle_reconnect_required" ||
                      code == "ai_challenge_pending" || code == "ai_challenge_not_available"))
                     definitiveRejection?.Invoke();
-                throw new InvalidOperationException(error?.ResolvedError?.ResolvedMessage ??
-                    "서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+                throw new InvalidOperationException(After333Localization.LocalizeKoreanMessage(error?.ResolvedError?.ResolvedMessage, "error.") ??
+                    After333Localization.T("error.server_connect_failed"));
             }
             return JsonConvert.DeserializeObject<T>(request.downloadHandler.text);
         }

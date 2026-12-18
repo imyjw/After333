@@ -88,7 +88,7 @@ namespace Project333.Editor
                 Region(title.rectTransform, 0.04f, 0.23f, 0.47f, 0.83f);
                 Style(title, font, 42, Cream, TextAnchor.MiddleLeft);
                 title.text = "전투 준비";
-                Label(header, "DraftHeaderCaption", "DRAFT / AFTER333", font, 16, Muted,
+                Label(header, "DraftHeaderCaption", "DRAFT / 33OR3", font, 16, Muted,
                     0.043f, 0.055f, 0.45f, 0.27f, TextAnchor.MiddleLeft);
 
                 var recordPanel = Box(root, "RunStatusPanel", Panel, 0.535f, 0.62f, 0.96f, 0.835f).rectTransform;

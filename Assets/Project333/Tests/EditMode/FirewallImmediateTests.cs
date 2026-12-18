@@ -124,8 +124,7 @@ namespace Project333.Tests.EditMode
             {
                 Assert.That(card.Cost.Mana,Is.EqualTo(4));Assert.That(card.Cost.Gold+card.Cost.Power+card.Cost.Qi,Is.Zero);
                 Assert.That(card.Damage,Is.EqualTo(15));Assert.That(card.TriggerCount,Is.EqualTo(2));
-                var tooltip=OccupantSpecialEffectTooltipCatalog.Build(card).Single(e=>e.Title=="파이어월");
-                Assert.That(tooltip.Description,Is.EqualTo(FirewallRules.EffectDescription));
+                Assert.That(OccupantSpecialEffectTooltipCatalog.Build(card),Is.Empty);
             }
         }
 

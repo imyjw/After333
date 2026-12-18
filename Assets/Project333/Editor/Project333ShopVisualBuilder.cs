@@ -190,7 +190,7 @@ namespace Project333.Editor
                 Region(title.rectTransform, 0.025f, 0.25f, 0.35f, 0.85f);
                 Style(title, font, 44, Cream, TextAnchor.MiddleLeft);
                 title.text = "상점";
-                Label(header, "ShopSubtitle", "SHOP / AFTER333", font, 16, Muted,
+                Label(header, "ShopSubtitle", "SHOP / 33OR3", font, 16, Muted,
                     0.028f, 0.07f, 0.35f, 0.30f, TextAnchor.MiddleLeft);
                 var account = Ref<Text>(serialized, "_accountText");
                 Region(account.rectTransform, 0.37f, 0.16f, 0.70f, 0.85f);

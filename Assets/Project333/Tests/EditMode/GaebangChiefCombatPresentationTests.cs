@@ -54,7 +54,7 @@ namespace Project333.Tests.EditMode
             var fixture = new Fixture(); var oldScale = Time.timeScale; var oldVolume = AudioListener.volume;
             try
             {
-                fixture.WarmResources(); yield return null; Time.timeScale = 0f; AudioListener.volume = 0f;
+                fixture.WarmResources(); yield return PlayerLoopFrames.Next(); Time.timeScale = 0f; AudioListener.volume = 0f;
                 var originalSize = fixture.Left.GetComponentInChildren<Image>().rectTransform.sizeDelta;
                 fixture.Strike(fixture.Left, fixture.Right, 1, false);
                 fixture.Strike(fixture.Right, fixture.Left, 1, true);
@@ -71,7 +71,7 @@ namespace Project333.Tests.EditMode
                     Assert.That(image.GetComponentInParent<CanvasGroup>().blocksRaycasts, Is.False);
                 }
                 fixture.Right.SetVisualWorldPosition(fixture.Right.GetVisualWorldPosition() + new Vector3(12, -7, 0));
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 Assert.That(Vector3.Distance(fixture.Sparks(false).rectTransform.position, fixture.Right.GetVisualImpactWorldPosition()), Is.LessThan(.01f));
                 Assert.That(fixture.Left.GetComponentInChildren<Image>().rectTransform.sizeDelta, Is.EqualTo(originalSize));
                 fixture.Bootstrapper.CancelCombatPresentation();
@@ -109,7 +109,7 @@ namespace Project333.Tests.EditMode
                 var fixture = new Fixture();
                 try
                 {
-                    fixture.WarmResources(); yield return null;
+                    fixture.WarmResources(); yield return PlayerLoopFrames.Next();
                     var source = reverse ? fixture.Right : fixture.Left;
                     var target = reverse ? fixture.Left : fixture.Right;
                     var origin = source.GetVisualWorldPosition();
@@ -130,12 +130,12 @@ namespace Project333.Tests.EditMode
                             fixture.Capture(reverse ? "gaebang-chief-contact-ai.png" : "gaebang-chief-contact-player.png");
                             observed = true; break;
                         }
-                        yield return null;
+                        yield return PlayerLoopFrames.Next();
                     }
                     Assert.That(observed, Is.True, "A single attack and counterattack packet should appear at punch contact.");
                     Assert.That(source.GetComponent<TileView>().CurrentOccupant.CurrentHp, Is.EqualTo(60));
                     Assert.That(target.GetComponent<TileView>().CurrentOccupant.CurrentHp, Is.EqualTo(60), "VFX cannot apply damage.");
-                    while (!completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return null;
+                    while (!completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return PlayerLoopFrames.Next();
                     Assert.That(completion.Done, Is.True);
                     AssertState(source, "Idle");
                     Assert.That(Vector3.Distance(source.GetVisualWorldPosition(), origin), Is.LessThan(.02f));
@@ -154,15 +154,15 @@ namespace Project333.Tests.EditMode
             yield return new EnterPlayMode(); var fixture = new Fixture();
             try
             {
-                fixture.WarmResources(); yield return null;
+                fixture.WarmResources(); yield return PlayerLoopFrames.Next();
                 var request = fixture.Request(false, false);
                 request.GetType().GetProperty("AttackerDied").SetValue(request, true);
                 var completion = fixture.Play(request);
-                while (!IsState(fixture.Left, "Death") && !completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return null;
+                while (!IsState(fixture.Left, "Death") && !completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return PlayerLoopFrames.Next();
                 AssertState(fixture.Left, "Death");
                 yield return new WaitForSecondsRealtime(.91f);
                 fixture.Capture("gaebang-chief-death.png");
-                while (!completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return null;
+                while (!completion.Done && Time.realtimeSinceStartup < completion.Deadline) yield return PlayerLoopFrames.Next();
                 Assert.That(completion.Done, Is.True);
                 AssertState(fixture.Left, "Death");
                 fixture.Left.PlayIdleAnimation();
@@ -187,13 +187,13 @@ namespace Project333.Tests.EditMode
             yield return new EnterPlayMode(); var fixture = new Fixture();
             try
             {
-                fixture.WarmResources(); yield return null;
+                fixture.WarmResources(); yield return PlayerLoopFrames.Next();
                 fixture.Strike(fixture.Left, fixture.Right, 1, false);
                 fixture.Strike(fixture.Right, fixture.Left, 1, true);
                 var host = fixture.Effect.gameObject;
                 Assert.That(host.GetComponents<AudioSource>().Length, Is.EqualTo(2));
                 Object.Destroy(fixture.Effect);
-                yield return null; yield return null;
+                yield return PlayerLoopFrames.Next(); yield return PlayerLoopFrames.Next();
                 Assert.That(host, Is.Not.Null);
                 Assert.That(host.GetComponents<AudioSource>().Length, Is.EqualTo(0), "Destroying only the effect must release its owned emitters.");
                 Assert.That(fixture.Root.GetComponentsInChildren<Image>(true).Any(i => i.name == "CoinAttackImpact" || i.name == "CoinCounterImpact"), Is.False);

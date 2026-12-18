@@ -54,6 +54,8 @@ namespace Project333.Tests.EditMode
             title.fontSize = 31;
             var icon = _shop.transform.Find("TicketProductPanel/TicketIllustration").GetComponent<Image>();
             var sprite = icon.sprite;
+            // A scene saved before 2026-12-12 gets the Stardust product on the first pass; later passes add nothing.
+            typeof(ShopSceneController).GetMethod("EnsureShopProducts", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(_shop, null);
             var components = _shop.GetComponentsInChildren<Transform>(true).Length;
             for (var i = 0; i < 3; i++)
                 typeof(ShopSceneController).GetMethod("EnsureShopProducts", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(_shop, null);
@@ -63,6 +65,28 @@ namespace Project333.Tests.EditMode
             Assert.That(buttonRect.anchorMin, Is.EqualTo(new Vector2(.12f, .11f)));
             Assert.That(title.fontSize, Is.EqualTo(31));
             Assert.That(icon.sprite, Is.SameAs(sprite));
+        }
+
+        [Test]
+        public void StardustProduct_IsAddedOnceAsAFourthColumnWithItsOwnButton()
+        {
+            // 2026-12-12 (CC-20261212-07): Stardust for 33 gold, between the card pack and the rewarded ad.
+            var ensure = typeof(ShopSceneController).GetMethod("EnsureShopProducts", BindingFlags.Instance | BindingFlags.NonPublic);
+            ensure.Invoke(_shop, null);
+            var panel = (RectTransform)_shop.transform.Find("StardustProductPanel");
+            Assert.That(panel, Is.Not.Null);
+            Assert.That(panel.Find("PurchaseStardustButton").GetComponent<Button>(), Is.Not.Null);
+            Assert.That(panel.Find("StardustPrice").GetComponent<Text>().text, Is.EqualTo("골드 50")); // 50 gold since 2026-12-13 (CC-20261213-02).
+            Assert.That(panel.Find("StardustArtwork").GetComponent<Image>().sprite, Is.Not.Null);
+            var order = new[] { "TicketProductPanel", "CardPackProductPanel", "StardustProductPanel", "RewardedTicketProductPanel" }
+                .Select(name => (RectTransform)_shop.transform.Find(name)).ToArray();
+            for (var i = 1; i < order.Length; i++)
+                Assert.That(order[i].anchorMin.x, Is.GreaterThanOrEqualTo(order[i - 1].anchorMax.x), order[i].name + " must not overlap " + order[i - 1].name);
+            var columns = order.Select(rect => (rect.anchorMin, rect.anchorMax)).ToArray();
+            ensure.Invoke(_shop, null);
+            Assert.That(_shop.transform.Cast<Transform>().Count(child => child.name == "StardustProductPanel"), Is.EqualTo(1));
+            for (var i = 0; i < order.Length; i++)
+                Assert.That((order[i].anchorMin, order[i].anchorMax), Is.EqualTo(columns[i]), "Once the panel exists, authored positions are kept.");
         }
 
         [Test]

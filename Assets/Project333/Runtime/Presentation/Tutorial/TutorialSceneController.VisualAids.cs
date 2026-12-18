@@ -1,5 +1,6 @@
 using Project333.Runtime.Application.Tutorial;
 using Project333.Runtime.Presentation.Cards;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -49,7 +50,8 @@ namespace Project333.Runtime.Presentation.Tutorial
                     new Vector2(.04f + i * .32f, .03f), new Vector2(.32f + i * .32f, .86f));
                 AidLabel(tile, "Kind", kinds[i], 34, Gold, .03f, .88f, .97f, 1f);
                 var artwork = AidImage(tile, "CardArtwork", .03f, .12f, .97f, .86f);
-                if (CardArtworkLibrary.TryGetArtwork(ids[i], out var sprite)) artwork.sprite = sprite;
+                CardArtworkLibrary.TryGetArtwork(ids[i], out var sprite);
+                CardLocalizedFaceOverlay.Apply(artwork, ids[i], sprite);
                 AidLabel(tile, "CardName", names[i], 28, Color.white, .03f, 0f, .97f, .10f);
             }
             HideChapterOneVisualAids();
@@ -77,7 +79,8 @@ namespace Project333.Runtime.Presentation.Tutorial
             // Battle HUD resource assets are textures, shared through RawImage.
             var slot = Rect(parent, icon + "IconSlot", new Vector2(left, bottom), new Vector2(right, top));
             var image = Rect(slot, icon + "Icon", Vector2.zero, Vector2.one).gameObject.AddComponent<RawImage>();
-            image.texture = Resources.Load<Texture2D>("Project333/BattleUI/ResourceIcons/" + icon);
+            var resourceName = icon == "Gold" ? "ServerGoldIcon256" : icon;
+            image.texture = Resources.Load<Texture2D>("Project333/BattleUI/ResourceIcons/" + resourceName);
             image.raycastTarget = false;
             var aspect = image.gameObject.AddComponent<AspectRatioFitter>();
             aspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
@@ -91,7 +94,7 @@ namespace Project333.Runtime.Presentation.Tutorial
         }
         private void RefreshChapterOneVisualAids()
         {
-            var available = _session != null && DisplayedDialogueChapter == 1 && CanNavigateDialogue && (!_session.IsComplete || IsReviewingDialogue);
+            var available = _session != null && DisplayedDialogueChapter == TutorialSession.ResourceChapter && CanNavigateDialogue && (!_session.IsComplete || IsReviewingDialogue);
             var cue = _session != null ? DisplayedDialogueStep.Cue : TutorialCue.Introduction;
             SetAidVisible(_civilizationResourceAid, available && cue == TutorialCue.Resources);
             SetAidVisible(_goldSubstitutionAid, available && (cue == TutorialCue.Gold || cue == TutorialCue.Substitution));

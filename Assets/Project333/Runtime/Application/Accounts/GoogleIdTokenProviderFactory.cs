@@ -1,4 +1,5 @@
 using System;
+using Project333.Runtime.Presentation.Localization;
 
 namespace Project333.Runtime.Application.Accounts
 {
@@ -58,7 +59,7 @@ namespace Project333.Runtime.Application.Accounts
                 case GoogleIdTokenProviderKind.AndroidCredentialManager:
                     return "Android";
                 default:
-                    return "지원되지 않는 플랫폼";
+                    return After333Localization.T("error.platform_unsupported");
             }
         }
 

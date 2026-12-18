@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -24,25 +25,52 @@ namespace Project333.Runtime.Application.Accounts
         {
             if (string.IsNullOrWhiteSpace(sessionToken))
             {
-                throw new InvalidOperationException("서버 계정 로그인이 필요합니다.");
+                throw new InvalidOperationException(After333Localization.T("error.account_login_required"));
             }
 
             if (string.IsNullOrWhiteSpace(cardId))
             {
-                throw new InvalidOperationException("강화할 카드가 선택되지 않았습니다.");
+                throw new InvalidOperationException(After333Localization.T("error.upgrade_no_card"));
             }
 
             using var operation = PendingAccountOperation.Begin(_baseUrl, "card_upgrade", cardId,
                 AccountSessionState.GetOwnedCardUpgradeLevel(cardId));
+            // CC-20261213-03: send the cost shown for that level; the server refuses a different cost before charging.
+            EconomyConfigState.TryGetNextUpgradeCost(operation.ExpectedUpgradeLevel, out var shownCost);
             var request = new UpgradeCardRequest { CardId = cardId, RequestId = operation.RequestId,
-                ExpectedUpgradeLevel = operation.ExpectedUpgradeLevel };
+                ExpectedUpgradeLevel = operation.ExpectedUpgradeLevel, ExpectedCopyCount = shownCost.RequiredCopyCount,
+                ExpectedGoldCost = shownCost.RequiredResourceGold, ExpectedStardustCost = shownCost.RequiredStardust };
             var response = await operation.PostAsync<UpgradeCardRequest, UpgradeCardResponse>(
                 _baseUrl, "/cards/upgrade", sessionToken, request, BuildErrorMessage, cancellationToken);
             if (response == null || response.ResolvedUpgradedCard == null || response.ResolvedWallet == null || response.ResolvedCollectionSummary == null)
             {
-                throw new InvalidOperationException("서버가 강화 결과를 반환하지 않았습니다.");
+                throw new InvalidOperationException(After333Localization.T("error.upgrade_no_result"));
             }
 
+            operation.Complete(response.ResolvedRequestId, response.ResolvedAccount?.ResolvedId);
+            return response;
+        }
+
+        public const string CopyPurchaseOperation = "card_copy_purchase";
+
+        // CC-20261213-03: buy copies of one card for account gold (never beyond what that card still needs for Lv.3).
+        public async Task<PurchaseCardCopiesResponse> PurchaseCardCopiesAsync(
+            string sessionToken,
+            string cardId,
+            int quantity,
+            long expectedUnitGoldCost,
+            CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(sessionToken)) throw new InvalidOperationException(After333Localization.T("error.account_login_required"));
+            if (string.IsNullOrWhiteSpace(cardId)) throw new InvalidOperationException(After333Localization.T("error.buy_no_card"));
+            if (quantity <= 0) throw new InvalidOperationException(After333Localization.T("error.buy_no_quantity"));
+            using var operation = PendingAccountOperation.Begin(_baseUrl, CopyPurchaseOperation);
+            var request = new PurchaseCardCopiesRequest { CardId = cardId, Quantity = quantity, RequestId = operation.RequestId,
+                ExpectedUnitGoldCost = expectedUnitGoldCost };
+            var response = await operation.PostAsync<PurchaseCardCopiesRequest, PurchaseCardCopiesResponse>(
+                _baseUrl, "/cards/purchase-copies", sessionToken, request, BuildErrorMessage, cancellationToken);
+            if (response == null || response.ResolvedCard == null || response.ResolvedWallet == null)
+                throw new InvalidOperationException(After333Localization.T("error.buy_no_result"));
             operation.Complete(response.ResolvedRequestId, response.ResolvedAccount?.ResolvedId);
             return response;
         }
@@ -61,19 +89,35 @@ namespace Project333.Runtime.Application.Accounts
                         switch (resolvedError.ResolvedCode)
                         {
                             case "card_upgrade_conflict":
-                                return "카드 레벨이 변경되었습니다. 목록을 새로고침한 뒤 강화해주세요.";
+                                return After333Localization.T("error.upgrade_level_changed");
                             case "card_not_owned":
-                                return "보유하지 않은 카드는 강화할 수 없습니다.";
+                                return After333Localization.T("collection.upgrade_unowned");
                             case "max_level_reached":
-                                return "이미 최대 레벨입니다.";
+                                return After333Localization.T("error.upgrade_max_level");
                             case "insufficient_card_copies":
-                                return "강화에 필요한 카드 수량이 부족합니다.";
+                                return After333Localization.T("error.upgrade_no_copies");
                             case "insufficient_resource_gold":
-                                return "강화에 필요한 골드가 부족합니다.";
+                                return After333Localization.T("error.upgrade_no_gold");
+                            case "insufficient_stardust":
+                                return After333Localization.T("error.upgrade_no_stardust");
                             case "card_definition_not_found":
-                                return "서버 카드 DB에서 카드를 찾지 못했습니다.";
+                                return After333Localization.T("error.card_not_found");
                             case "upgrade_cost_not_found":
-                                return "서버 강화 비용 데이터가 없습니다.";
+                                return After333Localization.T("error.upgrade_cost_missing");
+                            case "price_changed":
+                                return After333Localization.T("error.cost_changed");
+                            case "client_update_required":
+                                return After333Localization.T("error.update_required");
+                            case "card_copies_complete":
+                                return After333Localization.T("collection.buy_maxed_status");
+                            case "copy_purchase_exceeds_need":
+                                return string.IsNullOrWhiteSpace(resolvedError.ResolvedMessage)
+                                    ? After333Localization.T("error.buy_over_limit")
+                                    : After333Localization.LocalizeKoreanMessage(resolvedError.ResolvedMessage, "error.");
+                            case "card_not_purchasable":
+                                return After333Localization.T("error.buy_unavailable");
+                            case "invalid_copy_quantity":
+                                return After333Localization.T("error.buy_invalid_quantity");
                         }
 
                         return $"Server error [{resolvedError.ResolvedCode}]: {resolvedError.ResolvedMessage}";
@@ -97,6 +141,37 @@ namespace Project333.Runtime.Application.Accounts
         public string CardId;
         public string RequestId;
         public int ExpectedUpgradeLevel;
+        // CC-20261213-03: the cost the app showed; required by the server.
+        public int ExpectedCopyCount;
+        public long ExpectedGoldCost;
+        public long ExpectedStardustCost;
+    }
+
+    [Serializable]
+    public sealed class PurchaseCardCopiesRequest
+    {
+        public string CardId;
+        public int Quantity;
+        public string RequestId;
+        public long ExpectedUnitGoldCost;
+    }
+
+    [Serializable]
+    public sealed class PurchaseCardCopiesResponse
+    {
+        public AuthAccountDto Account, account;
+        public WalletDto Wallet, wallet;
+        public OwnedCardDto Card, card;
+        public int Quantity, quantity;
+        public long UnitGoldCost, unitGoldCost, ResourceGoldCost, resourceGoldCost;
+        public string RequestId, requestId;
+        public bool Replayed, replayed;
+        public AuthAccountDto ResolvedAccount => Account ?? account;
+        public WalletDto ResolvedWallet => Wallet ?? wallet;
+        public OwnedCardDto ResolvedCard => Card ?? card;
+        public int ResolvedQuantity => Quantity != 0 ? Quantity : quantity;
+        public long ResolvedResourceGoldCost => ResourceGoldCost != 0 ? ResourceGoldCost : resourceGoldCost;
+        public string ResolvedRequestId => RequestId ?? requestId;
     }
 
     [Serializable]

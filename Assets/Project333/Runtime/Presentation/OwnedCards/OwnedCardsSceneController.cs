@@ -9,6 +9,7 @@ using Project333.Runtime.Application.Tutorial;
 using Project333.Runtime.Domain.Cards;
 using Project333.Runtime.Infrastructure.Data;
 using Project333.Runtime.Presentation.Cards;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -74,7 +75,8 @@ namespace Project333.Runtime.Presentation.OwnedCards
         [SerializeField] private Color _upgradeButtonUnavailableColor = new Color(0.23f, 0.24f, 0.28f, 0.82f);
         [SerializeField] private string _accountServerUrl = "http://127.0.0.1:7333";
         [SerializeField] private string _startSceneName = "GameStart_VSlice";
-        [SerializeField] private string _emptyCollectionText = "보유 카드가 없습니다.\n런 보상을 받으면 이곳에 카드가 표시됩니다.";
+        private const string DefaultEmptyCollectionTextKo = "보유 카드가 없습니다.\n런 보상을 받으면 이곳에 카드가 표시됩니다.";
+        [SerializeField] private string _emptyCollectionText = DefaultEmptyCollectionTextKo;
 
         private CancellationTokenSource _refreshCancellation;
         private CancellationTokenSource _upgradeCancellation;
@@ -105,11 +107,12 @@ namespace Project333.Runtime.Presentation.OwnedCards
             AutoAssignSceneReferences();
             EnsureCardGridUi();
             ApplyStaticVisuals();
-            SetStatus("보유 카드 정보를 준비 중입니다...");
+            SetStatus(After333Localization.T("collection.preparing"));
         }
 
         private void OnEnable()
         {
+            SubscribeLanguageChanged();
             if (TryInitializeTutorialCollection()) return;
             Project333.Runtime.Presentation.Online.BattleAutoReturnCoordinator.Register(this);
             AccountOperationRecovery.Resolved += OnOperationResolved;
@@ -125,6 +128,12 @@ namespace Project333.Runtime.Presentation.OwnedCards
             RefreshOwnedCardsFromUi();
         }
 
+        private void SubscribeLanguageChanged()
+        {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            After333Localization.LanguageChanged += HandleLanguageChanged;
+        }
+
         private void LateUpdate()
         {
             ResizeCardDetailWindow();
@@ -134,6 +143,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
         private void OnDisable()
         {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
             Project333.Runtime.Presentation.Online.BattleAutoReturnCoordinator.Unregister(this);
             CloseCardDetailFromUi();
             AccountOperationRecovery.Resolved -= OnOperationResolved;
@@ -143,8 +153,37 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
         private void OnDestroy()
         {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
             CancelRefresh();
             CancelUpgrade();
+        }
+
+        private void HandleLanguageChanged(GameLanguage _)
+        {
+            if (this == null)
+            {
+                After333Localization.LanguageChanged -= HandleLanguageChanged;
+                return;
+            }
+
+            RefreshLocalizedCollectionChrome();
+            RefreshCopyPurchaseLocalizedLabels();
+            RebuildCardGridEntries();
+            _runDeckDirty = true;
+            RenderCurrentPage();
+            if (_detailPanelRoot != null && _detailPanelRoot.gameObject.activeSelf && !string.IsNullOrWhiteSpace(_selectedCardId))
+            {
+                RenderSelectedCardDetail();
+            }
+            else
+            {
+                RefreshUpgradeButtonState();
+            }
+
+            if (IsTutorialCollectionMode)
+            {
+                RefreshTutorialCollectionWallet();
+            }
         }
 
 #if UNITY_EDITOR
@@ -189,7 +228,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             CancelRefresh();
             _refreshCancellation = new CancellationTokenSource();
             _isRefreshing = true;
-            SetStatus("서버에서 보유 카드 목록을 불러오는 중...");
+            SetStatus(After333Localization.T("collection.loading"));
             SetBackButtonInteractable(false);
 
             try
@@ -197,7 +236,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 var client = new GuestAuthClient(AccountServerUrl);
                 if (!AccountSessionState.IsAuthenticated)
                 {
-                    SetStatus("로그인이 필요합니다. 시작 화면으로 돌아갑니다.");
+                    SetStatus(After333Localization.T("collection.login_required"));
                     ReturnToStartSceneFromUi();
                     return;
                 }
@@ -208,7 +247,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 if (IsTutorialCollectionMode) return;
                 AccountSessionState.ApplyMeResponse(meResponse);
                 PresentOwnedCards(meResponse);
-                SetStatus("보유 카드 목록을 불러왔습니다.");
+                SetStatus(After333Localization.T("collection.loaded"));
             }
             catch (OperationCanceledException)
             {
@@ -217,8 +256,8 @@ namespace Project333.Runtime.Presentation.OwnedCards
             {
                 Debug.LogWarning($"After333 owned cards refresh failed: {ex.Message}");
                 SetAccountTextFromSession();
-                SetOwnedCardsText($"보유 카드 목록을 불러오지 못했습니다.\n\n{ex.Message}");
-                SetStatus("보유 카드 목록 불러오기 실패");
+                SetOwnedCardsText(After333Localization.Tf("collection.load_failed_body", ex.Message));
+                SetStatus(After333Localization.T("collection.load_failed"));
             }
             finally
             {
@@ -291,7 +330,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
             if (!AccountSessionState.IsAuthenticated)
             {
-                SetStatus("로그인이 필요합니다. 시작 화면으로 돌아갑니다.");
+                SetStatus(After333Localization.T("collection.login_required"));
                 ReturnToStartSceneFromUi();
                 return;
             }
@@ -309,7 +348,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             CancelUpgrade();
             _upgradeCancellation = new CancellationTokenSource();
             _isUpgradingCard = true;
-            SetStatus("카드를 강화하는 중...");
+            SetStatus(After333Localization.T("collection.upgrading"));
             SetBackButtonInteractable(false);
             RefreshUpgradeButtonState();
 
@@ -330,7 +369,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 var upgradedCard = response.ResolvedUpgradedCard;
                 var upgradedCardId = upgradedCard?.ResolvedCardId ?? requestedCardId;
                 var upgradedLevel = upgradedCard?.ResolvedUpgradeLevel ?? 0;
-                SetStatus($"{ResolveDisplayName(upgradedCardId)} Lv.{upgradedLevel} 강화 완료");
+                SetStatus(After333Localization.Tf("collection.upgrade_done", ResolveDisplayName(upgradedCardId), upgradedLevel));
             }
             catch (OperationCanceledException)
             {
@@ -339,7 +378,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             {
                 Debug.LogWarning($"After333 card upgrade failed: {ex.Message}");
                 SetStatus(PendingAccountOperation.HasPending(AccountServerUrl, "card_upgrade", requestedCardId)
-                    ? string.Empty : $"강화 실패: {ex.Message}");
+                    ? string.Empty : After333Localization.Tf("collection.upgrade_failed", ex.Message));
             }
             finally
             {
@@ -354,7 +393,9 @@ namespace Project333.Runtime.Presentation.OwnedCards
         {
             PresentOwnedCards(me);
             if (operation == "card_upgrade")
-                SetStatus($"{ResolveDisplayName(card)} " + (completed ? "강화 완료" : "강화 취소"));
+                SetStatus(After333Localization.Tf(completed ? "collection.op_upgrade_done" : "collection.op_upgrade_cancel", ResolveDisplayName(card)));
+            else if (operation == ServerCardCollectionClient.CopyPurchaseOperation)
+                SetStatus(After333Localization.T(completed ? "collection.op_buy_done" : "collection.op_buy_cancel"));
             RefreshUpgradeButtonState();
         }
 
@@ -462,7 +503,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
             if (_cardGridEntries.Count == 0)
             {
-                SetOwnedCardsText(_emptyCollectionText);
+                SetOwnedCardsText(ResolveEmptyCollectionText());
                 for (var i = 0; i < _gridSlots.Count; i++)
                 {
                     _gridSlots[i].SetEmpty(_gridSlotEmptyArtworkColor);
@@ -512,6 +553,14 @@ namespace Project333.Runtime.Presentation.OwnedCards
         internal const string GridStarFilledHex = "#FFD54A";
         internal const string GridStarEmptyHex = "#4A5560";
 
+        private string ResolveEmptyCollectionText()
+        {
+            return string.IsNullOrWhiteSpace(_emptyCollectionText) ||
+                   string.Equals(_emptyCollectionText, DefaultEmptyCollectionTextKo, StringComparison.Ordinal)
+                ? After333Localization.T("collection.empty_default")
+                : _emptyCollectionText;
+        }
+
         // Slot caption under each card (user 2026-12-02): level stars + copies toward the next level and a bar;
         // "미보유" (dimmed card) when not owned, "강화 불가 · xN" when the card cannot be upgraded.
         private static GridSlotState BuildGridSlotState(int copyCount, int upgradeLevel, CardDefinitionAsset cardAsset)
@@ -519,10 +568,10 @@ namespace Project333.Runtime.Presentation.OwnedCards
             var copies = Mathf.Max(0, copyCount);
             var level = Mathf.Max(0, upgradeLevel);
             var owned = copies > 0 || level > 0;
-            if (!owned) return new GridSlotState("미보유", false, false, 0f, false);
-            if (!IsCardUpgradeable(cardAsset)) return new GridSlotState($"강화 불가 · x{copies}", true, false, 0f, false);
+            if (!owned) return new GridSlotState(After333Localization.T("collection.slot_unowned"), false, false, 0f, false);
+            if (!IsCardUpgradeable(cardAsset)) return new GridSlotState(After333Localization.Tf("collection.slot_not_upgradeable", copies), true, false, 0f, false);
             var stars = GridStars(level);
-            if (!CardUpgradeRules.TryGetNextUpgradeCost(level, out var cost))
+            if (!EconomyConfigState.TryGetNextUpgradeCost(level, out var cost))
                 return new GridSlotState(stars + " MAX", true, true, 1f, true);
             var fill = cost.RequiredCopyCount <= 0 ? 1f : Mathf.Clamp01(copies / (float)cost.RequiredCopyCount);
             return new GridSlotState($"{stars}  {copies}/{cost.RequiredCopyCount}", true, true, fill, fill >= 1f);
@@ -568,9 +617,10 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
             var safeCopyCount = Mathf.Max(0, copyCount);
             var safeUpgradeLevel = Mathf.Max(0, upgradeLevel);
-            return CardUpgradeRules.TryGetNextUpgradeCost(safeUpgradeLevel, out var cost) &&
+            return EconomyConfigState.TryGetNextUpgradeCost(safeUpgradeLevel, out var cost) &&
                    safeCopyCount >= cost.RequiredCopyCount &&
-                   DisplayedCollectionGold >= cost.RequiredResourceGold;
+                   DisplayedCollectionGold >= cost.RequiredResourceGold &&
+                   DisplayedCollectionStardust >= cost.RequiredStardust;
         }
 
         private bool HasCardEntry(string cardId)
@@ -597,7 +647,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
             if (string.IsNullOrWhiteSpace(_selectedCardId))
             {
-                RenderDetailWindow(OwnedCardDetailModel.Unavailable("카드를 선택하세요.", string.Empty), null);
+                RenderDetailWindow(OwnedCardDetailModel.Unavailable(After333Localization.T("collection.select_card"), string.Empty), null);
                 RefreshUpgradeButtonState();
                 return;
             }
@@ -621,7 +671,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
         {
             if (cardAsset == null)
             {
-                return OwnedCardDetailModel.Unavailable(displayName, "카드 정보를 찾을 수 없습니다.");
+                return OwnedCardDetailModel.Unavailable(displayName, After333Localization.T("collection.card_not_found"));
             }
 
             CardDefinition definition;
@@ -631,7 +681,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             }
             catch (Exception ex)
             {
-                return OwnedCardDetailModel.Unavailable(displayName, $"카드 정의 변환 실패: {ex.Message}");
+                return OwnedCardDetailModel.Unavailable(displayName, After333Localization.Tf("collection.card_parse_failed", ex.Message));
             }
 
             var record = ResolveCurrentRecord(cardAsset.CardId);
@@ -644,7 +694,8 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 record?.SpecialEffectText ?? cardAsset.SpecialEffectText,
                 copyCount,
                 upgradeLevel,
-                DisplayedCollectionGold);
+                DisplayedCollectionGold,
+                DisplayedCollectionStardust);
         }
 
         private static bool IsCardUpgradeable(CardDefinitionAsset cardAsset)
@@ -671,43 +722,49 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
             if (string.IsNullOrWhiteSpace(_selectedCardId))
             {
-                blockedReason = "강화할 카드를 선택하세요.";
+                blockedReason = After333Localization.T("collection.upgrade_select");
                 return false;
             }
 
             if (!_ownedCardLookup.TryGetValue(_selectedCardId, out var ownedCard) || ownedCard == null)
             {
-                blockedReason = "보유하지 않은 카드는 강화할 수 없습니다.";
+                blockedReason = After333Localization.T("collection.upgrade_unowned");
                 return false;
             }
 
             if (!IsCardUpgradeable(ResolveCardAsset(_selectedCardId)))
             {
-                blockedReason = "강화 불가";
+                blockedReason = After333Localization.T("collection.not_upgradeable");
                 return false;
             }
 
             var copyCount = Mathf.Max(0, ownedCard.ResolvedCopyCount);
             var upgradeLevel = Mathf.Max(0, ownedCard.ResolvedUpgradeLevel);
-            if (!CardUpgradeRules.TryGetNextUpgradeCost(upgradeLevel, out cost))
+            if (!EconomyConfigState.TryGetNextUpgradeCost(upgradeLevel, out cost))
             {
-                blockedReason = $"최대 레벨입니다. (Lv.{CardUpgradeRules.MaxLevel})";
+                blockedReason = After333Localization.Tf("collection.upgrade_max", CardUpgradeRules.MaxLevel);
                 return false;
             }
 
             if (copyCount < cost.RequiredCopyCount)
             {
-                blockedReason = $"카드 부족 {copyCount}/{cost.RequiredCopyCount}";
+                blockedReason = After333Localization.Tf("collection.upgrade_need_cards", copyCount, cost.RequiredCopyCount);
                 return false;
             }
 
             if (DisplayedCollectionGold < cost.RequiredResourceGold)
             {
-                blockedReason = $"골드 부족 {DisplayedCollectionGold}/{cost.RequiredResourceGold}";
+                blockedReason = After333Localization.Tf("collection.upgrade_need_gold", DisplayedCollectionGold, cost.RequiredResourceGold);
                 return false;
             }
 
-            blockedReason = $"Lv.{cost.LevelTo} 강화 가능";
+            if (DisplayedCollectionStardust < cost.RequiredStardust)
+            {
+                blockedReason = After333Localization.Tf("collection.upgrade_need_stardust", DisplayedCollectionStardust, cost.RequiredStardust);
+                return false;
+            }
+
+            blockedReason = After333Localization.Tf("collection.upgrade_ready", cost.LevelTo);
             return true;
         }
 
@@ -719,10 +776,11 @@ namespace Project333.Runtime.Presentation.OwnedCards
             }
 
             var canUpgrade = TryGetSelectedUpgradeCost(out _, out _);
-            var isInteractable = canUpgrade && (IsTutorialCollectionMode ? TutorialCollectionActionAllowed(TutorialAction.UpgradePracticeCard) : !PendingAccountOperation.HasAnyPending(AccountServerUrl)) && !_isRefreshing && !_isUpgradingCard;
+            var isInteractable = canUpgrade && (IsTutorialCollectionMode ? TutorialCollectionActionAllowed(TutorialAction.UpgradePracticeCard) : !PendingAccountOperation.HasAnyPending(AccountServerUrl)) && !_isRefreshing && !_isUpgradingCard && !_isPurchasingCopies;
             _upgradeButton.interactable = isInteractable;
             // Red with the arrow only when Level Up is possible; otherwise grey with the reason (user 2026-12-02).
             RefreshLevelUpButtonVisual(isInteractable);
+            RefreshCopyPurchaseButton();
         }
 
         private CardDefinitionAsset ResolveCardAsset(string cardId)
@@ -803,15 +861,20 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
         private string ResolveDisplayName(string cardId)
         {
-            if (!string.IsNullOrWhiteSpace(cardId) &&
-                _cardCatalogAsset != null &&
+            if (string.IsNullOrWhiteSpace(cardId))
+            {
+                return "Unknown Card";
+            }
+
+            string fallback = null;
+            if (_cardCatalogAsset != null &&
                 _cardCatalogAsset.TryGetCardAsset(cardId, out var cardAsset) &&
                 !string.IsNullOrWhiteSpace(cardAsset.DisplayName))
             {
-                return cardAsset.DisplayName;
+                fallback = cardAsset.DisplayName;
             }
 
-            return string.IsNullOrWhiteSpace(cardId) ? "Unknown Card" : cardId;
+            return After333Localization.ResolveUiCardName(cardId, fallback);
         }
 
         private static bool IsMasterCard(CardDefinitionAsset cardAsset)
@@ -840,7 +903,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             }
 
             if (IsTutorialCollectionMode) RefreshTutorialCollectionWallet();
-            else AccountWalletView.ShowSession(_accountText);
+            else AccountWalletView.ShowSession(_accountText, showStardust: true);
         }
 
         private void SetOwnedCardsText(string text)
@@ -899,6 +962,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
         private void EnsureCardGridUi()
         {
+            SubscribeLanguageChanged();
             var parent = ResolveOwnedCardsPanel();
             if (parent == null)
             {
@@ -1798,6 +1862,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
                 if (_artworkImage != null)
                 {
+                    CardLocalizedFaceOverlay.Clear(_artworkImage);
                     _artworkImage.sprite = null;
                     _artworkImage.color = new Color(emptyArtworkColor.r, emptyArtworkColor.g, emptyArtworkColor.b, 0f);
                     _artworkImage.enabled = false;
@@ -1883,10 +1948,9 @@ namespace Project333.Runtime.Presentation.OwnedCards
                     _upgradeReadyOutline.useGraphicAlpha = false;
                 }
 
-                var hasArtwork = entry.Artwork != null;
+                var hasArtwork = entry.Artwork != null || After333Localization.IsPilotCard(entry.CardId);
                 if (_artworkImage != null)
                 {
-                    _artworkImage.sprite = entry.Artwork;
                     _artworkImage.enabled = true;
                     // Unowned cards are dimmed (user 2026-12-02).
                     _artworkImage.color = !hasArtwork ? emptyArtworkColor
@@ -1894,6 +1958,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
                         : new Color(.7f, .7f, .74f, .95f); // lighter unowned dim (user 2026-12-02)
                     _artworkImage.preserveAspect = true;
                     _artworkImage.raycastTarget = false;
+                    CardLocalizedFaceOverlay.Apply(_artworkImage, entry.CardId, entry.Artwork);
                 }
 
                 if (_hold != null)

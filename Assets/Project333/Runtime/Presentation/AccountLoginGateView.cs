@@ -1,3 +1,4 @@
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
@@ -54,6 +55,16 @@ namespace Project333.Runtime.Presentation.Startup
         private bool _busy;
         private int _dotCount;
         private float _nextDotAt;
+        private Text _termsLinkLabel;
+        private Text _termsJoinLabel;
+        private Text _privacyLinkLabel;
+        private Text _termsSuffixLabel;
+        private Text _ageLabel;
+        private string _lastStatus = string.Empty;
+        private bool _lastStatusIsError;
+        private bool _lastGoogleAvailable = true;
+        private string _lastGoogleUnavailableLabel = string.Empty;
+        private bool _subscribedLanguageChanged;
 
         public bool HasRequiredConsent => _termsToggle != null && _termsToggle.isOn && _ageToggle != null && _ageToggle.isOn;
         public bool IsConsentOnlyMode => _consentOnly;
@@ -112,26 +123,91 @@ namespace Project333.Runtime.Presentation.Startup
             ApplyBackdropLayout();
 
             _panel = ResolveOrCreatePanel(_panel);
-            _titleText = ResolveOrCreateText(_titleText, "TitleText", _panel, new Vector2(0f, -26f), new Vector2(780f, 52f), 32, "로그인");
+            _titleText = ResolveOrCreateText(_titleText, "TitleText", _panel, new Vector2(0f, -26f), new Vector2(780f, 52f), 32, After333Localization.T("login.title_login"));
             foreach (var name in ObsoleteControlNames)
             {
                 RemoveObsoleteControl(name);
             }
 
             EnsureConsentRows();
-            _googleButton = ResolveOrCreateButton(_googleButton, "GoogleButton", GoogleButtonText,
+            _googleButton = ResolveOrCreateButton(_googleButton, "GoogleButton", After333Localization.T("login.google_button", GoogleButtonText),
                 new Vector2(0f, -250f), new Vector2(560f, 80f), out _googleButtonLabel);
             _googleLogo = EnsureGoogleLogo();
-            _continueButton = ResolveOrCreateButton(_continueButton, "ContinueButton", ContinueButtonText,
+            _continueButton = ResolveOrCreateButton(_continueButton, "ContinueButton", After333Localization.T("login.continue_button", ContinueButtonText),
                 new Vector2(0f, -250f), new Vector2(560f, 80f), out _continueButtonLabel);
-            _statusText = ResolveOrCreateText(_statusText, "StatusText", _panel, new Vector2(0f, -346f), new Vector2(780f, 64f), 22, DefaultStatus);
+            _statusText = ResolveOrCreateText(_statusText, "StatusText", _panel, new Vector2(0f, -346f), new Vector2(780f, 64f), 22, After333Localization.T("login.default_status", DefaultStatus));
             ApplyConsentLayoutOnce();
             ApplyStyle();
             ApplyMode();
+            SubscribeLanguageChanged();
+            RefreshLocalizedLabels();
         }
 
-        private void OnEnable() => ApplyBackdropLayout();
+        private void OnEnable()
+        {
+            ApplyBackdropLayout();
+            SubscribeLanguageChanged();
+            RefreshLocalizedLabels();
+        }
+
+        private void OnDisable() => UnsubscribeLanguageChanged();
+        private void OnDestroy() => UnsubscribeLanguageChanged();
         private void OnRectTransformDimensionsChange() => ApplyBackdropLayout();
+
+        private void SubscribeLanguageChanged()
+        {
+            if (_subscribedLanguageChanged) return;
+            After333Localization.LanguageChanged += HandleLanguageChanged;
+            _subscribedLanguageChanged = true;
+        }
+
+        private void UnsubscribeLanguageChanged()
+        {
+            if (!_subscribedLanguageChanged) return;
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            _subscribedLanguageChanged = false;
+        }
+
+        private void HandleLanguageChanged(GameLanguage _) => RefreshLocalizedLabels();
+
+        private void RefreshLocalizedLabels()
+        {
+            ApplyMode();
+            if (_termsLinkLabel != null) _termsLinkLabel.text = After333Localization.T("login.terms_link");
+            if (_termsJoinLabel != null) _termsJoinLabel.text = After333Localization.T("login.terms_join");
+            if (_privacyLinkLabel != null) _privacyLinkLabel.text = After333Localization.T("login.privacy_link");
+            if (_termsSuffixLabel != null) _termsSuffixLabel.text = After333Localization.T("login.terms_suffix");
+            if (_ageLabel != null) _ageLabel.text = After333Localization.T("login.age_label");
+
+            if (_statusText != null && string.IsNullOrWhiteSpace(_lastStatus))
+            {
+                _statusText.text = _consentOnly
+                    ? After333Localization.T("login.consent_only_status", ConsentOnlyStatus)
+                    : After333Localization.T("login.default_status", DefaultStatus);
+                _statusText.color = _lastStatusIsError ? ErrorStatusColor : InfoStatusColor;
+            }
+
+            if (_busy)
+            {
+                ApplyBusyLabel();
+            }
+            else
+            {
+                if (_googleButtonLabel != null)
+                {
+                    _googleButtonLabel.text = _lastGoogleAvailable
+                        ? After333Localization.T("login.google_button", GoogleButtonText)
+                        : string.IsNullOrWhiteSpace(_lastGoogleUnavailableLabel)
+                            ? After333Localization.T("login.google_preparing")
+                            : _lastGoogleUnavailableLabel;
+                }
+
+                if (_continueButtonLabel != null)
+                {
+                    _continueButtonLabel.text = After333Localization.T("login.continue_button", ContinueButtonText);
+                }
+            }
+        }
 
         private void LateUpdate()
         {
@@ -208,7 +284,7 @@ namespace Project333.Runtime.Presentation.Startup
         }
 
         public void SetState(bool busy, string status, bool googleAvailable) =>
-            SetState(busy, status, false, googleAvailable, "Google 로그인 준비 중");
+            SetState(busy, status, false, googleAvailable, null);
 
         public void SetState(bool busy, string status, bool googleAvailable, string googleUnavailableLabel) =>
             SetState(busy, status, false, googleAvailable, googleUnavailableLabel);
@@ -217,10 +293,17 @@ namespace Project333.Runtime.Presentation.Startup
         public void SetState(bool busy, string status, bool statusIsError, bool googleAvailable, string googleUnavailableLabel)
         {
             _busy = busy;
+            _lastStatus = status ?? string.Empty;
+            _lastStatusIsError = statusIsError;
+            _lastGoogleAvailable = googleAvailable;
+            _lastGoogleUnavailableLabel = googleUnavailableLabel ?? string.Empty;
+
             if (_statusText != null)
             {
                 _statusText.text = string.IsNullOrWhiteSpace(status)
-                    ? _consentOnly ? ConsentOnlyStatus : DefaultStatus
+                    ? _consentOnly
+                        ? After333Localization.T("login.consent_only_status", ConsentOnlyStatus)
+                        : After333Localization.T("login.default_status", DefaultStatus)
                     : status;
                 _statusText.color = statusIsError ? ErrorStatusColor : InfoStatusColor;
             }
@@ -231,11 +314,17 @@ namespace Project333.Runtime.Presentation.Startup
             if (_googleButtonLabel != null && !busy)
             {
                 _googleButtonLabel.text = googleAvailable
-                    ? GoogleButtonText
-                    : string.IsNullOrWhiteSpace(googleUnavailableLabel) ? "Google 로그인 준비 중" : googleUnavailableLabel;
+                    ? After333Localization.T("login.google_button", GoogleButtonText)
+                    : string.IsNullOrWhiteSpace(googleUnavailableLabel)
+                        ? After333Localization.T("login.google_preparing")
+                        : googleUnavailableLabel;
             }
 
-            if (_continueButtonLabel != null && !busy) _continueButtonLabel.text = ContinueButtonText;
+            if (_continueButtonLabel != null && !busy)
+            {
+                _continueButtonLabel.text = After333Localization.T("login.continue_button", ContinueButtonText);
+            }
+
             if (busy) ApplyBusyLabel();
             ApplyActionReadiness();
         }
@@ -243,8 +332,8 @@ namespace Project333.Runtime.Presentation.Startup
         private void ApplyBusyLabel()
         {
             var dots = new string('.', _dotCount);
-            if (_googleButtonLabel != null) _googleButtonLabel.text = "로그인 중" + dots;
-            if (_continueButtonLabel != null) _continueButtonLabel.text = "처리 중" + dots;
+            if (_googleButtonLabel != null) _googleButtonLabel.text = After333Localization.Tf("login.logging_in", dots);
+            if (_continueButtonLabel != null) _continueButtonLabel.text = After333Localization.Tf("login.processing", dots);
         }
 
         // The action button looks dimmed until both required boxes are ticked.
@@ -265,7 +354,12 @@ namespace Project333.Runtime.Presentation.Startup
 
         private void ApplyMode()
         {
-            if (_titleText != null) _titleText.text = _consentOnly ? "약관 동의" : "로그인";
+            if (_titleText != null)
+            {
+                _titleText.text = _consentOnly
+                    ? After333Localization.T("login.title_consent")
+                    : After333Localization.T("login.title_login");
+            }
             if (_googleButton != null) _googleButton.gameObject.SetActive(!_consentOnly);
             if (_continueButton != null) _continueButton.gameObject.SetActive(_consentOnly);
         }
@@ -274,15 +368,17 @@ namespace Project333.Runtime.Presentation.Startup
         {
             var termsRow = ResolveOrCreateRow("TermsRow", -96f);
             _termsToggle = ResolveOrCreateToggle(_termsToggle, termsRow);
-            _termsLink = ResolveOrCreateLink(_termsLink, termsRow, "TermsLink", "이용 약관");
-            ResolveOrCreateRowText(termsRow, "TermsJoin", " 및 ");
-            _privacyLink = ResolveOrCreateLink(_privacyLink, termsRow, "PrivacyLink", "개인정보 처리방침");
-            ResolveOrCreateRowText(termsRow, "TermsSuffix", "에 동의합니다. (필수)");
+            _termsLink = ResolveOrCreateLink(_termsLink, termsRow, "TermsLink", After333Localization.T("login.terms_link"));
+            _termsLinkLabel = _termsLink != null ? _termsLink.GetComponent<Text>() : null;
+            _termsJoinLabel = ResolveOrCreateRowText(termsRow, "TermsJoin", After333Localization.T("login.terms_join"));
+            _privacyLink = ResolveOrCreateLink(_privacyLink, termsRow, "PrivacyLink", After333Localization.T("login.privacy_link"));
+            _privacyLinkLabel = _privacyLink != null ? _privacyLink.GetComponent<Text>() : null;
+            _termsSuffixLabel = ResolveOrCreateRowText(termsRow, "TermsSuffix", After333Localization.T("login.terms_suffix"));
             BindRowToggle(termsRow, _termsToggle);
 
             var ageRow = ResolveOrCreateRow("AgeRow", -160f);
             _ageToggle = ResolveOrCreateToggle(_ageToggle, ageRow);
-            ResolveOrCreateRowText(ageRow, "AgeLabel", "만 14세 이상입니다. (필수)");
+            _ageLabel = ResolveOrCreateRowText(ageRow, "AgeLabel", After333Localization.T("login.age_label"));
             BindRowToggle(ageRow, _ageToggle);
 
             _termsToggle.onValueChanged.RemoveListener(OnConsentToggleChanged);

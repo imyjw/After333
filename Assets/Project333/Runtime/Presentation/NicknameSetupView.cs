@@ -1,5 +1,6 @@
 using System;
 using Project333.Runtime.Application.Accounts;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
@@ -55,7 +56,13 @@ namespace Project333.Runtime.Presentation.Startup
         private bool _awaitingConfirmation;
         private string _pendingNickname = string.Empty;
         private string _currentNickname = string.Empty;
+        private string _playerCode = string.Empty;
         private string _idleStatus = string.Empty;
+        private bool _usingDefaultIdleStatus = true;
+        private bool _showingError;
+        private Text _suggestButtonLabel;
+        private Text _placeholderText;
+        private bool _subscribedLanguageChanged;
         private int _dotCount;
         private float _nextDotAt;
 
@@ -96,20 +103,22 @@ namespace Project333.Runtime.Presentation.Startup
             ApplyBackdropLayout();
 
             _panel = ResolveOrCreatePanel(_panel);
-            _titleText = ResolveOrCreateText(_titleText, "TitleText", new Vector2(0f, -26f), new Vector2(780f, 52f), 32, SetupTitle);
+            _titleText = ResolveOrCreateText(_titleText, "TitleText", new Vector2(0f, -26f), new Vector2(780f, 52f), 32, After333Localization.T("nickname.setup_title", SetupTitle));
             _descriptionText = ResolveOrCreateText(_descriptionText, "DescriptionText", new Vector2(0f, -86f),
-                new Vector2(780f, 70f), 22, SetupDescription + "\n" + NicknameRules.RuleDescription);
+                new Vector2(780f, 70f), 22, After333Localization.T("nickname.setup_description", SetupDescription) + "\n" + After333Localization.T("nickname.rule_description", NicknameRules.RuleDescription));
             _input = ResolveOrCreateInput(_input);
             _counterText = ResolveOrCreateText(_counterText, "CounterText", new Vector2(190f, -186f), new Vector2(110f, 40f), 20, "0/" + NicknameRules.MaxLength);
-            _suggestButton = ResolveOrCreateButton(_suggestButton, "SuggestButton", SuggestButtonText,
-                new Vector2(315f, -170f), new Vector2(120f, 72f), out _);
-            _confirmButton = ResolveOrCreateButton(_confirmButton, "ConfirmButton", ConfirmButtonText,
+            _suggestButton = ResolveOrCreateButton(_suggestButton, "SuggestButton", After333Localization.T("nickname.suggest", SuggestButtonText),
+                new Vector2(315f, -170f), new Vector2(120f, 72f), out _suggestButtonLabel);
+            _confirmButton = ResolveOrCreateButton(_confirmButton, "ConfirmButton", After333Localization.T("common.ok", ConfirmButtonText),
                 new Vector2(0f, -268f), new Vector2(400f, 76f), out _confirmButtonLabel);
-            _secondaryButton = ResolveOrCreateButton(_secondaryButton, "SecondaryButton", CancelButtonText,
+            _secondaryButton = ResolveOrCreateButton(_secondaryButton, "SecondaryButton", After333Localization.T("common.cancel", CancelButtonText),
                 new Vector2(170f, -268f), new Vector2(230f, 76f), out _secondaryButtonLabel);
             _statusText = ResolveOrCreateText(_statusText, "StatusText", new Vector2(0f, -354f), new Vector2(780f, 60f), 22, string.Empty);
             ApplyStyle();
             BindInternal();
+            SubscribeLanguageChanged();
+            RefreshLocalizedLabels();
             ApplyButtons();
         }
 
@@ -126,27 +135,76 @@ namespace Project333.Runtime.Presentation.Startup
             var reopened = changeMode != _changeMode || !gameObject.activeSelf;
             _changeMode = changeMode;
             _currentNickname = currentNickname ?? string.Empty;
-            if (_titleText != null) _titleText.text = changeMode ? ChangeTitle : SetupTitle;
-            if (_descriptionText != null)
-            {
-                var code = NicknameRules.FormatPlayerCode(playerCode);
-                _descriptionText.text = changeMode
-                    ? $"현재 닉네임: {_currentNickname}  {code}\n{NicknameRules.RuleDescription}"
-                    : SetupDescription + "\n" + NicknameRules.RuleDescription;
-            }
+            _playerCode = playerCode ?? string.Empty;
+            RefreshHeaderLabels();
 
             if (reopened)
             {
                 if (_input != null) _input.SetTextWithoutNotify(string.Empty);
                 CancelConfirmation();
-                _idleStatus = changeMode
-                    ? $"닉네임은 {NicknameRules.ChangeCooldownDays}일에 한 번 바꿀 수 있습니다."
-                    : "다른 플레이어와 같은 닉네임도 쓸 수 있습니다.";
+                _usingDefaultIdleStatus = true;
+                _showingError = false;
+                _idleStatus = BuildDefaultIdleStatus();
                 ApplyStatus(_idleStatus, false);
                 SetVisible(true);
             }
 
             UpdateCounter();
+            ApplyButtons();
+        }
+
+        private string BuildDefaultIdleStatus()
+        {
+            return _changeMode
+                ? After333Localization.Tf("nickname.cooldown_hint", NicknameRules.ChangeCooldownDays)
+                : After333Localization.T("nickname.duplicate_allowed_hint");
+        }
+
+        private void RefreshHeaderLabels()
+        {
+            if (_titleText != null)
+            {
+                _titleText.text = _changeMode
+                    ? After333Localization.T("nickname.change_title", ChangeTitle)
+                    : After333Localization.T("nickname.setup_title", SetupTitle);
+            }
+
+            if (_descriptionText != null)
+            {
+                var ruleDescription = After333Localization.T("nickname.rule_description", NicknameRules.RuleDescription);
+                var code = NicknameRules.FormatPlayerCode(_playerCode);
+                _descriptionText.text = _changeMode
+                    ? After333Localization.Tf("nickname.current_info", _currentNickname, code, ruleDescription)
+                    : After333Localization.T("nickname.setup_description", SetupDescription) + "\n" + ruleDescription;
+            }
+        }
+
+        private void RefreshLocalizedLabels()
+        {
+            RefreshHeaderLabels();
+            if (_suggestButtonLabel != null)
+            {
+                _suggestButtonLabel.text = After333Localization.T("nickname.suggest", SuggestButtonText);
+            }
+
+            if (_placeholderText != null)
+            {
+                _placeholderText.text = After333Localization.T("nickname.placeholder", InputPlaceholder);
+            }
+
+            if (_awaitingConfirmation)
+            {
+                ApplyStatus(
+                    After333Localization.Tf("nickname.confirm_body", _pendingNickname, NicknameRules.ChangeCooldownDays),
+                    false,
+                    ConfirmStatusColor);
+            }
+            else if (_usingDefaultIdleStatus && !_showingError)
+            {
+                _idleStatus = BuildDefaultIdleStatus();
+                ApplyStatus(_idleStatus, false);
+            }
+
             ApplyButtons();
         }
 
@@ -171,12 +229,15 @@ namespace Project333.Runtime.Presentation.Startup
         public void ShowError(string message)
         {
             CancelConfirmation();
+            _showingError = true;
             ApplyStatus(message, true);
             ApplyButtons();
         }
 
         public void ShowInfo(string message)
         {
+            _usingDefaultIdleStatus = false;
+            _showingError = false;
             _idleStatus = message ?? string.Empty;
             ApplyStatus(_idleStatus, false);
         }
@@ -200,22 +261,37 @@ namespace Project333.Runtime.Presentation.Startup
                 return;
             }
 
-            if (!NicknameRules.TryNormalize(InputText, out var normalized, out _, out var error))
+            if (!NicknameRules.TryNormalize(InputText, out var normalized, out var errorCode, out var error))
             {
-                ShowError(error);
+                string localizedError;
+                if (string.Equals(errorCode, NicknameRules.NotAllowedCode, StringComparison.Ordinal))
+                {
+                    localizedError = After333Localization.T("error.nickname_not_allowed", error);
+                }
+                else if (normalized.Length < NicknameRules.MinLength || normalized.Length > NicknameRules.MaxLength)
+                {
+                    localizedError = After333Localization.Tf("nickname.err_length", NicknameRules.MinLength, NicknameRules.MaxLength);
+                }
+                else
+                {
+                    localizedError = After333Localization.T("nickname.err_chars", error);
+                }
+
+                ShowError(localizedError);
                 return;
             }
 
             if (_changeMode && string.Equals(normalized, _currentNickname, StringComparison.Ordinal))
             {
-                ShowError("현재 닉네임과 같습니다.");
+                ShowError(After333Localization.T("error.nickname_unchanged"));
                 return;
             }
 
             _pendingNickname = normalized;
             _awaitingConfirmation = true;
+            _showingError = false;
             ApplyStatus(
-                $"'{normalized}'(으)로 정할까요?\n정한 뒤 {NicknameRules.ChangeCooldownDays}일 동안 바꿀 수 없습니다.",
+                After333Localization.Tf("nickname.confirm_body", normalized, NicknameRules.ChangeCooldownDays),
                 false,
                 ConfirmStatusColor);
             ApplyButtons();
@@ -287,7 +363,9 @@ namespace Project333.Runtime.Presentation.Startup
                 _secondaryButton.interactable = !_busy;
                 if (_secondaryButtonLabel != null)
                 {
-                    _secondaryButtonLabel.text = _awaitingConfirmation ? RetryButtonText : CancelButtonText;
+                    _secondaryButtonLabel.text = _awaitingConfirmation
+                        ? After333Localization.T("nickname.retry", RetryButtonText)
+                        : After333Localization.T("common.cancel", CancelButtonText);
                 }
             }
 
@@ -309,11 +387,13 @@ namespace Project333.Runtime.Presentation.Startup
             if (_confirmButtonLabel == null) return;
             if (_busy)
             {
-                _confirmButtonLabel.text = "저장 중" + new string('.', _dotCount);
+                _confirmButtonLabel.text = After333Localization.Tf("nickname.saving", new string('.', _dotCount));
                 return;
             }
 
-            _confirmButtonLabel.text = _awaitingConfirmation ? FinalConfirmButtonText : ConfirmButtonText;
+            _confirmButtonLabel.text = _awaitingConfirmation
+                ? After333Localization.T("nickname.final_confirm", FinalConfirmButtonText)
+                : After333Localization.T("common.ok", ConfirmButtonText);
         }
 
         private void ApplyStatus(string message, bool isError, Color? colorOverride = null)
@@ -323,8 +403,32 @@ namespace Project333.Runtime.Presentation.Startup
             _statusText.color = colorOverride ?? (isError ? ErrorStatusColor : InfoStatusColor);
         }
 
-        private void OnEnable() => ApplyBackdropLayout();
+        private void OnEnable()
+        {
+            ApplyBackdropLayout();
+            SubscribeLanguageChanged();
+            RefreshLocalizedLabels();
+        }
+
+        private void OnDisable() => UnsubscribeLanguageChanged();
+        private void OnDestroy() => UnsubscribeLanguageChanged();
         private void OnRectTransformDimensionsChange() => ApplyBackdropLayout();
+
+        private void SubscribeLanguageChanged()
+        {
+            if (_subscribedLanguageChanged) return;
+            After333Localization.LanguageChanged += HandleLanguageChanged;
+            _subscribedLanguageChanged = true;
+        }
+
+        private void UnsubscribeLanguageChanged()
+        {
+            if (!_subscribedLanguageChanged) return;
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            _subscribedLanguageChanged = false;
+        }
+
+        private void HandleLanguageChanged(GameLanguage _) => RefreshLocalizedLabels();
 
         private void LateUpdate()
         {
@@ -452,13 +556,15 @@ namespace Project333.Runtime.Presentation.Startup
 
                 var text = CreateTextChild("Text", rect, string.Empty, 28, Color.white, TextAnchor.MiddleLeft);
                 text.supportRichText = false;
-                var placeholder = CreateTextChild("Placeholder", rect, InputPlaceholder, 26,
+                var placeholder = CreateTextChild("Placeholder", rect, After333Localization.T("nickname.placeholder", InputPlaceholder), 26,
                     new Color(0.6f, 0.65f, 0.72f, 0.85f), TextAnchor.MiddleLeft);
                 current = inputObject.GetComponent<InputField>();
                 current.targetGraphic = image;
                 current.textComponent = text;
                 current.placeholder = placeholder;
             }
+
+            _placeholderText = current.placeholder as Text;
 
             current.characterLimit = NicknameRules.MaxLength;
             current.contentType = InputField.ContentType.Standard;

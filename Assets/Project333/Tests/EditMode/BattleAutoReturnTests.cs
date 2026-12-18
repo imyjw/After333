@@ -81,11 +81,11 @@ namespace Project333.Tests.EditMode
             Assert.That(target.MatchId, Is.EqualTo("match-live"));
             Assert.That(target.RemainingSeconds, Is.EqualTo(42));
             Assert.That(target.AiChallengeAttemptId, Is.EqualTo(attemptId));
-            Assert.That(target.Status, Is.SameAs(status), "A live battle wins over a reserved Gold Dungeon.");
+            Assert.That(target.Status, Is.SameAs(status), "A live battle wins over a reserved Bonus Dungeon.");
         }
 
         [Test]
-        public void ReservedGoldDungeon_ResolvesWhenNoLiveBattleExists()
+        public void ReservedBonusDungeon_ResolvesWhenNoLiveBattleExists()
         {
             Assert.That(BattleAutoReturnRules.TryResolve("account-a", "run-1",
                 new PvpReconnectStatusResponse(), ReservedChallenge("run-1"), out var target), Is.True);
@@ -145,7 +145,7 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void QueuedReservedGoldDungeon_StartsTheReservedAttemptInsteadOfAReconnect()
+        public void QueuedReservedBonusDungeon_StartsTheReservedAttemptInsteadOfAReconnect()
         {
             Assert.That(BattleAutoReturnRules.TryResolve("account-a", "run-1", null, ReservedChallenge("run-1"),
                 out var target));
@@ -284,7 +284,7 @@ namespace Project333.Tests.EditMode
             finally { Object.DestroyImmediate(go); }
 
             Assert.That(BattleAutoReturnRules.BuildNoticeDetail(BattleAutoReturnKind.ReservedAiChallenge),
-                Is.EqualTo("입장하던 골드 던전 전투를 이어서 시작합니다."));
+                Is.EqualTo("입장하던 보너스 던전 전투를 이어서 시작합니다."));
         }
 
         [Test]
@@ -381,18 +381,14 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void TutorialReconnectLine_DescribesTheAutomaticReturn()
+        public void Tutorial_NoLongerTeachesReconnectAndNeverMentionsAReconnectButton()
         {
+            // CC-20261218-07: the simplified tutorial dropped the reconnect lines (the battle is rejoined automatically).
             var steps = (TutorialStep[])typeof(TutorialSession)
                 .GetField("Steps", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
-            var reconnectLines = steps.Where(step => step.Cue == TutorialCue.Reconnect).ToArray();
-            Assert.That(reconnectLines, Is.Not.Empty);
-            Assert.That(reconnectLines[0].Dialogue, Does.Contain("70초"));
-            Assert.That(reconnectLines[0].Dialogue, Does.Contain("자동"));
-            foreach (var step in reconnectLines)
-            {
-                Assert.That(step.Dialogue, Does.Not.Contain("버튼"), step.Dialogue);
-            }
+            Assert.That(steps.Any(step => step.Cue == TutorialCue.Reconnect), Is.False);
+            foreach (var step in steps)
+                Assert.That(step.Dialogue, Does.Not.Contain("재접속"), step.Dialogue);
         }
     }
 }

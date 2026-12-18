@@ -1,4 +1,5 @@
 using System;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.SceneManagement;
@@ -109,26 +110,51 @@ namespace Project333.Runtime.Presentation.Draft
 
         public void ShowWaiting(bool isReconnect)
         {
-            Show(isReconnect ? "전투에 재접속하는 중..." : "상대를 찾는 중입니다...", "취소", true);
+            Show(
+                After333Localization.T(isReconnect ? "match.reconnecting" : "match.searching"),
+                After333Localization.T("common.cancel"),
+                true);
         }
 
         public void ShowCancelling()
         {
-            Show("매칭을 취소하는 중입니다...", "취소 중", false);
+            Show(
+                After333Localization.T("match.cancelling"),
+                After333Localization.T("match.cancelling_button"),
+                false);
         }
 
         public void ShowFailure(string message)
         {
             Show(
                 string.IsNullOrWhiteSpace(message)
-                    ? "서버 연결에 실패했습니다. 나중에 다시 시도해주세요."
+                    ? After333Localization.T("match.connection_failed")
                     : message,
-                "돌아가기",
+                After333Localization.T("match.go_back"),
                 true);
+        }
+
+        private void OnDisable()
+        {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+        }
+
+        private void OnDestroy()
+        {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+        }
+
+        private void HandleLanguageChanged(GameLanguage _)
+        {
+            if (_statusText != null)
+                _statusText.text = After333Localization.Relocalize(_statusText.text, "match.", "error.");
+            if (_cancelButtonLabel != null)
+                _cancelButtonLabel.text = After333Localization.Relocalize(_cancelButtonLabel.text, "match.", "common.");
         }
 
         public void Hide()
         {
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
             if (_canvasGroup == null)
             {
                 return;
@@ -144,6 +170,8 @@ namespace Project333.Runtime.Presentation.Draft
         {
             EnsureEditableHierarchy();
             gameObject.SetActive(true);
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            After333Localization.LanguageChanged += HandleLanguageChanged;
             _statusText.text = message ?? string.Empty;
             _cancelButtonLabel.text = buttonLabel ?? string.Empty;
             _cancelButton.interactable = buttonInteractable;

@@ -58,7 +58,7 @@ namespace Project333.Runtime.Presentation.Tutorial
         {
             // The native battle HUD occupies the far upper-left corner. Keep the
             // tutorial controls in the free space between it and the opponent hand.
-            var battleEntry = _session.PracticeBattleStarted && _session.Chapter < 6;
+            var battleEntry = _session.IsBattleLesson;
             TopButton(_skipButton.GetComponent<RectTransform>(), battleEntry ? 440 : 24, battleEntry ? 115 : 140);
             TopButton(_chapterSelectionButton.GetComponent<RectTransform>(), battleEntry ? 567 : 180, battleEntry ? 200 : 250);
             _chapterSelectionButton.GetComponentInChildren<Text>().fontSize = battleEntry ? 26 : 29;
@@ -69,22 +69,10 @@ namespace Project333.Runtime.Presentation.Tutorial
             CancelPracticePreviews();
             HidePracticeHighlights();
             HideChapterOneVisualAids();
-            var shade = Rect(_safeRoot,"TutorialSelectionModal",Vector2.zero,Vector2.one).gameObject.AddComponent<Image>();
-            shade.color = new Color(0,0,0,.76f); _selectionModal = shade.gameObject;
-            var panel = Panel(shade.rectTransform,"ChapterList",new Vector2(.20f,.18f),new Vector2(.80f,.87f));
-            var title = Label(panel,"Title","튜토리얼 선택",40,Gold,TextAnchor.MiddleCenter);
-            Place(title.rectTransform,new Vector2(.05f,.83f),new Vector2(.95f,.98f));
-            var names = new[] { "게임에 대한 설명", "덱 빌딩", "게임 모드", "자원 시스템과 전투 1", "전투 2", "카드 업그레이드 시스템" };
-            for (var i = 0; i < names.Length; i++)
-            {
-                var chapter = i + 1;
-                var button = MakeButton(panel,"Chapter"+chapter,chapter+". "+names[i]+string.Empty,
-                    () => { if (_session.SelectChapter(chapter)) { CloseSelection(); PresentStep(); } });
-                Place(button.GetComponent<RectTransform>(),new Vector2(.07f,.72f-i*.095f),new Vector2(.93f,.80f-i*.095f));
-                button.interactable = true; button.GetComponentInChildren<Text>().fontSize = 27;
-            }
-            var close = MakeButton(panel,"CloseSelectionButton","닫기",CloseSelection);
-            Place(close.GetComponent<RectTransform>(),new Vector2(.34f,.035f),new Vector2(.66f,.13f));
+            // Same vertical list as the start scene (CC-20261218-07). Choosing restarts that topic from its fixed state.
+            _selectionModal = TutorialChapterSelectionView.Show(_safeRoot,
+                chapter => { if (_session.SelectChapter(chapter)) { CloseSelection(); PresentStep(); } },
+                CloseSelection);
         }
         private void CloseSelection()
         {

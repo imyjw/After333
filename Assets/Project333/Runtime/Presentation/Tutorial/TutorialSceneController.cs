@@ -51,6 +51,9 @@ namespace Project333.Runtime.Presentation.Tutorial
             if (_safeRoot != null) return;
             TutorialRuntimeIsolation.RequestEntry();
             _session = new TutorialSession();
+            // The start scene's selection list may ask for a later topic; 1 (or none) starts with the introduction.
+            var requested = TutorialRuntimeIsolation.ConsumeRequestedChapter();
+            if (requested > 1) _session.SelectChapter(requested);
             BuildView();
             PresentStep();
         }
@@ -58,7 +61,6 @@ namespace Project333.Runtime.Presentation.Tutorial
         {
             RefreshGuidePortrait();
             RefreshBattlePracticeInput();
-            RefreshUpgradePractice();
         }
         private void LateUpdate() { RefreshPracticePresentationLayouts(); }
         private void RefreshPracticePresentationLayouts()
@@ -103,7 +105,7 @@ namespace Project333.Runtime.Presentation.Tutorial
         {
             if (_guidePortrait == null) return;
             if (_guideGoldFrame != null && _session != null && (!_session.IsComplete || IsReviewingDialogue) && !_session.IsExited &&
-                (DisplayedDialogueStep.Cue == TutorialCue.Gold || DisplayedDialogueStep.Cue == TutorialCue.GoldDungeonReward))
+                (DisplayedDialogueStep.Cue == TutorialCue.Gold || DisplayedDialogueStep.Cue == TutorialCue.BonusDungeonReward))
                 _guidePortrait.sprite = _guideGoldFrame;
             else
             {
@@ -138,19 +140,15 @@ namespace Project333.Runtime.Presentation.Tutorial
         private bool CanNavigateDialogue => (_practiceBattle == null || !_practiceBattle.IsTutorialResolving) && !_returning && _selectionModal == null && !_session.IsExited && IsPracticeSceneReady;
         private void OnTutorialOfferSelected(int cardIndex)
         { if (CanPractice && _session.PerformAction(TutorialAction.PickCard, cardIndex)) PresentStep(); }
+        // Deck-list holds stay a free preview; only an offer hold completes the preview practice (CC-20261218-07).
         private void OnTutorialPreviewReleased(bool isDeckList, int cardIndex)
         {
-            var action = isDeckList ? TutorialAction.PreviewDeck : TutorialAction.PreviewOffer;
-            if (CanPractice && _session.PerformAction(action, cardIndex)) PresentStep();
+            if (isDeckList) return;
+            if (CanPractice && _session.PerformAction(TutorialAction.PreviewOffer, cardIndex)) PresentStep();
         }
-        private void OnLobbyDeckPreviewReleased(string cardId)
-        {
-            // Only the highlighted row completes the mandatory preview exercise.
-            if (_session.DraftCardIds.Count == 0 || cardId != _session.DraftCardIds[0]) return;
-            OnTutorialPreviewReleased(true, 0);
-        }
-        private void StartPracticeGoldDungeon()
-        { if (CanPractice && _session.PerformAction(TutorialAction.StartGoldDungeon)) PresentStep(); }
+        // The deck-building reroll button calls this in the tutorial instead of the server reroll.
+        private void OnTutorialRerollRequested()
+        { if (CanPractice && _session.PerformAction(TutorialAction.RerollOffer)) PresentStep(); }
         private void AutoCompleteTutorialDeck()
         { if (CanPractice && _session.PerformAction(TutorialAction.CompleteDeck)) PresentStep(); }
         private void Restart()

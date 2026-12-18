@@ -20,11 +20,12 @@ namespace Project333.Runtime.Presentation.OwnedCards
         private static readonly string KeywordPrefix = "<size=" + HighlightSize + "><color=" + KeywordColor + ">";
         private const string KeywordSuffix = "</color></size>";
 
-        // Battle keywords shown in tooltips/special effects; longest alternatives first.
+        // Battle keywords shown in tooltips/special effects (Korean + English); longest alternatives first.
         private static readonly Regex s_highlight = new Regex(
-            @"(?<keyword>\d+연타|추가 공격 \d+|전력 ?소모|속공|비행|은신|치명타|관통|불굴|쉴더|흡혈|버서커|무적|소생|복제|유산|방전|빙결|스턴|낙진|망각|트랩|액티브|주문력)" +
-            @"|(?<damage>(?<=(?:데미지|피해)\s?)\d+|\d+(?=\s?(?:물리 |마법 |고정 )?(?:데미지|피해)))",
-            RegexOptions.CultureInvariant);
+            @"(?<keyword>\d+연타|추가 공격 \d+|전력 ?소모|속공|비행|은신|치명타|관통|불굴|쉴더|흡혈|버서커|무적|소생|복제|유산|방전|빙결|스턴|낙진|망각|트랩|액티브|주문력" +
+            @"|\b(?:Double Strike|Triple Strike|Quad Strike|Extra Attack \d+|Power Upkeep|Spell Power|Indomitable|Lifesteal|Berserker|Invincible|Replicate|Piercing|Shielder|Critical|Stealth|Drained|Fallout|Oblivion|Produce|Flying|Revive|Legacy|Frozen|Active|Rush|Stun|Trap)\b)" +
+            @"|(?<damage>(?<=(?:데미지|피해)\s?)\d+|\d+(?=\s?(?:물리 |마법 |고정 )?(?:데미지|피해))|\d+(?=\s?(?:physical |magic |fixed )?damage\b))",
+            RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
         public static string Format(string plainText)
         {
@@ -56,7 +57,8 @@ namespace Project333.Runtime.Presentation.OwnedCards
         public static bool IsHeader(string line)
         {
             var trimmed = (line ?? string.Empty).Trim();
-            return trimmed == "효과" || trimmed == "효과 (기본 수치)" || trimmed == "특수효과";
+            return trimmed == "효과" || trimmed == "효과 (기본 수치)" || trimmed == "특수효과" ||
+                   trimmed == "Effect" || trimmed == "Effect (Base)" || trimmed == "Special Effect";
         }
 
         /// <summary>Finds [start, end) character ranges of highlighted keywords inside formatted rich text.</summary>

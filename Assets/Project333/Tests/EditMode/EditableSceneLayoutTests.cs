@@ -51,7 +51,7 @@ namespace Project333.Tests.EditMode
                     var serialized = new SerializedObject(draft);
                     Assert.That(serialized.FindProperty("_startPveBattleButton").objectReferenceValue, Is.Not.Null);
                     Assert.That(serialized.FindProperty("_startPvpBattleButton").objectReferenceValue, Is.Not.Null);
-                    Assert.That(((Text)serialized.FindProperty("_startPveBattleButtonLabel").objectReferenceValue).text, Is.EqualTo("골드 던전"));
+                    Assert.That(((Text)serialized.FindProperty("_startPveBattleButtonLabel").objectReferenceValue).text, Is.EqualTo("보너스 던전"));
                     Assert.That(((Text)serialized.FindProperty("_startPvpBattleButtonLabel").objectReferenceValue).text, Is.EqualTo("전투"));
                     Assert.That(scene.GetRootGameObjects().SelectMany(x => x.GetComponentsInChildren<DraftPvpMatchmakingOverlayView>(true)).Count(), Is.EqualTo(1));
                 }

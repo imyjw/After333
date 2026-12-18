@@ -16,11 +16,15 @@ namespace Project333.Tests.EditMode
         private static ICardDefinitionProvider Provider() => AssetDatabase.LoadAssetAtPath<CardDefinitionCatalogAsset>(
             "Assets/Project333/ScriptableObjects/StarterTen/StarterTenCardCatalog.asset").CreateProvider();
         [Test]
-        public void FourthChapterDirectEntryAndReplayHaveTheSamePracticeGates()
+        public void ResourceTopicDirectEntryAndReplayHaveTheSamePracticeGates()
         {
-            var session = new TutorialSession(); Assert.That(session.SelectChapter(4), Is.True);
-            Assert.That(session.Chapter, Is.EqualTo(4)); Assert.That(session.StepIndex, Is.EqualTo(TutorialSession.FourthChapterStep));
-            Assert.That(session.PracticeBattleStarted, Is.True); Assert.That(session.DraftCardIds.Count, Is.EqualTo(33));
+            var session = new TutorialSession(); Assert.That(session.SelectChapter(TutorialSession.ResourceChapter), Is.True);
+            Assert.That(session.Chapter, Is.EqualTo(TutorialSession.ResourceChapter)); Assert.That(session.StepIndex, Is.EqualTo(TutorialSession.SecondChapterStep));
+            // CC-20261218-07: the start-scene resource explanation comes first; the battle starts at the mulligan.
+            Assert.That(session.PracticeBattleStarted, Is.False); Assert.That(session.DraftCardIds, Is.Empty);
+            while (session.StepIndex < TutorialSession.ResourceBattleStep) Assert.That(session.TryAdvance(), Is.True);
+            Assert.That(session.PracticeBattleStarted, Is.True); Assert.That(session.IsBattleLesson, Is.True);
+            Assert.That(session.CurrentStep.Cue, Is.EqualTo(TutorialCue.MulliganIntro));
             Assert.That(session.TryAdvance(), Is.True);
             Assert.That(session.CurrentStep.RequiredAction, Is.EqualTo(TutorialAction.SelectMulliganCard));
             Assert.That(session.TryAdvance(), Is.False); Assert.That(session.PerformAction(TutorialAction.EndTurn), Is.False);
@@ -29,10 +33,11 @@ namespace Project333.Tests.EditMode
             Assert.That(session.CancelMulliganSelection(), Is.True);
             Assert.That(session.CurrentStep.RequiredAction, Is.EqualTo(TutorialAction.SelectMulliganCard));
             var revision = session.Revision;
-            Assert.That(session.SelectChapter(4), Is.True); Assert.That(session.Revision, Is.GreaterThan(revision));
-            Assert.That(session.StepIndex, Is.EqualTo(TutorialSession.FourthChapterStep));
-            Assert.That(session.SelectChapter(5), Is.True);
-            Assert.That(session.Chapter, Is.EqualTo(5));
+            Assert.That(session.SelectChapter(TutorialSession.ResourceChapter), Is.True); Assert.That(session.Revision, Is.GreaterThan(revision));
+            Assert.That(session.StepIndex, Is.EqualTo(TutorialSession.SecondChapterStep));
+            Assert.That(session.PracticeBattleStarted, Is.False);
+            Assert.That(session.SelectChapter(TutorialSession.CombatChapter), Is.True);
+            Assert.That(session.Chapter, Is.EqualTo(TutorialSession.CombatChapter));
         }
         [Test]
         public void OpeningExchangeAndDrawOrderAreFixedAcrossFreshEntries()

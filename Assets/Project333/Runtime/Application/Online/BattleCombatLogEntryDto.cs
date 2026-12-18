@@ -58,6 +58,8 @@ namespace Project333.Runtime.Application.Online
         EndureTriggered = 47,
         TimedBombCountdown = 48,
         PersistentEffectTriggered = 49,
+        // SourceCardId/SourcePreview: the card discarded because the hand was full (public, CC-20261218-05).
+        HandFullDiscarded = 50,
     }
 
     public enum BattleCombatLogResourceType
@@ -215,6 +217,7 @@ namespace Project333.Runtime.Application.Online
             {
                 case BattleCombatLogEntryType.UnitSummoned:
                 case BattleCombatLogEntryType.BuildingConstructed:
+                case BattleCombatLogEntryType.HandFullDiscarded:
                 case BattleCombatLogEntryType.ActiveEffectActivated:
                 case BattleCombatLogEntryType.ResourceGained:
                 case BattleCombatLogEntryType.ResourceSpent:

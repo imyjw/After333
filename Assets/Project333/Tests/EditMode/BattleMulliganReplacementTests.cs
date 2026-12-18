@@ -102,7 +102,7 @@ namespace Project333.Tests.EditMode
             for (var count = 0; count <= 5; count++)
             {
                 fixture.Presenter.Present(null);
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 var state = BattleMulliganDesignTestScene.State("Goblin", "Goblin", "ManaPond", "SkeletonArcher", "ManaPond");
                 var driver = BattleMulliganReplacementTestDriver.Bind(fixture, state);
                 BattleMulliganDesignTestScene.Set(fixture.Presenter, "_dealOpeningHand", false);
@@ -234,7 +234,7 @@ namespace Project333.Tests.EditMode
             var fixture = BattleMulliganDesignTestScene.Current();
             for (var action = 0; action < 3; action++)
             {
-                fixture.Presenter.Present(null); yield return null;
+                fixture.Presenter.Present(null); yield return PlayerLoopFrames.Next();
                 var state = BattleMulliganDesignTestScene.State();
                 BattleMulliganReplacementTestDriver.Bind(fixture, state);
                 BattleMulliganDesignTestScene.Set(fixture.Presenter, "_dealOpeningHand", false);
@@ -249,7 +249,7 @@ namespace Project333.Tests.EditMode
                 if (action == 0) fixture.Presenter.ApplyPresentationDesign();
                 else if (action == 1) fixture.Presenter.gameObject.SetActive(false);
                 else fixture.Presenter.Present(null);
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 Assert.That(fixture.Presenter.IsDealingReplacementHand, Is.False);
                 Assert.That(BattleMulliganDesignTestScene.Ghosts(fixture.Presenter), Is.Empty);
                 foreach (var card in fixture.ActiveCards) Assert.That(card.GetComponent<CanvasGroup>().alpha, Is.EqualTo(1f));
@@ -278,7 +278,7 @@ namespace Project333.Tests.EditMode
             Assert.That(Display(fixture), Is.EqualTo(opening));
             foreach (var card in fixture.ActiveCards) BattleMulliganDesignTests.AssertCardVisual(card, false, false);
             Assert.That(BattleMulliganDesignTestScene.TruthSnapshot(state), Is.EqualTo(before));
-            fixture.Presenter.Present(null); yield return null;
+            fixture.Presenter.Present(null); yield return PlayerLoopFrames.Next();
             state = BattleMulliganDesignTestScene.State();
             BattleMulliganReplacementTestDriver.ApplyAuthoritativeReplacement(state, new[] { 1 });
             before = BattleMulliganDesignTestScene.TruthSnapshot(state);
@@ -328,7 +328,7 @@ namespace Project333.Tests.EditMode
             var fixture = BattleMulliganDesignTestScene.Current();
             for (var main = 0; main < 2; main++)
             {
-                fixture.Presenter.Present(null); yield return null;
+                fixture.Presenter.Present(null); yield return PlayerLoopFrames.Next();
                 var state = BattleMulliganDesignTestScene.State();
                 var driver = BattleMulliganReplacementTestDriver.Bind(fixture, state, routePresentation: true);
                 BattleMulliganDesignTestScene.Set(fixture.Presenter, "_dealOpeningHand", false);
@@ -371,7 +371,7 @@ namespace Project333.Tests.EditMode
             fixture.Presenter.ApplyPresentationDesign();
             Assert.That(SnapshotAlphas(fixture), Is.EqualTo(new[] { 0f, 1f, 0f, 1f, 1f }));
             fixture.Presenter.gameObject.SetActive(false);
-            yield return null;
+            yield return PlayerLoopFrames.Next();
             fixture.Presenter.Present(state);
             Assert.That(SnapshotAlphas(fixture), Is.EqualTo(new[] { 0f, 1f, 0f, 1f, 1f }));
             Assert.That(fixture.Presenter.IsDealingReplacementHand, Is.False);

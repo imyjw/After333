@@ -52,7 +52,7 @@ namespace Project333.Editor
                 Render(scene, Path.Combine(folder, "start-screen.png"));
                 inbox.SetEditorPreview(new[]
                 {
-                    new GiftInboxItemDto { GiftId = "preview-1", Title = "After333 비공개 테스트 선물", Message = "테스트에 참여해주셔서 감사합니다. 게임 티켓과 골드를 선물함에서 받아보세요.", Tickets = 3, ResourceGold = 1000, Status = "unclaimed" },
+                    new GiftInboxItemDto { GiftId = "preview-1", Title = "33OR3 비공개 테스트 선물", Message = "테스트에 참여해주셔서 감사합니다. 게임 티켓과 골드를 선물함에서 받아보세요.", Tickets = 3, ResourceGold = 1000, Status = "unclaimed" },
                     new GiftInboxItemDto { GiftId = "preview-2", Title = "감사의 선물", Message = "즐거운 전투 되세요!", Tickets = 1, ExpiresAtUtc = "2026-09-30T14:59:00Z", Status = "unclaimed" },
                     new GiftInboxItemDto { GiftId = "preview-3", Title = "지난 선물", ResourceGold = 300, Status = "claimed" }
                 }, 2);

@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Project333.Tests.EditMode
 {
-    public sealed class GoldDungeonRunClientTests
+    public sealed class BonusDungeonRunClientTests
     {
         private const BindingFlags HiddenInstance = BindingFlags.Instance | BindingFlags.NonPublic;
         private readonly Dictionary<PropertyInfo, object> _accountBefore = new Dictionary<PropertyInfo, object>();
@@ -22,7 +22,7 @@ namespace Project333.Tests.EditMode
             foreach (var property in typeof(AccountSessionState).GetProperties(BindingFlags.Public | BindingFlags.Static))
                 if (property.GetSetMethod(true) != null) _accountBefore[property] = property.GetValue(null);
             SetRun("run-one");
-            _root = new GameObject("GoldDungeonRunClientTest");
+            _root = new GameObject("BonusDungeonRunClientTest");
             _root.SetActive(false);
             _controller = _root.AddComponent<DraftSceneController>();
         }
@@ -39,57 +39,57 @@ namespace Project333.Tests.EditMode
         public void Status_UsesServerRunIdLimitAndRemainingCount()
         {
             var response = JsonConvert.DeserializeObject<AiChallengeStatusResponse>(
-                "{\"RunId\":\"run-one\",\"RunLimit\":3,\"RemainingAttempts\":1,\"PendingAttempt\":null}");
-            Assert.That(response.RunLimit, Is.EqualTo(3));
+                "{\"RunId\":\"run-one\",\"RunLimit\":1,\"RemainingAttempts\":1,\"PendingAttempt\":null}");
+            Assert.That(response.RunLimit, Is.EqualTo(1));
             Assert.That(response.RemainingAttempts, Is.EqualTo(1));
             Assert.That(response.IsForRun("RUN-ONE"), Is.True);
             Assert.That(response.IsForRun("run-two"), Is.False);
             SetStatus(response);
-            Assert.That(Label(), Is.EqualTo("골드 던전 (1/3)"));
+            Assert.That(Label(), Is.EqualTo("보너스 던전 (1/1)"));
         }
 
         [Test]
         public void NewRun_NeverUsesPreviousRunCountBeforeItsServerStatusArrives()
         {
             SetStatus(new AiChallengeStatusResponse { RunId = "run-one", RemainingAttempts = 0 });
-            Assert.That(Label(), Is.EqualTo("골드 던전 (0/3)"));
+            Assert.That(Label(), Is.EqualTo("보너스 던전 (0/1)"));
             SetRun("run-two");
-            Assert.That(Label(), Is.EqualTo("골드 던전 확인 중..."));
-            SetStatus(new AiChallengeStatusResponse { RunId = "run-two", RemainingAttempts = 3 });
-            Assert.That(Label(), Is.EqualTo("골드 던전 (3/3)"));
+            Assert.That(Label(), Is.EqualTo("보너스 던전 확인 중..."));
+            SetStatus(new AiChallengeStatusResponse { RunId = "run-two", RemainingAttempts = 1 });
+            Assert.That(Label(), Is.EqualTo("보너스 던전 (1/1)"));
         }
 
         [Test]
         public void PreviousRunWithUnusedAttempts_DoesNotOpenNewRunChallenge()
         {
-            SetStatus(new AiChallengeStatusResponse { RunId = "run-one", RemainingAttempts = 3,
+            SetStatus(new AiChallengeStatusResponse { RunId = "run-one", RemainingAttempts = 1,
                 PendingAttempt = new AiChallengeAttemptResponse { RunId = "run-one", Status = "reserved" } });
             SetRun("run-two");
             Assert.That(typeof(DraftSceneController).GetProperty("CurrentRunAiChallengeStatus", HiddenInstance)
                 .GetValue(_controller), Is.Null);
-            Assert.That(Label(), Is.EqualTo("골드 던전 확인 중..."));
+            Assert.That(Label(), Is.EqualTo("보너스 던전 확인 중..."));
         }
 
         [Test]
         public void NoActiveRun_CannotUseAnAccountWideCounterOrReservation()
         {
             var response = JsonConvert.DeserializeObject<AiChallengeStatusResponse>(
-                "{\"RunId\":null,\"RunLimit\":3,\"RemainingAttempts\":0,\"PendingAttempt\":null}");
+                "{\"RunId\":null,\"RunLimit\":1,\"RemainingAttempts\":0,\"PendingAttempt\":null}");
             Assert.That(response.IsForRun(null), Is.False);
             Assert.That(response.IsForRun(string.Empty), Is.False);
             SetRun(string.Empty);
             SetStatus(response);
-            Assert.That(Label(), Is.EqualTo("골드 던전 확인 중..."));
+            Assert.That(Label(), Is.EqualTo("보너스 던전 확인 중..."));
         }
 
         [TestCase(-1, 0)]
         [TestCase(0, 0)]
-        [TestCase(3, 3)]
-        [TestCase(5, 3)]
+        [TestCase(1, 1)]
+        [TestCase(5, 1)]
         public void Button_ClampsUnexpectedServerCountsWithoutGrantingAttempts(int remaining, int shown)
         {
             SetStatus(new AiChallengeStatusResponse { RunId = "run-one", RemainingAttempts = remaining });
-            Assert.That(Label(), Is.EqualTo($"골드 던전 ({shown}/3)"));
+            Assert.That(Label(), Is.EqualTo($"보너스 던전 ({shown}/1)"));
         }
 
         private static void SetRun(string runId) => typeof(AccountSessionState)

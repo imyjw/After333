@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -19,16 +20,16 @@ namespace Project333.Runtime.Application.Accounts
 
         public async Task<GiftClaimResponse> ClaimAsync(string sessionToken, string giftId, CancellationToken cancellationToken)
         {
-            if (string.IsNullOrWhiteSpace(giftId)) throw new ArgumentException("선물이 선택되지 않았습니다.", nameof(giftId));
+            if (string.IsNullOrWhiteSpace(giftId)) throw new ArgumentException(After333Localization.T("error.gift_not_selected"), nameof(giftId));
             var result = await SendAsync<GiftClaimResponse>("/gifts/" + Uri.EscapeDataString(giftId) + "/claim", "POST", sessionToken, cancellationToken);
             if (!string.Equals(result.ResolvedGiftId, giftId, StringComparison.Ordinal) || result.ResolvedWallet == null)
-                throw new GiftInboxException("invalid_response", "선물 정보를 불러오지 못했습니다.", true);
+                throw new GiftInboxException("invalid_response", After333Localization.T("error.gift_load_failed"), true);
             return result;
         }
 
         private async Task<T> SendAsync<T>(string route, string method, string sessionToken, CancellationToken cancellationToken) where T : class
         {
-            if (string.IsNullOrWhiteSpace(sessionToken)) throw new GiftInboxException("unauthorized", "로그인 후 선물함을 이용할 수 있습니다.", false);
+            if (string.IsNullOrWhiteSpace(sessionToken)) throw new GiftInboxException("unauthorized", After333Localization.T("gift.login_required"), false);
             using var request = new UnityWebRequest(_baseUrl + route, method) { downloadHandler = new DownloadHandlerBuffer() };
             request.SetRequestHeader("Authorization", "Bearer " + sessionToken);
             request.SetRequestHeader("Accept", "application/json");
@@ -54,7 +55,7 @@ namespace Project333.Runtime.Application.Accounts
                     throw new ArgumentException("Invalid gift response.");
                 return response;
             }
-            catch (ArgumentException) { throw new GiftInboxException("invalid_response", "선물 정보를 불러오지 못했습니다.", true); }
+            catch (ArgumentException) { throw new GiftInboxException("invalid_response", After333Localization.T("error.gift_load_failed"), true); }
         }
 
         public static GiftClaimResponse ParseClaimResponse(string json)
@@ -71,11 +72,16 @@ namespace Project333.Runtime.Application.Accounts
                     !long.TryParse(goldJson, NumberStyles.Integer, CultureInfo.InvariantCulture, out var gold) || gold < 0 ||
                     !int.TryParse(ticketsJson, NumberStyles.Integer, CultureInfo.InvariantCulture, out var tickets) || tickets < 0)
                     throw new ArgumentException("Invalid gift wallet response.");
-                response.Wallet = new WalletDto { ResourceGold = gold, Tickets = tickets };
+                // Stardust (2026-12-12, CC-20261212-07) is optional so a reply without it keeps the current balance.
+                var stardust = AccountSessionState.Stardust;
+                if (TryGetRootField(walletJson, "Stardust", "stardust", out var stardustJson) &&
+                    (!long.TryParse(stardustJson, NumberStyles.Integer, CultureInfo.InvariantCulture, out stardust) || stardust < 0))
+                    throw new ArgumentException("Invalid gift wallet response.");
+                response.Wallet = new WalletDto { ResourceGold = gold, Tickets = tickets, Stardust = stardust };
                 response.wallet = null;
                 return response;
             }
-            catch (ArgumentException) { throw new GiftInboxException("invalid_response", "선물 정보를 불러오지 못했습니다.", true); }
+            catch (ArgumentException) { throw new GiftInboxException("invalid_response", After333Localization.T("error.gift_load_failed"), true); }
         }
 
         private static bool TryGetRootField(string json, string pascalName, string camelName, out string value)
@@ -155,12 +161,12 @@ namespace Project333.Runtime.Application.Accounts
         { while (index < json.Length && char.IsWhiteSpace(json[index])) ++index; }
         private static string ErrorMessage(string code, long status)
         {
-            if (status == 401) return "로그인 후 선물함을 이용할 수 있습니다.";
-            if (code == "gift_expired") return "수령 기간이 지난 선물입니다.";
-            if (status == 404 || code == "gift_not_found") return "선물을 찾을 수 없습니다.";
-            if (code == "gift_wallet_limit") return "보유 한도를 초과하여 선물을 받을 수 없습니다.";
-            if (code == "gift_wallet_unavailable") return "계정 재화 정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.";
-            return "선물 정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.";
+            if (status == 401) return After333Localization.T("gift.login_required");
+            if (code == "gift_expired") return After333Localization.T("error.gift_expired");
+            if (status == 404 || code == "gift_not_found") return After333Localization.T("error.gift_not_found");
+            if (code == "gift_wallet_limit") return After333Localization.T("error.gift_wallet_limit");
+            if (code == "gift_wallet_unavailable") return After333Localization.T("error.gift_wallet_unavailable");
+            return After333Localization.T("gift.load_failed");
         }
     }
 
@@ -207,9 +213,13 @@ namespace Project333.Runtime.Application.Accounts
         public string GiftId, Title, Message, CreatedAtUtc, ExpiresAtUtc, ClaimedAtUtc, Status;
         public int Tickets;
         public long ResourceGold;
+        public long Stardust;
+        public PackInventoryItemDto[] CardPacks;
         public string giftId, title, message, createdAtUtc, expiresAtUtc, claimedAtUtc, status;
         public int tickets;
         public long resourceGold;
+        public long stardust;
+        public PackInventoryItemDto[] cardPacks;
         public string ResolvedGiftId => GiftId ?? giftId;
         public string ResolvedTitle => Title ?? title ?? string.Empty;
         public string ResolvedMessage => Message ?? message ?? string.Empty;
@@ -219,6 +229,9 @@ namespace Project333.Runtime.Application.Accounts
         public string ResolvedStatus => Status ?? status ?? string.Empty;
         public int ResolvedTickets => Tickets != 0 ? Tickets : tickets;
         public long ResolvedResourceGold => ResourceGold != 0 ? ResourceGold : resourceGold;
+        public long ResolvedStardust => Stardust != 0 ? Stardust : stardust;
+        public PackInventoryItemDto[] ResolvedCardPacks =>
+            CardPacks != null && CardPacks.Length > 0 ? CardPacks : (cardPacks ?? Array.Empty<PackInventoryItemDto>());
         public bool CanClaim => string.Equals(ResolvedStatus, "unclaimed", StringComparison.OrdinalIgnoreCase);
         public bool IsClaimed => string.Equals(ResolvedStatus, "claimed", StringComparison.OrdinalIgnoreCase);
     }
@@ -229,11 +242,15 @@ namespace Project333.Runtime.Application.Accounts
         public string GiftId;
         public bool AlreadyClaimed;
         public WalletDto Wallet;
+        public PackInventoryItemDto[] PackInventory;
         public string giftId;
         public bool alreadyClaimed;
         public WalletDto wallet;
+        public PackInventoryItemDto[] packInventory;
         public string ResolvedGiftId => GiftId ?? giftId;
         public bool ResolvedAlreadyClaimed => AlreadyClaimed || alreadyClaimed;
         public WalletDto ResolvedWallet => Wallet ?? wallet;
+        public PackInventoryItemDto[] ResolvedPackInventory =>
+            PackInventory != null && PackInventory.Length > 0 ? PackInventory : (packInventory ?? Array.Empty<PackInventoryItemDto>());
     }
 }

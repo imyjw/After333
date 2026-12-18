@@ -173,10 +173,10 @@ namespace Project333.Tests.EditMode
             try
             {
                 Assert.That(source.LoadImage(File.ReadAllBytes(ArtPath), false), Is.True);
-                // The user-replaced artwork uses the standard portrait card-art size shared by other cards.
-                Assert.That(new Vector2Int(source.width, source.height), Is.EqualTo(new Vector2Int(1086, 1448)));
+                // Single blank-base multilingual card artwork uses the unified 768x1024 3:4 card-art size.
+                Assert.That(new Vector2Int(source.width, source.height), Is.EqualTo(new Vector2Int(768, 1024)));
                 Assert.That(new Vector2Int(sprite.texture.width, sprite.texture.height),
-                    Is.EqualTo(new Vector2Int(1086, 1448)), "The native import must not resize this non-power-of-two image.");
+                    Is.EqualTo(new Vector2Int(768, 1024)), "The native import must not resize this non-power-of-two image.");
                 Assert.That(sprite.rect, Is.EqualTo(new Rect(0, 0, source.width, source.height)));
                 Assert.That(sprite.pivot, Is.EqualTo(new Vector2(source.width / 2f, source.height / 2f)));
             }
@@ -187,7 +187,7 @@ namespace Project333.Tests.EditMode
             Assert.That(importer.spriteImportMode, Is.EqualTo(SpriteImportMode.Single));
             Assert.That(importer.filterMode, Is.EqualTo(FilterMode.Point));
             Assert.That(importer.npotScale, Is.EqualTo(TextureImporterNPOTScale.None));
-            Assert.That(importer.maxTextureSize, Is.GreaterThanOrEqualTo(1448));
+            Assert.That(importer.maxTextureSize, Is.GreaterThanOrEqualTo(1024));
             Assert.That(importer.textureCompression, Is.EqualTo(TextureImporterCompression.Uncompressed));
             Assert.That(importer.mipmapEnabled, Is.False);
             Assert.That(importer.alphaSource, Is.EqualTo(TextureImporterAlphaSource.FromInput));

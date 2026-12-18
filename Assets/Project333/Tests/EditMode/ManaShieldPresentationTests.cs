@@ -118,7 +118,7 @@ namespace Project333.Tests.EditMode
                     new UnitState("fixed-"+owner+cardId,cardId,owner,tile.Coord,AttackType.Ranged,1,100,true,false,0);
                 f.State.GetBoard(owner).Remove(tile.Coord);f.State.GetBoard(owner).Place(tile.Coord,occupant);tile.Present(occupant);
                 var view=tile.GetComponent<TileTextView>();view.SetTile(tile.Title,tile.Content,true);view.PlayIdleAnimation();
-                Invoke(view,"LateUpdate");yield return null;Invoke(view,"LateUpdate");
+                Invoke(view,"LateUpdate");yield return PlayerLoopFrames.Next();Invoke(view,"LateUpdate");
                 var body=(Image)Get(view,"_occupantVisualImage");var animator=(Animator)Get(view,"_occupantVisualAnimator");
                 if(animator!=null)animator.speed=0;
                 f.Cancel();using(var baseline=f.Pixels())
@@ -166,7 +166,7 @@ namespace Project333.Tests.EditMode
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);yield return new EnterPlayMode();
             using(var f=new Fixture())
             {
-                f.MakeTarget(PlayerId.Player,1,0);f.MakeTarget(PlayerId.AI,1,0);yield return null;
+                f.MakeTarget(PlayerId.Player,1,0);f.MakeTarget(PlayerId.AI,1,0);yield return PlayerLoopFrames.Next();
                 foreach(var owner in new[]{PlayerId.Player,PlayerId.AI})
                 {
                     var target=f.Tile(owner,1,0).CurrentOccupant;
@@ -187,7 +187,7 @@ namespace Project333.Tests.EditMode
                         var start=(float)Get(f.Effect,"_startedAt");
                         Assert.That(f.Bootstrapper.TryUsePlayerCardOnTile(ManaShieldRules.CardId,owner,new TileCoord(1,0),out _),Is.False);
                         Assert.That(target.MagicDefense,Is.EqualTo(total));Assert.That((float)Get(f.Effect,"_startedAt"),Is.EqualTo(start));
-                        var timeout=Time.unscaledTime+2;while(f.Bootstrapper.IsBusy&&Time.unscaledTime<timeout)yield return null;
+                        var timeout=Time.unscaledTime+2;while(f.Bootstrapper.IsBusy&&Time.unscaledTime<timeout)yield return PlayerLoopFrames.Next();
                         Assert.That(f.Bootstrapper.IsBusy,Is.False);f.AssertHidden();
                         Assert.That(f.State.PersistentEffects,Is.Empty);Assert.That(f.Effect.GetComponents<AudioSource>(),Is.Empty);
                         Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null,target,f.State).Select(e=>e.Title),Does.Contain("마나쉴드: 마법 방어력 +"+total));
@@ -203,7 +203,7 @@ namespace Project333.Tests.EditMode
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);yield return new EnterPlayMode();
             using(var f=new Fixture())
             {
-                var target=f.MakeTarget(PlayerId.AI,1,0);var tile=f.Tile(PlayerId.AI,1,0);var view=tile.GetComponent<TileTextView>();yield return null;
+                var target=f.MakeTarget(PlayerId.AI,1,0);var tile=f.Tile(PlayerId.AI,1,0);var view=tile.GetComponent<TileTextView>();yield return PlayerLoopFrames.Next();
                 Time.timeScale=0;f.Play(PlayerId.AI,1,0);var start=(float)Get(f.Effect,"_startedAt");
                 yield return new WaitForSecondsRealtime(.18f);Assert.That(f.Image.sprite.name,Is.Not.EqualTo("Formation_0"));
                 var same=new UnitState(target.RuntimeId,"A-301",PlayerId.AI,tile.Coord,AttackType.Ranged,1,100,true,false,0);
@@ -229,7 +229,7 @@ namespace Project333.Tests.EditMode
                 f.Play(PlayerId.AI,1,0);f.Effect.enabled=false;f.AssertHidden();f.Effect.enabled=true;
                 f.Play(PlayerId.AI,1,0);tile.gameObject.SetActive(false);f.SampleFlight(.1f);f.AssertHidden();tile.gameObject.SetActive(true);
                 view.SetTile(tile.Title,tile.Content,true);view.PlayIdleAnimation();Invoke(view,"LateUpdate");
-                f.Play(PlayerId.AI,1,0);Object.Destroy(f.Effect);yield return null;
+                f.Play(PlayerId.AI,1,0);Object.Destroy(f.Effect);yield return PlayerLoopFrames.Next();
                 Assert.That(f.Root.GetComponentsInChildren<Image>(true).Any(i=>i.name=="ManaShieldFormation"),Is.False);
                 Time.timeScale=1;
             }
@@ -242,18 +242,18 @@ namespace Project333.Tests.EditMode
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);yield return new EnterPlayMode();
             using(var f=new Fixture())
             {
-                var own=f.MakeTarget(PlayerId.Player,1,0);var enemy=f.MakeTarget(PlayerId.AI,1,0);yield return null;
+                var own=f.MakeTarget(PlayerId.Player,1,0);var enemy=f.MakeTarget(PlayerId.AI,1,0);yield return PlayerLoopFrames.Next();
                 var first=Cast(PlayerId.Player,PlayerId.Player,1,0,own.RuntimeId);
                 var second=Cast(PlayerId.AI,PlayerId.AI,1,0,enemy.RuntimeId);
                 Assert.That(f.Bootstrapper.PlayOnlineBattleEventAnimations(new[]{first,second}),Is.GreaterThanOrEqualTo(2*ManaShieldVfx.DurationSeconds));
                 Assert.That(f.Bootstrapper.IsManaShieldOnlinePresentationPending&&f.Bootstrapper.IsBusy,Is.True);
-                var timeout=Time.unscaledTime+3;while((string)Get(f.Effect,"_runtimeId")!=enemy.RuntimeId&&Time.unscaledTime<timeout)yield return null;
+                var timeout=Time.unscaledTime+3;while((string)Get(f.Effect,"_runtimeId")!=enemy.RuntimeId&&Time.unscaledTime<timeout)yield return PlayerLoopFrames.Next();
                 Assert.That((string)Get(f.Effect,"_runtimeId"),Is.EqualTo(enemy.RuntimeId));
                 Assert.That(own.MagicDefense,Is.Zero);Assert.That(enemy.MagicDefense,Is.Zero,"Only authoritative snapshots/services grant defense.");
                 var start=(float)Get(f.Effect,"_startedAt");
                 Assert.That(f.Bootstrapper.PlayOnlineBattleEventAnimations(Array.Empty<BattleEventDto>()),Is.Zero);
                 Assert.That((float)Get(f.Effect,"_startedAt"),Is.EqualTo(start));
-                f.Bootstrapper.CancelCombatPresentation();yield return null;f.AssertHidden();
+                f.Bootstrapper.CancelCombatPresentation();yield return PlayerLoopFrames.Next();f.AssertHidden();
                 Assert.That(f.Bootstrapper.IsManaShieldOnlinePresentationPending,Is.False);Assert.That(f.PopupCount,Is.Zero);
             }
             yield return new ExitPlayMode();
@@ -276,7 +276,7 @@ namespace Project333.Tests.EditMode
                     var threat=new UnitState("incoming-magic-"+column,"Goblin",PlayerId.Player,new TileCoord(column,0),AttackType.Ranged,10,100,true,false,0,damageType:DamageType.Magic,physicalDefense:3,magicDefense:4);
                     f.State.PlayerBoard.Place(threat.Position,threat);
                 }
-                yield return null;
+                yield return PlayerLoopFrames.Next();
                 var ai=new AiDecisionService(f.Provider,new TargetingService(),ZeroCardUpgradeLevelProvider.Instance,
                     new AiSearchOptions{MaxDepth=1,BeamWidth=5,MaxSimulations=1200,MaxMilliseconds=1000});
                 var command=ai.GetNextCommand(f.State) as CastScriptedSpellCommand;
@@ -287,7 +287,7 @@ namespace Project333.Tests.EditMode
                 var target=f.State.GetBoard(command.TargetOwnerId).GetOccupant(command.TargetCoord);
                 Assert.That(target.MagicDefense,Is.EqualTo(10));Assert.That(target.CurrentHp,Is.EqualTo(100));
                 f.Bootstrapper.StartCoroutine((IEnumerator)sequence.Current);
-                var timeout=Time.unscaledTime+1;while(!f.IsPlaying&&Time.unscaledTime<timeout)yield return null;
+                var timeout=Time.unscaledTime+1;while(!f.IsPlaying&&Time.unscaledTime<timeout)yield return PlayerLoopFrames.Next();
                 Assert.That(f.IsPlaying,Is.True);Assert.That((string)Get(f.Effect,"_runtimeId"),Is.EqualTo(target.RuntimeId));
                 Assert.That(f.PopupCount,Is.Zero);Assert.That(f.State.ValuePopupEvents,Is.Empty);
                 f.Bootstrapper.CancelCombatPresentation();f.Bootstrapper.StopAllCoroutines();f.AssertHidden();
