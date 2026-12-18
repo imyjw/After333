@@ -164,3 +164,6 @@ Desktop.ini
 # Python bytecode caches
 __pycache__/
 *.pyc
+
+# Raw user-dropped blank card artwork inbox (converted via Tools/Localization/ImportBlankCards.py)
+/Tools/Localization/Inbox/

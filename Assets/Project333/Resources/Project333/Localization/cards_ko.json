@@ -1,0 +1,707 @@
+{
+  "language": "ko",
+  "cards": [
+    {
+      "id": "A-111",
+      "name": "A-111",
+      "race": "기계",
+      "effect": "<b>속공, 전력 소모:1</b>"
+    },
+    {
+      "id": "A-112",
+      "name": "A-112",
+      "race": "기계",
+      "effect": "<b>전력 소모:1</b>"
+    },
+    {
+      "id": "A-113",
+      "name": "A-113",
+      "race": "기계",
+      "effect": "<b>관통, 전력 소모:1</b>"
+    },
+    {
+      "id": "A-212",
+      "name": "A-212",
+      "race": "기계",
+      "effect": "<b>4연타, 전력 소모:2</b>"
+    },
+    {
+      "id": "A-301",
+      "name": "A-301",
+      "race": "기계",
+      "effect": "<b>비행, 복제, 전력 소모:1</b>"
+    },
+    {
+      "id": "A-413",
+      "name": "A-413",
+      "race": "기계",
+      "effect": "<b>3연타, 전력 소모:1</b>"
+    },
+    {
+      "id": "AcupointSeal",
+      "name": "점혈",
+      "race": "",
+      "effect": "선택한 유닛을 2턴 동안 <b>스턴</b>시킨다."
+    },
+    {
+      "id": "AntiAircraftGun",
+      "name": "대공포",
+      "race": "기계",
+      "effect": "<b>이동 불가</b>, 비행 소환물을 공격할 때 3배의 데미지를 입힌다."
+    },
+    {
+      "id": "ArmoredVehicle",
+      "name": "장갑차",
+      "race": "기계",
+      "effect": "<b>{pdef}20, 전력 소모:1</b>"
+    },
+    {
+      "id": "Assassin",
+      "name": "살수",
+      "race": "인간",
+      "effect": "<b>은신</b>, 다른 유닛을 처치하면 <b>은신</b>한다."
+    },
+    {
+      "id": "BioEnhancer",
+      "name": "생체 강화제",
+      "race": "",
+      "effect": "선택한 유닛(마스터 제외)의 공격력을 증가시킨다."
+    },
+    {
+      "id": "BiochemicalBomb",
+      "name": "생화학폭탄",
+      "race": "",
+      "effect": "상대방의 4X2 타일을 선택한다. 다음 4턴 시작 시, 선택한 타일에 고정 데미지를 입힌다."
+    },
+    {
+      "id": "BlueDragon",
+      "name": "블루 드래곤",
+      "race": "드래곤",
+      "effect": "<b>비행</b>,\n내 턴 종료 시, 마주보는 열의 소환물을 <b>빙결</b>시킨다."
+    },
+    {
+      "id": "Cerberus",
+      "name": "케르베로스",
+      "race": "야수",
+      "effect": "<b>3연타</b>"
+    },
+    {
+      "id": "CheonraJimang",
+      "name": "천라지망",
+      "race": "",
+      "effect": "유닛을 하나 선택한다. 그 유닛은 다음 내 턴 시작 시 파괴된다. (마스터 제외)"
+    },
+    {
+      "id": "ClosedDoorTraining",
+      "name": "폐관수련",
+      "race": "",
+      "effect": "7턴동안 나의 마스터가 행동 불가능 되고,\n<b>생산:</b>{qi}<b>+2</b>"
+    },
+    {
+      "id": "CryoGrenade",
+      "name": "빙결 수류탄",
+      "race": "",
+      "effect": "2×2 타일을 선택한다. 선택한 타일에 2턴 동안 <b>빙결</b>을 부여한다."
+    },
+    {
+      "id": "Daehwandan",
+      "name": "대환단",
+      "race": "",
+      "effect": "마스터의 공격력을 증가시킨다."
+    },
+    {
+      "id": "EMP",
+      "name": "EMP",
+      "race": "",
+      "effect": "상대 전장의 <b>전력</b>을 <b>소모</b>하는 모든 소환물들을 <b>방전</b>시킨다."
+    },
+    {
+      "id": "Earthquake",
+      "name": "지진",
+      "race": "",
+      "effect": "상대 전장 전체에 물리 데미지를 입힌다. 건물에는 3배의 데미지를 입힌다."
+    },
+    {
+      "id": "ElfElder",
+      "name": "엘프 장로",
+      "race": "엘프",
+      "effect": "<b>속공, 관통</b>"
+    },
+    {
+      "id": "ElfLongbowScout",
+      "name": "엘프 장궁수",
+      "race": "엘프",
+      "effect": "<b>속공</b>"
+    },
+    {
+      "id": "EmeiAbbot",
+      "name": "아미 방장",
+      "race": "인간",
+      "effect": "<b>{mdef}20, 불굴</b>"
+    },
+    {
+      "id": "Emei_1st_Disciple",
+      "name": "아미 1대 제자",
+      "race": "인간",
+      "effect": "<b>불굴</b>"
+    },
+    {
+      "id": "ExplosiveReactiveArmour",
+      "name": "트랩-반응 장갑",
+      "race": "",
+      "effect": "{power}<b><color=#E02008>4</color> 트랩:</b> 상대방 유닛이 (마스터 제외) 내 마스터를 근접 공격할 때, 그 공격을 취소하고 그 유닛을 파괴한다."
+    },
+    {
+      "id": "FastingPill",
+      "name": "벽곡단",
+      "race": "",
+      "effect": "선택한 유닛의 체력을 회복한다."
+    },
+    {
+      "id": "FireSpear",
+      "name": "파이어스피어",
+      "race": "",
+      "effect": "선택한 대상 열에 관통 마법 데미지를 입힌다."
+    },
+    {
+      "id": "Firewall",
+      "name": "파이어월",
+      "race": "",
+      "effect": "5×1 타일을 선택한다. 즉시 및 다음 2턴 시작 시, 선택한 타일에 마법 데미지를 입힌다."
+    },
+    {
+      "id": "Flashbang",
+      "name": "섬광탄",
+      "race": "",
+      "effect": "상대 전장 전체의 <b>은신</b>을 해제하고, 턴이 끝날 때까지 <b>스턴</b>을 부여한다."
+    },
+    {
+      "id": "FlyingEye",
+      "name": "플라잉 아이",
+      "race": "",
+      "effect": "<b>비행</b>, 내 턴 시작 시\n카드 1장 드로우"
+    },
+    {
+      "id": "FlyingEyes",
+      "name": "플라잉 아이즈",
+      "race": "",
+      "effect": "<b>비행</b>, 내 턴 시작 시\n카드 2장 드로우"
+    },
+    {
+      "id": "FormlessPoision",
+      "name": "무형지독",
+      "race": "",
+      "effect": "선택한 유닛(마스터 제외)을 파괴한다."
+    },
+    {
+      "id": "Frost",
+      "name": "프로스트",
+      "race": "정령",
+      "effect": "상대에게 피해를 입힌 후 2턴동안 <b>빙결</b>시킨다."
+    },
+    {
+      "id": "GaebangBeggar",
+      "name": "개방 거지",
+      "race": "인간",
+      "effect": "상대 마스터에게 피해를 입힐 시 {gold}+1"
+    },
+    {
+      "id": "GaebangBranch",
+      "name": "개방 분타",
+      "race": "",
+      "effect": "내 턴 종료 시 보유 {gold}가 0이면, 카드 2장을 드로우한다."
+    },
+    {
+      "id": "GaebangChief",
+      "name": "개방 방주",
+      "race": "인간",
+      "effect": "소유한 {gold}×10만큼 추가 공격력을 얻는다."
+    },
+    {
+      "id": "GigaFactory",
+      "name": "기가 팩토리",
+      "race": "",
+      "effect": "<b>액티브:</b> 1턴에 1번, 내 전장의 기계족 유닛을 선택한다. 선택한 유닛의 카드를 얻는다."
+    },
+    {
+      "id": "Goblin",
+      "name": "고블린",
+      "race": "고블린",
+      "effect": ""
+    },
+    {
+      "id": "GoldMiner",
+      "name": "금광 채굴꾼",
+      "race": "인간",
+      "effect": "<b>생산:</b>{gold}<b>+1</b>"
+    },
+    {
+      "id": "Golem",
+      "name": "골렘",
+      "race": "",
+      "effect": "<b>{pdef}3</b>"
+    },
+    {
+      "id": "GreenDragon",
+      "name": "청룡",
+      "race": "드래곤",
+      "effect": "<b>비행</b>,\n내 턴 종료 시, 내 전장의 모든 유닛 HP 회복+33"
+    },
+    {
+      "id": "Gu",
+      "name": "고독",
+      "race": "",
+      "effect": "상대 유닛 하나를 선택한다. 그 유닛의 제어권을 얻는다."
+    },
+    {
+      "id": "Gwangma",
+      "name": "광마",
+      "race": "인간",
+      "effect": "<b>2연타, 버서커</b>"
+    },
+    {
+      "id": "HPPotion",
+      "name": "체력 포션",
+      "race": "",
+      "effect": "선택한 유닛의 체력을 회복한다."
+    },
+    {
+      "id": "Hero",
+      "name": "용사",
+      "race": "인간",
+      "effect": "<b>속공</b>, 상대 소환물을 공격하여 파괴할 시, 공격력 또는 HP+33"
+    },
+    {
+      "id": "HuanShu",
+      "name": "환술",
+      "race": "",
+      "effect": "상대방의 유닛 하나를 선택한다. 그 유닛은 일반 공격 시, 무작위 대상을 공격한다."
+    },
+    {
+      "id": "HuashanElder",
+      "name": "화산파 장로",
+      "race": "인간",
+      "effect": "<b>관통, 속공</b>"
+    },
+    {
+      "id": "Huashan_1st_Disciple",
+      "name": "화산 1대 제자",
+      "race": "인간",
+      "effect": "<b>관통</b>"
+    },
+    {
+      "id": "Ignis",
+      "name": "이그니스",
+      "race": "정령",
+      "effect": ""
+    },
+    {
+      "id": "IllusionArray",
+      "name": "트랩-진법",
+      "race": "",
+      "effect": "{qi}<b><color=#117A1C>4</color> 트랩:</b> 상대 유닛이 공격 시, 그 공격을 취소하고 무작위 상대방 소환물을 공격하게 한다."
+    },
+    {
+      "id": "Inn",
+      "name": "객잔",
+      "race": "",
+      "effect": "<b>생산:</b>{qi}<b>+1</b>"
+    },
+    {
+      "id": "IronDome",
+      "name": "트랩-아이언 돔",
+      "race": "",
+      "effect": "{power}<b><color=#E02008>4</color> 트랩:</b> 상대방 유닛이 내 마스터를 원거리 공격 시, 그 공격을 취소하고 그 유닛을 파괴한다."
+    },
+    {
+      "id": "JarOfGreed",
+      "name": "욕망의 단지",
+      "race": "",
+      "effect": "카드를 3장 드로우한다."
+    },
+    {
+      "id": "Jetpack",
+      "name": "제트팩",
+      "race": "",
+      "effect": "선택한 유닛(마스터 제외)에게 <b>비행</b>을 부여한다."
+    },
+    {
+      "id": "KillingStar",
+      "name": "천살성",
+      "race": "",
+      "effect": "마스터를 제외한 선택한 유닛에게 현재 체력을 기준으로 <b>버서커</b> 특성을 부여한다."
+    },
+    {
+      "id": "Kraken",
+      "name": "크라켄",
+      "race": "야수",
+      "effect": ""
+    },
+    {
+      "id": "LifeInjector",
+      "name": "라이프 인젝터",
+      "race": "",
+      "effect": "선택한 유닛의 최대 체력을 증가시킨다."
+    },
+    {
+      "id": "MagicAmplificationCircle",
+      "name": "마법 증폭진",
+      "race": "",
+      "effect": "<b>주문력+10</b>"
+    },
+    {
+      "id": "ManaCannon",
+      "name": "마나 대포",
+      "race": "",
+      "effect": "공격 시 {mana}를 1 소모하여 공격한다."
+    },
+    {
+      "id": "ManaPond",
+      "name": "마나의 샘",
+      "race": "",
+      "effect": "<b>생산:</b>{mana}<b>+3, 주문력+20</b>"
+    },
+    {
+      "id": "ManaPotion",
+      "name": "마나 포션",
+      "race": "",
+      "effect": "턴이 끝날 때까지\n<b>주문력</b> 증가"
+    },
+    {
+      "id": "ManaShield",
+      "name": "마나 쉴드",
+      "race": "",
+      "effect": "선택한 대상(마스터 제외)\n<b>{mdef}+10</b>"
+    },
+    {
+      "id": "ManaStone",
+      "name": "마정석",
+      "race": "",
+      "effect": "{mana}를 3 얻는다."
+    },
+    {
+      "id": "ManaStoneBundle",
+      "name": "마정석 꾸러미",
+      "race": "",
+      "effect": "{mana}를 9 얻는다."
+    },
+    {
+      "id": "ManaWeaver",
+      "name": "마나 위버",
+      "race": "인간",
+      "effect": "<b>생산:</b>{mana}<b>+1</b>"
+    },
+    {
+      "id": "Master",
+      "name": "마스터",
+      "race": "인간",
+      "effect": ""
+    },
+    {
+      "id": "MasterAssassin",
+      "name": "살문주",
+      "race": "인간",
+      "effect": "<b>은신</b>, 다른 유닛을 처치하면 {gold}1을 얻고 <b>은신</b>한다."
+    },
+    {
+      "id": "MerchantCaravan",
+      "name": "상단",
+      "race": "",
+      "effect": "<b>생산:</b>{gold}<b>+3</b>"
+    },
+    {
+      "id": "Meteor",
+      "name": "메테오",
+      "race": "",
+      "effect": "상대 전장 전체에 마법 데미지를 입힌다."
+    },
+    {
+      "id": "Microreactor",
+      "name": "초소형 발전기",
+      "race": "",
+      "effect": "다음 내 3턴동안\n<b>생산:</b>{power}<b>+1</b>"
+    },
+    {
+      "id": "Mimic",
+      "name": "미믹",
+      "race": "",
+      "effect": "파괴될 시,\n상대에게 {gold}+1"
+    },
+    {
+      "id": "MurimGrandStrategist",
+      "name": "무림맹 총군사",
+      "race": "인간",
+      "effect": "내 유닛들의 공격력+20"
+    },
+    {
+      "id": "NanoMachine",
+      "name": "나노머신",
+      "race": "",
+      "effect": "선택한 유닛(마스터 제외)은 내 턴 종료 시 체력을 회복한다."
+    },
+    {
+      "id": "Nuclear",
+      "name": "뉴클리어",
+      "race": "",
+      "effect": "상대방 전장 전체에 고정 데미지를 입힌다. 상대방 유닛들에게 <b>낙진</b>을 부여한다."
+    },
+    {
+      "id": "NuclearPowerPlant",
+      "name": "원자력 발전소",
+      "race": "",
+      "effect": "<b>생산:</b>{power}<b>+3</b>,\n파괴될 때 전장 전체에 30의 물리 데미지를 입힌다."
+    },
+    {
+      "id": "OrcBerserker",
+      "name": "오크 광전사",
+      "race": "오크",
+      "effect": "<b>버서커</b>"
+    },
+    {
+      "id": "OrcChieftain",
+      "name": "오크 족장",
+      "race": "오크",
+      "effect": "내 전장의 모든 오크족의 공격력·체력 +10"
+    },
+    {
+      "id": "OrcShaman",
+      "name": "오크 주술사",
+      "race": "오크",
+      "effect": "<b>{mdef}10</b>, 내 전장의 오크족들의 체력+10"
+    },
+    {
+      "id": "OrcWarchief",
+      "name": "오크 대족장",
+      "race": "오크",
+      "effect": "<b>불굴, {mdef}{pdef}10</b>,\n내 전장의 모든 오크족들의 공격력+30"
+    },
+    {
+      "id": "OrcWarrior",
+      "name": "오크 전사",
+      "race": "오크",
+      "effect": ""
+    },
+    {
+      "id": "Orge",
+      "name": "오우거",
+      "race": "",
+      "effect": ""
+    },
+    {
+      "id": "Phoenix",
+      "name": "불사조",
+      "race": "야수",
+      "effect": "<b>비행</b>, 1턴에 1번,\n사망 시 부활한다."
+    },
+    {
+      "id": "PlasmaShield",
+      "name": "플라즈마 쉴드",
+      "race": "",
+      "effect": "선택한 대상(마스터 제외)\n<b>{pdef}+10</b>"
+    },
+    {
+      "id": "PowerBank",
+      "name": "보조 배터리",
+      "race": "",
+      "effect": "{power}을 6 얻는다."
+    },
+    {
+      "id": "PowerPlant",
+      "name": "발전소",
+      "race": "",
+      "effect": "<b>액티브:</b> 1턴에 1번,\n{gold}를 1 지불하고\n{power}을 2 얻는다."
+    },
+    {
+      "id": "PowerSatellite",
+      "name": "발전 위성",
+      "race": "",
+      "effect": "인접한 타일의 소환물들의 <b>전력 소모</b>를 면제한다."
+    },
+    {
+      "id": "R-320",
+      "name": "R-320",
+      "race": "기계",
+      "effect": "<b>액티브:</b> 1턴에 1번, 같은 열의 기계족의 체력을 20 회복시킨다."
+    },
+    {
+      "id": "RPG",
+      "name": "알라의 요술봉",
+      "race": "",
+      "effect": "선택한 소환물에게 물리 데미지를 입힌다."
+    },
+    {
+      "id": "RandomBox",
+      "name": "랜덤 박스",
+      "race": "",
+      "effect": "{mana}, {qi}, {power} 중에\n하나를 3 얻는다."
+    },
+    {
+      "id": "RandomMachine",
+      "name": "랜덤 머신",
+      "race": "",
+      "effect": "<b>생산:</b>\n{mana}<color=#5B1BFF>3</color> 또는 {qi}<color=#117A1C>3</color> 또는 {power}<color=#E02008>3</color>"
+    },
+    {
+      "id": "ReboundingQi",
+      "name": "트랩-반탄강기",
+      "race": "",
+      "effect": "{qi}<b><color=#117A1C>2</color> 트랩:</b> 상대방 유닛이 내 유닛을 공격할 때, 그 공격을 취소하고 물리 데미지를 입힌다."
+    },
+    {
+      "id": "RedDragon",
+      "name": "레드 드래곤",
+      "race": "드래곤",
+      "effect": "<b>비행</b>,\n내 턴 종료 시, 상대방 전장 전체에 20 마법 데미지를 입힌다."
+    },
+    {
+      "id": "Salamander",
+      "name": "샐러맨더",
+      "race": "야수",
+      "effect": ""
+    },
+    {
+      "id": "Sangun",
+      "name": "영물:산군",
+      "race": "야수",
+      "effect": "내 전장의 모든 야수들에게 공격력+10"
+    },
+    {
+      "id": "ScoutDrone",
+      "name": "정찰 드론",
+      "race": "기계",
+      "effect": "<b>비행</b>,\n내 턴 시작 시 드로우+1"
+    },
+    {
+      "id": "ShaolinAbbot",
+      "name": "소림 방장",
+      "race": "인간",
+      "effect": "<b>{pdef}20, 불굴</b>"
+    },
+    {
+      "id": "Shaolin_1st_Disciple",
+      "name": "소림 1대 제자",
+      "race": "인간",
+      "effect": "<b>불굴</b>"
+    },
+    {
+      "id": "Shieldbearer",
+      "name": "방패병",
+      "race": "인간",
+      "effect": "<b>쉴더</b>"
+    },
+    {
+      "id": "Skeleton",
+      "name": "스켈레톤",
+      "race": "언데드",
+      "effect": "<b>소생</b>"
+    },
+    {
+      "id": "SkeletonArcher",
+      "name": "스켈레톤 아처",
+      "race": "언데드",
+      "effect": "<b>소생</b>"
+    },
+    {
+      "id": "SkyBattleship",
+      "name": "공중전함",
+      "race": "기계",
+      "effect": "<b>비행, 전력 소모:3</b>"
+    },
+    {
+      "id": "StalactiteMilk",
+      "name": "영약:공청석유",
+      "race": "",
+      "effect": "선택한 유닛(마스터 제외)의 체력을 완전히 회복하고, 모든 상태이상을 해제한다."
+    },
+    {
+      "id": "StarAbsorbingTome",
+      "name": "비급:흡성대법",
+      "race": "",
+      "effect": "선택한 유닛에게 <b>흡혈</b>을 부여한다. 마스터에게 사용 시 {qi}<color=#117A1C>8</color>을 소모한다."
+    },
+    {
+      "id": "StealthBomber",
+      "name": "스텔스 폭격기",
+      "race": "기계",
+      "effect": "<b>비행, 은신, 전력\n소모:2</b>, 건물을\n공격하면 <b>은신</b>한다."
+    },
+    {
+      "id": "SummonTrap",
+      "name": "트랩-서먼 트랩",
+      "race": "",
+      "effect": "{gold}<b><color=#C87810>1</color> 트랩:</b> 상대방이 유닛을 소환하면 그 유닛에게 물리 데미지를 입힌다."
+    },
+    {
+      "id": "Tank",
+      "name": "탱크",
+      "race": "기계",
+      "effect": "<b>{pdef}10, 전력 소모:2</b>"
+    },
+    {
+      "id": "TenThousandYearSnowGinseng",
+      "name": "영약:만년설삼",
+      "race": "",
+      "effect": "다음 내 3턴동안\n<b>생산:</b>{qi}<b>+3</b>"
+    },
+    {
+      "id": "TimedBomb",
+      "name": "시한 폭탄",
+      "race": "",
+      "effect": "다음 3번째 턴 시작 시, 상대방 타일 전체에 물리 데미지를 입힌다."
+    },
+    {
+      "id": "TrapMirrorField",
+      "name": "트랩-미러 필드",
+      "race": "",
+      "effect": "{mana}<b><color=#5B1BFF>2</color> 트랩:</b> 상대방 유닛이 내 유닛을 공격 시, 공격을 취소하고 그 유닛에게 해당 유닛의 공격력만큼 마법 데미지를 입힌다."
+    },
+    {
+      "id": "TrapReturn",
+      "name": "트랩-리턴",
+      "race": "",
+      "effect": "{gold}<b><color=#C87810>4</color> 트랩:</b> 상대방 유닛이 (마스터 제외) 내 마스터를 공격할 시, 그 공격을 취소하고 그 유닛을 패로 되돌린다."
+    },
+    {
+      "id": "Troll",
+      "name": "트롤",
+      "race": "",
+      "effect": "<b>{pdef}10</b>"
+    },
+    {
+      "id": "Unicorn",
+      "name": "유니콘",
+      "race": "야수",
+      "effect": "<b>관통</b>"
+    },
+    {
+      "id": "Vampire",
+      "name": "뱀파이어",
+      "race": "뱀파이어",
+      "effect": "<b>흡혈</b>"
+    },
+    {
+      "id": "Werewolf",
+      "name": "웨어울프",
+      "race": "야수",
+      "effect": "<b>복제</b>,\n내 전장의 다른 '웨어울프'마다 공격력+10"
+    },
+    {
+      "id": "WhitePhosphorusGrenade",
+      "name": "백린 수류탄",
+      "race": "",
+      "effect": "2×2 타일을 선택한다. 선택한 타일에 10턴동안 턴 종료 시 물리 데미지를 입힌다."
+    },
+    {
+      "id": "Zombie",
+      "name": "좀비",
+      "race": "언데드",
+      "effect": "상대 유닛을 처치할 시, 20/1 좀비로 만들고 제어권을 얻는다."
+    },
+    {
+      "id": "firebolt",
+      "name": "파이어볼",
+      "race": "",
+      "effect": "선택한 1타일에 마법 데미지를 입힌다."
+    }
+  ]
+}

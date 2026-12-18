@@ -1,0 +1,4141 @@
+{
+  "language": "en",
+  "entries": [
+    {
+      "key": "common.ok",
+      "value": "OK"
+    },
+    {
+      "key": "common.cancel",
+      "value": "Cancel"
+    },
+    {
+      "key": "common.close",
+      "value": "Close"
+    },
+    {
+      "key": "common.back",
+      "value": "Back"
+    },
+    {
+      "key": "common.refresh",
+      "value": "Refresh"
+    },
+    {
+      "key": "common.more",
+      "value": "Load More"
+    },
+    {
+      "key": "common.continue",
+      "value": "Continue"
+    },
+    {
+      "key": "common.processing",
+      "value": "Working..."
+    },
+    {
+      "key": "settings.menu_title",
+      "value": "Game Menu"
+    },
+    {
+      "key": "settings.abandon_run",
+      "value": "Abandon Run"
+    },
+    {
+      "key": "settings.surrender",
+      "value": "Surrender"
+    },
+    {
+      "key": "settings.settings",
+      "value": "Settings"
+    },
+    {
+      "key": "settings.logout",
+      "value": "Log Out"
+    },
+    {
+      "key": "settings.change_nickname",
+      "value": "Change Nickname"
+    },
+    {
+      "key": "settings.delete_account",
+      "value": "Delete Account"
+    },
+    {
+      "key": "settings.quit_game",
+      "value": "Quit Game"
+    },
+    {
+      "key": "settings.audio_title",
+      "value": "Settings"
+    },
+    {
+      "key": "settings.master_volume",
+      "value": "Master Volume"
+    },
+    {
+      "key": "settings.bgm_volume",
+      "value": "Music Volume"
+    },
+    {
+      "key": "settings.sfx_volume",
+      "value": "SFX Volume"
+    },
+    {
+      "key": "settings.combat_log_window",
+      "value": "Combat Log"
+    },
+    {
+      "key": "settings.combat_log_hidden",
+      "value": "Off"
+    },
+    {
+      "key": "settings.combat_log_compact",
+      "value": "Mini"
+    },
+    {
+      "key": "settings.combat_log_expanded",
+      "value": "Full"
+    },
+    {
+      "key": "settings.combat_log_font",
+      "value": "Log Text Size"
+    },
+    {
+      "key": "settings.combat_log_small",
+      "value": "Small"
+    },
+    {
+      "key": "settings.combat_log_normal",
+      "value": "Normal"
+    },
+    {
+      "key": "settings.combat_log_large",
+      "value": "Large"
+    },
+    {
+      "key": "settings.combat_log_bg",
+      "value": "Log Opacity"
+    },
+    {
+      "key": "settings.combat_log_bg_light",
+      "value": "Light"
+    },
+    {
+      "key": "settings.combat_log_bg_normal",
+      "value": "Normal"
+    },
+    {
+      "key": "settings.combat_log_bg_dark",
+      "value": "Dark"
+    },
+    {
+      "key": "settings.language",
+      "value": "Language"
+    },
+    {
+      "key": "settings.vibration",
+      "value": "Vibration"
+    },
+    {
+      "key": "settings.vibration_on",
+      "value": "On"
+    },
+    {
+      "key": "settings.vibration_off",
+      "value": "Off"
+    },
+    {
+      "key": "settings.frame_rate",
+      "value": "FPS"
+    },
+    {
+      "key": "settings.frame_rate_30",
+      "value": "30"
+    },
+    {
+      "key": "settings.frame_rate_60",
+      "value": "60"
+    },
+    {
+      "key": "settings.abandon_unavailable_title",
+      "value": "Cannot Abandon"
+    },
+    {
+      "key": "settings.abandon_unavailable_body",
+      "value": "There is no active run to abandon."
+    },
+    {
+      "key": "settings.abandon_confirm_title",
+      "value": "Abandon Run"
+    },
+    {
+      "key": "settings.abandon_confirm_body",
+      "value": "Are you sure you want to abandon?\nYour run will end immediately and you will claim your rewards."
+    },
+    {
+      "key": "settings.abandon_confirm_accept",
+      "value": "Abandon"
+    },
+    {
+      "key": "settings.surrender_failed_title",
+      "value": "Surrender Failed"
+    },
+    {
+      "key": "settings.surrender_no_battle",
+      "value": "There is no battle currently in progress."
+    },
+    {
+      "key": "settings.surrender_cannot_send",
+      "value": "Cannot surrender the current battle."
+    },
+    {
+      "key": "settings.surrender_confirm_title",
+      "value": "Surrender"
+    },
+    {
+      "key": "settings.surrender_confirm_body",
+      "value": "Are you sure you want to surrender?\nThis battle will count as a loss."
+    },
+    {
+      "key": "settings.surrender_confirm_accept",
+      "value": "Surrender"
+    },
+    {
+      "key": "settings.logout_failed_title",
+      "value": "Log Out Failed"
+    },
+    {
+      "key": "settings.logout_no_account",
+      "value": "No account is currently signed in."
+    },
+    {
+      "key": "settings.logout_wait_title",
+      "value": "Please Wait"
+    },
+    {
+      "key": "settings.logout_wait_body",
+      "value": "Please wait until the current account operation finishes."
+    },
+    {
+      "key": "settings.logout_confirm_title",
+      "value": "Log Out"
+    },
+    {
+      "key": "settings.logout_confirm_body",
+      "value": "Log out of the current account?\nYou will need to sign in again to play."
+    },
+    {
+      "key": "settings.delete_confirm1_body",
+      "value": "Deleting your account permanently removes all cards, gold, tickets,\nactive runs, and your Google link. This cannot be undone."
+    },
+    {
+      "key": "settings.delete_confirm2_title",
+      "value": "Confirm Deletion"
+    },
+    {
+      "key": "settings.delete_confirm2_body",
+      "value": "Deleted accounts cannot be recovered.\nSigning in again with the same Google account will start fresh."
+    },
+    {
+      "key": "settings.delete_in_progress",
+      "value": "Deleting account..."
+    },
+    {
+      "key": "settings.quit_confirm_battle",
+      "value": "Quit the game?\nYour active online battle will wait for reconnection."
+    },
+    {
+      "key": "settings.quit_confirm_default",
+      "value": "Are you sure you want to quit?"
+    },
+    {
+      "key": "settings.quit_accept",
+      "value": "Quit"
+    },
+    {
+      "key": "error.server_unreachable",
+      "value": "Cannot connect to the server. Check your network and try again."
+    },
+    {
+      "key": "error.server_timeout",
+      "value": "Server response timed out. Please try again shortly."
+    },
+    {
+      "key": "error.server_unavailable",
+      "value": "The server is under maintenance or temporarily unavailable. Please try again later."
+    },
+    {
+      "key": "error.session_expired",
+      "value": "Your session has expired. Please sign in again."
+    },
+    {
+      "key": "error.session_replaced",
+      "value": "Signed in on another device. Your session has ended."
+    },
+    {
+      "key": "error.google_unavailable",
+      "value": "Google sign-in is currently unavailable. Please try again later."
+    },
+    {
+      "key": "error.account_load_failed",
+      "value": "Failed to load account info. Please try again shortly."
+    },
+    {
+      "key": "error.account_inactive",
+      "value": "This account is currently unavailable."
+    },
+    {
+      "key": "error.google_identity_taken",
+      "value": "This Google account is already linked to another account."
+    },
+    {
+      "key": "error.google_verify_failed",
+      "value": "Could not verify Google sign-in. Please try again."
+    },
+    {
+      "key": "error.insufficient_tickets",
+      "value": "Not enough tickets to start a new run."
+    },
+    {
+      "key": "error.active_run_exists",
+      "value": "An active run already exists. Please try again shortly."
+    },
+    {
+      "key": "error.invalid_consent",
+      "value": "Terms have been updated. Please review and agree again."
+    },
+    {
+      "key": "error.battle_in_progress",
+      "value": "Please try again after the current battle ends."
+    },
+    {
+      "key": "error.invalid_confirmation",
+      "value": "Account deletion confirmation was incomplete. Please try again."
+    },
+    {
+      "key": "error.invalid_nickname",
+      "value": "Nickname must be 2-10 letters or digits (no spaces or symbols)."
+    },
+    {
+      "key": "error.nickname_not_allowed",
+      "value": "This nickname contains restricted words. Please choose another."
+    },
+    {
+      "key": "error.nickname_unchanged",
+      "value": "That is already your current nickname."
+    },
+    {
+      "key": "error.nickname_change_cooldown",
+      "value": "You can change your nickname once every 30 days."
+    },
+    {
+      "key": "error.nickname_required",
+      "value": "Please choose a nickname before starting."
+    },
+    {
+      "key": "error.stale_draft",
+      "value": "Draft state changed. Please reload the screen."
+    },
+    {
+      "key": "error.draft_reroll_limit",
+      "value": "You have used all rerolls for this run."
+    },
+    {
+      "key": "error.run_not_drafting",
+      "value": "No active draft found. Please return to the start screen."
+    },
+    {
+      "key": "error.run_abandon_failed",
+      "value": "This run has already ended and cannot be abandoned."
+    },
+    {
+      "key": "error.fallback_google",
+      "value": "Could not complete Google sign-in. Please try again."
+    },
+    {
+      "key": "error.fallback_run_start",
+      "value": "Could not start a new run. Please try again shortly."
+    },
+    {
+      "key": "error.fallback_consent",
+      "value": "Could not save agreement. Please try again shortly."
+    },
+    {
+      "key": "error.fallback_delete",
+      "value": "Could not delete account. Please try again shortly."
+    },
+    {
+      "key": "error.fallback_nickname",
+      "value": "Could not save nickname. Please try again shortly."
+    },
+    {
+      "key": "error.fallback_deck",
+      "value": "Could not process deck building data. Please try again shortly."
+    },
+    {
+      "key": "login.title_login",
+      "value": "Sign In"
+    },
+    {
+      "key": "login.title_consent",
+      "value": "Terms & Policy"
+    },
+    {
+      "key": "login.default_status",
+      "value": "Please agree to the terms and sign in with Google."
+    },
+    {
+      "key": "login.consent_only_status",
+      "value": "Please agree to the updated terms to continue."
+    },
+    {
+      "key": "login.google_button",
+      "value": "Sign in with Google"
+    },
+    {
+      "key": "login.continue_button",
+      "value": "Agree & Continue"
+    },
+    {
+      "key": "login.google_preparing",
+      "value": "Preparing Google Sign-In"
+    },
+    {
+      "key": "login.logging_in",
+      "value": "Signing in{0}"
+    },
+    {
+      "key": "login.processing",
+      "value": "Working{0}"
+    },
+    {
+      "key": "login.terms_link",
+      "value": "Terms of Service"
+    },
+    {
+      "key": "login.terms_join",
+      "value": " and "
+    },
+    {
+      "key": "login.privacy_link",
+      "value": "Privacy Policy"
+    },
+    {
+      "key": "login.terms_suffix",
+      "value": " (Required)"
+    },
+    {
+      "key": "login.age_label",
+      "value": "I am at least 14 years old. (Required)"
+    },
+    {
+      "key": "login.consent_missing",
+      "value": "Please check the Terms, Privacy Policy, and age requirement."
+    },
+    {
+      "key": "profile.title",
+      "value": "Profile"
+    },
+    {
+      "key": "profile.hint",
+      "value": "Share your Player Code when contacting support."
+    },
+    {
+      "key": "profile.copied",
+      "value": "Player Code copied."
+    },
+    {
+      "key": "profile.missing_code",
+      "value": "Loading..."
+    },
+    {
+      "key": "profile.label_nickname",
+      "value": "Nickname"
+    },
+    {
+      "key": "profile.label_player_code",
+      "value": "Player Code"
+    },
+    {
+      "key": "profile.label_run",
+      "value": "Current Run"
+    },
+    {
+      "key": "nickname.setup_title",
+      "value": "Choose Nickname"
+    },
+    {
+      "key": "nickname.change_title",
+      "value": "Change Nickname"
+    },
+    {
+      "key": "nickname.setup_description",
+      "value": "Choose a nickname to use in game."
+    },
+    {
+      "key": "nickname.final_confirm",
+      "value": "Confirm Nickname"
+    },
+    {
+      "key": "nickname.retry",
+      "value": "Edit"
+    },
+    {
+      "key": "nickname.suggest",
+      "value": "Random"
+    },
+    {
+      "key": "nickname.placeholder",
+      "value": "Enter nickname"
+    },
+    {
+      "key": "nickname.rule_description",
+      "value": "2-10 letters or digits (no spaces or symbols)"
+    },
+    {
+      "key": "nickname.current_info",
+      "value": "Current: {0}  {1}\n{2}"
+    },
+    {
+      "key": "nickname.cooldown_hint",
+      "value": "You can change your nickname once every {0} days."
+    },
+    {
+      "key": "nickname.duplicate_allowed_hint",
+      "value": "Duplicate nicknames are allowed."
+    },
+    {
+      "key": "nickname.confirm_body",
+      "value": "Use '{0}' as your nickname?\nYou cannot change it for {1} days."
+    },
+    {
+      "key": "nickname.saving",
+      "value": "Saving{0}"
+    },
+    {
+      "key": "nickname.changed_status",
+      "value": "Nickname changed to '{0}'."
+    },
+    {
+      "key": "nickname.welcome_status",
+      "value": "Welcome, {0}!"
+    },
+    {
+      "key": "nickname.load_failed",
+      "value": "Could not load nickname info.\nPlease try again shortly."
+    },
+    {
+      "key": "nickname.cooldown_blocked",
+      "value": "You can change your nickname after {0}.\n(Once every {1} days)"
+    },
+    {
+      "key": "nickname.unset",
+      "value": "No Nickname"
+    },
+    {
+      "key": "nickname.default_account",
+      "value": "Account"
+    },
+    {
+      "key": "nickname.err_length",
+      "value": "Nickname must be {0}-{1} characters."
+    },
+    {
+      "key": "nickname.err_chars",
+      "value": "Use letters and digits only (no spaces or symbols)."
+    },
+    {
+      "key": "gift.button",
+      "value": "Gifts"
+    },
+    {
+      "key": "gift.title",
+      "value": "Gift Inbox"
+    },
+    {
+      "key": "gift.login_required",
+      "value": "Sign in to open the Gift Inbox."
+    },
+    {
+      "key": "gift.loading",
+      "value": "Loading..."
+    },
+    {
+      "key": "gift.empty",
+      "value": "No gifts to show."
+    },
+    {
+      "key": "gift.load_failed",
+      "value": "Failed to load gifts. Please try again shortly."
+    },
+    {
+      "key": "gift.claiming",
+      "value": "Claiming..."
+    },
+    {
+      "key": "gift.claimed_with_packs",
+      "value": "Gift claimed! Open your packs on the Card Packs screen."
+    },
+    {
+      "key": "gift.claimed",
+      "value": "Gift claimed!"
+    },
+    {
+      "key": "gift.claim_failed",
+      "value": "Failed to claim gift. Please try again shortly."
+    },
+    {
+      "key": "gift.summary_unclaimed",
+      "value": "{0} unclaimed gift(s)"
+    },
+    {
+      "key": "gift.summary_empty",
+      "value": "Check gifts sent by the team."
+    },
+    {
+      "key": "gift.action_claimed",
+      "value": "Claimed"
+    },
+    {
+      "key": "gift.action_claim",
+      "value": "Claim"
+    },
+    {
+      "key": "gift.action_expired",
+      "value": "Expired"
+    },
+    {
+      "key": "gift.action_unavailable",
+      "value": "Ended"
+    },
+    {
+      "key": "gift.reward_tickets",
+      "value": "{0} Ticket(s)"
+    },
+    {
+      "key": "gift.reward_gold",
+      "value": "{0} Gold"
+    },
+    {
+      "key": "gift.reward_stardust",
+      "value": "{0} Stardust"
+    },
+    {
+      "key": "gift.reward_pack",
+      "value": "{0} x{1}"
+    },
+    {
+      "key": "gift.pack_generic",
+      "value": "Card Pack"
+    },
+    {
+      "key": "gift.pack_general",
+      "value": "Standard Pack"
+    },
+    {
+      "key": "gift.pack_common",
+      "value": "Common Pack"
+    },
+    {
+      "key": "gift.pack_uncommon",
+      "value": "Uncommon Pack"
+    },
+    {
+      "key": "gift.pack_rare",
+      "value": "Rare Pack"
+    },
+    {
+      "key": "gift.pack_unique",
+      "value": "Unique Pack"
+    },
+    {
+      "key": "gift.pack_legendary",
+      "value": "Legendary Pack"
+    },
+    {
+      "key": "gift.no_expiry",
+      "value": "No expiration"
+    },
+    {
+      "key": "gift.expires_at",
+      "value": "Expires  {0}"
+    },
+    {
+      "key": "ad.button_watch",
+      "value": "Watch Ad: +1 Ticket"
+    },
+    {
+      "key": "ad.button_config_needed",
+      "value": "Ad Setup Required"
+    },
+    {
+      "key": "ad.button_login_required",
+      "value": "Sign In for Ad"
+    },
+    {
+      "key": "ad.button_playing",
+      "value": "Playing Ad..."
+    },
+    {
+      "key": "ad.tutorial_disabled",
+      "value": "Ads are disabled during the tutorial."
+    },
+    {
+      "key": "ad.login_required",
+      "value": "Sign in to earn ad rewards."
+    },
+    {
+      "key": "ad.not_ready",
+      "value": "Ad is not ready yet."
+    },
+    {
+      "key": "ad.reward_granted",
+      "value": "Granted +{0} Ticket!"
+    },
+    {
+      "key": "ad.reward_not_granted",
+      "value": "Ad reward was not granted."
+    },
+    {
+      "key": "ad.status_config_needed",
+      "value": "Enabled after LevelPlay setup."
+    },
+    {
+      "key": "ad.status_login_needed",
+      "value": "Sign-in required."
+    },
+    {
+      "key": "ad.err_daily_limit",
+      "value": "Daily ad ticket limit reached."
+    },
+    {
+      "key": "ad.err_cooldown",
+      "value": "Next ad reward available in {0}s."
+    },
+    {
+      "key": "ad.err_server_not_configured",
+      "value": "Server ad reward configuration is not ready."
+    },
+    {
+      "key": "ad.err_attempt_expired",
+      "value": "Ad reward verification expired. Please try again."
+    },
+    {
+      "key": "ad.err_placement_mismatch",
+      "value": "LevelPlay placement does not match server config."
+    },
+    {
+      "key": "ad.err_app_key_mismatch",
+      "value": "LevelPlay App Key does not match server config."
+    },
+    {
+      "key": "ad.err_attempt_rejected",
+      "value": "Ad was not completed; no reward granted."
+    },
+    {
+      "key": "ad.err_generic",
+      "value": "Ad rewards are unavailable right now."
+    },
+    {
+      "key": "ad.err_outdated_server",
+      "value": "Ad reward server is outdated. Please update the server."
+    },
+    {
+      "key": "ad.err_server_levelplay",
+      "value": "Server LevelPlay configuration is incomplete."
+    },
+    {
+      "key": "ad.err_db_unavailable",
+      "value": "Ad reward database is disconnected."
+    },
+    {
+      "key": "ad.err_session",
+      "value": "Could not verify login session. Please sign in again."
+    },
+    {
+      "key": "ad.err_rate_limited",
+      "value": "Too many requests. Please try again shortly."
+    },
+    {
+      "key": "ad.err_network",
+      "value": "Could not reach the ad reward server. Please try again."
+    },
+    {
+      "key": "start.shop",
+      "value": "Shop"
+    },
+    {
+      "key": "start.owned_cards",
+      "value": "Collection"
+    },
+    {
+      "key": "start.card_packs",
+      "value": "Card Packs"
+    },
+    {
+      "key": "start.card_packs_count",
+      "value": "Card Packs ({0})"
+    },
+    {
+      "key": "start.daily_dungeon",
+      "value": "Daily Dungeon"
+    },
+    {
+      "key": "start.daily_dungeon_count",
+      "value": "Daily Dungeon ({0}/{1})"
+    },
+    {
+      "key": "start.daily_dungeon_kind_count",
+      "value": "Daily · {0} ({1}/{2})"
+    },
+    {
+      "key": "start.daily_kind_gold",
+      "value": "Gold"
+    },
+    {
+      "key": "start.daily_kind_stardust",
+      "value": "Stardust"
+    },
+    {
+      "key": "start.daily_kind_card",
+      "value": "Cards"
+    },
+    {
+      "key": "start.daily_kind_ticket",
+      "value": "Tickets"
+    },
+    {
+      "key": "start.tutorial",
+      "value": "Tutorial"
+    },
+    {
+      "key": "start.start_game",
+      "value": "Play"
+    },
+    {
+      "key": "start.start_game_tickets",
+      "value": "Play (-{0} Tickets)"
+    },
+    {
+      "key": "start.start_game_prefix",
+      "value": "Play (-{0}"
+    },
+    {
+      "key": "start.resume_run",
+      "value": "Continue"
+    },
+    {
+      "key": "start.resume_draft",
+      "value": "Resume Draft"
+    },
+    {
+      "key": "start.check_rewards",
+      "value": "View Rewards"
+    },
+    {
+      "key": "start.claim_rewards",
+      "value": "Claim Rewards"
+    },
+    {
+      "key": "start.login_prompt",
+      "value": "Sign in with Google to play."
+    },
+    {
+      "key": "start.login_required_action",
+      "value": "Please sign in first."
+    },
+    {
+      "key": "start.server_mode_only",
+      "value": "Play requires server account mode."
+    },
+    {
+      "key": "start.server_url_required",
+      "value": "Please enter a server URL."
+    },
+    {
+      "key": "start.server_url_saved",
+      "value": "Saved server URL: {0}"
+    },
+    {
+      "key": "start.server_url_reset",
+      "value": "Reset server URL: {0}"
+    },
+    {
+      "key": "start.logging_out",
+      "value": "Logging out..."
+    },
+    {
+      "key": "start.logged_out",
+      "value": "Logged out. Please sign in again."
+    },
+    {
+      "key": "start.google_server_mode_only",
+      "value": "Google sign-in requires server account mode."
+    },
+    {
+      "key": "start.google_platform_unsupported",
+      "value": "Google sign-in is not supported on this platform."
+    },
+    {
+      "key": "start.google_surface_picker",
+      "value": "in the Google account picker"
+    },
+    {
+      "key": "start.google_surface_browser",
+      "value": "in your browser"
+    },
+    {
+      "key": "start.google_select_account",
+      "value": "Please select your Google account {0}."
+    },
+    {
+      "key": "start.google_login_done_nickname",
+      "value": "Google sign-in complete. {0}"
+    },
+    {
+      "key": "start.google_login_done",
+      "value": "Signed in with Google: {0}"
+    },
+    {
+      "key": "start.scene_missing_owned_cards",
+      "value": "Owned Cards scene is missing from Build Settings."
+    },
+    {
+      "key": "start.scene_missing_shop",
+      "value": "Shop scene is missing from Build Settings."
+    },
+    {
+      "key": "start.scene_missing_card_packs",
+      "value": "Card Pack Opening scene is missing from Build Settings."
+    },
+    {
+      "key": "start.scene_missing_deck",
+      "value": "Deck screen is missing from Build Settings."
+    },
+    {
+      "key": "start.tutorial_load_failed",
+      "value": "Could not load the tutorial."
+    },
+    {
+      "key": "start.checking_saved_login",
+      "value": "Checking saved login..."
+    },
+    {
+      "key": "start.auto_login_done",
+      "value": "Signed in automatically."
+    },
+    {
+      "key": "start.refreshing_session",
+      "value": "Refreshing login session..."
+    },
+    {
+      "key": "start.google_auto_login_ing",
+      "value": "Signing in with Google..."
+    },
+    {
+      "key": "start.google_auto_login_done",
+      "value": "Signed in automatically with Google."
+    },
+    {
+      "key": "start.loading_account",
+      "value": "Loading account info..."
+    },
+    {
+      "key": "start.checking_prev_rewards",
+      "value": "Viewing rewards from your previous run."
+    },
+    {
+      "key": "start.claim_prev_rewards_first",
+      "value": "Claim rewards from your previous run before starting a new one."
+    },
+    {
+      "key": "start.insufficient_tickets",
+      "value": "Not enough tickets. Required: {0}"
+    },
+    {
+      "key": "start.starting_run",
+      "value": "Starting a new draft run..."
+    },
+    {
+      "key": "start.run_created",
+      "value": "Run created. Moving to Draft..."
+    },
+    {
+      "key": "start.google_auth_busy",
+      "value": "Authenticating with Google..."
+    },
+    {
+      "key": "start.logging_in_server",
+      "value": "Signing in to server..."
+    },
+    {
+      "key": "start.prev_rewards_check_for",
+      "value": "Please view the previous run rewards for {0}."
+    },
+    {
+      "key": "start.prev_rewards_claim_for",
+      "value": "Claim previous run rewards for {0} before starting a new run."
+    },
+    {
+      "key": "start.logged_in_claimed_start",
+      "value": "Signed in as {0}. Previous rewards claimed. Starting a run costs {1} tickets."
+    },
+    {
+      "key": "start.logged_in_ready_start",
+      "value": "Signed in as {0}. Starting a run costs {1} tickets."
+    },
+    {
+      "key": "start.logged_in_no_tickets",
+      "value": "Signed in as {0}. Not enough tickets (need {1})."
+    },
+    {
+      "key": "start.google_login_needed",
+      "value": "Sign in with Google to start playing."
+    },
+    {
+      "key": "start.server_login_needed",
+      "value": "Sign in to your server account to play."
+    },
+    {
+      "key": "start.summary_loading",
+      "value": "Loading account..."
+    },
+    {
+      "key": "start.summary_waiting_server",
+      "value": "Waiting for server..."
+    },
+    {
+      "key": "start.summary_starting_run",
+      "value": "Starting new run..."
+    },
+    {
+      "key": "start.summary_logging_in",
+      "value": "Signing in..."
+    },
+    {
+      "key": "start.summary_load_failed",
+      "value": "Failed to load account."
+    },
+    {
+      "key": "start.summary_login_needed",
+      "value": "Sign-in required."
+    },
+    {
+      "key": "start.run_in_progress",
+      "value": "Active Run · {0}W {1}L"
+    },
+    {
+      "key": "start.run_drafting",
+      "value": "Drafting Deck"
+    },
+    {
+      "key": "start.run_pending_reward",
+      "value": "Last Run {0}W {1}L · Rewards Ready"
+    },
+    {
+      "key": "start.run_none",
+      "value": "No Active Run"
+    },
+    {
+      "key": "start.google_btn_login",
+      "value": "Google Sign-In"
+    },
+    {
+      "key": "start.google_btn_link",
+      "value": "Link Account"
+    },
+    {
+      "key": "start.google_title_unsupported",
+      "value": "Google Account (Unsupported Platform)"
+    },
+    {
+      "key": "start.google_title_client_id",
+      "value": "Google Account (Client ID Required)"
+    },
+    {
+      "key": "start.google_title_server_config",
+      "value": "Google Account (Server Config Required)"
+    },
+    {
+      "key": "start.google_title_platform",
+      "value": "Google Account ({0})"
+    },
+    {
+      "key": "start.reconnecting_session",
+      "value": "{0}. Reconnecting account session..."
+    },
+    {
+      "key": "start.resume_deck_status",
+      "value": "Continuing active deck for {0}. W:{1} L:{2}"
+    },
+    {
+      "key": "start.resume_draft_status",
+      "value": "Continuing active draft for {0}. No extra tickets charged."
+    },
+    {
+      "key": "start.notice_prefix",
+      "value": "Notice: {0}"
+    },
+    {
+      "key": "start.notice_banner_prefix",
+      "value": "Notice · {0}"
+    },
+    {
+      "key": "start.conn_reason_default",
+      "value": "The server may be under maintenance or your network may be unstable."
+    },
+    {
+      "key": "start.conn_title_unreachable",
+      "value": "Unable to Connect to Server"
+    },
+    {
+      "key": "start.conn_retry_in",
+      "value": "{0}\nRetrying automatically in {1}s."
+    },
+    {
+      "key": "start.conn_retrying",
+      "value": "{0}\nAttempting to reconnect..."
+    },
+    {
+      "key": "start.wallet_logged_out",
+      "value": "Left: Tickets · Right: Gold\nSign in to view your balance."
+    },
+    {
+      "key": "start.wallet_logged_in",
+      "value": "{0} Ticket(s) · {1} Gold\nTap to open the Shop."
+    },
+    {
+      "key": "start.expired_login",
+      "value": "Auto sign-in expired. Please sign in with Google again."
+    },
+    {
+      "key": "start.consent_saving",
+      "value": "Saving agreement..."
+    },
+    {
+      "key": "start.consent_saved",
+      "value": "Agreement saved."
+    },
+    {
+      "key": "start.account_deleted_status",
+      "value": "Account deleted. Thank you for playing."
+    },
+    {
+      "key": "start.account_deleted_dialog",
+      "value": "Your account has been deleted.\nThank you for playing."
+    },
+    {
+      "key": "build.editor",
+      "value": "{0}\nUnity Editor · Pre-build"
+    },
+    {
+      "key": "build.unavailable",
+      "value": "{0}\nBuild info unavailable"
+    },
+    {
+      "key": "build.label",
+      "value": "{0}\nBuild {1}\n{2}"
+    },
+    {
+      "key": "common.surplus_conversion",
+      "value": "{0} max-level card(s) → +{1} Gold"
+    },
+    {
+      "key": "common.tutorial_only",
+      "value": "Tutorial Only"
+    },
+    {
+      "key": "common.gold_amount",
+      "value": "{0} Gold"
+    },
+    {
+      "key": "shop.title",
+      "value": "Shop"
+    },
+    {
+      "key": "shop.back_to_start",
+      "value": "Back to Start"
+    },
+    {
+      "key": "shop.buy_ticket",
+      "value": "Buy Ticket"
+    },
+    {
+      "key": "shop.buy_pack",
+      "value": "Buy Pack"
+    },
+    {
+      "key": "shop.buy_stardust",
+      "value": "Buy Stardust"
+    },
+    {
+      "key": "shop.open_packs",
+      "value": "Open Packs"
+    },
+    {
+      "key": "shop.open_packs_count",
+      "value": "Open Packs ({0})"
+    },
+    {
+      "key": "shop.product_ticket_title",
+      "value": "Game Ticket"
+    },
+    {
+      "key": "shop.product_pack_title",
+      "value": "Card Pack"
+    },
+    {
+      "key": "shop.product_stardust_title",
+      "value": "Stardust"
+    },
+    {
+      "key": "shop.product_ad_title",
+      "value": "Ad Reward"
+    },
+    {
+      "key": "shop.product_ad_price",
+      "value": "Watch Ad"
+    },
+    {
+      "key": "shop.product_ad_desc",
+      "value": "Watch an ad to receive 1 Game Ticket."
+    },
+    {
+      "key": "shop.product_ad_desc_server",
+      "value": "Watch an ad to receive 1 Ticket after verification."
+    },
+    {
+      "key": "shop.product_ticket_desc",
+      "value": "Use Gold to buy a Game Ticket immediately."
+    },
+    {
+      "key": "shop.product_pack_desc",
+      "value": "{0} random cards · Added to Pack Box\nCommon 40% · Uncommon 30% · Rare 18%\nUnique 9% · Legendary 3%"
+    },
+    {
+      "key": "shop.product_stardust_desc",
+      "value": "1 card upgrade material\nAlso earned from Daily Dungeon (Wed/Sat)\nand Run Rewards (1 per 3 wins)"
+    },
+    {
+      "key": "shop.loading",
+      "value": "Loading shop..."
+    },
+    {
+      "key": "shop.select_product",
+      "value": "Select an item to purchase."
+    },
+    {
+      "key": "shop.load_failed",
+      "value": "Could not load account info. Please try again shortly."
+    },
+    {
+      "key": "shop.verify_account_failed",
+      "value": "Could not verify server account info."
+    },
+    {
+      "key": "shop.ticket_no_gold",
+      "value": "Not enough gold. You need {0} Gold for 1 Ticket."
+    },
+    {
+      "key": "shop.ticket_buying",
+      "value": "Purchasing ticket..."
+    },
+    {
+      "key": "shop.ticket_bought",
+      "value": "Purchased: -{0} Gold, +{1} Ticket(s)"
+    },
+    {
+      "key": "shop.pack_no_gold",
+      "value": "Not enough gold. You need {0} Gold for a Card Pack."
+    },
+    {
+      "key": "shop.pack_buying",
+      "value": "Purchasing card pack..."
+    },
+    {
+      "key": "shop.pack_bought_inventory",
+      "value": "Purchased {0} Standard Pack(s)! (Owned: {1}) · Open them in Card Packs."
+    },
+    {
+      "key": "shop.pack_added_cards",
+      "value": "Added {0} card(s) to your Collection."
+    },
+    {
+      "key": "shop.pack_opened_surplus",
+      "value": "Opened {0} card(s) · {1}"
+    },
+    {
+      "key": "shop.pack_restored_inventory",
+      "value": "Purchased card pack added to your Pack Box. Open it in Card Packs."
+    },
+    {
+      "key": "shop.pack_prev_granted",
+      "value": "Previously purchased pack. All {0} card(s) were already granted."
+    },
+    {
+      "key": "shop.pack_checking_receipt",
+      "value": "Checking card pack receipt. Retrying shortly..."
+    },
+    {
+      "key": "shop.pack_check_owned",
+      "value": "Cards obtained from packs can be viewed in Collection."
+    },
+    {
+      "key": "shop.stardust_no_gold",
+      "value": "Not enough gold. You need {0} Gold for 1 Stardust."
+    },
+    {
+      "key": "shop.stardust_buying",
+      "value": "Purchasing Stardust..."
+    },
+    {
+      "key": "shop.stardust_bought",
+      "value": "Purchased: -{0} Gold, +{1} Stardust"
+    },
+    {
+      "key": "shop.op_ticket_done",
+      "value": "Purchase complete."
+    },
+    {
+      "key": "shop.op_ticket_cancel",
+      "value": "Purchase canceled."
+    },
+    {
+      "key": "shop.op_stardust_done",
+      "value": "Stardust purchase complete."
+    },
+    {
+      "key": "shop.op_stardust_cancel",
+      "value": "Stardust purchase canceled."
+    },
+    {
+      "key": "shop.op_pack_done",
+      "value": "Card pack purchase complete."
+    },
+    {
+      "key": "shop.op_pack_cancel",
+      "value": "Card pack purchase canceled."
+    },
+    {
+      "key": "shop.reveal_tap_open",
+      "value": "Tap the pack to open"
+    },
+    {
+      "key": "shop.reveal_opening",
+      "value": "Opening card pack..."
+    },
+    {
+      "key": "shop.reveal_cards_title",
+      "value": "Obtained {0} Card(s)"
+    },
+    {
+      "key": "shop.reveal_cards_title_note",
+      "value": "Obtained {0} Card(s) · {1}"
+    },
+    {
+      "key": "shop.reveal_tap_return",
+      "value": "Tap anywhere to return to Shop"
+    },
+    {
+      "key": "shop.reveal_missing_art",
+      "value": "33OR3\nCard Pack"
+    },
+    {
+      "key": "shop.tutorial_notice",
+      "value": "Tutorial Only · No real purchases or ads occur."
+    },
+    {
+      "key": "shop.tutorial_pack_bought",
+      "value": "Purchased 1 practice Standard Pack! Moving to Card Pack Opening."
+    },
+    {
+      "key": "pack.title",
+      "value": "Open Packs"
+    },
+    {
+      "key": "pack.owned_count",
+      "value": "{0} Owned"
+    },
+    {
+      "key": "pack.owned_none",
+      "value": "0 Owned"
+    },
+    {
+      "key": "pack.shelf_empty",
+      "value": "No card packs\nin your box."
+    },
+    {
+      "key": "pack.empty_default",
+      "value": "You have no card packs."
+    },
+    {
+      "key": "pack.empty_cta",
+      "value": "You have no card packs.\nGet packs from the Shop, Run Rewards, or Daily Dungeon!"
+    },
+    {
+      "key": "pack.go_to_shop",
+      "value": "Go to Shop"
+    },
+    {
+      "key": "pack.mass_open_default",
+      "value": "Open All"
+    },
+    {
+      "key": "pack.mass_open_count",
+      "value": "Open All ({0})"
+    },
+    {
+      "key": "pack.mass_open_max",
+      "value": "Open {0} at Once"
+    },
+    {
+      "key": "pack.flip_all",
+      "value": "Flip All"
+    },
+    {
+      "key": "pack.tear_hint",
+      "value": "Drag left → right along the tear line to open"
+    },
+    {
+      "key": "pack.opening_status",
+      "value": "Opening card pack..."
+    },
+    {
+      "key": "pack.opening_single",
+      "value": "Opening card pack..."
+    },
+    {
+      "key": "pack.opening_batch",
+      "value": "Opening {0} card packs..."
+    },
+    {
+      "key": "pack.status_select_drag",
+      "value": "Select a pack and drag the top tear line to open."
+    },
+    {
+      "key": "pack.status_selected",
+      "value": "{0} selected · Drag the top tear line to open."
+    },
+    {
+      "key": "pack.status_all_revealed",
+      "value": "All cards revealed! Tap OK to continue."
+    },
+    {
+      "key": "pack.status_all_revealed_surplus",
+      "value": "All cards revealed! (Max-level bonus +{0} Gold)"
+    },
+    {
+      "key": "pack.status_batch_done",
+      "value": "Opened {1} {0} · {2} card(s) obtained!"
+    },
+    {
+      "key": "pack.status_batch_done_surplus",
+      "value": "Opened {1} {0} · {2}"
+    },
+    {
+      "key": "pack.status_flip_hint",
+      "value": "Tap each card to flip, or press Flip All!"
+    },
+    {
+      "key": "pack.status_pending",
+      "value": "Checking pack opening result. Please wait..."
+    },
+    {
+      "key": "pack.status_loading",
+      "value": "Loading your card packs..."
+    },
+    {
+      "key": "pack.status_ready",
+      "value": "Select or drag a pack from the left, then tear across the top."
+    },
+    {
+      "key": "pack.status_empty",
+      "value": "No card packs owned. Earn packs from the Shop, Runs, or Daily Dungeon."
+    },
+    {
+      "key": "pack.status_load_failed",
+      "value": "Failed to load card packs: {0}"
+    },
+    {
+      "key": "pack.status_verify_failed",
+      "value": "Could not verify server pack opening result."
+    },
+    {
+      "key": "pack.status_sync_done",
+      "value": "Previous pack opening completed and inventory synced."
+    },
+    {
+      "key": "pack.status_sync_cancel",
+      "value": "Card pack opening was canceled."
+    },
+    {
+      "key": "pack.surplus_running",
+      "value": "Max-level bonus +{0} Gold"
+    },
+    {
+      "key": "pack.batch_header",
+      "value": "{0} ×{1} Opened · {2} Cards"
+    },
+    {
+      "key": "pack.slot_surplus",
+      "value": "Max → +{0} Gold"
+    },
+    {
+      "key": "pack.slot_owned",
+      "value": "+1 ({0} owned)"
+    },
+    {
+      "key": "pack.batch_cell_surplus",
+      "value": "×{0} · +{1} Gold"
+    },
+    {
+      "key": "pack.tutorial_empty",
+      "value": "Click or drag the Standard Pack\nfrom the left shelf onto the altar!"
+    },
+    {
+      "key": "pack.tutorial_notice",
+      "value": "Tutorial Only · Your real packs and cards are unchanged."
+    },
+    {
+      "key": "pack.spec_general_name",
+      "value": "Standard Pack"
+    },
+    {
+      "key": "pack.spec_general_short",
+      "value": "Standard"
+    },
+    {
+      "key": "pack.spec_general_sub",
+      "value": "5 Random Cards (All Rarities)"
+    },
+    {
+      "key": "pack.spec_common_name",
+      "value": "Win Milestone Pack (Common)"
+    },
+    {
+      "key": "pack.spec_common_short",
+      "value": "Common"
+    },
+    {
+      "key": "pack.spec_common_sub",
+      "value": "Win Milestone Pack (5 Common Cards)"
+    },
+    {
+      "key": "pack.spec_uncommon_name",
+      "value": "Win Milestone Pack (Uncommon)"
+    },
+    {
+      "key": "pack.spec_uncommon_short",
+      "value": "Uncommon"
+    },
+    {
+      "key": "pack.spec_uncommon_sub",
+      "value": "Win Milestone Pack (5 Uncommon Cards)"
+    },
+    {
+      "key": "pack.spec_rare_name",
+      "value": "Rare Pack"
+    },
+    {
+      "key": "pack.spec_rare_short",
+      "value": "Rare"
+    },
+    {
+      "key": "pack.spec_rare_sub",
+      "value": "5 Guaranteed Rare Cards"
+    },
+    {
+      "key": "pack.spec_unique_name",
+      "value": "Unique Pack"
+    },
+    {
+      "key": "pack.spec_unique_short",
+      "value": "Unique"
+    },
+    {
+      "key": "pack.spec_unique_sub",
+      "value": "5 Guaranteed Unique Cards"
+    },
+    {
+      "key": "pack.spec_legendary_name",
+      "value": "Legendary Pack"
+    },
+    {
+      "key": "pack.spec_legendary_short",
+      "value": "Legendary"
+    },
+    {
+      "key": "pack.spec_legendary_sub",
+      "value": "5 Guaranteed Legendary Cards"
+    },
+    {
+      "key": "collection.title",
+      "value": "Collection"
+    },
+    {
+      "key": "collection.back_to_start",
+      "value": "Home"
+    },
+    {
+      "key": "collection.tab_all",
+      "value": "All"
+    },
+    {
+      "key": "collection.tab_fantasy",
+      "value": "Fantasy"
+    },
+    {
+      "key": "collection.tab_murim",
+      "value": "Murim"
+    },
+    {
+      "key": "collection.tab_science",
+      "value": "Sci-Fi"
+    },
+    {
+      "key": "collection.tab_neutral",
+      "value": "Neutral"
+    },
+    {
+      "key": "collection.filter",
+      "value": "Filter"
+    },
+    {
+      "key": "collection.filter_active",
+      "value": "Filter ({0})"
+    },
+    {
+      "key": "collection.filter_kinds",
+      "value": "Type"
+    },
+    {
+      "key": "collection.filter_kind_unit",
+      "value": "Unit"
+    },
+    {
+      "key": "collection.filter_kind_building",
+      "value": "Building"
+    },
+    {
+      "key": "collection.filter_kind_spell",
+      "value": "Spell"
+    },
+    {
+      "key": "collection.filter_rarities",
+      "value": "Rarity"
+    },
+    {
+      "key": "collection.filter_costs",
+      "value": "Resource"
+    },
+    {
+      "key": "collection.filter_cost_mana",
+      "value": "Mana"
+    },
+    {
+      "key": "collection.filter_cost_qi",
+      "value": "Qi"
+    },
+    {
+      "key": "collection.filter_cost_power",
+      "value": "Power"
+    },
+    {
+      "key": "collection.filter_cost_gold",
+      "value": "Gold"
+    },
+    {
+      "key": "collection.filter_cost_free",
+      "value": "Free"
+    },
+    {
+      "key": "collection.filter_ownership",
+      "value": "Owned"
+    },
+    {
+      "key": "collection.filter_owned",
+      "value": "Owned"
+    },
+    {
+      "key": "collection.filter_unowned",
+      "value": "Unowned"
+    },
+    {
+      "key": "collection.filter_upgrade",
+      "value": "Upgrade"
+    },
+    {
+      "key": "collection.filter_upgrade_ready",
+      "value": "Upgradeable"
+    },
+    {
+      "key": "collection.filter_races",
+      "value": "Race"
+    },
+    {
+      "key": "collection.filter_reset",
+      "value": "Reset"
+    },
+    {
+      "key": "collection.run_deck_title",
+      "value": "Active Run Deck"
+    },
+    {
+      "key": "collection.run_deck_empty",
+      "value": "No active run."
+    },
+    {
+      "key": "collection.run_deck_summary",
+      "value": "{0} Cards"
+    },
+    {
+      "key": "collection.run_deck_summary_record",
+      "value": "{0} Cards · {1}W {2}L"
+    },
+    {
+      "key": "collection.preparing",
+      "value": "Preparing collection..."
+    },
+    {
+      "key": "collection.loading",
+      "value": "Loading your cards..."
+    },
+    {
+      "key": "collection.login_required",
+      "value": "Sign-in required. Returning to Start."
+    },
+    {
+      "key": "collection.loaded",
+      "value": "Collection loaded."
+    },
+    {
+      "key": "collection.load_failed_body",
+      "value": "Could not load your cards.\n\n{0}"
+    },
+    {
+      "key": "collection.load_failed",
+      "value": "Failed to load collection."
+    },
+    {
+      "key": "collection.upgrading",
+      "value": "Upgrading card..."
+    },
+    {
+      "key": "collection.upgrade_done",
+      "value": "{0} upgraded to Lv.{1}!"
+    },
+    {
+      "key": "collection.upgrade_failed",
+      "value": "Upgrade failed: {0}"
+    },
+    {
+      "key": "collection.op_upgrade_done",
+      "value": "{0} upgrade complete."
+    },
+    {
+      "key": "collection.op_upgrade_cancel",
+      "value": "{0} upgrade canceled."
+    },
+    {
+      "key": "collection.op_buy_done",
+      "value": "Card purchase complete."
+    },
+    {
+      "key": "collection.op_buy_cancel",
+      "value": "Card purchase canceled."
+    },
+    {
+      "key": "collection.slot_unowned",
+      "value": "Unowned"
+    },
+    {
+      "key": "collection.slot_not_upgradeable",
+      "value": "No Upgrade · x{0}"
+    },
+    {
+      "key": "collection.select_card",
+      "value": "Select a card."
+    },
+    {
+      "key": "collection.card_not_found",
+      "value": "Card data not found."
+    },
+    {
+      "key": "collection.card_parse_failed",
+      "value": "Card data error: {0}"
+    },
+    {
+      "key": "collection.upgrade_select",
+      "value": "Select a card to upgrade."
+    },
+    {
+      "key": "collection.upgrade_unowned",
+      "value": "You don't own this card yet."
+    },
+    {
+      "key": "collection.not_upgradeable",
+      "value": "Not Upgradeable"
+    },
+    {
+      "key": "collection.upgrade_max",
+      "value": "Max level reached (Lv.{0})."
+    },
+    {
+      "key": "collection.upgrade_need_cards",
+      "value": "Need cards ({0}/{1})"
+    },
+    {
+      "key": "collection.upgrade_need_gold",
+      "value": "Need gold ({0}/{1})"
+    },
+    {
+      "key": "collection.upgrade_need_stardust",
+      "value": "Need Stardust ({0}/{1})"
+    },
+    {
+      "key": "collection.upgrade_ready",
+      "value": "Ready for Lv.{0}"
+    },
+    {
+      "key": "collection.buy_title",
+      "value": "Buy Cards"
+    },
+    {
+      "key": "collection.buy_button_price",
+      "value": "Buy · {0} Gold each"
+    },
+    {
+      "key": "collection.buy_button_maxed",
+      "value": "All Lv.3 Copies Owned"
+    },
+    {
+      "key": "collection.buy_maxed_status",
+      "value": "You already have all copies needed for Lv.3."
+    },
+    {
+      "key": "collection.buy_info",
+      "value": "{0}\n{1} more needed for Lv.3 · {2} Gold each"
+    },
+    {
+      "key": "collection.buy_qty",
+      "value": "×{0}"
+    },
+    {
+      "key": "collection.buy_max",
+      "value": "Max"
+    },
+    {
+      "key": "collection.buy_confirm",
+      "value": "Buy"
+    },
+    {
+      "key": "collection.buy_total",
+      "value": "Total: {0} Gold (Owned: {1})"
+    },
+    {
+      "key": "collection.buy_no_gold",
+      "value": "Not enough gold. You need {1} Gold for {0} card(s)."
+    },
+    {
+      "key": "collection.buying",
+      "value": "Purchasing cards..."
+    },
+    {
+      "key": "collection.bought",
+      "value": "Bought {1}× {0} · -{2} Gold"
+    },
+    {
+      "key": "collection.buy_failed",
+      "value": "Purchase failed: {0}"
+    },
+    {
+      "key": "collection.empty_default",
+      "value": "No cards owned.\nEarn cards from runs and card packs."
+    },
+    {
+      "key": "collection.tutorial_notice",
+      "value": "Tutorial Only · Your real cards and gold are unchanged."
+    },
+    {
+      "key": "collection.tutorial_upgraded",
+      "value": "Practice Upgrade Complete · Goblin Lv.1 · Cards -3 · Gold -10 · Stardust -3 · ATK +1 · HP +1"
+    },
+    {
+      "key": "collection.table_title",
+      "value": "Upgrade Bonuses by Level"
+    },
+    {
+      "key": "collection.table_col_level",
+      "value": "Level"
+    },
+    {
+      "key": "collection.table_col_effect",
+      "value": "Effect"
+    },
+    {
+      "key": "collection.table_unavailable",
+      "value": "Upgrade info unavailable."
+    },
+    {
+      "key": "collection.table_empty",
+      "value": "No upgrade info."
+    },
+    {
+      "key": "collection.table_effect_physical_damage",
+      "value": "Physical Damage"
+    },
+    {
+      "key": "collection.table_effect_magic_damage",
+      "value": "Magic Damage"
+    },
+    {
+      "key": "collection.table_effect_fixed_damage",
+      "value": "Fixed Damage"
+    },
+    {
+      "key": "collection.table_effect_master_atk",
+      "value": "Master ATK Bonus"
+    },
+    {
+      "key": "collection.table_effect_atk",
+      "value": "ATK Bonus"
+    },
+    {
+      "key": "collection.table_effect_max_hp",
+      "value": "Max HP Bonus"
+    },
+    {
+      "key": "collection.table_effect_heal",
+      "value": "Heal Amount"
+    },
+    {
+      "key": "collection.table_effect_spell_power",
+      "value": "Spell Power Bonus"
+    },
+    {
+      "key": "collection.table_effect_physical_def",
+      "value": "Physical Def Bonus"
+    },
+    {
+      "key": "collection.table_effect_magic_def",
+      "value": "Magic Def Bonus"
+    },
+    {
+      "key": "draft.offer_title",
+      "value": "Choose 1 Card"
+    },
+    {
+      "key": "draft.legendary_offer_title",
+      "value": "Choose 1 Legendary Card"
+    },
+    {
+      "key": "draft.guide",
+      "value": "Pick one card at a time to complete your deck."
+    },
+    {
+      "key": "draft.deck_title",
+      "value": "Current Deck"
+    },
+    {
+      "key": "draft.deck_title_count",
+      "value": "Current Deck ({0}/33)"
+    },
+    {
+      "key": "draft.deck_empty",
+      "value": "No cards picked yet."
+    },
+    {
+      "key": "draft.error_title",
+      "value": "Deck Building Unavailable"
+    },
+    {
+      "key": "draft.error_fallback",
+      "value": "Could not load deck building info. Please try again shortly."
+    },
+    {
+      "key": "draft.back_to_start",
+      "value": "Home"
+    },
+    {
+      "key": "draft.summary_types",
+      "value": "Units {0} · Buildings {1} · Spells {2}"
+    },
+    {
+      "key": "draft.summary_civilizations",
+      "value": "Fantasy {0} · Murim {1} · Sci-Fi {2} · Neutral {3}"
+    },
+    {
+      "key": "draft.summary_cost",
+      "value": "Cost"
+    },
+    {
+      "key": "draft.reroll",
+      "value": "Reroll {0}/{1}"
+    },
+    {
+      "key": "draft.unavailable_login",
+      "value": "Could not verify your sign-in. Please return to the Start screen."
+    },
+    {
+      "key": "draft.unavailable_complete",
+      "value": "Your deck is already complete. Continue from the Start screen."
+    },
+    {
+      "key": "draft.reconnect_expired",
+      "value": "Reconnect time expired. Checking the battle result..."
+    },
+    {
+      "key": "draft.run_already_ended",
+      "value": "This run has already ended. Please return to the Start screen."
+    },
+    {
+      "key": "draft.status_login_first",
+      "value": "Sign in to your account before starting a battle."
+    },
+    {
+      "key": "draft.status_auto_return",
+      "value": "Returning to your battle in progress."
+    },
+    {
+      "key": "draft.status_auto_return_seconds",
+      "value": "Returning to your battle in progress. ({0}s)"
+    },
+    {
+      "key": "draft.status_need_deck",
+      "value": "Complete your 33-card deck before starting a battle."
+    },
+    {
+      "key": "draft.status_bonus_ended",
+      "value": "Your previous Bonus Dungeon has ended. You can start a new attempt."
+    },
+    {
+      "key": "draft.status_bonus_mismatch",
+      "value": "Please check the Bonus Dungeon info for this run again."
+    },
+    {
+      "key": "draft.status_bonus_starting",
+      "value": "Starting the Bonus Dungeon..."
+    },
+    {
+      "key": "draft.status_abandoning",
+      "value": "Abandoning the run and preparing your rewards..."
+    },
+    {
+      "key": "draft.status_abandon_failed",
+      "value": "Could not abandon the run. {0}"
+    },
+    {
+      "key": "draft.status_deck_verified",
+      "value": "Draft complete. Server deck verified (33/33). Choose Battle or Bonus Dungeon."
+    },
+    {
+      "key": "draft.choose_mode",
+      "value": "Choose Battle or Bonus Dungeon."
+    },
+    {
+      "key": "draft.bonus_dungeon_count",
+      "value": "Bonus Dungeon ({0}/{1})"
+    },
+    {
+      "key": "draft.bonus_dungeon_checking",
+      "value": "Checking Bonus Dungeon..."
+    },
+    {
+      "key": "draft.bonus_info_title",
+      "value": "Bonus Dungeon"
+    },
+    {
+      "key": "draft.bonus_info_body",
+      "value": "· You can challenge it once in each run started with 3 tickets.\n· Beat the AI to earn 10 account Gold and 1 win for this run.\n· A loss does not add a defeat to this run.\n· An unused chance does not carry over to the next run."
+    },
+    {
+      "key": "draft.battle",
+      "value": "Battle"
+    },
+    {
+      "key": "draft.battle_count",
+      "value": "Battle ({0}/33)"
+    },
+    {
+      "key": "draft.check_server_result",
+      "value": "Check Result"
+    },
+    {
+      "key": "draft.claim_rewards",
+      "value": "Claim Rewards"
+    },
+    {
+      "key": "draft.rewards_claimed",
+      "value": "Claimed"
+    },
+    {
+      "key": "draft.scene_title",
+      "value": "Battle Prep"
+    },
+    {
+      "key": "draft.scene_this_run",
+      "value": "This Run"
+    },
+    {
+      "key": "draft.scene_next_battle",
+      "value": "Next Battle"
+    },
+    {
+      "key": "draft.smoke_claim_server",
+      "value": "Click Claim Rewards. Expected: gold is granted, then the Start scene opens."
+    },
+    {
+      "key": "draft.smoke_claim_local",
+      "value": "Click Claim Rewards to sync the local run result with the server."
+    },
+    {
+      "key": "draft.outcome_daily_win",
+      "value": "Daily Dungeon Victory"
+    },
+    {
+      "key": "draft.outcome_daily_loss",
+      "value": "Daily Dungeon Defeat"
+    },
+    {
+      "key": "draft.outcome_daily_draw",
+      "value": "Daily Dungeon Draw"
+    },
+    {
+      "key": "draft.outcome_bonus_win",
+      "value": "Bonus Dungeon Victory"
+    },
+    {
+      "key": "draft.outcome_bonus_loss",
+      "value": "Bonus Dungeon Defeat"
+    },
+    {
+      "key": "draft.outcome_bonus_draw",
+      "value": "Bonus Dungeon Draw"
+    },
+    {
+      "key": "draft.receipt_bonus_win",
+      "value": "Bonus Dungeon Victory · +{0} Gold"
+    },
+    {
+      "key": "draft.receipt_bonus_win_run",
+      "value": "Bonus Dungeon Victory · +{0} Gold · +1 Run Win"
+    },
+    {
+      "key": "draft.receipt_bonus_none",
+      "value": "Bonus Dungeon Over · No Reward"
+    },
+    {
+      "key": "draft.receipt_bonus_cancelled",
+      "value": "Bonus Dungeon Canceled"
+    },
+    {
+      "key": "match.searching",
+      "value": "Searching for an opponent..."
+    },
+    {
+      "key": "match.reconnecting",
+      "value": "Reconnecting to battle..."
+    },
+    {
+      "key": "match.cancelling",
+      "value": "Canceling matchmaking..."
+    },
+    {
+      "key": "match.cancelling_button",
+      "value": "Canceling"
+    },
+    {
+      "key": "match.connection_failed",
+      "value": "Could not connect to the server. Please try again later."
+    },
+    {
+      "key": "match.go_back",
+      "value": "Go Back"
+    },
+    {
+      "key": "match.battle_already_ended",
+      "value": "Your previous battle has already ended."
+    },
+    {
+      "key": "match.found",
+      "value": "Opponent found! Moving to battle..."
+    },
+    {
+      "key": "match.cancelled",
+      "value": "Matchmaking canceled."
+    },
+    {
+      "key": "daily.day_monday",
+      "value": "Monday"
+    },
+    {
+      "key": "daily.day_tuesday",
+      "value": "Tuesday"
+    },
+    {
+      "key": "daily.day_wednesday",
+      "value": "Wednesday"
+    },
+    {
+      "key": "daily.day_thursday",
+      "value": "Thursday"
+    },
+    {
+      "key": "daily.day_friday",
+      "value": "Friday"
+    },
+    {
+      "key": "daily.day_saturday",
+      "value": "Saturday"
+    },
+    {
+      "key": "daily.day_sunday",
+      "value": "Sunday"
+    },
+    {
+      "key": "daily.dungeon_gold",
+      "value": "Gold Dungeon"
+    },
+    {
+      "key": "daily.dungeon_card",
+      "value": "Card Dungeon"
+    },
+    {
+      "key": "daily.dungeon_stardust",
+      "value": "Stardust Dungeon"
+    },
+    {
+      "key": "daily.dungeon_ticket",
+      "value": "Ticket Dungeon"
+    },
+    {
+      "key": "daily.reward_card_pack",
+      "value": "{0} Card Pack(s) ({1} cards each)"
+    },
+    {
+      "key": "daily.reward_tickets",
+      "value": "{0} Game Ticket(s)"
+    },
+    {
+      "key": "daily.header",
+      "value": "Daily · {0} {1}"
+    },
+    {
+      "key": "daily.status_loading",
+      "value": "Loading Daily Dungeon info..."
+    },
+    {
+      "key": "daily.status_line",
+      "value": "Win: {0} · Resets in {1}"
+    },
+    {
+      "key": "daily.reset_in",
+      "value": "Resets in {0}"
+    },
+    {
+      "key": "daily.deck_empty",
+      "value": "You haven't built today's Daily Dungeon deck yet.\nTap 'Build Deck' to create a 33-card deck."
+    },
+    {
+      "key": "daily.summary_ready",
+      "value": "Daily Deck   {0}/33 Cards"
+    },
+    {
+      "key": "daily.summary_building",
+      "value": "Deck Not Ready   {0}/33 Cards"
+    },
+    {
+      "key": "daily.build_deck",
+      "value": "Build Deck"
+    },
+    {
+      "key": "daily.build_deck_count",
+      "value": "Build Deck ({0}/33)"
+    },
+    {
+      "key": "daily.deck_ready",
+      "value": "Deck Ready"
+    },
+    {
+      "key": "daily.enter",
+      "value": "Enter Daily Dungeon\n({0}/{1})"
+    },
+    {
+      "key": "daily.deck_already_ready",
+      "value": "Today's Daily Dungeon deck is already complete."
+    },
+    {
+      "key": "daily.open_deck_building_failed",
+      "value": "Could not open the deck building screen."
+    },
+    {
+      "key": "daily.entering",
+      "value": "Entering the Daily Dungeon..."
+    },
+    {
+      "key": "daily.starting",
+      "value": "Starting the Daily Dungeon battle..."
+    },
+    {
+      "key": "daily.result_cancelled",
+      "value": "Daily Dungeon Canceled · Attempt refunded"
+    },
+    {
+      "key": "daily.result_no_reward",
+      "value": "Daily Dungeon Over · No Reward"
+    },
+    {
+      "key": "daily.result_win_gold",
+      "value": "Daily Dungeon Victory · +{0} Gold"
+    },
+    {
+      "key": "daily.result_win_stardust",
+      "value": "Daily Dungeon Victory · +{0} Stardust"
+    },
+    {
+      "key": "daily.result_win_tickets",
+      "value": "Daily Dungeon Victory · +{0} Game Ticket(s)"
+    },
+    {
+      "key": "daily.result_win_pack_inventory",
+      "value": "Daily Dungeon Victory · 1 {0} (Added to Pack Box · Open it in Open Packs)"
+    },
+    {
+      "key": "daily.result_win_pack_cards",
+      "value": "Daily Dungeon Victory · 1 Card Pack ({0} cards)"
+    },
+    {
+      "key": "daily.result_win_pack",
+      "value": "Daily Dungeon Victory · 1 Card Pack"
+    },
+    {
+      "key": "daily.returning_to_deck",
+      "value": "Returning to the Daily Dungeon deck screen."
+    },
+    {
+      "key": "daily.offer_card_missing",
+      "value": "Could not find the offered cards. Please update the app."
+    },
+    {
+      "key": "daily.deck_completed",
+      "value": "Your Daily Dungeon deck is complete."
+    },
+    {
+      "key": "error.server_login_required",
+      "value": "Please sign in to the server first."
+    },
+    {
+      "key": "error.server_connect_failed",
+      "value": "Could not connect to the server. Please try again shortly."
+    },
+    {
+      "key": "error.daily_start_unconfirmed",
+      "value": "Could not verify the Daily Dungeon entry response."
+    },
+    {
+      "key": "error.daily_limit",
+      "value": "You've used all of today's Daily Dungeon attempts."
+    },
+    {
+      "key": "error.daily_deck_invalid",
+      "value": "Please build today's Daily Dungeon deck first."
+    },
+    {
+      "key": "error.daily_day_changed",
+      "value": "The Daily Dungeon changed at midnight. Please build a new deck for today."
+    },
+    {
+      "key": "error.daily_reroll_limit",
+      "value": "You've used all rerolls for today's deck."
+    },
+    {
+      "key": "error.daily_stale_draft",
+      "value": "Your Daily Dungeon deck has changed. Reloading the screen..."
+    },
+    {
+      "key": "error.daily_other_pending",
+      "value": "Please finish your other reserved dungeon battle first."
+    },
+    {
+      "key": "error.daily_battle_active",
+      "value": "Please try again after your current battle ends."
+    },
+    {
+      "key": "error.daily_request_failed",
+      "value": "Could not process the Daily Dungeon request."
+    },
+    {
+      "key": "reward.title",
+      "value": "Run Rewards"
+    },
+    {
+      "key": "reward.record",
+      "value": "Final Record  {0}W · {1}L"
+    },
+    {
+      "key": "reward.cards_kinds",
+      "value": "{0} Cards · {1} Kinds"
+    },
+    {
+      "key": "reward.no_cards",
+      "value": "No Cards Obtained"
+    },
+    {
+      "key": "reward.surplus_row",
+      "value": "{0} max-level card(s) → Gold"
+    },
+    {
+      "key": "reward.current_gold",
+      "value": "Gold Owned  {0}"
+    },
+    {
+      "key": "reward.none",
+      "value": "No rewards were earned in this run."
+    },
+    {
+      "key": "reward.pack_rare",
+      "value": "Rare Pack (5 Rare Cards)"
+    },
+    {
+      "key": "reward.pack_unique",
+      "value": "Unique Pack (5 Unique Cards)"
+    },
+    {
+      "key": "reward.pack_legendary",
+      "value": "Legendary Pack (5 Legendary Cards)"
+    },
+    {
+      "key": "reward.packs_mixed",
+      "value": "{0} Packs ({1} Standard · {2} Rarity) · {3} Cards"
+    },
+    {
+      "key": "reward.packs_rarity",
+      "value": "{0} Rarity Pack(s) · {1} Cards"
+    },
+    {
+      "key": "reward.packs_general",
+      "value": "{0} Card Pack(s) · {1} Cards"
+    },
+    {
+      "key": "reward.unopened_mixed",
+      "value": "{0} Packs Added to Pack Box ({1} Standard · {2} Rarity)"
+    },
+    {
+      "key": "reward.unopened_rarity",
+      "value": "{0} Rarity Pack(s) Added to Pack Box"
+    },
+    {
+      "key": "reward.unopened_general",
+      "value": "{0} Card Pack(s) Added to Pack Box · Open Them in Open Packs"
+    },
+    {
+      "key": "reward.run_over",
+      "value": "Run Over"
+    },
+    {
+      "key": "reward.closed_record",
+      "value": "{0}W  ·  {1}L"
+    },
+    {
+      "key": "reward.hint_open",
+      "value": "Tap the chest to see your rewards"
+    },
+    {
+      "key": "reward.hint_checking",
+      "value": "Checking the battle result"
+    },
+    {
+      "key": "reward.hint_retry",
+      "value": "Tap the chest to check the battle result again"
+    },
+    {
+      "key": "reward.hint_opening",
+      "value": "Opening the reward chest"
+    },
+    {
+      "key": "reward.hint_confirming",
+      "value": "Confirming your rewards…"
+    },
+    {
+      "key": "reward.heading",
+      "value": "Rewards"
+    },
+    {
+      "key": "reward.label_gold",
+      "value": "Gold Earned"
+    },
+    {
+      "key": "reward.label_tickets",
+      "value": "Tickets Earned"
+    },
+    {
+      "key": "reward.label_stardust",
+      "value": "Stardust Earned"
+    },
+    {
+      "key": "reward.label_cards",
+      "value": "Cards Earned"
+    },
+    {
+      "key": "reward.pack_progress",
+      "value": "Pack {0} / {1}"
+    },
+    {
+      "key": "reward.next_pack",
+      "value": "Next Pack"
+    },
+    {
+      "key": "reward.summary",
+      "value": "Summary"
+    },
+    {
+      "key": "reward.skip",
+      "value": "Skip"
+    },
+    {
+      "key": "reward.open_packs_count",
+      "value": "Open Packs ({0})"
+    },
+    {
+      "key": "reward.group_count",
+      "value": "{0} Cards"
+    },
+    {
+      "key": "reward.pack_count",
+      "value": "×{0}"
+    },
+    {
+      "key": "reward.no_cards_row",
+      "value": "No cards were obtained."
+    },
+    {
+      "key": "reward.status_checking_result",
+      "value": "Checking the battle result..."
+    },
+    {
+      "key": "reward.result_not_confirmed",
+      "value": "The battle result is not confirmed yet. Tap the chest to check again."
+    },
+    {
+      "key": "reward.status_claimed",
+      "value": "Run rewards claimed."
+    },
+    {
+      "key": "reward.error_retry_chest",
+      "value": "Could not load your rewards. Tap the chest to try again."
+    },
+    {
+      "key": "reward.error_retry",
+      "value": "Could not load your rewards. Please try again."
+    },
+    {
+      "key": "reward.popup_title",
+      "value": "Rewards Earned!"
+    },
+    {
+      "key": "reward.popup_gold",
+      "value": "+{0} Gold"
+    },
+    {
+      "key": "reward.popup_tickets",
+      "value": "+{0} Ticket(s)"
+    },
+    {
+      "key": "reward.popup_packs",
+      "value": "Packs"
+    },
+    {
+      "key": "reward.popup_none",
+      "value": "No reward changes."
+    },
+    {
+      "key": "reward.popup_cards",
+      "value": "Card Rewards"
+    },
+    {
+      "key": "reward.popup_group",
+      "value": "[{0}] {1} Card(s)"
+    },
+    {
+      "key": "draft.scene_scroll_hint",
+      "value": "Scroll to see the full list"
+    },
+    {
+      "key": "battle.owner_player",
+      "value": "Player"
+    },
+    {
+      "key": "battle.owner_opponent",
+      "value": "Opponent"
+    },
+    {
+      "key": "battle.actor_player",
+      "value": "Player"
+    },
+    {
+      "key": "battle.actor_opponent",
+      "value": "Opponent"
+    },
+    {
+      "key": "battle.possessive_player",
+      "value": "Player's"
+    },
+    {
+      "key": "battle.possessive_opponent",
+      "value": "Opponent's"
+    },
+    {
+      "key": "battle.card_generic",
+      "value": "Card"
+    },
+    {
+      "key": "battle.master",
+      "value": "Master"
+    },
+    {
+      "key": "battle.resource_mana",
+      "value": "Mana"
+    },
+    {
+      "key": "battle.resource_qi",
+      "value": "Qi"
+    },
+    {
+      "key": "battle.resource_power",
+      "value": "Power"
+    },
+    {
+      "key": "battle.resource_gold",
+      "value": "Gold"
+    },
+    {
+      "key": "battle.resource_generic",
+      "value": "Resource"
+    },
+    {
+      "key": "battle.damage_type_physical",
+      "value": "physical"
+    },
+    {
+      "key": "battle.damage_type_magic",
+      "value": "magic"
+    },
+    {
+      "key": "battle.damage_type_fixed",
+      "value": "fixed"
+    },
+    {
+      "key": "battle.damage_type_effect",
+      "value": "effect"
+    },
+    {
+      "key": "battle.log_empty",
+      "value": "No combat log yet."
+    },
+    {
+      "key": "battle.log_trap_set_hidden",
+      "value": "{0} set a Trap"
+    },
+    {
+      "key": "battle.log_trap_set",
+      "value": "{0} set {1}"
+    },
+    {
+      "key": "battle.log_countdown",
+      "value": "{0} {1} countdown"
+    },
+    {
+      "key": "battle.log_triggered",
+      "value": "{0} {1} triggered"
+    },
+    {
+      "key": "battle.log_endure",
+      "value": "{0} {1}: Indomitable triggered"
+    },
+    {
+      "key": "battle.log_trap_reflect",
+      "value": "{0} {1} triggered: attack canceled, magic damage reflected to {2}"
+    },
+    {
+      "key": "battle.log_trap_physical",
+      "value": "{0} {1} triggered: attack canceled, physical damage dealt to {2}"
+    },
+    {
+      "key": "battle.log_trap_redirect",
+      "value": "{0} {1} triggered: attack canceled, {2} attacks a random allied summon"
+    },
+    {
+      "key": "battle.log_trap_return",
+      "value": "{0} {1} triggered: {2} returned to hand, attack canceled"
+    },
+    {
+      "key": "battle.log_battle_started",
+      "value": "Battle Start - {0} goes first"
+    },
+    {
+      "key": "battle.log_summoned",
+      "value": "{0} summoned {1} at {2}"
+    },
+    {
+      "key": "battle.log_built",
+      "value": "{0} built {1} at {2}"
+    },
+    {
+      "key": "battle.log_moved",
+      "value": "{0} {1} moved from {2} to {3}"
+    },
+    {
+      "key": "battle.log_swapped",
+      "value": "{0} {1}{2} and {3}{4} swapped places"
+    },
+    {
+      "key": "battle.log_shielder",
+      "value": "Shielder: {0} {1}({2}) took the damage for {3} {4}"
+    },
+    {
+      "key": "battle.log_spell_target",
+      "value": "{0} cast {4} on {1} {2}{3}."
+    },
+    {
+      "key": "battle.log_spell",
+      "value": "{0} cast {1}."
+    },
+    {
+      "key": "battle.log_attack_buff",
+      "value": "{0} gave {1} {2} ATK +{3}"
+    },
+    {
+      "key": "battle.log_marked",
+      "value": "{0} marked {1} {2} for destruction"
+    },
+    {
+      "key": "battle.log_resource_gained",
+      "value": "{0}: {1} gained {3} {2}"
+    },
+    {
+      "key": "battle.log_resource_spent",
+      "value": "{0}: {1} spent {3} {2}"
+    },
+    {
+      "key": "battle.log_destroyed_by_mark",
+      "value": "{0} destroyed {1} {2}"
+    },
+    {
+      "key": "battle.log_removed",
+      "value": "{0} {1} was defeated"
+    },
+    {
+      "key": "battle.log_drained",
+      "value": "Not enough Power: {0} {1} is Drained"
+    },
+    {
+      "key": "battle.log_drained_cleared",
+      "value": "{0} {1}: Drained cleared"
+    },
+    {
+      "key": "battle.log_stunned",
+      "value": "{0} {1} is Stunned"
+    },
+    {
+      "key": "battle.log_stun_cleared",
+      "value": "{0} {1}: Stun cleared"
+    },
+    {
+      "key": "battle.log_frozen",
+      "value": "{0} {1} is Frozen"
+    },
+    {
+      "key": "battle.log_freeze_cleared",
+      "value": "{0} {1}: Frozen cleared"
+    },
+    {
+      "key": "battle.log_erasure",
+      "value": "{0} {1} is affected by Oblivion"
+    },
+    {
+      "key": "battle.log_erasure_cleared",
+      "value": "{0} {1}: Oblivion cleared"
+    },
+    {
+      "key": "battle.log_turn_ended",
+      "value": "{0} ended the turn"
+    },
+    {
+      "key": "battle.log_turn_timeout",
+      "value": "{0} time ran out and the turn ended automatically"
+    },
+    {
+      "key": "battle.log_turn_started",
+      "value": "Turn {0} - {1} turn begins"
+    },
+    {
+      "key": "battle.log_end_draw",
+      "value": "Battle Over: Draw"
+    },
+    {
+      "key": "battle.log_end_win",
+      "value": "Battle Over: Player Victory"
+    },
+    {
+      "key": "battle.log_end_loss",
+      "value": "Battle Over: Player Defeat"
+    },
+    {
+      "key": "battle.log_giga_hidden",
+      "value": "Opponent gained 1 card from Giga Factory"
+    },
+    {
+      "key": "battle.log_giga",
+      "value": "Player gained {0} from Giga Factory"
+    },
+    {
+      "key": "battle.log_robot_hidden",
+      "value": "Opponent gained 1 card from Robot Factory"
+    },
+    {
+      "key": "battle.log_robot",
+      "value": "Player gained {0} from Robot Factory"
+    },
+    {
+      "key": "battle.log_drawn",
+      "value": "{0}: {1} drew {2} card(s)"
+    },
+    {
+      "key": "battle.log_sealed",
+      "value": "{0} {1} is Sealed (released after {2} owner turn start(s))"
+    },
+    {
+      "key": "battle.log_seal_released",
+      "value": "{0} {1}: Seal released"
+    },
+    {
+      "key": "battle.log_revival_started",
+      "value": "{0} {1} died and was Sealed (revives in {2} turn start(s))"
+    },
+    {
+      "key": "battle.log_revived",
+      "value": "{0} {1} revived with ATK/HP +{2}"
+    },
+    {
+      "key": "battle.log_growth_attack",
+      "value": "{0} {1} gained ATK +{2}"
+    },
+    {
+      "key": "battle.log_growth_hp",
+      "value": "{0} {1} gained HP +{2}"
+    },
+    {
+      "key": "battle.log_stealth",
+      "value": "{0} {1} entered Stealth"
+    },
+    {
+      "key": "battle.log_stealth_revealed",
+      "value": "{0} {1} left Stealth"
+    },
+    {
+      "key": "battle.log_controlled",
+      "value": "{0} took control of {1} {2}"
+    },
+    {
+      "key": "battle.log_huanshu",
+      "value": "{0} {1} is affected by Huan Shu"
+    },
+    {
+      "key": "battle.log_huanshu_cleared",
+      "value": "{0} {1}: Huan Shu cleared"
+    },
+    {
+      "key": "battle.log_huanshu_redirected",
+      "value": "Huan Shu redirected the attack of {0} {1} to {2} {3}"
+    },
+    {
+      "key": "battle.log_attack",
+      "value": "{0} hit {1} with a {2}{3}"
+    },
+    {
+      "key": "battle.log_attack_countered",
+      "value": " [Countered]"
+    },
+    {
+      "key": "battle.log_attack_ranged",
+      "value": "ranged "
+    },
+    {
+      "key": "battle.log_attack_physical",
+      "value": "physical "
+    },
+    {
+      "key": "battle.log_attack_magic",
+      "value": "magic "
+    },
+    {
+      "key": "battle.log_attack_fixed",
+      "value": "fixed "
+    },
+    {
+      "key": "battle.log_attack_kind",
+      "value": "{0}{1}attack"
+    },
+    {
+      "key": "battle.log_damage",
+      "value": "{0} took {2} {3} damage {1} ({4})"
+    },
+    {
+      "key": "battle.log_healed",
+      "value": "{1} {2} recovered HP {0} ({3})"
+    },
+    {
+      "key": "battle.log_hp_defeated",
+      "value": "{0}, defeated"
+    },
+    {
+      "key": "battle.log_hp_invincible",
+      "value": "{0}, Invincible"
+    },
+    {
+      "key": "battle.log_hp_blocked",
+      "value": "{0}, blocked"
+    },
+    {
+      "key": "battle.log_active",
+      "value": "{0} {1} used its Active"
+    },
+    {
+      "key": "battle.log_active_power_plant",
+      "value": "{0} {1} used its Active: spent {2} Gold, gained {3} Power"
+    },
+    {
+      "key": "battle.log_active_giga",
+      "value": "{0} {1} used its Active: gained the selected Machine card"
+    },
+    {
+      "key": "battle.cause_red_dragon",
+      "value": "from Red Dragon"
+    },
+    {
+      "key": "battle.cause_firewall",
+      "value": "from Firewall"
+    },
+    {
+      "key": "battle.cause_piercing",
+      "value": "from Piercing"
+    },
+    {
+      "key": "battle.cause_nuclear",
+      "value": "from the Nuclear Power Plant explosion"
+    },
+    {
+      "key": "battle.cause_fallout",
+      "value": "from Fallout"
+    },
+    {
+      "key": "battle.cause_biochemical",
+      "value": "from Biochemical Bomb"
+    },
+    {
+      "key": "battle.cause_deck_empty",
+      "value": "from an empty deck"
+    },
+    {
+      "key": "battle.cause_named",
+      "value": "from {0}"
+    },
+    {
+      "key": "battle.cause_card",
+      "value": "from a card effect"
+    },
+    {
+      "key": "battle.cause_lifesteal",
+      "value": "from Lifesteal"
+    },
+    {
+      "key": "battle.cause_blue_dragon",
+      "value": "from Blue Dragon"
+    },
+    {
+      "key": "battle.cause_green_dragon",
+      "value": "from Green Dragon"
+    },
+    {
+      "key": "battle.cause_nano",
+      "value": "from Nano Machine"
+    },
+    {
+      "key": "battle.cause_hp_potion",
+      "value": "from HP Potion"
+    },
+    {
+      "key": "battle.cause_fasting_pill",
+      "value": "from Fasting Pill"
+    },
+    {
+      "key": "battle.cause_r320",
+      "value": "from R-320"
+    },
+    {
+      "key": "battle.row_draws",
+      "value": "Card Draw ×{0}"
+    },
+    {
+      "key": "battle.row_draw_badge",
+      "value": "Draw +{0}"
+    },
+    {
+      "key": "battle.row_upkeep",
+      "value": "Power Upkeep ×{0}"
+    },
+    {
+      "key": "battle.row_moved",
+      "value": "{0} moved"
+    },
+    {
+      "key": "battle.row_fallout",
+      "value": "Fallout Damage"
+    },
+    {
+      "key": "battle.row_hits_damage",
+      "value": "{0} hit -{1}"
+    },
+    {
+      "key": "battle.row_hits",
+      "value": "{0} hit"
+    },
+    {
+      "key": "battle.row_actions",
+      "value": "Actions {0}"
+    },
+    {
+      "key": "battle.row_damage",
+      "value": "Damage -{0}"
+    },
+    {
+      "key": "battle.row_kills",
+      "value": "Kills {0}"
+    },
+    {
+      "key": "battle.row_collapsed",
+      "value": "{0} (collapsed)"
+    },
+    {
+      "key": "battle.row_heal",
+      "value": "Heal"
+    },
+    {
+      "key": "battle.row_gained",
+      "value": "Gained"
+    },
+    {
+      "key": "battle.row_stealth",
+      "value": "Stealth"
+    },
+    {
+      "key": "battle.row_sealed",
+      "value": "Sealed {0}T"
+    },
+    {
+      "key": "battle.row_start_mine",
+      "value": "Battle Start · You Go First"
+    },
+    {
+      "key": "battle.row_start_opponent",
+      "value": "Battle Start · Opponent First"
+    },
+    {
+      "key": "battle.row_turn_mine",
+      "value": "Turn {0} · Your Turn"
+    },
+    {
+      "key": "battle.row_turn_opponent",
+      "value": "Turn {0} · Opponent"
+    },
+    {
+      "key": "battle.row_timeout",
+      "value": "Time Out · Turn End"
+    },
+    {
+      "key": "battle.row_timeout_badge",
+      "value": "Time"
+    },
+    {
+      "key": "battle.row_end_draw",
+      "value": "Battle Over · Draw"
+    },
+    {
+      "key": "battle.row_end_win",
+      "value": "Battle Over · Victory"
+    },
+    {
+      "key": "battle.row_end_loss",
+      "value": "Battle Over · Defeat"
+    },
+    {
+      "key": "battle.row_summoned",
+      "value": "{0} summoned"
+    },
+    {
+      "key": "battle.row_built",
+      "value": "{0} built"
+    },
+    {
+      "key": "battle.row_swap",
+      "value": "Swap"
+    },
+    {
+      "key": "battle.row_spell",
+      "value": "Spell"
+    },
+    {
+      "key": "battle.row_protected",
+      "value": "{0} shields {1}"
+    },
+    {
+      "key": "battle.keyword_endure",
+      "value": "Indomitable"
+    },
+    {
+      "key": "battle.keyword_invincible",
+      "value": "Invincible"
+    },
+    {
+      "key": "battle.row_countdown",
+      "value": "{0} countdown"
+    },
+    {
+      "key": "battle.row_waiting",
+      "value": "Wait"
+    },
+    {
+      "key": "battle.row_triggered",
+      "value": "{0} triggered"
+    },
+    {
+      "key": "battle.row_trigger_badge",
+      "value": "Trigger"
+    },
+    {
+      "key": "battle.row_destroy_mark",
+      "value": "Marked"
+    },
+    {
+      "key": "battle.row_defeated",
+      "value": "{0} defeated"
+    },
+    {
+      "key": "battle.row_blocked",
+      "value": "Block"
+    },
+    {
+      "key": "battle.log_new_rows",
+      "value": "New +{0}"
+    },
+    {
+      "key": "battle.log_latest",
+      "value": "Latest"
+    },
+    {
+      "key": "battle.preview_attacker",
+      "value": "Attacker · {0}"
+    },
+    {
+      "key": "battle.preview_defender",
+      "value": "Defender · {0}"
+    },
+    {
+      "key": "battle.tile_fallout",
+      "value": "Fallout {0}"
+    },
+    {
+      "key": "battle.tile_stun",
+      "value": "Stun {0}"
+    },
+    {
+      "key": "battle.tile_frozen",
+      "value": "Frozen {0}"
+    },
+    {
+      "key": "battle.summary_fallout",
+      "value": "Fallout stacks: my board {0} / opponent board {1}"
+    },
+    {
+      "key": "battle.deck_subject",
+      "value": "your deck"
+    },
+    {
+      "key": "battle.deck_subject_opponent",
+      "value": "opponent's deck"
+    },
+    {
+      "key": "battle.deck_none",
+      "value": "No cards left in {0}."
+    },
+    {
+      "key": "battle.deck_remaining",
+      "value": "{1} card(s) left in {0}."
+    },
+    {
+      "key": "battle.trap",
+      "value": "Trap"
+    },
+    {
+      "key": "battle.active_button",
+      "value": "Active"
+    },
+    {
+      "key": "battle.draw",
+      "value": "Draw"
+    },
+    {
+      "key": "battle.continue",
+      "value": "Continue"
+    },
+    {
+      "key": "battle.view_log",
+      "value": "View Log"
+    },
+    {
+      "key": "battle.opponent_reconnect_wait",
+      "value": "Waiting for opponent to reconnect... {0}"
+    },
+    {
+      "key": "battle.timer_mulligan_processing",
+      "value": "Processing mulligan..."
+    },
+    {
+      "key": "battle.timer_mulligan_waiting",
+      "value": "Waiting for opponent's mulligan... {0}"
+    },
+    {
+      "key": "battle.timer_mulligan",
+      "value": "Mulligan {0}"
+    },
+    {
+      "key": "battle.timer_my_turn",
+      "value": "Your Turn {0}"
+    },
+    {
+      "key": "battle.timer_opponent_turn",
+      "value": "Opponent's Turn {0}"
+    },
+    {
+      "key": "battle.timer_my_turn_processing",
+      "value": "Ending your turn..."
+    },
+    {
+      "key": "battle.timer_opponent_turn_processing",
+      "value": "Ending opponent's turn..."
+    },
+    {
+      "key": "battle.reconnecting_toast",
+      "value": "Reconnecting to the battle."
+    },
+    {
+      "key": "battle.searching_toast",
+      "value": "Searching for an opponent."
+    },
+    {
+      "key": "battle.reconnecting_seconds",
+      "value": "Reconnecting to battle... ({0}s)"
+    },
+    {
+      "key": "battle.reconnected",
+      "value": "Reconnected to the battle."
+    },
+    {
+      "key": "battle.opponent_reconnected",
+      "value": "Your opponent lost connection and has reconnected."
+    },
+    {
+      "key": "battle.opponent_fled",
+      "value": "Your opponent fled"
+    },
+    {
+      "key": "battle.unavailable_return",
+      "value": "The battle has ended or was canceled. Returning to the deck screen."
+    },
+    {
+      "key": "battle.surrender_sent",
+      "value": "Surrender request sent to the server."
+    },
+    {
+      "key": "battle.mulligan_keep_sent",
+      "value": "Sent your decision to keep your hand."
+    },
+    {
+      "key": "battle.mulligan_sent",
+      "value": "Sent your mulligan for {0} card(s)."
+    },
+    {
+      "key": "battle.auto_return_title",
+      "value": "Returning to your battle"
+    },
+    {
+      "key": "battle.auto_return_exhausted",
+      "value": "Could not return to your battle automatically."
+    },
+    {
+      "key": "battle.auto_return_daily",
+      "value": "Resuming the Daily Dungeon battle you were entering."
+    },
+    {
+      "key": "battle.auto_return_bonus",
+      "value": "Resuming the Bonus Dungeon battle you were entering."
+    },
+    {
+      "key": "battle.auto_return_reconnect",
+      "value": "Reconnecting to the battle you were disconnected from."
+    },
+    {
+      "key": "match.found_short",
+      "value": "Opponent found!"
+    },
+    {
+      "key": "match.connection_failed_powershell",
+      "value": "Could not connect to the server.\nPlease try again shortly."
+    },
+    {
+      "key": "match.connection_timeout",
+      "value": "The connection to the server timed out. Please try again later."
+    },
+    {
+      "key": "match.connection_closed",
+      "value": "The server connection was closed. Please try again later."
+    },
+    {
+      "key": "battle.tutorial_use_skip",
+      "value": "Use the tutorial Skip button during the practice battle."
+    },
+    {
+      "key": "battle.tutorial_no_active",
+      "value": "Active effects are not used in this practice."
+    },
+    {
+      "key": "battle.tutorial_green_target",
+      "value": "Use the practice target marked in green."
+    },
+    {
+      "key": "battle.tutorial_resources",
+      "value": "Practice resources: Mana +{0} · Gold +{1}"
+    },
+    {
+      "key": "battle.no_battle",
+      "value": "There is no battle in progress."
+    },
+    {
+      "key": "battle.already_ended",
+      "value": "This battle has already ended."
+    },
+    {
+      "key": "battle.surrendered",
+      "value": "You surrendered."
+    },
+    {
+      "key": "battle.active_requested",
+      "value": "Active effect requested"
+    },
+    {
+      "key": "battle.trap_cancelled_attack",
+      "value": "A Trap triggered and canceled the attack."
+    },
+    {
+      "key": "battle.trap_redirected_attack",
+      "value": "A Trap triggered and changed the attack target."
+    },
+    {
+      "key": "battle.trap_installed",
+      "value": "Trap set."
+    },
+    {
+      "key": "battle.no_card_selected",
+      "value": "No card is selected."
+    },
+    {
+      "key": "battle.card_use_failed",
+      "value": "Could not play the card."
+    },
+    {
+      "key": "battle.input_mulligan_center",
+      "value": "Choose the cards to replace from the mulligan cards in the center."
+    },
+    {
+      "key": "battle.input_mulligan_click",
+      "value": "During the mulligan, click cards to choose which to replace."
+    },
+    {
+      "key": "battle.input_confirm_mulligan_first",
+      "value": "Confirm your mulligan before using the board."
+    },
+    {
+      "key": "battle.giga_select",
+      "value": "Choose an allied Machine unit to copy."
+    },
+    {
+      "key": "battle.giga_cancelled",
+      "value": "Giga Factory target selection canceled."
+    },
+    {
+      "key": "battle.gu_no_target",
+      "value": "There is no enemy unit you can take control of."
+    },
+    {
+      "key": "battle.huanshu_no_target",
+      "value": "There is no enemy unit to affect with Huan Shu."
+    },
+    {
+      "key": "battle.trap_duplicate",
+      "value": "That Trap is already set."
+    },
+    {
+      "key": "battle.card_unusable",
+      "value": "You cannot use that card right now."
+    },
+    {
+      "key": "battle.trap_drag_hint",
+      "value": "Drag the card upward and release to set the Trap."
+    },
+    {
+      "key": "battle.mulligan_choose",
+      "value": "Choose Cards to Replace"
+    },
+    {
+      "key": "battle.mulligan_replace",
+      "value": "Replace"
+    },
+    {
+      "key": "battle.mulligan_first",
+      "value": "Going First"
+    },
+    {
+      "key": "battle.mulligan_second",
+      "value": "Going Second"
+    },
+    {
+      "key": "battle.mulligan_battle_ready",
+      "value": "Ready for Battle"
+    },
+    {
+      "key": "battle.mulligan_replaced",
+      "value": "Cards Replaced"
+    },
+    {
+      "key": "battle.mulligan_drawing",
+      "value": "Drawing your opening hand..."
+    },
+    {
+      "key": "battle.mulligan_waiting",
+      "value": "Waiting for your opponent's mulligan..."
+    },
+    {
+      "key": "battle.mulligan_no_connection",
+      "value": "Could not verify the battle connection."
+    },
+    {
+      "key": "battle.mulligan_processing",
+      "value": "Processing your mulligan..."
+    },
+    {
+      "key": "battle.mulligan_title_select",
+      "value": "Choose Your Opening Hand"
+    },
+    {
+      "key": "battle.mulligan_title_done",
+      "value": "Mulligan Complete"
+    },
+    {
+      "key": "battle.mulligan_title_result",
+      "value": "Mulligan Result"
+    },
+    {
+      "key": "battle.mulligan_starting_soon",
+      "value": "The battle will begin shortly."
+    },
+    {
+      "key": "battle.mulligan_confirming",
+      "value": "Confirming..."
+    },
+    {
+      "key": "battle.mulligan_confirmed",
+      "value": "Confirmed"
+    },
+    {
+      "key": "battle.mulligan_keep_hint",
+      "value": "Confirm now to keep all of your cards."
+    },
+    {
+      "key": "battle.mulligan_replace_count",
+      "value": "Replacing {0} selected card(s)."
+    },
+    {
+      "key": "battle.mulligan_opening_hand",
+      "value": "Opening Hand"
+    },
+    {
+      "key": "battle.rule_not_enough_resources",
+      "value": "Not enough resources."
+    },
+    {
+      "key": "battle.rule_end_turn_requested",
+      "value": "End turn requested. Please wait for your next turn."
+    },
+    {
+      "key": "battle.rule_not_my_action_turn",
+      "value": "It is not your turn to act."
+    },
+    {
+      "key": "battle.rule_check_battle_state",
+      "value": "Please check the current battle state."
+    },
+    {
+      "key": "battle.rule_active_unavailable",
+      "value": "You cannot use the Active effect right now."
+    },
+    {
+      "key": "battle.rule_summon_changed",
+      "value": "The selected summon has changed."
+    },
+    {
+      "key": "battle.rule_no_machine_to_repair",
+      "value": "There is no Machine unit to repair in the same column."
+    },
+    {
+      "key": "battle.rule_own_main_phase_only",
+      "value": "You can only act during your own main phase."
+    },
+    {
+      "key": "battle.rule_own_turn_only",
+      "value": "You can only act on your own turn."
+    },
+    {
+      "key": "battle.rule_attacker_tile_empty",
+      "value": "The attacker's tile is empty."
+    },
+    {
+      "key": "battle.rule_attack_target_empty",
+      "value": "The attack target tile is empty."
+    },
+    {
+      "key": "battle.rule_no_attack_target",
+      "value": "There is no target to attack."
+    },
+    {
+      "key": "battle.rule_cannot_attack_with_enemy",
+      "value": "You cannot attack with your opponent's summon."
+    },
+    {
+      "key": "battle.rule_unit_attack_blocked",
+      "value": "This unit cannot attack right now."
+    },
+    {
+      "key": "battle.rule_summoning_sickness",
+      "value": "A unit cannot attack on the turn it is summoned."
+    },
+    {
+      "key": "battle.rule_already_attacked",
+      "value": "This unit has already attacked."
+    },
+    {
+      "key": "battle.rule_zero_attack",
+      "value": "A unit with 0 ATK or less cannot attack."
+    },
+    {
+      "key": "battle.rule_unit_cannot_attack",
+      "value": "This unit cannot attack."
+    },
+    {
+      "key": "battle.rule_end_turn_own_turn_only",
+      "value": "You can only end the turn on your own turn."
+    },
+    {
+      "key": "battle.rule_target_tile_empty",
+      "value": "The target tile is empty."
+    },
+    {
+      "key": "battle.rule_cannot_move_enemy",
+      "value": "You cannot move your opponent's unit."
+    },
+    {
+      "key": "battle.rule_unit_move_blocked",
+      "value": "This unit cannot move right now."
+    },
+    {
+      "key": "battle.rule_unit_cannot_move",
+      "value": "This unit cannot move."
+    },
+    {
+      "key": "battle.rule_invalid_move",
+      "value": "That move is not valid."
+    },
+    {
+      "key": "battle.rule_cannot_move_onto_enemy",
+      "value": "You cannot move onto your opponent's summon."
+    },
+    {
+      "key": "battle.rule_target_move_blocked",
+      "value": "The target unit cannot move right now."
+    },
+    {
+      "key": "battle.rule_not_mulligan_phase",
+      "value": "It is not the mulligan phase."
+    },
+    {
+      "key": "battle.rule_mulligan_already_confirmed",
+      "value": "The mulligan is already confirmed."
+    },
+    {
+      "key": "battle.rule_card_not_in_hand",
+      "value": "That card is not in your hand."
+    },
+    {
+      "key": "battle.rule_invalid_card_position",
+      "value": "You cannot play the card there."
+    },
+    {
+      "key": "battle.rule_tile_occupied",
+      "value": "There is already a summon on that tile."
+    },
+    {
+      "key": "battle.rule_closed_door_no_target",
+      "value": "Closed-Door Training does not take a target."
+    },
+    {
+      "key": "battle.rule_master_not_alive",
+      "value": "The Master is not alive."
+    },
+    {
+      "key": "battle.rule_closed_door_active",
+      "value": "Closed-Door Training is already active."
+    },
+    {
+      "key": "battle.rule_unusable_target",
+      "value": "That is not a usable target."
+    },
+    {
+      "key": "battle.rule_target_not_enemy_unit",
+      "value": "The target is not an enemy unit."
+    },
+    {
+      "key": "battle.rule_cannot_use_on_target",
+      "value": "It cannot be used on this target."
+    },
+    {
+      "key": "battle.rule_gu_needs_empty_tile",
+      "value": "You need an empty tile on your field to use Gu."
+    },
+    {
+      "key": "battle.rule_invalid_target",
+      "value": "That target is not valid."
+    },
+    {
+      "key": "battle.rule_sealed_untargetable",
+      "value": "A Sealed unit cannot be targeted."
+    },
+    {
+      "key": "battle.rule_stealth_untargetable",
+      "value": "A unit in Stealth cannot be targeted."
+    },
+    {
+      "key": "battle.rule_master_not_summonable",
+      "value": "A Master cannot be summoned."
+    },
+    {
+      "key": "battle.rule_cannot_summon_there",
+      "value": "You cannot summon there."
+    },
+    {
+      "key": "battle.rule_stealth_unselectable",
+      "value": "You cannot select a unit in Stealth."
+    },
+    {
+      "key": "battle.rule_sealed_unselectable",
+      "value": "You cannot select a Sealed target."
+    },
+    {
+      "key": "battle.rule_front_row_protected",
+      "value": "The target is protected by a front-row summon."
+    },
+    {
+      "key": "battle.rule_target_unselectable",
+      "value": "That target cannot be selected right now."
+    },
+    {
+      "key": "battle.rule_battle_ended",
+      "value": "The battle has ended."
+    },
+    {
+      "key": "battle.rule_not_a_trap",
+      "value": "That is not a Trap card."
+    },
+    {
+      "key": "battle.rule_same_trap_set",
+      "value": "The same Trap is already set."
+    },
+    {
+      "key": "battle.rule_closed_door_master_only",
+      "value": "Closed-Door Training applies only to a Master."
+    },
+    {
+      "key": "battle.rule_stale_turn_command",
+      "value": "A command from a previous turn cannot be used."
+    },
+    {
+      "key": "battle.blocked_drained",
+      "value": "It is Drained and cannot act."
+    },
+    {
+      "key": "battle.blocked_sealed",
+      "value": "It is Sealed and cannot act."
+    },
+    {
+      "key": "battle.blocked_frozen",
+      "value": "It is Frozen and cannot act."
+    },
+    {
+      "key": "battle.blocked_closed_door",
+      "value": "It is in Closed-Door Training and cannot act."
+    },
+    {
+      "key": "battle.blocked_stunned",
+      "value": "It is Stunned and cannot attack."
+    },
+    {
+      "key": "battle.blocked_presentation",
+      "value": "You can act once the animation ends."
+    },
+    {
+      "key": "battle.log_hand_full_discard",
+      "value": "{0} hand was full: {1} was discarded"
+    },
+    {
+      "key": "battle.row_discarded",
+      "value": "Discarded"
+    },
+    {
+      "key": "battle.hand_full_discarded",
+      "value": "Hand full: card discarded"
+    },
+    {
+      "key": "battle.hand_full_discarded_opponent",
+      "value": "Opponent's hand full: card discarded"
+    },
+    {
+      "key": "error.tutorial_no_online",
+      "value": "Online battle commands are disabled in the tutorial."
+    },
+    {
+      "key": "error.surrender_not_connected",
+      "value": "You can surrender once the server connection and seat are ready."
+    },
+    {
+      "key": "error.surrender_send_failed",
+      "value": "Could not send the surrender request: {0}"
+    },
+    {
+      "key": "error.mulligan_not_connected",
+      "value": "You can confirm the mulligan once the server connection and seat are ready."
+    },
+    {
+      "key": "error.mulligan_send_failed",
+      "value": "Could not send your mulligan: {0}"
+    },
+    {
+      "key": "error.battle_state_failed",
+      "value": "Could not load the battle state. Please try again shortly."
+    },
+    {
+      "key": "error.battle_reconnect_required",
+      "value": "You have a battle in progress. Returning to it."
+    },
+    {
+      "key": "error.battle_already_pve",
+      "value": "You have a battle in progress. Returning to it."
+    },
+    {
+      "key": "error.battle_already_pvp",
+      "value": "This account already has a battle in progress.\nPlease try again shortly."
+    },
+    {
+      "key": "error.battle_deck_required",
+      "value": "You have no deck for battle.\nFinish deck building and try again."
+    },
+    {
+      "key": "error.battle_deck_not_found",
+      "value": "Your current deck could not be found.\nReturn to the deck screen and try again."
+    },
+    {
+      "key": "error.battle_deck_size",
+      "value": "A battle deck must have 33 cards.\nFinish deck building and try again."
+    },
+    {
+      "key": "error.battle_version_mismatch",
+      "value": "Your game version does not match the server.\nPlease update to the latest version."
+    },
+    {
+      "key": "error.battle_login_required",
+      "value": "Sign-in is required.\nPlease sign in again from the Start screen."
+    },
+    {
+      "key": "error.battle_db_not_configured",
+      "value": "A server problem stopped the battle from starting.\nPlease try again shortly."
+    },
+    {
+      "key": "error.battle_match_full",
+      "value": "The match is already full.\nPlease try again shortly."
+    },
+    {
+      "key": "error.battle_request_failed",
+      "value": "The server could not process the battle request."
+    },
+    {
+      "key": "error.response_timeout",
+      "value": "The server response timed out."
+    },
+    {
+      "key": "error.bonus_unconfirmed",
+      "value": "Could not verify the Bonus Dungeon response."
+    },
+    {
+      "key": "error.gift_not_selected",
+      "value": "No gift is selected."
+    },
+    {
+      "key": "error.gift_load_failed",
+      "value": "Failed to load gift info."
+    },
+    {
+      "key": "error.gift_expired",
+      "value": "This gift has expired."
+    },
+    {
+      "key": "error.gift_not_found",
+      "value": "The gift could not be found."
+    },
+    {
+      "key": "error.gift_wallet_limit",
+      "value": "You cannot claim this gift because it exceeds your limit."
+    },
+    {
+      "key": "error.gift_wallet_unavailable",
+      "value": "Could not load your balance. Please try again shortly."
+    },
+    {
+      "key": "error.google_cancelled",
+      "value": "Google sign-in was canceled."
+    },
+    {
+      "key": "error.google_no_account",
+      "value": "No Google account was found on this device."
+    },
+    {
+      "key": "error.google_config",
+      "value": "Check the Google sign-in setup. The package name and SHA certificate of the Android OAuth client must match this app."
+    },
+    {
+      "key": "error.google_credential_manager",
+      "value": "Google Credential Manager is not available on this Android device."
+    },
+    {
+      "key": "error.google_unknown",
+      "value": "An unknown error occurred during Google sign-in."
+    },
+    {
+      "key": "error.google_native",
+      "value": "Google sign-in error: {0}"
+    },
+    {
+      "key": "error.google_request_invalid",
+      "value": "The sign-in request could not be verified."
+    },
+    {
+      "key": "error.google_no_code",
+      "value": "The Google authorization code is missing."
+    },
+    {
+      "key": "error.google_browser_done",
+      "value": "Google sign-in is complete. Please return to 33OR3."
+    },
+    {
+      "key": "error.google_browser_failed",
+      "value": "Could not complete Google sign-in. Please try again in 33OR3."
+    },
+    {
+      "key": "error.platform_unsupported",
+      "value": "Unsupported Platform"
+    },
+    {
+      "key": "error.op_account_required",
+      "value": "Account info is required. Please sign in again."
+    },
+    {
+      "key": "error.op_in_flight",
+      "value": "This request is already being processed."
+    },
+    {
+      "key": "error.op_previous_invalid",
+      "value": "Could not verify the previous request. It was stopped to prevent an extra charge."
+    },
+    {
+      "key": "error.op_no_response",
+      "value": "No response was received for the previous request. Tap again to check the result."
+    },
+    {
+      "key": "error.op_result_unverified",
+      "value": "Could not verify the result of the request. Please sign in again and check."
+    },
+    {
+      "key": "error.account_login_required",
+      "value": "Please sign in to your account first."
+    },
+    {
+      "key": "error.upgrade_no_card",
+      "value": "No card is selected to upgrade."
+    },
+    {
+      "key": "error.upgrade_no_result",
+      "value": "The server did not return the upgrade result."
+    },
+    {
+      "key": "error.buy_no_card",
+      "value": "No card is selected to buy."
+    },
+    {
+      "key": "error.buy_no_quantity",
+      "value": "Choose how many copies to buy."
+    },
+    {
+      "key": "error.buy_no_result",
+      "value": "The server did not return the card purchase result."
+    },
+    {
+      "key": "error.upgrade_level_changed",
+      "value": "The card level has changed. Refresh the list and upgrade again."
+    },
+    {
+      "key": "error.upgrade_max_level",
+      "value": "This card is already at max level."
+    },
+    {
+      "key": "error.upgrade_no_copies",
+      "value": "You need more copies of this card to upgrade."
+    },
+    {
+      "key": "error.upgrade_no_gold",
+      "value": "You need more Gold to upgrade."
+    },
+    {
+      "key": "error.upgrade_no_stardust",
+      "value": "You need more Stardust to upgrade."
+    },
+    {
+      "key": "error.card_not_found",
+      "value": "The card was not found in the server database."
+    },
+    {
+      "key": "error.upgrade_cost_missing",
+      "value": "The server has no upgrade cost data."
+    },
+    {
+      "key": "error.cost_changed",
+      "value": "The cost has changed. Check the new cost and try again."
+    },
+    {
+      "key": "error.update_required",
+      "value": "Please update the app to the latest version and try again."
+    },
+    {
+      "key": "error.buy_over_limit",
+      "value": "You cannot buy more copies than you need for Lv.3."
+    },
+    {
+      "key": "error.buy_unavailable",
+      "value": "This card cannot be purchased."
+    },
+    {
+      "key": "error.buy_invalid_quantity",
+      "value": "The number of copies is not valid."
+    },
+    {
+      "key": "error.pack_info_unverified",
+      "value": "Could not verify your card packs."
+    },
+    {
+      "key": "error.collection_unverified",
+      "value": "Could not verify your card collection on the server."
+    },
+    {
+      "key": "error.pack_insufficient",
+      "value": "You do not have enough card packs."
+    },
+    {
+      "key": "error.pack_invalid_kind",
+      "value": "This type of card pack cannot be opened."
+    },
+    {
+      "key": "error.pack_open_limit",
+      "value": "You can open up to {0} card packs at once."
+    },
+    {
+      "key": "error.pack_pool_unavailable",
+      "value": "Card packs cannot be opened right now. Please try again shortly."
+    },
+    {
+      "key": "error.pack_receipt_unverified",
+      "value": "Could not verify the card pack opening record."
+    },
+    {
+      "key": "error.pack_opening_not_found",
+      "value": "There is no card pack opening record."
+    },
+    {
+      "key": "error.pack_result_unverified",
+      "value": "Could not verify the card pack result."
+    },
+    {
+      "key": "error.run_no_tickets",
+      "value": "You do not have enough tickets."
+    },
+    {
+      "key": "error.run_no_gold",
+      "value": "You do not have enough Gold."
+    },
+    {
+      "key": "error.price_changed",
+      "value": "The price has changed. Check the new price and try again."
+    },
+    {
+      "key": "error.reward_already_claimed",
+      "value": "You have already claimed this reward."
+    },
+    {
+      "key": "error.run_not_completed",
+      "value": "The run is not completed yet."
+    },
+    {
+      "key": "error.shop_receipt_unverified",
+      "value": "Could not verify the card pack purchase record."
+    },
+    {
+      "key": "error.shop_cards_unverified",
+      "value": "Could not verify the cards in the card pack."
+    },
+    {
+      "key": "error.shop_pack_price_changed",
+      "value": "The card pack price has changed. Check the new price and try again."
+    },
+    {
+      "key": "error.shop_pack_unavailable",
+      "value": "Card packs cannot be purchased right now. Please try again shortly."
+    },
+    {
+      "key": "error.shop_pack_receipt_unavailable",
+      "value": "Could not check the card pack purchase record. Please try again shortly."
+    },
+    {
+      "key": "error.shop_pack_purchase_not_found",
+      "value": "There is no card pack purchase record."
+    },
+    {
+      "key": "error.shop_pack_result_unverified",
+      "value": "Could not verify the card pack purchase result."
+    },
+    {
+      "key": "error.server_update_required",
+      "value": "Please update the app to the latest version and try again."
+    },
+    {
+      "key": "error.server_price_changed",
+      "value": "The price of {0} changed to {1} Gold. Check the price and try again."
+    },
+    {
+      "key": "error.server_card_price_changed",
+      "value": "The card price changed to {0} Gold each. Check the price and try again."
+    },
+    {
+      "key": "error.server_copies_left",
+      "value": "You need {0} more copies for Lv.3."
+    },
+    {
+      "key": "error.server_card_gold_needed",
+      "value": "You need {1} Gold to buy {0} card(s)."
+    },
+    {
+      "key": "error.server_upgrade_cost_changed",
+      "value": "The upgrade cost changed to {0} cards · {1} Gold · {2} Stardust. Check the cost and try again."
+    },
+    {
+      "key": "error.server_pack_gold_needed",
+      "value": "You need {0} Gold to buy a card pack."
+    },
+    {
+      "key": "ad.sdk_package_missing",
+      "value": "The LevelPlay ad package is not available."
+    },
+    {
+      "key": "ad.sdk_waiting",
+      "value": "Waiting for the ad SDK to start."
+    },
+    {
+      "key": "ad.sdk_ids_needed",
+      "value": "Enter the LevelPlay App Key and Rewarded Ad Unit ID."
+    },
+    {
+      "key": "ad.sdk_config_changed",
+      "value": "Ad settings have changed. Please restart the app."
+    },
+    {
+      "key": "ad.sdk_initializing",
+      "value": "Starting the ad SDK."
+    },
+    {
+      "key": "ad.sdk_no_token",
+      "value": "The server ad token is missing."
+    },
+    {
+      "key": "ad.sdk_capped",
+      "value": "The ad limit has been reached for now."
+    },
+    {
+      "key": "ad.sdk_token_failed",
+      "value": "Could not set the server token in LevelPlay."
+    },
+    {
+      "key": "ad.sdk_playing",
+      "value": "Playing the ad."
+    },
+    {
+      "key": "ad.sdk_loading",
+      "value": "Loading an ad."
+    },
+    {
+      "key": "ad.sdk_init_failed",
+      "value": "Ad SDK failed to start: {0}"
+    },
+    {
+      "key": "ad.sdk_ready",
+      "value": "Ad ready."
+    },
+    {
+      "key": "ad.sdk_no_fill",
+      "value": "No ad is available right now. Retrying in {0}s."
+    },
+    {
+      "key": "ad.sdk_load_failed",
+      "value": "Could not load an ad. Retrying in {0}s. ({1})"
+    },
+    {
+      "key": "ad.sdk_show_failed",
+      "value": "Could not show the ad: {0}"
+    },
+    {
+      "key": "ad.sdk_preparing_again",
+      "value": "Preparing the ad again."
+    },
+    {
+      "key": "ad.sdk_preparing_next",
+      "value": "Preparing the next ad."
+    },
+    {
+      "key": "ad.sdk_reloading",
+      "value": "Reloading the ad."
+    }
+  ]
+}

@@ -1,0 +1,707 @@
+{
+  "language": "en",
+  "cards": [
+    {
+      "id": "A-111",
+      "name": "A-111",
+      "race": "Machine",
+      "effect": "<b>Rush, Power Upkeep: 1</b>"
+    },
+    {
+      "id": "A-112",
+      "name": "A-112",
+      "race": "Machine",
+      "effect": "<b>Power Upkeep: 1</b>"
+    },
+    {
+      "id": "A-113",
+      "name": "A-113",
+      "race": "Machine",
+      "effect": "<b>Piercing, Power Upkeep: 1</b>"
+    },
+    {
+      "id": "A-212",
+      "name": "A-212",
+      "race": "Machine",
+      "effect": "<b>Quad Strike, Power Upkeep: 2</b>"
+    },
+    {
+      "id": "A-301",
+      "name": "A-301",
+      "race": "Machine",
+      "effect": "<b>Flying, Replicate, Power Upkeep: 1</b>"
+    },
+    {
+      "id": "A-413",
+      "name": "A-413",
+      "race": "Machine",
+      "effect": "<b>Triple Strike, Power Upkeep: 1</b>"
+    },
+    {
+      "id": "AcupointSeal",
+      "name": "Acupoint Seal",
+      "race": "",
+      "effect": "<b>Stun</b> a chosen unit for 2 turns."
+    },
+    {
+      "id": "AntiAircraftGun",
+      "name": "Anti-Aircraft Gun",
+      "race": "Machine",
+      "effect": "<b>Immobile</b>. Deals 3x damage when attacking Flying summons."
+    },
+    {
+      "id": "ArmoredVehicle",
+      "name": "Armored Vehicle",
+      "race": "Machine",
+      "effect": "<b>{pdef}20, Power Upkeep: 1</b>"
+    },
+    {
+      "id": "Assassin",
+      "name": "Assassin",
+      "race": "Human",
+      "effect": "<b>Stealth</b>. Gains <b>Stealth</b> when it kills another unit."
+    },
+    {
+      "id": "BioEnhancer",
+      "name": "Bio Enhancer",
+      "race": "",
+      "effect": "Increase a chosen non-Master unit's ATK."
+    },
+    {
+      "id": "BiochemicalBomb",
+      "name": "Biochemical Bomb",
+      "race": "",
+      "effect": "Choose a 4x2 area on the enemy board. At the start of the next 4 turns, deal fixed damage to those tiles."
+    },
+    {
+      "id": "BlueDragon",
+      "name": "Blue Dragon",
+      "race": "Dragon",
+      "effect": "<b>Flying</b>. At the end of your turn, <b>Freeze</b> enemy summons in the facing column."
+    },
+    {
+      "id": "Cerberus",
+      "name": "Cerberus",
+      "race": "Beast",
+      "effect": "<b>Triple Strike</b>"
+    },
+    {
+      "id": "CheonraJimang",
+      "name": "Cheonra Jimang",
+      "race": "",
+      "effect": "Choose a non-Master unit. It is destroyed at the start of your next turn."
+    },
+    {
+      "id": "ClosedDoorTraining",
+      "name": "Closed-Door Training",
+      "race": "",
+      "effect": "For 7 turns, your Master cannot act and <b>Produce:</b> {qi}<b>+2</b>."
+    },
+    {
+      "id": "CryoGrenade",
+      "name": "Cryo Grenade",
+      "race": "",
+      "effect": "Choose a 2x2 area. <b>Freeze</b> units on those tiles for 2 turns."
+    },
+    {
+      "id": "Daehwandan",
+      "name": "Daehwandan",
+      "race": "",
+      "effect": "Increase your Master's ATK."
+    },
+    {
+      "id": "EMP",
+      "name": "EMP",
+      "race": "",
+      "effect": "<b>Discharge</b> all enemy summons with <b>Power Upkeep</b>."
+    },
+    {
+      "id": "Earthquake",
+      "name": "Earthquake",
+      "race": "",
+      "effect": "Deal physical damage to the entire enemy board. Deals 3x damage to buildings."
+    },
+    {
+      "id": "ElfElder",
+      "name": "Elf Elder",
+      "race": "Elf",
+      "effect": "<b>Rush, Piercing</b>"
+    },
+    {
+      "id": "ElfLongbowScout",
+      "name": "Elf Longbow Scout",
+      "race": "Elf",
+      "effect": "<b>Rush</b>"
+    },
+    {
+      "id": "EmeiAbbot",
+      "name": "Emei Abbot",
+      "race": "Human",
+      "effect": "<b>{mdef}20, Indomitable</b>"
+    },
+    {
+      "id": "Emei_1st_Disciple",
+      "name": "Emei 1st Disciple",
+      "race": "Human",
+      "effect": "<b>Indomitable</b>"
+    },
+    {
+      "id": "ExplosiveReactiveArmour",
+      "name": "Trap-Reactive Armor",
+      "race": "",
+      "effect": "{power}<b><color=#E02008>4</color> Trap:</b> When an enemy non-Master unit melee attacks your Master, cancel the attack and destroy it."
+    },
+    {
+      "id": "FastingPill",
+      "name": "Fasting Pill",
+      "race": "",
+      "effect": "Restore HP to a chosen unit."
+    },
+    {
+      "id": "FireSpear",
+      "name": "Fire Spear",
+      "race": "",
+      "effect": "Deal piercing magic damage to a chosen column."
+    },
+    {
+      "id": "Firewall",
+      "name": "Firewall",
+      "race": "",
+      "effect": "Choose a 5x1 row. Deal magic damage to those tiles now and at the start of the next 2 turns."
+    },
+    {
+      "id": "Flashbang",
+      "name": "Flashbang",
+      "race": "",
+      "effect": "Reveal all <b>Stealth</b> on the enemy board and <b>Stun</b> enemies until end of turn."
+    },
+    {
+      "id": "FlyingEye",
+      "name": "Flying Eye",
+      "race": "",
+      "effect": "<b>Flying</b>. At the start of your turn, draw 1 card."
+    },
+    {
+      "id": "FlyingEyes",
+      "name": "Flying Eyes",
+      "race": "",
+      "effect": "<b>Flying</b>. At the start of your turn, draw 2 cards."
+    },
+    {
+      "id": "FormlessPoision",
+      "name": "Formless Poison",
+      "race": "",
+      "effect": "Destroy a chosen non-Master unit."
+    },
+    {
+      "id": "Frost",
+      "name": "Frost",
+      "race": "Elemental",
+      "effect": "After dealing damage to an enemy, <b>Freeze</b> it for 2 turns."
+    },
+    {
+      "id": "GaebangBeggar",
+      "name": "Gaebang Beggar",
+      "race": "Human",
+      "effect": "When this damages the enemy Master, gain {gold}+1."
+    },
+    {
+      "id": "GaebangBranch",
+      "name": "Gaebang Branch",
+      "race": "",
+      "effect": "At the end of your turn, if you have 0 {gold}, draw 2 cards."
+    },
+    {
+      "id": "GaebangChief",
+      "name": "Gaebang Chief",
+      "race": "Human",
+      "effect": "Gains +10 ATK for each {gold} you have."
+    },
+    {
+      "id": "GigaFactory",
+      "name": "Giga Factory",
+      "race": "",
+      "effect": "<b>Active:</b> Once per turn, choose a friendly Machine unit and add a copy of it to your hand."
+    },
+    {
+      "id": "Goblin",
+      "name": "Goblin",
+      "race": "Goblin",
+      "effect": ""
+    },
+    {
+      "id": "GoldMiner",
+      "name": "Gold Miner",
+      "race": "Human",
+      "effect": "<b>Produce:</b> {gold}<b>+1</b>"
+    },
+    {
+      "id": "Golem",
+      "name": "Golem",
+      "race": "",
+      "effect": "<b>{pdef}3</b>"
+    },
+    {
+      "id": "GreenDragon",
+      "name": "Green Dragon",
+      "race": "Dragon",
+      "effect": "<b>Flying</b>. At the end of your turn, restore 33 HP to all friendly units."
+    },
+    {
+      "id": "Gu",
+      "name": "Gu",
+      "race": "",
+      "effect": "Choose an enemy unit and take control of it."
+    },
+    {
+      "id": "Gwangma",
+      "name": "Gwangma",
+      "race": "Human",
+      "effect": "<b>Double Strike, Berserker</b>"
+    },
+    {
+      "id": "HPPotion",
+      "name": "HP Potion",
+      "race": "",
+      "effect": "Restore HP to a chosen unit."
+    },
+    {
+      "id": "Hero",
+      "name": "Hero",
+      "race": "Human",
+      "effect": "<b>Rush</b>. When this attacks and destroys an enemy summon, gain +33 ATK or HP."
+    },
+    {
+      "id": "HuanShu",
+      "name": "Huan Shu",
+      "race": "",
+      "effect": "Choose an enemy unit. Its normal attacks hit a random target."
+    },
+    {
+      "id": "HuashanElder",
+      "name": "Huashan Elder",
+      "race": "Human",
+      "effect": "<b>Piercing, Rush</b>"
+    },
+    {
+      "id": "Huashan_1st_Disciple",
+      "name": "Huashan 1st Disciple",
+      "race": "Human",
+      "effect": "<b>Piercing</b>"
+    },
+    {
+      "id": "Ignis",
+      "name": "Ignis",
+      "race": "Elemental",
+      "effect": ""
+    },
+    {
+      "id": "IllusionArray",
+      "name": "Trap-Illusion Array",
+      "race": "",
+      "effect": "{qi}<b><color=#117A1C>4</color> Trap:</b> When an enemy unit attacks, cancel the attack and redirect it to a random enemy summon."
+    },
+    {
+      "id": "Inn",
+      "name": "Inn",
+      "race": "",
+      "effect": "<b>Produce:</b> {qi}<b>+1</b>"
+    },
+    {
+      "id": "IronDome",
+      "name": "Trap-Iron Dome",
+      "race": "",
+      "effect": "{power}<b><color=#E02008>4</color> Trap:</b> When an enemy unit makes a ranged attack on your Master, cancel it and destroy the attacker."
+    },
+    {
+      "id": "JarOfGreed",
+      "name": "Jar of Greed",
+      "race": "",
+      "effect": "Draw 3 cards."
+    },
+    {
+      "id": "Jetpack",
+      "name": "Jetpack",
+      "race": "",
+      "effect": "Grant <b>Flying</b> to a chosen non-Master unit."
+    },
+    {
+      "id": "KillingStar",
+      "name": "Killing Star",
+      "race": "",
+      "effect": "Grant <b>Berserker</b> to a chosen non-Master unit based on its current HP."
+    },
+    {
+      "id": "Kraken",
+      "name": "Kraken",
+      "race": "Beast",
+      "effect": ""
+    },
+    {
+      "id": "LifeInjector",
+      "name": "Life Injector",
+      "race": "",
+      "effect": "Increase a chosen unit's Max HP."
+    },
+    {
+      "id": "MagicAmplificationCircle",
+      "name": "Magic Amp Circle",
+      "race": "",
+      "effect": "<b>Spell Power +10</b>"
+    },
+    {
+      "id": "ManaCannon",
+      "name": "Mana Cannon",
+      "race": "",
+      "effect": "Consumes {mana}1 each time it attacks."
+    },
+    {
+      "id": "ManaPond",
+      "name": "Mana Pond",
+      "race": "",
+      "effect": "<b>Produce:</b> {mana}<b>+3, Spell Power +20</b>"
+    },
+    {
+      "id": "ManaPotion",
+      "name": "Mana Potion",
+      "race": "",
+      "effect": "Increase <b>Spell Power</b> until end of turn."
+    },
+    {
+      "id": "ManaShield",
+      "name": "Mana Shield",
+      "race": "",
+      "effect": "Grant <b>{mdef}+10</b> to a chosen non-Master target."
+    },
+    {
+      "id": "ManaStone",
+      "name": "Mana Stone",
+      "race": "",
+      "effect": "Gain {mana}3."
+    },
+    {
+      "id": "ManaStoneBundle",
+      "name": "Mana Stone Bundle",
+      "race": "",
+      "effect": "Gain {mana}9."
+    },
+    {
+      "id": "ManaWeaver",
+      "name": "Mana Weaver",
+      "race": "Human",
+      "effect": "<b>Produce:</b> {mana}<b>+1</b>"
+    },
+    {
+      "id": "Master",
+      "name": "Master",
+      "race": "Human",
+      "effect": ""
+    },
+    {
+      "id": "MasterAssassin",
+      "name": "Master Assassin",
+      "race": "Human",
+      "effect": "<b>Stealth</b>. Killing another unit grants {gold}1 and <b>Stealth</b>."
+    },
+    {
+      "id": "MerchantCaravan",
+      "name": "Merchant Caravan",
+      "race": "",
+      "effect": "<b>Produce:</b> {gold}<b>+3</b>"
+    },
+    {
+      "id": "Meteor",
+      "name": "Meteor",
+      "race": "",
+      "effect": "Deal magic damage to the entire enemy board."
+    },
+    {
+      "id": "Microreactor",
+      "name": "Microreactor",
+      "race": "",
+      "effect": "For your next 3 turns,\n<b>Produce:</b> {power}<b>+1</b>."
+    },
+    {
+      "id": "Mimic",
+      "name": "Mimic",
+      "race": "",
+      "effect": "When destroyed, grant your opponent {gold}+1."
+    },
+    {
+      "id": "MurimGrandStrategist",
+      "name": "Murim Grand Strategist",
+      "race": "Human",
+      "effect": "Friendly units gain +20 ATK."
+    },
+    {
+      "id": "NanoMachine",
+      "name": "Nano Machine",
+      "race": "",
+      "effect": "A chosen non-Master unit restores HP at the end of your turn."
+    },
+    {
+      "id": "Nuclear",
+      "name": "Nuclear",
+      "race": "",
+      "effect": "Deal fixed damage to the entire enemy board and inflict <b>Fallout</b> on enemy units."
+    },
+    {
+      "id": "NuclearPowerPlant",
+      "name": "Nuclear Power Plant",
+      "race": "",
+      "effect": "<b>Produce:</b> {power}<b>+3</b>. When destroyed, deal 30 physical damage to the entire board."
+    },
+    {
+      "id": "OrcBerserker",
+      "name": "Orc Berserker",
+      "race": "Orc",
+      "effect": "<b>Berserker</b>"
+    },
+    {
+      "id": "OrcChieftain",
+      "name": "Orc Chieftain",
+      "race": "Orc",
+      "effect": "All friendly Orcs gain +10 ATK and +10 HP."
+    },
+    {
+      "id": "OrcShaman",
+      "name": "Orc Shaman",
+      "race": "Orc",
+      "effect": "<b>{mdef}10</b>. All friendly Orcs gain +10 HP."
+    },
+    {
+      "id": "OrcWarchief",
+      "name": "Orc Warchief",
+      "race": "Orc",
+      "effect": "<b>Indomitable, {mdef}{pdef}10</b>. All friendly Orcs gain +30 ATK."
+    },
+    {
+      "id": "OrcWarrior",
+      "name": "Orc Warrior",
+      "race": "Orc",
+      "effect": ""
+    },
+    {
+      "id": "Orge",
+      "name": "Ogre",
+      "race": "",
+      "effect": ""
+    },
+    {
+      "id": "Phoenix",
+      "name": "Phoenix",
+      "race": "Beast",
+      "effect": "<b>Flying</b>. Once per turn, revives upon death."
+    },
+    {
+      "id": "PlasmaShield",
+      "name": "Plasma Shield",
+      "race": "",
+      "effect": "Grant <b>{pdef}+10</b> to a chosen non-Master target."
+    },
+    {
+      "id": "PowerBank",
+      "name": "Power Bank",
+      "race": "",
+      "effect": "Gain {power}6."
+    },
+    {
+      "id": "PowerPlant",
+      "name": "Power Plant",
+      "race": "",
+      "effect": "<b>Active:</b> Once per turn, pay {gold}1 to gain {power}2."
+    },
+    {
+      "id": "PowerSatellite",
+      "name": "Power Satellite",
+      "race": "",
+      "effect": "Adjacent summons have their <b>Power Upkeep</b> waived."
+    },
+    {
+      "id": "R-320",
+      "name": "R-320",
+      "race": "Machine",
+      "effect": "<b>Active:</b> Once per turn, restore 20 HP to Machine units in the same column."
+    },
+    {
+      "id": "RPG",
+      "name": "RPG",
+      "race": "",
+      "effect": "Deal physical damage to a chosen summon."
+    },
+    {
+      "id": "RandomBox",
+      "name": "Random Box",
+      "race": "",
+      "effect": "Gain 3 of a random resource:\n{mana}, {qi}, or {power}."
+    },
+    {
+      "id": "RandomMachine",
+      "name": "Random Machine",
+      "race": "",
+      "effect": "<b>Produce:</b>\n{mana}<color=#5B1BFF>3</color> or {qi}<color=#117A1C>3</color> or {power}<color=#E02008>3</color>"
+    },
+    {
+      "id": "ReboundingQi",
+      "name": "Trap-Rebounding Qi",
+      "race": "",
+      "effect": "{qi}<b><color=#117A1C>2</color> Trap:</b> When an enemy unit attacks your unit, cancel the attack and deal physical damage to it."
+    },
+    {
+      "id": "RedDragon",
+      "name": "Red Dragon",
+      "race": "Dragon",
+      "effect": "<b>Flying</b>. At the end of your turn, deal 20 magic damage to the entire enemy board."
+    },
+    {
+      "id": "Salamander",
+      "name": "Salamander",
+      "race": "Beast",
+      "effect": ""
+    },
+    {
+      "id": "Sangun",
+      "name": "Sangun",
+      "race": "Beast",
+      "effect": "All friendly Beasts gain +10 ATK."
+    },
+    {
+      "id": "ScoutDrone",
+      "name": "Scout Drone",
+      "race": "Machine",
+      "effect": "<b>Flying</b>. At the start of your turn, draw 1 card."
+    },
+    {
+      "id": "ShaolinAbbot",
+      "name": "Shaolin Abbot",
+      "race": "Human",
+      "effect": "<b>{pdef}20, Indomitable</b>"
+    },
+    {
+      "id": "Shaolin_1st_Disciple",
+      "name": "Shaolin 1st Disciple",
+      "race": "Human",
+      "effect": "<b>Indomitable</b>"
+    },
+    {
+      "id": "Shieldbearer",
+      "name": "Shieldbearer",
+      "race": "Human",
+      "effect": "<b>Shielder</b>"
+    },
+    {
+      "id": "Skeleton",
+      "name": "Skeleton",
+      "race": "Undead",
+      "effect": "<b>Revive</b>"
+    },
+    {
+      "id": "SkeletonArcher",
+      "name": "Skeleton Archer",
+      "race": "Undead",
+      "effect": "<b>Revive</b>"
+    },
+    {
+      "id": "SkyBattleship",
+      "name": "Sky Battleship",
+      "race": "Machine",
+      "effect": "<b>Flying, Power Upkeep: 3</b>"
+    },
+    {
+      "id": "StalactiteMilk",
+      "name": "Stalactite Milk",
+      "race": "",
+      "effect": "Fully restore a chosen non-Master unit's HP and remove all status effects."
+    },
+    {
+      "id": "StarAbsorbingTome",
+      "name": "Star-Absorbing Tome",
+      "race": "",
+      "effect": "Grant <b>Lifesteal</b> to a chosen unit. Costs {qi}<color=#117A1C>8</color> if used on a Master."
+    },
+    {
+      "id": "StealthBomber",
+      "name": "Stealth Bomber",
+      "race": "Machine",
+      "effect": "<b>Flying, Stealth, Power Upkeep: 2</b>. Gains <b>Stealth</b> when attacking a building."
+    },
+    {
+      "id": "SummonTrap",
+      "name": "Trap-Summon Trap",
+      "race": "",
+      "effect": "{gold}<b><color=#C87810>1</color> Trap:</b> When the enemy summons a unit, deal physical damage to it."
+    },
+    {
+      "id": "Tank",
+      "name": "Tank",
+      "race": "Machine",
+      "effect": "<b>{pdef}10, Power Upkeep: 2</b>"
+    },
+    {
+      "id": "TenThousandYearSnowGinseng",
+      "name": "10,000-Year Snow Ginseng",
+      "race": "",
+      "effect": "For your next 3 turns,\n<b>Produce:</b> {qi}<b>+3</b>."
+    },
+    {
+      "id": "TimedBomb",
+      "name": "Timed Bomb",
+      "race": "",
+      "effect": "At the start of the 3rd turn from now, deal physical damage to all enemy tiles."
+    },
+    {
+      "id": "TrapMirrorField",
+      "name": "Trap-Mirror Field",
+      "race": "",
+      "effect": "{mana}<b><color=#5B1BFF>2</color> Trap:</b> When an enemy unit attacks your unit, cancel the attack and deal magic damage equal to its ATK back to it."
+    },
+    {
+      "id": "TrapReturn",
+      "name": "Trap-Return",
+      "race": "",
+      "effect": "{gold}<b><color=#C87810>4</color> Trap:</b> When an enemy non-Master unit attacks your Master, cancel the attack and return it to hand."
+    },
+    {
+      "id": "Troll",
+      "name": "Troll",
+      "race": "",
+      "effect": "<b>{pdef}10</b>"
+    },
+    {
+      "id": "Unicorn",
+      "name": "Unicorn",
+      "race": "Beast",
+      "effect": "<b>Piercing</b>"
+    },
+    {
+      "id": "Vampire",
+      "name": "Vampire",
+      "race": "Vampire",
+      "effect": "<b>Lifesteal</b>"
+    },
+    {
+      "id": "Werewolf",
+      "name": "Werewolf",
+      "race": "Beast",
+      "effect": "<b>Replicate</b>. Gains +10 ATK for each other friendly Werewolf."
+    },
+    {
+      "id": "WhitePhosphorusGrenade",
+      "name": "White Phosphorus",
+      "race": "",
+      "effect": "Choose a 2x2 area. For 10 turns, deal physical damage to those tiles at turn end."
+    },
+    {
+      "id": "Zombie",
+      "name": "Zombie",
+      "race": "Undead",
+      "effect": "When this kills an enemy unit, turn it into a 20/1 Zombie under your control."
+    },
+    {
+      "id": "firebolt",
+      "name": "Firebolt",
+      "race": "",
+      "effect": "Deal magic damage to 1 chosen tile."
+    }
+  ]
+}
