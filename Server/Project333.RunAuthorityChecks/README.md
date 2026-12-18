@@ -1,4 +1,4 @@
-# After333 run authority regression checks
+# 33OR3 run authority regression checks
 
 This package is intended to live at `Server/Project333.RunAuthorityChecks`.
 It tests the retired client result upload endpoint, battle participant binding, durable result delivery, connection stability, connection guards, and the normal server result/reward path.

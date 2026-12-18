@@ -5,11 +5,14 @@ using Project333.PvpServer.Runs;
 
 namespace Project333.PvpServer.Challenges;
 
-/// <summary>Server-owned, durable admissions scoped to the paid run. Results are settled by BattleResultStore.</summary>
-public sealed class AiChallengeService(DbConnectionFactory connectionFactory)
+/// <summary>Server-owned, durable Bonus Dungeon admissions scoped to the paid run (one per run since 2026-12-12,
+/// CC-20261212-06). Results are settled by BattleResultStore.</summary>
+public sealed partial class AiChallengeService(DbConnectionFactory connectionFactory)
 {
-    public const int RunLimit = 3;
+    public const int RunLimit = 1;
     public const int WinResourceGold = 10;
+    public const string BonusKind = "bonus";
+    public const string DailyKind = "daily";
     public async Task<AiChallengeStartResponse> StartAsync(
         Guid accountId, AiChallengeStartRequest request, CancellationToken cancellationToken)
     {
@@ -31,6 +34,8 @@ public sealed class AiChallengeService(DbConnectionFactory connectionFactory)
         var previous = await ReadAttemptAsync(db, tx, accountId, requestId: request.RequestId, cancellationToken: cancellationToken);
         if (previous != null)
         {
+            if (previous.Kind != BonusKind)
+                throw Error("ai_challenge_request_conflict", "A challenge request cannot be reused for another dungeon.");
             EnsureBinding(previous, runId, deckId);
             var replay = await ResponseAsync(db, tx, accountId, previous, true, cancellationToken);
             await tx.CommitAsync(cancellationToken);
@@ -40,6 +45,8 @@ public sealed class AiChallengeService(DbConnectionFactory connectionFactory)
         var pending = await ReadAttemptAsync(db, tx, accountId, pendingOnly: true, cancellationToken: cancellationToken);
         if (pending != null)
         {
+            if (pending.Kind != BonusKind)
+                throw Error("ai_challenge_pending", "Finish the reserved Daily Dungeon battle first.");
             EnsureBinding(pending, runId, deckId);
             // Persist the alias too: replaying this second request after completion must still return this attempt.
             await SaveRequestAsync(db, tx, accountId, request.RequestId, pending.AttemptId, cancellationToken);
@@ -80,7 +87,7 @@ public sealed class AiChallengeService(DbConnectionFactory connectionFactory)
                 throw Error("battle_already_active", "Finish or reconnect to the current battle before starting a challenge.");
         }
         if (await RemainingAsync(db, tx, accountId, runId, cancellationToken) <= 0)
-            throw Error("ai_challenge_run_limit", "All three Gold Dungeon attempts for this run have been used.");
+            throw Error("ai_challenge_run_limit", "The Bonus Dungeon attempt for this run has already been used.");
 
         var attempt = new AiChallengeAttemptDto(Guid.NewGuid(), "challenge-" + Guid.NewGuid().ToString("N"), runId, deckId, "reserved");
         await using (var insert = new NpgsqlCommand("""
@@ -110,11 +117,18 @@ public sealed class AiChallengeService(DbConnectionFactory connectionFactory)
         await using var tx = await db.BeginTransactionAsync(cancellationToken);
         await LockWalletAsync(db, tx, accountId, cancellationToken);
         var runId = await ReadCurrentRunAsync(db, tx, accountId, cancellationToken);
-        var pending = await ReadAttemptAsync(db, tx, accountId, pendingOnly: true, cancellationToken: cancellationToken);
+        var pending = await ReadAttemptAsync(db, tx, accountId, pendingOnly: true, cancellationToken: cancellationToken, kind: BonusKind);
         var remaining = runId.HasValue
             ? await RemainingAsync(db, tx, accountId, runId.Value, cancellationToken) : 0;
         await tx.CommitAsync(cancellationToken);
         return new(RunLimit, remaining, runId, pending);
+    }
+
+    // Any reserved or active dungeon battle (Bonus or Daily) blocks normal matchmaking.
+    public async Task<bool> HasPendingAttemptAsync(Guid accountId, CancellationToken cancellationToken)
+    {
+        await using var db = await connectionFactory.OpenConnectionAsync(cancellationToken);
+        return await ReadAttemptAsync(db, null, accountId, pendingOnly: true, cancellationToken: cancellationToken) != null;
     }
 
     public async Task<AiChallengeAttemptDto?> FindAttemptAsync(Guid accountId, Guid attemptId, CancellationToken cancellationToken)
@@ -127,10 +141,10 @@ public sealed class AiChallengeService(DbConnectionFactory connectionFactory)
         Guid accountId, Guid attemptId, string matchId, CancellationToken cancellationToken)
     {
         await using var db = await connectionFactory.OpenConnectionAsync(cancellationToken);
-        await using var command = new NpgsqlCommand("""
+        await using var command = new NpgsqlCommand($"""
             update ai_challenge_attempts set status='active', joined_at=coalesce(joined_at,clock_timestamp())
             where id=@id and account_id=@account and match_id=@match and status in ('reserved','active')
-            returning id,match_id,run_id,deck_id,status,resource_gold_awarded,result_id,won;
+            returning {AttemptColumns};
             """, db);
         command.Parameters.AddWithValue("id", attemptId);
         command.Parameters.AddWithValue("account", accountId);
@@ -145,7 +159,7 @@ public sealed class AiChallengeService(DbConnectionFactory connectionFactory)
         string reason, CancellationToken cancellationToken)
     {
         if (refundAttempt && reason != "server_cancel")
-            throw new InvalidOperationException("Only a server outage/maintenance cancellation refunds a Gold Dungeon.");
+            throw new InvalidOperationException("Only a server outage/maintenance cancellation refunds a Bonus Dungeon.");
         if (reason is not ("server_cancel" or "join_failed"))
             throw new InvalidOperationException("Invalid challenge cancellation reason.");
         await using var db = await connectionFactory.OpenConnectionAsync(cancellationToken);
@@ -193,7 +207,7 @@ public sealed class AiChallengeService(DbConnectionFactory connectionFactory)
     {
         await using var count = new NpgsqlCommand("""
             select count(*) from ai_challenge_attempts
-            where account_id=@account and run_id=@run and refunded_at is null;
+            where account_id=@account and run_id=@run and challenge_kind='bonus' and refunded_at is null;
             """, db, tx);
         count.Parameters.AddWithValue("account", account);
         count.Parameters.AddWithValue("run", runId);
@@ -216,11 +230,12 @@ public sealed class AiChallengeService(DbConnectionFactory connectionFactory)
 
     private static async Task<AiChallengeAttemptDto?> ReadAttemptAsync(NpgsqlConnection db, NpgsqlTransaction? tx,
         Guid accountId, Guid? requestId = null, Guid? attemptId = null, bool pendingOnly = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, string? kind = null)
     {
-        await using var command = new NpgsqlCommand("""
-            select id,match_id,run_id,deck_id,status,resource_gold_awarded,result_id,won from ai_challenge_attempts a
+        await using var command = new NpgsqlCommand($"""
+            select {AttemptColumns} from ai_challenge_attempts a
             where account_id=@account
+              and (@kind is null or challenge_kind=@kind)
               and (@request is null or exists(select 1 from ai_challenge_requests q
                   where q.account_id=@account and q.request_id=@request and q.attempt_id=a.id))
               and (@id is null or id=@id)
@@ -230,15 +245,28 @@ public sealed class AiChallengeService(DbConnectionFactory connectionFactory)
         command.Parameters.AddWithValue("account", accountId);
         command.Parameters.AddWithValue("request", NpgsqlDbType.Uuid, requestId.HasValue ? requestId.Value : DBNull.Value);
         command.Parameters.AddWithValue("id", NpgsqlDbType.Uuid, attemptId.HasValue ? attemptId.Value : DBNull.Value);
+        command.Parameters.AddWithValue("kind", NpgsqlDbType.Text, (object?)kind ?? DBNull.Value);
         command.Parameters.AddWithValue("pending", pendingOnly);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken) ? ReadAttempt(reader) : null;
     }
 
+    // Run id column 2 is the paid run (Bonus) or the daily draft (Daily, CC-20261212-08): the battle join binds either.
+    private const string AttemptColumns =
+        "id,match_id,coalesce(run_id,daily_draft_id),deck_id,status,resource_gold_awarded,result_id,won,run_win_awarded," +
+        "challenge_kind,daily_reward_kind,tickets_awarded,stardust_awarded,pack_card_ids::text," +
+        "surplus_gold_awarded,surplus_conversions::text,pack_id_awarded";
+
     private static AiChallengeAttemptDto ReadAttempt(NpgsqlDataReader reader) =>
         new(reader.GetGuid(0), reader.GetString(1), reader.GetGuid(2), reader.GetGuid(3), reader.GetString(4),
             checked((int)reader.GetInt64(5)), reader.IsDBNull(6) ? null : reader.GetGuid(6),
-            reader.IsDBNull(7) ? null : reader.GetBoolean(7));
+            reader.IsDBNull(7) ? null : reader.GetBoolean(7), reader.GetBoolean(8),
+            reader.GetString(9), reader.IsDBNull(10) ? null : reader.GetString(10), reader.GetInt32(11),
+            reader.GetInt64(12), reader.IsDBNull(13) ? null
+                : System.Text.Json.JsonSerializer.Deserialize<string[]>(reader.GetString(13)),
+            reader.GetInt64(14), reader.IsDBNull(15) ? null
+                : System.Text.Json.JsonSerializer.Deserialize<Economy.CardCopyConversionDto[]>(reader.GetString(15)),
+            reader.IsDBNull(16) ? null : reader.GetString(16));
 
     private static async Task SaveRequestAsync(NpgsqlConnection db, NpgsqlTransaction tx, Guid account,
         Guid request, Guid attempt, CancellationToken ct)

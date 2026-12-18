@@ -64,6 +64,11 @@ namespace UnityEngine.Networking
 }
 namespace Project333.Runtime.Application.Accounts
 {
+    // CC-20261213-02: ServerShopClient sends the shown card pack price from the server economy config.
+    static class EconomyConfigState
+    {
+        public static long CardPackGoldCost = 33;
+    }
     static class AccountSessionState
     {
         public static string AccountId, SessionToken="test";

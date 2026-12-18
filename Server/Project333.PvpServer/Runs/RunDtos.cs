@@ -124,6 +124,12 @@ public sealed record RerollDraftOfferResponse(
     string RequestId,
     bool Replayed);
 
+// AG-20261213-01 (docs/economy_design.md §8): one opened card pack in a run-end reward, keeping its
+// kind (general_5, rarity_*_5) and exact draw order so receipt replays match the original reveal.
+public sealed record OpenedCardPackDto(
+    string PackKind,
+    IReadOnlyList<string> CardIds);
+
 public sealed record RewardGrantDto(
     Guid Id,
     string SourceType,
@@ -134,7 +140,13 @@ public sealed record RewardGrantDto(
     IReadOnlyDictionary<string, int> PackRewards,
     IReadOnlyList<RewardItemDto> CardRewardItems,
     IReadOnlyList<RewardItemDto> PackRewardItems,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    long StardustDelta = 0,
+    // CC-20261213-03: copies that became gold (already had every copy for Lv.3), paid on top of ResourceGoldDelta.
+    long SurplusGoldDelta = 0,
+    IReadOnlyList<Project333.PvpServer.Economy.CardCopyConversionDto>? SurplusConversions = null,
+    // AG-20261213-01: opened general + rarity milestone packs for pack-grouped reveal and replay.
+    IReadOnlyList<OpenedCardPackDto>? OpenedPacks = null);
 
 public sealed record RewardItemDto(
     string Id,

@@ -86,7 +86,8 @@ public sealed record AuthAccountDto(
 
 public sealed record WalletDto(
     long ResourceGold,
-    int Tickets);
+    int Tickets,
+    long Stardust = 0);
 
 public sealed record CollectionSummaryDto(
     int OwnedCardKinds,
@@ -134,12 +135,21 @@ public sealed record LinkGoogleResponse(
     WalletDto Wallet);
 
 public sealed record PurchaseTicketRequest(
-    int TicketCount, string? RequestId = null);
+    int TicketCount, string? RequestId = null, long? ExpectedUnitGoldCost = null);
 
 public sealed record PurchaseTicketResponse(
     AuthAccountDto Account,
     WalletDto Wallet,
     int TicketCount,
+    long ResourceGoldCost, string RequestId, bool Replayed = false);
+
+public sealed record PurchaseStardustRequest(
+    int StardustCount, string? RequestId = null, long? ExpectedUnitGoldCost = null);
+
+public sealed record PurchaseStardustResponse(
+    AuthAccountDto Account,
+    WalletDto Wallet,
+    int StardustCount,
     long ResourceGoldCost, string RequestId, bool Replayed = false);
 
 public sealed record MeResponse(
@@ -155,7 +165,9 @@ public sealed record MeResponse(
     DeckSummaryDto? LatestDeck,
     IReadOnlyList<string> LatestDeckCardIds,
     IReadOnlyList<string> LatestDraftPickCardIds,
-    IReadOnlyList<string> LatestDraftOfferCardIds);
+    IReadOnlyList<string> LatestDraftOfferCardIds,
+    Project333.PvpServer.Economy.EconomyConfigDto? Economy = null,
+    IReadOnlyList<Project333.PvpServer.Shop.PackInventoryItemDto>? PackInventory = null);
 
 public sealed record AuthenticatedAccount(
     AuthAccountDto Account,

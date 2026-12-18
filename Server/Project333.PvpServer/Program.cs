@@ -15,6 +15,7 @@ using Project333.PvpServer.BattleSessions;
 using Project333.PvpServer.BattleResults;
 using Project333.PvpServer.Cards;
 using Project333.PvpServer.Challenges;
+using Project333.PvpServer.DailyDungeon;
 using Project333.PvpServer.Gifts;
 using Project333.PvpServer.Matchmaking;
 using Project333.PvpServer.Messages;
@@ -49,11 +50,15 @@ builder.Services.AddHttpClient<GoogleDesktopAuthorizationCodeExchanger>(client =
 });
 builder.Services.AddSingleton<GuestAuthService>();
 builder.Services.AddSingleton<RewardedAdService>();
+builder.Services.AddSingleton<Project333.PvpServer.Economy.EconomyConfigService>();
+builder.Services.AddSingleton<CardCopyPurchaseService>();
 builder.Services.AddSingleton<RunStartService>();
 builder.Services.AddSingleton<CardUpgradeService>();
 builder.Services.AddSingleton<CardPackService>();
+builder.Services.AddSingleton<PackInventoryService>();
 builder.Services.AddSingleton<GiftInboxService>();
 builder.Services.AddSingleton<AiChallengeService>();
+builder.Services.AddSingleton<DailyDungeonService>();
 builder.Services.AddSingleton<BattleCardUpgradeLevelService>();
 builder.Services.AddSingleton<PvpMatchmakingService>();
 builder.Services.AddSingleton<PvpBattlePersistenceService>();
@@ -94,6 +99,7 @@ var serverNoticeProvider = new ServerNoticeProvider(
 var guestAuthService = app.Services.GetRequiredService<GuestAuthService>();
 var runStartService = app.Services.GetRequiredService<RunStartService>();
 var aiChallengeService = app.Services.GetRequiredService<AiChallengeService>();
+var dailyDungeonService = app.Services.GetRequiredService<DailyDungeonService>();
 var battleCardUpgradeLevelService = app.Services.GetRequiredService<BattleCardUpgradeLevelService>();
 var pvpMatchmakingService = app.Services.GetRequiredService<PvpMatchmakingService>();
 var pvpBattlePersistenceService = app.Services.GetRequiredService<PvpBattlePersistenceService>();
@@ -126,7 +132,7 @@ app.UseWebSockets(new WebSocketOptions
 
 app.MapGet("/", () => Results.Json(new
 {
-    Name = "After333 PvP Server",
+    Name = "33OR3 PvP Server",
     Status = "Running",
     Health = "/health",
     ServerStatus = "/server/status",
@@ -136,7 +142,7 @@ app.MapGet("/", () => Results.Json(new
 
 app.MapGet("/health", () => Results.Json(new
 {
-    Name = "After333 PvP Server",
+    Name = "33OR3 PvP Server",
     Status = "Ok",
     ServerTimeUtc = DateTimeOffset.UtcNow.ToString("O")
 }, jsonOptions));
@@ -158,7 +164,7 @@ app.MapGet("/server/status", async (
 
     return Results.Json(new
     {
-        Name = "After333 PvP Server",
+        Name = "33OR3 PvP Server",
         Status = isOk ? "Ok" : "Degraded",
         ServerTimeUtc = DateTimeOffset.UtcNow.ToString("O"),
         Version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "unknown",
@@ -406,6 +412,101 @@ app.MapGet("/ai-challenge/attempts/{attemptId:guid}", async (Guid attemptId, Htt
             ? AuthErrorResult("ai_challenge_not_found", "The challenge does not exist for this account.", StatusCodes.Status404NotFound)
             : Results.Json(attempt, jsonOptions);
     }
+    catch (AuthServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex)); }
+    catch (RunServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, StatusCodes.Status409Conflict); }
+});
+
+// Daily Dungeon (요일 던전, CC-20261212-08): docs/daily_dungeon.md.
+app.MapGet("/daily-dungeon/status", async (HttpContext context) =>
+{
+    if (!dailyDungeonService.IsDatabaseConfigured)
+        return AuthErrorResult("db_not_configured", "Account APIs require PostgreSQL.", StatusCodes.Status503ServiceUnavailable);
+    try
+    {
+        var account = await guestAuthService.GetCurrentAccountAsync(
+            context.Request.Headers.Authorization.ToString(), context.RequestAborted);
+        return Results.Json(await dailyDungeonService.GetStatusAsync(account.Account.Id, context.RequestAborted), jsonOptions);
+    }
+    catch (AuthServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex)); }
+    catch (RunServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, StatusCodes.Status409Conflict); }
+});
+
+app.MapPost("/daily-dungeon/draft/start", async (HttpContext context) =>
+{
+    if (!dailyDungeonService.IsDatabaseConfigured)
+        return AuthErrorResult("db_not_configured", "Account APIs require PostgreSQL.", StatusCodes.Status503ServiceUnavailable);
+    try
+    {
+        var account = await guestAuthService.GetCurrentAccountAsync(
+            context.Request.Headers.Authorization.ToString(), context.RequestAborted);
+        await guestAuthService.EnsureNicknameChosenAsync(account.Account.Id, context.RequestAborted);
+        return Results.Json(await dailyDungeonService.StartDraftAsync(account.Account.Id, context.RequestAborted), jsonOptions);
+    }
+    catch (AuthServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex)); }
+    catch (RunServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, StatusCodes.Status409Conflict); }
+});
+
+app.MapPost("/daily-dungeon/draft/select", async (HttpContext context) =>
+{
+    if (!dailyDungeonService.IsDatabaseConfigured)
+        return AuthErrorResult("db_not_configured", "Account APIs require PostgreSQL.", StatusCodes.Status503ServiceUnavailable);
+    try
+    {
+        var account = await guestAuthService.GetCurrentAccountAsync(
+            context.Request.Headers.Authorization.ToString(), context.RequestAborted);
+        var request = await JsonSerializer.DeserializeAsync<DailyDungeonSelectRequest>(
+            context.Request.Body, jsonOptions, context.RequestAborted);
+        return Results.Json(await dailyDungeonService.SelectAsync(account.Account.Id, request, context.RequestAborted), jsonOptions);
+    }
+    catch (JsonException) { return AuthErrorResult("invalid_json", "The Daily Dungeon request is invalid.", StatusCodes.Status400BadRequest); }
+    catch (AuthServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex)); }
+    catch (RunServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, StatusCodes.Status409Conflict); }
+});
+
+app.MapPost("/daily-dungeon/draft/reroll", async (HttpContext context) =>
+{
+    if (!dailyDungeonService.IsDatabaseConfigured)
+        return AuthErrorResult("db_not_configured", "Account APIs require PostgreSQL.", StatusCodes.Status503ServiceUnavailable);
+    try
+    {
+        var account = await guestAuthService.GetCurrentAccountAsync(
+            context.Request.Headers.Authorization.ToString(), context.RequestAborted);
+        var request = await JsonSerializer.DeserializeAsync<DailyDungeonRerollRequest>(
+            context.Request.Body, jsonOptions, context.RequestAborted);
+        return Results.Json(await dailyDungeonService.RerollAsync(account.Account.Id, request, context.RequestAborted), jsonOptions);
+    }
+    catch (JsonException) { return AuthErrorResult("invalid_json", "The Daily Dungeon request is invalid.", StatusCodes.Status400BadRequest); }
+    catch (AuthServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex)); }
+    catch (RunServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, StatusCodes.Status409Conflict); }
+});
+
+app.MapPost("/daily-dungeon/start", async (HttpContext context) =>
+{
+    if (!guestAuthService.IsDatabaseConfigured)
+        return AuthErrorResult("db_not_configured", "Account APIs require PostgreSQL.", StatusCodes.Status503ServiceUnavailable);
+    try
+    {
+        var account = await guestAuthService.GetCurrentAccountAsync(
+            context.Request.Headers.Authorization.ToString(), context.RequestAborted);
+        var request = await JsonSerializer.DeserializeAsync<DailyDungeonStartRequest>(
+            context.Request.Body, jsonOptions, context.RequestAborted);
+        if (request == null)
+            return AuthErrorResult("invalid_request", "A Daily Dungeon start request is required.", StatusCodes.Status400BadRequest);
+        await guestAuthService.EnsureNicknameChosenAsync(account.Account.Id, context.RequestAborted);
+        var accountId = account.Account.Id.ToString("D");
+        using var admission = await sessionManager.AcquireAccountJoinAsync(accountId, context.RequestAborted);
+        var existing = sessionManager.FindConnectedPvpSession(accountId);
+        var reconnect = sessionManager.FindReconnectStatus(accountId);
+        var aiBattle = sessionManager.FindConnectedSession(accountId, useServerAiOpponent: true);
+        var aiReconnect = sessionManager.FindReconnectStatus(accountId, useServerAiOpponent: true);
+        if (existing != null || reconnect != null ||
+            (aiBattle != null && aiBattle.AiChallengeAttemptId == null) ||
+            (aiReconnect != null && aiReconnect.GameMode != "ai_challenge"))
+            return AuthErrorResult("battle_reconnect_required", "Finish the existing battle before entering the Daily Dungeon.", StatusCodes.Status409Conflict);
+
+        return Results.Json(await aiChallengeService.StartDailyAsync(account.Account.Id, request, context.RequestAborted), jsonOptions);
+    }
+    catch (JsonException) { return AuthErrorResult("invalid_json", "The Daily Dungeon request is invalid.", StatusCodes.Status400BadRequest); }
     catch (AuthServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex)); }
     catch (RunServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, StatusCodes.Status409Conflict); }
 });
@@ -911,7 +1012,9 @@ app.MapPost("/account/delete", async (HttpContext context, GuestAuthService auth
 app.MapGet("/me", async (
     HttpContext context,
     GuestAuthService guestAuthService,
-    RunStartService runStartService) =>
+    RunStartService runStartService,
+    Project333.PvpServer.Economy.EconomyConfigService economyConfig,
+    PackInventoryService packInventoryService) =>
 {
     if (!guestAuthService.IsDatabaseConfigured || !runStartService.IsDatabaseConfigured)
     {
@@ -929,6 +1032,9 @@ app.MapGet("/me", async (
         var activeRunState = await runStartService.GetLatestRunStateForAccountAsync(
             account.Account.Id,
             context.RequestAborted);
+        var packInventory = await packInventoryService.GetInventoryForAccountAsync(
+            account.Account.Id,
+            context.RequestAborted);
         return Results.Json(new MeResponse(
             account.Account,
             account.Wallet,
@@ -942,13 +1048,19 @@ app.MapGet("/me", async (
             activeRunState.LatestDeck,
             activeRunState.LatestDeckCardIds,
             activeRunState.LatestDraftPickCardIds,
-            activeRunState.LatestDraftOfferCardIds), jsonOptions);
+            activeRunState.LatestDraftOfferCardIds,
+            await economyConfig.GetConfigAsync(context.RequestAborted),
+            packInventory), jsonOptions);
     }
     catch (AuthServiceException ex)
     {
         return AuthErrorResult(ex.Code, ex.Message, StatusCodes.Status401Unauthorized);
     }
 });
+
+// CC-20261213-02: the economy numbers the app displays (prices, upgrade costs, rewards). No account needed.
+app.MapGet("/economy/config", async (HttpContext context, Project333.PvpServer.Economy.EconomyConfigService economyConfig) =>
+    Results.Json(await economyConfig.GetConfigAsync(context.RequestAborted), jsonOptions));
 
 
 app.MapPost("/account/operations/resolve", async (HttpContext context, GuestAuthService auth, DbConnectionFactory db) =>
@@ -1005,6 +1117,58 @@ app.MapGet("/shop/card-pack-purchases/{requestId}", async (HttpContext context, 
         return AuthErrorResult(ex.Code, ex.Message, ex.Code == "request_id_conflict" ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest);
     }
     catch (Npgsql.NpgsqlException) { return AuthErrorResult("card_pack_service_unavailable", "카드팩 구매 내역을 잠시 확인할 수 없습니다.", StatusCodes.Status503ServiceUnavailable); }
+});
+
+// AG-20261213-02: Unopened card-pack inventory & authoritative opening endpoints.
+app.MapGet("/packs/inventory", async (HttpContext context, GuestAuthService auth, PackInventoryService packInventory) =>
+{
+    if (!packInventory.IsDatabaseConfigured)
+        return AuthErrorResult("db_not_configured", "Account APIs require PostgreSQL.", StatusCodes.Status503ServiceUnavailable);
+    try
+    {
+        var account = await auth.GetCurrentAccountAsync(context.Request.Headers.Authorization.ToString(), context.RequestAborted);
+        return Results.Json(await packInventory.GetInventoryAsync(account, context.RequestAborted), jsonOptions);
+    }
+    catch (AuthServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex)); }
+    catch (Npgsql.NpgsqlException) { return AuthErrorResult("card_pack_service_unavailable", "보유 카드팩 정보를 잠시 확인할 수 없습니다.", StatusCodes.Status503ServiceUnavailable); }
+});
+
+app.MapPost("/packs/open", async (HttpContext context, GuestAuthService auth, PackInventoryService packInventory) =>
+{
+    if (!packInventory.IsDatabaseConfigured)
+        return AuthErrorResult("db_not_configured", "Account APIs require PostgreSQL.", StatusCodes.Status503ServiceUnavailable);
+    try
+    {
+        var account = await auth.GetCurrentAccountAsync(context.Request.Headers.Authorization.ToString(), context.RequestAborted);
+        var request = await JsonSerializer.DeserializeAsync<OpenCardPackRequest>(context.Request.Body, jsonOptions, context.RequestAborted);
+        return Results.Json(await packInventory.OpenAsync(account, request, context.RequestAborted), jsonOptions);
+    }
+    catch (JsonException) { return AuthErrorResult("invalid_json", "Invalid JSON.", StatusCodes.Status400BadRequest); }
+    catch (AuthServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex)); }
+    catch (CardPackServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, ex.StatusCode); }
+    catch (AccountOperationException ex)
+    {
+        return AuthErrorResult(ex.Code, ex.Message, ex.Code == "request_id_conflict" ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest);
+    }
+    catch (Npgsql.NpgsqlException) { return AuthErrorResult("card_pack_service_unavailable", "카드팩을 잠시 개봉할 수 없습니다.", StatusCodes.Status503ServiceUnavailable); }
+});
+
+app.MapGet("/packs/openings/{requestId}", async (HttpContext context, string requestId, GuestAuthService auth, PackInventoryService packInventory) =>
+{
+    if (!packInventory.IsDatabaseConfigured)
+        return AuthErrorResult("db_not_configured", "Account APIs require PostgreSQL.", StatusCodes.Status503ServiceUnavailable);
+    try
+    {
+        var account = await auth.GetCurrentAccountAsync(context.Request.Headers.Authorization.ToString(), context.RequestAborted);
+        return Results.Json(await packInventory.GetOpeningAsync(account, requestId, context.RequestAborted), jsonOptions);
+    }
+    catch (AuthServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex)); }
+    catch (CardPackServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, ex.StatusCode); }
+    catch (AccountOperationException ex)
+    {
+        return AuthErrorResult(ex.Code, ex.Message, ex.Code == "request_id_conflict" ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest);
+    }
+    catch (Npgsql.NpgsqlException) { return AuthErrorResult("card_pack_service_unavailable", "카드팩 개봉 내역을 잠시 확인할 수 없습니다.", StatusCodes.Status503ServiceUnavailable); }
 });
 
 // Only account-owned listing and claiming are public. Dispatch is a local administrator CLI.
@@ -1094,7 +1258,65 @@ app.MapPost("/wallet/purchase-ticket", async (
         var statusCode = ex.Code switch
         {
             "insufficient_resource_gold" => StatusCodes.Status409Conflict,
+            "client_update_required" => StatusCodes.Status409Conflict,
+            "price_changed" => StatusCodes.Status409Conflict,
             "invalid_ticket_count" => StatusCodes.Status400BadRequest,
+            _ => StatusCodes.Status401Unauthorized
+        };
+        return AuthErrorResult(ex.Code, ex.Message, statusCode);
+    }
+});
+
+// 2026-12-12 (CC-20261212-07): Stardust (upgrade material) for 33 account gold each.
+app.MapPost("/wallet/purchase-stardust", async (
+    HttpContext context,
+    GuestAuthService guestAuthService) =>
+{
+    if (!guestAuthService.IsDatabaseConfigured)
+    {
+        return AuthErrorResult(
+            "db_not_configured",
+            "PROJECT333_DB_CONNECTION is not set. Account APIs require PostgreSQL.",
+            StatusCodes.Status503ServiceUnavailable);
+    }
+
+    PurchaseStardustRequest? request = null;
+    if (context.Request.ContentLength != 0)
+    {
+        try
+        {
+            request = await JsonSerializer.DeserializeAsync<PurchaseStardustRequest>(
+                context.Request.Body,
+                jsonOptions,
+                context.RequestAborted);
+        }
+        catch (JsonException ex)
+        {
+            return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest);
+        }
+    }
+
+    try
+    {
+        var account = await guestAuthService.GetCurrentAccountAsync(
+            context.Request.Headers.Authorization.ToString(),
+            context.RequestAborted);
+        var response = await guestAuthService.PurchaseStardustAsync(account, request, context.RequestAborted);
+        return Results.Json(response, jsonOptions);
+    }
+    catch (AccountOperationException ex)
+    {
+        return AuthErrorResult(ex.Code, ex.Message, ex.Code == "request_id_conflict"
+            ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest);
+    }
+    catch (AuthServiceException ex)
+    {
+        var statusCode = ex.Code switch
+        {
+            "insufficient_resource_gold" => StatusCodes.Status409Conflict,
+            "client_update_required" => StatusCodes.Status409Conflict,
+            "price_changed" => StatusCodes.Status409Conflict,
+            "invalid_stardust_count" => StatusCodes.Status400BadRequest,
             _ => StatusCodes.Status401Unauthorized
         };
         return AuthErrorResult(ex.Code, ex.Message, statusCode);
@@ -1310,11 +1532,34 @@ app.MapPost("/cards/upgrade", async (
             "card_definition_not_found" => StatusCodes.Status404NotFound,
             "insufficient_card_copies" => StatusCodes.Status409Conflict,
             "insufficient_resource_gold" => StatusCodes.Status409Conflict,
+            "insufficient_stardust" => StatusCodes.Status409Conflict,
             "max_level_reached" => StatusCodes.Status409Conflict,
             "card_upgrade_conflict" => StatusCodes.Status409Conflict,
+            "client_update_required" => StatusCodes.Status409Conflict,
+            "price_changed" => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status400BadRequest
         };
         return AuthErrorResult(ex.Code, ex.Message, statusCode);
+    }
+});
+
+// CC-20261213-03: buy copies of one card for account gold (docs/economy_design.md §5).
+app.MapPost("/cards/purchase-copies", async (HttpContext context, GuestAuthService auth, CardCopyPurchaseService copies) =>
+{
+    if (!auth.IsDatabaseConfigured || !copies.IsDatabaseConfigured)
+        return AuthErrorResult("db_not_configured", "Account APIs require PostgreSQL.", StatusCodes.Status503ServiceUnavailable);
+    try
+    {
+        var request = await JsonSerializer.DeserializeAsync<PurchaseCardCopiesRequest>(context.Request.Body, jsonOptions, context.RequestAborted);
+        var account = await auth.GetCurrentAccountAsync(context.Request.Headers.Authorization.ToString(), context.RequestAborted);
+        return Results.Json(await copies.PurchaseAsync(account, request, context.RequestAborted), jsonOptions);
+    }
+    catch (JsonException) { return AuthErrorResult("invalid_json", "Invalid JSON.", StatusCodes.Status400BadRequest); }
+    catch (AuthServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex)); }
+    catch (CardCopyPurchaseServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, ex.StatusCode); }
+    catch (AccountOperationException ex)
+    {
+        return AuthErrorResult(ex.Code, ex.Message, ex.Code == "request_id_conflict" ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest);
     }
 });
 
@@ -1769,7 +2014,7 @@ app.Map("/battle", async (
             new BattleEventDto
             {
                 EventType = BattleEventType.StateChanged,
-                Message = "Connected to After333 PvP test server."
+                Message = "Connected to 33OR3 PvP test server."
             }
         }
     }, jsonOptions, connectionLifetime.Token);
@@ -2046,7 +2291,7 @@ app.Map("/battle", async (
                         envelope.IsReconnectAttempt ? "battle_reconnect_expired" : "ai_challenge_required",
                         envelope.IsReconnectAttempt
                             ? "The previous battle has ended or was canceled. Return to the run screen."
-                            : "Start a Gold Dungeon from the run screen, or join normal matchmaking.",
+                            : "Start a Bonus Dungeon from the run screen, or join normal matchmaking.",
                         jsonOptions, connectionLifetime.Token);
                     continue;
                 }
@@ -2063,10 +2308,11 @@ app.Map("/battle", async (
                 {
                     var challengeStatus = await aiChallengeService.GetStatusAsync(
                         authenticatedAccount!.Account.Id, connectionLifetime.Token);
-                    if (challengeStatus.PendingAttempt != null)
+                    if (challengeStatus.PendingAttempt != null ||
+                        await aiChallengeService.HasPendingAttemptAsync(authenticatedAccount!.Account.Id, connectionLifetime.Token))
                     {
                         await SendErrorAsync(connection, "ai_challenge_pending",
-                            "Finish the reserved Gold Dungeon before starting normal matchmaking.",
+                            "Finish the reserved Bonus Dungeon before starting normal matchmaking.",
                             jsonOptions, connectionLifetime.Token);
                         continue;
                     }
@@ -2088,11 +2334,18 @@ app.Map("/battle", async (
                 {
                     try
                     {
-                        joinDeckCardIds = await runStartService.LoadBattleDeckCardIdsAsync(
-                            authenticatedAccount,
-                            envelope.RunId,
-                            envelope.DeckId,
-                            connectionLifetime.Token);
+                        // A Daily Dungeon admission (CC-20261212-08) binds the daily draft in the RunId slot.
+                        joinDeckCardIds = challengeAttempt?.Kind == AiChallengeService.DailyKind
+                            ? await dailyDungeonService.LoadBattleDeckCardIdsAsync(
+                                authenticatedAccount,
+                                envelope.RunId,
+                                envelope.DeckId,
+                                connectionLifetime.Token)
+                            : await runStartService.LoadBattleDeckCardIdsAsync(
+                                authenticatedAccount,
+                                envelope.RunId,
+                                envelope.DeckId,
+                                connectionLifetime.Token);
                     }
                     catch (RunServiceException ex)
                     {
@@ -2561,7 +2814,7 @@ app.Map("/battle", async (
     }
 });
 
-Console.WriteLine($"After333 PvP test server listening on {listenUrl}");
+Console.WriteLine($"33OR3 PvP test server listening on {listenUrl}");
 await app.RunAsync();
 
 static async Task DisconnectBattleConnectionAsync(

@@ -40,11 +40,16 @@ static class RunRewardReplayChecks
         {
             var f = await Seed("terminal-" + wins + "-" + losses, wins, losses);
             var claim = await Claim(f);
+            var expectedPackKinds = Project333.PvpServer.Economy.EconomyRules.RunOpenedCardPackKinds(wins);
             Require(claim.Run.Id == f.RunId && claim.Run.RewardClaimedAt.HasValue &&
-                claim.Reward.ResourceGoldDelta == wins * 3 && claim.Reward.TicketDelta == 0 &&
-                claim.Reward.CardRewards.Values.Sum() == wins * 3 &&
-                claim.Wallet.ResourceGold == 100 + wins * 3 && claim.Wallet.Tickets == 2,
-                "Claim did not use the authoritative terminal run totals.");
+                // This service uses no PROJECT333_RUN_REWARD_RESOURCE_GOLD_PER_WIN, so the code default (10, CC-20261213-02) applies.
+                claim.Reward.ResourceGoldDelta == wins * 10 && claim.Reward.TicketDelta == 0 &&
+                // AG-20261213-02: earned general + cumulative rarity milestone packs are credited unopened to user_pack_inventory.
+                claim.Reward.CardRewards.Values.Sum() == 0 &&
+                (claim.Reward.OpenedPacks?.Count ?? 0) == 0 &&
+                claim.Reward.PackRewards.Values.Sum() == expectedPackKinds.Count &&
+                claim.Wallet.ResourceGold == 100 + wins * 10 && claim.Wallet.Tickets == 2,
+                "Claim did not credit the authoritative terminal run gold and unopened packs.");
             await AssertPersisted(f, claim);
             var committed = await Snapshot(f.Account.Account.Id);
             var replay = await Claim(f); // Recreated service simulates a lost reply and restart.
@@ -55,13 +60,39 @@ static class RunRewardReplayChecks
             pass("terminal-" + wins + "-" + losses + "-atomic-once-only-payment-and-original-receipt-replay");
         }
 
+        // AG-20261213-02: configured direct card rewards (if any) still apply spare-copy conversion when all cards are complete,
+        // while run packs (2 general + 1 common at 3 wins) credit user_pack_inventory untouched until opened.
+        var spare = await Seed("spare-copies", 3, 3);
+        var rewardable = Project333.PvpServer.BattleSessions.PrototypeCardDefinitions.LoadCardDefinitionDatabase().Cards!
+            .Where(Project333.PvpServer.Cards.RewardCardEligibility.IsRewardableCard).ToArray();
+        foreach (var card in rewardable)
+            await Sql("insert into user_card_collection(account_id,card_id,copy_count,upgrade_level) values(@id,@card,43,0) on conflict(account_id,card_id) do update set copy_count=43,upgrade_level=0",
+                ("id", spare.Account.Account.Id), ("card", card.Id));
+        var spareClaim = await Claim(spare, Service(Config(("PROJECT333_RUN_REWARD_CARD_REWARDS", "Goblin:3"))));
+        var spareCopies = spareClaim.Reward.SurplusConversions?.Sum(c => c.Copies) ?? 0;
+        Require(spareClaim.Reward.CardRewards.Values.Sum() == 0 && spareCopies == 3 &&
+            spareClaim.Reward.PackRewards.Values.Sum() == 3 &&
+            spareClaim.Reward.SurplusGoldDelta == 3 &&
+            spareClaim.Wallet.ResourceGold == 100 + 3 * 10 + 3 &&
+            (long)(await Scalar("select coalesce(sum(resource_gold_delta),0)::bigint from account_transactions where account_id=@id and transaction_type='surplus_conversion' and source_id=@grant",
+                ("id", spare.Account.Account.Id), ("grant", spareClaim.Reward.Id)))! == 3,
+            "Complete cards in configured run rewards convert to gold while run packs credit user_pack_inventory.");
+        var spareReplay = await Claim(spare);
+        Require(spareReplay.Reward.SurplusGoldDelta == spareClaim.Reward.SurplusGoldDelta &&
+            (spareReplay.Reward.SurplusConversions?.Sum(c => c.Copies) ?? 0) == 3 &&
+            SameReceipt(spareClaim.Reward, spareReplay.Reward) &&
+            spareReplay.Wallet.ResourceGold == spareClaim.Wallet.ResourceGold,
+            "A replayed run reward must show the same converted copies and packs without paying again.");
+        pass("run-end packs credit inventory and complete direct card rewards become gold once and replay the same receipt");
+
         var original = await Seed("original-config-and-items", 1, 3);
         var originalConfig = Config(("PROJECT333_RUN_REWARD_RESOURCE_GOLD_BASE", "7"),
             ("PROJECT333_RUN_REWARD_TICKETS_BASE", "2"), ("PROJECT333_RUN_REWARD_CARD_REWARDS", "firebolt:2"),
             ("PROJECT333_RUN_REWARD_PACK_REWARDS", "recovery_test_pack:2"));
         var paid = await Claim(original, Service(originalConfig));
-        Require(paid.Reward.ResourceGoldDelta == 10 && paid.Reward.TicketDelta == 2 &&
-            paid.Reward.CardRewards.Values.Sum() == 5 && paid.Reward.PackRewards["recovery_test_pack"] == 2,
+        Require(paid.Reward.ResourceGoldDelta == 17 && paid.Reward.TicketDelta == 2 &&
+            paid.Reward.CardRewards.Values.Sum() == 2 && paid.Reward.PackRewards["recovery_test_pack"] == 2 &&
+            paid.Reward.PackRewards[Project333.PvpServer.Economy.EconomyRules.GeneralCardPackKind] == 1,
             "Original configured card/pack reward was not saved.");
         await Sql("update user_wallets set resource_gold=0,tickets=0 where account_id=@id; update user_card_collection set copy_count=7 where account_id=@id and card_id='firebolt';",
             ("id", original.Account.Account.Id));
@@ -74,8 +105,9 @@ static class RunRewardReplayChecks
             replayPaid.Wallet.ResourceGold == 0 && replayPaid.Wallet.Tickets == 0 &&
             await Snapshot(original.Account.Account.Id) == afterSpending,
             "Replay used changed reward configuration, stale wallet or restored spent copies.");
-        Require(replayPaid.Reward.CardRewardItems.Sum(i => i.Count) == 5 &&
-            replayPaid.Reward.PackRewardItems.Single().Id == "recovery_test_pack",
+        Require(replayPaid.Reward.CardRewardItems.Sum(i => i.Count) == 2 &&
+            replayPaid.Reward.PackRewardItems.Any(i => i.Id == "recovery_test_pack" && i.Count == 2) &&
+            replayPaid.Reward.PackRewardItems.Any(i => i.Id == Project333.PvpServer.Economy.EconomyRules.GeneralCardPackKind && i.Count == 1),
             "Receipt replay did not reconstruct the original display item arrays.");
         pass("lost-reply-after-spending-keeps-original-gold-card-pack-receipt-and-current-zero-wallet");
 
@@ -83,7 +115,7 @@ static class RunRewardReplayChecks
         var claims = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Claim(concurrent)));
         Require(claims.Select(c => c.Reward.Id).Distinct().Count() == 1 &&
             claims.All(c => SameReceipt(c.Reward, claims[0].Reward)) &&
-            claims.All(c => c.Wallet.ResourceGold == 109), "Concurrent clicks received different rolls or balances.");
+            claims.All(c => c.Wallet.ResourceGold == 130), "Concurrent clicks received different rolls or balances.");
         await AssertPersisted(concurrent, claims[0]);
         pass("eight-concurrent-independent-claims-share-one-stored-receipt-and-one-payment");
 
@@ -184,11 +216,11 @@ static class RunRewardReplayChecks
             await Sql("""
                 insert into accounts(id,display_name,account_kind) values(@id,@name,'registered');
                 insert into user_wallets(account_id,resource_gold,tickets) values(@id,100,2);
-                insert into user_card_collection(account_id,card_id,copy_count,upgrade_level) values(@id,'firebolt',11,4);
+                insert into user_card_collection(account_id,card_id,copy_count,upgrade_level) values(@id,'firebolt',11,0);
                 insert into draft_runs(id,account_id,status,mode,wins,losses) values(@run,@id,@status,'pve',@wins,@losses);
                 """, ("id", id), ("run", run), ("name", "synthetic-reward-" + label), ("status", status), ("wins", wins), ("losses", losses));
             return new Fixture(new AuthenticatedAccount(new AuthAccountDto(id, "synthetic-reward-" + label, "registered"),
-                new WalletDto(100, 2), new CollectionSummaryDto(1, new[] { new OwnedCardDto("firebolt", 11, 4) })), run);
+                new WalletDto(100, 2), new CollectionSummaryDto(1, new[] { new OwnedCardDto("firebolt", 11, 0) })), run);
         }
         async Task AssertPersisted(Fixture f, ClaimRunRewardsResponse response)
         {
@@ -230,8 +262,23 @@ static class RunRewardReplayChecks
     static bool SameReceipt(RewardGrantDto a, RewardGrantDto b) => a.Id == b.Id &&
         a.SourceType == b.SourceType && a.SourceId == b.SourceId && a.CreatedAt == b.CreatedAt &&
         a.ResourceGoldDelta == b.ResourceGoldDelta && a.TicketDelta == b.TicketDelta &&
+        a.StardustDelta == b.StardustDelta && a.SurplusGoldDelta == b.SurplusGoldDelta &&
         a.CardRewards.OrderBy(i => i.Key, StringComparer.Ordinal).SequenceEqual(b.CardRewards.OrderBy(i => i.Key, StringComparer.Ordinal)) &&
         a.PackRewards.OrderBy(i => i.Key, StringComparer.Ordinal).SequenceEqual(b.PackRewards.OrderBy(i => i.Key, StringComparer.Ordinal)) &&
-        a.CardRewardItems.SequenceEqual(b.CardRewardItems) && a.PackRewardItems.SequenceEqual(b.PackRewardItems);
+        a.CardRewardItems.SequenceEqual(b.CardRewardItems) && a.PackRewardItems.SequenceEqual(b.PackRewardItems) &&
+        SameOpenedPacks(a.OpenedPacks, b.OpenedPacks);
+
+    static bool SameOpenedPacks(IReadOnlyList<OpenedCardPackDto>? a, IReadOnlyList<OpenedCardPackDto>? b)
+    {
+        var left = a ?? Array.Empty<OpenedCardPackDto>();
+        var right = b ?? Array.Empty<OpenedCardPackDto>();
+        if (left.Count != right.Count) return false;
+        for (var i = 0; i < left.Count; i++)
+        {
+            if (left[i].PackKind != right[i].PackKind || !left[i].CardIds.SequenceEqual(right[i].CardIds))
+                return false;
+        }
+        return true;
+    }
     sealed record Fixture(AuthenticatedAccount Account, Guid RunId);
 }

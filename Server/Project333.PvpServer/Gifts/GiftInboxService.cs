@@ -6,7 +6,9 @@ using System.Text.Json;
 using Npgsql;
 using NpgsqlTypes;
 using Project333.PvpServer.Auth;
+using Project333.PvpServer.Economy;
 using Project333.PvpServer.Persistence.Db;
+using Project333.PvpServer.Shop;
 
 namespace Project333.PvpServer.Gifts;
 
@@ -17,6 +19,8 @@ namespace Project333.PvpServer.Gifts;
 public sealed class GiftInboxService
 {
     public const int PageSize = 50;
+    public const int MaxPacksPerKind = 500;
+    private static readonly JsonSerializerOptions PackJsonOptions = new() { PropertyNameCaseInsensitive = true };
     private readonly DbConnectionFactory _connectionFactory;
 
     public GiftInboxService(DbConnectionFactory connectionFactory)
@@ -95,9 +99,9 @@ public sealed class GiftInboxService
         const string campaignSql = """
             with dispatch_clock as (select clock_timestamp() as at_utc)
             insert into gift_campaigns(
-                id, request_hash, title, message, tickets, resource_gold,
+                id, request_hash, title, message, tickets, resource_gold, stardust, pack_rewards,
                 all_existing_accounts, target_account_ids, admin_reason, created_at, expires_at)
-            select @id, @hash, @title, @message, @tickets, @gold,
+            select @id, @hash, @title, @message, @tickets, @gold, @stardust, @packRewards,
                 @allAccounts, @accountIds, @reason, at_utc, @expires
             from dispatch_clock where @expires is null or @expires > at_utc
             on conflict (id) do nothing
@@ -112,6 +116,9 @@ public sealed class GiftInboxService
             command.Parameters.AddWithValue("message", request.Message);
             command.Parameters.AddWithValue("tickets", request.Tickets);
             command.Parameters.AddWithValue("gold", request.ResourceGold);
+            command.Parameters.AddWithValue("stardust", request.Stardust);
+            command.Parameters.AddWithValue("packRewards", NpgsqlDbType.Jsonb,
+                JsonSerializer.Serialize(request.CardPacks ?? Array.Empty<PackInventoryItemDto>()));
             AddTargets(command, request);
             command.Parameters.AddWithValue("reason", request.Reason);
             command.Parameters.AddWithValue("expires", NpgsqlDbType.TimestampTz,
@@ -178,7 +185,7 @@ public sealed class GiftInboxService
         }
         const string sql = """
             select c.id, c.title, c.message, c.tickets, c.resource_gold,
-                   i.delivered_at, c.expires_at, i.claimed_at
+                   i.delivered_at, c.expires_at, i.claimed_at, c.stardust, c.pack_rewards::text
             from gift_inbox i join gift_campaigns c on c.id = i.gift_id
             where i.account_id = @accountId
               and (not @hasCursor or (i.delivered_at, i.gift_id) < (@cursorDate, @cursorId))
@@ -196,9 +203,12 @@ public sealed class GiftInboxService
             {
                 var expires = ReadNullableDate(reader, 6);
                 var claimed = ReadNullableDate(reader, 7);
+                var cardPacks = ParseStoredPackRewards(reader.IsDBNull(9) ? null : reader.GetString(9));
                 gifts.Add(new GiftInboxItemDto(reader.GetGuid(0).ToString("D"), reader.GetString(1), reader.GetString(2),
                     reader.GetInt32(3), reader.GetInt64(4), ReadDate(reader, 5), expires, claimed,
-                    claimed.HasValue ? "claimed" : expires.HasValue && expires.Value <= now ? "expired" : "unclaimed"));
+                    claimed.HasValue ? "claimed" : expires.HasValue && expires.Value <= now ? "expired" : "unclaimed",
+                    reader.GetInt64(8),
+                    cardPacks));
             }
         }
         string? nextCursor = null;
@@ -222,20 +232,22 @@ public sealed class GiftInboxService
         // Two claims, two devices, or a replay can only commit one credit.
         WalletDto wallet;
         await using (var command = new NpgsqlCommand(
-            "select resource_gold, tickets from user_wallets where account_id = @accountId for update;", connection, transaction))
+            "select resource_gold, tickets, stardust from user_wallets where account_id = @accountId for update;", connection, transaction))
         {
             command.Parameters.AddWithValue("accountId", accountId);
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             if (!await reader.ReadAsync(cancellationToken))
                 throw new GiftInboxException("gift_wallet_unavailable", "The account wallet is unavailable.", 409);
-            wallet = new WalletDto(reader.GetInt64(0), reader.GetInt32(1));
+            wallet = new WalletDto(reader.GetInt64(0), reader.GetInt32(1), reader.GetInt64(2));
         }
         int tickets;
         long gold;
+        long stardust;
         DateTimeOffset? claimedAt;
         DateTimeOffset? expiresAt;
+        IReadOnlyList<PackInventoryItemDto> packRewards;
         const string giftSql = """
-            select c.tickets, c.resource_gold, c.expires_at, i.claimed_at
+            select c.tickets, c.resource_gold, c.expires_at, i.claimed_at, c.stardust, c.pack_rewards::text
             from gift_inbox i join gift_campaigns c on c.id = i.gift_id
             where i.account_id = @accountId and i.gift_id = @giftId
             for update of i;
@@ -251,11 +263,14 @@ public sealed class GiftInboxService
             gold = reader.GetInt64(1);
             expiresAt = ReadNullableDate(reader, 2);
             claimedAt = ReadNullableDate(reader, 3);
+            stardust = reader.GetInt64(4);
+            packRewards = ParseStoredPackRewards(reader.IsDBNull(5) ? null : reader.GetString(5));
         }
         if (claimedAt.HasValue)
         {
+            var currentInventory = await PackInventoryService.LoadInventoryAsync(connection, transaction, accountId, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return new GiftClaimResponse(giftId.ToString("D"), true, wallet);
+            return new GiftClaimResponse(giftId.ToString("D"), true, wallet, currentInventory);
         }
         // One server/database clock reading, after lock waits, controls both expiry
         // validation and the resulting receipt/ledger/wallet timestamps.
@@ -265,33 +280,52 @@ public sealed class GiftInboxService
         WalletDto newWallet;
         try
         {
-            newWallet = new WalletDto(checked(wallet.ResourceGold + gold), checked(wallet.Tickets + tickets));
+            newWallet = new WalletDto(checked(wallet.ResourceGold + gold), checked(wallet.Tickets + tickets),
+                checked(wallet.Stardust + stardust));
         }
         catch (OverflowException)
         {
             throw new GiftInboxException("gift_wallet_limit", "The wallet cannot hold the gift items.", 409);
         }
         const string creditSql = """
-            update user_wallets set resource_gold = @gold, tickets = @tickets, updated_at = @now
+            update user_wallets set resource_gold = @gold, tickets = @tickets, stardust = @stardust, updated_at = @now
             where account_id = @accountId;
             update gift_inbox set claimed_at = @now where gift_id = @giftId and account_id = @accountId;
-            insert into account_transactions(account_id, transaction_type, resource_gold_delta, ticket_delta,
+            insert into account_transactions(account_id, transaction_type, resource_gold_delta, ticket_delta, stardust_delta,
                 source_table, source_id, created_at)
-            values (@accountId, 'admin_adjustment', @goldDelta, @ticketDelta, 'gift_inbox', @giftId, @now);
+            values (@accountId, 'admin_adjustment', @goldDelta, @ticketDelta, @stardustDelta, 'gift_inbox', @giftId, @now);
             """;
         await using (var command = new NpgsqlCommand(creditSql, connection, transaction))
         {
             command.Parameters.AddWithValue("gold", newWallet.ResourceGold);
             command.Parameters.AddWithValue("tickets", newWallet.Tickets);
+            command.Parameters.AddWithValue("stardust", newWallet.Stardust);
             command.Parameters.AddWithValue("now", now);
             command.Parameters.AddWithValue("accountId", accountId);
             command.Parameters.AddWithValue("giftId", giftId);
             command.Parameters.AddWithValue("goldDelta", gold);
             command.Parameters.AddWithValue("ticketDelta", tickets);
+            command.Parameters.AddWithValue("stardustDelta", stardust);
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
+        foreach (var pack in packRewards)
+        {
+            await PackInventoryService.GrantPacksAsync(connection, transaction, accountId, pack.PackId, pack.Quantity, cancellationToken);
+            await using var packLedger = new NpgsqlCommand("""
+                insert into account_transactions(account_id, transaction_type, pack_id, pack_count_delta,
+                    source_table, source_id, created_at)
+                values (@accountId, 'admin_adjustment', @packId, @packDelta, 'gift_inbox_packs', @giftId, @now);
+                """, connection, transaction);
+            packLedger.Parameters.AddWithValue("accountId", accountId);
+            packLedger.Parameters.AddWithValue("packId", pack.PackId);
+            packLedger.Parameters.AddWithValue("packDelta", pack.Quantity);
+            packLedger.Parameters.AddWithValue("giftId", giftId);
+            packLedger.Parameters.AddWithValue("now", now);
+            await packLedger.ExecuteNonQueryAsync(cancellationToken);
+        }
+        var updatedInventory = await PackInventoryService.LoadInventoryAsync(connection, transaction, accountId, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new GiftClaimResponse(giftId.ToString("D"), false, newWallet);
+        return new GiftClaimResponse(giftId.ToString("D"), false, newWallet, updatedInventory);
     }
 
     private static GiftSendRequest Normalize(GiftSendRequest request)
@@ -302,8 +336,11 @@ public sealed class GiftInboxService
         var title = ValidateText(request.Title, 80, "title", allowNewlines: false, required: true);
         var message = ValidateText(request.Message, 1000, "message", allowNewlines: true, required: false);
         var reason = ValidateText(request.Reason, 300, "reason", allowNewlines: true, required: true);
-        if (request.Tickets < 0 || request.ResourceGold < 0 || request.Tickets == 0 && request.ResourceGold == 0)
-            throw new GiftInboxException("gift_items_invalid", "A gift must contain a positive number of tickets or Resource Gold.");
+        var normalizedPacks = NormalizeCardPacks(request.CardPacks);
+        if (request.Tickets < 0 || request.ResourceGold < 0 || request.Stardust < 0
+            || request.Tickets == 0 && request.ResourceGold == 0 && request.Stardust == 0 && normalizedPacks.Count == 0)
+            throw new GiftInboxException("gift_items_invalid",
+                "A gift must contain a positive number of tickets, Resource Gold, Stardust or card packs.");
         var targets = (request.AccountIds ?? Array.Empty<Guid>()).OrderBy(id => id.ToString("D"), StringComparer.Ordinal).ToArray();
         if (targets.Length > 1000 || targets.Any(id => id == Guid.Empty) || targets.Distinct().Count() != targets.Length
             || request.AllExistingAccounts && targets.Length != 0 || !request.AllExistingAccounts && targets.Length == 0)
@@ -314,7 +351,56 @@ public sealed class GiftInboxService
             // PostgreSQL timestamptz stores microseconds. Canonicalize before hashing.
             expires = new DateTimeOffset(expires.Value.Ticks - expires.Value.Ticks % 10, TimeSpan.Zero);
         }
-        return request with { Title = title, Message = message, Reason = reason, AccountIds = targets, ExpiresAtUtc = expires };
+        return request with
+        {
+            Title = title,
+            Message = message,
+            Reason = reason,
+            AccountIds = targets,
+            ExpiresAtUtc = expires,
+            CardPacks = normalizedPacks.Count > 0 ? normalizedPacks : null
+        };
+    }
+
+    private static IReadOnlyList<PackInventoryItemDto> NormalizeCardPacks(IReadOnlyList<PackInventoryItemDto>? rawPacks)
+    {
+        if (rawPacks == null || rawPacks.Count == 0) return Array.Empty<PackInventoryItemDto>();
+        var merged = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in rawPacks)
+        {
+            if (item == null || string.IsNullOrWhiteSpace(item.PackId) || item.Quantity <= 0)
+                throw new GiftInboxException("gift_packs_invalid", "Each card pack attachment requires a valid pack ID and positive quantity.");
+            var packId = item.PackId.Trim().ToLowerInvariant();
+            if (!EconomyRules.TryResolveCardPackSpec(packId, out _, out _))
+                throw new GiftInboxException("gift_packs_invalid", $"Unknown card pack kind: '{item.PackId}'.");
+            merged.TryGetValue(packId, out var prev);
+            var sum = (long)prev + item.Quantity;
+            if (sum > MaxPacksPerKind)
+                throw new GiftInboxException("gift_packs_invalid", $"Card pack quantity for '{packId}' cannot exceed {MaxPacksPerKind}.");
+            merged[packId] = (int)sum;
+        }
+        var ordered = new List<PackInventoryItemDto>(merged.Count);
+        foreach (var canonicalId in EconomyRules.AllCardPackKinds)
+        {
+            if (merged.TryGetValue(canonicalId, out var qty) && qty > 0)
+                ordered.Add(new PackInventoryItemDto(canonicalId, qty));
+        }
+        return ordered;
+    }
+
+    private static IReadOnlyList<PackInventoryItemDto> ParseStoredPackRewards(string? rawJson)
+    {
+        if (string.IsNullOrWhiteSpace(rawJson) || rawJson == "[]") return Array.Empty<PackInventoryItemDto>();
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<List<PackInventoryItemDto>>(rawJson, PackJsonOptions);
+            if (parsed == null || parsed.Count == 0) return Array.Empty<PackInventoryItemDto>();
+            return parsed.Where(p => p != null && !string.IsNullOrWhiteSpace(p.PackId) && p.Quantity > 0).ToArray();
+        }
+        catch (JsonException)
+        {
+            return Array.Empty<PackInventoryItemDto>();
+        }
     }
 
     private static string ValidateText(string? value, int maxLength, string field, bool allowNewlines, bool required)

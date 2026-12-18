@@ -13,7 +13,7 @@ public sealed record NicknameChangeResult(
 public sealed partial class GuestAuthService
 {
     // Off by default: the app shipped before this feature has no nickname window, so the server
-    // only refuses run / Gold Dungeon starts once the new app is out and this is set to true.
+    // only refuses run / Bonus Dungeon starts once the new app is out and this is set to true.
     public const string NicknameEnforcementSetting = "PROJECT333_REQUIRE_NICKNAME";
 
     public bool IsNicknameEnforced => IsEnabledSetting(_configuration[NicknameEnforcementSetting]);
@@ -110,7 +110,7 @@ public sealed partial class GuestAuthService
         return new NicknameChangeResult(profile, previousNickname, wasRequired);
     }
 
-    // Server-side backstop for run and Gold Dungeon starts (only while PROJECT333_REQUIRE_NICKNAME is on).
+    // Server-side backstop for run and Bonus Dungeon starts (only while PROJECT333_REQUIRE_NICKNAME is on).
     public async Task EnsureNicknameChosenAsync(Guid accountId, CancellationToken cancellationToken)
     {
         if (!IsNicknameEnforced) return;

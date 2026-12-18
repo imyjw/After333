@@ -79,6 +79,9 @@ static class ServerRestartCancellationChecks
     public static async Task HoldAcrossRestart(HttpClient http, NpgsqlConnection db, CancellationToken ct)
     {
         var accounts = JsonSerializer.Deserialize<TestAccount[]>(File.ReadAllText(Path.Combine(Root, "restart-battle-accounts.json")))!;
+        // The Bonus Dungeon allows one admission per run (2026-12-12). parallel-3 already used its admission in
+        // PveReconnectChecks, so parallel-4 (never admitted) holds the solo challenge across the restart.
+        accounts = new[] { accounts[0], accounts[1], accounts[3], accounts[2] };
         using var first = await Open(ct); using var second = await Open(ct); using var solo = await Open(ct);
         await Send(first, Join(accounts[0], "", false), ct);
         var assigned = await ReadUntil(first, m => m.HasAssignedSeat, ct);

@@ -24,6 +24,7 @@ internal static class ShopCardPackClientChecks
             {
                 id=RequestId(r);
                 Require(r.Method=="POST"&&r.Url==Url+"/shop/purchase-card-pack","Wrong purchase route or method.");
+                Require(ExpectedPrice(r)==33,"Purchase must send the price the app showed (CC-20261213-02).");
                 Require(PendingAccountOperation.HasPending(Url,ServerShopClient.OperationType),"Purchase intent not saved before HTTP.");
                 Require(PendingCardPackPresentation.GetRequestId(Url,Owner)==id&&PlayerPrefs.Saves>=3,"Unread marker not saved before HTTP.");
                 Require(AccountSessionState.Applied==0&&GuestAuthClient.GetMeCount==0,"Receipt changed collection before /me.");
@@ -282,6 +283,11 @@ internal static class ShopCardPackClientChecks
         else if(change=="cancel")cancelled.Cancel();
     }
     private static MeResponse Me()=>new(){ResolvedAccount=new AccountDto{ResolvedId=Owner}};
+    private static long ExpectedPrice(UnityWebRequest request)
+    {
+        using var json=JsonDocument.Parse(Encoding.UTF8.GetString(request.uploadHandler.Bytes));
+        return json.RootElement.GetProperty("ExpectedUnitGoldCost").GetInt64();
+    }
     private static string RequestId(UnityWebRequest request)
     {
         using var json=JsonDocument.Parse(Encoding.UTF8.GetString(request.uploadHandler.Bytes));
@@ -292,7 +298,7 @@ internal static class ShopCardPackClientChecks
     {
         if(defect=="empty")return "";if(defect=="malformed")return "not-json";if(defect=="null")return "null";
         var cards=Cards.ToArray();if(defect=="card")cards[2]="";if(defect=="space")cards[2]=" A-301";
-        return JsonSerializer.Serialize(new{requestId=defect=="request"?Guid.NewGuid().ToString("D"):id,resourceGoldCost=defect=="cost"?32:33,account=new{id=defect=="account"?Guid.NewGuid().ToString("D"):Owner},wallet=defect=="wallet"?null:new{resourceGold=67},cardIds=defect=="count"?cards.Take(9).ToArray():cards});
+        return JsonSerializer.Serialize(new{requestId=defect=="request"?Guid.NewGuid().ToString("D"):id,resourceGoldCost=defect=="cost"?0:33,account=new{id=defect=="account"?Guid.NewGuid().ToString("D"):Owner},wallet=defect=="wallet"?null:new{resourceGold=67},cardIds=defect=="count"?cards.Concat(new[]{"Goblin"}).ToArray():cards});
     }
     private static void Success(UnityWebRequest request,string body){request.result=UnityWebRequest.Result.Success;request.responseCode=200;request.downloadHandler.text=body;}
     private static void SetResolution(string id,string status)=>UnityWebRequest.OnSend=r=>

@@ -121,14 +121,23 @@ public sealed class BattleResultStore(DbConnectionFactory connectionFactory) : I
         {
             wallet.Parameters.AddWithValue("account", accountId);
             if (await wallet.ExecuteScalarAsync(cancellationToken) is not Guid)
-                throw new InvalidOperationException("The Gold Dungeon wallet is missing.");
+                throw new InvalidOperationException("The dungeon wallet is missing.");
         }
-        string status;
+        string status, kind;
+        string? dailyRewardKind;
+        // Bonus Dungeon attempts bind the paid run and its deck; Daily Dungeon attempts (CC-20261212-08) bind the
+        // daily draft and its deck. The battle result's RunId is the run or the daily draft, respectively.
         await using (var attempt = new NpgsqlCommand("""
-            select a.status from ai_challenge_attempts a
-            join draft_runs r on r.id=a.run_id and r.account_id=a.account_id and r.completed_deck_id=a.deck_id
-            join decks d on d.id=a.deck_id and d.account_id=a.account_id and d.source_run_id=a.run_id
-            where a.id=@id and a.account_id=@account and a.match_id=@match and a.run_id=@run and a.deck_id=@deck
+            select a.status, a.challenge_kind, a.daily_reward_kind from ai_challenge_attempts a
+            where a.id=@id and a.account_id=@account and a.match_id=@match
+              and coalesce(a.run_id,a.daily_draft_id)=@run and a.deck_id=@deck
+              and ((a.challenge_kind='bonus' and exists(
+                        select 1 from draft_runs r join decks d on d.id=a.deck_id and d.account_id=a.account_id
+                            and d.source_run_id=a.run_id
+                        where r.id=a.run_id and r.account_id=a.account_id and r.completed_deck_id=a.deck_id))
+                or (a.challenge_kind='daily' and exists(
+                        select 1 from daily_dungeon_drafts dd
+                        where dd.id=a.daily_draft_id and dd.account_id=a.account_id and dd.deck_id=a.deck_id)))
             for update of a;
             """, connection, transaction))
         {
@@ -137,17 +146,47 @@ public sealed class BattleResultStore(DbConnectionFactory connectionFactory) : I
             attempt.Parameters.AddWithValue("match", result.MatchId);
             attempt.Parameters.AddWithValue("run", Guid.Parse(run.RunId));
             attempt.Parameters.AddWithValue("deck", Guid.Parse(run.DeckId));
-            status = await attempt.ExecuteScalarAsync(cancellationToken) as string
-                ?? throw new InvalidOperationException("The challenge attempt/account/match/run/deck binding is invalid.");
+            await using var reader = await attempt.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+                throw new InvalidOperationException("The challenge attempt/account/match/run/deck binding is invalid.");
+            status = reader.GetString(0);
+            kind = reader.GetString(1);
+            dailyRewardKind = reader.IsDBNull(2) ? null : reader.GetString(2);
         }
         // A refunded, canceled attempt can never be revived by delayed result delivery.
         if (status == "canceled") return false;
         if (status != "active")
-            throw new InvalidOperationException("Only a joined, unfinished Gold Dungeon can record a result.");
+            throw new InvalidOperationException("Only a joined, unfinished dungeon battle can record a result.");
+        if (kind == AiChallengeService.DailyKind)
+            return await CompleteDailyDungeonAsync(connection, transaction, result, run.Won, accountId, attemptId,
+                dailyRewardKind ?? throw new InvalidOperationException("A Daily Dungeon attempt has no reward kind."),
+                cancellationToken);
+
         var reward = run.Won ? AiChallengeService.WinResourceGold : 0;
+        // Bonus Dungeon (2026-12-12, CC-20261212-06): a win is also one win of the bound run. A loss or draw
+        // never adds a run loss. If the run already ended, only the gold is granted.
+        var runWinAwarded = false;
+        if (run.Won)
+        {
+            await using var runWin = new NpgsqlCommand("""
+                update draft_runs
+                set wins = least(33, wins + 1),
+                    status = case when wins + 1 >= 33 then 'completed' else 'in_progress' end,
+                    ended_reason = case when wins + 1 >= 33 then 'wins_33' else ended_reason end,
+                    completed_at = case when wins + 1 >= 33 then coalesce(completed_at, now()) else completed_at end,
+                    updated_at = now()
+                where id = @run and account_id = @account and completed_deck_id = @deck
+                  and status in ('ready', 'in_progress');
+                """, connection, transaction);
+            runWin.Parameters.AddWithValue("run", Guid.Parse(run.RunId));
+            runWin.Parameters.AddWithValue("account", accountId);
+            runWin.Parameters.AddWithValue("deck", Guid.Parse(run.DeckId));
+            runWinAwarded = await runWin.ExecuteNonQueryAsync(cancellationToken) == 1;
+        }
         await using (var settle = new NpgsqlCommand("""
             update ai_challenge_attempts set status='completed', result_id=@result, won=@won,
-                resource_gold_awarded=@reward, ended_reason=@reason, completed_at=clock_timestamp()
+                resource_gold_awarded=@reward, run_win_awarded=@runWin, ended_reason=@reason,
+                completed_at=clock_timestamp()
             where id=@id;
             """, connection, transaction))
         {
@@ -155,6 +194,7 @@ public sealed class BattleResultStore(DbConnectionFactory connectionFactory) : I
             settle.Parameters.AddWithValue("result", result.ResultId);
             settle.Parameters.AddWithValue("won", run.Won);
             settle.Parameters.AddWithValue("reward", reward);
+            settle.Parameters.AddWithValue("runWin", runWinAwarded);
             settle.Parameters.AddWithValue("reason", result.EndedReason);
             await settle.ExecuteNonQueryAsync(cancellationToken);
         }
@@ -171,7 +211,77 @@ public sealed class BattleResultStore(DbConnectionFactory connectionFactory) : I
             credit.Parameters.AddWithValue("id", attemptId);
             await credit.ExecuteNonQueryAsync(cancellationToken);
         }
-        // Deliberately no draft_runs, battle_run_results, reward_grants, collection, or ticket updates.
+        // Deliberately no run losses, battle_run_results, reward_grants, collection, or ticket updates.
+        return true;
+    }
+
+    // Daily Dungeon win rewards: gold 33, one unopened general_5 card pack in user_pack_inventory (AG-20261213-02),
+    // Stardust 1 or tickets 1, by the reward kind fixed at admission. Loss/draw: nothing. Never touches draft_runs.
+    private static async Task<bool> CompleteDailyDungeonAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        BattleResult result, bool won, Guid accountId, Guid attemptId, string rewardKind, CancellationToken cancellationToken)
+    {
+        long gold = 0, stardust = 0;
+        var tickets = 0;
+        string? awardedPackId = null;
+        if (won)
+        {
+            switch (rewardKind)
+            {
+                case Project333.PvpServer.DailyDungeon.DailyDungeonSchedule.Gold:
+                    gold = Project333.PvpServer.DailyDungeon.DailyDungeonSchedule.GoldReward; break;
+                case Project333.PvpServer.DailyDungeon.DailyDungeonSchedule.Stardust:
+                    stardust = Project333.PvpServer.DailyDungeon.DailyDungeonSchedule.StardustReward; break;
+                case Project333.PvpServer.DailyDungeon.DailyDungeonSchedule.Tickets:
+                    tickets = Project333.PvpServer.DailyDungeon.DailyDungeonSchedule.TicketReward; break;
+                case Project333.PvpServer.DailyDungeon.DailyDungeonSchedule.CardPack:
+                    awardedPackId = Project333.PvpServer.Economy.EconomyRules.GeneralCardPackKind;
+                    break;
+                default: throw new InvalidOperationException("Unknown Daily Dungeon reward kind.");
+            }
+        }
+        await using (var settle = new NpgsqlCommand("""
+            update ai_challenge_attempts set status='completed', result_id=@result, won=@won,
+                resource_gold_awarded=@gold, tickets_awarded=@tickets, stardust_awarded=@stardust,
+                pack_card_ids=null, pack_id_awarded=@packId, surplus_gold_awarded=0,
+                surplus_conversions=null, ended_reason=@reason, completed_at=clock_timestamp()
+            where id=@id;
+            """, connection, transaction))
+        {
+            settle.Parameters.AddWithValue("id", attemptId);
+            settle.Parameters.AddWithValue("result", result.ResultId);
+            settle.Parameters.AddWithValue("won", won);
+            settle.Parameters.AddWithValue("gold", gold);
+            settle.Parameters.AddWithValue("tickets", tickets);
+            settle.Parameters.AddWithValue("stardust", stardust);
+            settle.Parameters.AddWithValue("packId", NpgsqlDbType.Text,
+                awardedPackId == null ? DBNull.Value : awardedPackId);
+            settle.Parameters.AddWithValue("reason", result.EndedReason);
+            await settle.ExecuteNonQueryAsync(cancellationToken);
+        }
+        if (!won) return true;
+        await using (var credit = new NpgsqlCommand("""
+            update user_wallets set resource_gold=resource_gold+@gold, tickets=tickets+@tickets,
+                stardust=stardust+@stardust, updated_at=clock_timestamp()
+            where account_id=@account;
+            insert into account_transactions(account_id,transaction_type,resource_gold_delta,ticket_delta,stardust_delta,
+                pack_id,pack_count_delta,source_table,source_id)
+            values (@account,'reward',@gold,@tickets,@stardust,@packId,@packCount,'ai_challenge_attempts',@id);
+            """, connection, transaction))
+        {
+            credit.Parameters.AddWithValue("account", accountId);
+            credit.Parameters.AddWithValue("gold", gold);
+            credit.Parameters.AddWithValue("tickets", tickets);
+            credit.Parameters.AddWithValue("stardust", stardust);
+            credit.Parameters.AddWithValue("packId", NpgsqlDbType.Text, awardedPackId == null ? DBNull.Value : awardedPackId);
+            credit.Parameters.AddWithValue("packCount", NpgsqlDbType.Integer, awardedPackId == null ? DBNull.Value : 1);
+            credit.Parameters.AddWithValue("id", attemptId);
+            await credit.ExecuteNonQueryAsync(cancellationToken);
+        }
+        if (awardedPackId != null)
+        {
+            await Project333.PvpServer.Shop.PackInventoryService.GrantPacksAsync(
+                connection, transaction, accountId, awardedPackId, 1, cancellationToken);
+        }
         return true;
     }
 

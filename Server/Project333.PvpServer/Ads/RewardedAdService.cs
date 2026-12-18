@@ -12,7 +12,8 @@ public sealed class RewardedAdService
     public const string ProviderName = "levelplay";
     public const string DefaultPlacementName = "start_ticket_reward";
     public const int DefaultDailyLimit = 10;
-    public const int DefaultCooldownSeconds = 30;
+    // CC-20261213-02 (docs/economy_design.md §7-4): 5 seconds (was 30); the 10-per-day limit stays.
+    public const int DefaultCooldownSeconds = 5;
     public const int DefaultRewardTicketCount = 1;
     public const int DefaultAttemptTtlMinutes = 30;
 
@@ -628,7 +629,7 @@ public sealed class RewardedAdService
         CancellationToken cancellationToken)
     {
         const string sql = """
-            select resource_gold, tickets
+            select resource_gold, tickets, stardust
             from user_wallets
             where account_id = @accountId
             for update;
@@ -642,7 +643,7 @@ public sealed class RewardedAdService
             throw new InvalidOperationException($"Wallet was not found for account '{accountId}'.");
         }
 
-        return new WalletDto(reader.GetInt64(0), reader.GetInt32(1));
+        return new WalletDto(reader.GetInt64(0), reader.GetInt32(1), reader.GetInt64(2));
     }
 
     private static async Task<int> CountTodayRewardsAsync(
@@ -657,7 +658,8 @@ public sealed class RewardedAdService
             where account_id = @accountId
               and attempt_status = 'granted'
               and rewarded_at >= (
-                  date_trunc('day', now() at time zone 'UTC') at time zone 'UTC');
+                  -- CC-20261213-02: the daily limit resets at Korean midnight (was 00:00 UTC = 09:00 KST).
+                  date_trunc('day', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul');
             """;
 
         await using var command = new NpgsqlCommand(sql, connection, transaction);
@@ -858,7 +860,7 @@ public sealed class RewardedAdService
             set tickets = tickets + @ticketCount,
                 updated_at = now()
             where account_id = @accountId
-            returning resource_gold, tickets;
+            returning resource_gold, tickets, stardust;
             """;
         await using var command = new NpgsqlCommand(sql, connection, transaction);
         command.Parameters.AddWithValue("accountId", accountId);
@@ -869,7 +871,7 @@ public sealed class RewardedAdService
             throw new InvalidOperationException($"Wallet was not found for account '{accountId}'.");
         }
 
-        return new WalletDto(reader.GetInt64(0), reader.GetInt32(1));
+        return new WalletDto(reader.GetInt64(0), reader.GetInt32(1), reader.GetInt64(2));
     }
 
     private static async Task InsertRewardTransactionAsync(

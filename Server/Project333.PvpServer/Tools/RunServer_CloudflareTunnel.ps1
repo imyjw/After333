@@ -17,7 +17,7 @@ param(
     [string]$LevelPlayPrivateKey = $env:PROJECT333_LEVELPLAY_PRIVATE_KEY,
     [string]$LevelPlayRewardedPlacement = "start_ticket_reward",
     [int]$RewardedAdDailyLimit = 10,
-    [int]$RewardedAdCooldownSeconds = 30,
+    [int]$RewardedAdCooldownSeconds = 5,
     [int]$RewardedAdRewardTickets = 1,
     [switch]$DisableStartupRecovery,
     [switch]$VerboseTransportLogs,

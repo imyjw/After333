@@ -384,7 +384,7 @@ public sealed partial class GuestAuthService
         {
             throw new AuthServiceException(
                 "google_identity_taken",
-                "This Google account is already linked to another After333 account.");
+                "This Google account is already linked to another 33OR3 account.");
         }
 
         var accountGoogleIdentity = await FindAccountProviderIdentityAsync(
@@ -401,7 +401,7 @@ public sealed partial class GuestAuthService
         {
             throw new AuthServiceException(
                 "google_identity_already_linked",
-                "This After333 account is already linked to a different Google account.");
+                "This 33OR3 account is already linked to a different Google account.");
         }
 
         Guid identityId;
@@ -685,12 +685,7 @@ public sealed partial class GuestAuthService
             throw new AuthServiceException("invalid_ticket_count", "Ticket purchase count must be between 1 and 100.");
         }
 
-        var unitGoldCost = ResolveLong("PROJECT333_TICKET_PURCHASE_GOLD_COST", 3);
-        if (unitGoldCost <= 0)
-        {
-            unitGoldCost = 3;
-        }
-
+        var unitGoldCost = Economy.EconomyRules.TicketPurchaseGoldCost(_configuration);
         var resourceGoldCost = checked(unitGoldCost * ticketCount);
         await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
@@ -705,6 +700,7 @@ public sealed partial class GuestAuthService
             return previous with { Account = account.Account, Wallet = currentWallet, Replayed = true };
         }
 
+        ThrowIfPriceMismatch(request?.ExpectedUnitGoldCost, unitGoldCost, "티켓");
         var wallet = await PurchaseTicketsWithResourceGoldAsync(
             connection,
             transaction,
@@ -1120,6 +1116,8 @@ public sealed partial class GuestAuthService
             await walletCommand.ExecuteNonQueryAsync(cancellationToken);
         }
 
+        await GrantNewMasterGiftAsync(connection, transaction, account.Id, cancellationToken);
+
         await InsertIdentityEventAsync(
             connection,
             transaction,
@@ -1179,6 +1177,8 @@ public sealed partial class GuestAuthService
             walletCommand.Parameters.AddWithValue("tickets", startingTickets);
             await walletCommand.ExecuteNonQueryAsync(cancellationToken);
         }
+
+        await GrantNewMasterGiftAsync(connection, transaction, account.Id, cancellationToken);
 
         await InsertIdentityEventAsync(
             connection,
@@ -1424,6 +1424,8 @@ public sealed partial class GuestAuthService
             await walletCommand.ExecuteNonQueryAsync(cancellationToken);
         }
 
+        await GrantNewMasterGiftAsync(connection, transaction, account.Id, cancellationToken);
+
         return account;
     }
 
@@ -1434,7 +1436,7 @@ public sealed partial class GuestAuthService
         CancellationToken cancellationToken)
     {
         const string sql = """
-            select resource_gold, tickets
+            select resource_gold, tickets, stardust
             from user_wallets
             where account_id = @accountId;
             """;
@@ -1449,7 +1451,8 @@ public sealed partial class GuestAuthService
 
         return new WalletDto(
             reader.GetInt64(0),
-            reader.GetInt32(1));
+            reader.GetInt32(1),
+            reader.GetInt64(2));
     }
 
     private static async Task<WalletDto> PurchaseTicketsWithResourceGoldAsync(
@@ -1467,7 +1470,7 @@ public sealed partial class GuestAuthService
                    updated_at = now()
              where account_id = @accountId
                and resource_gold >= @resourceGoldCost
-             returning resource_gold, tickets;
+             returning resource_gold, tickets, stardust;
             """;
 
         await using var command = new NpgsqlCommand(sql, connection, transaction);
@@ -1484,7 +1487,8 @@ public sealed partial class GuestAuthService
 
         return new WalletDto(
             reader.GetInt64(0),
-            reader.GetInt32(1));
+            reader.GetInt32(1),
+            reader.GetInt64(2));
     }
 
     private static async Task InsertTicketPurchaseTransactionAsync(
@@ -1536,7 +1540,7 @@ public sealed partial class GuestAuthService
                 tickets = @tickets,
                 updated_at = now()
             where account_id = @accountId
-            returning resource_gold, tickets;
+            returning resource_gold, tickets, stardust;
             """;
 
         await using var command = new NpgsqlCommand(sql, connection, transaction);
@@ -1550,7 +1554,8 @@ public sealed partial class GuestAuthService
 
         return new WalletDto(
             reader.GetInt64(0),
-            reader.GetInt32(1));
+            reader.GetInt32(1),
+            reader.GetInt64(2));
     }
 
     private static async Task<CollectionSummaryDto> LoadCollectionSummaryAsync(

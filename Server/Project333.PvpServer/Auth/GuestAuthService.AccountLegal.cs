@@ -108,13 +108,13 @@ public sealed partial class GuestAuthService
     // Wallet and collection removals are written to the ledger like any other adjustment.
     private const string DeleteAccountDataSql = """
         insert into account_transactions (
-            account_id, transaction_type, resource_gold_delta, ticket_delta, source_table)
-        select account_id, 'admin_adjustment', -resource_gold, -tickets, 'account_deletion'
+            account_id, transaction_type, resource_gold_delta, ticket_delta, stardust_delta, source_table)
+        select account_id, 'admin_adjustment', -resource_gold, -tickets, -stardust, 'account_deletion'
         from user_wallets
-        where account_id = @id and (resource_gold <> 0 or tickets <> 0);
+        where account_id = @id and (resource_gold <> 0 or tickets <> 0 or stardust <> 0);
 
         update user_wallets
-        set resource_gold = 0, tickets = 0, updated_at = now()
+        set resource_gold = 0, tickets = 0, stardust = 0, updated_at = now()
         where account_id = @id;
 
         insert into account_transactions (

@@ -90,6 +90,16 @@ public sealed class CardUpgradeService
             ownedCard.UpgradeLevel + 1,
             cancellationToken);
 
+        // CC-20261213-03: the app sends the cost it showed. A missing cost (old app) or a different cost is refused
+        // before any charge, like the shop purchases. Replays of committed upgrades were answered above.
+        if (request?.ExpectedCopyCount is null || request.ExpectedGoldCost is null || request.ExpectedStardustCost is null)
+            throw new CardUpgradeServiceException(Economy.EconomyRules.ClientUpdateRequiredCode,
+                "앱을 최신 버전으로 업데이트한 뒤 다시 시도해 주세요.");
+        if (request.ExpectedCopyCount != cost.RequiredCopyCount || request.ExpectedGoldCost != cost.RequiredResourceGold
+            || request.ExpectedStardustCost != cost.RequiredStardust)
+            throw new CardUpgradeServiceException(Economy.EconomyRules.PriceChangedCode,
+                $"강화 비용이 카드 {cost.RequiredCopyCount}장 · 골드 {cost.RequiredResourceGold} · 별의 조각 {cost.RequiredStardust}(으)로 바뀌었습니다. 비용을 확인한 뒤 다시 시도해 주세요.");
+
         if (ownedCard.CopyCount < cost.RequiredCopyCount)
         {
             throw new CardUpgradeServiceException(
@@ -97,11 +107,20 @@ public sealed class CardUpgradeService
                 $"Card '{cardId}' needs {cost.RequiredCopyCount} copies to upgrade to Lv.{cost.LevelTo}.");
         }
 
+        // 2026-12-12 (CC-20261212-07): an upgrade needs card copies, Resource Gold and Stardust together.
+        if (currentWallet.Stardust < cost.RequiredStardust)
+        {
+            throw new CardUpgradeServiceException(
+                "insufficient_stardust",
+                $"Not enough Stardust. Upgrade requires {cost.RequiredStardust} Stardust.");
+        }
+
         var wallet = await SpendResourceGoldAsync(
             connection,
             transaction,
             account.Account.Id,
             cost.RequiredResourceGold,
+            cost.RequiredStardust,
             cancellationToken);
         var upgradedCard = await ApplyCardUpgradeAsync(
             connection,
@@ -190,7 +209,7 @@ public sealed class CardUpgradeService
         CancellationToken cancellationToken)
     {
         const string sql = """
-            select required_copy_count, required_resource_gold
+            select required_copy_count, required_resource_gold, required_stardust
             from card_upgrade_costs
             where level_from = @levelFrom
               and level_to = @levelTo;
@@ -211,7 +230,8 @@ public sealed class CardUpgradeService
             levelFrom,
             levelTo,
             reader.GetInt32(0),
-            reader.GetInt64(1));
+            reader.GetInt64(1),
+            reader.GetInt64(2));
     }
 
     private static async Task<WalletDto> SpendResourceGoldAsync(
@@ -219,21 +239,25 @@ public sealed class CardUpgradeService
         NpgsqlTransaction transaction,
         Guid accountId,
         long resourceGoldCost,
+        long stardustCost,
         CancellationToken cancellationToken)
     {
         const string sql = """
             update user_wallets
             set
                 resource_gold = resource_gold - @resourceGoldCost,
+                stardust = stardust - @stardustCost,
                 updated_at = now()
             where account_id = @accountId
               and resource_gold >= @resourceGoldCost
-            returning resource_gold, tickets;
+              and stardust >= @stardustCost
+            returning resource_gold, tickets, stardust;
             """;
 
         await using var command = new NpgsqlCommand(sql, connection, transaction);
         command.Parameters.AddWithValue("accountId", accountId);
         command.Parameters.AddWithValue("resourceGoldCost", resourceGoldCost);
+        command.Parameters.AddWithValue("stardustCost", stardustCost);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
         {
@@ -244,7 +268,8 @@ public sealed class CardUpgradeService
 
         return new WalletDto(
             reader.GetInt64(0),
-            reader.GetInt32(1));
+            reader.GetInt32(1),
+            reader.GetInt64(2));
     }
 
     private static async Task<OwnedCardDto> ApplyCardUpgradeAsync(
@@ -302,6 +327,7 @@ public sealed class CardUpgradeService
                 account_id,
                 transaction_type,
                 resource_gold_delta,
+                stardust_delta,
                 card_id,
                 card_count_delta,
                 upgrade_level_before,
@@ -312,6 +338,7 @@ public sealed class CardUpgradeService
                 @accountId,
                 'upgrade',
                 @resourceGoldDelta,
+                @stardustDelta,
                 @cardId,
                 @cardCountDelta,
                 @levelFrom,
@@ -323,6 +350,7 @@ public sealed class CardUpgradeService
         await using var command = new NpgsqlCommand(sql, connection, transaction);
         command.Parameters.AddWithValue("accountId", accountId);
         command.Parameters.AddWithValue("resourceGoldDelta", -cost.RequiredResourceGold);
+        command.Parameters.AddWithValue("stardustDelta", -cost.RequiredStardust);
         command.Parameters.AddWithValue("cardId", cardId);
         command.Parameters.AddWithValue("cardCountDelta", -cost.RequiredCopyCount);
         command.Parameters.AddWithValue("levelFrom", cost.LevelFrom);

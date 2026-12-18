@@ -8,6 +8,14 @@ param(
     [string]$Message = '',
     [int]$Tickets = 0,
     [long]$ResourceGold = 0,
+    [long]$Stardust = 0,
+    [int]$GeneralPacks = 0,
+    [int]$CommonPacks = 0,
+    [int]$UncommonPacks = 0,
+    [int]$RarePacks = 0,
+    [int]$UniquePacks = 0,
+    [int]$LegendaryPacks = 0,
+    [int]$AllSixPacks = 0,
     [string]$Reason = '',
     [string]$ExpiresAt = '',
     [string]$RequestFile = '',
@@ -58,7 +66,39 @@ try {
             if (-not [string]::IsNullOrWhiteSpace($ExpiresAt)) {
                 $expiry = [DateTimeOffset]::Parse($ExpiresAt,[Globalization.CultureInfo]::InvariantCulture).ToUniversalTime().ToString('O')
             }
-            $inputJson = [ordered]@{RequestId=$RequestId.ToString('D');Title=$Title;Message=$Message;Tickets=$Tickets;ResourceGold=$ResourceGold;AllExistingAccounts=$AllUsers.IsPresent;AccountIds=@($AccountIds|ForEach-Object {$_.ToString('D')});ExpiresAtUtc=$expiry;Reason=$Reason} | ConvertTo-Json -Depth 5 -Compress
+            foreach ($n in @($GeneralPacks,$CommonPacks,$UncommonPacks,$RarePacks,$UniquePacks,$LegendaryPacks,$AllSixPacks)) {
+                if ($n -lt 0) { throw 'Card pack quantities cannot be negative.' }
+            }
+            $packSpecs = @(
+                @{ Id = 'general_5';          Qty = $GeneralPacks   + $AllSixPacks },
+                @{ Id = 'rarity_common_5';    Qty = $CommonPacks    + $AllSixPacks },
+                @{ Id = 'rarity_uncommon_5';  Qty = $UncommonPacks  + $AllSixPacks },
+                @{ Id = 'rarity_rare_5';      Qty = $RarePacks      + $AllSixPacks },
+                @{ Id = 'rarity_unique_5';    Qty = $UniquePacks    + $AllSixPacks },
+                @{ Id = 'rarity_legendary_5'; Qty = $LegendaryPacks + $AllSixPacks }
+            )
+            $cardPacks = @()
+            foreach ($spec in $packSpecs) {
+                if ($spec.Qty -gt 0) {
+                    $cardPacks += [ordered]@{ PackId = $spec.Id; Quantity = $spec.Qty }
+                }
+            }
+            $payload = [ordered]@{
+                RequestId = $RequestId.ToString('D')
+                Title = $Title
+                Message = $Message
+                Tickets = $Tickets
+                ResourceGold = $ResourceGold
+                Stardust = $Stardust
+                AllExistingAccounts = $AllUsers.IsPresent
+                AccountIds = @($AccountIds | ForEach-Object { $_.ToString('D') })
+                ExpiresAtUtc = $expiry
+                Reason = $Reason
+            }
+            if ($cardPacks.Count -gt 0) {
+                $payload['CardPacks'] = $cardPacks
+            }
+            $inputJson = $payload | ConvertTo-Json -Depth 5 -Compress
             $arguments += [IO.Path]::GetFullPath($RequestFile)
         }
         default {
@@ -73,7 +113,8 @@ try {
 } finally {
     [Environment]::SetEnvironmentVariable('PROJECT333_DB_CONNECTION',$priorConnection,'Process')
     $OutputEncoding = $priorOutputEncoding
-    [Console]::OutputEncoding = $priorConsoleEncoding
+    $ConsoleOut = $priorConsoleEncoding
+    [Console]::OutputEncoding = $ConsoleOut
     $connection = $null
     $vault = $null
 }

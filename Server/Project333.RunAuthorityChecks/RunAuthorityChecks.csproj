@@ -12,6 +12,10 @@
     <Compile Include="ServerRestartCancellationChecks.cs" />
     <Compile Include="PveReconnectChecks.cs" />
     <Compile Include="AiChallengeChecks.cs" />
+    <Compile Include="DailyDungeonChecks.cs" />
+    <Compile Include="EconomyPhaseOneChecks.cs" />
+    <Compile Include="EconomyPhaseTwoChecks.cs" />
+    <Compile Include="EconomyPhaseThreeChecks.cs" />
     <Compile Include="AiFallbackChecks.cs" />
     <Compile Include="AiFallbackTimerChecks.cs" />
     <Compile Include="PveReconnectConcurrencyChecks.cs" />

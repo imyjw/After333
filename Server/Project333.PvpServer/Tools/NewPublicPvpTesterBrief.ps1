@@ -73,7 +73,7 @@ $ServerUrl = Normalize-HttpUrl $ServerUrl
 $timestamp = Get-Date -Format "yyyyMMdd_HHmmss"
 $safeLabel = ConvertTo-SafeFileName $TestLabel
 $briefDirectory = Join-Path $OutputDirectory "${safeLabel}_$timestamp"
-$briefPath = Join-Path $briefDirectory "After333_Public_PvP_Tester_Brief_ko.md"
+$briefPath = Join-Path $briefDirectory "33OR3_Public_PvP_Tester_Brief_ko.md"
 $quickstartSourcePath = "C:\Project_333\docs\public_pvp_tester_quickstart_ko.md"
 $manifestSummary = Get-PublishManifestSummary $PublishedServerPath
 
@@ -106,7 +106,7 @@ else {
 }
 
 $briefLines = @(
-    "# After333 공개 PVP 테스트 브리프",
+    "# 33OR3 공개 PVP 테스트 브리프",
     "",
     "이 파일은 이번 테스트에 필요한 서버 주소와 확인 항목만 짧게 정리한 안내서입니다.",
     "",
@@ -126,8 +126,8 @@ $briefLines += @(
     "",
     "## 테스터 실행 순서",
     "",
-    "1. After333 빌드 폴더 전체를 받습니다. ``.exe``만 받으면 실행이 깨질 수 있습니다.",
-    "2. ``After333.exe``를 실행합니다.",
+    "1. 33OR3 빌드 폴더 전체를 받습니다. ``.exe``만 받으면 실행이 깨질 수 있습니다.",
+    "2. ``33OR3.exe``를 실행합니다.",
     "3. 시작 화면의 ``ServerSettingsPanel``에 아래 서버 주소를 입력합니다.",
     "",
     "``````text",

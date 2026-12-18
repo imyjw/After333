@@ -29,6 +29,9 @@ static class GiftInboxChecks
         await Sql(db, "update accounts set account_status='deleted' where id=@id", ct, ("id", deleted.Account.Id));
         await Sql(db, "update accounts set account_status='disabled' where id=@id", ct, ("id", disabled.Account.Id));
         await Sql(db, "update accounts set is_banned=true where id=@id", ct, ("id", banned.Account.Id));
+        // CC-20261213-02: every new account starts with the 신규 마스터 기프트 (checked in EconomyPhaseOneChecks).
+        // These fixtures test generic dispatch, so they start from an empty inbox.
+        await RemoveWelcomeGift(db, ct, owner.Account.Id, other.Account.Id, deleted.Account.Id, disabled.Account.Id, banned.Account.Id);
         var first = Request(owner.Account.Id, 3, 17);
         var before = await Snapshot(db, owner.Account.Id, ct);
         var beforeCampaigns = await Scalar(db, "select count(*) from gift_campaigns", ct);
@@ -110,6 +113,7 @@ static class GiftInboxChecks
             && await Wallet(db, owner.Account.Id, ct) == beforeGlobalWallet,
             "Global dispatch must snapshot all existing non-deleted accounts, including disabled/banned accounts, without paying.");
         var later = await Register(http, "gift-after-dispatch", ct);
+        await RemoveWelcomeGift(db, ct, later.Account.Id);
         var globalReplay = await service.SendAsync(global, ct);
         Require(globalReplay.AlreadySent && globalReplay.RecipientCount == eligible
             && (await service.ListAsync(later.Account.Id, null, ct)).Gifts.Count == 0,
@@ -205,9 +209,70 @@ static class GiftInboxChecks
         await AnyServiceError(() => service.SendAsync(Request(owner.Account.Id, 1, 0) with { ExpiresAtUtc = DateTimeOffset.UtcNow.AddDays(-1) }, ct));
         await AnyServiceError(() => service.SendAsync(Request(owner.Account.Id, 1, 0) with { RequestId = Guid.Empty }, ct));
         await AnyServiceError(() => service.SendAsync(Request(deleted.Account.Id, 1, 0), ct));
+        await AnyServiceError(() => service.SendAsync(Request(owner.Account.Id, 0, 0) with
+        {
+            CardPacks = new[] { new Project333.PvpServer.Shop.PackInventoryItemDto("unknown_pack", 1) }
+        }, ct));
+        await AnyServiceError(() => service.SendAsync(Request(owner.Account.Id, 0, 0) with
+        {
+            CardPacks = new[] { new Project333.PvpServer.Shop.PackInventoryItemDto("general_5", 0) }
+        }, ct));
+        await AnyServiceError(() => service.SendAsync(Request(owner.Account.Id, 0, 0) with
+        {
+            CardPacks = new[] { new Project333.PvpServer.Shop.PackInventoryItemDto("rarity_legendary_5", 501) }
+        }, ct));
         Require(await Scalar(db, "select count(*) from gift_campaigns", ct) == invalidBefore,
             "Invalid/missing recipients and invalid item/expiry/id inputs must not create partial campaigns.");
         pass("invalid ids, empty/negative items, past expiry, deleted and mixed missing recipients leave no partially sent campaign");
+
+        // AG-20261213-02 follow-up (0038_gift_card_packs): pack-only gifts deliver all 6 pack kinds into user_pack_inventory once.
+        var packGift = Request(owner.Account.Id, 0, 0) with
+        {
+            Title = "카드팩 6종 지급 테스트",
+            CardPacks = new[]
+            {
+                new Project333.PvpServer.Shop.PackInventoryItemDto("rarity_legendary_5", 1),
+                new Project333.PvpServer.Shop.PackInventoryItemDto("general_5", 2),
+                new Project333.PvpServer.Shop.PackInventoryItemDto("rarity_common_5", 1),
+                new Project333.PvpServer.Shop.PackInventoryItemDto("rarity_uncommon_5", 1),
+                new Project333.PvpServer.Shop.PackInventoryItemDto("rarity_rare_5", 1),
+                new Project333.PvpServer.Shop.PackInventoryItemDto("rarity_unique_5", 1),
+                new Project333.PvpServer.Shop.PackInventoryItemDto("rarity_legendary_5", 1),
+            }
+        };
+        var sentPackGift = await service.SendAsync(packGift, ct);
+        Require(!sentPackGift.AlreadySent && sentPackGift.RecipientCount == 1, "Pack-only gift must deliver to recipient.");
+        // Reordered duplicate pack list hashes identically and replays safely.
+        var replayedPackGift = await service.SendAsync(packGift with
+        {
+            CardPacks = new[]
+            {
+                new Project333.PvpServer.Shop.PackInventoryItemDto("general_5", 2),
+                new Project333.PvpServer.Shop.PackInventoryItemDto("rarity_common_5", 1),
+                new Project333.PvpServer.Shop.PackInventoryItemDto("rarity_uncommon_5", 1),
+                new Project333.PvpServer.Shop.PackInventoryItemDto("rarity_rare_5", 1),
+                new Project333.PvpServer.Shop.PackInventoryItemDto("rarity_unique_5", 1),
+                new Project333.PvpServer.Shop.PackInventoryItemDto("rarity_legendary_5", 2),
+            }
+        }, ct);
+        Require(replayedPackGift.AlreadySent, "Canonicalized pack list must replay identically.");
+        var inboxWithPacks = await Get(http, owner.SessionToken, "/gifts", ct);
+        Require(inboxWithPacks.Status == HttpStatusCode.OK, "Inbox list after pack gift must return 200.");
+        var packEntry = inboxWithPacks.Body.Field("gifts").EnumerateArray()
+            .First(g => g.Field("giftId").GetString() == packGift.RequestId.ToString("D"));
+        Require(packEntry.Field("cardPacks").GetArrayLength() == 6, "Inbox item must expose all 6 canonical card pack attachments.");
+        var claimPack1 = await Post(http, owner.SessionToken, $"/gifts/{packGift.RequestId:D}/claim", ct);
+        var claimPack2 = await Post(http, owner.SessionToken, $"/gifts/{packGift.RequestId:D}/claim", ct);
+        Require(claimPack1.Status == HttpStatusCode.OK && claimPack2.Status == HttpStatusCode.OK
+            && !claimPack1.Body.Field("alreadyClaimed").GetBoolean() && claimPack2.Body.Field("alreadyClaimed").GetBoolean(),
+            "Card pack gift must claim once and replay cleanly.");
+        Require(claimPack1.Body.Field("packInventory").GetArrayLength() == 6,
+            "Gift claim response must return authoritative PackInventory.");
+        Require(await Scalar(db, "select quantity from user_pack_inventory where account_id=@id and pack_id='general_5'", ct, ("id", owner.Account.Id)) == 2
+            && await Scalar(db, "select quantity from user_pack_inventory where account_id=@id and pack_id='rarity_legendary_5'", ct, ("id", owner.Account.Id)) == 2
+            && await Scalar(db, "select count(*) from account_transactions where account_id=@id and source_table='gift_inbox_packs' and source_id=@gift", ct, ("id", owner.Account.Id), ("gift", packGift.RequestId)) == 6,
+            "Claiming a 6-pack gift must credit each pack kind once and write 6 gift_inbox_packs ledger rows.");
+        pass("administrator card-pack gifts (all 6 kinds) merge canonically, show in inbox, credit user_pack_inventory once on claim and write audit ledger rows");
 
         await CheckAdminCli(db, owner, pass, ct);
         var pending = Request(owner.Account.Id, 4, 11);
@@ -344,6 +409,9 @@ static class GiftInboxChecks
     }
 
     static GiftSendRequest Request(Guid accountId, int tickets, long gold) => new(Guid.NewGuid(), "합성 선물 검사", "격리 DB 전용 선물", tickets, gold, false, new[] { accountId }, null, "Synthetic gift inbox regression");
+    static Task RemoveWelcomeGift(NpgsqlConnection db, CancellationToken ct, params Guid[] accountIds)
+        => Sql(db, "delete from gift_inbox where gift_id=@gift and account_id = any(@ids)", ct,
+            ("gift", Project333.PvpServer.Auth.GuestAuthService.NewMasterGiftId), ("ids", accountIds));
     static async Task<GameIdAuthResponse> Register(HttpClient http, string label, CancellationToken ct)
     {
         var response = await Send(http, null, HttpMethod.Post, "/auth/register", new

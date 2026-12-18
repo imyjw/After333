@@ -11,16 +11,8 @@ namespace Project333.PvpServer.Runs;
 public sealed class RunStartService
 {
     private const int DraftDeckSize = 33;
-    private const int RandomCardRewardsPerWin = 3;
-
-    private static readonly (CardRarity Rarity, int Weight)[] RunRewardRarityWeights =
-    {
-        (CardRarity.Common, 40),
-        (CardRarity.Uncommon, 30),
-        (CardRarity.Rare, 18),
-        (CardRarity.Unique, 9),
-        (CardRarity.Legendary, 3),
-    };
+    // CC-20261213-02: the per-win 3 random cards became one 5-card pack at 1/3/5/7... wins (wins / 2 rounded up),
+    // opened at run end with the same 40/30/18/9/3% rarity weights as the shop pack.
 
     private readonly DbConnectionFactory _connectionFactory;
     private readonly IConfiguration _configuration;
@@ -639,6 +631,17 @@ public sealed class RunStartService
         }
 
         var rewardSpec = ResolveRunEndReward(lockedRun);
+        // CC-20261213-03: copies of a card that already has every copy for Lv.3 become gold. Lock order: run, wallet, collection.
+        await Project333.PvpServer.AccountOperations.AccountOperationReceipt.LockWalletAsync(
+            connection, transaction, account.Account.Id, cancellationToken);
+        var copyPlan = await Economy.CardCopyGrants.PlanAsync(connection, transaction, account.Account.Id,
+            rewardSpec.CardRewards, PrototypeCardDefinitions.LoadCardDefinitionDatabase(), cancellationToken);
+        rewardSpec = rewardSpec with
+        {
+            CardRewards = copyPlan.Granted,
+            SurplusGold = copyPlan.ConvertedGold,
+            SurplusConversions = copyPlan.Converted,
+        };
         var reward = await InsertRewardGrantAsync(
             connection,
             transaction,
@@ -650,9 +653,10 @@ public sealed class RunStartService
             connection,
             transaction,
             account.Account.Id,
-            rewardSpec.ResourceGoldDelta,
+            rewardSpec.ResourceGoldDelta + rewardSpec.SurplusGold,
             rewardSpec.TicketDelta,
-            cancellationToken);
+            cancellationToken,
+            rewardSpec.StardustDelta);
 
         await ApplyCardRewardsAsync(
             connection,
@@ -661,12 +665,21 @@ public sealed class RunStartService
             reward.Id,
             rewardSpec.CardRewards,
             cancellationToken);
+        await Economy.CardCopyGrants.WriteConversionLedgerAsync(connection, transaction, account.Account.Id,
+            rewardSpec.SurplusConversions, "reward_grants", reward.Id, cancellationToken);
         await ApplyPackRewardsAsync(
             connection,
             transaction,
             account.Account.Id,
             reward.Id,
             rewardSpec.PackRewards,
+            cancellationToken);
+        await InsertOpenedPackTransactionsAsync(
+            connection,
+            transaction,
+            account.Account.Id,
+            reward.Id,
+            rewardSpec.OpenedPacks,
             cancellationToken);
         await InsertWalletRewardTransactionAsync(
             connection,
@@ -675,7 +688,8 @@ public sealed class RunStartService
             reward.Id,
             rewardSpec.ResourceGoldDelta,
             rewardSpec.TicketDelta,
-            cancellationToken);
+            cancellationToken,
+            rewardSpec.StardustDelta);
         var claimedRun = await MarkRunRewardsClaimedAsync(
             connection,
             transaction,
@@ -1052,7 +1066,8 @@ public sealed class RunStartService
         CancellationToken cancellationToken)
     {
         const string sql = """
-            select id, resource_gold_delta, ticket_delta, card_rewards::text, pack_rewards::text, created_at
+            select id, resource_gold_delta, ticket_delta, card_rewards::text, pack_rewards::text, created_at, stardust_delta,
+                   surplus_gold_delta, surplus_conversions::text, opened_packs::text
             from reward_grants
             where account_id = @accountId
               and source_type = 'run_end'
@@ -1074,14 +1089,39 @@ public sealed class RunStartService
         var cards = ReadStoredRewardMap(reader.GetString(3));
         var packs = ReadStoredRewardMap(reader.GetString(4));
         var createdAt = reader.GetFieldValue<DateTimeOffset>(5);
-        if (gold < 0 || tickets < 0 || await reader.ReadAsync(cancellationToken))
+        var stardust = reader.GetInt64(6);
+        var surplusGold = reader.GetInt64(7);
+        Economy.CardCopyConversionDto[]? surplusConversions;
+        try { surplusConversions = JsonSerializer.Deserialize<Economy.CardCopyConversionDto[]>(reader.GetString(8)); }
+        catch (JsonException) { throw RewardReceiptUnavailable(); }
+        OpenedCardPackDto[]? openedPacks;
+        try { openedPacks = JsonSerializer.Deserialize<OpenedCardPackDto[]>(reader.GetString(9)); }
+        catch (JsonException) { throw RewardReceiptUnavailable(); }
+        if (gold < 0 || tickets < 0 || stardust < 0 || surplusGold < 0 || surplusConversions == null || openedPacks == null ||
+            !AreValidOpenedPacks(openedPacks) ||
+            await reader.ReadAsync(cancellationToken))
         {
             // Ambiguous/missing legacy data is an error, never a reason to pay again.
             throw RewardReceiptUnavailable();
         }
 
         return new RewardGrantDto(id, "run_end", runId, gold, tickets, cards, packs,
-            ToRewardItems(cards), ToRewardItems(packs), createdAt);
+            ToRewardItems(cards), ToRewardItems(packs), createdAt, stardust, surplusGold, surplusConversions, openedPacks);
+    }
+
+    private static bool AreValidOpenedPacks(IReadOnlyList<OpenedCardPackDto> openedPacks)
+    {
+        foreach (var pack in openedPacks)
+        {
+            if (pack == null || string.IsNullOrWhiteSpace(pack.PackKind) ||
+                pack.CardIds == null || pack.CardIds.Count <= 0 ||
+                pack.CardIds.Any(cardId => string.IsNullOrWhiteSpace(cardId) || cardId != cardId.Trim()))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static IReadOnlyDictionary<string, int> ReadStoredRewardMap(string json)
@@ -1124,7 +1164,7 @@ public sealed class RunStartService
         CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(
-            "select resource_gold, tickets from user_wallets where account_id = @accountId;",
+            "select resource_gold, tickets, stardust from user_wallets where account_id = @accountId;",
             connection, transaction);
         command.Parameters.AddWithValue("accountId", accountId);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -1133,101 +1173,44 @@ public sealed class RunStartService
             throw new RunServiceException("wallet_not_found", "Wallet was not found for this account.");
         }
 
-        return new WalletDto(reader.GetInt64(0), reader.GetInt32(1));
+        return new WalletDto(reader.GetInt64(0), reader.GetInt32(1), reader.GetInt64(2));
     }
     private RunRewardSpec ResolveRunEndReward(RunSummaryDto run)
     {
         var resourceGold = ResolveLong("PROJECT333_RUN_REWARD_RESOURCE_GOLD_BASE", 0) +
-                           ResolveLong("PROJECT333_RUN_REWARD_RESOURCE_GOLD_PER_WIN", 3) * run.Wins +
+                           Economy.EconomyRules.RunRewardGoldPerWin(_configuration) * run.Wins +
                            ResolveLong("PROJECT333_RUN_REWARD_RESOURCE_GOLD_PER_LOSS", 0) * run.Losses;
         var tickets = ResolveInt("PROJECT333_RUN_REWARD_TICKETS_BASE", 0) +
                       ResolveInt("PROJECT333_RUN_REWARD_TICKETS_PER_WIN", 0) * run.Wins +
                       ResolveInt("PROJECT333_RUN_REWARD_TICKETS_PER_LOSS", 0) * run.Losses;
 
+        // AG-20261213-02: Run-end general + cumulative rarity milestone packs are credited unopened into
+        // user_pack_inventory (via reward_grants.pack_rewards) so players tear & open them in CardPackOpening_VSlice.
+        var packRewards = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        AddRewardMap(packRewards, ParseRewardMap(_configuration["PROJECT333_RUN_REWARD_PACK_REWARDS"]));
+        foreach (var packKind in Economy.EconomyRules.RunOpenedCardPackKinds(run.Wins))
+            packRewards[packKind] = packRewards.TryGetValue(packKind, out var existing) ? existing + 1 : 1;
+
+        var cardRewards = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var database = PrototypeCardDefinitions.LoadCardDefinitionDatabase();
+        AddRewardMap(cardRewards, ParseRewardMap(_configuration["PROJECT333_RUN_REWARD_CARD_REWARDS"]));
+        RemoveNonRewardableCardRewards(cardRewards, database);
+
         return new RunRewardSpec(
             Math.Max(0, resourceGold),
             Math.Max(0, tickets),
-            ResolveRunEndCardRewards(run),
-            ParseRewardMap(_configuration["PROJECT333_RUN_REWARD_PACK_REWARDS"]));
+            cardRewards,
+            packRewards,
+            ResolveRunEndStardust(run.Wins))
+        {
+            OpenedPacks = Array.Empty<OpenedCardPackDto>(),
+        };
     }
 
-    private IReadOnlyDictionary<string, int> ResolveRunEndCardRewards(RunSummaryDto run)
-    {
-        var rewards = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var database = PrototypeCardDefinitions.LoadCardDefinitionDatabase();
-        AddRewardMap(rewards, ParseRewardMap(_configuration["PROJECT333_RUN_REWARD_CARD_REWARDS"]));
-        AddRewardMap(rewards, CreateRandomRunCardRewards(run, database));
-        RemoveNonRewardableCardRewards(rewards, database);
-        return rewards;
-    }
+    // 2026-12-12 (CC-20261212-07): one Stardust per three run wins (2 wins: 0, 5 wins: 1, 7 wins: 2).
+    public const int RunStardustWinsPerReward = 3;
 
-    private static IReadOnlyDictionary<string, int> CreateRandomRunCardRewards(
-        RunSummaryDto run,
-        JsonCardDefinitionDatabase database)
-    {
-        var rewardCount = Math.Max(0, run.Wins) * RandomCardRewardsPerWin;
-        if (rewardCount <= 0)
-        {
-            return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        }
-
-        var cardPools = (database?.Cards ?? new List<JsonCardDefinitionRecord>())
-            .Where(IsRewardableCard)
-            .GroupBy(card => card.Rarity)
-            .ToDictionary(
-                group => group.Key,
-                group => group.ToList());
-
-        var rewards = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        for (var i = 0; i < rewardCount; i++)
-        {
-            if (!TryChooseRewardRarity(cardPools, out var rarity) ||
-                !cardPools.TryGetValue(rarity, out var pool) ||
-                pool.Count == 0)
-            {
-                break;
-            }
-
-            var selectedCard = pool[Random.Shared.Next(pool.Count)];
-            rewards[selectedCard.Id] = rewards.TryGetValue(selectedCard.Id, out var existingCount)
-                ? existingCount + 1
-                : 1;
-        }
-
-        return rewards;
-    }
-
-    private static bool TryChooseRewardRarity(
-        IReadOnlyDictionary<CardRarity, List<JsonCardDefinitionRecord>> cardPools,
-        out CardRarity rarity)
-    {
-        var availableWeights = RunRewardRarityWeights
-            .Where(weight => weight.Weight > 0 &&
-                             cardPools.TryGetValue(weight.Rarity, out var pool) &&
-                             pool.Count > 0)
-            .ToArray();
-        var totalWeight = availableWeights.Sum(weight => weight.Weight);
-        if (totalWeight <= 0)
-        {
-            rarity = CardRarity.Common;
-            return false;
-        }
-
-        var roll = Random.Shared.Next(totalWeight);
-        foreach (var weightedRarity in availableWeights)
-        {
-            if (roll < weightedRarity.Weight)
-            {
-                rarity = weightedRarity.Rarity;
-                return true;
-            }
-
-            roll -= weightedRarity.Weight;
-        }
-
-        rarity = availableWeights[^1].Rarity;
-        return true;
-    }
+    public static long ResolveRunEndStardust(int wins) => Math.Max(0, wins) / RunStardustWinsPerReward;
 
     private static bool IsExcludedFromRandomCardRewards(string cardId)
     {
@@ -1296,8 +1279,12 @@ public sealed class RunStartService
                 source_id,
                 resource_gold_delta,
                 ticket_delta,
+                stardust_delta,
                 pack_rewards,
-                card_rewards
+                card_rewards,
+                surplus_gold_delta,
+                surplus_conversions,
+                opened_packs
             )
             values (
                 @accountId,
@@ -1305,8 +1292,12 @@ public sealed class RunStartService
                 @runId,
                 @resourceGoldDelta,
                 @ticketDelta,
+                @stardustDelta,
                 cast(@packRewards as jsonb),
-                cast(@cardRewards as jsonb)
+                cast(@cardRewards as jsonb),
+                @surplusGold,
+                cast(@surplusConversions as jsonb),
+                cast(@openedPacks as jsonb)
             )
             returning id, created_at;
             """;
@@ -1316,8 +1307,12 @@ public sealed class RunStartService
         command.Parameters.AddWithValue("runId", runId);
         command.Parameters.AddWithValue("resourceGoldDelta", reward.ResourceGoldDelta);
         command.Parameters.AddWithValue("ticketDelta", reward.TicketDelta);
+        command.Parameters.AddWithValue("stardustDelta", reward.StardustDelta);
         command.Parameters.AddWithValue("packRewards", JsonSerializer.Serialize(reward.PackRewards));
         command.Parameters.AddWithValue("cardRewards", JsonSerializer.Serialize(reward.CardRewards));
+        command.Parameters.AddWithValue("surplusGold", reward.SurplusGold);
+        command.Parameters.AddWithValue("surplusConversions", JsonSerializer.Serialize(reward.SurplusConversions));
+        command.Parameters.AddWithValue("openedPacks", JsonSerializer.Serialize(reward.OpenedPacks));
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
         {
@@ -1334,7 +1329,11 @@ public sealed class RunStartService
             reward.PackRewards,
             ToRewardItems(reward.CardRewards),
             ToRewardItems(reward.PackRewards),
-            reader.GetFieldValue<DateTimeOffset>(1));
+            reader.GetFieldValue<DateTimeOffset>(1),
+            reward.StardustDelta,
+            reward.SurplusGold,
+            reward.SurplusConversions,
+            reward.OpenedPacks);
     }
 
     private static IReadOnlyList<RewardItemDto> ToRewardItems(IReadOnlyDictionary<string, int> rewards)
@@ -1357,22 +1356,25 @@ public sealed class RunStartService
         Guid accountId,
         long resourceGoldDelta,
         int ticketDelta,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long stardustDelta = 0)
     {
         const string sql = """
             update user_wallets
             set
                 resource_gold = resource_gold + @resourceGoldDelta,
                 tickets = tickets + @ticketDelta,
+                stardust = stardust + @stardustDelta,
                 updated_at = now()
             where account_id = @accountId
-            returning resource_gold, tickets;
+            returning resource_gold, tickets, stardust;
             """;
 
         await using var command = new NpgsqlCommand(sql, connection, transaction);
         command.Parameters.AddWithValue("accountId", accountId);
         command.Parameters.AddWithValue("resourceGoldDelta", resourceGoldDelta);
         command.Parameters.AddWithValue("ticketDelta", ticketDelta);
+        command.Parameters.AddWithValue("stardustDelta", stardustDelta);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
         {
@@ -1381,7 +1383,8 @@ public sealed class RunStartService
 
         return new WalletDto(
             reader.GetInt64(0),
-            reader.GetInt32(1));
+            reader.GetInt32(1),
+            reader.GetInt64(2));
     }
 
     private static async Task ApplyCardRewardsAsync(
@@ -1495,9 +1498,10 @@ public sealed class RunStartService
         Guid rewardGrantId,
         long resourceGoldDelta,
         int ticketDelta,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long stardustDelta = 0)
     {
-        if (resourceGoldDelta == 0 && ticketDelta == 0)
+        if (resourceGoldDelta == 0 && ticketDelta == 0 && stardustDelta == 0)
         {
             return;
         }
@@ -1508,6 +1512,7 @@ public sealed class RunStartService
                 transaction_type,
                 resource_gold_delta,
                 ticket_delta,
+                stardust_delta,
                 source_table,
                 source_id
             )
@@ -1516,6 +1521,7 @@ public sealed class RunStartService
                 'reward',
                 @resourceGoldDelta,
                 @ticketDelta,
+                @stardustDelta,
                 'reward_grants',
                 @rewardGrantId
             );
@@ -1525,6 +1531,7 @@ public sealed class RunStartService
         command.Parameters.AddWithValue("accountId", accountId);
         command.Parameters.AddWithValue("resourceGoldDelta", resourceGoldDelta);
         command.Parameters.AddWithValue("ticketDelta", ticketDelta);
+        command.Parameters.AddWithValue("stardustDelta", stardustDelta);
         command.Parameters.AddWithValue("rewardGrantId", rewardGrantId);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -1563,6 +1570,51 @@ public sealed class RunStartService
         command.Parameters.AddWithValue("copyCount", copyCount);
         command.Parameters.AddWithValue("rewardGrantId", rewardGrantId);
         await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task InsertOpenedPackTransactionsAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid accountId,
+        Guid rewardGrantId,
+        IReadOnlyList<OpenedCardPackDto> openedPacks,
+        CancellationToken cancellationToken)
+    {
+        if (openedPacks == null || openedPacks.Count == 0)
+        {
+            return;
+        }
+
+        const string sql = """
+            insert into account_transactions(
+                account_id,
+                transaction_type,
+                pack_id,
+                pack_count_delta,
+                source_table,
+                source_id
+            )
+            values (
+                @accountId,
+                'pack_open',
+                @packId,
+                @packCount,
+                'reward_grants',
+                @rewardGrantId
+            );
+            """;
+
+        foreach (var group in openedPacks
+                     .GroupBy(pack => pack.PackKind, StringComparer.OrdinalIgnoreCase)
+                     .OrderBy(group => group.Key, StringComparer.Ordinal))
+        {
+            await using var command = new NpgsqlCommand(sql, connection, transaction);
+            command.Parameters.AddWithValue("accountId", accountId);
+            command.Parameters.AddWithValue("packId", group.Key);
+            command.Parameters.AddWithValue("packCount", group.Count());
+            command.Parameters.AddWithValue("rewardGrantId", rewardGrantId);
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
     }
 
     private static async Task InsertPackRewardTransactionAsync(
@@ -1643,7 +1695,7 @@ public sealed class RunStartService
                 updated_at = now()
             where account_id = @accountId
               and tickets >= @ticketCost
-            returning resource_gold, tickets;
+            returning resource_gold, tickets, stardust;
             """;
 
         await using var command = new NpgsqlCommand(sql, connection, transaction);
@@ -1659,7 +1711,8 @@ public sealed class RunStartService
 
         return new WalletDto(
             reader.GetInt64(0),
-            reader.GetInt32(1));
+            reader.GetInt32(1),
+            reader.GetInt64(2));
     }
 
     private static async Task LockRunStartWalletAsync(
@@ -2415,7 +2468,15 @@ public sealed class RunStartService
         long ResourceGoldDelta,
         int TicketDelta,
         IReadOnlyDictionary<string, int> CardRewards,
-        IReadOnlyDictionary<string, int> PackRewards);
+        IReadOnlyDictionary<string, int> PackRewards,
+        long StardustDelta = 0)
+    {
+        // CC-20261213-03: gold from spare copies, paid on top of ResourceGoldDelta.
+        public long SurplusGold { get; init; }
+        public IReadOnlyList<Economy.CardCopyConversionDto> SurplusConversions { get; init; } = Array.Empty<Economy.CardCopyConversionDto>();
+        // AG-20261213-01: opened general + rarity milestone packs for receipt replay.
+        public IReadOnlyList<OpenedCardPackDto> OpenedPacks { get; init; } = Array.Empty<OpenedCardPackDto>();
+    }
 
     private sealed record LockedAuthoritativeDraftRun(
         RunSummaryDto Run,

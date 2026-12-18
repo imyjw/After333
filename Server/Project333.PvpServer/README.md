@@ -1,10 +1,10 @@
-# After333 authoritative battle and account server
+# 33OR3 authoritative battle and account server
 
 **2026-10-20 운영 기록 갱신:** 서울 Lightsail + Caddy + PostgreSQL18로 이전했고 공개 주소는 `https://api.after333.com`, 운영DB는 `project333_live`다. 사용자 전환 결과에서 migration24개/latest`0024_elf_elder_card_id`를 확인했다. 아래 과거 날짜의 노트북/Tunnel·DB버전·미배포 문구는 당시 기록이다. 현재 실행·백업 절차는 [Lightsail 운영](../../docs/lightsail_operations.md), 확인 범위와 남은 시험은 [현재 상태](../../docs/current_project_status.md)를 우선한다. 오늘 원격 재확인을 수행하지 않았다.
 
 Actual release status (2026-10-02): separately authorized live server and DB0020/0021/0022 cutover plus Android APK build passed. See the dated actual release section below; earlier source-only statements describe their original work. Physical-device installation/runtime remains untested.
 
-This ASP.NET/PostgreSQL server owns After333 accounts, economy, draft/run results and online human/AI battle state. Internal `Project333` names remain for compatibility. Source documentation reviewed 2026-10-01; historical deployment records below retain their dates and do not identify the currently running release.
+This ASP.NET/PostgreSQL server owns 33OR3 accounts, economy, draft/run results and online human/AI battle state. Internal `Project333` names remain for compatibility. Source documentation reviewed 2026-10-01; historical deployment records below retain their dates and do not identify the currently running release.
 
 Normal battle uses the current 33-card run deck, human-first matchmaking and a 20-second default server AI fallback. Gold Dungeon is separate: up to three admissions per run started with three tickets, win Resource Gold10, no change to normal run wins/losses. The complete current run deck is required, and midnight does not reset its quota. Running-server reconnect is 70 seconds to the original authenticated seat; server interruption cancels unfinished battles without result and refunds challenge admissions to their original run. Durable finalized results replay idempotently before startup cancellation. See [battle modes](../../docs/battle_modes.md) and [AI policies](../../docs/pve_ai.md).
 

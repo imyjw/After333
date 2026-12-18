@@ -24,15 +24,20 @@ public static class AccountOperationReceipt
     public static async Task<WalletDto> LockWalletAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
         Guid accountId, CancellationToken ct)
     {
-        await using var command = new NpgsqlCommand("select resource_gold, tickets from user_wallets where account_id=@id for update", connection, transaction);
+        await using var command = new NpgsqlCommand("select resource_gold, tickets, stardust from user_wallets where account_id=@id for update", connection, transaction);
         command.Parameters.AddWithValue("id", accountId);
         await using var reader = await command.ExecuteReaderAsync(ct);
         if (!await reader.ReadAsync(ct)) throw new AccountOperationException("wallet_not_found", "Account wallet was not found.");
-        return new WalletDto(reader.GetInt64(0), reader.GetInt32(1));
+        return new WalletDto(reader.GetInt64(0), reader.GetInt32(1), reader.GetInt64(2));
     }
 
-    public static async Task<T?> FindAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction,
+    public static Task<T?> FindAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction,
         Guid accountId, Guid requestId, string operation, string fingerprint, CancellationToken ct) where T : class
+        => FindAsync<T>(connection, transaction, accountId, requestId, operation, new[] { fingerprint }, ct);
+
+    // A product whose payload key changed (e.g. card pack 10 -> 5 cards) still replays receipts saved under its earlier keys.
+    public static async Task<T?> FindAsync<T>(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        Guid accountId, Guid requestId, string operation, IReadOnlyCollection<string> fingerprints, CancellationToken ct) where T : class
     {
         await ThrowIfCancelledAsync(connection, transaction, accountId, requestId, ct);
         await using var command = new NpgsqlCommand("""
@@ -43,7 +48,7 @@ public static class AccountOperationReceipt
         command.Parameters.AddWithValue("request", requestId);
         await using var reader = await command.ExecuteReaderAsync(ct);
         if (!await reader.ReadAsync(ct)) return null;
-        if (reader.GetString(0) != operation || reader.GetString(1) != fingerprint)
+        if (reader.GetString(0) != operation || !fingerprints.Contains(reader.GetString(1)))
             throw new AccountOperationException("request_id_conflict", "RequestId already belongs to a different operation or payload.");
         return JsonSerializer.Deserialize<T>(reader.GetString(2))
             ?? throw new InvalidOperationException("Stored account operation receipt is invalid.");

@@ -97,9 +97,13 @@ if (args.SequenceEqual(new[] { "--draft-reroll-only" }))
     return;
 }
 await AiChallengeChecks.Run(db, configuration, Pass, ct);
+await DailyDungeonChecks.Run(db, configuration, Pass, ct);
+await EconomyPhaseOneChecks.Run(http, db, configuration, Pass, ct);
+await EconomyPhaseTwoChecks.Run(http, db, configuration, Pass, ct);
+await EconomyPhaseThreeChecks.Run(http, db, configuration, Pass, ct);
 if (args.SequenceEqual(new[] { "--gold-dungeon-only" }))
 {
-    Console.WriteLine($"PASS: {passCount} Gold Dungeon regression groups completed in the fresh isolated database.");
+    Console.WriteLine($"PASS: {passCount} Bonus and Daily Dungeon regression groups completed in the fresh isolated database.");
     return;
 }
 var fallbackFixtures = new[] { await DraftAccount("fallback-first"), await DraftAccount("fallback-second"),
@@ -223,16 +227,16 @@ await ResolveBattle(a, b, aWins: true, recordB: true);
 var loser = await ReadStats(b);
 Require(loser.Wins == 1 && loser.Losses == 3 && loser.Status == "completed" && loser.Grants == 0,
     "Three server-produced losses must complete the second run without automatically paying rewards.");
-await VerifyRewardClaim(b, expectedWins: 1, expectedLosses: 3, expectedGold: 3, expectedCards: 3);
-Pass("three authoritative losses complete a run; one earned win pays exactly 3 gold and 3 cards once");
+await VerifyRewardClaim(b, expectedWins: 1, expectedLosses: 3, expectedGold: 3, expectedPacks: 1); // 1 general pack credited to inventory (AG-20261213-02)
+Pass("three authoritative losses complete a run; one earned win pays exactly 3 gold and 1 unopened pack once");
 
 for (var win = 4; win <= 33; win++)
     await ResolveBattle(a, b, aWins: true, recordB: false);
 var winner = await ReadStats(a);
 Require(winner.Wins == 33 && winner.Losses == 1 && winner.Status == "completed" && winner.Grants == 0,
     "33 server-produced wins must complete the first run without automatically paying rewards.");
-await VerifyRewardClaim(a, expectedWins: 33, expectedLosses: 1, expectedGold: 99, expectedCards: 99);
-Pass("33 authoritative wins complete a run; earned completion pays exactly 99 gold and 99 cards once");
+await VerifyRewardClaim(a, expectedWins: 33, expectedLosses: 1, expectedGold: 99, expectedPacks: 26); // 17 general + 9 rarity packs in inventory (AG-20261213-02)
+Pass("33 authoritative wins complete a run; earned completion pays exactly 99 gold and 26 unopened packs once");
 
 var finalA = await Snapshot(a.AccountId);
 try
@@ -306,7 +310,7 @@ async Task ResolveBattle(TestAccount first, TestAccount second, bool aWins, bool
     cb.Socket.Dispose();
 }
 
-async Task VerifyRewardClaim(TestAccount account, int expectedWins, int expectedLosses, int expectedGold, int expectedCards)
+async Task VerifyRewardClaim(TestAccount account, int expectedWins, int expectedLosses, int expectedGold, int expectedPacks)
 {
     var claim = await Post("/runs/claim-rewards", new { runId = account.RunId, wins = 33, losses = 3,
         status = "completed", resourceGoldDelta = 999999, ticketDelta = 999999,
@@ -314,12 +318,13 @@ async Task VerifyRewardClaim(TestAccount account, int expectedWins, int expected
     var reward = claim.Field("reward");
     Require(reward.Field("resourceGoldDelta").GetInt64() == expectedGold &&
             reward.Field("ticketDelta").GetInt32() == 0 &&
-            reward.Field("cardRewards").EnumerateObject().Sum(p => p.Value.GetInt32()) == expectedCards,
+            reward.Field("cardRewards").EnumerateObject().Sum(p => p.Value.GetInt32()) == 0 &&
+            reward.Field("packRewards").EnumerateObject().Sum(p => p.Value.GetInt32()) == expectedPacks,
         "Reward payload must match the server-earned wins.");
     var stats = await ReadStats(account);
     Require(stats.Wins == expectedWins && stats.Losses == expectedLosses && stats.Claimed &&
             stats.ResourceGold == account.InitialGold + expectedGold &&
-            stats.Cards == account.InitialCards + expectedCards && stats.Grants == 1,
+            stats.Cards == account.InitialCards && stats.Grants == 1,
         "Persisted wallet, collection, run and reward ledger must match the earned reward exactly.");
     var snapshot = await Snapshot(account.AccountId);
     var replay = await Post("/runs/claim-rewards", new { runId = account.RunId }, account.Token);
@@ -327,7 +332,8 @@ async Task VerifyRewardClaim(TestAccount account, int expectedWins, int expected
             replay.Field("reward").Field("resourceGoldDelta").GetInt64() == reward.Field("resourceGoldDelta").GetInt64() &&
             replay.Field("reward").Field("ticketDelta").GetInt32() == reward.Field("ticketDelta").GetInt32() &&
             replay.Field("reward").Field("cardRewardItems").GetRawText() == reward.Field("cardRewardItems").GetRawText() &&
-            replay.Field("reward").Field("packRewardItems").GetRawText() == reward.Field("packRewardItems").GetRawText(),
+            replay.Field("reward").Field("packRewardItems").GetRawText() == reward.Field("packRewardItems").GetRawText() &&
+            replay.Field("reward").Field("openedPacks").GetRawText() == reward.Field("openedPacks").GetRawText(),
         "Repeated claims must return the original stored reward receipt without rerolling.");
     Require(await Snapshot(account.AccountId) == snapshot,
         "Repeated reward claim must not change protected rows or pay a second reward.");

@@ -43,6 +43,7 @@ public sealed partial class BattleSession
     private ICardUpgradeLevelProvider _cardDisplayUpgradeLevels = ZeroCardUpgradeLevelProvider.Instance;
     private readonly Dictionary<string, int> _aiCardUpgradeLevels = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<BattleCardDrawEvent> _pendingCombatLogCardDrawEvents = new();
+    private readonly List<BattleCardDrawEvent> _pendingCombatLogDiscardedDraws = new();
     private AiDecisionService? _aiDecisionService;
     private bool _aiPlanning;
     private string? _serverAiDeckId;
@@ -68,7 +69,7 @@ public sealed partial class BattleSession
         MatchId = matchId;
         _useServerAiOpponent = useServerAiOpponent;
         if (aiChallengeAttemptId == Guid.Empty || (aiChallengeAttemptId.HasValue && !useServerAiOpponent))
-            throw new ArgumentException("A Gold Dungeon requires a valid attempt ID and a server AI opponent.", nameof(aiChallengeAttemptId));
+            throw new ArgumentException("A Bonus Dungeon requires a valid attempt ID and a server AI opponent.", nameof(aiChallengeAttemptId));
         AiChallengeAttemptId = aiChallengeAttemptId;
         _firstPlayerSelector = firstPlayerSelector ?? new RandomFirstPlayerSelector();
         _resultOutbox = resultOutbox;
@@ -2379,6 +2380,7 @@ public sealed partial class BattleSession
 
     private void AppendCardDrawEvents(List<BattleEventDto> battleEvents)
     {
+        AppendDiscardedDrawEvents(battleEvents);
         var battleState = _battleFlowController?.CurrentBattleState;
         if (battleEvents == null || battleState == null || battleState.CardDrawEvents.Count == 0)
         {
@@ -2407,6 +2409,40 @@ public sealed partial class BattleSession
         }
 
         battleState.ClearCardDrawEvents();
+    }
+
+    // CC-20261218-05: a draw into a full hand discards the card. Both seats see which card it was
+    // (user decision), so the event and the combat log carry the real card id for both viewers.
+    private void AppendDiscardedDrawEvents(List<BattleEventDto> battleEvents)
+    {
+        var battleState = _battleFlowController?.CurrentBattleState;
+        if (battleEvents == null || battleState == null || battleState.DiscardedDrawEvents.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var discarded in battleState.DiscardedDrawEvents)
+        {
+            if (discarded == null || string.IsNullOrWhiteSpace(discarded.DrawnCardId))
+            {
+                continue;
+            }
+
+            _pendingCombatLogDiscardedDraws.Add(discarded);
+            var ownerId = ToDtoPlayerId(discarded.OwnerId);
+            battleEvents.Add(new BattleEventDto
+            {
+                EventType = BattleEventType.CardDiscarded,
+                SourceOwnerId = ownerId,
+                TargetOwnerId = ownerId,
+                CardId = discarded.DrawnCardId,
+                SourceCardId = discarded.SourceCardId,
+                Amount = 1,
+                Message = "CardDiscarded"
+            });
+        }
+
+        battleState.ClearDiscardedDrawEvents();
     }
 
     private void AppendValuePopupEvents(List<BattleEventDto> battleEvents, PlayerIdDto sourceOwnerId)
@@ -3072,6 +3108,7 @@ public sealed partial class BattleSession
 
         battleState.ClearValuePopupEvents();
         battleState.ClearCardDrawEvents();
+        battleState.ClearDiscardedDrawEvents();
         battleState.ClearResourceChangeEvents();
         battleState.ClearAreaSpellEffectEvents();
         battleState.ClearTimedBombCountdownEvents();
@@ -3926,6 +3963,7 @@ public sealed partial class BattleSession
 
     private void AppendCardDrawCombatLogs(ServerBattleSnapshot? beforeSnapshot)
     {
+        AppendDiscardedDrawCombatLogs();
         if (_pendingCombatLogCardDrawEvents.Count == 0)
         {
             return;
@@ -3968,6 +4006,30 @@ public sealed partial class BattleSession
                 TargetPreview = drawnPreviews.FirstOrDefault()?.Clone(),
                 TargetPreviews = drawnPreviews,
                 Amount = amount
+            });
+        }
+    }
+
+    private void AppendDiscardedDrawCombatLogs()
+    {
+        if (_pendingCombatLogDiscardedDraws.Count == 0)
+        {
+            return;
+        }
+
+        var discards = _pendingCombatLogDiscardedDraws.ToList();
+        _pendingCombatLogDiscardedDraws.Clear();
+        foreach (var discarded in discards)
+        {
+            // Public for both seats: ProjectCombatLogForViewer has no masking case for this type.
+            AppendCombatLogRecord(new BattleCombatLogEntryDto
+            {
+                EntryType = BattleCombatLogEntryType.HandFullDiscarded,
+                SourceOwnerId = discarded.OwnerId,
+                TargetOwnerId = discarded.OwnerId,
+                SourceCardId = discarded.DrawnCardId,
+                SourcePreview = CreateHandCardOrSpellPreview(discarded.DrawnCardId, discarded.OwnerId),
+                Amount = 1
             });
         }
     }
@@ -5746,14 +5808,14 @@ public sealed partial class BattleSession
         if (AiChallengeAttemptId.HasValue)
         {
             // Gold dungeon: floor of the player's deck average, Lv.0..Lv.3 (CC-20261210-05).
-            var goldDungeonLevel = AiUpgradeLevelPolicy.ResolveGoldDungeonLevel(
+            var bonusDungeonLevel = AiUpgradeLevelPolicy.ResolveDungeonLevel(
                 playerDeckCardIds,
                 playerUpgrades,
                 _cardDefinitionProvider);
             levels = AiUpgradeLevelPolicy.BuildAiCardUpgradeLevels(
                 opponentDeckCardIds,
                 _cardDefinitionProvider,
-                goldDungeonLevel);
+                bonusDungeonLevel);
         }
         else
         {
