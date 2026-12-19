@@ -12,6 +12,11 @@
 
 Unity **6000.3.12f1**, uGUI, 서버 ASP.NET Core/.NET8, PostgreSQL18, HTTP/WSS 서버 권위 구조는 그대로다. 새 도구가 `AGENTS.md`를 자동으로 읽었다고 가정하지 말고 읽은 파일과 적용할 규칙을 첫 응답에서 확인한다.
 
+## 2026-12-19 보유 카드: 카드 그림 미리 불러오기 · 정렬 카드 ID (`CC-20261219-01`·`-02`·`-05`, 소스 완료·격리 검증·미커밋)
+
+- 카드 그림: 시작 화면이 `CardArtworkWarmup.Begin()`으로 모든 카드 그림을 뒤에서 한 장씩 불러 캐시한다(`CC-20261219-05`). 보유 카드는 첫 페이지 전에 탭의 모든 그림을 확인(`EnsureGridArtworkLoaded`, 대부분 캐시 조회)하고 페이지 넘김 때는 불러오지 않는다. 페이지별 불러오기(`-02`)는 넘김이 끊겨 보여 사용자 요청으로 되돌렸다.
+- 정렬 동순위는 카드 ID(언어 무관). 상세: `docs/owned_cards_ui.md` 끝.
+
 ## 2026-12-18 게임 이름 After333 → 33OR3 (`CC-20261218-03`, 소스 완료·격리 검증·미커밋·미배포)
 
 - 공개 이름은 **33OR3**(숫자 33 + 영문 O·R + 숫자 3). 화면 문구·빌드 표시·서버 표시 이름·웹 원본·현행 문서·`productName`·시작 화면 로고·카드팩 6종 그림을 바꿨다. `After333*` 코드 이름·PlayerPrefs 키·도메인·패키지 ID·서비스·로그 접두어·과거 기록은 그대로다(규칙: `AGENTS.md` §1).
@@ -27,9 +32,13 @@ Unity **6000.3.12f1**, uGUI, 서버 ASP.NET Core/.NET8, PostgreSQL18, HTTP/WSS �
 - `Settings/After333DisplaySettings.cs`: 앱 시작 때 `targetFrameRate`를 30/60으로 맞춘다. **에디터에서는 적용하지 않는다**(Play 모드 테스트 타이밍이 어긋남). 설정 화면 진동 줄 오른쪽의 `프레임` 버튼.
 - `BattleMulliganOverlayPresenter.AttachCardHoldPreview`: 멀리건 카드 길게 누르기 → 손패와 같은 미리보기.
 
-## 2026-12-18 전투 칸 방어력 띠 (`CC-20261218-06`, 소스 완료·격리 검증·미커밋)
+## 2026-12-18 전투 칸 방어력 아이콘 (`CC-20261218-15`, 소스 완료·격리 검증·미커밋)
 
-- `TileTextView.DefenseStrip.cs`: `BindStatBar`가 끝에서 `RefreshDefenseStrip(occupant)`를 부른다. 값은 공용 `Effective*Defense`를 그대로 쓰므로 방어력을 바꾸는 새 효과는 표시 코드를 고칠 필요가 없다. 크기는 Inspector `Defense Strip`.
+- 스탯 바 위 띠(`CC-20261218-06`)는 취소·삭제됐다. 지금은 `TileTextView.DefenseIcons.cs`가 스탯 바 안 하트 왼쪽에 방패 아이콘만 둔다(`docs/stat_bar_authoring.md`). `BindStatBar`가 `ApplyStatBarLayout` 전에 `RefreshDefenseIconState(occupant)`를 부른다.
+
+## 2026-12-18 (취소됨) 전투 칸 방어력 띠 (`CC-20261218-06`)
+
+- 아래는 취소된 이전 구현의 기록이다. `TileTextView.DefenseStrip.cs`: `BindStatBar`가 끝에서 `RefreshDefenseStrip(occupant)`를 불렀다. 값은 공용 `Effective*Defense`를 그대로 쓰므로 방어력을 바꾸는 새 효과는 표시 코드를 고칠 필요가 없다. 크기는 Inspector `Defense Strip`.
 
 ## 2026-12-18 버려진 드로우 카드 공개 · 째깍 소리 · 진동 (`CC-20261218-05`, 소스 완료·격리 검증·미커밋·서버 미배포)
 
