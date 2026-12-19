@@ -58,12 +58,25 @@ namespace Project333.Tests.EditMode
                     var backgroundCenter = canvasRect.InverseTransformPoint(background.TransformPoint(background.rect.center)).x;
                     var canvasCenter = canvasRect.rect.center.x;
                     Assert.That(backgroundCenter, Is.EqualTo(canvasCenter).Within(0.01f));
+                    // 2026-12-14 icon menu (AG-20261214-03): buttons sit in two rows (2 + 3), so each
+                    // row as a whole, not each button, must be centred on the full-screen background.
+                    foreach (var row in menuButtons.Where(b => b.gameObject.activeInHierarchy)
+                                 .GroupBy(b => Mathf.RoundToInt(canvasRect.InverseTransformPoint(
+                                     b.transform.TransformPoint(((RectTransform)b.transform).rect.center)).y)))
+                    {
+                        var xs = row.SelectMany(b =>
+                        {
+                            var c = new Vector3[4];
+                            ((RectTransform)b.transform).GetWorldCorners(c);
+                            return new[] { canvasRect.InverseTransformPoint(c[0]).x, canvasRect.InverseTransformPoint(c[2]).x };
+                        }).ToArray();
+                        Assert.That((xs.Min() + xs.Max()) * 0.5f, Is.EqualTo(backgroundCenter).Within(0.01f),
+                            "Menu row (" + string.Join(", ", row.Select(b => b.name)) + ") must use the full-screen background center.");
+                    }
+
                     foreach (var button in menuButtons)
                     {
                         var rect = (RectTransform)button.transform;
-                        var buttonCenter = canvasRect.InverseTransformPoint(rect.TransformPoint(rect.rect.center)).x;
-                        Assert.That(buttonCenter, Is.EqualTo(backgroundCenter).Within(0.01f),
-                            button.name + " must use the full-screen background center.");
                         var corners = new Vector3[4];
                         rect.GetWorldCorners(corners);
                         Assert.That(root.InverseTransformPoint(corners[0]).x, Is.GreaterThanOrEqualTo(root.rect.xMin - 0.01f));

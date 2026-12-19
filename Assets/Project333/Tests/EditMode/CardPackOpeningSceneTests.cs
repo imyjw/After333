@@ -257,8 +257,14 @@ namespace Project333.Tests.EditMode
                 Assert.That(button, Is.Not.Null);
                 var siblings = button.transform.parent.Cast<Transform>().ToArray();
                 Assert.That(siblings.Count(t => t.name == GameStartSceneController.CardPacksButtonName), Is.EqualTo(1));
-                var shopButton = siblings.First(t => t.name == "ShopButton");
-                Assert.That(button.transform.GetSiblingIndex(), Is.EqualTo(shopButton.GetSiblingIndex() + 1));
+                // 2026-12-14 icon menu: the saved scene keeps its own sibling order, so the bottom row
+                // (Shop, Card Packs, Owned Cards) is checked by position instead of sibling index.
+                var shop = (RectTransform)siblings.First(t => t.name == "ShopButton");
+                var owned = (RectTransform)siblings.First(t => t.name == "OwnedCardsButton");
+                var packs = (RectTransform)button.transform;
+                Assert.That(packs.anchoredPosition.y, Is.EqualTo(shop.anchoredPosition.y).Within(0.01f));
+                Assert.That(packs.anchoredPosition.x, Is.GreaterThan(shop.anchoredPosition.x));
+                Assert.That(packs.anchoredPosition.x, Is.LessThan(owned.anchoredPosition.x));
                 Assert.That(button.onClick.GetPersistentEventCount(), Is.Zero);
                 Assert.That(button.GetComponentInChildren<Text>(true).text, Does.StartWith("카드팩"));
             }

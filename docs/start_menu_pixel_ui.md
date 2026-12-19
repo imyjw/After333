@@ -16,7 +16,7 @@ Start/resume/reward labels continue to follow account state.
 
 ## Horizontal alignment and phone safe areas
 
-- The background fills the entire screen. Its baked-in 33OR3 logo (2026-12-18; previously After333) uses the physical screen center.
+- The background fills the entire screen. Since 2026-12-18 (CC-20261218-13) the background has **no baked-in logo** (`StartScene/GG.png` = the user-supplied logo-free art; `GameStartBackground*.png` are 1672-wide copies for the resource-path fallback). The 33OR3 title logo is a separate image, `StartScene/GameStartLogo.png` (bilinear + mipmaps), added at runtime by `StartTitleLogo` as the child `TitleLogo` of the background Image: horizontally at the physical screen centre, centre at 25.5% of the screen height from the top and height 36% of the screen height (width follows the logo aspect), so its bottom edge stays above the login panel and the icon menu on every aspect ratio. Tune with `GameStartSceneController` → Title Logo Center From Top / Title Logo Height; a different sprite can be set in Title Logo Sprite. Nothing is saved into the scene.
 - At runtime, only GameStartSceneController/CenterPanel uses that same horizontal center. SafeAreaFitter.ConfigureScreenCenteredElements converts screen x=0.5 into the safe-area parent's anchor coordinates, correcting asymmetric left/right notch insets.
 - The menu's Inspector-authored size, anchored offset, vertical placement and child layout remain intact. Keep the horizontal offset at zero to align beneath the logo. Account information, wallet, gifts and settings continue to use the normal safe area.
 - Do not fix this by moving the background or adding a device-specific negative x offset: opposite landscape orientation requires the opposite correction.

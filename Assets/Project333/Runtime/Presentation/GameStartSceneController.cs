@@ -27,6 +27,13 @@ namespace Project333.Runtime.Presentation.Startup
         [SerializeField] private string _backgroundResourcePath = "Project333/StartScene/GameStartBackground";
         [Tooltip("2026-12-08 시험: 시작 배경의 포털·폭포·정원 픽셀 연출. 끄면 이전처럼 정지 배경.")]
         [SerializeField] private bool _enableBackgroundAmbience = true;
+        [Tooltip("2026-12-18: 시작 화면 로고(로고 없는 배경 위에 따로 표시). 비우면 아래 Resources 경로에서 불러옵니다.")]
+        [SerializeField] private Sprite _titleLogoSprite;
+        [SerializeField] private string _titleLogoResourcePath = StartTitleLogo.DefaultResourcePath;
+        [Tooltip("로고 중심의 위치: 화면 위에서부터 화면 높이에 대한 비율.")]
+        [SerializeField, Range(0f, 1f)] private float _titleLogoCenterFromTop = StartTitleLogo.DefaultCenterFromTop;
+        [Tooltip("로고 높이: 화면 높이에 대한 비율(폭은 로고 비율대로).")]
+        [SerializeField, Range(0.05f, 1f)] private float _titleLogoHeight = StartTitleLogo.DefaultHeight;
         [SerializeField] private Image _startButtonImage;
         [SerializeField] private Sprite _startButtonSprite;
         [SerializeField] private string _startButtonResourcePath = "Project333/StartScene/GameStartButton";
@@ -227,6 +234,8 @@ namespace Project333.Runtime.Presentation.Startup
             else InitializeStartUi();
             RegisterBattleAutoReturnHost();
             StartAccountRestoreIfNeeded();
+            // CC-20261219-05: load every card's artwork in the background while the start screen is up.
+            Project333.Runtime.Presentation.Cards.CardArtworkWarmup.Begin();
             RefreshUi();
         }
 
@@ -258,6 +267,7 @@ namespace Project333.Runtime.Presentation.Startup
             EnsureStartButtonSprite();
             ApplyBackgroundVisual();
             EnsureBackgroundCoverFit();
+            EnsureTitleLogo();
             ApplyStartButtonVisual();
             ApplyAccountInfoVisual();
             ApplyShopButtonVisual();

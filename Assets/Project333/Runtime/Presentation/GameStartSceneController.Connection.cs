@@ -217,6 +217,14 @@ namespace Project333.Runtime.Presentation.Startup
             StartBackgroundAmbience.Attach(_backgroundImage);
         }
 
+        private void EnsureTitleLogo()
+        {
+            if (_backgroundImage == null) return;
+            var logo = _titleLogoSprite != null ? _titleLogoSprite : LoadSpriteFromResources(_titleLogoResourcePath);
+            if (logo == null) return;
+            StartTitleLogo.Attach(_backgroundImage, logo, _titleLogoCenterFromTop, _titleLogoHeight);
+        }
+
         private void EnsureBackgroundCoverFit()
         {
             if (_backgroundImage == null) return;

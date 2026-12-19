@@ -53,6 +53,7 @@ namespace Project333.Runtime.Presentation.Startup
                 EnsureStartButtonSprite();
                 ApplyBackgroundVisual();
                 EnsureBackgroundCoverFit();
+                EnsureTitleLogo();
                 ApplyStartButtonVisual();
                 ApplyAccountInfoVisual();
                 ApplyShopButtonVisual();
