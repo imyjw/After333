@@ -45,6 +45,15 @@ namespace Project333.Runtime.Presentation.OwnedCards
         private Vector2 _gridRestPosition;
         private bool _gridRestPositionKnown;
 
+        // ---- Artwork (CC-20261219-05) ---------------------------------------------------------------------
+        // Page-by-page loading (CC-20261219-02) made page turns stutter, so every grid card's artwork is ready
+        // before the first page shows again, as originally. The start screen's background warmup
+        // (CardArtworkWarmup) usually has them all cached already; only the ones it has not reached yet load here.
+        private void EnsureGridArtworkLoaded()
+        {
+            foreach (var entry in _cardGridEntries) _ = entry.Artwork;
+        }
+
         // ---- Data ----------------------------------------------------------------------------------------
 
         private void RebuildCollectionItems()
@@ -92,7 +101,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             foreach (var item in OwnedCardCollectionQuery.Apply(_collectionItems, _collectionFilter))
             {
                 var asset = ResolveCardAsset(item.CardId);
-                _cardGridEntries.Add(new CardGridEntry(item.CardId, item.DisplayName, ResolveCardArtwork(item.CardId, asset)));
+                _cardGridEntries.Add(new CardGridEntry(item.CardId, item.DisplayName, asset));
             }
 
             return true;
@@ -477,7 +486,8 @@ namespace Project333.Runtime.Presentation.OwnedCards
             order.Sort((left, right) =>
             {
                 var byCost = left.CostTotal.CompareTo(right.CostTotal);
-                return byCost != 0 ? byCost : string.CompareOrdinal(left.DisplayName, right.DisplayName);
+                // Same language-independent tie-break as the collection grid (card ID, CC-20261219-01).
+                return byCost != 0 ? byCost : string.CompareOrdinal(left.CardId, right.CardId);
             });
 
             var hasDeck = order.Count > 0;

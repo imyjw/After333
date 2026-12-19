@@ -136,6 +136,21 @@ namespace Project333.Tests.EditMode
             Assert.That(art.transform.parent.name, Is.EqualTo("TriangleStage"));
             Assert.That(CardArtworkLibrary.TryGetArtwork("firebolt", out var expected), Is.True);
             Assert.That(art.sprite, Is.SameAs(expected), "Card artwork stands in until the dedicated spell image is added.");
+
+            // CC-20261219-03: the text-free card art gets the localized card face (name and effect box) like the grid,
+            // and the spell image is about 30% larger than before (.2-.8 x .05-.68).
+            var face = art.GetComponent<Project333.Runtime.Presentation.Localization.CardLocalizedFaceOverlay>();
+            Assert.That(face, Is.Not.Null);
+            Assert.That(face.IsActivePilot && face.ActiveCardId == "firebolt", Is.True);
+            Assert.That(face.EffectText, Is.Not.Null);
+            Assert.That(face.EffectText.text, Is.Not.Empty, "The effect box is filled in.");
+            Assert.That(art.rectTransform.anchorMax.x - art.rectTransform.anchorMin.x, Is.EqualTo(.6f * 1.3f).Within(.001f));
+            Assert.That(art.rectTransform.anchorMax.y - art.rectTransform.anchorMin.y, Is.EqualTo(.63f * 1.3f).Within(.002f));
+
+            _controller.SelectCardFromGrid("Kraken");
+            Assert.That(face.IsActivePilot, Is.False, "A unit shows its Idle visual, not the card face.");
+            _controller.SelectCardFromGrid("firebolt");
+            Assert.That(face.IsActivePilot && face.ActiveCardId == "firebolt", Is.True);
         }
 
         [TestCase("Kraken", 8)]

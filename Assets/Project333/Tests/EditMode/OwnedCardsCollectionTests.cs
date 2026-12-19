@@ -24,7 +24,7 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void SortsByCivilizationThenTotalCostThenName()
+        public void SortsByCivilizationThenTotalCostThenCardId()
         {
             var items = new[]
             {
@@ -37,6 +37,20 @@ namespace Project333.Tests.EditMode
             };
             var ids = OwnedCardCollectionQuery.Apply(items, new OwnedCardCollectionFilter()).Select(i => i.CardId).ToArray();
             Assert.That(ids, Is.EqualTo(new[] { "마", "가", "다", "라", "바", "나" }));
+        }
+
+        [Test]
+        public void TiesBreakOnCardIdSoEveryLanguageKeepsTheSameOrder()
+        {
+            // CC-20261219-01: the shown (localized) name must not reorder equal-cost cards of one civilization.
+            OwnedCardCollectionItem Named(string id, string name) =>
+                new OwnedCardCollectionItem(id, name, CardAffiliation.Fantasy, CardRarity.Common, OwnedCardDetailKind.Unit,
+                    2, 0, 0, 0, null, 0, 0, true, false);
+            var korean = new[] { Named("Golem", "골렘"), Named("Goblin", "고블린") };
+            var english = new[] { Named("Golem", "Golem"), Named("Goblin", "Goblin") };
+            var filter = new OwnedCardCollectionFilter();
+            Assert.That(OwnedCardCollectionQuery.Apply(korean, filter).Select(i => i.CardId), Is.EqualTo(new[] { "Goblin", "Golem" }));
+            Assert.That(OwnedCardCollectionQuery.Apply(english, filter).Select(i => i.CardId), Is.EqualTo(new[] { "Goblin", "Golem" }));
         }
 
         [Test]
@@ -126,6 +140,30 @@ namespace Project333.Tests.EditMode
             });
 
         private T Field<T>(string name) => DetailWindowTestAccess.Field<T>(_controller, name);
+
+        [Test]
+        public void OpeningTheCollectionHasEveryGridArtworkReadyBeforeTheFirstPage()
+        {
+            // CC-20261219-05: page-by-page loading (CC-20261219-02) made page turns stutter; every card of the tab is
+            // ready before the first page shows, and the start screen's warmup usually cached them already.
+            Project333.Runtime.Presentation.Cards.CardArtworkLibrary.ClearCacheForTests();
+            Present(new[] { "Goblin", "Goblin", "Kraken" },
+                new OwnedCardDto { CardId = "Goblin", CopyCount = 3, UpgradeLevel = 1 },
+                new OwnedCardDto { CardId = "Kraken", CopyCount = 9, UpgradeLevel = 1 });
+            var entries = (System.Collections.IList)typeof(OwnedCardsSceneController).GetField("_cardGridEntries", Hidden).GetValue(_controller);
+            Assert.That(entries.Count, Is.GreaterThan(30), "The All tab spans several pages.");
+            foreach (var entry in entries)
+            {
+                var cardId = (string)entry.GetType().GetProperty("CardId").GetValue(entry);
+                Assert.That(Project333.Runtime.Presentation.Cards.CardArtworkLibrary.IsResolved(cardId), Is.True, cardId);
+            }
+
+            var loaded = Project333.Runtime.Presentation.Cards.CardArtworkLibrary.ResolvedArtworkCount;
+            GoToPage(1);
+            GoToPage(2);
+            Assert.That(Project333.Runtime.Presentation.Cards.CardArtworkLibrary.ResolvedArtworkCount, Is.EqualTo(loaded),
+                "Turning pages loads nothing new.");
+        }
 
         private void GoToPage(int page)
         {

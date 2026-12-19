@@ -114,3 +114,10 @@ The native collection contains 51 cards; the shared database defines 58, includi
 ## Editable UI before Play (2026-10-23)
 
 The shared editor coordinator now prepares the current saved UI before Play, preserving existing scene objects and attached button components. See [editable_scene_layouts.md](editable_scene_layouts.md) for the common menu, dirty-scene saving policy and the distinction between editable UI templates and live account/battle data.
+
+## Artwork loading (2026-12-19, CC-20261219-02 → CC-20261219-05)
+
+The start screen starts `CardArtworkWarmup` (once per app session): every card of `cards.json` loads in the background, one after another with `CardArtworkLibrary.PreloadAsync` (`Resources.LoadAsync`), and stays in `CardArtworkLibrary`'s cache. The grid makes sure every card of the current tab/filter has its artwork before the first page renders (`EnsureGridArtworkLoaded`); when the warmup has finished this is only cache lookups, otherwise just the missing ones load. Page turns load nothing. The page-by-page loading tried in CC-20261219-02 was dropped because page turns stuttered (user 2026-12-19). Builds key the parsed `cards.json` records on the TextAsset instead of copying its whole text per card. Ordering is civilization → total cost → card ID (CC-20261219-01), the same in every language.
+## Spell card image in the detail window (2026-12-19, CC-20261219-03)
+
+Units and buildings keep their Idle animation. Spells show the card art, which has been text-free since the localization work, so `CardLocalizedFaceOverlay` now draws the card face (cost, name, effect box) on it in the current language, the same as the grid slots. A dedicated image in `Resources/Project333/SpellDetail/<CardId>` would still replace it without the overlay. The spell image region is about 30% larger than before: `.11–.89 × 0–.82` of `TriangleStage` (was `.2–.8 × .05–.68`), moved up so it stays above the level text.

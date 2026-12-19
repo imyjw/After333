@@ -159,9 +159,9 @@ namespace Project333.Runtime.Presentation.OwnedCards
             if (byAffiliation != 0) return byAffiliation;
             var byCost = left.CostTotal.CompareTo(right.CostTotal);
             if (byCost != 0) return byCost;
-            // Ordinal order of Hangul syllables is 가나다 order.
-            var byName = string.CompareOrdinal(left.DisplayName, right.DisplayName);
-            return byName != 0 ? byName : string.CompareOrdinal(left.CardId, right.CardId);
+            // User 2026-12-19 (CC-20261219-01): ties break on the card ID, not the shown name, so the order is
+            // the same in every language (localized names used to reorder cards between Korean and English).
+            return string.CompareOrdinal(left.CardId, right.CardId);
         }
 
         public static int AffiliationRank(CardAffiliation affiliation)

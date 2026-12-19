@@ -78,7 +78,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             foreach (var id in new[] { "Goblin", "ManaShield", "ManaPond", "firebolt" })
             {
                 var asset = ResolveCardAsset(id);
-                if (asset != null) _cardGridEntries.Add(new CardGridEntry(id, asset.DisplayName, ResolveCardArtwork(id, asset)));
+                if (asset != null) _cardGridEntries.Add(new CardGridEntry(id, asset.DisplayName, asset));
             }
         }
         private void RefreshTutorialCollectionWallet()

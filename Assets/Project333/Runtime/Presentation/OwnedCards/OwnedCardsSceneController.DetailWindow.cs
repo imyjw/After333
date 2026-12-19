@@ -174,7 +174,9 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
             if (_detailArtworkImage.transform.parent != _detailTriangleRoot)
                 _detailArtworkImage.transform.SetParent(_detailTriangleRoot, false);
-            Region(_detailArtworkImage.rectTransform, .2f, .05f, .8f, .68f);
+            // Spell card image about 30% larger than before (.2-.8 x .05-.68; user 2026-12-19, CC-20261219-03),
+            // nudged up so its foot stays on the stage above the level text. Unit Idle keeps its own region.
+            Region(_detailArtworkImage.rectTransform, .11f, 0f, .89f, .82f);
             _detailArtworkImage.rectTransform.localScale = Vector3.one;
             _detailArtworkImage.preserveAspect = true;
             _detailArtworkImage.raycastTarget = false;
@@ -659,9 +661,28 @@ namespace Project333.Runtime.Presentation.OwnedCards
             }
 
             if (_detailArtworkImage == null) return;
-            var spellSprite = usesIdle || cardAsset == null ? null : ResolveSpellDetailSprite(cardAsset);
-            _detailArtworkImage.sprite = spellSprite;
-            _detailArtworkImage.enabled = spellSprite != null;
+            if (usesIdle || cardAsset == null)
+            {
+                CardLocalizedFaceOverlay.Clear(_detailArtworkImage);
+                _detailArtworkImage.sprite = null;
+            }
+            else
+            {
+                var dedicated = ResolveDedicatedSpellDetailSprite(cardAsset);
+                if (dedicated != null)
+                {
+                    CardLocalizedFaceOverlay.Clear(_detailArtworkImage);
+                    _detailArtworkImage.sprite = dedicated;
+                }
+                else
+                {
+                    // The card artwork is text-free since the localization work; draw the card face (name, effect
+                    // box) in the current language on top, exactly like the grid slots (CC-20261219-03).
+                    CardLocalizedFaceOverlay.Apply(_detailArtworkImage, cardAsset.CardId, ResolveCardArtwork(cardAsset.CardId, cardAsset));
+                }
+            }
+
+            _detailArtworkImage.enabled = _detailArtworkImage.sprite != null;
             _detailArtworkImage.color = Color.white;
             _detailArtworkImage.gameObject.SetActive(!usesIdle);
         }
@@ -704,7 +725,8 @@ namespace Project333.Runtime.Presentation.OwnedCards
             _detailIdleImage.enabled = true;
         }
 
-        private Sprite ResolveSpellDetailSprite(CardDefinitionAsset cardAsset)
+        // A dedicated full-art spell image (Resources/Project333/SpellDetail/<CardId>), when one exists.
+        private Sprite ResolveDedicatedSpellDetailSprite(CardDefinitionAsset cardAsset)
         {
             var cardId = cardAsset.CardId;
             if (!string.IsNullOrWhiteSpace(cardId))
@@ -726,8 +748,8 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 if (sprite != null) return sprite;
             }
 
-            // Until the dedicated spell images arrive, the card artwork is the placeholder.
-            return ResolveCardArtwork(cardId, cardAsset);
+            // Until the dedicated spell images arrive, the localized card face is shown instead.
+            return null;
         }
 
         private void RenderDetailStatCells(IReadOnlyList<OwnedCardStatCell> cells)

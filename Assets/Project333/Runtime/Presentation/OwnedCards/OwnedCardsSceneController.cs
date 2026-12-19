@@ -474,8 +474,12 @@ namespace Project333.Runtime.Presentation.OwnedCards
         {
             _cardGridEntries.Clear();
             if (IsTutorialCollectionMode) { RebuildTutorialCardEntries(); return; }
-            // Civilization tab + filters, sorted by civilization → total cost → name (user 2026-12-02).
-            if (RebuildCollectionEntries()) return;
+            // Civilization tab + filters, sorted by civilization → total cost → card ID (user 2026-12-02; ID since 2026-12-19).
+            if (RebuildCollectionEntries())
+            {
+                EnsureGridArtworkLoaded();
+                return;
+            }
 
             if (_cardGridEntries.Count == 0)
             {
@@ -489,11 +493,12 @@ namespace Project333.Runtime.Presentation.OwnedCards
                     _cardGridEntries.Add(new CardGridEntry(
                         pair.Key,
                         ResolveDisplayName(pair.Key),
-                        ResolveCardArtwork(pair.Key, null)));
+                        null));
                 }
 
                 _cardGridEntries.Sort((left, right) =>
-                    string.Compare(left.DisplayName, right.DisplayName, StringComparison.OrdinalIgnoreCase));
+                    string.CompareOrdinal(left.CardId, right.CardId));
+                EnsureGridArtworkLoaded();
             }
         }
 
@@ -795,20 +800,35 @@ namespace Project333.Runtime.Presentation.OwnedCards
             return null;
         }
 
+        private static TextAsset s_ownedCardSource;
+#if UNITY_EDITOR
         private static string s_ownedCardJson;
+#endif
         private static Dictionary<string, JsonCardDefinitionRecord> s_ownedCardRecords;
 
         private static JsonCardDefinitionRecord ResolveCurrentRecord(string cardId)
         {
             var source = Resources.Load<TextAsset>("Project333/Data/cards");
             if (source == null || string.IsNullOrWhiteSpace(cardId)) return null;
-            if (s_ownedCardRecords == null || !string.Equals(s_ownedCardJson, source.text, StringComparison.Ordinal))
+            // CC-20261219-02: TextAsset.text builds a new ~140 KB string on every read, and this runs for every card
+            // of the collection. Builds key the parsed records on the asset itself; only the Editor, where cards.json
+            // can be reimported in place, still compares the text.
+#if UNITY_EDITOR
+            var stale = s_ownedCardRecords == null || !ReferenceEquals(s_ownedCardSource, source) ||
+                !string.Equals(s_ownedCardJson, source.text, StringComparison.Ordinal);
+#else
+            var stale = s_ownedCardRecords == null || !ReferenceEquals(s_ownedCardSource, source);
+#endif
+            if (stale)
             {
                 var records = new Dictionary<string, JsonCardDefinitionRecord>(StringComparer.Ordinal);
                 foreach (var card in JsonCardDefinitionDatabase.FromJson(source.text).Cards)
                     if (card != null) records.Add(card.Id, card);
                 s_ownedCardRecords = records;
+                s_ownedCardSource = source;
+#if UNITY_EDITOR
                 s_ownedCardJson = source.text;
+#endif
             }
             return s_ownedCardRecords.TryGetValue(cardId, out var record) ? record : null;
         }
@@ -849,7 +869,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             RefreshCollectionChrome();
         }
 
-        private Sprite ResolveCardArtwork(string cardId, CardDefinitionAsset cardAsset)
+        private static Sprite ResolveCardArtwork(string cardId, CardDefinitionAsset cardAsset)
         {
             if (CardArtworkLibrary.TryGetArtwork(cardId, out var artwork) && artwork != null)
             {
@@ -1781,20 +1801,24 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         }
 
+        // An entry resolves its artwork through CardArtworkLibrary's cache (a dictionary lookup once loaded).
+        // EnsureGridArtworkLoaded loads every entry before the first page renders (CC-20261219-05).
         private readonly struct CardGridEntry
         {
-            public CardGridEntry(string cardId, string displayName, Sprite artwork)
+            private readonly CardDefinitionAsset _asset;
+
+            public CardGridEntry(string cardId, string displayName, CardDefinitionAsset asset)
             {
                 CardId = cardId ?? string.Empty;
                 DisplayName = string.IsNullOrWhiteSpace(displayName) ? CardId : displayName;
-                Artwork = artwork;
+                _asset = asset;
             }
 
             public string CardId { get; }
 
             public string DisplayName { get; }
 
-            public Sprite Artwork { get; }
+            public Sprite Artwork => ResolveCardArtwork(CardId, _asset);
         }
 
         private sealed class CardGridSlot

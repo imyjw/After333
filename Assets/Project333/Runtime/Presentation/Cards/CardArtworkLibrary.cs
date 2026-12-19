@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -39,6 +40,30 @@ namespace Project333.Runtime.Presentation.Cards
 
             SpriteCache[cardId] = artwork;
             return true;
+        }
+
+        // Number of card artworks resolved so far (loaded or known missing). Lets screens and tests check lazy loading.
+        public static int ResolvedArtworkCount => SpriteCache.Count + MissingCardIds.Count;
+
+        public static bool IsResolved(string cardId) =>
+            !string.IsNullOrWhiteSpace(cardId) && (SpriteCache.ContainsKey(cardId) || MissingCardIds.Contains(cardId));
+
+        // Loads one card's artwork with Resources.LoadAsync so the texture is read off the main thread, then caches
+        // it like TryGetArtwork (CardArtworkWarmup loads every card this way from the start screen, CC-20261219-05).
+        // Aliases and texture-only imports fall back to the normal synchronous lookup once the request ends.
+        public static IEnumerator PreloadAsync(string cardId)
+        {
+            if (string.IsNullOrWhiteSpace(cardId) || IsResolved(cardId)) yield break;
+            var request = Resources.LoadAsync<Sprite>($"{ResourceFolder}/{cardId}");
+            yield return request;
+            if (IsResolved(cardId)) yield break; // A synchronous lookup won while the request ran.
+            if (request.asset is Sprite sprite && sprite != null)
+            {
+                SpriteCache[cardId] = sprite;
+                yield break;
+            }
+
+            TryGetArtwork(cardId, out _);
         }
 
         public static void ClearCacheForTests()
