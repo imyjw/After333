@@ -63,7 +63,6 @@ namespace Project333.Tests.EditMode
                     Assert.That(IsVisible(fixture.Impact), Is.True); Assert.That(fixture.PopupCount, Is.EqualTo(1));
                     Assert.That(IsVisible(fixture.Projectile), Is.False); fixture.AssertImpact(target);
                     Assert.That(fixture.Effect.GetComponents<AudioSource>().Any(a => a.isPlaying), Is.True, "Mana explosion has a distinct quiet impact sound.");
-                    Assert.That(target.GetComponents<AudioSource>().Any(a => a.isPlaying), Is.True, "Common UnitHit remains the shared hurt sound.");
                     fixture.Capture(reverse ? "mana-cannon-impact-ai.png" : "mana-cannon-impact-player.png");
                     while (!completion.Done && Time.realtimeSinceStartup < completion.Deadline)
                     {
@@ -71,6 +70,11 @@ namespace Project333.Tests.EditMode
                         Assert.That(Vector3.Distance(source.GetVisualWorldPosition(), origin), Is.LessThan(.02f)); yield return PlayerLoopFrames.Next();
                     }
                     Assert.That(completion.Done, Is.True); Assert.That(sawHurt, Is.True);
+                    // UnitHit now waits until the mana explosion sound ends (delayed contact hit), so check it after the
+                    // presentation: the target tile must be the one that last played the shared hurt sound.
+                    var lastHitSource = (AudioSource)typeof(TileTextView)
+                        .GetField("_lastCommonHitSource", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+                    Assert.That(lastHitSource != null && lastHitSource.gameObject == target.gameObject, Is.True, "Common UnitHit remains the shared hurt sound.");
                     AssertState(source, "Idle"); AssertState(target, "Idle"); fixture.AssertHiddenAndSilent();
                     Assert.That(source.GetComponent<TileView>().CurrentOccupant.CurrentHp, Is.EqualTo(100));
                     Assert.That(target.GetComponent<TileView>().CurrentOccupant.CurrentHp, Is.EqualTo(100), "The provided cue cannot mutate authoritative HP.");

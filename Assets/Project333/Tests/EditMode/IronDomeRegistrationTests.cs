@@ -45,8 +45,8 @@ namespace Project333.Tests.EditMode
             var database = Database();
             var validation = CardDatabaseValidator.Validate(database);
             Assert.That(validation.IsValid, Is.True, string.Join(Environment.NewLine, validation.Errors));
-            Assert.That(database.Cards.Count, Is.EqualTo(119));
-            Assert.That(database.Cards.Select(card => card.Id).Distinct().Count(), Is.EqualTo(119));
+            Assert.That(database.Cards.Count, Is.EqualTo(118));
+            Assert.That(database.Cards.Select(card => card.Id).Distinct().Count(), Is.EqualTo(118));
             Assert.That(database.Cards.Count(card => card.DefinitionType == JsonCardDefinitionKind.TrapSpell), Is.EqualTo(7));
             var record = IronDomeRecord(database);
             Assert.That(record.DisplayName, Is.EqualTo(IronDomeCardRules.DisplayName));

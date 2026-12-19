@@ -46,8 +46,11 @@ namespace Project333.Tests.EditMode
                 Object.DestroyImmediate(connection);
             _previousToken = AccountSessionState.SessionToken;
             _hasPreviousToken = true;
-            typeof(AccountSessionState).GetProperty("SessionToken").SetValue(null, "meteor-actual-scene-fixture-no-requests");
+            // Entering Play Mode reloads the domain and clears the static token, and an unauthenticated
+            // BattleBootstrapper.Awake sends the player to GameStart. Keep the bootstrap host asleep; the board is a separate root.
+            bootstrapper.gameObject.SetActive(false);
             yield return new EnterPlayMode();
+            typeof(AccountSessionState).GetProperty("SessionToken").SetValue(null, "meteor-actual-scene-fixture-no-requests");
             var board = Object.FindFirstObjectByType<BoardPresenter>();
             Assert.That(board, Is.Not.Null);
             board.ApplyResponsiveLayoutNow();

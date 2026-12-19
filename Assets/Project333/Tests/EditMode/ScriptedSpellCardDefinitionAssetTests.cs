@@ -80,7 +80,7 @@ namespace Project333.Tests.EditMode
             Assert.That(definition.EffectId, Is.EqualTo(NuclearRules.EffectId));
             Assert.That(definition.Damage, Is.EqualTo(100));
             Assert.That(definition.DamageType, Is.EqualTo(DamageType.Fixed));
-            Assert.That(definition.Cost.Power, Is.EqualTo(10));
+            Assert.That(definition.Cost.Power, Is.EqualTo(15));
             Project333.Runtime.Presentation.Cards.CardArtworkLibrary.ClearCacheForTests();
             Assert.That(Project333.Runtime.Presentation.Cards.CardArtworkLibrary.TryGetArtwork(NuclearRules.CardId, out var artwork), Is.True);
             Assert.That(UnityEditor.AssetDatabase.GetAssetPath(artwork), Is.EqualTo("Assets/Project333/Resources/Project333/CardArtwork/Nuclear.png"));

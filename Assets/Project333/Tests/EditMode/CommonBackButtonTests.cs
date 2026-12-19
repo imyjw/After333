@@ -115,6 +115,8 @@ namespace Project333.Tests.EditMode
         [Test]
         public void CommonBackButtonPresenter_MirrorsGearButtonAcrossDifferentCanvasScales()
         {
+            // The presenter mirrors the first GearButton in the scene; start empty so objects left by earlier tests cannot win.
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var ownCanvasGo = new GameObject("OwnCanvas", typeof(RectTransform), typeof(Canvas));
             var gearCanvasGo = new GameObject("GlobalSettingsMenuCanvas", typeof(RectTransform), typeof(Canvas),
                 typeof(Project333.Runtime.Presentation.Settings.GlobalSettingsMenuController));

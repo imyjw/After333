@@ -179,8 +179,7 @@ namespace Project333.Tests.EditMode
                 state.Player.Hand.Add("PowerBank","blocked",false);
                 Set(f.Boot,"_battleGateway",gateway); Set(f.Boot,"_cardDefinitionProvider",provider);
                 f.Screen.Present(state); yield return PlayerLoopFrames.Next();
-                // This fixture deliberately keeps the scene driver inactive. Only its toast coroutine logs this.
-                LogAssert.Expect(LogType.Error, "Coroutine couldn't be started because the the game object 'Driver' is inactive!");
+                // The toast no longer starts a coroutine on the inactive fixture driver, so no error is logged.
                 Assert.That(f.Boot.TryCastPlayerPersistentSpell("PowerBank","blocked",out _),Is.False);
                 Assert.That(state.Player.Hand.Contains("PowerBank","blocked"),Is.True);
                 yield return PlayerLoopFrames.Next();
@@ -329,7 +328,6 @@ namespace Project333.Tests.EditMode
                 f.Hand.CancelSpellCardUses(); yield return PlayerLoopFrames.Next();
                 state.Player.Hand.Add("TrapReturn","duplicate",false); f.Screen.Present(state); yield return PlayerLoopFrames.Next();
                 Assert.That((bool)Call(input,"CanCardCastWithoutTarget",state,"TrapReturn"),Is.False);
-                LogAssert.Expect(LogType.Error,"Coroutine couldn't be started because the the game object 'Driver' is inactive!");
                 Assert.That(f.Boot.TryCastPlayerPersistentSpell("TrapReturn","duplicate",out _),Is.False);
                 yield return PlayerLoopFrames.Next();
                 Assert.That(state.ArmedTraps.Count,Is.EqualTo(1));

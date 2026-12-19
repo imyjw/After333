@@ -54,6 +54,11 @@ namespace Project333.Tests.EditMode
                     Assert.That(record.EffectText, Does.StartWith(ProductionRules.Describe(gain)), record.Id);
                     Assert.That(titles, Does.Contain("생산"), record.Id);
                 }
+                else if (record.Id == RandomMachineRules.CardId)
+                {
+                    // Random production has no fixed TurnStartResourceGain but is still a 생산 card.
+                    Assert.That(titles, Does.Contain("생산"), record.Id);
+                }
                 else
                 {
                     Assert.That(titles, Does.Not.Contain("생산"), record.Id);

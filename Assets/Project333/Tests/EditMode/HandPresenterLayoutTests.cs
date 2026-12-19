@@ -330,8 +330,10 @@ namespace Project333.Tests.EditMode
                 InvokePrivateMethod(hand, "RestoreAuthoringLayout");
                 var spacing = GetPrivateField<HandCardCountSpacing>(hand, "_spacingByCardCount");
                 Assert.That(spacing, Is.Not.Null);
-                Assert.That(spacing.GetSpacing(2), Is.EqualTo(250f));
-                Assert.That(spacing.GetSpacing(10), Is.EqualTo(50f));
+                // The saved Battle scene carries the user's authored spacing (2026-11-08: 2 cards 225, 10 cards 100),
+                // which must survive the restore instead of falling back to the code defaults (250 / 50).
+                Assert.That(spacing.GetSpacing(2), Is.EqualTo(225f));
+                Assert.That(spacing.GetSpacing(10), Is.EqualTo(100f));
                 Assert.That(GetPrivateField<Vector2>(hand, "_cardSize"), Is.EqualTo(originalSize));
                 JsonUtility.FromJsonOverwrite("{\"_fiveCards\":181}", spacing);
                 InvokePrivateMethod(hand, "CaptureAuthoringLayout");

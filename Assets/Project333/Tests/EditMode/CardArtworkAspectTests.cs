@@ -15,7 +15,7 @@ namespace Project333.Tests.EditMode
 
         private static IEnumerable<string> CardIds => Directory.GetFiles(ArtworkRoot, "*.png")
             .Select(Path.GetFileNameWithoutExtension)
-            .Where(id => id != "OpponentCardBack")
+            .Where(id => id != "OpponentCardBack" && id != "OpponentCardBack2") // card backs, not card faces
             .OrderBy(id => id);
 
         [SetUp]

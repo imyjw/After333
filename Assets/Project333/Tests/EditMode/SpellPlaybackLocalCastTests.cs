@@ -53,9 +53,15 @@ namespace Project333.Tests.EditMode
                 Object.DestroyImmediate(connection);
             _previousToken = AccountSessionState.SessionToken;
             _hasPreviousToken = true;
-            typeof(AccountSessionState).GetProperty("SessionToken").SetValue(null, "spell-local-cast-fixture-no-requests");
+            // Entering Play Mode reloads the domain and clears the static token, and an unauthenticated
+            // BattleBootstrapper.Awake sends the player to GameStart. Wake the host only after the token is set again.
+            bootstrapper.gameObject.SetActive(false);
             yield return new EnterPlayMode();
-
+            typeof(AccountSessionState).GetProperty("SessionToken").SetValue(null, "spell-local-cast-fixture-no-requests");
+            bootstrapper = Object.FindFirstObjectByType<BattleBootstrapper>(FindObjectsInactive.Include);
+            Assert.That(bootstrapper, Is.Not.Null);
+            bootstrapper.gameObject.SetActive(true);
+            yield return PlayerLoopFrames.Next();
             bootstrapper = Object.FindFirstObjectByType<BattleBootstrapper>();
             var screen = Object.FindFirstObjectByType<BattleScreenPresenter>();
             Assert.That(bootstrapper, Is.Not.Null);
@@ -95,8 +101,8 @@ namespace Project333.Tests.EditMode
             Assert.That(Get(effect, "_column"), Is.EqualTo(2));
             var image = (Image)Get(effect, "_image");
             Assert.That(image.gameObject.activeInHierarchy && image.sprite != null, Is.True);
-            Assert.That(front.CurrentHp, Is.EqualTo(85));
-            Assert.That(state.AI.Master.CurrentHp, Is.EqualTo(masterHp - 15));
+            Assert.That(front.CurrentHp, Is.EqualTo(100 - FireSpearRules.BaseDamage));
+            Assert.That(state.AI.Master.CurrentHp, Is.EqualTo(masterHp - FireSpearRules.BaseDamage));
             Assert.That(state.Player.Master.CurrentHp, Is.EqualTo(playerHp));
             Assert.That(state.Player.Resources.Mana, Is.Zero);
             Assert.That(state.Player.Hand.Contains(FireSpearRules.CardId, selected.RuntimeId), Is.False);
@@ -105,15 +111,15 @@ namespace Project333.Tests.EditMode
             var startedAt = Get(effect, "_startedAt");
             Assert.That(bootstrapper.TryUsePlayerCardOnTile(FireSpearRules.CardId, selected.RuntimeId, PlayerId.AI, new TileCoord(2, 1), out _), Is.False);
             Assert.That(Get(effect, "_startedAt"), Is.EqualTo(startedAt));
-            Assert.That(front.CurrentHp, Is.EqualTo(85));
-            Assert.That(state.AI.Master.CurrentHp, Is.EqualTo(masterHp - 15));
+            Assert.That(front.CurrentHp, Is.EqualTo(100 - FireSpearRules.BaseDamage));
+            Assert.That(state.AI.Master.CurrentHp, Is.EqualTo(masterHp - FireSpearRules.BaseDamage));
             var timeout = Time.unscaledTime + 4f;
             while (bootstrapper.IsBusy && Time.unscaledTime < timeout) yield return null;
             Assert.That(bootstrapper.IsBusy, Is.False);
             Assert.That((bool)Get(effect, "_playing"), Is.False);
             Assert.That(image.gameObject.activeInHierarchy, Is.False);
-            Assert.That(front.CurrentHp, Is.EqualTo(85), "Playback completion never repeats authoritative damage.");
-            Assert.That(state.AI.Master.CurrentHp, Is.EqualTo(masterHp - 15));
+            Assert.That(front.CurrentHp, Is.EqualTo(100 - FireSpearRules.BaseDamage), "Playback completion never repeats authoritative damage.");
+            Assert.That(state.AI.Master.CurrentHp, Is.EqualTo(masterHp - FireSpearRules.BaseDamage));
             Assert.That(state.Player.Discard.Count, Is.EqualTo(discardBefore + 1));
             yield return new ExitPlayMode();
         }

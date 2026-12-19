@@ -90,7 +90,9 @@ namespace Project333.Tests.EditMode
                     Assert.That(image.GetComponentInParent<CanvasGroup>().blocksRaycasts, Is.False);
                 }
                 Assert.That(fixture.Effect.GetComponents<AudioSource>().Length, Is.EqualTo(2), "One reusable saw emitter per direction, independent of four hits.");
-                Assert.That(fixture.Effect.GetComponents<AudioSource>().All(a => Mathf.Abs(a.volume - 1f) < .001f), Is.True);
+                // Full source gain scaled once by the saved effects volume (After333SoundEffects), never twice.
+                var effects = Project333.Runtime.Presentation.Settings.After333AudioSettings.EffectsVolume;
+                Assert.That(fixture.Effect.GetComponents<AudioSource>().All(a => Mathf.Abs(a.volume - effects) < .001f), Is.True);
                 fixture.Right.SetVisualWorldPosition(fixture.Right.GetVisualWorldPosition() + new Vector3(12, -7, 0));
                 yield return PlayerLoopFrames.Next();
                 Assert.That(Vector3.Distance(fixture.Sparks(false).rectTransform.position,

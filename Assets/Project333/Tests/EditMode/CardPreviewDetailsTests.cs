@@ -200,10 +200,8 @@ namespace Project333.Tests.EditMode
                     levels[MeteorRules.CardId] = level;
                     if (hand != null) hand.Present(MeteorRules.CardId, "meteor-preview", false, spellPower: spellPower);
                     Refresh();
-                    Assert.That(VisibleTitles(), Does.Contain("메테오"));
-                    var description = Overlay().GetComponentsInChildren<Text>()
-                        .Where(text => text.name == "Description").Select(text => text.text).Single(text => text.Contains("마법 데미지"));
-                    Assert.That(description, Does.Contain("마법 데미지 " + (40 + level * (level + 1) / 2) + "을 입힌다."));
+                    // Meteor has no keyword panel any more (no special effect); its effect text is on the card face.
+                    // The refresh is checked through the face damage number and the spell-power badge below.
                     Assert.That(Overlay().transform.Find("CardArtwork/Attack").GetComponent<Text>().text,
                         Is.EqualTo((40 + level * (level + 1) / 2 + spellPower).ToString()));
                     Assert.That(Overlay().transform.Find("CardArtwork/Hp").gameObject.activeSelf, Is.False);

@@ -301,13 +301,20 @@ namespace Project333.Tests.EditMode
                 Assert.That((bool)Property(effect, "IsPlaying", Hidden), Is.False, "the armour waits for the approach");
                 Assert.That(animator.GetCurrentAnimatorStateInfo(0).IsName("Run"), Is.True);
                 var start = Time.unscaledTime; var sawRunBeforeEffect = false; var effectStartedWithAttack = false;
-                var movedBeforeEffect = false; var sawBlast = false; var sawDeath = false; var sawHurt = false;
+                var movedBeforeEffect = false; var checkedAtEffectStart = false; var sawBlast = false; var sawDeath = false; var sawHurt = false;
                 while (f.Bootstrapper.IsBusy && Time.unscaledTime - start < 5)
                 {
                     var animation = animator.GetCurrentAnimatorStateInfo(0);
                     var playing = (bool)Property(effect, "IsPlaying", Hidden);
                     if (!playing && !sawBlast && animation.IsName("Run")) sawRunBeforeEffect = true;
                     if (!playing && !sawBlast && Vector3.Distance(attackerView.GetVisualWorldPosition(), startPosition) > .01f) movedBeforeEffect = true;
+                    // The 0.28 s approach is time-based, so one slow editor frame (first-use loading) can finish it between
+                    // two polls. The armour must then start with the attacker already away from its tile.
+                    if (playing && !checkedAtEffectStart)
+                    {
+                        checkedAtEffectStart = true;
+                        if (Vector3.Distance(attackerView.GetVisualWorldPosition(), startPosition) > .01f) movedBeforeEffect = true;
+                    }
                     if (playing && !effectStartedWithAttack && f.EffectImage(effect) != null && f.EffectImage(effect).sprite == frames[0])
                         effectStartedWithAttack = animation.IsName("Attack");
                     var image = f.EffectImage(effect);
@@ -317,7 +324,8 @@ namespace Project333.Tests.EditMode
                     yield return null;
                 }
                 Assert.That(f.Bootstrapper.IsBusy, Is.False);
-                Assert.That(sawRunBeforeEffect && movedBeforeEffect, Is.True, "Run toward the master first");
+                Assert.That(sawRunBeforeEffect, Is.True, "Run toward the master first");
+                Assert.That(movedBeforeEffect, Is.True, "Move toward the master before the armour reacts");
                 Assert.That(effectStartedWithAttack, Is.True, "armour activation starts with the Attack clip");
                 Assert.That(sawBlast && sawDeath, Is.True); Assert.That(sawHurt, Is.False);
                 AssertHidden(effect, f); Assert.That(f.State.ValuePopupEvents, Is.Empty);

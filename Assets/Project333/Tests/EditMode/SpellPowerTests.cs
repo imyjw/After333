@@ -141,12 +141,13 @@ namespace Project333.Tests.EditMode
         [Test]
         public void Firewall_RecalculatesSpellPowerForEveryTrigger()
         {
+            // 53 HP: the immediate cast hit (10 + 5 power - 2 defense = 13, 2026-10-29) leaves 40 for the triggers.
             var battleState = CreateBattleState();
             var source = AddSpellPowerSource(battleState, PlayerId.Player, 5);
             var first = CreateUnit(
-                "first", PlayerId.AI, new TileCoord(0, 0), maxHp: 40, magicDefense: 2);
+                "first", PlayerId.AI, new TileCoord(0, 0), maxHp: 53, magicDefense: 2);
             var second = CreateUnit(
-                "second", PlayerId.AI, new TileCoord(1, 0), maxHp: 40, magicDefense: 2);
+                "second", PlayerId.AI, new TileCoord(1, 0), maxHp: 53, magicDefense: 2);
             battleState.AIBoard.Place(first.Position, first);
             battleState.AIBoard.Place(second.Position, second);
             battleState.Player.Hand.Add("Firewall");
@@ -274,7 +275,8 @@ namespace Project333.Tests.EditMode
         public void Firewall_CastWithoutPowerThenSummonTenAndRemoveBeforeSecondTick()
         {
             var state = CreateBattleState();
-            var target = CreateUnit("target", PlayerId.AI, new TileCoord(1, 0), maxHp: 100);
+            // 133 = 100 + the immediate 33 cast hit (2026-10-29), so the two trigger checks keep their numbers.
+            var target = CreateUnit("target", PlayerId.AI, new TileCoord(1, 0), maxHp: 133);
             state.AIBoard.Place(target.Position, target);
             var spell = new ScriptedSpellCardDefinition("Firewall", "Firewall", new ResourceSet(),
                 "firewall", damage: 33, damageType: DamageType.Magic, triggerCount: 2);

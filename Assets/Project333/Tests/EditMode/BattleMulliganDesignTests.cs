@@ -92,6 +92,9 @@ namespace Project333.Tests.EditMode
         public void FiveCardHandExpandsAuthoredCapacityAndBindsFifthRealButtonOnlyOnce()
         {
             var fixture = BattleMulliganDesignTestScene.Load();
+            // Edit Mode skips Awake, which binds the scene's authored buttons (Battle_VSlice now authors all five slots).
+            typeof(BattleMulliganOverlayPresenter).GetMethod("BindButtons", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(fixture.Presenter, null);
             var authored = fixture.Buttons.ToArray();
             var state = BattleMulliganDesignTestScene.State();
             var before = BattleMulliganDesignTestScene.TruthSnapshot(state);

@@ -217,7 +217,8 @@ namespace Project333.Tests.EditMode
             Assert.That(record.EffectAmount, Is.EqualTo(10)); Assert.That(record.Damage, Is.Zero);
             Assert.That(record.DamageType, Is.EqualTo(DamageType.None));
             Assert.That(CardUpgradeRules.IsCardUpgradeable(record.ToDefinition()), Is.False);
-            Assert.That(db.Cards.Where(c => c.Id != PlasmaShieldRules.CardId && c.Id != ManaShieldRules.CardId).All(c => c.EffectAmount == 0), Is.True);
+            // Other scripted spells now carry their own amounts; summons and non-scripted spells still default to zero.
+            Assert.That(db.Cards.Where(c => c.DefinitionType != JsonCardDefinitionKind.ScriptedSpell).All(c => c.EffectAmount == 0), Is.True);
             Assert.That(new ScriptedSpellCardDefinition("legacy", "Legacy", new ResourceSet(), "test").EffectAmount, Is.Zero);
         }
         [TestCase("amount")][TestCase("negative")][TestCase("damage")][TestCase("damageType")]

@@ -137,7 +137,7 @@ namespace Project333.Tests.EditMode
         public void EveryIneligibleSpellClearlyHasNoUpgradeRows()
         {
             var ineligible = Definitions().Where(card => !CardUpgradeRules.IsCardUpgradeable(card)).ToArray();
-            Assert.That(ineligible.Length, Is.EqualTo(25));
+            Assert.That(ineligible.Length, Is.EqualTo(27));
             foreach (var definition in ineligible)
             {
                 var table = OwnedCardsUpgradeTableData.Build(definition);
@@ -189,8 +189,8 @@ namespace Project333.Tests.EditMode
         public void AllCanonicalDefinitionsMatchEveryActualLevelAndFinalTotal()
         {
             var definitions = Definitions();
-            Assert.That(definitions.Count, Is.EqualTo(90));
-            Assert.That(definitions.Count(CardUpgradeRules.IsCardUpgradeable), Is.EqualTo(65));
+            Assert.That(definitions.Count, Is.EqualTo(118));
+            Assert.That(definitions.Count(CardUpgradeRules.IsCardUpgradeable), Is.EqualTo(91));
             foreach (var definition in definitions)
                 AssertAgainstActualRules(definition);
         }
@@ -200,7 +200,7 @@ namespace Project333.Tests.EditMode
         {
             var catalog = AssetDatabase.LoadAssetAtPath<CardDefinitionCatalogAsset>(CatalogPath);
             Assert.That(catalog, Is.Not.Null);
-            Assert.That(catalog.Cards.Count, Is.EqualTo(86));
+            Assert.That(catalog.Cards.Count, Is.EqualTo(116));
             var canonical = Definitions().ToDictionary(card => card.CardId, StringComparer.Ordinal);
             foreach (var asset in catalog.Cards)
             {

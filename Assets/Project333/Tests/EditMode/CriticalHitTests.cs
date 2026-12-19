@@ -294,10 +294,14 @@ namespace Project333.Tests.EditMode
                     new Project333.Runtime.Infrastructure.Data.CardDefinition[] { definition });
                 new SpellService(provider).CastScriptedSpell(state, PlayerId.Player, "Firewall",
                     PlayerId.AI, new TileCoord(4, 0));
+                // Firewall also hits when cast (2026-10-29); hide again so the turn-start trigger is what reveals.
+                Assert.That(target.CurrentHp, Is.EqualTo(90));
+                target.ReenterHiding();
+                Assert.That(target.IsHiding, Is.True);
             }
             state.StartNextTurn(PlayerId.AI);
             new TurnStartService().ResolveTurnStart(state);
-            Assert.That(target.CurrentHp, Is.EqualTo(90));
+            Assert.That(target.CurrentHp, Is.EqualTo(fallout ? 90 : 80));
             Assert.That(target.IsHiding, Is.False);
             var restored = BattleStateViewProjector.CreateLocalPerspectiveState(
                 new BattleStateViewFactory().CreateForPlayer(state, "reveal", PlayerId.Player));
