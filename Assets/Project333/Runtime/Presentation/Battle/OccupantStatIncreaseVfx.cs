@@ -19,7 +19,7 @@ namespace Project333.Runtime.Presentation.Battle
         public const float RisingQiStartNormalized = 0.14f;
         public const float MaximumRippleAlpha = 0.50f;
         public const float MaximumRisingQiAlpha = 0.44f;
-        public const int OverlaySortingOrder = 260; // Above occupant visual (250), strictly below OccupantStatBar (4950).
+        public const int OverlaySortingOrder = 260; // Above occupant visual (250), strictly below OccupantStatBar (TileTextView.OccupantStatSortingOrder).
 
         private static Dictionary<string, Rect> s_manifest;
         private static readonly Dictionary<Sprite, Dictionary<string, Rect>> s_bounds =

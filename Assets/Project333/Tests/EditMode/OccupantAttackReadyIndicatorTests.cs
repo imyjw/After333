@@ -108,7 +108,8 @@ namespace Project333.Tests.EditMode
                 var corners = new Vector3[4]; dot.rectTransform.GetWorldCorners(corners);
                 foreach (var world in corners)
                     Assert.That(bar.rect.Contains(bar.InverseTransformPoint(world)), Is.True);
-                Assert.That(bar.GetComponent<Canvas>().sortingOrder, Is.EqualTo(4950));
+                Assert.That(bar.GetComponent<Canvas>().sortingOrder, Is.EqualTo(TileTextView.OccupantStatSortingOrder));
+                Assert.That(TileTextView.OccupantStatSortingOrder, Is.LessThan(1200).And.GreaterThan(1000), "Under the hand cards (1200+), above occupants and the opponent card reveal (CC-20261219-18).");
                 fixture.Unit.RemainingAttacksThisTurn = 0;
                 fixture.Present(); yield return null;
                 Assert.That(text.rectTransform.anchoredPosition, Is.EqualTo(position));

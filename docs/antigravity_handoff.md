@@ -12,6 +12,23 @@
 
 Unity **6000.3.12f1**, uGUI, 서버 ASP.NET Core/.NET8, PostgreSQL18, HTTP/WSS 서버 권위 구조는 그대로다. 새 도구가 `AGENTS.md`를 자동으로 읽었다고 가정하지 말고 읽은 파일과 적용할 규칙을 첫 응답에서 확인한다.
 
+## 2026-12-19 전투 표시 손질 · 다음 후보 (`CC-20261219-17`·`-18`, 소스 완료·격리 검증·앱 재빌드 필요)
+
+- **버려진 드로우 카드(`-17`)**: 손패가 가득 차 버려지는 카드를 내 것도 상대 것처럼 화면 중앙 위쪽(세로 0.66)에 표시한다. "내 턴" 표시에 가려지던 문제를 고쳤다. 카드는 30% 크게(293×390) 보이고, 동시에 뜨면 나란히 놓는다. 코드: `Hand/HandFullDiscardView.cs`.
+- **스탯 막대 정렬(`-18`)**: 소환물 스탯 막대가 손패 카드 위에 그려지던 문제를 고쳤다. 정렬 값 4950→1150(`TileTextView.OccupantStatSortingOrder`). 소환물(250)·상대 카드 공개(1000)보다 위, 손패(1200 이상)보다 아래다. 공격·마법 효과(4905~4910)는 이제 스탯 막대 위에 그려진다.
+- **다음 후보(분석만, 2026-12-19)**:
+  1. 상대 자원 칸이 내 쪽(왼쪽 위)에 있다. 상대 보드·덱이 있는 오른쪽으로 옮기거나 "상대" 표시를 붙인다.
+  2. 자원을 쓸 때 "-N" 표시. 얻을 때만 `ResourceGainIndicatorTracker`로 "+N"이 보인다.
+  3. 손패가 가득 찼을 때 미리 경고.
+  4. 전열·후열 칸 구분 표시.
+  5. 상대가 이번 판에 쓴 카드 목록.
+  6. 빨강·초록 색에만 의존하는 표시를 보완.
+  7. 전투 성능.
+     - 0단계 측정: 에디터 프레임당 할당·Canvas 시간, 실기기 Profiler.
+     - 1단계: `TileTextView`가 매 프레임 `hp.ToString()`·공격력 글자·`StyleTile` 문자열을 새로 만드는 낭비를 없앤다.
+     - 2·3단계(바뀔 때만 갱신, Canvas 묶기)는 측정 뒤에 정한다.
+     - 사용자가 0·1단계를 Gemini에 맡길 예정이다.
+
 ## 2026-12-19 상대 의도 표시(하스스톤식) · 빨간 화살표 · 대상 없는 마법 사용법 (`CC-20261219-08`~`-16`, 소스 완료·격리 검증·운영 서버 미배포)
 
 - **1단계, 서버 AI 전투(앱만)**: AI 카드 사용 전 상대 손패 뒷면이 0.25초 올라오고, 대상 있는 마법이면 뒷면에서 그 칸으로 빨간 화살표가 0.35초 나온 뒤 기존 가운데 공개가 이어진다. 공격은 공격 유닛에서 대상으로 화살표 0.35초 후 공격한다. 소환 칸 표시는 사용자 요청으로 껐다(`-10`). 서버의 AI 연출 시간 추정(`Program.EstimateServerAiPresentationDelay`, `AiActionTiming.CalculateTelegraphSeconds`)에 같은 시간을 더한다. 코드: `BattleBootstrapper.OpponentIntent.cs`, `OpponentTelegraphRules.cs`.
@@ -62,6 +79,7 @@ Unity **6000.3.12f1**, uGUI, 서버 ASP.NET Core/.NET8, PostgreSQL18, HTTP/WSS �
 ## 2026-12-18 버려진 드로우 카드 공개 · 째깍 소리 · 진동 (`CC-20261218-05`, 소스 완료·격리 검증·미커밋·서버 미배포)
 
 - 손패가 가득 찬 드로우는 공용 `BattleState.DiscardedDrawEvents`에 기록(드로우 목록 `CardDrawEvents`와 분리). 서버가 이벤트 `CardDiscarded(24)`와 전투기록 `HandFullDiscarded(50)`로 바꾸며, 양쪽 공개라 `ProjectCombatLogForViewer`에 가림 분기를 넣지 않는다. 회귀: `AiChecks --hand-full-discard-only`.
+- 2026-12-19 변경(`CC-20261219-17`): 내 카드도 상대 카드와 같은 화면 중앙 위쪽(세로 0.66)에 표시하고, 카드를 30% 크게(293×390) 보여 준다. "내 턴" 표시에 가려지던 문제를 고쳤다.
 - 앱 연출 `Hand/HandFullDiscardView.cs`, 째깍 소리 `BattleBootstrapper.TurnTimerTick.cs` + `BattleScreenPresenter.PlayTurnTimerTick`, 진동 `Settings/After333Haptics.cs`·`After333HapticsSettings.cs`.
 
 ## 2026-12-18 전투: 안 되는 행동 안내 · 개발용 오류 문구 (`CC-20261218-04`, 소스 완료·격리 검증·미커밋·서버 변경 없음)

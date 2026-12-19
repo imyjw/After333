@@ -83,6 +83,13 @@ namespace Project333.Tests.EditMode
             Assert.That(mine.LabelText, Is.EqualTo("손패가 가득 차 버려졌습니다"));
             Assert.That(theirs.LabelText, Is.EqualTo("상대 손패가 가득 차 버려졌습니다"));
             Assert.That(mine.GetComponent<CanvasGroup>().blocksRaycasts, Is.False, "Never blocks input.");
+            // CC-20261219-17: both above the centre, 30% larger, side by side when shown together.
+            var myCard = (RectTransform)mine.transform.Find("Card");
+            var theirCard = (RectTransform)theirs.transform.Find("Card");
+            Assert.That(myCard.anchorMin.y, Is.EqualTo(HandFullDiscardView.AnchorY).And.GreaterThan(0.5f), "Mine shows above the centre, clear of the turn banner.");
+            Assert.That(theirCard.anchorMin.y, Is.EqualTo(HandFullDiscardView.AnchorY));
+            Assert.That(myCard.sizeDelta.x, Is.EqualTo(225f * 1.3f).Within(1f));
+            Assert.That(Mathf.Abs(myCard.anchoredPosition.x - theirCard.anchoredPosition.x), Is.GreaterThan(myCard.sizeDelta.x), "No overlap.");
 
             mine.Advance(HandFullDiscardView.FadeInSeconds + 0.1f);
             Assert.That(mine.Alpha, Is.EqualTo(1f));

@@ -266,6 +266,9 @@ namespace Project333.Runtime.Presentation.Battle
         private SpriteRenderer _sampleSpriteRenderer;
         private RectTransform _occupantStatRoot;
         private Canvas _occupantStatCanvas;
+        // Above occupants (250) and the opponent card reveal (1000), below the player's hand cards (1200+): at 4950 the
+        // stat bars drew over the hand (user 2026-12-19, CC-20261219-18).
+        public const int OccupantStatSortingOrder = 1150;
         private Image _occupantStatBackgroundImage;
         private Image _occupantStatHeartImage;
         private TMP_Text _occupantStatHpText;
@@ -3534,7 +3537,7 @@ namespace Project333.Runtime.Presentation.Battle
                 _occupantVisualCanvas != null
                     ? _occupantVisualCanvas.sortingLayerID
                     : 0;
-            _occupantStatCanvas.sortingOrder = 4950;
+            _occupantStatCanvas.sortingOrder = OccupantStatSortingOrder;
 
             EnsureRuntimeAttackReadyIndicator();
             EnsureRuntimeHuanShuStatusIcon();

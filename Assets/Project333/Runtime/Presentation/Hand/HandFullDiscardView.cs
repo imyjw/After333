@@ -16,7 +16,10 @@ namespace Project333.Runtime.Presentation.Hand
         public const float BurnSeconds = 0.5f;
         public const float TotalSeconds = FadeInSeconds + HoldSeconds + BurnSeconds;
         private const int SortingOrder = 5100;
-        private static readonly Vector2 CardSize = new Vector2(225f, 300f);
+        // 30% larger than the first 225x300 (user 2026-12-19, CC-20261219-17).
+        private static readonly Vector2 CardSize = new Vector2(293f, 390f);
+        // Both players' discards show above the centre: the "your turn" banner covered the player's at 0.36.
+        public const float AnchorY = 0.66f;
         private static readonly Color BurnColor = new Color(1f, 0.42f, 0.18f, 1f);
         private static readonly List<HandFullDiscardView> s_active = new List<HandFullDiscardView>();
 
@@ -40,14 +43,14 @@ namespace Project333.Runtime.Presentation.Hand
             }
         }
 
-        // The player's card rises above their hand; the opponent's appears under the opponent's hand.
+        // Both players' discards appear above the centre of the screen (CC-20261219-17); the label says whose.
         // Several discards at once sit side by side.
         public static HandFullDiscardView Show(string cardId, bool isLocalPlayer)
         {
             if (string.IsNullOrWhiteSpace(cardId)) return null;
             var sameSide = 0;
             foreach (var shown in Active)
-                if (shown.IsLocalPlayer == isLocalPlayer) sameSide++;
+                sameSide++; // One shared spot now, so every card on screen counts.
 
             var root = new GameObject("HandFullDiscard_" + cardId, typeof(RectTransform), typeof(Canvas),
                 typeof(CanvasScaler), typeof(CanvasGroup));
@@ -76,7 +79,7 @@ namespace Project333.Runtime.Presentation.Hand
 
             _card = new GameObject("Card", typeof(RectTransform)).GetComponent<RectTransform>();
             _card.SetParent(transform, false);
-            var anchor = new Vector2(0.5f, isLocalPlayer ? 0.36f : 0.66f);
+            var anchor = new Vector2(0.5f, AnchorY);
             _card.anchorMin = _card.anchorMax = anchor;
             _card.pivot = new Vector2(0.5f, 0.5f);
             _card.sizeDelta = CardSize;

@@ -88,7 +88,7 @@ namespace Project333.Tests.EditMode
                         Assert.That(overlayCanvas.sortingOrder, Is.EqualTo(OccupantStatIncreaseVfx.OverlaySortingOrder));
                         Assert.That(statCanvas, Is.Not.Null);
                         Assert.That(overlayCanvas.sortingOrder, Is.LessThan(statCanvas.sortingOrder),
-                            "Daehwandan Qi overlay must render strictly below OccupantStatBar (4950).");
+                            "Daehwandan Qi overlay must render strictly below OccupantStatBar.");
 
                         var graphic = f.Effect.GetGraphic(owner);
                         Assert.That(graphic.raycastTarget, Is.False);
