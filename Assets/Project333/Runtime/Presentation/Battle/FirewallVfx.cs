@@ -26,6 +26,22 @@ namespace Project333.Runtime.Presentation.Battle
         private int _row;
         private float _startedAt;
         private bool _playing;
+        // CC-20261218-16: the lingering row embers hide while a full wall plays on their row.
+        private static readonly System.Collections.Generic.List<FirewallVfx> s_playing = new System.Collections.Generic.List<FirewallVfx>();
+
+        internal static bool IsPlayingRow(PlayerId owner, int row)
+        {
+            for (var i = s_playing.Count - 1; i >= 0; i--)
+            {
+                var vfx = s_playing[i];
+                if (vfx == null || !vfx._playing) { s_playing.RemoveAt(i); continue; }
+                if (vfx._owner == owner && vfx._row == row) return true;
+            }
+            return false;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetPlayingRegistry() => s_playing.Clear();
 
         internal float Play(BoardPresenter board,PlayerId targetOwnerId,int targetRow)
         {
@@ -72,6 +88,7 @@ namespace Project333.Runtime.Presentation.Battle
             // tiles belonging to the other root Canvases cannot cover any flame.
             var overlay=_root.GetComponent<Canvas>();overlay.overrideSorting=true;overlay.sortingOrder=4907;
             _startedAt=Time.unscaledTime;_playing=true;
+            if(!s_playing.Contains(this)) s_playing.Add(this);
             return DurationSeconds;
         }
 
@@ -173,6 +190,7 @@ namespace Project333.Runtime.Presentation.Battle
         internal void Cancel()
         {
             _playing=false;
+            s_playing.Remove(this);
             if(_root!=null) _root.gameObject.SetActive(false);
         }
         private void OnDisable()=>Cancel();

@@ -34,6 +34,7 @@ namespace Project333.Runtime.Presentation.Battle
 
         private BiochemicalGasVfx _biochemicalGasVfx;
         private WhitePhosphorusTileFlameVfx _whitePhosphorusTileFlameVfx;
+        private FirewallRowEmberVfx _firewallRowEmberVfx;
         private int _lastScreenWidth = -1;
         private int _lastScreenHeight = -1;
         private Rect _lastSafeArea;
@@ -188,6 +189,14 @@ namespace Project333.Runtime.Presentation.Battle
             if (_whitePhosphorusTileFlameVfx == null && battleState != null && battleState.PersistentEffects.Count > 0)
                 _whitePhosphorusTileFlameVfx = gameObject.GetComponent<WhitePhosphorusTileFlameVfx>() ?? gameObject.AddComponent<WhitePhosphorusTileFlameVfx>();
             _whitePhosphorusTileFlameVfx?.Present(battleState, _playerTileViews, _aiTileViews);
+
+            // CC-20261218-16: faint embers on a Firewall row between its turn-start triggers.
+            if (_firewallRowEmberVfx == null && battleState != null && battleState.PersistentEffects.Count > 0)
+            {
+                _firewallRowEmberVfx = gameObject.GetComponent<FirewallRowEmberVfx>();
+                if (_firewallRowEmberVfx == null) _firewallRowEmberVfx = gameObject.AddComponent<FirewallRowEmberVfx>();
+            }
+            if (_firewallRowEmberVfx != null) _firewallRowEmberVfx.Present(battleState, _playerTileViews, _aiTileViews);
         }
 
         private void EnsureTileRegistry()

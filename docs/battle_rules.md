@@ -611,6 +611,7 @@ For a drained recipient, both defenses are first treated as `0`, then the result
 - The spell card goes to discard when cast; the separate persistent effect expires after its second later trigger (three hits total including cast).
 - Current card tooltip: `5*1타일을 선택한다. 즉시 및 다음 2턴 시작 시, 선택한 타일에 마법 데미지를 입힌다.`
 - Presentation (2026-10-06): five independent upright flame walls stand on the five selected tiles, on either field including empty rows. Each sprite keeps its square aspect ratio and its own ground origin; do not rotate or stretch one strip across the row. Play once after a successful cast together with immediate damage/hurt/death and once per actual next-two-global-turn-start trigger. Preserve gameplay damage/order; state restoration does not replay past cues. See [firewall presentation](firewall_presentation.md).
+- Presentation (2026-12-19, CC-20261218-16): between its triggers a live Firewall leaves three low, faint embers (the FlameWall frames at about 1/3 tile height, alpha ~0.34, stronger by 0.08 per extra Firewall, at most two extra) on every tile of its row, empty tiles included. They sit under occupants (sorting 241), never block touches, hide while the full wall plays on that row and fade out after the last trigger. Presentation only (`FirewallRowEmberVfx`); no trigger-count badge and no tooltip change (user decision).
 
 ### Biochemical Bomb
 

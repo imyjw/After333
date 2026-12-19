@@ -40,11 +40,13 @@
 
 크기는 스탯창 높이 안에 들어가도록 제한한다. 점 위치는 `ApplyStatBarLayout()`의 오른쪽 안쪽 3px 여백을 기준으로 한다. 글자와 겹치면 스탯창 너비를 늘린다. 새 설정은 씬 필드를 따로 연결하지 않아도 기본 On으로 동작한다.
 
-## 방어력 띠 (2026-12-18, CC-20261218-06)
+## 방어력 아이콘 (2026-12-18, CC-20261218-15)
 
-- 현재 적용되는 물리·마법 방어력이 0보다 크면 스탯 바 바로 위에 작은 띠(빨간 방패=물리, 파란 방패=마법 + 숫자)가 생긴다. 방전이면 방어력이 0이므로 숨는다.
-- TileTextView Inspector의 `Defense Strip`: `Show Defense Strip`, `Defense Strip Height`(기본 22), `Defense Strip Gap`(바와의 간격, 기본 2), `Defense Strip Icon Size`(16×16), `Defense Strip Font Size`(16). 유닛 발밑과 겹치면 높이·간격을 줄이거나 스탯 바 위치(`Occupant Stat Bar Offset`)를 함께 조절한다.
-- 구현: `TileTextView.DefenseStrip.cs`.
+- 현재 적용되는 물리·마법 방어력이 0보다 크면 스탯 바 안, 하트 아이콘 바로 왼쪽에 방패 아이콘만 나온다(빨간 방패=물리, 파란 방패=마법, 숫자 없음). 둘 다 있으면 파란 방패가 빨간 방패 위에 살짝 겹친다. 방전이면 방어력이 0이므로 숨는다. 망각·봉인으로 스탯 바가 회색이면 방패도 회색이 된다. 숫자는 길게 누르기 미리보기에서 본다.
+- 방패 때문에 공간이 모자라면 스탯 바가 좌우로 최대 `Defense Icon Max Bar Growth`(기본 42px)까지 넓어지고, 그래도 모자랄 때만 글자가 작아진다. 방패가 없으면 바는 원래 너비(`Occupant Stat Bar Size`) 그대로다.
+- TileTextView Inspector의 `Defense Icons`: `Show Defense Icons`, `Defense Icon Size`(기본 21×21, 하트 22보다 약간 작게), `Defense Icon Overlap`(두 방패 겹침 비율, 기본 0.4), `Defense Icon Max Bar Growth`(42). 아이콘을 다시 없애려면 `Show Defense Icons`를 끄거나 `TileTextView.DefenseIcons.cs`를 지운다.
+- 이전의 스탯 바 위 방어력 띠(`CC-20261218-06`)는 보기가 좋지 않아 사용자 결정으로 취소·삭제했다.
+- 구현: `TileTextView.DefenseIcons.cs`(`BindStatBar`가 `ApplyStatBarLayout` 전에 `RefreshDefenseIconState`), 배치는 `ApplyStatBarLayout`.
 
 ## 구현 위치·검증
 

@@ -1812,6 +1812,7 @@ namespace Project333.Runtime.Presentation.Battle
                 occupant,
                 battleState,
                 out var isSpellPowerAmplified);
+            RefreshDefenseIconState(occupant);
             ApplyStatBarLayout(); // Measure the new values before restoring state-specific colors.
             if (_occupantStatBackgroundImage != null)
             {
@@ -1819,6 +1820,7 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             _occupantStatHeartImage.color = iconColor;
+            ApplyDefenseIconColor(shouldUseSuppressedStatColors);
             _occupantStatAttackTypeImage.color = attackIconColor;
             _occupantStatHpText.color = textColor;
             _occupantStatAttackText.color = isSpellPowerAmplified ? SpellPowerStatTextColor : textColor;
@@ -1826,7 +1828,6 @@ namespace Project333.Runtime.Presentation.Battle
                 OccupantAttackReadiness.ShouldShow(_attackIndicatorBattleState, occupant));
             SetHuanShuStatusIconActive(
                 _showHuanShuStatusIcon && occupant.IsUnderHuanShu);
-            RefreshDefenseStrip(occupant);
         }
 
         public static string FormatOccupantAttackStatText(
@@ -4200,7 +4201,6 @@ namespace Project333.Runtime.Presentation.Battle
                 _occupantStatBarOffset.y *
                 Mathf.Max(1f, _occupantVisualScaleMultiplier) *
                 responsiveTileScale);
-            _occupantStatRoot.sizeDelta = _occupantStatBarSize;
             _occupantStatRoot.localScale = new Vector3(facingScaleX, 1f, 1f);
 
             if (_occupantStatBackgroundImage != null)
@@ -4213,12 +4213,20 @@ namespace Project333.Runtime.Presentation.Battle
             // The dot keeps its own right-hand lane. Center the icon/value pairs in the rest.
             // Reserve the lane while the dot is hidden too, so attacking never shifts the stats.
             var indicatorLane = _showAttackReadyIndicator ? dotSize + 6f : 0f;
-            var availableWidth = Mathf.Max(1f, _occupantStatBarSize.x - indicatorLane - 8f);
             var hpWidth = MeasureStatTextWidth(_occupantStatHpText);
             var attackWidth = MeasureStatTextWidth(_occupantStatAttackText);
             const float iconTextGap = 3f;
             const float pairGap = 8f;
-            var groupWidth = _occupantStatIconSize.x * 2f + hpWidth + attackWidth + iconTextGap * 2f + pairGap;
+            var defenseLane = DefenseIconLaneWidth;
+            var groupWidth = _occupantStatIconSize.x * 2f + hpWidth + attackWidth + iconTextGap * 2f + pairGap + defenseLane;
+            // CC-20261218-15: defence shields widen the bar a little (up to _defenseIconMaxBarGrowth) before the
+            // stat text has to shrink. Without shields the bar keeps its authored width exactly.
+            var barWidth = defenseLane > 0f
+                ? Mathf.Clamp(groupWidth + indicatorLane + 8f, _occupantStatBarSize.x,
+                    _occupantStatBarSize.x + _defenseIconMaxBarGrowth)
+                : _occupantStatBarSize.x;
+            _occupantStatRoot.sizeDelta = new Vector2(barWidth, _occupantStatBarSize.y);
+            var availableWidth = Mathf.Max(1f, barWidth - indicatorLane - 8f);
             var fitScale = Mathf.Min(1f, availableWidth / Mathf.Max(1f, groupWidth));
             var cursor = -indicatorLane * 0.5f - groupWidth * fitScale * 0.5f;
             var iconWidth = _occupantStatIconSize.x * fitScale;
@@ -4229,6 +4237,7 @@ namespace Project333.Runtime.Presentation.Battle
             ApplyStatTextLayout(_occupantStatAttackText, new Vector2(cursor + attackWidth * fitScale * 0.5f, 0f),
                 new Vector2(attackWidth, textHeight), fitScale);
             cursor += (attackWidth + pairGap) * fitScale;
+            cursor = PlaceDefenseIcons(cursor, fitScale);
             ApplyStatIconLayout(_occupantStatHeartImage, new Vector2(cursor + iconWidth * 0.5f, 0f), fitScale);
             cursor += iconWidth + iconTextGap * fitScale;
             ApplyStatTextLayout(_occupantStatHpText, new Vector2(cursor + hpWidth * fitScale * 0.5f, 0f),

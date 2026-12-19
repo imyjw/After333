@@ -16,11 +16,11 @@ namespace Project333.Runtime.Presentation.Battle
 
         [Header("Defense Icons")]
         [SerializeField] private bool _showDefenseIcons = true;
-        [SerializeField] private Vector2 _defenseIconSize = new Vector2(18f, 18f);
+        [SerializeField] private Vector2 _defenseIconSize = new Vector2(21f, 21f);
         [Tooltip("How much of the physical shield the magic shield covers when both show (0 = side by side).")]
         [Range(0f, 0.8f)] [SerializeField] private float _defenseIconOverlap = 0.4f;
         [Tooltip("The bar may grow this much wider for the icons before the stat text starts to shrink.")]
-        [Min(0f)] [SerializeField] private float _defenseIconMaxBarGrowth = 36f;
+        [Min(0f)] [SerializeField] private float _defenseIconMaxBarGrowth = 42f;
 
         private Image _physicalDefenseIcon;
         private Image _magicDefenseIcon;
