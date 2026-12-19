@@ -14699,6 +14699,36 @@ MonoBehaviour:
       width: 0.71875
       height: 0.26953125
   - VisualKey: Salamander
+    TextureName: BeAttacked
+    SpriteName: BeAttacked_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.046875
+      y: 0.03125
+      width: 0.671875
+      height: 0.24609375
+  - VisualKey: Salamander
+    TextureName: BeAttacked
+    SpriteName: BeAttacked_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.14257812
+      y: 0.03125
+      width: 0.671875
+      height: 0.24609375
+  - VisualKey: Salamander
     TextureName: Death
     SpriteName: Death_0
     SpriteRect:
@@ -39673,6 +39703,36 @@ MonoBehaviour:
       y: 0.03125
       width: 0.71875
       height: 0.26953125
+  - VisualKey: unit:Assets/Unit/Salamander
+    TextureName: BeAttacked
+    SpriteName: BeAttacked_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.046875
+      y: 0.03125
+      width: 0.671875
+      height: 0.24609375
+  - VisualKey: unit:Assets/Unit/Salamander
+    TextureName: BeAttacked
+    SpriteName: BeAttacked_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.14257812
+      y: 0.03125
+      width: 0.671875
+      height: 0.24609375
   - VisualKey: unit:Assets/Unit/Salamander
     TextureName: Death
     SpriteName: Death_0
