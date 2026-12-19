@@ -1583,6 +1583,13 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 _onlineErrorToastCoroutine = StartCoroutine(OnlineErrorToastSequence(shouldResumeReconnectCountdown));
             }
+            else if (!UnityEngine.Application.isPlaying)
+            {
+                // No coroutines outside Play Mode (editor tools, edit-mode tests): show the message without the fade.
+                _onlineErrorToastCanvasGroup.gameObject.SetActive(true);
+                _onlineErrorToastCanvasGroup.alpha = 1f;
+                _onlineErrorToastCanvasGroup.blocksRaycasts = false;
+            }
         }
 
         private void StopOnlineReconnectCountdown()
@@ -2261,6 +2268,11 @@ namespace Project333.Runtime.Presentation.Battle
                 if (battleEvent?.EventType == BattleEventType.TurnEnded &&
                     battleEvent.SourceOwnerId == PlayerId.Player)
                     _battleScreenPresenter?.QueueTemporaryReplicateExpiry();
+
+                // CC-20261219-06: tell the player when their own turn ended because time ran out.
+                if (battleEvent?.EventType == BattleEventType.TurnTimerExpired &&
+                    battleEvent.SourceOwnerId == PlayerId.Player)
+                    ShowLocalTurnTimedOutNotice();
 
                 if (battleEvent?.EventType == BattleEventType.TurnStarted)
                 {
@@ -5423,7 +5435,17 @@ namespace Project333.Runtime.Presentation.Battle
         private static bool HasDraftRunContextForSceneReturn()
         {
             return DraftRunSessionState.HasDraftedDeckReady ||
-                   AccountSessionState.HasSavedDraftDeck;
+                   AccountSessionState.HasSavedDraftDeck ||
+                   IsServerChallengeBattle();
+        }
+
+        // CC-20261219-04: Bonus and Daily Dungeon battles are server challenge attempts. A Daily Dungeon can be
+        // played with no main-run deck at all, so requiring that deck left its result screen with no way back:
+        // the return was never queued and tapping the banner did nothing.
+        private static bool IsServerChallengeBattle()
+        {
+            return string.Equals(DraftRunSessionState.ActiveBattleGameMode, "ai_challenge", StringComparison.Ordinal) &&
+                   !string.IsNullOrWhiteSpace(DraftRunSessionState.ActiveAiChallengeAttemptId);
         }
 
         private IEnumerator ReturnToDraftSceneAfterDelay()

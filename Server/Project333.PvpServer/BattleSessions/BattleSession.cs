@@ -495,6 +495,10 @@ public sealed partial class BattleSession
                 command.ExpectedTurnNumber.Value != _battleFlowController.CurrentBattleState.TurnNumber)
                 throw new InvalidOperationException("이전 턴의 명령은 실행할 수 없습니다.");
 
+            // Any command from the player whose turn it is counts as being present (CC-20261219-06).
+            if (command.CommandType != ServerOnlineBattleCommandType.Surrender)
+                NoteSeatActivityLocked(ToRuntimePlayerId(command.ActorId));
+
             var combatLogBeforeSnapshot = CaptureBattleSnapshot(_battleFlowController.CurrentBattleState);
 
             switch (command.CommandType)
@@ -860,6 +864,8 @@ public sealed partial class BattleSession
             _turnTimerVersion = snapshot.DomainState.TurnTimerVersion;
             _turnTimerPlayerId = ParseRuntimePlayerId(snapshot.DomainState.TurnTimerPlayerId, PlayerId.Player);
             _turnTimerDeadlineUtc = snapshot.DomainState.TurnTimerDeadlineUtc;
+            // Idle streaks are not in the snapshot; a restored battle starts them over.
+            _turnTimerStartUtc = _turnTimerDeadlineUtc == default ? default : _turnTimerDeadlineUtc - TurnDuration;
 
             _combatLogRecords.Clear();
             foreach (var record in snapshot.CombatLogEntries ?? Array.Empty<BattleCombatLogEntryDto>())
@@ -970,7 +976,7 @@ public sealed partial class BattleSession
 
             // The first post-mulligan timer includes the result presentation delay.
             // Deriving the turn start from its deadline also keeps restored snapshots consistent.
-            var scheduledTurnStartUtc = _turnTimerDeadlineUtc - TurnDuration;
+            var scheduledTurnStartUtc = _turnTimerDeadlineUtc - ResolveMainTurnDurationLocked(PlayerId.AI);
             var remaining = scheduledTurnStartUtc - DateTimeOffset.UtcNow;
             return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
         }
@@ -1066,6 +1072,7 @@ public sealed partial class BattleSession
                 }
             };
 
+            NoteTurnTimeoutLocked(previousActivePlayer);
             battleFlowController.ExecuteCommand(previousActivePlayer, new EndTurnCommand());
             ResolveTurnStartIfNeeded();
             var afterState = battleFlowController.CurrentBattleState;
@@ -1338,6 +1345,7 @@ public sealed partial class BattleSession
             }
 
             _turnTimerDeadlineUtc = _turnTimerDeadlineUtc.Add(presentationDelay);
+            _turnTimerStartUtc = _turnTimerStartUtc.Add(presentationDelay);
             return true;
         }
     }
@@ -2021,10 +2029,12 @@ public sealed partial class BattleSession
         }
 
         _turnTimerPlayerId = battleState.ActivePlayerId;
+        _activeSeatActedThisTurn = false;
         var duration = battleState.Phase == PhaseType.Mulligan
             ? MulliganDuration
-            : TurnDuration;
-        _turnTimerDeadlineUtc = DateTimeOffset.UtcNow.Add(startDelay).Add(duration);
+            : ResolveMainTurnDurationLocked(battleState.ActivePlayerId); // 10 s for an idle player (CC-20261219-06)
+        _turnTimerStartUtc = DateTimeOffset.UtcNow.Add(startDelay);
+        _turnTimerDeadlineUtc = _turnTimerStartUtc.Add(duration);
     }
 
     private void CompleteMulliganIfReadyLocked()
@@ -2782,7 +2792,7 @@ public sealed partial class BattleSession
         var battleState = _battleFlowController?.CurrentBattleState;
         view.TurnTimerDurationSeconds = battleState?.Phase == PhaseType.Mulligan
             ? (int)Math.Ceiling(MulliganDuration.TotalSeconds)
-            : (int)Math.Ceiling(TurnDuration.TotalSeconds);
+            : (int)Math.Ceiling(ResolveCurrentTurnDurationLocked(battleState).TotalSeconds);
 
         if (battleState == null ||
             battleState.IsEnded ||

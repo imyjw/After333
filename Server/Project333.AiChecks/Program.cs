@@ -24,6 +24,7 @@ if (args.Contains("--mulligan-ab-only")) { AiOverhaulBenchmarkChecks.RunMulligan
 if (args.Contains("--turn-timeout-delivery-only")) { await TurnTimeoutDeliveryChecks.RunAsync(); return; }
 if (args.Contains("--pvp-presentation-delay-only")) { PvpPresentationDelayChecks.Run(); return; }
 if (args.Contains("--hand-full-discard-only")) { HandFullDiscardChecks.Run(); return; }
+if (args.Contains("--idle-turns-only")) { IdleTurnChecks.Run(); return; }
 if (args.Contains("--combat-log-previews-only")) { CombatLogPreviewChecks.Run(); return; }
 if (args.Contains("--opening-gold-only")) { OpeningGoldChecks.Run(); return; }
 if (args.Contains("--daehwandan-only")) { DaehwandanChecks.Run(); return; }
