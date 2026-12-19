@@ -12,6 +12,7 @@ namespace Project333.Runtime.Application.Gateways
     {
         private readonly IOnlineBattleMessageSender _messageSender;
         private long _nextSequence = 1;
+        private long _nextIntentRevision = 1;
         private int? _endedTurnNumber;
         private long? _pendingEndTurnSequence;
         public bool IsAwaitingNextTurn => _endedTurnNumber.HasValue;
@@ -281,6 +282,41 @@ namespace Project333.Runtime.Application.Gateways
                 // reconnect and a fresh authoritative view, never a timed EndTurn retry.
                 if (endTurn) RejectCommand(message.Sequence);
                 throw;
+            }
+        }
+
+        // CC-20261219-11: presentation-only live intent for the opponent (owners in this app's perspective).
+        // Separate from command sequences; never throws, since showing intent must never block play.
+        public bool TrySendOpponentIntent(
+            OpponentIntentKind kind,
+            string handCardRuntimeId,
+            TileCoord? sourceCoord,
+            PlayerId targetOwnerId,
+            TileCoord? targetCoord)
+        {
+            if (!(_messageSender is IOnlineBattleIntentSender intentSender))
+            {
+                return false;
+            }
+
+            var intent = new OpponentIntentDto
+            {
+                Kind = kind,
+                Revision = _nextIntentRevision++,
+                ExpectedTurnNumber = CurrentView?.TurnNumber,
+                HandCardRuntimeId = string.IsNullOrWhiteSpace(handCardRuntimeId) ? null : handCardRuntimeId,
+                SourceCoord = sourceCoord.HasValue ? TileCoordDto.FromDomain(sourceCoord.Value) : null,
+                TargetOwnerId = ToServerOwnerId(targetOwnerId),
+                TargetCoord = targetCoord.HasValue ? TileCoordDto.FromDomain(targetCoord.Value) : null
+            };
+            try
+            {
+                intentSender.SendOpponentIntent(MatchId, intent);
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
             }
         }
 

@@ -49,4 +49,9 @@ public sealed class OnlineBattleEnvelope
     public List<BattleEventDto> BattleEvents { get; set; } = new();
 
     public OnlineBattleErrorDto? Error { get; set; }
+
+    // CC-20261219-11: sent at JoinMatch by apps that understand OpponentIntent envelopes.
+    public bool SupportsOpponentIntent { get; set; }
+
+    public OpponentIntentDto? Intent { get; set; }
 }

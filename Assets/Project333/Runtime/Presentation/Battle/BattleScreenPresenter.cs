@@ -98,6 +98,7 @@ namespace Project333.Runtime.Presentation.Battle
 
         public BoardPresenter BoardPresenter => _boardPresenter;
         public HandPresenter TutorialHand => _handPresenter;
+        public OpponentHandPresenter OpponentHand => _opponentHandPresenter;
         public BattleMulliganOverlayPresenter TutorialMulligan => _mulliganOverlayPresenter;
         public RectTransform TutorialEndTurnRect => _endTurnButton != null ? _endTurnButton.transform as RectTransform : null;
         public void ResetTutorialPractice()

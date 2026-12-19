@@ -59,6 +59,9 @@ public sealed class BattleClientConnection
 
     public bool HasAssignedSeat { get; set; }
 
+    // CC-20261219-11: declared at JoinMatch; older apps never receive OpponentIntent envelopes.
+    public bool SupportsOpponentIntent { get; set; }
+
     public Guid? MatchmakingReservationId { get; set; }
     public OnlineBattleSeatId ReservedOnlineSeatId { get; set; }
     public bool MatchmakingJoinPending { get; set; }
@@ -82,7 +85,11 @@ public sealed class BattleClientConnection
             await _sendGate.WaitAsync(deadline.Token);
             entered = true;
             if (!IsOpen) throw new WebSocketException("Battle connection is no longer open.");
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(createEnvelope(), options);
+            var envelope = createEnvelope();
+            // CC-20261219-12: every message tells the app this server relays OpponentIntent, so apps never send it
+            // to an older server (which would answer invalid_json).
+            envelope.SupportsOpponentIntent = true;
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(envelope, options);
             await Socket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, deadline.Token);
         }
         catch

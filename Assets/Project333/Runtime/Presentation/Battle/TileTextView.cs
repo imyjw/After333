@@ -55,6 +55,12 @@ namespace Project333.Runtime.Presentation.Battle
         private static TMP_Text s_previewAttackText;
         private static TMP_Text s_previewHpText;
         private static TileTextView s_previewOwner;
+
+        // CC-20261219-11: the summon being read by long-press right now (relayed to the opponent as Inspect).
+        public static TileView CurrentCardPreviewTile =>
+            s_previewOwner != null && s_previewOverlayRoot != null && s_previewOverlayRoot.gameObject.activeInHierarchy
+                ? s_previewOwner._tileView
+                : null;
         private static RectTransform s_previewTooltipRoot;
         // Current (effective) physical/magic defense strip directly under the long-press card.
         private static RectTransform s_previewDefenseStrip;

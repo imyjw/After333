@@ -2062,6 +2062,7 @@ app.Map("/battle", async (
             {
                 if (!guard.TryAcceptJoin())
                     throw new BattleMessageException(WebSocketCloseStatus.PolicyViolation, "join_rate_limited");
+                connection.SupportsOpponentIntent = envelope.SupportsOpponentIntent;
                 Guid? pendingReservationId = null;
                 connection.ReservedOnlineSeatId = OnlineBattleSeatId.None;
                 try
@@ -2648,6 +2649,15 @@ app.Map("/battle", async (
                 }
             }
 
+            if (envelope?.MessageType == OnlineBattleMessageType.OpponentIntent)
+            {
+                // CC-20261219-11: presentation only. Never stored, logged or answered; invalid ones are dropped.
+                if (session != null &&
+                    session.TryCreateOpponentIntentRelay(connection, envelope.MatchId, envelope.Intent, out var intentRecipient, out var intentEnvelope))
+                    _ = RelayOpponentIntentAsync(intentRecipient!, intentEnvelope!, jsonOptions);
+                continue;
+            }
+
             if (envelope?.MessageType != OnlineBattleMessageType.ClientCommand || envelope.ClientCommand == null)
             {
                 await SendErrorAsync(connection, "unsupported_message", "Only JoinMatch and ClientCommand messages are supported by the test server.", jsonOptions, connectionLifetime.Token);
@@ -2992,6 +3002,7 @@ static TimeSpan EstimateServerAiPresentationDelay(IReadOnlyList<BattleEventDto> 
     var hasCardPlayed = false;
     var hasAiAction = false;
     var hasTerminalEvent = false;
+    var telegraphSeconds = 0.0; // CC-20261219-08: the app telegraphs AI card plays and attacks first.
 
     foreach (var battleEvent in battleEvents)
     {
@@ -3001,6 +3012,18 @@ static TimeSpan EstimateServerAiPresentationDelay(IReadOnlyList<BattleEventDto> 
         }
 
         hasTerminalEvent |= battleEvent.EventType == BattleEventType.TurnEnded || battleEvent.EventType == BattleEventType.BattleEnded;
+        if (battleEvent.SourceOwnerId == PlayerIdDto.AI)
+        {
+            // Mirrors the app's OpponentTelegraphRules: attacks point, card plays lift, targeted spells also mark a tile.
+            var isAttack = battleEvent.EventType == BattleEventType.AttackStarted &&
+                battleEvent.SourceCoord != null && battleEvent.TargetCoord != null;
+            var isCardAction = battleEvent.EventType == BattleEventType.CardPlayed || battleEvent.EventType == BattleEventType.SpellCast ||
+                battleEvent.EventType == BattleEventType.TrapInstalled;
+            // Only a targeted spell points at a tile; a summon just lifts its card back (user 2026-12-19).
+            var marksTile = battleEvent.EventType == BattleEventType.SpellCast && battleEvent.TargetCoord != null;
+            telegraphSeconds += Project333.Runtime.Application.Services.AiActionTiming.CalculateTelegraphSeconds(isAttack, isCardAction, marksTile);
+        }
+
         hasAiAction |= battleEvent.SourceOwnerId == PlayerIdDto.AI &&
             (battleEvent.EventType == BattleEventType.AttackStarted || battleEvent.EventType == BattleEventType.OccupantMoved ||
              battleEvent.EventType == BattleEventType.CardPlayed || battleEvent.EventType == BattleEventType.SpellCast);
@@ -3061,7 +3084,7 @@ static TimeSpan EstimateServerAiPresentationDelay(IReadOnlyList<BattleEventDto> 
         seconds += 0.45;
     }
 
-    var estimatedSeconds = Math.Min(seconds, 2.0);
+    var estimatedSeconds = Math.Min(seconds, 2.0) + telegraphSeconds;
     if (hasAiAction && !hasTerminalEvent)
     {
         estimatedSeconds += AiActionTiming.CalculatePostActionPauseSeconds(hasCardPlayed || hasSpell, estimatedSeconds);
@@ -3816,6 +3839,21 @@ static async Task BroadcastEnvelopeAsync(
             Console.WriteLine($"[{connection.ConnectionId}] send failed: {ex.Message}");
             connection.TerminateTransport();
         }
+    }
+}
+
+// A failed relay only ends that recipient's socket (its own reader loop cleans up); the sender never waits on it.
+static async Task RelayOpponentIntentAsync(
+    BattleClientConnection recipient,
+    OnlineBattleEnvelope envelope,
+    JsonSerializerOptions jsonOptions)
+{
+    try
+    {
+        await SendEnvelopeAsync(recipient, envelope, jsonOptions, CancellationToken.None);
+    }
+    catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or ObjectDisposedException or InvalidOperationException)
+    {
     }
 }
 

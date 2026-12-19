@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 
 namespace Project333.Runtime.Application.Online
 {
-    public sealed class WebSocketBattleMessageSender : IOnlineBattleMessageSender, IDisposable
+    public sealed class WebSocketBattleMessageSender : IOnlineBattleMessageSender, IOnlineBattleIntentSender, IDisposable
     {
         private const int ReceiveBufferSize = 8192;
         private const string ClientVersionHeaderName = "X-Project333-Client-Version";
@@ -156,6 +156,17 @@ namespace Project333.Runtime.Application.Online
                 gameMode,
                 aiChallengeAttemptId);
             _ = SendJsonAsync(json);
+        }
+
+        // CC-20261219-11: presentation-only live intent; dropped quietly while disconnected.
+        public void SendOpponentIntent(string matchId, OpponentIntentDto intent)
+        {
+            if (!IsConnected || intent == null)
+            {
+                return;
+            }
+
+            _ = SendJsonAsync(OnlineBattleMessageSerializer.SerializeOpponentIntent(matchId, intent));
         }
 
         public void SendKeepAlive(string matchId, string playerToken, string accountId)

@@ -264,6 +264,43 @@ namespace Project333.Tests.EditMode
             return sprite;
         }
 
+        // CC-20261219-08: against the server AI its card play is telegraphed (card back lift) before the reveal;
+        // a human opponent's card is not (their live intent comes in phase 2).
+        [UnityTest]
+        public IEnumerator ServerAiCardPlayIsTelegraphedBeforeItsReveal_HumanOpponentIsNot()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            yield return new EnterPlayMode();
+            foreach (var serverAi in new[] { true, false })
+            using (var f = new Fixture(PlayerId.Player))
+            {
+                Set(f.Connection, "_joinUseServerAiOpponent", serverAi);
+                Set(f.Bootstrapper, "_sendPlayerActionsToOnlineGateway", true);
+                var queuedAt = Time.realtimeSinceStartup;
+                f.Enqueue(f.Card("HuanShu"));
+                yield return PlayerLoopFrames.Next(2);
+                if (serverAi)
+                {
+                    Assert.That(f.Bootstrapper.OpponentTelegraphCount, Is.EqualTo(1));
+                    Assert.That(f.Bootstrapper.IsOpponentTelegraphShowing, Is.True, "The AI picks its card first.");
+                    Assert.That(f.Group == null || !f.Group.gameObject.activeSelf || f.Group.alpha <= 0f, Is.True, "The big reveal waits for the pick.");
+                }
+                var deadline = Time.realtimeSinceStartup + 3f;
+                while ((f.Group == null || f.Group.alpha <= 0f) && Time.realtimeSinceStartup < deadline) yield return PlayerLoopFrames.Next();
+                Assert.That(f.Group != null && f.Group.alpha > 0f, Is.True, "The reveal still appears.");
+                if (serverAi)
+                {
+                    Assert.That(Time.realtimeSinceStartup - queuedAt, Is.GreaterThanOrEqualTo((float)Project333.Runtime.Application.Services.AiActionTiming.TelegraphLiftSeconds - .02f));
+                    Assert.That(f.Bootstrapper.IsOpponentTelegraphShowing, Is.False, "The telegraph is gone once the card is revealed.");
+                }
+                else
+                {
+                    Assert.That(f.Bootstrapper.OpponentTelegraphCount, Is.Zero);
+                }
+            }
+            yield return new ExitPlayMode();
+        }
+
         private sealed class Fixture : IDisposable
         {
             internal readonly GameObject Root;

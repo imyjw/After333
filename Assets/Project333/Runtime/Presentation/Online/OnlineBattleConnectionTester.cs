@@ -68,6 +68,8 @@ namespace Project333.Runtime.Presentation.Online
         public bool IsAiChallenge => string.Equals(_joinGameMode, "ai_challenge", StringComparison.OrdinalIgnoreCase);
         public string AiChallengeAttemptId => _joinAiChallengeAttemptId;
         private bool _joinUseServerAiOpponent = true;
+        // CC-20261219-08: the opponent is the server AI (its actions are telegraphed before they play).
+        public bool IsServerAiOpponent => _joinUseServerAiOpponent;
         private bool _joinUseMatchmakingQueue;
 
         private WebSocketBattleMessageSender _messageSender;
@@ -78,6 +80,9 @@ namespace Project333.Runtime.Presentation.Online
         private float _deferStateViewUntilRealtime;
         private Coroutine _presentationQueueCoroutine;
         private bool _hasReceivedFirstStateView;
+        // CC-20261219-12: set once this connection's server announces the OpponentIntent relay; an older server
+        // never gets intents (it would answer invalid_json and the app would show that error).
+        private bool _serverSupportsOpponentIntent;
         private string _assignedConnectionId = string.Empty;
         private bool _hasServerClockOffset;
         private long _serverClockOffsetMilliseconds;
@@ -622,6 +627,7 @@ namespace Project333.Runtime.Presentation.Online
                 var resolvedServerUrl = ServerUrl;
                 var resolvedClientVersion = ResolvedClientVersion;
                 _messageSender = new WebSocketBattleMessageSender(resolvedServerUrl, resolvedClientVersion);
+                _serverSupportsOpponentIntent = false;
                 _connectionSessionToken = sessionToken;
                 _connectionServerUrl = resolvedServerUrl;
                 var generation = ++_connectionGeneration;
@@ -933,12 +939,20 @@ namespace Project333.Runtime.Presentation.Online
             while (TryDequeueMessage(out var queuedEnvelope))
             {
                 var envelope = queuedEnvelope.Envelope;
+                if (envelope.SupportsOpponentIntent) _serverSupportsOpponentIntent = true;
                 if (envelope.MessageType == OnlineBattleMessageType.Error &&
                     envelope.Error?.Code == AccountSessionState.SessionReplacedCode)
                 {
                     HandleSocketSessionReplacement();
                     return;
                 }
+                if (envelope.MessageType == OnlineBattleMessageType.OpponentIntent)
+                {
+                    // Live and presentation only: straight to the battle screen, never through the event queue.
+                    HandleOpponentIntentEnvelope(envelope);
+                    continue;
+                }
+
                 if (envelope.MessageType == OnlineBattleMessageType.StateView)
                 {
                     UpdateServerClockOffset(envelope.StateView, queuedEnvelope.ReceivedLocalUnixTimeMilliseconds);
@@ -2452,6 +2466,44 @@ namespace Project333.Runtime.Presentation.Online
             }
 
             _battleBootstrapper = UnityEngine.Object.FindFirstObjectByType<BattleBootstrapper>();
+        }
+
+        // CC-20261219-11 (opponent intent phase 2): only in a battle between two people.
+        public bool TrySendOpponentIntent(
+            OpponentIntentKind kind,
+            string handCardRuntimeId,
+            TileCoord? sourceCoord,
+            PlayerId targetOwnerId,
+            TileCoord? targetCoord)
+        {
+            if (TutorialRuntimeIsolation.IsActive || _joinUseServerAiOpponent || _gateway == null || !_serverSupportsOpponentIntent ||
+                _messageSender == null || !_messageSender.IsConnected || !_hasAssignedSeat || !_hasReceivedFirstStateView)
+            {
+                return false;
+            }
+
+            return _gateway.TrySendOpponentIntent(kind, handCardRuntimeId, sourceCoord, targetOwnerId, targetCoord);
+        }
+
+        private void HandleOpponentIntentEnvelope(OnlineBattleEnvelope envelope)
+        {
+            var intent = envelope?.Intent;
+            if (intent == null || _joinUseServerAiOpponent || _gateway == null ||
+                !string.Equals(envelope.MatchId, _gateway.MatchId, StringComparison.Ordinal) || !ShouldDriveBattleScreen())
+            {
+                return;
+            }
+
+            _battleBootstrapper?.ReceiveOpponentIntent(new OpponentIntentDto
+            {
+                Kind = intent.Kind,
+                Revision = intent.Revision,
+                ExpectedTurnNumber = intent.ExpectedTurnNumber,
+                HandSlotIndex = intent.HandSlotIndex,
+                SourceCoord = CloneCoord(intent.SourceCoord),
+                TargetOwnerId = ToLocalOwnerId(intent.TargetOwnerId),
+                TargetCoord = CloneCoord(intent.TargetCoord)
+            });
         }
 
         private PlayerId ToLocalOwnerId(PlayerId remoteOwnerId)

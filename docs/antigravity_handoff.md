@@ -12,6 +12,25 @@
 
 Unity **6000.3.12f1**, uGUI, 서버 ASP.NET Core/.NET8, PostgreSQL18, HTTP/WSS 서버 권위 구조는 그대로다. 새 도구가 `AGENTS.md`를 자동으로 읽었다고 가정하지 말고 읽은 파일과 적용할 규칙을 첫 응답에서 확인한다.
 
+## 2026-12-19 상대 의도 표시(하스스톤식) · 빨간 화살표 · 대상 없는 마법 사용법 (`CC-20261219-08`~`-16`, 소스 완료·격리 검증·운영 서버 미배포)
+
+- **1단계, 서버 AI 전투(앱만)**: AI 카드 사용 전 상대 손패 뒷면이 0.25초 올라오고, 대상 있는 마법이면 뒷면에서 그 칸으로 빨간 화살표가 0.35초 나온 뒤 기존 가운데 공개가 이어진다. 공격은 공격 유닛에서 대상으로 화살표 0.35초 후 공격한다. 소환 칸 표시는 사용자 요청으로 껐다(`-10`). 서버의 AI 연출 시간 추정(`Program.EstimateServerAiPresentationDelay`, `AiActionTiming.CalculateTelegraphSeconds`)에 같은 시간을 더한다. 코드: `BattleBootstrapper.OpponentIntent.cs`, `OpponentTelegraphRules.cs`.
+- **2단계, 사람 대 사람(서버+앱, `-11`)**:
+  - 새 WebSocket 메시지 `OpponentIntent`(`MessageType` 7)를 쓴다. 표시 전용이고 명령 순번과 별개다.
+  - JoinMatch의 `SupportsOpponentIntent`로 새 앱에만 중계한다. 서버는 보내는 모든 메시지에 `SupportsOpponentIntent=true`를 붙이고, 앱은 그걸 받은 연결에서만 보낸다(`-12`). 옛 서버에 보내면 생기던 `invalid_json` 오류창을 막는다.
+  - 서버(`BattleSession.OpponentIntent.cs`)의 처리: 손패 카드를 자리 번호로 바꾼다. 화살표는 트랩도 대상 없는 마법도 아닌 마법만 붙인다. 화살표는 행동하는 쪽 Main 턴에만, 손패 올라옴과 살펴보기는 양쪽 턴 모두 받는다(`-14`). 플레이어당 초당 약 10개로 제한하고, 저장·로그·오류 응답은 없다.
+  - 앱(`BattlePlayerInputController.LiveIntent.cs`, `BattleBootstrapper.LiveIntent.cs`)은 바뀐 것만 0.15초 간격 이하로 보낸다. 대상 마법의 화살표는 합법 대상과 상관없이 손가락 아래 칸을 따라가서, 단일 대상과 범위 마법을 구별할 수 없다(`-15`).
+  - 보는 쪽 표시: 뒷면 올라옴(거리 26, 배율 1.07, `-13`), 빨간 화살표, 살펴보기 그림자(최대 3초). 상대 행동·턴 변경·전투 종료·재접속에서 지운다.
+- **화살표 디자인(`-09`)**: `DragAttackArrowView`와 새 `ArrowRibbonGraphic`. 곡선을 따라 이어진 띠(그림자·어두운 외곽선·빨간 몸통·대상 쪽으로 흐르는 주황 화살표 무늬), 외곽선·하이라이트 있는 화살촉, 출발점 고리, 유효 대상 위 회전 조준경. 내 공격 드래그와 상대 의도 화살표가 공통으로 쓴다.
+- **대상 없는 마법 사용법(`-15`·`-16`)**: EMP·지진·메테오·섬광탄도 보조배터리처럼 위로 끌어서만 쓴다. 입력의 "적 필드 전체" 예외를 없애서 적 칸이 빨갛게 되지 않는다. 부트스트래퍼의 칸 지정 사용 API는 그대로다.
+- **검증**:
+  - AiChecks: `--opponent-intent-only` 12/12, `--ai-telegraph-estimate-only` 7/7, 서버 빌드 오류 0.
+  - 격리 Unity 관련 묶음: 64/64, 207/207 등.
+  - `HandDrawPresentationTests.BatchDrawLeavesDeckBackFlipsAndArrivesInInteractiveHand`는 Play 진입 첫 프레임이 느리면 실패하는 타이밍 민감 테스트다. 재실행하면 통과한다.
+- **미확인·남은 일**:
+  - 두 기기 실제 대전, 실기기 확인, 운영 서버 재배포(사람 대 사람 표시와 잠수 규칙·AI 미리보기 시간 보정), 앱 재빌드.
+  - 2단계 범위 밖: 액티브 능력 대상 고르기, 탭으로만 고른 소환물, 멀리건 교체 표시.
+
 ## 2026-12-19 보유 카드: 카드 그림 미리 불러오기 · 정렬 카드 ID (`CC-20261219-01`·`-02`·`-05`, 소스 완료·격리 검증·미커밋)
 
 - 카드 그림: 시작 화면이 `CardArtworkWarmup.Begin()`으로 모든 카드 그림을 뒤에서 한 장씩 불러 캐시한다(`CC-20261219-05`). 보유 카드는 첫 페이지 전에 탭의 모든 그림을 확인(`EnsureGridArtworkLoaded`, 대부분 캐시 조회)하고 페이지 넘김 때는 불러오지 않는다. 페이지별 불러오기(`-02`)는 넘김이 끊겨 보여 사용자 요청으로 되돌렸다.

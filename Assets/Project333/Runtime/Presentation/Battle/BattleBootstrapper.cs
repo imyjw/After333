@@ -284,6 +284,8 @@ namespace Project333.Runtime.Presentation.Battle
 
         public void CancelCombatPresentation()
         {
+            HideOpponentIntent();
+            ClearLiveOpponentIntent();
             _battleScreenPresenter?.CancelTemporaryReplicateExpiry();
             _battleScreenPresenter?.TutorialHand?.CancelSpellCardUses();
             _battleScreenPresenter?.TutorialHand?.CancelCardDraws();
@@ -1920,10 +1922,17 @@ namespace Project333.Runtime.Presentation.Battle
                 var hidden = battleEvent.EventType == BattleEventType.TrapInstalled;
                 // CC-20261211-03: the unit's sheets load in the background while its card is shown.
                 if (!hidden) CardBoardVisualLibrary.RequestLoad(battleEvent.CardId);
-                _opponentPlayedCardRevealQueue.Enqueue(hidden
+                var revealRequest = hidden
                     ? new OpponentPlayedCardRevealRequest(string.Empty, 0, 0, null, isHiddenTrap: true)
                     : new OpponentPlayedCardRevealRequest(battleEvent.CardId, battleEvent.CardAttack,
-                        battleEvent.CardMaxHp, battleEvent.CardSpellDamage));
+                        battleEvent.CardMaxHp, battleEvent.CardSpellDamage);
+                revealRequest.Telegraph = OpponentTelegraphRules.Classify(battleEvent);
+                if (battleEvent.TargetCoord != null)
+                {
+                    revealRequest.TelegraphTargetOwnerId = battleEvent.TargetOwnerId;
+                    revealRequest.TelegraphTargetCoord = battleEvent.TargetCoord.ToDomain();
+                }
+                _opponentPlayedCardRevealQueue.Enqueue(revealRequest);
                 _opponentRevealQueuedCount++;
                 if (leadTicket == 0 && OpponentPlayedCardRevealRules.LeadsItsPresentation(battleEvent))
                     leadTicket = _opponentRevealQueuedCount;
@@ -2002,6 +2011,8 @@ namespace Project333.Runtime.Presentation.Battle
                 _opponentPlayedCardRevealCoroutine = null;
             }
 
+            HideOpponentIntent();
+
             HideOpponentPlayedCardReveal();
         }
 
@@ -2010,6 +2021,9 @@ namespace Project333.Runtime.Presentation.Battle
             while (_opponentPlayedCardRevealQueue.Count > 0)
             {
                 var request = _opponentPlayedCardRevealQueue.Dequeue();
+                // CC-20261219-08: the AI first picks its card (and target) on screen; the reveal lead waits for it.
+                if (request.Telegraph != OpponentTelegraphKind.None && ShouldTelegraphOpponentActions)
+                    yield return TelegraphOpponentCardPlay(request);
                 _opponentRevealShownCount++;
                 _opponentRevealShownAt = Time.unscaledTime;
                 PresentOpponentPlayedCardReveal(request);
@@ -2225,6 +2239,8 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 return 0f;
             }
+
+            ClearLiveOpponentIntentForEvents(battleEvents);
 
             var cardDrawCount = 0;
             var hasAcceptedUnitMove = false;
@@ -5898,6 +5914,14 @@ namespace Project333.Runtime.Presentation.Battle
                 return 0f;
             }
 
+            // CC-20261219-08: a server-AI attack points its red arrow first.
+            if (ShouldTelegraphOpponentActions &&
+                OpponentTelegraphRules.Classify(attackEvent) == OpponentTelegraphKind.Attack)
+            {
+                StartCoroutine(TelegraphThenPlayAttack(request));
+                return TelegraphTargetSeconds + EstimateAttackAnimationDuration(request);
+            }
+
             StartCoroutine(PlayAttackAnimationSequence(request));
             return EstimateAttackAnimationDuration(request);
         }
@@ -9475,6 +9499,10 @@ namespace Project333.Runtime.Presentation.Battle
             public int CardMaxHp { get; }
             public int? CardSpellDamage { get; }
             public bool IsHiddenTrap { get; }
+            // CC-20261219-08: how the server-AI card play is telegraphed before this reveal.
+            public OpponentTelegraphKind Telegraph { get; set; }
+            public PlayerId TelegraphTargetOwnerId { get; set; }
+            public TileCoord TelegraphTargetCoord { get; set; }
         }
     }
 }

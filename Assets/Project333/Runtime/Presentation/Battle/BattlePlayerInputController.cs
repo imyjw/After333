@@ -103,6 +103,7 @@ namespace Project333.Runtime.Presentation.Battle
             ApplyQueuedHandCollapse();
             RefreshHighlights();
             RefreshActiveDragAttackArrow();
+            PublishLiveIntent();
         }
 
         private void OnDestroy()
@@ -1923,15 +1924,8 @@ namespace Project333.Runtime.Presentation.Battle
                         return tileView.OwnerId == PlayerId.Player || tileView.OwnerId == PlayerId.AI;
                     }
 
-                    if (definition is ScriptedSpellCardDefinition earthquakeDefinition &&
-                        (string.Equals(earthquakeDefinition.EffectId, EarthquakeRules.EffectId, StringComparison.Ordinal) ||
-                         string.Equals(earthquakeDefinition.EffectId, MeteorRules.EffectId, StringComparison.Ordinal) ||
-                         string.Equals(earthquakeDefinition.EffectId, FlashbangRules.EffectId, StringComparison.Ordinal) ||
-                         string.Equals(earthquakeDefinition.EffectId, EmpRules.EffectId, StringComparison.Ordinal)))
-                    {
-                        // Whole enemy field includes empty tiles; the command itself is untargeted.
-                        return tileView.OwnerId == PlayerId.AI;
-                    }
+                    // Earthquake, Meteor, Flashbang and EMP hit the whole enemy field but take no target: like Power Bank
+                    // they are cast only by dragging up, and no enemy tile lights up for them (user 2026-12-19, CC-20261219-16).
 
                     if (definition is ScriptedSpellCardDefinition directSpell &&
                         TryEvaluateDirectTargetSpell(directSpell, battleState, tileView.OwnerId, tileView.Coord, out var directTargetLegal))

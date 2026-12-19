@@ -50,6 +50,61 @@ namespace Project333.Runtime.Presentation.Hand
         private CombatLogTextView _combatLogTextView;
         private float _currentAppliedScale = 1f;
 
+        // CC-20261219-08: opponent intent. One card back lifts toward the board while the opponent picks a card
+        // (server-AI telegraph now; PvP intents later). Which slot is cosmetic: the server never reveals it.
+        [Header("Intent Lift")]
+        [SerializeField] private float _intentLiftDistance = 26f; // 46 -> 26: user 2026-12-19, lift less (CC-20261219-13).
+        [SerializeField] private float _intentLiftScale = 1.07f;
+        [SerializeField] private float _intentLiftSeconds = 0.12f;
+        private int _liftedSlot = -1;
+        private int _liftAnimatingSlot = -1;
+        private float _liftProgress;
+
+        public int LiftedSlot => _liftedSlot;
+        public float LiftProgress => _liftProgress;
+
+        public int BeginIntentLift(int slot = -1)
+        {
+            if (_visibleCardCount <= 0) return -1;
+            // A relayed slot past the backs on screen lifts the last one (CC-20261219-11); -1 picks one at random.
+            _liftedSlot = slot >= 0 ? Mathf.Min(slot, _visibleCardCount - 1) : UnityEngine.Random.Range(0, _visibleCardCount);
+            if (_liftAnimatingSlot != _liftedSlot) _liftProgress = 0f; // Another card back rises from the hand.
+            _liftAnimatingSlot = _liftedSlot;
+            return _liftedSlot;
+        }
+
+        public void EndIntentLift() => _liftedSlot = -1;
+
+        public bool TryGetCardBackScreenPosition(int slot, out Vector2 screenPosition)
+        {
+            screenPosition = default;
+            if (_cardBackImages == null || slot < 0 || slot >= _cardBackImages.Length || _cardBackImages[slot] == null) return false;
+            var rect = _cardBackImages[slot].rectTransform;
+            var canvas = rect.GetComponentInParent<Canvas>();
+            var camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay
+                ? canvas.worldCamera != null ? canvas.worldCamera : Camera.main
+                : null;
+            screenPosition = RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(rect.rect.center));
+            return true;
+        }
+
+        private void AdvanceIntentLift(float deltaTime)
+        {
+            var target = _liftedSlot >= 0 ? 1f : 0f;
+            _liftProgress = Mathf.MoveTowards(_liftProgress, target, deltaTime / Mathf.Max(0.01f, _intentLiftSeconds));
+            if (_liftProgress <= 0f && _liftedSlot < 0) _liftAnimatingSlot = -1;
+        }
+
+        // Applied after the fan layout of each card back. Down toward the board: the opponent hand sits at the top.
+        private void ApplyIntentLift(RectTransform rectTransform, int index, float cardScale)
+        {
+            if (index != _liftAnimatingSlot || _liftProgress <= 0f) return;
+            var eased = Mathf.SmoothStep(0f, 1f, _liftProgress);
+            rectTransform.anchoredPosition += new Vector2(0f, -_intentLiftDistance * cardScale * eased);
+            rectTransform.localScale *= Mathf.Lerp(1f, _intentLiftScale, eased);
+            rectTransform.SetAsLastSibling();
+        }
+
         public int VisibleCardCount => _visibleCardCount;
         public bool IsDockedTopRight { get; private set; }
         public float CurrentAppliedScale => _currentAppliedScale;
@@ -72,6 +127,7 @@ namespace Project333.Runtime.Presentation.Hand
                 return;
             }
 
+            AdvanceIntentLift(Time.unscaledDeltaTime);
             ApplyLayout();
         }
 
@@ -517,6 +573,7 @@ namespace Project333.Runtime.Presentation.Hand
                     rectTransform.SetSiblingIndex(i);
                 }
 
+                ApplyIntentLiftToLayout(cardScale);
                 return;
             }
 
@@ -555,6 +612,15 @@ namespace Project333.Runtime.Presentation.Hand
                 rectTransform.localScale = Vector3.one * layout.Scale;
                 rectTransform.SetSiblingIndex(i);
             }
+
+            ApplyIntentLiftToLayout(1f);
+        }
+
+        private void ApplyIntentLiftToLayout(float cardScale)
+        {
+            if (_liftAnimatingSlot < 0 || _liftAnimatingSlot >= _visibleCardCount || _liftAnimatingSlot >= _cardBackImages.Length) return;
+            var image = _cardBackImages[_liftAnimatingSlot];
+            if (image != null) ApplyIntentLift(image.rectTransform, _liftAnimatingSlot, cardScale);
         }
     }
 }

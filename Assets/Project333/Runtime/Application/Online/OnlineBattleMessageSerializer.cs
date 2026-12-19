@@ -95,7 +95,8 @@ namespace Project333.Runtime.Application.Online
                 IsReconnectAttempt = isReconnectAttempt,
                 PreviousConnectionId = previousConnectionId ?? string.Empty,
                 GameMode = string.IsNullOrWhiteSpace(gameMode) ? "run" : gameMode,
-                AiChallengeAttemptId = aiChallengeAttemptId ?? string.Empty
+                AiChallengeAttemptId = aiChallengeAttemptId ?? string.Empty,
+                SupportsOpponentIntent = true
             };
 
             if (playerDeckCardIds != null)
@@ -111,6 +112,21 @@ namespace Project333.Runtime.Application.Online
             }
 
             return SerializeEnvelope(envelope);
+        }
+
+        public static string SerializeOpponentIntent(string matchId, OpponentIntentDto intent)
+        {
+            if (intent == null)
+            {
+                throw new ArgumentNullException(nameof(intent));
+            }
+
+            return SerializeEnvelope(new OnlineBattleEnvelope
+            {
+                MessageType = OnlineBattleMessageType.OpponentIntent,
+                MatchId = matchId ?? string.Empty,
+                Intent = intent
+            });
         }
 
         public static string SerializeEnvelope(OnlineBattleEnvelope envelope)

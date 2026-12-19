@@ -5,60 +5,100 @@ using UnityEngine.UI;
 namespace Project333.Runtime.Presentation.Battle
 {
     /// <summary>
-    /// Renders an animated red parabolic targeting arrow from the attacking ally tile
-    /// to the player's active drag/touch screen position during drag-to-attack.
+    /// Renders the red targeting arrow: from the attacking ally tile to the drag/touch point during drag-to-attack,
+    /// and from the opponent's unit or lifted card back to its target for opponent intents (CC-20261219-08).
+    /// CC-20261219-09 (user 2026-12-19, option A): a smooth arched band instead of scattered chevrons — soft drop
+    /// shadow, dark outline, red body that thickens toward the head, an orange core of chevrons flowing toward the
+    /// target, an outlined arrowhead with a highlight, an origin ring, and a rotating reticle on a legal target.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class DragAttackArrowView : MonoBehaviour
     {
         private const int OverlaySortingOrder = 4960;
-        private const int SegmentCount = 25;
-        private const float FlowCyclesPerSecond = 0.03f;
-        private const float BaseSegmentSize = 36f;
-        private const float BaseArrowHeadSize = 66f;
-        private const float BaseOriginRingSize = 54f;
+        private const float FlowCyclesPerSecond = 1.2f;
+        private const float RevealSeconds = 0.12f;
+        private const float BodyStartWidth = 13f;
+        private const float BodyEndWidth = 28f;
+        private const float OutlineExtraWidth = 8f;
+        private const float CoreWidthFactor = 0.42f;
+        private const float CoreTileLength = 30f;
+        private const float BaseArrowHeadSize = 100f;
+        private const float BaseOriginRingSize = 58f;
+        private const float BaseReticleSize = 124f;
+        private static readonly Vector2 ShadowOffset = new Vector2(6f, -9f);
 
-        private static readonly Color NormalArrowColor = new Color(1f, 0.01f, 0.01f, 0.96f);
-        private static readonly Color LockedTargetArrowColor = new Color(1f, 0.01f, 0.01f, 1f);
+        private static readonly Color ShadowColor = new Color(0.04f, 0.03f, 0.03f, 0.42f);
+        private static readonly Color OutlineColor = new Color(0.165f, 0.031f, 0.02f, 1f);
+        private static readonly Color BodyStartColor = new Color(0.66f, 0.09f, 0.05f, 1f);
+        private static readonly Color BodyEndColor = new Color(0.886f, 0.192f, 0.102f, 1f);
+        private static readonly Color CoreColor = new Color(1f, 0.56f, 0.24f, 0.92f);
+        private static readonly Color ArrowHeadColor = new Color(0.89f, 0.17f, 0.10f, 1f);
+        private static readonly Color HeadHighlightColor = new Color(1f, 0.70f, 0.48f, 0.95f);
+        private static readonly Color OriginRingColor = new Color(1f, 0.48f, 0.18f, 0.9f);
+        private static readonly Color ReticleColor = new Color(1f, 0.29f, 0.16f, 0.95f);
+        // Off a legal target the arrow is a little darker (still opaque, so overlapping layers never show through),
+        // so locking on reads clearly.
+        private const float SearchingBrightness = 0.8f;
 
-        private static Sprite s_chevronSprite;
         private static Sprite s_arrowHeadSprite;
+        private static Sprite s_headHighlightSprite;
         private static Sprite s_originRingSprite;
+        private static Sprite s_reticleSprite;
+        private static Texture2D s_coreTexture;
 
         private GameObject _overlayObject;
         private RectTransform _canvasRect;
         private Canvas _overlayCanvas;
         private CanvasGroup _canvasGroup;
+        private ArrowRibbonGraphic _shadowRibbon;
+        private ArrowRibbonGraphic _outlineRibbon;
+        private ArrowRibbonGraphic _bodyRibbon;
+        private ArrowRibbonGraphic _coreRibbon;
+        private Image _headShadowImage;
         private Image _originRingImage;
+        private Image _reticleImage;
         private Image _arrowHeadImage;
-        private Image[] _segmentImages;
+        private Image _headHighlightImage;
 
         private bool _isVisible;
         private TileView _sourceTile;
         private Vector2 _targetScreenPosition;
         private bool _isOverLegalTarget;
         private float _animationPhase;
+        private float _revealStartedAt;
         private Vector2 _startLocalPoint;
         private Vector2 _controlLocalPoint;
         private Vector2 _endLocalPoint;
         private Vector2 _apexLocalPoint;
         private float _headLocalRotationDegrees;
 
+        // CC-20261219-08: an arrow that starts from a screen point (the opponent's lifted card back).
+        private bool _hasSourceScreenPosition;
+        private Vector2 _sourceScreenPosition;
+
         public bool IsVisible => _isVisible && _overlayObject != null && _overlayObject.activeSelf;
-
         public Vector2 StartLocalPoint => _startLocalPoint;
-
         public Vector2 EndLocalPoint => _endLocalPoint;
-
         public Vector2 ApexLocalPoint => _apexLocalPoint;
-
         public float HeadLocalRotationDegrees => _headLocalRotationDegrees;
-
         public float AnimationPhase => _animationPhase;
-
-        public int SegmentPoolCount => _segmentImages?.Length ?? 0;
-
+        // The band is sampled this many times along the curve.
+        public int SegmentPoolCount => ArrowRibbonGraphic.SampleCount;
         public Color CurrentArrowHeadColor => _arrowHeadImage != null ? _arrowHeadImage.color : Color.clear;
+        public bool IsReticleVisible => _reticleImage != null && _reticleImage.gameObject.activeSelf;
+
+        public void ShowOrUpdateFromScreen(Vector2 sourceScreenPosition, Vector2 targetScreenPosition, bool isOverLegalTarget)
+        {
+            BeginShowing();
+            _sourceTile = null;
+            _hasSourceScreenPosition = true;
+            _sourceScreenPosition = sourceScreenPosition;
+            _targetScreenPosition = targetScreenPosition;
+            _isOverLegalTarget = isOverLegalTarget;
+            UpdateVisuals(Time.unscaledTime);
+        }
+
+        public static Vector2 TileCenterScreenPosition(TileView tileView) => ResolveTileCenterScreenPosition(tileView);
 
         public void ShowOrUpdate(TileView sourceTile, Vector2 targetScreenPosition, bool isOverLegalTarget)
         {
@@ -68,16 +108,11 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
 
-            EnsureOverlay();
+            BeginShowing();
+            _hasSourceScreenPosition = false;
             _sourceTile = sourceTile;
             _targetScreenPosition = targetScreenPosition;
             _isOverLegalTarget = isOverLegalTarget;
-            _isVisible = true;
-            if (_overlayObject != null && !_overlayObject.activeSelf)
-            {
-                _overlayObject.SetActive(true);
-            }
-
             UpdateVisuals(Time.unscaledTime);
         }
 
@@ -85,6 +120,7 @@ namespace Project333.Runtime.Presentation.Battle
         {
             _isVisible = false;
             _sourceTile = null;
+            _hasSourceScreenPosition = false;
             _isOverLegalTarget = false;
             if (_overlayObject != null && _overlayObject.activeSelf)
             {
@@ -94,12 +130,23 @@ namespace Project333.Runtime.Presentation.Battle
 
         public void RefreshAnimation(float? explicitUnscaledTime = null)
         {
-            if (!_isVisible || _sourceTile == null)
+            if (!_isVisible || (_sourceTile == null && !_hasSourceScreenPosition))
             {
                 return;
             }
 
             UpdateVisuals(explicitUnscaledTime ?? Time.unscaledTime);
+        }
+
+        private void BeginShowing()
+        {
+            EnsureOverlay();
+            if (!_isVisible) _revealStartedAt = Time.unscaledTime; // Grows out of its origin when it first appears.
+            _isVisible = true;
+            if (_overlayObject != null && !_overlayObject.activeSelf)
+            {
+                _overlayObject.SetActive(true);
+            }
         }
 
         private void Update()
@@ -168,19 +215,32 @@ namespace Project333.Runtime.Presentation.Battle
             _canvasGroup.blocksRaycasts = false;
             _canvasGroup.interactable = false;
 
+            // Back to front: shadows, outline, body, flowing core, origin ring, reticle, head, head highlight.
+            _shadowRibbon = CreateRibbon("ShadowBand", null);
+            _headShadowImage = CreateOverlayImage("ArrowHeadShadow", GetArrowHeadSprite(), BaseArrowHeadSize);
+            _outlineRibbon = CreateRibbon("OutlineBand", null);
+            _bodyRibbon = CreateRibbon("BodyBand", null);
+            _coreRibbon = CreateRibbon("FlowingCore", GetCoreTexture());
             _originRingImage = CreateOverlayImage("OriginRing", GetOriginRingSprite(), BaseOriginRingSize);
-
-            _segmentImages = new Image[SegmentCount];
-            var chevronSprite = GetChevronSprite();
-            for (var i = 0; i < SegmentCount; i++)
-            {
-                _segmentImages[i] = CreateOverlayImage($"Segment_{i:00}", chevronSprite, BaseSegmentSize);
-            }
-
+            _reticleImage = CreateOverlayImage("TargetReticle", GetReticleSprite(), BaseReticleSize);
             _arrowHeadImage = CreateOverlayImage("ArrowHead", GetArrowHeadSprite(), BaseArrowHeadSize);
+            _headHighlightImage = CreateOverlayImage("ArrowHeadHighlight", GetHeadHighlightSprite(), BaseArrowHeadSize);
 
             Canvas.ForceUpdateCanvases();
             _overlayObject.SetActive(false);
+        }
+
+        private ArrowRibbonGraphic CreateRibbon(string objectName, Texture texture)
+        {
+            var go = new GameObject(objectName, typeof(RectTransform), typeof(CanvasRenderer), typeof(ArrowRibbonGraphic));
+            go.transform.SetParent(_canvasRect, false);
+            var rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = Vector2.zero;
+            var ribbon = go.GetComponent<ArrowRibbonGraphic>();
+            ribbon.raycastTarget = false;
+            ribbon.SetTexture(texture);
+            return ribbon;
         }
 
         private Image CreateOverlayImage(string objectName, Sprite sprite, float baseSize)
@@ -203,7 +263,7 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void UpdateVisuals(float unscaledTime)
         {
-            if (_canvasRect == null || _sourceTile == null)
+            if (_canvasRect == null || (_sourceTile == null && !_hasSourceScreenPosition))
             {
                 return;
             }
@@ -224,16 +284,79 @@ namespace Project333.Runtime.Presentation.Battle
             _apexLocalPoint = EvaluateQuadraticBezier(_startLocalPoint, _controlLocalPoint, _endLocalPoint, 0.5f);
 
             _animationPhase = Mathf.Repeat(unscaledTime * FlowCyclesPerSecond, 1f);
-            var baseColor = _isOverLegalTarget ? LockedTargetArrowColor : NormalArrowColor;
+            var reveal = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((unscaledTime - _revealStartedAt) / RevealSeconds));
+            var brightness = _isOverLegalTarget ? 1f : SearchingBrightness;
 
-            UpdateOriginRing(unscaledTime, baseColor, distance);
-            UpdateSegments(unscaledTime, baseColor, distance);
-            UpdateArrowHead(unscaledTime, baseColor, distance);
+            var headSize = BaseArrowHeadSize * (_isOverLegalTarget ? 1.15f : 1f) * Mathf.Lerp(0.6f, 1f, reveal);
+            var (fromT, toT) = ResolveBandRange(distance, headSize);
+            toT = Mathf.Lerp(fromT, toT, reveal);
+
+            UpdateBands(distance, fromT, toT, brightness);
+            UpdateOriginRing(unscaledTime, brightness, distance);
+            UpdateArrowHead(unscaledTime, brightness, distance, headSize, reveal);
+            UpdateReticle(unscaledTime, reveal);
+        }
+
+        // The band starts just inside the origin ring and stops under the arrowhead's base.
+        private (float fromT, float toT) ResolveBandRange(float distance, float headSize)
+        {
+            if (distance < 1f) return (0f, 0f);
+            const int samples = 48;
+            var lengths = new float[samples + 1];
+            var previous = _startLocalPoint;
+            for (var i = 1; i <= samples; i++)
+            {
+                var point = EvaluateQuadraticBezier(_startLocalPoint, _controlLocalPoint, _endLocalPoint, i / (float)samples);
+                lengths[i] = lengths[i - 1] + Vector2.Distance(previous, point);
+                previous = point;
+            }
+
+            var total = lengths[samples];
+            var startLength = Mathf.Min(BaseOriginRingSize * 0.18f, total * 0.2f);
+            var endLength = Mathf.Max(startLength, total - headSize * 0.42f);
+            return (LengthToT(lengths, startLength), LengthToT(lengths, endLength));
+        }
+
+        private static float LengthToT(float[] lengths, float target)
+        {
+            var samples = lengths.Length - 1;
+            for (var i = 1; i <= samples; i++)
+            {
+                if (lengths[i] < target) continue;
+                var segment = Mathf.Max(0.0001f, lengths[i] - lengths[i - 1]);
+                return (i - 1 + (target - lengths[i - 1]) / segment) / samples;
+            }
+
+            return 1f;
+        }
+
+        private void UpdateBands(float distance, float fromT, float toT, float brightness)
+        {
+            var visible = distance >= 18f && toT > fromT;
+            foreach (var ribbon in new[] { _shadowRibbon, _outlineRibbon, _bodyRibbon, _coreRibbon })
+                if (ribbon != null) ribbon.enabled = visible;
+            if (!visible) return;
+
+            var shadowStart = _startLocalPoint + ShadowOffset;
+            var shadowControl = _controlLocalPoint + ShadowOffset;
+            var shadowEnd = _endLocalPoint + ShadowOffset;
+            var outlineStart = BodyStartWidth + OutlineExtraWidth;
+            var outlineEnd = BodyEndWidth + OutlineExtraWidth;
+
+            _shadowRibbon.SetCurve(shadowStart, shadowControl, shadowEnd, fromT, toT);
+            _shadowRibbon.SetStyle(outlineStart, outlineEnd, ShadowColor, ShadowColor);
+            _outlineRibbon.SetCurve(_startLocalPoint, _controlLocalPoint, _endLocalPoint, fromT, toT);
+            _outlineRibbon.SetStyle(outlineStart, outlineEnd, OutlineColor, OutlineColor);
+            _bodyRibbon.SetCurve(_startLocalPoint, _controlLocalPoint, _endLocalPoint, fromT, toT);
+            _bodyRibbon.SetStyle(BodyStartWidth, BodyEndWidth, Shade(BodyStartColor, brightness), Shade(BodyEndColor, brightness));
+            _coreRibbon.SetCurve(_startLocalPoint, _controlLocalPoint, _endLocalPoint, fromT, toT);
+            _coreRibbon.SetStyle(BodyStartWidth * CoreWidthFactor, BodyEndWidth * CoreWidthFactor,
+                WithAlpha(Shade(CoreColor, brightness), 0.55f), Shade(CoreColor, brightness), CoreTileLength, _animationPhase);
         }
 
         private bool TryResolveCanvasPoints(out Vector2 startLocal, out Vector2 endLocal)
         {
-            var startScreenPosition = ResolveTileCenterScreenPosition(_sourceTile);
+            var startScreenPosition = _hasSourceScreenPosition ? _sourceScreenPosition : ResolveTileCenterScreenPosition(_sourceTile);
             var startOk = RectTransformUtility.ScreenPointToLocalPointInRectangle(
                 _canvasRect,
                 startScreenPosition,
@@ -263,71 +386,21 @@ namespace Project333.Runtime.Presentation.Battle
             return RectTransformUtility.WorldToScreenPoint(sourceCamera, worldPos);
         }
 
-        private void UpdateOriginRing(float unscaledTime, Color baseColor, float distance)
+        private void UpdateOriginRing(float unscaledTime, float brightness, float distance)
         {
             if (_originRingImage == null)
             {
                 return;
             }
 
-            var pulse = 1f + 0.1f * Mathf.Cos(unscaledTime * 6f);
+            var pulse = 1f + 0.08f * Mathf.Cos(unscaledTime * 5f);
             var rect = _originRingImage.rectTransform;
             rect.anchoredPosition = _startLocalPoint;
             rect.localScale = Vector3.one * pulse;
-
-            var color = baseColor;
-            color.a = distance < 4f ? 0.5f : 0.85f;
-            _originRingImage.color = color;
+            _originRingImage.color = WithAlpha(Shade(OriginRingColor, brightness), distance < 4f ? 0.55f : 1f);
         }
 
-        private void UpdateSegments(float unscaledTime, Color baseColor, float distance)
-        {
-            if (_segmentImages == null)
-            {
-                return;
-            }
-
-            var distanceFactor = Mathf.Clamp01((distance - 18f) / 72f);
-            for (var i = 0; i < _segmentImages.Length; i++)
-            {
-                var segmentImage = _segmentImages[i];
-                if (segmentImage == null)
-                {
-                    continue;
-                }
-
-                if (distanceFactor <= 0.01f)
-                {
-                    segmentImage.enabled = false;
-                    continue;
-                }
-
-                segmentImage.enabled = true;
-                var streamProgress = Mathf.Repeat((float)i / _segmentImages.Length + _animationPhase, 1f);
-                var curveT = Mathf.Lerp(0.05f, 0.92f, streamProgress);
-
-                var point = EvaluateQuadraticBezier(_startLocalPoint, _controlLocalPoint, _endLocalPoint, curveT);
-                var tangent = EvaluateQuadraticBezierTangent(_startLocalPoint, _controlLocalPoint, _endLocalPoint, curveT);
-                var angle = ResolveAngleDegrees(tangent);
-
-                var fadeIn = Mathf.SmoothStep(0f, 1f, streamProgress / 0.14f);
-                var fadeOut = Mathf.SmoothStep(0f, 1f, (1f - streamProgress) / 0.14f);
-                var edgeEnvelope = fadeIn * fadeOut;
-                var energyWave = 0.78f + 0.22f * Mathf.Sin(streamProgress * Mathf.PI * 2f - unscaledTime * 5f);
-
-                var rect = segmentImage.rectTransform;
-                rect.anchoredPosition = point;
-                rect.localRotation = Quaternion.Euler(0f, 0f, angle);
-                var scaleMultiplier = (0.75f + 0.35f * edgeEnvelope) * (_isOverLegalTarget ? 1.08f : 1f);
-                rect.localScale = Vector3.one * scaleMultiplier;
-
-                var color = baseColor;
-                color.a = baseColor.a * distanceFactor * edgeEnvelope * energyWave;
-                segmentImage.color = color;
-            }
-        }
-
-        private void UpdateArrowHead(float unscaledTime, Color baseColor, float distance)
+        private void UpdateArrowHead(float unscaledTime, float brightness, float distance, float headSize, float reveal)
         {
             if (_arrowHeadImage == null)
             {
@@ -338,16 +411,47 @@ namespace Project333.Runtime.Presentation.Battle
                 ? EvaluateQuadraticBezierTangent(_startLocalPoint, _controlLocalPoint, _endLocalPoint, 0.98f)
                 : Vector2.right;
             _headLocalRotationDegrees = ResolveAngleDegrees(tangent);
+            var pulse = 1f + (_isOverLegalTarget ? 0.07f : 0.04f) * Mathf.Sin(unscaledTime * (_isOverLegalTarget ? 9f : 6f));
+            var size = Vector2.one * headSize * pulse;
+            // The sprite's tip sits near its right edge; place it so the tip lands on the end point.
+            var tipShift = (Vector2)(Quaternion.Euler(0f, 0f, _headLocalRotationDegrees) * Vector3.right) * (headSize * 0.42f);
 
-            var rect = _arrowHeadImage.rectTransform;
-            rect.anchoredPosition = _endLocalPoint;
-            rect.localRotation = Quaternion.Euler(0f, 0f, _headLocalRotationDegrees);
+            foreach (var (image, offset) in new[]
+                     {
+                         (_headShadowImage, ShadowOffset), (_arrowHeadImage, Vector2.zero), (_headHighlightImage, Vector2.zero)
+                     })
+            {
+                if (image == null) continue;
+                var rect = image.rectTransform;
+                rect.anchoredPosition = _endLocalPoint - tipShift + offset;
+                rect.localRotation = Quaternion.Euler(0f, 0f, _headLocalRotationDegrees);
+                rect.sizeDelta = size;
+                rect.localScale = Vector3.one;
+            }
 
-            var pulseSpeed = _isOverLegalTarget ? 10f : 6.5f;
-            var targetScale = (_isOverLegalTarget ? 1.18f : 1f) + 0.08f * Mathf.Sin(unscaledTime * pulseSpeed);
-            rect.localScale = Vector3.one * targetScale;
-            _arrowHeadImage.color = baseColor;
+            _headShadowImage.color = WithAlpha(ShadowColor, reveal);
+            _arrowHeadImage.color = Shade(ArrowHeadColor, brightness);
+            _headHighlightImage.color = Shade(HeadHighlightColor, brightness);
         }
+
+        private void UpdateReticle(float unscaledTime, float reveal)
+        {
+            if (_reticleImage == null) return;
+            var show = _isOverLegalTarget;
+            if (_reticleImage.gameObject.activeSelf != show) _reticleImage.gameObject.SetActive(show);
+            if (!show) return;
+            var rect = _reticleImage.rectTransform;
+            rect.anchoredPosition = _endLocalPoint;
+            rect.localRotation = Quaternion.Euler(0f, 0f, -unscaledTime * 40f);
+            rect.localScale = Vector3.one * Mathf.Lerp(1.35f, 1f, reveal) * (1f + 0.05f * Mathf.Sin(unscaledTime * 6f));
+            _reticleImage.color = WithAlpha(ReticleColor, ReticleColor.a * reveal);
+        }
+
+        private static Color Shade(Color color, float brightness) =>
+            new Color(color.r * brightness, color.g * brightness, color.b * brightness, color.a);
+
+        private static Color WithAlpha(Color color, float alphaMultiplier) =>
+            new Color(color.r, color.g, color.b, color.a * alphaMultiplier);
 
         private static Vector2 EvaluateQuadraticBezier(Vector2 p0, Vector2 p1, Vector2 p2, float t)
         {
@@ -371,56 +475,13 @@ namespace Project333.Runtime.Presentation.Battle
             return Mathf.Atan2(tangent.y, tangent.x) * Mathf.Rad2Deg;
         }
 
-        private static Sprite GetChevronSprite()
-        {
-            if (s_chevronSprite != null)
-            {
-                return s_chevronSprite;
-            }
-
-            const int width = 48;
-            const int height = 48;
-            var texture = CreateProceduralTexture("DragArrowChevronTex", width, height);
-            for (var y = 0; y < height; y++)
-            {
-                var ny = ((y + 0.5f) / height) * 2f - 1f;
-                for (var x = 0; x < width; x++)
-                {
-                    var nx = ((x + 0.5f) / width) * 2f - 1f;
-                    var absY = Mathf.Abs(ny);
-                    var centerX = 0.38f - absY * 0.72f;
-                    var dx = Mathf.Abs(nx - centerX);
-
-                    if (absY <= 0.78f && dx <= 0.34f)
-                    {
-                        var yEdge = Mathf.Clamp01((0.78f - absY) / 0.14f);
-                        var xEdge = Mathf.Clamp01((0.34f - dx) / 0.10f);
-                        var alpha = Mathf.Min(yEdge, xEdge);
-                        var coreBoost = Mathf.Clamp01((0.20f - dx) / 0.20f);
-                        var shade = Mathf.Lerp(0.45f, 1f, coreBoost);
-                        texture.SetPixel(x, y, new Color(shade, shade, shade, alpha));
-                    }
-                    else
-                    {
-                        texture.SetPixel(x, y, Color.clear);
-                    }
-                }
-            }
-
-            texture.Apply(false, true);
-            s_chevronSprite = Sprite.Create(texture, new Rect(0f, 0f, width, height), new Vector2(0.5f, 0.5f));
-            return s_chevronSprite;
-        }
-
+        // Grayscale sprites are tinted at runtime; the outline band keeps a dark shade so the tint stays dark there.
+        // Arrowhead pointing +x: tip at x = +0.92, barbed wings back to x = -0.58, inner notch at x = -0.26.
         private static Sprite GetArrowHeadSprite()
         {
-            if (s_arrowHeadSprite != null)
-            {
-                return s_arrowHeadSprite;
-            }
-
-            const int size = 96;
-            var texture = CreateProceduralTexture("DragArrowHeadTex", size, size);
+            if (s_arrowHeadSprite != null) return s_arrowHeadSprite;
+            const int size = 128;
+            var texture = CreateProceduralTexture("ArrowHeadTex", size, size);
             for (var y = 0; y < size; y++)
             {
                 var ny = ((y + 0.5f) / size) * 2f - 1f;
@@ -428,22 +489,18 @@ namespace Project333.Runtime.Presentation.Battle
                 for (var x = 0; x < size; x++)
                 {
                     var nx = ((x + 0.5f) / size) * 2f - 1f;
-
-                    // Tip at nx = +0.86, barbed wings back to nx = -0.68, inner notch at nx = -0.32.
-                    var frontBoundary = 0.86f - absY * 1.80f;
-                    var backBoundary = -0.32f - absY * 0.42f;
-                    var margin = Mathf.Min(frontBoundary - nx, nx - backBoundary);
-                    if (margin > 0f && absY <= 0.88f)
-                    {
-                        var yEdge = Mathf.Clamp01((0.88f - absY) / 0.08f);
-                        var edgeAlpha = Mathf.Clamp01(margin / 0.10f) * yEdge;
-                        var borderShade = Mathf.Lerp(0.38f, 1f, Mathf.Clamp01(margin / 0.20f));
-                        texture.SetPixel(x, y, new Color(borderShade, borderShade, borderShade, edgeAlpha));
-                    }
-                    else
+                    var margin = HeadMargin(nx, absY);
+                    if (margin <= 0f)
                     {
                         texture.SetPixel(x, y, Color.clear);
+                        continue;
                     }
+
+                    var alpha = Mathf.Clamp01(margin / 0.035f);
+                    // Dark outline about 7% of the head wide, then the body with a slight light-to-dark falloff.
+                    var outline = margin < 0.075f;
+                    var shade = outline ? 0.19f : Mathf.Lerp(0.78f, 1f, Mathf.Clamp01((ny + 0.6f) / 1.4f));
+                    texture.SetPixel(x, y, new Color(shade, shade, shade, alpha));
                 }
             }
 
@@ -452,15 +509,42 @@ namespace Project333.Runtime.Presentation.Battle
             return s_arrowHeadSprite;
         }
 
-        private static Sprite GetOriginRingSprite()
+        private static float HeadMargin(float nx, float absY)
         {
-            if (s_originRingSprite != null)
+            var front = 0.92f - absY * 1.70f;
+            var back = -0.26f - absY * 0.38f;
+            var margin = Mathf.Min(front - nx, nx - back);
+            return absY <= 0.86f ? Mathf.Min(margin, 0.86f - absY) : -1f;
+        }
+
+        // A glossy streak along the head's upper face.
+        private static Sprite GetHeadHighlightSprite()
+        {
+            if (s_headHighlightSprite != null) return s_headHighlightSprite;
+            const int size = 128;
+            var texture = CreateProceduralTexture("ArrowHeadHighlightTex", size, size);
+            for (var y = 0; y < size; y++)
             {
-                return s_originRingSprite;
+                var ny = ((y + 0.5f) / size) * 2f - 1f;
+                for (var x = 0; x < size; x++)
+                {
+                    var nx = ((x + 0.5f) / size) * 2f - 1f;
+                    var inside = HeadMargin(nx, Mathf.Abs(ny)) > 0.14f && ny > 0.04f && ny < 0.42f && nx > -0.1f && nx < 0.62f;
+                    var alpha = inside ? Mathf.Clamp01((0.42f - ny) / 0.2f) * Mathf.Clamp01((ny - 0.04f) / 0.08f) * 0.85f : 0f;
+                    texture.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
+                }
             }
 
-            const int size = 64;
-            var texture = CreateProceduralTexture("DragArrowOriginRingTex", size, size);
+            texture.Apply(false, true);
+            s_headHighlightSprite = Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f));
+            return s_headHighlightSprite;
+        }
+
+        private static Sprite GetOriginRingSprite()
+        {
+            if (s_originRingSprite != null) return s_originRingSprite;
+            const int size = 96;
+            var texture = CreateProceduralTexture("ArrowOriginRingTex", size, size);
             for (var y = 0; y < size; y++)
             {
                 var ny = ((y + 0.5f) / size) * 2f - 1f;
@@ -468,26 +552,71 @@ namespace Project333.Runtime.Presentation.Battle
                 {
                     var nx = ((x + 0.5f) / size) * 2f - 1f;
                     var radius = Mathf.Sqrt(nx * nx + ny * ny);
-                    var ringDist = Mathf.Abs(radius - 0.66f);
-                    var centerGlow = Mathf.Clamp01(1f - radius / 0.34f);
-
-                    var ringAlpha = Mathf.Clamp01((0.18f - ringDist) / 0.08f);
-                    var alpha = Mathf.Max(ringAlpha, centerGlow * 0.65f);
-                    if (alpha > 0.001f)
-                    {
-                        var shade = Mathf.Lerp(0.55f, 1f, Mathf.Max(centerGlow, Mathf.Clamp01((0.10f - ringDist) / 0.10f)));
-                        texture.SetPixel(x, y, new Color(shade, shade, shade, alpha));
-                    }
-                    else
-                    {
-                        texture.SetPixel(x, y, Color.clear);
-                    }
+                    var ring = Mathf.Clamp01((0.13f - Mathf.Abs(radius - 0.70f)) / 0.05f);
+                    var glow = Mathf.Clamp01(1f - radius / 0.45f) * 0.55f;
+                    var alpha = Mathf.Max(ring, glow);
+                    texture.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
                 }
             }
 
             texture.Apply(false, true);
             s_originRingSprite = Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f));
             return s_originRingSprite;
+        }
+
+        // Target reticle: a ring broken into four arcs with inward ticks, plus a small centre dot.
+        private static Sprite GetReticleSprite()
+        {
+            if (s_reticleSprite != null) return s_reticleSprite;
+            const int size = 128;
+            var texture = CreateProceduralTexture("ArrowReticleTex", size, size);
+            for (var y = 0; y < size; y++)
+            {
+                var ny = ((y + 0.5f) / size) * 2f - 1f;
+                for (var x = 0; x < size; x++)
+                {
+                    var nx = ((x + 0.5f) / size) * 2f - 1f;
+                    var radius = Mathf.Sqrt(nx * nx + ny * ny);
+                    var angle = Mathf.Atan2(ny, nx) * Mathf.Rad2Deg;
+                    var fromAxis = Mathf.Abs(Mathf.DeltaAngle(angle, Mathf.Round(angle / 90f) * 90f));
+                    var arc = fromAxis > 14f ? Mathf.Clamp01((0.075f - Mathf.Abs(radius - 0.78f)) / 0.03f) : 0f;
+                    var tick = fromAxis < 4.5f && radius > 0.50f && radius < 0.92f ? 1f : 0f;
+                    var dot = Mathf.Clamp01((0.10f - radius) / 0.03f);
+                    var alpha = Mathf.Max(arc, Mathf.Max(tick, dot));
+                    texture.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
+                }
+            }
+
+            texture.Apply(false, true);
+            s_reticleSprite = Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f));
+            return s_reticleSprite;
+        }
+
+        // Repeating chevrons for the flowing core: each tile holds one ">" pointing along +U (toward the target).
+        private static Texture2D GetCoreTexture()
+        {
+            if (s_coreTexture != null) return s_coreTexture;
+            const int width = 64;
+            const int height = 32;
+            var texture = CreateProceduralTexture("ArrowCoreChevronTex", width, height);
+            texture.wrapModeU = TextureWrapMode.Repeat;
+            texture.wrapModeV = TextureWrapMode.Clamp;
+            for (var y = 0; y < height; y++)
+            {
+                var ny = Mathf.Abs(((y + 0.5f) / height) * 2f - 1f);
+                for (var x = 0; x < width; x++)
+                {
+                    var nx = (x + 0.5f) / width;
+                    var center = 0.62f - ny * 0.36f;
+                    var band = Mathf.Clamp01((0.15f - Mathf.Abs(nx - center)) / 0.06f);
+                    var alpha = band * Mathf.Clamp01((1f - ny) / 0.2f);
+                    texture.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Max(alpha, 0.18f * Mathf.Clamp01((1f - ny) / 0.4f))));
+                }
+            }
+
+            texture.Apply(false, true);
+            s_coreTexture = texture;
+            return s_coreTexture;
         }
 
         private static Texture2D CreateProceduralTexture(string name, int width, int height)
