@@ -431,6 +431,17 @@ namespace Project333.Runtime.Presentation.Tutorial
                     var bounds = PracticeOverlayBounds(image.rectTransform, artwork, EventCameraFor(image.rectTransform));
                     ceiling = Mathf.Min(ceiling, bounds.yMin - 12f);
                 }
+                // The deck panel and its Reroll button sit at the bottom right. End the dialogue
+                // left of that panel so the button stays visible for the reroll practice.
+                var deckPanel = _practiceDraft.TutorialDeckPanelRect;
+                if (deckPanel != null && deckPanel.gameObject.activeInHierarchy)
+                {
+                    var deckBounds = PracticeOverlayBounds(deckPanel, deckPanel.rect, EventCameraFor(deckPanel));
+                    var right = (deckBounds.xMin - 12f - safeBounds.xMin) / safeBounds.width;
+                    var anchorMax = panel.anchorMax;
+                    anchorMax.x = Mathf.Clamp(right, .55f, .985f);
+                    panel.anchorMax = anchorMax;
+                }
             }
             var max = panel.anchorMax;
             max.y = Mathf.Clamp((ceiling - safeBounds.yMin) / safeBounds.height, panel.anchorMin.y, .165f);

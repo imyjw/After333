@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using Project333.Runtime.Application.Accounts;
+using Project333.Runtime.Application.Commands;
 using Project333.Runtime.Application.Tutorial;
 using Project333.Runtime.Infrastructure.Data;
 using Project333.Runtime.Presentation;
@@ -388,6 +389,11 @@ namespace Project333.Tests.EditMode
             Button("NextButton").onClick.Invoke();
             Assert.That(controller.Session.CurrentStep.RequiredAction, Is.EqualTo(TutorialAction.RerollOffer));
             AssertPracticeFeedback(1);
+            var dialoguePanel = _host.GetComponentsInChildren<RectTransform>().First(x => x.name == "DialoguePanel");
+            var guidePortrait = _host.GetComponentsInChildren<Image>().First(x => x.name == "GuidePortrait");
+            var rerollAura = VisiblePracticeAuras().Single(); // Drawn over the actual Reroll button.
+            Assert.That(ScreenRect(dialoguePanel).Overlaps(ScreenRect(rerollAura)), Is.False, "The dialogue must not cover the Reroll button.");
+            Assert.That(ScreenRect(guidePortrait.rectTransform).Overlaps(ScreenRect(rerollAura)), Is.False, "The guide must not cover the Reroll button.");
             ShortTap(Offer()); Assert.That(controller.Session.ManualPickCount, Is.EqualTo(1), "Offers are not pickable during the reroll practice.");
             ShortTap(RerollButton().gameObject);
             Assert.That(controller.Session.CurrentStep.RequiredAction, Is.EqualTo(TutorialAction.PickCard));
@@ -523,6 +529,127 @@ namespace Project333.Tests.EditMode
             Assert.That(controller.Session.StepIndex, Is.EqualTo(step), "Deck-list holds and mode buttons are not lesson actions.");
             Assert.That(controller.Session.PracticeBattleStarted, Is.False);
             Assert.That(RealAccountState(), Is.EqualTo(account));
+        }
+
+        // CC-20261219-07: walk the whole tutorial (topics 1–4) and, at every step, check that neither the dialogue
+        // panel nor the guide portrait covers a green highlight. Battle practice is advanced with the same shared
+        // commands the practice runs, because edit mode runs no coroutines or animations.
+        [Test]
+        public void EveryStepKeepsDialogueAndGuideOffTheHighlightedTargets()
+        {
+            var controller = Create();
+            var problems = new List<string>();
+            var visited = new HashSet<int>();
+            var checkedAuras = 0;
+            for (var guard = 0; guard < 400 && !controller.Session.IsComplete; guard++)
+            {
+                if (!controller.IsPracticeSceneReady) AttachCurrentScene();
+                visited.Add(controller.Session.StepIndex);
+                checkedAuras += CollectGuidanceOverlaps(problems);
+                FinishBattlePresentation();
+                if (controller.Session.WaitingForAction) PerformPracticeAction(controller.Session.CurrentStep.RequiredAction);
+                else Button("NextButton").onClick.Invoke();
+            }
+            Assert.That(controller.Session.IsComplete, Is.True,
+                "Stuck at step " + controller.Session.StepIndex + " " + controller.Session.CurrentStep.Cue);
+            if (!controller.IsPracticeSceneReady) AttachCurrentScene();
+            visited.Add(controller.Session.StepIndex);
+            checkedAuras += CollectGuidanceOverlaps(problems);
+            Assert.That(visited.Count, Is.EqualTo(controller.Session.StepCount), "Every step was checked.");
+            Assert.That(checkedAuras, Is.GreaterThanOrEqualTo(26), "Every practice target was highlighted at least once.");
+            Assert.That(problems, Is.Empty, string.Join("\n", problems));
+        }
+
+        // The deck-exhaustion demo waits for its impact animation, which edit mode never plays.
+        private void FinishBattlePresentation()
+        {
+            var battle = InScene<BattleBootstrapper>(_borrowedScenes[_controller.PracticeSceneName]).FirstOrDefault();
+            if (battle == null || !battle.IsTutorialResolving) return;
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            typeof(BattleBootstrapper).GetMethod("CancelPresentationSequence", flags).Invoke(battle, null);
+            typeof(BattleBootstrapper).GetMethod("RefreshPresenter", flags).Invoke(battle, null);
+            typeof(BattleBootstrapper).GetField("_tutorialResolving", flags).SetValue(battle, false);
+        }
+
+        private int CollectGuidanceOverlaps(List<string> problems)
+        {
+            var auras = VisiblePracticeAuras();
+            var panel = ScreenRect(_host.GetComponentsInChildren<RectTransform>(true).First(x => x.name == "DialoguePanel"));
+            var guide = _host.GetComponentsInChildren<Image>(true).First(x => x.name == "GuidePortrait");
+            var where = "step " + _controller.Session.StepIndex + " " + _controller.Session.CurrentStep.Cue + ": ";
+            foreach (var aura in auras)
+            {
+                var target = ScreenRect(aura);
+                if (target.width < 1f || target.height < 1f) continue;
+                if (panel.Overlaps(target)) problems.Add(where + "the dialogue covers " + aura.name);
+                if (guide.gameObject.activeInHierarchy && guide.sprite != null && ScreenRect(guide.rectTransform).Overlaps(target))
+                    problems.Add(where + "the guide portrait covers " + aura.name);
+            }
+            return auras.Length;
+        }
+
+        private void PerformPracticeAction(TutorialAction action)
+        {
+            var step = _controller.Session.StepIndex;
+            switch (action)
+            {
+                case TutorialAction.StartRun: RealStartButton().onClick.Invoke(); return;
+                case TutorialAction.PreviewOffer: HoldRelease(Offer()); return;
+                case TutorialAction.PickCard: ShortTap(Offer()); return;
+                case TutorialAction.RerollOffer: ShortTap(RerollButton().gameObject); return;
+                case TutorialAction.CompleteDeck: ShortTap(Button("NextButton").gameObject); return;
+                case TutorialAction.SelectMulliganCard: PracticeComponent<BattleBootstrapper>().TutorialMulliganSelectionChanged(true); return;
+            }
+            var battle = PracticeComponent<BattleBootstrapper>();
+            var gateway = (LocalBattleGateway)typeof(BattleBootstrapper)
+                .GetField("_battleGateway", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(battle);
+            void Attack(Project333.Runtime.Domain.Board.TileCoord from, Project333.Runtime.Domain.Board.TileCoord to) =>
+                gateway.ExecuteCommand(PlayerId.Player, new AttackCommand(from, to));
+            void OpponentTurn(bool golem)
+            {
+                gateway.EndTurn(); gateway.ResolveTurnStart();
+                gateway.ExecuteCommand(PlayerId.AI, TutorialCombatBattle.OpponentSummon(gateway.CurrentBattleState, golem));
+                gateway.EndTurn(); gateway.ResolveTurnStart();
+            }
+            switch (action)
+            {
+                case TutorialAction.ConfirmMulligan:
+                    gateway.ApplyMulligan(PlayerId.Player, new[] { "firebolt" }, new TutorialResourceBattle.MulliganDeck());
+                    gateway.ResolveTurnStart();
+                    battle.TutorialScreen.TutorialMulligan.ResetTutorialSession(); // The replacement flight never ends in edit mode.
+                    break;
+                case TutorialAction.ExpandHand: battle.TutorialScreen.TutorialHand.SetExpanded(true); break;
+                case TutorialAction.SummonGoblin:
+                    gateway.ExecuteCommand(PlayerId.Player, new PlayUnitCardCommand("Goblin", TutorialResourceBattle.GoblinTile)); break;
+                case TutorialAction.SummonManaPond:
+                    gateway.ExecuteCommand(PlayerId.Player, new PlayBuildingCardCommand("ManaPond", TutorialResourceBattle.PondTile)); break;
+                case TutorialAction.EndTurn:
+                    gateway.EndTurn(); gateway.ResolveTurnStart();
+                    gateway.ExecuteCommand(PlayerId.AI, new PlayUnitCardCommand("SkeletonArcher", TutorialResourceBattle.OpponentArcherTile));
+                    gateway.EndTurn(); gateway.ResolveTurnStart();
+                    break;
+                case TutorialAction.SummonArcherAndEndTurn:
+                    gateway.ExecuteCommand(PlayerId.Player, new PlayUnitCardCommand("SkeletonArcher", TutorialCombatBattle.ArcherTile));
+                    OpponentTurn(false);
+                    break;
+                case TutorialAction.RangedMasterAttack: Attack(TutorialCombatBattle.ArcherTile, TutorialResourceBattle.MasterTile); break;
+                case TutorialAction.MeleeCounterattack: Attack(TutorialResourceBattle.GoblinTile, TutorialCombatBattle.EnemyGoblinTile); break;
+                case TutorialAction.EndTurnForGolem: OpponentTurn(true); break;
+                case TutorialAction.AttackGolem: Attack(TutorialCombatBattle.ArcherTile, TutorialCombatBattle.GolemTile); break;
+                case TutorialAction.CastPracticeFireball:
+                    gateway.ExecuteCommand(PlayerId.Player, new CastDamageSpellCommand("firebolt", PlayerId.AI, TutorialResourceBattle.MasterTile)); break;
+                case TutorialAction.MovePracticeUnit:
+                    gateway.ExecuteCommand(PlayerId.Player, new MoveOccupantCommand(TutorialCombatBattle.ArcherTile, TutorialCombatBattle.MovedArcherTile)); break;
+                case TutorialAction.SwapPracticeUnits:
+                    gateway.ExecuteCommand(PlayerId.Player, new MoveOccupantCommand(TutorialCombatBattle.MovedArcherTile, TutorialResourceBattle.MasterTile)); break;
+                case TutorialAction.FinishPracticeBattle:
+                    Attack(TutorialCombatBattle.FindPlayerArcher(gateway.CurrentBattleState), TutorialResourceBattle.MasterTile); break;
+                // SelectGoblin, SelectManaPond, AttemptBlockedAttack, PreviewOccupant and AttemptBuildingMove change no state.
+            }
+            typeof(BattleBootstrapper).GetMethod("RefreshPresenter", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(battle, null);
+            typeof(TutorialSceneController).GetMethod("OnBattlePracticeCompleted", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(_controller, new object[] { action });
+            Assert.That(_controller.Session.StepIndex, Is.Not.EqualTo(step), "Practice " + action + " did not complete.");
         }
 
         private static Rect ScreenRect(RectTransform rect)

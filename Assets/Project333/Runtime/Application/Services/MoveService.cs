@@ -33,7 +33,7 @@ namespace Project333.Runtime.Application.Services
 
             if (!occupant.CanMove)
             {
-                throw new InvalidOperationException("이 유닛은 이동 불가능합니다.");
+                throw new InvalidOperationException("이 소환물은 이동할 수 없습니다.");
             }
 
             if (!board.IsInside(to))

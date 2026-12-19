@@ -56,7 +56,7 @@ namespace Project333.Tests.EditMode
             Assert.That(b.PlayerBoard.GetOccupant(TutorialResourceBattle.GoblinTile),Is.Null);Assert.That(b.AIBoard.GetOccupant(TutorialCombatBattle.EnemyGoblinTile),Is.Null);
             OpponentTurn(gateway,true);
             gateway.ExecuteCommand(PlayerId.Player,new AttackCommand(TutorialCombatBattle.ArcherTile,TutorialCombatBattle.GolemTile));
-            Assert.That(b.AIBoard.GetOccupant(TutorialCombatBattle.GolemTile).CurrentHp,Is.EqualTo(23));
+            var golem=b.AIBoard.GetOccupant(TutorialCombatBattle.GolemTile); Assert.That(golem.CurrentHp,Is.EqualTo(golem.MaxHp-7)); // 10 physical - 3 defense, as the tutorial script says
             var mana=b.Player.Resources.Mana;var gold=b.Player.Resources.Gold;
             gateway.ExecuteCommand(PlayerId.Player,new CastDamageSpellCommand("firebolt",PlayerId.AI,TutorialResourceBattle.MasterTile));
             Assert.That(b.AIBoard.GetOccupant(TutorialResourceBattle.MasterTile).CurrentHp,Is.EqualTo(293));
@@ -144,7 +144,7 @@ namespace Project333.Tests.EditMode
                     out var message);
 
                 Assert.That(moved, Is.False);
-                Assert.That(message, Is.EqualTo("이 유닛은 이동 불가능합니다."));
+                Assert.That(message, Is.EqualTo("이 소환물은 이동할 수 없습니다."));
                 Assert.That(completedAction, Is.EqualTo(TutorialAction.AttemptBuildingMove));
 
                 var toastText = (Text)typeof(BattleBootstrapper)
@@ -155,7 +155,7 @@ namespace Project333.Tests.EditMode
                     .GetValue(bootstrapper);
 
                 Assert.That(toastText, Is.Not.Null);
-                Assert.That(toastText.text, Is.EqualTo("이 유닛은 이동 불가능합니다."));
+                Assert.That(toastText.text, Is.EqualTo("이 소환물은 이동할 수 없습니다."));
                 Assert.That(toastGroup, Is.Not.Null);
                 Assert.That(toastGroup.gameObject.activeSelf, Is.True);
             }
@@ -201,7 +201,7 @@ namespace Project333.Tests.EditMode
                 }
 
                 Assert.That(session.CurrentStep.Dialogue,
-                    Is.EqualTo("잘했네! 소환물을 꾹 누르면 카드와 현재 상태를 자세히 볼 수 있네. 스펠 카드도 꾹 누르면 적용 중인 주문력을 볼 수 있지. 소환된 우리 스켈레톤 아처를 길게 눌러보게."));
+                    Is.EqualTo("잘했네! 소환물을 꾹 누르면 카드와 현재 상태를 자세히 볼 수 있네. 마법 카드도 꾹 누르면 적용 중인 주문력을 볼 수 있지. 소환된 우리 스켈레톤아처를 꾹 눌러보게."));
 
                 TutorialAction? completedAction = null;
                 bootstrapper.ConfigureTutorialChapterFour(

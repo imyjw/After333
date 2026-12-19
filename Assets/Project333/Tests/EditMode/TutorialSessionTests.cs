@@ -25,7 +25,7 @@ namespace Project333.Tests.EditMode
             Assert.That(TutorialSession.ChapterCount, Is.EqualTo(4));
             Assert.That(TutorialSession.ChapterTitles, Is.EqualTo(new[] { "게임 흐름과 덱 빌딩", "자원 시스템", "전투 시스템", "상점과 카드 강화" }));
             var lesson = new TutorialSession();
-            Assert.That(lesson.StepCount, Is.EqualTo(82));
+            Assert.That(lesson.StepCount, Is.EqualTo(79));
             Assert.That(lesson.Chapter, Is.Zero);
             Assert.That(lesson.CurrentStep.Cue, Is.EqualTo(TutorialCue.Introduction));
             var firstStepOfChapter = new Dictionary<int, int>();
@@ -61,6 +61,37 @@ namespace Project333.Tests.EditMode
             foreach (var cue in new[] { TutorialCue.BonusDungeon, TutorialCue.BonusDungeonRules, TutorialCue.Reconnect,
                          TutorialCue.PackOpeningIntro, TutorialCue.UpgradePracticeResult, TutorialCue.LobbyDeckPreview })
                 Assert.That(dialogue.ContainsKey(cue), Is.False, cue.ToString());
+        }
+
+        [Test]
+        public void DialogueUsesOneTermPerIdeaAndExplainsSpellPowerAndHasteOnce()
+        {
+            // CC-20261219-07: the on-screen words (전설, 손패, 마법, 피해, card name 스켈레톤아처) and ‘’ quotes.
+            var lesson = new TutorialSession();
+            var lines = new List<KeyValuePair<TutorialCue, string>>();
+            RunToEnd(lesson, new[] { 0, 0 }, (step, chapter) =>
+            {
+                if (lines.Count == 0 || lines[lines.Count - 1].Value != lesson.CurrentStep.Dialogue)
+                    lines.Add(new KeyValuePair<TutorialCue, string>(lesson.CurrentStep.Cue, lesson.CurrentStep.Dialogue));
+            });
+            Assert.That(lines.Count, Is.EqualTo(lesson.StepCount));
+            foreach (var line in lines)
+            {
+                foreach (var retired in new[] { "레전더리", "핸드", "스펠", "데미지", "스켈레톤 아처" })
+                    Assert.That(line.Value, Does.Not.Contain(retired), line.Key.ToString());
+                Assert.That(line.Value, Is.EqualTo(line.Value.Trim()), line.Key.ToString());
+                if (line.Value != RerollLine && line.Value != PowerLine) // The user's two sentences stay verbatim.
+                    Assert.That(line.Value, Does.Not.Contain("'"), line.Key.ToString());
+            }
+            Assert.That(lines.Count(l => l.Value.Contains("속공")), Is.EqualTo(1), "Haste is explained once, at the start of topic 3.");
+            Assert.That(lines.Single(l => l.Value.Contains("속공")).Key, Is.EqualTo(TutorialCue.CombatAttackLimit));
+            var production = lines.FindIndex(l => l.Key == TutorialCue.ResourceProduction);
+            Assert.That(lines[production].Value, Does.Contain("‘주문력’"), "Spell power is introduced with the Mana Pond.");
+            Assert.That(lines.FindIndex(l => l.Value.Contains("주문력")), Is.EqualTo(production));
+            var mulligan = lines.FindIndex(l => l.Key == TutorialCue.MulliganConfirm);
+            var hand = lines.FindIndex(l => l.Key == TutorialCue.HandExpand);
+            Assert.That(hand - mulligan - 1, Is.EqualTo(8), "Eight explanation lines between the mulligan and the hand.");
+            Assert.That(lines.Count(l => l.Value.Contains("선공") && l.Value.Contains("골드 3")), Is.EqualTo(1), "Opening gold is said once.");
         }
 
         [Test]

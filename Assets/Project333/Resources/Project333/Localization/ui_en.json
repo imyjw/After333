@@ -3559,7 +3559,11 @@
     },
     {
       "key": "battle.rule_unit_cannot_move",
-      "value": "This unit cannot move."
+      "value": "This summon cannot move."
+    },
+    {
+      "key": "battle.rule_unit_cannot_move_legacy",
+      "value": "This summon cannot move."
     },
     {
       "key": "battle.rule_invalid_move",
@@ -4136,6 +4140,10 @@
     {
       "key": "ad.sdk_reloading",
       "value": "Reloading the ad."
+    },
+    {
+      "key": "battle.turn_timed_out",
+      "value": "Time ran out, so your turn ended."
     }
   ]
 }

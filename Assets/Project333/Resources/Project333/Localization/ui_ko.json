@@ -3559,6 +3559,10 @@
     },
     {
       "key": "battle.rule_unit_cannot_move",
+      "value": "이 소환물은 이동할 수 없습니다."
+    },
+    {
+      "key": "battle.rule_unit_cannot_move_legacy",
       "value": "이 유닛은 이동 불가능합니다."
     },
     {
@@ -4136,6 +4140,10 @@
     {
       "key": "ad.sdk_reloading",
       "value": "광고를 다시 불러오는 중입니다."
+    },
+    {
+      "key": "battle.turn_timed_out",
+      "value": "시간이 다 되어 턴이 자동으로 끝났습니다."
     }
   ]
 }
