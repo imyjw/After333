@@ -19,7 +19,7 @@
 
 ## 프레임 설정 (2026-12-18, CC-20261218-08)
 
-- 설정 화면 진동 줄 오른쪽 `프레임 [30] [60]`(기본 60, PlayerPrefs `After333.Display.FrameRate`). 빌드된 앱과 에디터 Play 모드 모두 `Application.targetFrameRate`로 적용한다(에디터 적용 2026-12-18 `CC-20261218-12`; Play 모드 테스트는 프레임을 기다릴 때 `PlayerLoopFrames.Next()` 사용). 30은 배터리·발열을 줄이는 선택이다.
+- 설정 화면 진동 줄 오른쪽 `프레임 [30] [60]`(기본 60, PlayerPrefs `After333.Display.FrameRate`). 빌드된 앱과 에디터 Play 모드 모두 `Application.targetFrameRate`로 적용하고 Play/빌드 실행 중에는 `QualitySettings.vSyncCount = 0`을 함께 적용해 Windows·고주사율 모니터에서도 30/60 제한이 동작하도록 하며, 포커스·백그라운드 복귀 시에도 재적용한다(에디터 적용 2026-12-18 `CC-20261218-12`, VSync·복귀 재적용 2026-12-20 `AG-20261220-01`·`-02`; Play 모드 테스트는 프레임을 기다릴 때 `PlayerLoopFrames.Next()` 사용). 30은 배터리·발열을 줄이는 선택이다.
 
 ## 째깍 소리·진동 (2026-12-18, CC-20261218-05)
 

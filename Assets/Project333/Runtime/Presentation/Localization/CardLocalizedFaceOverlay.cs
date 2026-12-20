@@ -1,3 +1,4 @@
+using System;
 using Project333.Runtime.Presentation.Hand;
 using TMPro;
 using UnityEngine;
@@ -102,6 +103,7 @@ namespace Project333.Runtime.Presentation.Localization
         private Sprite _fallbackSprite;
         private Sprite _blankSprite;
         private bool _isActivePilot;
+        private GameLanguage _activatedLanguage = GameLanguage.Korean;
         private Rect _lastSyncedParentRect;
         private Vector2 _lastSyncedPivot;
         private Color _lastSyncedArtworkColor = Color.clear;
@@ -117,6 +119,7 @@ namespace Project333.Runtime.Presentation.Localization
         public TMP_Text NameText => _nameText;
         public TMP_Text RaceText => _raceText;
         public TMP_Text EffectText => _effectText;
+        internal int TextApplyCount { get; private set; }
 
         public static void Apply(Image artworkImage, string cardId, Sprite fallbackOriginalSprite)
         {
@@ -125,17 +128,35 @@ namespace Project333.Runtime.Presentation.Localization
                 return;
             }
 
+            var trimmedCardId = string.IsNullOrWhiteSpace(cardId) ? string.Empty : cardId.Trim();
+            var existing = artworkImage.GetComponent<CardLocalizedFaceOverlay>();
+            if (existing != null &&
+                trimmedCardId.Length > 0 &&
+                existing.IsSameActiveCard(artworkImage, trimmedCardId, fallbackOriginalSprite))
+            {
+                if (existing._blankSprite != null && artworkImage.sprite != existing._blankSprite)
+                {
+                    artworkImage.sprite = existing._blankSprite;
+                }
+
+                existing.SyncLayoutAndColor(force: false);
+                return;
+            }
+
             Sprite blankSprite = null;
             LocalizedCardFaceText faceText = default;
-            var hasPilot = !string.IsNullOrWhiteSpace(cardId) &&
-                           After333Localization.TryGetBlankCardArtwork(cardId, out blankSprite) &&
-                           After333Localization.TryGetCardFaceText(cardId, out faceText);
+            var hasPilot = trimmedCardId.Length > 0 &&
+                           After333Localization.TryGetBlankCardArtwork(trimmedCardId, out blankSprite) &&
+                           After333Localization.TryGetCardFaceText(trimmedCardId, out faceText);
 
-            var existing = artworkImage.GetComponent<CardLocalizedFaceOverlay>();
             if (!hasPilot)
             {
-                artworkImage.sprite = fallbackOriginalSprite;
-                if (existing != null)
+                if (artworkImage.sprite != fallbackOriginalSprite)
+                {
+                    artworkImage.sprite = fallbackOriginalSprite;
+                }
+
+                if (existing != null && existing._isActivePilot)
                 {
                     existing.Deactivate();
                 }
@@ -148,7 +169,7 @@ namespace Project333.Runtime.Presentation.Localization
                 existing = artworkImage.gameObject.AddComponent<CardLocalizedFaceOverlay>();
             }
 
-            existing.Activate(artworkImage, cardId.Trim(), blankSprite, fallbackOriginalSprite, faceText);
+            existing.Activate(artworkImage, trimmedCardId, blankSprite, fallbackOriginalSprite, faceText);
         }
 
         public static void Clear(Image artworkImage)
@@ -159,10 +180,27 @@ namespace Project333.Runtime.Presentation.Localization
             }
 
             var existing = artworkImage.GetComponent<CardLocalizedFaceOverlay>();
-            if (existing != null)
+            if (existing != null && existing._isActivePilot)
             {
                 existing.Deactivate();
             }
+        }
+
+        private bool IsSameActiveCard(Image artworkImage, string trimmedCardId, Sprite fallbackSprite)
+        {
+            if (!_isActivePilot ||
+                _artworkImage != artworkImage ||
+                _layerRoot == null ||
+                !_layerRoot.gameObject.activeSelf ||
+                _blankSprite == null ||
+                _activatedLanguage != After333Localization.CurrentLanguage ||
+                !string.Equals(_activeCardId, trimmedCardId, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            _fallbackSprite = fallbackSprite;
+            return true;
         }
 
         private void OnEnable()
@@ -242,6 +280,7 @@ namespace Project333.Runtime.Presentation.Localization
             _blankSprite = blankSprite;
             _fallbackSprite = fallbackSprite;
             _isActivePilot = true;
+            _activatedLanguage = After333Localization.CurrentLanguage;
 
             if (_artworkImage.sprite != _blankSprite)
             {
@@ -251,8 +290,15 @@ namespace Project333.Runtime.Presentation.Localization
             EnsureLayerHierarchy();
             if (_layerRoot != null)
             {
-                _layerRoot.gameObject.SetActive(true);
-                _layerRoot.SetAsFirstSibling();
+                if (!_layerRoot.gameObject.activeSelf)
+                {
+                    _layerRoot.gameObject.SetActive(true);
+                }
+
+                if (_layerRoot.GetSiblingIndex() != 0)
+                {
+                    _layerRoot.SetAsFirstSibling();
+                }
             }
 
             ApplyTextContent(faceText);
@@ -286,6 +332,7 @@ namespace Project333.Runtime.Presentation.Localization
 
             if (After333Localization.TryGetCardFaceText(_activeCardId, out var faceText))
             {
+                _activatedLanguage = After333Localization.CurrentLanguage;
                 ApplyTextContent(faceText);
             }
             else if (_artworkImage != null)
@@ -391,6 +438,7 @@ namespace Project333.Runtime.Presentation.Localization
 
         private void ApplyTextContent(LocalizedCardFaceText faceText)
         {
+            TextApplyCount++;
             if (_nameText != null)
             {
                 _nameText.text = faceText.Name;

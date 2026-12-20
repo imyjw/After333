@@ -37,7 +37,12 @@ namespace Project333.Runtime.Presentation.Battle
             public int Triggers;
             public float Pulse;
             public bool Seen;
+            public bool HasRenderedState;
+            public int LastFrameIndex;
+            public float LastAlpha;
         }
+
+        internal int VisualWriteCount { get; private set; }
 
         public static int CountAt(BattleState state, TileView tile, out int triggers)
         {
@@ -171,17 +176,39 @@ namespace Project333.Runtime.Presentation.Battle
 
                 if (patch.Visibility <= 0f)
                 {
-                    patch.Root.gameObject.SetActive(false);
+                    if (patch.Root.gameObject.activeSelf) patch.Root.gameObject.SetActive(false);
+                    patch.HasRenderedState = false;
                     continue;
                 }
 
                 var frameIndex = (baseFrame + patch.FrameOffset) % FrameCount;
                 if (frameIndex < 0) frameIndex += FrameCount;
-                patch.Image.sprite = _frames[frameIndex];
-
                 var baseAlpha = patch.Count > 1 ? 0.96f : 0.88f;
                 var alpha = Mathf.Clamp01(baseAlpha + patch.Pulse * 0.12f) * patch.Visibility;
-                patch.Image.color = new Color(1f, 1f, 1f, alpha);
+
+                var frameChanged = !patch.HasRenderedState || patch.LastFrameIndex != frameIndex;
+                var alphaChanged = !patch.HasRenderedState || !Mathf.Approximately(patch.LastAlpha, alpha);
+                if (!frameChanged && !alphaChanged)
+                {
+                    continue;
+                }
+
+                if (frameChanged)
+                {
+                    var nextSprite = _frames[frameIndex];
+                    if (patch.Image.sprite != nextSprite) patch.Image.sprite = nextSprite;
+                }
+
+                if (alphaChanged)
+                {
+                    var nextColor = new Color(1f, 1f, 1f, alpha);
+                    if (patch.Image.color != nextColor) patch.Image.color = nextColor;
+                }
+
+                patch.HasRenderedState = true;
+                patch.LastFrameIndex = frameIndex;
+                patch.LastAlpha = alpha;
+                VisualWriteCount++;
             }
         }
 
@@ -193,6 +220,7 @@ namespace Project333.Runtime.Presentation.Battle
                 patch.Triggers = 0;
                 patch.Visibility = 0f;
                 patch.Pulse = 0f;
+                patch.HasRenderedState = false;
                 if (patch.Root != null) patch.Root.gameObject.SetActive(false);
             }
         }

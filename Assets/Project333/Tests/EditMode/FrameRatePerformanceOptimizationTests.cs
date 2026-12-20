@@ -1,0 +1,512 @@
+using System;
+using System.Collections;
+using System.Linq;
+using System.Reflection;
+using NUnit.Framework;
+using Project333.Runtime.Application.Services;
+using Project333.Runtime.Domain.Battle;
+using Project333.Runtime.Domain.Board;
+using Project333.Runtime.Domain.Cards;
+using Project333.Runtime.Domain.Resources;
+using Project333.Runtime.Infrastructure.Data;
+using Project333.Runtime.Presentation;
+using Project333.Runtime.Presentation.Battle;
+using Project333.Runtime.Presentation.Hand;
+using Project333.Runtime.Presentation.Localization;
+using Project333.Runtime.Presentation.Settings;
+using Project333.Runtime.Presentation.Startup;
+using TMPro;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace Project333.Tests.EditMode
+{
+    // AG-20261220-01: regression tests for 60 fps per-frame caching, zero-alloc mesh reuse,
+    // TileTextView stat-bar color stability, and Play-Mode VSync override.
+    public sealed class FrameRatePerformanceOptimizationTests
+    {
+        private GameObject _root;
+        private int _savedFrameRate;
+        private int _savedTargetFrameRate;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _savedFrameRate = After333DisplaySettings.FrameRate;
+            _savedTargetFrameRate = UnityEngine.Application.targetFrameRate;
+            After333Localization.ResetForTests(GameLanguage.Korean);
+        }
+
+        [UnityTearDown]
+        public IEnumerator TearDown()
+        {
+            if (_root != null)
+            {
+                Object.DestroyImmediate(_root);
+                _root = null;
+            }
+
+            After333Localization.ResetForTests(GameLanguage.Korean);
+            After333DisplaySettings.SetFrameRate(_savedFrameRate);
+            UnityEngine.Application.targetFrameRate = _savedTargetFrameRate;
+            if (UnityEngine.Application.isPlaying)
+            {
+                yield return new ExitPlayMode();
+            }
+        }
+
+        [Test]
+        public void CardLocalizedFaceOverlay_Apply_SkipsRedundantTextRebuilds_AndUpdatesOnCardOrLanguageChange()
+        {
+            _root = new GameObject("OverlayPerfRoot", typeof(RectTransform), typeof(Canvas));
+            var cardObj = new GameObject("CardArtwork", typeof(RectTransform), typeof(Image));
+            cardObj.transform.SetParent(_root.transform, false);
+            var rect = (RectTransform)cardObj.transform;
+            rect.sizeDelta = new Vector2(180f, 240f);
+            var image = cardObj.GetComponent<Image>();
+
+            CardLocalizedFaceOverlay.Apply(image, "Hero", null);
+            var overlay = image.GetComponent<CardLocalizedFaceOverlay>();
+            Assert.That(overlay, Is.Not.Null);
+            Assert.That(overlay.IsActivePilot, Is.True);
+            Assert.That(GetIntProperty(overlay, "TextApplyCount"), Is.EqualTo(1));
+
+            for (var i = 0; i < 10; i++)
+            {
+                CardLocalizedFaceOverlay.Apply(image, "Hero", null);
+            }
+
+            Assert.That(GetIntProperty(overlay, "TextApplyCount"), Is.EqualTo(1),
+                "Repeated Apply for the same card and language must reuse active text layer without re-running TMP rebuild.");
+
+            After333Localization.ResetForTests(GameLanguage.English);
+            CardLocalizedFaceOverlay.Apply(image, "Hero", null);
+            Assert.That(GetIntProperty(overlay, "TextApplyCount"), Is.GreaterThanOrEqualTo(2),
+                "Language change must refresh card text immediately.");
+            var afterLanguageCount = GetIntProperty(overlay, "TextApplyCount");
+
+            CardLocalizedFaceOverlay.Apply(image, "Cerberus", null);
+            Assert.That(overlay.ActiveCardId, Is.EqualTo("Cerberus"));
+            Assert.That(GetIntProperty(overlay, "TextApplyCount"), Is.EqualTo(afterLanguageCount + 1),
+                "Switching to another card must rebuild text once.");
+
+            CardLocalizedFaceOverlay.Clear(image);
+            CardLocalizedFaceOverlay.Clear(image);
+            Assert.That(overlay.IsActivePilot, Is.False);
+        }
+
+        [Test]
+        public void ArrowRibbonGraphic_SetCurveAndStyle_SkipDirtyWhenUnchanged_AndPopulateCleanly()
+        {
+            _root = new GameObject("RibbonPerfRoot", typeof(RectTransform), typeof(Canvas));
+            var go = new GameObject("Band", typeof(RectTransform), typeof(CanvasRenderer), typeof(ArrowRibbonGraphic));
+            go.transform.SetParent(_root.transform, false);
+            var ribbon = go.GetComponent<ArrowRibbonGraphic>();
+
+            var start = new Vector2(0f, 0f);
+            var control = new Vector2(100f, 140f);
+            var end = new Vector2(220f, 40f);
+            ribbon.SetCurve(start, control, end, 0f, 0.95f);
+            ribbon.SetStyle(10f, 18f, Color.yellow, Color.red, 64f, 0f);
+            Assert.That(GetIntProperty(ribbon, "VerticesDirtyCount"), Is.EqualTo(2));
+
+            for (var i = 0; i < 10; i++)
+            {
+                ribbon.SetCurve(start, control, end, 0f, 0.95f);
+                ribbon.SetStyle(10f, 18f, Color.yellow, Color.red, 64f, 0f);
+            }
+
+            Assert.That(GetIntProperty(ribbon, "VerticesDirtyCount"), Is.EqualTo(2),
+                "Unchanged curve and style must not mark vertices dirty every frame.");
+
+            ribbon.SetStyle(10f, 18f, Color.yellow, Color.red, 64f, 0.25f);
+            Assert.That(GetIntProperty(ribbon, "VerticesDirtyCount"), Is.EqualTo(3),
+                "UV offset scroll must mark vertices dirty.");
+
+            var populate = typeof(ArrowRibbonGraphic).GetMethod(
+                "OnPopulateMesh",
+                BindingFlags.Instance | BindingFlags.NonPublic,
+                null,
+                new[] { typeof(VertexHelper) },
+                null);
+            using (var vh = new VertexHelper())
+            {
+                populate.Invoke(ribbon, new object[] { vh });
+                Assert.That(vh.currentVertCount, Is.EqualTo(ArrowRibbonGraphic.SampleCount * 2));
+                populate.Invoke(ribbon, new object[] { vh });
+                Assert.That(vh.currentVertCount, Is.EqualTo(ArrowRibbonGraphic.SampleCount * 2));
+            }
+        }
+
+        [Test]
+        public void BattlePlayerInputTextView_Refresh_SkipsFormattingWhenInputsUnchanged_AndUpdatesOnLanguageChange()
+        {
+            _root = new GameObject("InputViewPerfRoot", typeof(RectTransform), typeof(Canvas));
+            var view = _root.AddComponent<BattlePlayerInputTextView>();
+            var cardText = CreateTmp("SelectedCardText", _root.transform);
+            var unitText = CreateTmp("SelectedUnitText", _root.transform);
+            var statusText = CreateTmp("InteractionStatusText", _root.transform);
+            SetField(view, "_selectedCardText", cardText);
+            SetField(view, "_selectedOccupantText", unitText);
+            SetField(view, "_interactionStatusText", statusText);
+
+            view.Refresh();
+            Assert.That(GetIntProperty(view, "FormatCount"), Is.EqualTo(1));
+
+            for (var i = 0; i < 8; i++)
+            {
+                view.Refresh();
+            }
+
+            Assert.That(GetIntProperty(view, "FormatCount"), Is.EqualTo(1),
+                "Idle LateUpdate Refresh must skip redundant BattlePlayerInputFormatter calls.");
+
+            After333Localization.ResetForTests(GameLanguage.English);
+            view.Refresh();
+            Assert.That(GetIntProperty(view, "FormatCount"), Is.EqualTo(2),
+                "Language change must immediately reformat player input labels.");
+        }
+
+        [UnityTest]
+        public IEnumerator TileTextView_CachesStatBarAndInteractionSurface_AndFixesSuppressedColorFlip()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            yield return new EnterPlayMode();
+
+            var cards = Enumerable.Range(0, 33).Select(i => "test-" + i).ToArray();
+            var state = new BattleSetupService().CreateInitialState(new BattleSetupRequest(cards, cards, PlayerId.Player));
+            state.RestoreRuntimeState(5, PlayerId.Player, PhaseType.Main);
+            var unit = new UnitState("perf-unit", "Archer", PlayerId.Player, new TileCoord(0, 0), AttackType.Melee, 4, 25,
+                true, false, 0, physicalDefense: 5, magicDefense: 0) { HasSummoningSickness = false };
+            state.PlayerBoard.Place(unit.Position, unit);
+
+            _root = new GameObject("TilePerfRoot");
+            _root.SetActive(false);
+            var boardRoot = new GameObject("PlayerBoardRoot");
+            boardRoot.transform.SetParent(_root.transform, false);
+            var tileObj = new GameObject("Tile");
+            tileObj.transform.SetParent(boardRoot.transform, false);
+            var tileView = tileObj.AddComponent<TileView>();
+            tileView.Configure(PlayerId.Player, 0, 0);
+            var tileTextView = tileObj.AddComponent<TileTextView>();
+            var canvasObj = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas));
+            canvasObj.transform.SetParent(tileObj.transform, false);
+            canvasObj.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var bgObj = new GameObject("TileBackground", typeof(RectTransform), typeof(Image));
+            bgObj.transform.SetParent(canvasObj.transform, false);
+            ((RectTransform)bgObj.transform).sizeDelta = new Vector2(140f, 140f);
+            var tileText = CreateTmp("TileText", canvasObj.transform);
+            SetField(tileTextView, "_tileView", tileView);
+            SetField(tileTextView, "_text", tileText);
+            SetField(tileTextView, "_showHuanShuStatusIcon", false);
+            var onTileChanged = GetField<TileView.TileChangedEvent>(tileView, "_onTileChanged");
+            onTileChanged.AddListener(tileTextView.SetTile);
+
+            var board = _root.AddComponent<BoardPresenter>();
+            SetField(board, "_playerBoardRoot", boardRoot.transform);
+            SetField(board, "_useResponsiveLayout", false);
+            _root.SetActive(true);
+
+            board.Present(state);
+            yield return PlayerLoopFrames.Next(2);
+
+            var initialLayoutCount = GetIntProperty(tileTextView, "StatBarLayoutCount");
+            var initialSurfaceCount = GetIntProperty(tileTextView, "InteractionSurfaceLayoutCount");
+            Assert.That(initialLayoutCount, Is.GreaterThanOrEqualTo(1));
+
+            for (var i = 0; i < 6; i++)
+            {
+                tileTextView.Refresh();
+            }
+
+            yield return PlayerLoopFrames.Next(3);
+            Assert.That(GetIntProperty(tileTextView, "StatBarLayoutCount"), Is.EqualTo(initialLayoutCount),
+                "Unchanged occupant stats must not re-run ApplyStatBarLayout every frame.");
+            Assert.That(GetIntProperty(tileTextView, "InteractionSurfaceLayoutCount"), Is.EqualTo(initialSurfaceCount),
+                "Unchanged tile layout must not mutate InteractionSurface or reorder siblings every frame.");
+
+            unit.CurrentHp = 20;
+            board.Present(state);
+            yield return PlayerLoopFrames.Next();
+            var afterDamageCount = GetIntProperty(tileTextView, "StatBarLayoutCount");
+            Assert.That(afterDamageCount, Is.EqualTo(initialLayoutCount + 1),
+                "HP change must immediately trigger stat bar update.");
+            Assert.That(GetField<TMP_Text>(tileTextView, "_occupantStatHpText").text, Is.EqualTo("20"));
+
+            unit.IsDrained = true;
+            board.Present(state);
+            yield return PlayerLoopFrames.Next(2);
+            var suppressedBgColor = GetField<Color>(tileTextView, "_occupantStatErasureBarColor");
+            var bgImage = GetField<Image>(tileTextView, "_occupantStatBackgroundImage");
+            Assert.That(bgImage.color, Is.EqualTo(suppressedBgColor),
+                "Drained stat bar must keep suppressed bar color without flipping back to normal color.");
+            var afterDrainedCount = GetIntProperty(tileTextView, "StatBarLayoutCount");
+            yield return PlayerLoopFrames.Next(3);
+            Assert.That(GetIntProperty(tileTextView, "StatBarLayoutCount"), Is.EqualTo(afterDrainedCount),
+                "Steady-state Drained occupant must not re-layout or flip bar color on subsequent frames.");
+            Assert.That(bgImage.color, Is.EqualTo(suppressedBgColor));
+        }
+
+        [UnityTest]
+        public IEnumerator FirewallRowEmberVfx_SkipsRedundantWritesWithinSameSixFpsFrame()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            yield return new EnterPlayMode();
+
+            var cards = Enumerable.Range(0, 33).Select(i => "test-" + i).ToArray();
+            var state = new BattleSetupService().CreateInitialState(new BattleSetupRequest(cards, cards, PlayerId.Player));
+            state.RestoreRuntimeState(3, PlayerId.Player, PhaseType.Main);
+            var firewall = new ScriptedSpellCardDefinition(FirewallRules.CardId, FirewallRules.CardId, new ResourceSet(),
+                FirewallRules.EffectId, damage: 10, damageType: DamageType.Magic, triggerCount: 2);
+            var spells = new SpellService(new InMemoryCardDefinitionProvider(new CardDefinition[] { firewall }));
+            state.Player.Hand.Add(FirewallRules.CardId);
+            spells.CastScriptedSpell(state, PlayerId.Player, FirewallRules.CardId, PlayerId.AI, new TileCoord(0, 0));
+
+            _root = new GameObject("EmberPerfRoot", typeof(RectTransform), typeof(Canvas));
+            var tileObj = new GameObject("EnemyTile", typeof(RectTransform));
+            tileObj.transform.SetParent(_root.transform, false);
+            ((RectTransform)tileObj.transform).sizeDelta = new Vector2(140f, 140f);
+            var tile = tileObj.AddComponent<TileView>();
+            tile.Configure(PlayerId.AI, 0, 0);
+
+            var vfx = _root.AddComponent<FirewallRowEmberVfx>();
+            vfx.enabled = false; // Drive Animate deterministically.
+            vfx.Present(state, Array.Empty<TileView>(), new[] { tile });
+
+            var animate = typeof(FirewallRowEmberVfx).GetMethod("Animate", BindingFlags.Instance | BindingFlags.NonPublic);
+            animate.Invoke(vfx, new object[] { 1.00f, 1.0f }); // Reach full visibility at frame 6.
+            var countAfterFullFade = GetIntProperty(vfx, "EmberVisualWriteCount");
+            Assert.That(countAfterFullFade, Is.EqualTo(1));
+
+            // Two more 60 fps ticks inside the exact same 6 fps frame (1.00..1.166s).
+            animate.Invoke(vfx, new object[] { 1.016f, 0.016f });
+            animate.Invoke(vfx, new object[] { 1.032f, 0.016f });
+            Assert.That(GetIntProperty(vfx, "EmberVisualWriteCount"), Is.EqualTo(countAfterFullFade),
+                "Unchanged 6 fps animation frame at full visibility must not rewrite ember UI every 60 fps tick.");
+
+            // Advance into the next 6 fps frame (floor(1.20 * 6) = 7).
+            animate.Invoke(vfx, new object[] { 1.20f, 0.016f });
+            Assert.That(GetIntProperty(vfx, "EmberVisualWriteCount"), Is.EqualTo(countAfterFullFade + 1),
+                "Advancing to the next 6 fps frame must update ember sprites.");
+        }
+
+        [UnityTest]
+        public IEnumerator After333DisplaySettings_Apply_PreservesEditModeVSync_AndDisablesVSyncInPlayMode()
+        {
+            var editModeVSyncBefore = QualitySettings.vSyncCount;
+            After333DisplaySettings.Apply();
+            Assert.That(QualitySettings.vSyncCount, Is.EqualTo(editModeVSyncBefore),
+                "EditMode Apply must never mutate QualitySettings.vSyncCount (prevents dirtying QualitySettings.asset).");
+
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            yield return new EnterPlayMode();
+
+            After333DisplaySettings.SetFrameRate(After333DisplaySettings.LowFrameRate);
+            Assert.That(QualitySettings.vSyncCount, Is.Zero,
+                "Play Mode Apply must set vSyncCount = 0 so Windows/high-refresh displays honor 30/60 targetFrameRate.");
+            Assert.That(UnityEngine.Application.targetFrameRate, Is.EqualTo(30));
+
+            After333DisplaySettings.SetFrameRate(After333DisplaySettings.HighFrameRate);
+            Assert.That(QualitySettings.vSyncCount, Is.Zero);
+            Assert.That(UnityEngine.Application.targetFrameRate, Is.EqualTo(60));
+
+            // Simulate OS/SDK resetting display frame rate after Android background/ad resume.
+            After333DisplaySettings.SetFrameRate(After333DisplaySettings.LowFrameRate);
+            UnityEngine.Application.targetFrameRate = -1;
+            QualitySettings.vSyncCount = 1;
+            typeof(After333DisplaySettings)
+                .GetMethod("NotifyApplicationResumed", BindingFlags.Static | BindingFlags.NonPublic)
+                .Invoke(null, null);
+            Assert.That(UnityEngine.Application.targetFrameRate, Is.EqualTo(30),
+                "Resume handler must restore the configured targetFrameRate.");
+            Assert.That(QualitySettings.vSyncCount, Is.Zero,
+                "Resume handler must re-disable vSyncCount in Play/built runtime.");
+        }
+
+        [UnityTest]
+        public IEnumerator HandPresenter_CachesTextViews_AndReusesSiblingLayoutBuffers()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            yield return new EnterPlayMode();
+
+            _root = new GameObject("HandPerfRoot", typeof(RectTransform));
+            var handRoot = new GameObject("HandRoot", typeof(RectTransform));
+            handRoot.transform.SetParent(_root.transform, false);
+            var presenter = _root.AddComponent<HandPresenter>();
+            SetField(presenter, "_handRoot", handRoot.transform);
+            presenter.RebuildCardRegistry();
+
+            var handState = new HandState();
+            handState.Add("Goblin");
+            handState.Add("Archer");
+            handState.Add("Hero");
+            handState.Add("Cerberus");
+            handState.Add("ManaPond");
+            presenter.Present(handState);
+
+            yield return PlayerLoopFrames.Next(2);
+            var lookupsAfterWarmup = GetIntProperty(presenter, "TextViewLookupCount");
+            Assert.That(lookupsAfterWarmup, Is.GreaterThan(0));
+
+            yield return PlayerLoopFrames.Next(5);
+            Assert.That(GetIntProperty(presenter, "TextViewLookupCount"), Is.EqualTo(lookupsAfterWarmup),
+                "Steady-state HandPresenter LateUpdate must not call GetComponent<HandCardTextView>() every frame.");
+        }
+
+        [UnityTest]
+        public IEnumerator OpponentHandPresenter_DoesNotMutateLayoutAtRest_OrPingPongDuringLift()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            yield return new EnterPlayMode();
+
+            _root = new GameObject("OppHandPerfRoot", typeof(RectTransform));
+            var presenter = _root.AddComponent<OpponentHandPresenter>();
+            presenter.PresentCount(5);
+
+            yield return PlayerLoopFrames.Next(2);
+            var mutationsAtRest = GetIntProperty(presenter, "LayoutMutationCount");
+            Assert.That(mutationsAtRest, Is.GreaterThan(0));
+
+            yield return PlayerLoopFrames.Next(4);
+            Assert.That(GetIntProperty(presenter, "LayoutMutationCount"), Is.EqualTo(mutationsAtRest),
+                "Idle opponent hand must not rewrite card back RectTransforms or sibling indices every frame.");
+
+            presenter.BeginIntentLift(2);
+            var deadline = Time.realtimeSinceStartup + 1f;
+            while (presenter.LiftProgress < 0.999f && Time.realtimeSinceStartup < deadline)
+            {
+                yield return PlayerLoopFrames.Next();
+            }
+
+            Assert.That(presenter.LiftProgress, Is.EqualTo(1f).Within(0.001f));
+            yield return PlayerLoopFrames.Next();
+            var mutationsAtFullLift = GetIntProperty(presenter, "LayoutMutationCount");
+
+            yield return PlayerLoopFrames.Next(4);
+            Assert.That(GetIntProperty(presenter, "LayoutMutationCount"), Is.EqualTo(mutationsAtFullLift),
+                "Fully lifted opponent card must not ping-pong sibling order or transforms every frame.");
+        }
+
+        [UnityTest]
+        public IEnumerator WhitePhosphorusTileFlameVfx_SkipsRedundantWritesWithinSameAnimationFrame()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            yield return new EnterPlayMode();
+
+            var cards = Enumerable.Range(0, 33).Select(i => "test-" + i).ToArray();
+            var state = new BattleSetupService().CreateInitialState(new BattleSetupRequest(cards, cards, PlayerId.Player));
+            state.RestoreRuntimeState(3, PlayerId.Player, PhaseType.Main);
+            var wp = new ScriptedSpellCardDefinition(WhitePhosphorusGrenadeRules.CardId, WhitePhosphorusGrenadeRules.CardId,
+                new ResourceSet(), WhitePhosphorusGrenadeRules.EffectId, damage: 10, damageType: DamageType.Magic, triggerCount: 2);
+            var spells = new SpellService(new InMemoryCardDefinitionProvider(new CardDefinition[] { wp }));
+            var card = state.Player.Hand.Add(WhitePhosphorusGrenadeRules.CardId);
+            spells.CastScriptedSpell(state, PlayerId.Player, WhitePhosphorusGrenadeRules.CardId, PlayerId.AI, new TileCoord(0, 0), card.RuntimeId);
+
+            _root = new GameObject("WpPerfRoot", typeof(RectTransform), typeof(Canvas));
+            var tileObj = new GameObject("EnemyTile", typeof(RectTransform));
+            tileObj.transform.SetParent(_root.transform, false);
+            ((RectTransform)tileObj.transform).sizeDelta = new Vector2(140f, 140f);
+            var tile = tileObj.AddComponent<TileView>();
+            tile.Configure(PlayerId.AI, 0, 0);
+
+            var vfx = _root.AddComponent<WhitePhosphorusTileFlameVfx>();
+            vfx.enabled = false;
+            vfx.Present(state, Array.Empty<TileView>(), new[] { tile });
+
+            var animate = typeof(WhitePhosphorusTileFlameVfx).GetMethod("Animate", BindingFlags.Instance | BindingFlags.NonPublic);
+            animate.Invoke(vfx, new object[] { 1.00f, 1.0f });
+            var countAfterFullFade = GetIntProperty(vfx, "VisualWriteCount");
+            Assert.That(countAfterFullFade, Is.EqualTo(1));
+
+            animate.Invoke(vfx, new object[] { 1.016f, 0.016f });
+            animate.Invoke(vfx, new object[] { 1.032f, 0.016f });
+            Assert.That(GetIntProperty(vfx, "VisualWriteCount"), Is.EqualTo(countAfterFullFade),
+                "Unchanged 10 fps flame frame at full visibility must not rewrite Image sprite/color on every 60 fps tick.");
+
+            animate.Invoke(vfx, new object[] { 1.15f, 0.016f });
+            Assert.That(GetIntProperty(vfx, "VisualWriteCount"), Is.EqualTo(countAfterFullFade + 1),
+                "Advancing to next 10 fps flame frame must update sprite.");
+        }
+
+        [Test]
+        public void BattleOutcomeTextView_SkipsFormattingWhileBattleIsNotEnded()
+        {
+            _root = new GameObject("OutcomePerfRoot", typeof(RectTransform), typeof(Canvas));
+            var text = CreateTmp("OutcomeText", _root.transform);
+            text.text = "stale";
+            var view = _root.AddComponent<BattleOutcomeTextView>();
+            SetField(view, "_text", text);
+
+            for (var i = 0; i < 6; i++)
+            {
+                view.Refresh();
+            }
+
+            Assert.That(text.text, Is.EqualTo(string.Empty));
+            Assert.That(GetIntProperty(view, "FormatCount"), Is.Zero,
+                "Outcome formatter must not run every frame while battle is active/unended.");
+        }
+
+        [Test]
+        public void StartIconButtonAnimator_SnapsScaleAndGlowAtRest()
+        {
+            _root = new GameObject("StartBtnPerfRoot", typeof(RectTransform), typeof(Canvas));
+            var btnObj = new GameObject("MenuBtn", typeof(RectTransform), typeof(Button));
+            btnObj.transform.SetParent(_root.transform, false);
+            var iconObj = new GameObject("IconArt", typeof(RectTransform), typeof(Image));
+            iconObj.transform.SetParent(btnObj.transform, false);
+            var glowObj = new GameObject("Glow", typeof(RectTransform), typeof(Image));
+            glowObj.transform.SetParent(btnObj.transform, false);
+
+            var animator = btnObj.AddComponent<StartIconButtonAnimator>();
+            var iconImage = iconObj.GetComponent<Image>();
+            var glowImage = glowObj.GetComponent<Image>();
+            SetField(animator, "_button", btnObj.GetComponent<Button>());
+            SetField(animator, "_iconRect", iconImage.rectTransform);
+            SetField(animator, "_iconImage", iconImage);
+            SetField(animator, "_glowImage", glowImage);
+            SetField(animator, "_currentScale", 1.0002f);
+            SetField(animator, "_currentGlowAlpha", 0.1402f);
+            glowImage.rectTransform.localScale = new Vector3(0.9802f, 0.9802f, 1f);
+
+            typeof(StartIconButtonAnimator)
+                .GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(animator, null);
+
+            Assert.That(iconImage.rectTransform.localScale, Is.EqualTo(Vector3.one));
+            Assert.That(glowImage.rectTransform.localScale, Is.EqualTo(new Vector3(0.98f, 0.98f, 1f)));
+            Assert.That(glowImage.color.a, Is.EqualTo(0.14f).Within(0.0001f));
+        }
+
+        private static TMP_Text CreateTmp(string name, Transform parent)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));
+            go.transform.SetParent(parent, false);
+            return go.GetComponent<TMP_Text>();
+        }
+
+        private static int GetIntProperty(object instance, string name)
+        {
+            var prop = instance.GetType().GetProperty(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+            Assert.That(prop, Is.Not.Null, $"Property {name} not found on {instance.GetType().Name}.");
+            return (int)prop.GetValue(instance);
+        }
+
+        private static T GetField<T>(object instance, string name)
+        {
+            var field = instance.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+            Assert.That(field, Is.Not.Null, $"Field {name} not found on {instance.GetType().Name}.");
+            return (T)field.GetValue(instance);
+        }
+
+        private static void SetField(object instance, string name, object value)
+        {
+            var field = instance.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+            Assert.That(field, Is.Not.Null, $"Field {name} not found on {instance.GetType().Name}.");
+            field.SetValue(instance, value);
+        }
+    }
+}

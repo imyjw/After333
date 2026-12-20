@@ -44,8 +44,10 @@ namespace Project333.Runtime.Presentation.Battle
             var show = _showDefenseIcons && _occupantStatRoot != null && (physical || magic) && EnsureDefenseIcons();
             _hasPhysicalDefenseIcon = show && physical;
             _hasMagicDefenseIcon = show && magic;
-            if (_physicalDefenseIcon != null) _physicalDefenseIcon.gameObject.SetActive(_hasPhysicalDefenseIcon);
-            if (_magicDefenseIcon != null) _magicDefenseIcon.gameObject.SetActive(_hasMagicDefenseIcon);
+            if (_physicalDefenseIcon != null && _physicalDefenseIcon.gameObject.activeSelf != _hasPhysicalDefenseIcon)
+                _physicalDefenseIcon.gameObject.SetActive(_hasPhysicalDefenseIcon);
+            if (_magicDefenseIcon != null && _magicDefenseIcon.gameObject.activeSelf != _hasMagicDefenseIcon)
+                _magicDefenseIcon.gameObject.SetActive(_hasMagicDefenseIcon);
         }
 
         private bool EnsureDefenseIcons()
@@ -116,8 +118,8 @@ namespace Project333.Runtime.Presentation.Battle
         private void ApplyDefenseIconColor(bool suppressed)
         {
             var color = suppressed ? _occupantStatErasureIconColor : Color.white;
-            if (_physicalDefenseIcon != null) _physicalDefenseIcon.color = color;
-            if (_magicDefenseIcon != null) _magicDefenseIcon.color = color;
+            if (_physicalDefenseIcon != null && _physicalDefenseIcon.color != color) _physicalDefenseIcon.color = color;
+            if (_magicDefenseIcon != null && _magicDefenseIcon.color != color) _magicDefenseIcon.color = color;
         }
     }
 }

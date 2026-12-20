@@ -36,7 +36,14 @@ namespace Project333.Runtime.Presentation.Battle
             public int FrameOffset;
             public int Count;
             public bool Seen;
+            public bool HasRenderedState;
+            public bool IsCleared;
+            public int LastBaseFrame;
+            public float LastHeight;
+            public float LastAlpha;
         }
+
+        internal int EmberVisualWriteCount { get; private set; }
 
         // How many live Firewalls currently cover this tile's row (0 when none).
         public static int CountAt(BattleState state, TileView tile)
@@ -154,22 +161,59 @@ namespace Project333.Runtime.Presentation.Battle
                 if (patch.Visibility <= 0f)
                 {
                     // Expired: release the patch. Wall playing: keep it ready to fade back in afterwards.
-                    if (patch.Count <= 0) patch.Root.gameObject.SetActive(false);
-                    foreach (var ember in patch.Embers) ember.color = new Color(1f, 1f, 1f, 0f);
+                    if (patch.Count <= 0 && patch.Root.gameObject.activeSelf) patch.Root.gameObject.SetActive(false);
+                    if (!patch.IsCleared)
+                    {
+                        var clear = new Color(1f, 1f, 1f, 0f);
+                        foreach (var ember in patch.Embers)
+                        {
+                            if (ember.color != clear) ember.color = clear;
+                        }
+                        patch.IsCleared = true;
+                        patch.HasRenderedState = false;
+                    }
                     continue;
                 }
 
-                var cell = patch.Root.rect.height * EmberCellHeightRatio;
+                var height = patch.Root.rect.height;
                 var alpha = (BaseAlpha + Mathf.Min(2, Mathf.Max(0, patch.Count - 1)) * ExtraFirewallAlpha) * patch.Visibility;
+                var frameChanged = !patch.HasRenderedState || patch.LastBaseFrame != baseFrame;
+                var heightChanged = !patch.HasRenderedState || !Mathf.Approximately(patch.LastHeight, height);
+                var alphaChanged = !patch.HasRenderedState || !Mathf.Approximately(patch.LastAlpha, alpha);
+                if (!frameChanged && !heightChanged && !alphaChanged)
+                {
+                    continue;
+                }
+
+                var cell = height * EmberCellHeightRatio;
+                var anchoredPos = new Vector2(0f, height * 0.04f);
+                var color = new Color(1f, 1f, 1f, alpha);
                 for (var i = 0; i < patch.Embers.Length; i++)
                 {
                     var ember = patch.Embers[i];
-                    var frame = (baseFrame + patch.FrameOffset + i * 5) % FirewallVfx.FrameCount;
-                    ember.sprite = _frames[frame < 0 ? frame + FirewallVfx.FrameCount : frame];
-                    ember.rectTransform.sizeDelta = Vector2.one * (cell * EmberScales[i]);
-                    ember.rectTransform.anchoredPosition = new Vector2(0f, patch.Root.rect.height * 0.04f);
-                    ember.color = new Color(1f, 1f, 1f, alpha);
+                    if (frameChanged)
+                    {
+                        var frame = (baseFrame + patch.FrameOffset + i * 5) % FirewallVfx.FrameCount;
+                        var nextSprite = _frames[frame < 0 ? frame + FirewallVfx.FrameCount : frame];
+                        if (ember.sprite != nextSprite) ember.sprite = nextSprite;
+                    }
+                    if (heightChanged)
+                    {
+                        ember.rectTransform.sizeDelta = Vector2.one * (cell * EmberScales[i]);
+                        ember.rectTransform.anchoredPosition = anchoredPos;
+                    }
+                    if (alphaChanged && ember.color != color)
+                    {
+                        ember.color = color;
+                    }
                 }
+
+                patch.HasRenderedState = true;
+                patch.IsCleared = false;
+                patch.LastBaseFrame = baseFrame;
+                patch.LastHeight = height;
+                patch.LastAlpha = alpha;
+                EmberVisualWriteCount++;
             }
         }
 
@@ -179,6 +223,8 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 patch.Count = 0;
                 patch.Visibility = 0f;
+                patch.HasRenderedState = false;
+                patch.IsCleared = false;
                 if (patch.Root != null) patch.Root.gameObject.SetActive(false);
             }
         }

@@ -44,6 +44,11 @@ namespace Project333.Runtime.Presentation.Hand
         private readonly List<VisibleHandCard> _visibleHandCards = new List<VisibleHandCard>(MinimumHandSlotCount);
 
         private readonly List<Vector2> _visibleHandPivots = new List<Vector2>(MinimumHandSlotCount);
+        private readonly List<HandCardFanLayout> _layoutScratch = new List<HandCardFanLayout>(MinimumHandSlotCount);
+        private readonly List<int> _siblingOrderScratch = new List<int>(MinimumHandSlotCount);
+        private int[] _siblingRankScratch = new int[MinimumHandSlotCount];
+        private HandCardTextView[] _handCardTextViews = Array.Empty<HandCardTextView>();
+        internal int TextViewLookupCount { get; private set; }
 
         [SerializeField, HideInInspector] private Canvas _runtimeCanvas;
         [SerializeField, HideInInspector] private RectTransform _runtimeCanvasRect;
@@ -159,7 +164,38 @@ namespace Project333.Runtime.Presentation.Hand
         {
             EnsureMinimumHandSlots();
             _handCardViews = CollectDirectChildHandCardViews(_handRoot);
+            _handCardTextViews = new HandCardTextView[_handCardViews.Length];
             ConfigureHandCardViews(_handCardViews);
+        }
+
+        private HandCardTextView GetCachedHandCardTextView(int index)
+        {
+            if (_handCardViews == null || index < 0 || index >= _handCardViews.Length)
+            {
+                return null;
+            }
+
+            var handCardView = _handCardViews[index];
+            if (handCardView == null)
+            {
+                return null;
+            }
+
+            if (_handCardTextViews == null || _handCardTextViews.Length != _handCardViews.Length)
+            {
+                _handCardTextViews = new HandCardTextView[_handCardViews.Length];
+            }
+
+            var cached = _handCardTextViews[index];
+            if (cached != null && cached.gameObject == handCardView.gameObject)
+            {
+                return cached;
+            }
+
+            TextViewLookupCount++;
+            cached = handCardView.GetComponent<HandCardTextView>();
+            _handCardTextViews[index] = cached;
+            return cached;
         }
 
         public void Present(HandState handState, int spellPower = 0)
@@ -342,11 +378,17 @@ namespace Project333.Runtime.Presentation.Hand
                 return;
             }
 
-            _runtimeHandRoot.anchorMin = new Vector2(0f, 0f);
-            _runtimeHandRoot.anchorMax = new Vector2(1f, 0f);
-            _runtimeHandRoot.pivot = new Vector2(0.5f, 0f);
-            _runtimeHandRoot.offsetMin = new Vector2(0f, _bottomPadding);
-            _runtimeHandRoot.offsetMax = new Vector2(0f, _bottomPadding + _handBandHeight);
+            var targetAnchorMin = new Vector2(0f, 0f);
+            var targetAnchorMax = new Vector2(1f, 0f);
+            var targetPivot = new Vector2(0.5f, 0f);
+            var targetOffsetMin = new Vector2(0f, _bottomPadding);
+            var targetOffsetMax = new Vector2(0f, _bottomPadding + _handBandHeight);
+
+            if (_runtimeHandRoot.anchorMin != targetAnchorMin) _runtimeHandRoot.anchorMin = targetAnchorMin;
+            if (_runtimeHandRoot.anchorMax != targetAnchorMax) _runtimeHandRoot.anchorMax = targetAnchorMax;
+            if (_runtimeHandRoot.pivot != targetPivot) _runtimeHandRoot.pivot = targetPivot;
+            if (_runtimeHandRoot.offsetMin != targetOffsetMin) _runtimeHandRoot.offsetMin = targetOffsetMin;
+            if (_runtimeHandRoot.offsetMax != targetOffsetMax) _runtimeHandRoot.offsetMax = targetOffsetMax;
         }
 
         private void BindRuntimeVisualParents()
@@ -358,13 +400,7 @@ namespace Project333.Runtime.Presentation.Hand
 
             for (var i = 0; i < _handCardViews.Length; i++)
             {
-                var handCardView = _handCardViews[i];
-                if (handCardView == null)
-                {
-                    continue;
-                }
-
-                var textView = handCardView.GetComponent<HandCardTextView>();
+                var textView = GetCachedHandCardTextView(i);
                 if (textView == null)
                 {
                     continue;
@@ -413,7 +449,7 @@ namespace Project333.Runtime.Presentation.Hand
                     continue;
                 }
 
-                var textView = handCardView.GetComponent<HandCardTextView>();
+                var textView = GetCachedHandCardTextView(i);
                 if (textView == null)
                 {
                     continue;
@@ -429,21 +465,22 @@ namespace Project333.Runtime.Presentation.Hand
                 _visibleHandPivots.Add(textView.RuntimeLayoutPivot);
             }
 
-            if (_visibleHandCards.Count == 0)
+            var visibleCount = _visibleHandCards.Count;
+            if (visibleCount == 0)
             {
                 return;
             }
 
             if (_spacingByCardCount == null) _spacingByCardCount = new HandCardCountSpacing();
-            var spacing = _spacingByCardCount.GetSpacing(_visibleHandCards.Count);
-            var layouts = new HandCardFanLayout[_visibleHandCards.Count];
+            var spacing = _spacingByCardCount.GetSpacing(visibleCount);
+            _layoutScratch.Clear();
             var selectedVisibleIndex = -1;
 
-            for (var i = 0; i < _visibleHandCards.Count; i++)
+            for (var i = 0; i < visibleCount; i++)
             {
                 var visibleHandCard = _visibleHandCards[i];
                 var layout = HandPresenterLayout.CalculateFanLayoutWithSpacing(
-                    _visibleHandCards.Count,
+                    visibleCount,
                     i,
                     spacing,
                     _maxRotationDegrees,
@@ -462,42 +499,93 @@ namespace Project333.Runtime.Presentation.Hand
                         layout.NormalizedPosition);
                 }
 
-                layouts[i] = HandPresenterLayout.ApplyExpansion(layout, IsExpanded ||
-                    visibleHandCard.View.HighlightState == BattleHighlightState.MulliganSelected);
+                _layoutScratch.Add(HandPresenterLayout.ApplyExpansion(layout, IsExpanded ||
+                    visibleHandCard.View.HighlightState == BattleHighlightState.MulliganSelected));
             }
 
             var fit = HandPresenterLayout.CalculateHorizontalFitFactor(
-                layouts, _cardSize, _visibleHandPivots, ResolveAvailableWidth());
+                _layoutScratch, _cardSize, _visibleHandPivots, ResolveAvailableWidth());
             if (fit < 1f)
             {
-                for (var i = 0; i < layouts.Length; i++)
+                for (var i = 0; i < visibleCount; i++)
                 {
-                    var layout = layouts[i];
-                    layouts[i] = new HandCardFanLayout(
+                    var layout = _layoutScratch[i];
+                    _layoutScratch[i] = new HandCardFanLayout(
                         new Vector2(layout.AnchoredPosition.x * fit, layout.AnchoredPosition.y),
                         layout.RotationDegrees, layout.Scale, layout.NormalizedPosition);
                 }
             }
 
-            var siblingOrder = HandPresenterLayout.GetSiblingOrderForFan(layouts, selectedVisibleIndex);
-            var siblingRankByVisibleIndex = new int[siblingOrder.Length];
-            for (var i = 0; i < siblingOrder.Length; i++)
-            {
-                siblingRankByVisibleIndex[siblingOrder[i]] = i;
-            }
+            PopulateSiblingRanks(_layoutScratch, selectedVisibleIndex);
 
-            for (var i = 0; i < _visibleHandCards.Count; i++)
+            for (var i = 0; i < visibleCount; i++)
             {
                 var visibleHandCard = _visibleHandCards[i];
-                var layout = layouts[i];
+                var layout = _layoutScratch[i];
                 visibleHandCard.TextView.ApplyRuntimeLayout(
                     layout.AnchoredPosition,
                     layout.RotationDegrees,
                     _cardSize,
                     layout.Scale,
-                    siblingRankByVisibleIndex[i],
+                    _siblingRankScratch[i],
                     true);
             }
+        }
+
+        private void PopulateSiblingRanks(IReadOnlyList<HandCardFanLayout> layouts, int selectedVisibleIndex)
+        {
+            var count = layouts.Count;
+            _siblingOrderScratch.Clear();
+            for (var i = 0; i < count; i++)
+            {
+                _siblingOrderScratch.Add(i);
+            }
+
+            // Allocation-free insertion sort matching HandPresenterLayout.GetSiblingOrderForFan exactly.
+            for (var i = 1; i < count; i++)
+            {
+                var key = _siblingOrderScratch[i];
+                var j = i - 1;
+                while (j >= 0 && CompareFanSibling(_siblingOrderScratch[j], key, layouts, selectedVisibleIndex) > 0)
+                {
+                    _siblingOrderScratch[j + 1] = _siblingOrderScratch[j];
+                    j--;
+                }
+
+                _siblingOrderScratch[j + 1] = key;
+            }
+
+            if (_siblingRankScratch.Length < count)
+            {
+                _siblingRankScratch = new int[count];
+            }
+
+            for (var i = 0; i < count; i++)
+            {
+                _siblingRankScratch[_siblingOrderScratch[i]] = i;
+            }
+        }
+
+        private static int CompareFanSibling(
+            int leftIndex,
+            int rightIndex,
+            IReadOnlyList<HandCardFanLayout> layouts,
+            int selectedVisibleIndex)
+        {
+            var leftSelected = leftIndex == selectedVisibleIndex;
+            var rightSelected = rightIndex == selectedVisibleIndex;
+            if (leftSelected != rightSelected)
+            {
+                return leftSelected ? 1 : -1;
+            }
+
+            var normalizedCompare = layouts[leftIndex].NormalizedPosition.CompareTo(layouts[rightIndex].NormalizedPosition);
+            if (normalizedCompare != 0)
+            {
+                return normalizedCompare;
+            }
+
+            return leftIndex.CompareTo(rightIndex);
         }
 
         private float ResolveAvailableWidth()

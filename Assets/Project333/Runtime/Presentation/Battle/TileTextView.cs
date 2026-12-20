@@ -291,6 +291,41 @@ namespace Project333.Runtime.Presentation.Battle
         private TileLongPressRelay _longPressRelay;
         private RectTransform _interactionSurfaceRoot;
         private Image _interactionSurfaceImage;
+        private RectTransform _cachedTileBackgroundRect;
+        private Image _cachedTileBackgroundImage;
+        private bool _textCacheValid;
+        private string _cachedTextTitle;
+        private string _cachedTextResolvedContent;
+        private bool _cachedTextOccupied;
+        private BattleHighlightState _cachedTextHighlightState;
+        private GameLanguage _cachedTextLanguage;
+        private bool _statBarCacheValid;
+        private int _cachedStatBarHp;
+        private int _cachedStatBarAttack;
+        private bool _cachedStatBarSpellPowerAmplified;
+        private bool _cachedStatBarSuppressed;
+        private AttackType _cachedStatBarAttackType;
+        private DamageType _cachedStatBarDamageType;
+        private bool _cachedStatBarHasPhysDef;
+        private bool _cachedStatBarHasMagDef;
+        private Image _cachedStatBarPhysIconObj;
+        private Image _cachedStatBarMagIconObj;
+        private float _cachedStatBarFacingScaleX;
+        private float _cachedStatBarResponsiveTileScale;
+        private float _cachedStatBarVisualScaleMultiplier;
+        private Vector2 _cachedStatBarOffset;
+        private Vector2 _cachedStatBarSize;
+        private Vector2 _cachedStatBarIconSize;
+        private float _cachedStatBarFontSize;
+        private bool _cachedStatBarShowAttackReadyIndicator;
+        private float _cachedStatBarAttackReadyIndicatorSize;
+        private Vector2 _cachedStatBarDefenseIconSize;
+        private float _cachedStatBarDefenseIconOverlap;
+        private float _cachedStatBarDefenseIconMaxBarGrowth;
+        private TMP_FontAsset _cachedStatBarFontOverride;
+        private Color _cachedStatBarColor;
+        internal int StatBarLayoutCount { get; private set; }
+        internal int InteractionSurfaceLayoutCount { get; private set; }
         private string _previewOccupantRuntimeId;
         private Vector2 _previewLayoutSize;
         private IReadOnlyList<OccupantSpecialEffectTooltip> _previewAbilityEntries =
@@ -314,6 +349,7 @@ namespace Project333.Runtime.Presentation.Battle
         public void ConfigureOccupantStatFont(TMP_FontAsset fontAsset)
         {
             _occupantStatFontOverride = fontAsset;
+            _statBarCacheValid = false;
             ApplyOccupantStatFont(_occupantStatHpText);
             ApplyOccupantStatFont(_occupantStatAttackText);
         }
@@ -339,6 +375,7 @@ namespace Project333.Runtime.Presentation.Battle
             AutoAssignView();
             AutoAssignBootstrapper();
             AutoAssignVisualReferences();
+            _statBarCacheValid = false;
             ApplyVisualLayout();
             ApplyStatBarLayout();
             ApplyInteractionSurfaceLayout();
@@ -451,7 +488,7 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void LateUpdate()
         {
-            Refresh();
+            RefreshCore(refreshStatusVfx: false);
             EnsureInteractionSurface();
             AdvanceSampledAnimation();
             SyncAnimatedVisualSprite();
@@ -669,6 +706,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             ApplyInteractionSurfaceLayout();
             ApplyVisualLayout();
+            _statBarCacheValid = false;
             ApplyStatBarLayout();
             ApplyPersistentMarkLayout();
         }
@@ -691,6 +729,7 @@ namespace Project333.Runtime.Presentation.Battle
             _visualFacingScaleXOverride = null;
             AutoAssignVisualReferences();
             ApplyVisualLayout();
+            _statBarCacheValid = false;
             ApplyStatBarLayout();
         }
 
@@ -701,6 +740,7 @@ namespace Project333.Runtime.Presentation.Battle
             _visualFacingScaleXOverride = forceRight.HasValue
                 ? (forceRight.Value ? 1f : -1f)
                 : (float?)null;
+            _statBarCacheValid = false;
             var facingScaleX = GetOccupantFacingScaleX();
             if (_occupantVisualRoot != null)
             {
@@ -1320,6 +1360,11 @@ namespace Project333.Runtime.Presentation.Battle
         [ContextMenu("Refresh")]
         public void Refresh()
         {
+            RefreshCore(refreshStatusVfx: true);
+        }
+
+        private void RefreshCore(bool refreshStatusVfx)
+        {
             RefreshOccupantVisual();
             RefreshFrozenBodyPause();
             RefreshPersistentMark();
@@ -1327,10 +1372,13 @@ namespace Project333.Runtime.Presentation.Battle
             RefreshTrapStatusMarker();
             RefreshText();
             RefreshTileBackgroundHighlight();
-            RefreshDrainedStatusVfx();
-            RefreshHidingStatusVfx();
-            RefreshClosedDoorTrainingVfx();
-            RefreshActionDebuffStatusVfx();
+            if (refreshStatusVfx)
+            {
+                RefreshDrainedStatusVfx();
+                RefreshHidingStatusVfx();
+                RefreshClosedDoorTrainingVfx();
+                RefreshActionDebuffStatusVfx();
+            }
             TryPlayPendingSummonPulse();
         }
 
@@ -1503,13 +1551,32 @@ namespace Project333.Runtime.Presentation.Battle
                 : _emptyContent;
 
             var highlightState = _tileView == null ? BattleHighlightState.None : _tileView.HighlightState;
-            var highlightLabel = BattleUiFormatter.FormatHighlightLabel(highlightState);
-            var renderedText = BattleRichTextStyler.StyleTile(_title, resolvedContent, highlightLabel, _isOccupied);
+            var currentLanguage = After333Localization.CurrentLanguage;
+            var textInputsChanged =
+                !_textCacheValid ||
+                _cachedTextOccupied != _isOccupied ||
+                _cachedTextHighlightState != highlightState ||
+                _cachedTextLanguage != currentLanguage ||
+                !string.Equals(_cachedTextTitle, _title, StringComparison.Ordinal) ||
+                !string.Equals(_cachedTextResolvedContent, resolvedContent, StringComparison.Ordinal);
 
-            if (_lastRenderedText != renderedText)
+            if (textInputsChanged)
             {
-                _text.text = renderedText;
-                _lastRenderedText = renderedText;
+                var highlightLabel = BattleUiFormatter.FormatHighlightLabel(highlightState);
+                var renderedText = BattleRichTextStyler.StyleTile(_title, resolvedContent, highlightLabel, _isOccupied);
+
+                if (_lastRenderedText != renderedText)
+                {
+                    _text.text = renderedText;
+                    _lastRenderedText = renderedText;
+                }
+
+                _textCacheValid = true;
+                _cachedTextTitle = _title;
+                _cachedTextResolvedContent = resolvedContent;
+                _cachedTextOccupied = _isOccupied;
+                _cachedTextHighlightState = highlightState;
+                _cachedTextLanguage = currentLanguage;
             }
 
             if (_lastHighlightState != highlightState)
@@ -1682,15 +1749,15 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void RefreshPersistentMark()
         {
-            EnsureRuntimePersistentMarkObjects();
-            if (_persistentMarkRoot == null || _persistentMarkImage == null)
-            {
-                return;
-            }
-
             if (!TryShouldShowCheonraJimangMark())
             {
                 SetPersistentMarkActive(false);
+                return;
+            }
+
+            EnsureRuntimePersistentMarkObjects();
+            if (_persistentMarkRoot == null || _persistentMarkImage == null)
+            {
                 return;
             }
 
@@ -1705,8 +1772,16 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
 
-            _persistentMarkImage.sprite = markSprite;
-            _persistentMarkImage.enabled = true;
+            if (_persistentMarkImage.sprite != markSprite)
+            {
+                _persistentMarkImage.sprite = markSprite;
+            }
+
+            if (!_persistentMarkImage.enabled)
+            {
+                _persistentMarkImage.enabled = true;
+            }
+
             ApplyPersistentMarkLayout();
             SetPersistentMarkActive(true);
         }
@@ -1801,45 +1876,143 @@ namespace Project333.Runtime.Presentation.Battle
                 ? _occupantStatErasureIconColor
                 : GetAttackIconColor(occupant.AttackType, occupant.DamageType);
 
-            _occupantStatHeartImage.sprite = GetHeartIconSprite();
-            _occupantStatAttackTypeImage.sprite = GetAttackIconSprite(
-                occupant.AttackType,
-                occupant.DamageType);
             var hp = _presentedHpRuntimeId != null &&
                 string.Equals(_presentedHpRuntimeId, occupant.RuntimeId, StringComparison.Ordinal) &&
                 string.Equals(_presentedHpRuntimeId, VisualRuntimeId, StringComparison.Ordinal) &&
                 string.Equals(_presentedHpRuntimeId, _tileView?.CurrentOccupantRuntimeId, StringComparison.Ordinal)
                 ? _presentedHp : occupant.CurrentHp;
+            var clampedHp = Mathf.Max(0, hp);
+
             var battleState = _attackIndicatorBattleState;
             if (battleState == null)
             {
                 AutoAssignBootstrapper();
                 battleState = _battleBootstrapper == null ? null : _battleBootstrapper.CurrentBattleState;
             }
-            _occupantStatHpText.text = Mathf.Max(0, hp).ToString();
-            _occupantStatAttackText.text = FormatOccupantAttackStatText(
+
+            var attackValue = ResolveOccupantAttackStatValue(
                 occupant,
                 battleState,
                 out var isSpellPowerAmplified);
-            RefreshDefenseIconState(occupant);
-            ApplyStatBarLayout(); // Measure the new values before restoring state-specific colors.
-            if (_occupantStatBackgroundImage != null)
+
+            var hasPhysicalDefense = _showDefenseIcons && occupant.EffectivePhysicalDefense > 0;
+            var hasMagicDefense = _showDefenseIcons && occupant.EffectiveMagicDefense > 0;
+            var facingScaleX = GetOccupantFacingScaleX();
+            var responsiveTileScale = GetResponsiveTileScale();
+
+            var statBarChanged =
+                !_statBarCacheValid ||
+                _cachedStatBarHp != clampedHp ||
+                _cachedStatBarAttack != attackValue ||
+                _cachedStatBarSpellPowerAmplified != isSpellPowerAmplified ||
+                _cachedStatBarSuppressed != shouldUseSuppressedStatColors ||
+                _cachedStatBarAttackType != occupant.AttackType ||
+                _cachedStatBarDamageType != occupant.DamageType ||
+                _cachedStatBarHasPhysDef != hasPhysicalDefense ||
+                _cachedStatBarHasMagDef != hasMagicDefense ||
+                _cachedStatBarPhysIconObj != _physicalDefenseIcon ||
+                _cachedStatBarMagIconObj != _magicDefenseIcon ||
+                !Mathf.Approximately(_cachedStatBarFacingScaleX, facingScaleX) ||
+                !Mathf.Approximately(_cachedStatBarResponsiveTileScale, responsiveTileScale) ||
+                !Mathf.Approximately(_cachedStatBarVisualScaleMultiplier, _occupantVisualScaleMultiplier) ||
+                _cachedStatBarOffset != _occupantStatBarOffset ||
+                _cachedStatBarSize != _occupantStatBarSize ||
+                _cachedStatBarIconSize != _occupantStatIconSize ||
+                !Mathf.Approximately(_cachedStatBarFontSize, _occupantStatFontSize) ||
+                _cachedStatBarShowAttackReadyIndicator != _showAttackReadyIndicator ||
+                !Mathf.Approximately(_cachedStatBarAttackReadyIndicatorSize, _attackReadyIndicatorSize) ||
+                _cachedStatBarDefenseIconSize != _defenseIconSize ||
+                !Mathf.Approximately(_cachedStatBarDefenseIconOverlap, _defenseIconOverlap) ||
+                !Mathf.Approximately(_cachedStatBarDefenseIconMaxBarGrowth, _defenseIconMaxBarGrowth) ||
+                _cachedStatBarFontOverride != _occupantStatFontOverride ||
+                _cachedStatBarColor != barColor;
+
+            if (statBarChanged)
             {
-                _occupantStatBackgroundImage.color = barColor;
+                var heartSprite = GetHeartIconSprite();
+                if (_occupantStatHeartImage.sprite != heartSprite)
+                {
+                    _occupantStatHeartImage.sprite = heartSprite;
+                }
+
+                var attackSprite = GetAttackIconSprite(occupant.AttackType, occupant.DamageType);
+                if (_occupantStatAttackTypeImage.sprite != attackSprite)
+                {
+                    _occupantStatAttackTypeImage.sprite = attackSprite;
+                }
+
+                var hpText = clampedHp.ToString();
+                if (!string.Equals(_occupantStatHpText.text, hpText, StringComparison.Ordinal))
+                {
+                    _occupantStatHpText.text = hpText;
+                }
+
+                var attackText = attackValue.ToString();
+                if (!string.Equals(_occupantStatAttackText.text, attackText, StringComparison.Ordinal))
+                {
+                    _occupantStatAttackText.text = attackText;
+                }
+
+                RefreshDefenseIconState(occupant);
+                ApplyStatBarLayout(barColor);
+
+                if (_occupantStatHeartImage.color != iconColor)
+                {
+                    _occupantStatHeartImage.color = iconColor;
+                }
+
+                ApplyDefenseIconColor(shouldUseSuppressedStatColors);
+
+                if (_occupantStatAttackTypeImage.color != attackIconColor)
+                {
+                    _occupantStatAttackTypeImage.color = attackIconColor;
+                }
+
+                if (_occupantStatHpText.color != textColor)
+                {
+                    _occupantStatHpText.color = textColor;
+                }
+
+                var resolvedAttackTextColor = isSpellPowerAmplified ? SpellPowerStatTextColor : textColor;
+                if (_occupantStatAttackText.color != resolvedAttackTextColor)
+                {
+                    _occupantStatAttackText.color = resolvedAttackTextColor;
+                }
+
+                _statBarCacheValid = true;
+                _cachedStatBarHp = clampedHp;
+                _cachedStatBarAttack = attackValue;
+                _cachedStatBarSpellPowerAmplified = isSpellPowerAmplified;
+                _cachedStatBarSuppressed = shouldUseSuppressedStatColors;
+                _cachedStatBarAttackType = occupant.AttackType;
+                _cachedStatBarDamageType = occupant.DamageType;
+                _cachedStatBarHasPhysDef = hasPhysicalDefense;
+                _cachedStatBarHasMagDef = hasMagicDefense;
+                _cachedStatBarPhysIconObj = _physicalDefenseIcon;
+                _cachedStatBarMagIconObj = _magicDefenseIcon;
+                _cachedStatBarFacingScaleX = facingScaleX;
+                _cachedStatBarResponsiveTileScale = responsiveTileScale;
+                _cachedStatBarVisualScaleMultiplier = _occupantVisualScaleMultiplier;
+                _cachedStatBarOffset = _occupantStatBarOffset;
+                _cachedStatBarSize = _occupantStatBarSize;
+                _cachedStatBarIconSize = _occupantStatIconSize;
+                _cachedStatBarFontSize = _occupantStatFontSize;
+                _cachedStatBarShowAttackReadyIndicator = _showAttackReadyIndicator;
+                _cachedStatBarAttackReadyIndicatorSize = _attackReadyIndicatorSize;
+                _cachedStatBarDefenseIconSize = _defenseIconSize;
+                _cachedStatBarDefenseIconOverlap = _defenseIconOverlap;
+                _cachedStatBarDefenseIconMaxBarGrowth = _defenseIconMaxBarGrowth;
+                _cachedStatBarFontOverride = _occupantStatFontOverride;
+                _cachedStatBarColor = barColor;
             }
 
-            _occupantStatHeartImage.color = iconColor;
-            ApplyDefenseIconColor(shouldUseSuppressedStatColors);
-            _occupantStatAttackTypeImage.color = attackIconColor;
-            _occupantStatHpText.color = textColor;
-            _occupantStatAttackText.color = isSpellPowerAmplified ? SpellPowerStatTextColor : textColor;
             SetAttackReadyIndicatorActive(_showAttackReadyIndicator &&
                 OccupantAttackReadiness.ShouldShow(_attackIndicatorBattleState, occupant));
             SetHuanShuStatusIconActive(
                 _showHuanShuStatusIcon && occupant.IsUnderHuanShu);
         }
 
-        public static string FormatOccupantAttackStatText(
+        private static int ResolveOccupantAttackStatValue(
             OccupantState occupant,
             BattleState battleState,
             out bool isSpellPowerAmplified)
@@ -1847,7 +2020,7 @@ namespace Project333.Runtime.Presentation.Battle
             isSpellPowerAmplified = false;
             if (occupant == null)
             {
-                return "0";
+                return 0;
             }
 
             var baseAttack = Mathf.Max(0, occupant.Attack);
@@ -1864,11 +2037,19 @@ namespace Project333.Runtime.Presentation.Battle
                 if (spellPower > 0)
                 {
                     isSpellPowerAmplified = true;
-                    return (baseAttack + spellPower).ToString();
+                    return baseAttack + spellPower;
                 }
             }
 
-            return baseAttack.ToString();
+            return baseAttack;
+        }
+
+        public static string FormatOccupantAttackStatText(
+            OccupantState occupant,
+            BattleState battleState,
+            out bool isSpellPowerAmplified)
+        {
+            return ResolveOccupantAttackStatValue(occupant, battleState, out isSpellPowerAmplified).ToString();
         }
 
         private void SetAttackReadyIndicatorActive(bool isActive)
@@ -1947,7 +2128,11 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void SetStatBarActive(bool isActive)
         {
-            if (!isActive) SetAttackReadyIndicatorActive(false);
+            if (!isActive)
+            {
+                _statBarCacheValid = false;
+                SetAttackReadyIndicatorActive(false);
+            }
             if (_occupantStatRoot == null)
             {
                 return;
@@ -1982,7 +2167,10 @@ namespace Project333.Runtime.Presentation.Battle
             var shouldShowText = _showTileText && (!_hideTextWhenVisualIsActive || !hasActiveVisual);
             var displayColor = ResolveColor(_lastHighlightState);
             displayColor.a = shouldShowText ? displayColor.a : 0f;
-            _text.color = displayColor;
+            if (_text.color != displayColor)
+            {
+                _text.color = displayColor;
+            }
         }
 
         private void SetBlueDragonMotionLayout(bool usesScaledMotion)
@@ -2363,10 +2551,26 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (_interactionSurfaceImage != null)
             {
-                _interactionSurfaceImage.color = new Color(1f, 1f, 1f, 0.001f);
-                _interactionSurfaceImage.raycastTarget = _useTileImageClickSurface;
-                _interactionSurfaceImage.sprite = null;
-                _interactionSurfaceImage.type = Image.Type.Simple;
+                var surfaceColor = new Color(1f, 1f, 1f, 0.001f);
+                if (_interactionSurfaceImage.color != surfaceColor)
+                {
+                    _interactionSurfaceImage.color = surfaceColor;
+                }
+
+                if (_interactionSurfaceImage.raycastTarget != _useTileImageClickSurface)
+                {
+                    _interactionSurfaceImage.raycastTarget = _useTileImageClickSurface;
+                }
+
+                if (_interactionSurfaceImage.sprite != null)
+                {
+                    _interactionSurfaceImage.sprite = null;
+                }
+
+                if (_interactionSurfaceImage.type != Image.Type.Simple)
+                {
+                    _interactionSurfaceImage.type = Image.Type.Simple;
+                }
             }
 
             if (!UnityEngine.Application.isPlaying || _interactionSurfaceRoot == null)
@@ -2386,7 +2590,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             _longPressRelay.Initialize(this, _tileView);
 
-            if (_text != null)
+            if (_text != null && _text.raycastTarget)
             {
                 _text.raycastTarget = false;
             }
@@ -2399,38 +2603,90 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
 
-            RectTransform referenceRect = null;
-            if (_text.rectTransform.parent != null)
-            {
-                var tileBackground = _text.rectTransform.parent.Find("TileBackground");
-                if (tileBackground is RectTransform tileBackgroundRect)
-                {
-                    referenceRect = tileBackgroundRect;
-                }
-            }
+            var referenceRect = FindTileBackgroundRect();
+            Vector2 targetAnchorMin;
+            Vector2 targetAnchorMax;
+            Vector2 targetPivot;
+            Vector2 targetAnchoredPosition;
+            Vector2 targetSizeDelta;
+            Quaternion targetLocalRotation;
+            Vector3 targetLocalScale;
 
             if (referenceRect != null)
             {
-                _interactionSurfaceRoot.anchorMin = referenceRect.anchorMin;
-                _interactionSurfaceRoot.anchorMax = referenceRect.anchorMax;
-                _interactionSurfaceRoot.pivot = referenceRect.pivot;
-                _interactionSurfaceRoot.anchoredPosition = referenceRect.anchoredPosition;
-                _interactionSurfaceRoot.sizeDelta = referenceRect.sizeDelta;
-                _interactionSurfaceRoot.localRotation = referenceRect.localRotation;
-                _interactionSurfaceRoot.localScale = referenceRect.localScale;
+                targetAnchorMin = referenceRect.anchorMin;
+                targetAnchorMax = referenceRect.anchorMax;
+                targetPivot = referenceRect.pivot;
+                targetAnchoredPosition = referenceRect.anchoredPosition;
+                targetSizeDelta = referenceRect.sizeDelta;
+                targetLocalRotation = referenceRect.localRotation;
+                targetLocalScale = referenceRect.localScale;
             }
             else
             {
-                _interactionSurfaceRoot.anchorMin = _text.rectTransform.anchorMin;
-                _interactionSurfaceRoot.anchorMax = _text.rectTransform.anchorMax;
-                _interactionSurfaceRoot.pivot = _text.rectTransform.pivot;
-                _interactionSurfaceRoot.anchoredPosition = _text.rectTransform.anchoredPosition;
-                _interactionSurfaceRoot.sizeDelta = _fallbackClickSurfaceSize;
-                _interactionSurfaceRoot.localRotation = Quaternion.identity;
-                _interactionSurfaceRoot.localScale = Vector3.one;
+                targetAnchorMin = _text.rectTransform.anchorMin;
+                targetAnchorMax = _text.rectTransform.anchorMax;
+                targetPivot = _text.rectTransform.pivot;
+                targetAnchoredPosition = _text.rectTransform.anchoredPosition;
+                targetSizeDelta = _fallbackClickSurfaceSize;
+                targetLocalRotation = Quaternion.identity;
+                targetLocalScale = Vector3.one;
             }
 
-            _interactionSurfaceRoot.SetAsLastSibling();
+            var changed = false;
+            if (_interactionSurfaceRoot.anchorMin != targetAnchorMin)
+            {
+                _interactionSurfaceRoot.anchorMin = targetAnchorMin;
+                changed = true;
+            }
+
+            if (_interactionSurfaceRoot.anchorMax != targetAnchorMax)
+            {
+                _interactionSurfaceRoot.anchorMax = targetAnchorMax;
+                changed = true;
+            }
+
+            if (_interactionSurfaceRoot.pivot != targetPivot)
+            {
+                _interactionSurfaceRoot.pivot = targetPivot;
+                changed = true;
+            }
+
+            if (_interactionSurfaceRoot.anchoredPosition != targetAnchoredPosition)
+            {
+                _interactionSurfaceRoot.anchoredPosition = targetAnchoredPosition;
+                changed = true;
+            }
+
+            if (_interactionSurfaceRoot.sizeDelta != targetSizeDelta)
+            {
+                _interactionSurfaceRoot.sizeDelta = targetSizeDelta;
+                changed = true;
+            }
+
+            if (_interactionSurfaceRoot.localRotation != targetLocalRotation)
+            {
+                _interactionSurfaceRoot.localRotation = targetLocalRotation;
+                changed = true;
+            }
+
+            if (_interactionSurfaceRoot.localScale != targetLocalScale)
+            {
+                _interactionSurfaceRoot.localScale = targetLocalScale;
+                changed = true;
+            }
+
+            var parent = _interactionSurfaceRoot.parent;
+            if (parent != null && _interactionSurfaceRoot.GetSiblingIndex() != parent.childCount - 1)
+            {
+                _interactionSurfaceRoot.SetAsLastSibling();
+                changed = true;
+            }
+
+            if (changed)
+            {
+                InteractionSurfaceLayoutCount++;
+            }
         }
 
         private string _pendingBoardVisualCardId;
@@ -3466,13 +3722,26 @@ namespace Project333.Runtime.Presentation.Battle
 
         private RectTransform FindTileBackgroundRect()
         {
-            if (_text == null || _text.rectTransform.parent == null)
+            if (_text == null)
             {
                 return null;
             }
 
-            var tileBackground = _text.rectTransform.parent.Find("TileBackground");
-            return tileBackground as RectTransform;
+            var parent = _text.rectTransform.parent;
+            if (parent == null)
+            {
+                return null;
+            }
+
+            if (_cachedTileBackgroundRect != null && _cachedTileBackgroundRect.parent == parent)
+            {
+                return _cachedTileBackgroundRect;
+            }
+
+            var tileBackground = parent.Find("TileBackground");
+            _cachedTileBackgroundRect = tileBackground as RectTransform;
+            _cachedTileBackgroundImage = null;
+            return _cachedTileBackgroundRect;
         }
 
         private static void ApplyCenteredRectLayout(
@@ -3496,7 +3765,18 @@ namespace Project333.Runtime.Presentation.Battle
         private Image FindTileBackgroundImage()
         {
             var tileBackgroundRect = FindTileBackgroundRect();
-            return tileBackgroundRect == null ? null : tileBackgroundRect.GetComponent<Image>();
+            if (tileBackgroundRect == null)
+            {
+                return null;
+            }
+
+            if (_cachedTileBackgroundImage != null && _cachedTileBackgroundImage.rectTransform == tileBackgroundRect)
+            {
+                return _cachedTileBackgroundImage;
+            }
+
+            _cachedTileBackgroundImage = tileBackgroundRect.GetComponent<Image>();
+            return _cachedTileBackgroundImage;
         }
 
         private void EnsureRuntimeStatObjects()
@@ -3622,9 +3902,9 @@ namespace Project333.Runtime.Presentation.Battle
                 if (markParent != null && _persistentMarkRoot.parent != markParent)
                 {
                     _persistentMarkRoot.SetParent(markParent, false);
+                    ApplyPersistentMarkLayout();
                 }
 
-                ApplyPersistentMarkLayout();
                 return;
             }
 
@@ -3939,42 +4219,68 @@ namespace Project333.Runtime.Presentation.Battle
 
             var responsiveTileScale = GetResponsiveTileScale();
             var resolvedMarkOffset = _persistentMarkOffset * responsiveTileScale;
+            Vector2 targetAnchorMin;
+            Vector2 targetAnchorMax;
+            Vector2 targetPivot;
+            Vector2 targetAnchoredPosition;
+            Quaternion targetLocalRotation;
+
             if (_occupantVisualRoot != null)
             {
-                _persistentMarkRoot.anchorMin = _occupantVisualRoot.anchorMin;
-                _persistentMarkRoot.anchorMax = _occupantVisualRoot.anchorMax;
-                _persistentMarkRoot.pivot = _occupantVisualRoot.pivot;
-                _persistentMarkRoot.anchoredPosition = _occupantVisualRoot.anchoredPosition + resolvedMarkOffset;
-                _persistentMarkRoot.localRotation = _occupantVisualRoot.localRotation;
+                targetAnchorMin = _occupantVisualRoot.anchorMin;
+                targetAnchorMax = _occupantVisualRoot.anchorMax;
+                targetPivot = _occupantVisualRoot.pivot;
+                targetAnchoredPosition = _occupantVisualRoot.anchoredPosition + resolvedMarkOffset;
+                targetLocalRotation = _occupantVisualRoot.localRotation;
             }
             else
             {
                 var tileBackgroundRect = FindTileBackgroundRect();
                 if (tileBackgroundRect != null)
                 {
-                    _persistentMarkRoot.anchorMin = tileBackgroundRect.anchorMin;
-                    _persistentMarkRoot.anchorMax = tileBackgroundRect.anchorMax;
-                    _persistentMarkRoot.pivot = tileBackgroundRect.pivot;
-                    _persistentMarkRoot.anchoredPosition = tileBackgroundRect.anchoredPosition + resolvedMarkOffset;
-                    _persistentMarkRoot.localRotation = tileBackgroundRect.localRotation;
+                    targetAnchorMin = tileBackgroundRect.anchorMin;
+                    targetAnchorMax = tileBackgroundRect.anchorMax;
+                    targetPivot = tileBackgroundRect.pivot;
+                    targetAnchoredPosition = tileBackgroundRect.anchoredPosition + resolvedMarkOffset;
+                    targetLocalRotation = tileBackgroundRect.localRotation;
                 }
                 else
                 {
-                    _persistentMarkRoot.anchorMin = new Vector2(0.5f, 0.5f);
-                    _persistentMarkRoot.anchorMax = new Vector2(0.5f, 0.5f);
-                    _persistentMarkRoot.pivot = new Vector2(0.5f, 0.5f);
-                    _persistentMarkRoot.anchoredPosition = resolvedMarkOffset;
-                    _persistentMarkRoot.localRotation = Quaternion.identity;
+                    targetAnchorMin = new Vector2(0.5f, 0.5f);
+                    targetAnchorMax = new Vector2(0.5f, 0.5f);
+                    targetPivot = new Vector2(0.5f, 0.5f);
+                    targetAnchoredPosition = resolvedMarkOffset;
+                    targetLocalRotation = Quaternion.identity;
                 }
             }
 
             // The net sheet shares the unit's 512px cell, so it covers the unit visual exactly
             // (and follows per-card visual scaling); the legacy image keeps the scene-authored size.
-            _persistentMarkRoot.sizeDelta = _persistentMarkUsesUnitCell && _occupantVisualRoot != null
+            var targetSizeDelta = _persistentMarkUsesUnitCell && _occupantVisualRoot != null
                 ? _occupantVisualRoot.sizeDelta
                 : _persistentMarkSize * responsiveTileScale;
-            _persistentMarkRoot.localScale = Vector3.one;
-            _persistentMarkRoot.SetAsLastSibling();
+
+            if (_persistentMarkRoot.anchorMin != targetAnchorMin) _persistentMarkRoot.anchorMin = targetAnchorMin;
+            if (_persistentMarkRoot.anchorMax != targetAnchorMax) _persistentMarkRoot.anchorMax = targetAnchorMax;
+            if (_persistentMarkRoot.pivot != targetPivot) _persistentMarkRoot.pivot = targetPivot;
+            if (_persistentMarkRoot.anchoredPosition != targetAnchoredPosition) _persistentMarkRoot.anchoredPosition = targetAnchoredPosition;
+            if (_persistentMarkRoot.localRotation != targetLocalRotation) _persistentMarkRoot.localRotation = targetLocalRotation;
+            if (_persistentMarkRoot.sizeDelta != targetSizeDelta) _persistentMarkRoot.sizeDelta = targetSizeDelta;
+            if (_persistentMarkRoot.localScale != Vector3.one) _persistentMarkRoot.localScale = Vector3.one;
+
+            var parent = _persistentMarkRoot.parent;
+            if (parent != null)
+            {
+                var sharesParentWithInteractionSurface =
+                    _interactionSurfaceRoot != null && _interactionSurfaceRoot.parent == parent;
+                var targetSiblingIndex = sharesParentWithInteractionSurface
+                    ? Mathf.Max(0, parent.childCount - 2)
+                    : parent.childCount - 1;
+                if (_persistentMarkRoot.GetSiblingIndex() != targetSiblingIndex)
+                {
+                    _persistentMarkRoot.SetSiblingIndex(targetSiblingIndex);
+                }
+            }
 
             if (_persistentMarkCanvas == null)
             {
@@ -3988,8 +4294,8 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (_persistentMarkCanvas != null)
             {
-                _persistentMarkCanvas.overrideSorting = true;
-                _persistentMarkCanvas.sortingOrder = _persistentMarkSortingOrder;
+                if (!_persistentMarkCanvas.overrideSorting) _persistentMarkCanvas.overrideSorting = true;
+                if (_persistentMarkCanvas.sortingOrder != _persistentMarkSortingOrder) _persistentMarkCanvas.sortingOrder = _persistentMarkSortingOrder;
             }
         }
 
@@ -4102,9 +4408,13 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
 
-            _occupantVisualImage.color = isDrained
+            var targetColor = isDrained
                 ? new Color(0.55f, 0.55f, 0.55f, 1f)
                 : Color.white;
+            if (_occupantVisualImage.color != targetColor)
+            {
+                _occupantVisualImage.color = targetColor;
+            }
         }
 
         private void EnsureOccupantVisualCanvas()
@@ -4129,8 +4439,15 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
 
-            _occupantVisualCanvas.overrideSorting = _overrideOccupantVisualSorting;
-            _occupantVisualCanvas.sortingOrder = _occupantVisualSortingOrder;
+            if (_occupantVisualCanvas.overrideSorting != _overrideOccupantVisualSorting)
+            {
+                _occupantVisualCanvas.overrideSorting = _overrideOccupantVisualSorting;
+            }
+
+            if (_occupantVisualCanvas.sortingOrder != _occupantVisualSortingOrder)
+            {
+                _occupantVisualCanvas.sortingOrder = _occupantVisualSortingOrder;
+            }
         }
 
         private void ApplySpellEffectLayout(Vector2 size)
@@ -4195,10 +4512,17 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void ApplyStatBarLayout()
         {
+            ApplyStatBarLayout(_statBarCacheValid ? _cachedStatBarColor : _occupantStatBarColor);
+        }
+
+        private void ApplyStatBarLayout(Color backgroundColor)
+        {
             if (_occupantStatRoot == null)
             {
                 return;
             }
+
+            StatBarLayoutCount++;
 
             var facingScaleX = GetOccupantFacingScaleX();
             var responsiveTileScale = GetResponsiveTileScale();
@@ -4214,8 +4538,15 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (_occupantStatBackgroundImage != null)
             {
-                _occupantStatBackgroundImage.color = _occupantStatBarColor;
-                _occupantStatBackgroundImage.raycastTarget = false;
+                if (_occupantStatBackgroundImage.color != backgroundColor)
+                {
+                    _occupantStatBackgroundImage.color = backgroundColor;
+                }
+
+                if (_occupantStatBackgroundImage.raycastTarget)
+                {
+                    _occupantStatBackgroundImage.raycastTarget = false;
+                }
             }
 
             var dotSize = Mathf.Clamp(_attackReadyIndicatorSize, 2f, Mathf.Max(2f, _occupantStatBarSize.y - 4f));
@@ -4404,10 +4735,22 @@ namespace Project333.Runtime.Presentation.Battle
                 targetScale = _baseScale * pulse;
             }
 
+            var currentScale = _text.rectTransform.localScale;
+            if (!shouldPulse && (currentScale - targetScale).sqrMagnitude < 1e-6f)
+            {
+                if (currentScale != targetScale)
+                {
+                    _text.rectTransform.localScale = targetScale;
+                }
+
+                return;
+            }
+
+            var lerpT = 1f - Mathf.Exp(-12f * Time.unscaledDeltaTime);
             _text.rectTransform.localScale = Vector3.Lerp(
-                _text.rectTransform.localScale,
+                currentScale,
                 targetScale,
-                Time.unscaledDeltaTime * 12f);
+                lerpT);
         }
 
         private Color ResolveColor(BattleHighlightState highlightState)
@@ -4441,12 +4784,16 @@ namespace Project333.Runtime.Presentation.Battle
             if (_cardTargetPulse != null)
                 _cardTargetPulse.Refresh(tileBackgroundImage, showTargetPulse, Time.unscaledTime);
 
-            tileBackgroundImage.color = highlight switch
+            var targetColor = highlight switch
             {
                 BattleHighlightState.Selected => _tileBackgroundSelectedTint,
                 BattleHighlightState.DragHoverTarget => _tileBackgroundDragHoverTint,
                 _ => _tileBackgroundNormalColor,
             };
+            if (tileBackgroundImage.color != targetColor)
+            {
+                tileBackgroundImage.color = targetColor;
+            }
         }
 
         private static Sprite GetHeartIconSprite()

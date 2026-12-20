@@ -98,6 +98,8 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 var wisp = new GameObject("GasWisp" + i, typeof(RectTransform), typeof(RawImage));
                 wisp.transform.SetParent(rect, false);
+                var wispRect = (RectTransform)wisp.transform;
+                wispRect.anchorMin = wispRect.anchorMax = new Vector2(0.5f, 0.5f);
                 var image = wisp.GetComponent<RawImage>();
                 image.texture = _texture;
                 image.raycastTarget = false;
@@ -117,14 +119,17 @@ namespace Project333.Runtime.Presentation.Battle
                 if (patch.Root == null) continue;
                 patch.Visibility = Mathf.MoveTowards(patch.Visibility, patch.Count > 0 ? 1 : 0, delta / FadeSeconds);
                 patch.Pulse = Mathf.MoveTowards(patch.Pulse, 0, delta * 2.5f);
-                if (patch.Visibility <= 0) { patch.Root.gameObject.SetActive(false); continue; }
+                if (patch.Visibility <= 0)
+                {
+                    if (patch.Root.gameObject.activeSelf) patch.Root.gameObject.SetActive(false);
+                    continue;
+                }
                 var size = patch.Root.rect.size;
                 for (var i = 0; i < patch.Wisps.Length; i++)
                 {
                     var phase = time * (i == 0 ? 0.65f : -0.48f) + patch.Phase + i * 2.4f;
                     var image = patch.Wisps[i];
                     var rect = image.rectTransform;
-                    rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
                     rect.anchoredPosition = new Vector2(Mathf.Sin(phase) * size.x * 0.025f,
                         Mathf.Cos(phase * 0.8f) * size.y * 0.025f);
                     rect.sizeDelta = size * ((i == 0 ? 1.04f : 0.88f) + 0.035f * Mathf.Sin(phase));

@@ -62,7 +62,12 @@ namespace Project333.Runtime.Presentation
         private void OnApplicationPause(bool paused)
         {
             _paused = paused;
-            if (paused) CancelPoll(); else _nextPollTime = 0f;
+            if (paused) CancelPoll();
+            else
+            {
+                _nextPollTime = 0f;
+                Settings.After333DisplaySettings.NotifyApplicationResumed();
+            }
         }
 
         private void HandleTutorialChanged(bool active)

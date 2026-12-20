@@ -21,6 +21,26 @@ namespace Project333.Runtime.Presentation.Settings
         {
             Load();
             Apply();
+            UnityEngine.Application.focusChanged -= HandleApplicationFocusChanged;
+            UnityEngine.Application.focusChanged += HandleApplicationFocusChanged;
+        }
+
+        private static void HandleApplicationFocusChanged(bool hasFocus)
+        {
+            if (hasFocus)
+            {
+                NotifyApplicationResumed();
+            }
+        }
+
+        // Re-apply frame rate cap after Android backgrounding, Google Sign-In, or rewarded ad overlays,
+        // where some devices reset the surface target frame rate (AG-20261220-02).
+        internal static void NotifyApplicationResumed()
+        {
+            if (UnityEngine.Application.isPlaying)
+            {
+                Apply();
+            }
         }
 
         public static void Load() => FrameRate = Normalize(PlayerPrefs.GetInt(FrameRateKey, DefaultFrameRate));
@@ -28,9 +48,18 @@ namespace Project333.Runtime.Presentation.Settings
         public static int Normalize(int framesPerSecond) => framesPerSecond <= LowFrameRate ? LowFrameRate : HighFrameRate;
 
         // Built apps and Editor Play Mode alike (CC-20261218-12), so Play Mode feels like the device. Play-mode tests
-        // wait for real player frames with PlayerLoopFrames.Next(), not bare editor ticks. Only the target is set:
-        // where VSync is on (Windows, Game view) the display rate still wins, which is fine.
-        public static void Apply() => UnityEngine.Application.targetFrameRate = FrameRate;
+        // wait for real player frames with PlayerLoopFrames.Next(), not bare editor ticks. In Play Mode / built apps,
+        // disable QualitySettings.vSyncCount so Windows / high-refresh displays also respect the 30/60 target rate
+        // without mutating ProjectSettings/QualitySettings.asset in EditMode (AG-20261220-01).
+        public static void Apply()
+        {
+            if (UnityEngine.Application.isPlaying)
+            {
+                QualitySettings.vSyncCount = 0;
+            }
+
+            UnityEngine.Application.targetFrameRate = FrameRate;
+        }
 
         public static void SetFrameRate(int framesPerSecond)
         {

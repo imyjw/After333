@@ -59,6 +59,7 @@ namespace Project333.Runtime.Presentation.Hand
         private int _liftedSlot = -1;
         private int _liftAnimatingSlot = -1;
         private float _liftProgress;
+        internal int LayoutMutationCount { get; private set; }
 
         public int LiftedSlot => _liftedSlot;
         public float LiftProgress => _liftProgress;
@@ -95,14 +96,73 @@ namespace Project333.Runtime.Presentation.Hand
             if (_liftProgress <= 0f && _liftedSlot < 0) _liftAnimatingSlot = -1;
         }
 
-        // Applied after the fan layout of each card back. Down toward the board: the opponent hand sits at the top.
-        private void ApplyIntentLift(RectTransform rectTransform, int index, float cardScale)
+        private bool ApplyCardBackTransform(
+            RectTransform rectTransform,
+            Vector2 targetSize,
+            Vector2 targetPosition,
+            Quaternion targetRotation,
+            Vector3 targetScale)
         {
-            if (index != _liftAnimatingSlot || _liftProgress <= 0f) return;
-            var eased = Mathf.SmoothStep(0f, 1f, _liftProgress);
-            rectTransform.anchoredPosition += new Vector2(0f, -_intentLiftDistance * cardScale * eased);
-            rectTransform.localScale *= Mathf.Lerp(1f, _intentLiftScale, eased);
-            rectTransform.SetAsLastSibling();
+            var changed = false;
+            if (rectTransform.sizeDelta != targetSize)
+            {
+                rectTransform.sizeDelta = targetSize;
+                changed = true;
+            }
+
+            if (rectTransform.anchoredPosition != targetPosition)
+            {
+                rectTransform.anchoredPosition = targetPosition;
+                changed = true;
+            }
+
+            if (rectTransform.localRotation != targetRotation)
+            {
+                rectTransform.localRotation = targetRotation;
+                changed = true;
+            }
+
+            if (rectTransform.localScale != targetScale)
+            {
+                rectTransform.localScale = targetScale;
+                changed = true;
+            }
+
+            return changed;
+        }
+
+        private void ApplyCardBackSiblings(int activeCount, int activeLiftSlot)
+        {
+            var nextSiblingIndex = 0;
+            for (var i = 0; i < activeCount; i++)
+            {
+                if (i == activeLiftSlot) continue;
+                var image = _cardBackImages[i];
+                if (image == null) continue;
+                var rt = image.rectTransform;
+                if (rt.GetSiblingIndex() != nextSiblingIndex)
+                {
+                    rt.SetSiblingIndex(nextSiblingIndex);
+                    LayoutMutationCount++;
+                }
+
+                nextSiblingIndex++;
+            }
+
+            if (activeLiftSlot >= 0 && activeLiftSlot < activeCount)
+            {
+                var liftedImage = _cardBackImages[activeLiftSlot];
+                if (liftedImage != null)
+                {
+                    var rt = liftedImage.rectTransform;
+                    var parent = rt.parent;
+                    if (parent != null && rt.GetSiblingIndex() != parent.childCount - 1)
+                    {
+                        rt.SetAsLastSibling();
+                        LayoutMutationCount++;
+                    }
+                }
+            }
         }
 
         public int VisibleCardCount => _visibleCardCount;
@@ -546,7 +606,13 @@ namespace Project333.Runtime.Presentation.Hand
                 var topCompensation = _topPadding < 0f ? -_topPadding * (1f - cardScale) : 0f;
                 var dockedBaseY = -(scaledHalfHeight + topCompensation);
 
-                for (var i = 0; i < _visibleCardCount && i < _cardBackImages.Length; i++)
+                var activeCount = Mathf.Min(_visibleCardCount, _cardBackImages.Length);
+                var activeLiftSlot = _liftAnimatingSlot >= 0 && _liftAnimatingSlot < activeCount && _liftProgress > 0f
+                    ? _liftAnimatingSlot
+                    : -1;
+                var liftedEased = activeLiftSlot >= 0 ? Mathf.SmoothStep(0f, 1f, _liftProgress) : 0f;
+
+                for (var i = 0; i < activeCount; i++)
                 {
                     var image = _cardBackImages[i];
                     if (image == null)
@@ -563,17 +629,24 @@ namespace Project333.Runtime.Presentation.Hand
                         _edgeLift * cardScale,
                         1f);
 
-                    var rectTransform = image.rectTransform;
-                    rectTransform.sizeDelta = _cardSize;
-                    rectTransform.anchoredPosition = new Vector2(
+                    var pos = new Vector2(
                         zoneCenterX + layout.AnchoredPosition.x,
                         dockedBaseY - layout.AnchoredPosition.y);
-                    rectTransform.localRotation = Quaternion.Euler(0f, 0f, -layout.RotationDegrees);
-                    rectTransform.localScale = Vector3.one * cardScale;
-                    rectTransform.SetSiblingIndex(i);
+                    var scale = Vector3.one * cardScale;
+                    if (i == activeLiftSlot)
+                    {
+                        pos.y -= _intentLiftDistance * cardScale * liftedEased;
+                        scale *= Mathf.Lerp(1f, _intentLiftScale, liftedEased);
+                    }
+
+                    var rot = Quaternion.Euler(0f, 0f, -layout.RotationDegrees);
+                    if (ApplyCardBackTransform(image.rectTransform, _cardSize, pos, rot, scale))
+                    {
+                        LayoutMutationCount++;
+                    }
                 }
 
-                ApplyIntentLiftToLayout(cardScale);
+                ApplyCardBackSiblings(activeCount, activeLiftSlot);
                 return;
             }
 
@@ -583,8 +656,13 @@ namespace Project333.Runtime.Presentation.Hand
                 ? _handRoot.rect.width * _handWidthFactor
                 : Screen.width * _handWidthFactor;
             var baseY = -(_cardSize.y * 0.5f);
+            var undockedActiveCount = Mathf.Min(_visibleCardCount, _cardBackImages.Length);
+            var undockedLiftSlot = _liftAnimatingSlot >= 0 && _liftAnimatingSlot < undockedActiveCount && _liftProgress > 0f
+                ? _liftAnimatingSlot
+                : -1;
+            var undockedEased = undockedLiftSlot >= 0 ? Mathf.SmoothStep(0f, 1f, _liftProgress) : 0f;
 
-            for (var i = 0; i < _visibleCardCount && i < _cardBackImages.Length; i++)
+            for (var i = 0; i < undockedActiveCount; i++)
             {
                 var image = _cardBackImages[i];
                 if (image == null)
@@ -603,24 +681,24 @@ namespace Project333.Runtime.Presentation.Hand
                     _edgeLift,
                     _minimumLargeHandScale);
 
-                var rectTransform = image.rectTransform;
-                rectTransform.sizeDelta = _cardSize;
-                rectTransform.anchoredPosition = new Vector2(
+                var pos = new Vector2(
                     layout.AnchoredPosition.x,
                     baseY - layout.AnchoredPosition.y);
-                rectTransform.localRotation = Quaternion.Euler(0f, 0f, -layout.RotationDegrees);
-                rectTransform.localScale = Vector3.one * layout.Scale;
-                rectTransform.SetSiblingIndex(i);
+                var scale = Vector3.one * layout.Scale;
+                if (i == undockedLiftSlot)
+                {
+                    pos.y -= _intentLiftDistance * undockedEased;
+                    scale *= Mathf.Lerp(1f, _intentLiftScale, undockedEased);
+                }
+
+                var rot = Quaternion.Euler(0f, 0f, -layout.RotationDegrees);
+                if (ApplyCardBackTransform(image.rectTransform, _cardSize, pos, rot, scale))
+                {
+                    LayoutMutationCount++;
+                }
             }
 
-            ApplyIntentLiftToLayout(1f);
-        }
-
-        private void ApplyIntentLiftToLayout(float cardScale)
-        {
-            if (_liftAnimatingSlot < 0 || _liftAnimatingSlot >= _visibleCardCount || _liftAnimatingSlot >= _cardBackImages.Length) return;
-            var image = _cardBackImages[_liftAnimatingSlot];
-            if (image != null) ApplyIntentLift(image.rectTransform, _liftAnimatingSlot, cardScale);
+            ApplyCardBackSiblings(undockedActiveCount, undockedLiftSlot);
         }
     }
 }

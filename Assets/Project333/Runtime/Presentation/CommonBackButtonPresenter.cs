@@ -240,11 +240,22 @@ namespace Project333.Runtime.Presentation
                     : _isHovered
                         ? HoverScale
                         : 1f;
-            var t = 1f - Mathf.Exp(-LerpSpeed * Time.unscaledDeltaTime);
-            _currentScale = Mathf.Lerp(_currentScale, targetScale, t);
+            if (Mathf.Abs(_currentScale - targetScale) < 0.0005f)
+            {
+                _currentScale = targetScale;
+            }
+            else
+            {
+                var t = 1f - Mathf.Exp(-LerpSpeed * Time.unscaledDeltaTime);
+                _currentScale = Mathf.Lerp(_currentScale, targetScale, t);
+            }
             if (_rect != null)
             {
-                _rect.localScale = new Vector3(_currentScale, _currentScale, 1f);
+                var desiredScale = new Vector3(_currentScale, _currentScale, 1f);
+                if (_rect.localScale != desiredScale)
+                {
+                    _rect.localScale = desiredScale;
+                }
             }
         }
 

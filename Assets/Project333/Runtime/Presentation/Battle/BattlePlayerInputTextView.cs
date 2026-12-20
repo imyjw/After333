@@ -1,3 +1,6 @@
+using System;
+using Project333.Runtime.Domain.Board;
+using Project333.Runtime.Presentation.Localization;
 using TMPro;
 using UnityEngine;
 
@@ -13,6 +16,17 @@ namespace Project333.Runtime.Presentation.Battle
         private string _lastSelectedCardText;
         private string _lastSelectedOccupantText;
         private string _lastInteractionStatusText;
+        private bool _hasCachedInputs;
+        private string _cachedSelectedCardId;
+        private bool _cachedHasSelectedUnit;
+        private TileCoord _cachedSelectedUnitCoord;
+        private string _cachedInteractionStatus;
+        private GameLanguage _cachedLanguage;
+        private TMP_Text _cachedSelectedCardTarget;
+        private TMP_Text _cachedSelectedOccupantTarget;
+        private TMP_Text _cachedInteractionStatusTarget;
+
+        internal int FormatCount { get; private set; }
 
         private void LateUpdate()
         {
@@ -22,19 +36,41 @@ namespace Project333.Runtime.Presentation.Battle
         [ContextMenu("Refresh")]
         public void Refresh()
         {
-            var selectedCardText = _inputController == null
-                ? BattlePlayerInputFormatter.FormatSelectedCard(string.Empty)
-                : BattlePlayerInputFormatter.FormatSelectedCard(_inputController.SelectedCardId);
+            var selectedCardId = _inputController == null ? string.Empty : (_inputController.SelectedCardId ?? string.Empty);
+            var hasSelectedUnit = _inputController != null && _inputController.HasSelectedUnit;
+            var selectedUnitCoord = hasSelectedUnit ? _inputController.SelectedUnitCoord : default;
+            var interactionStatus = _inputController == null ? string.Empty : (_inputController.InteractionStatus ?? string.Empty);
+            var language = After333Localization.CurrentLanguage;
 
-            var selectedOccupantText = _inputController == null
-                ? BattlePlayerInputFormatter.FormatSelectedOccupant(false, default)
-                : BattlePlayerInputFormatter.FormatSelectedOccupant(
-                    _inputController.HasSelectedUnit,
-                    _inputController.SelectedUnitCoord);
+            if (_hasCachedInputs &&
+                _cachedHasSelectedUnit == hasSelectedUnit &&
+                _cachedSelectedUnitCoord == selectedUnitCoord &&
+                _cachedLanguage == language &&
+                _cachedSelectedCardTarget == _selectedCardText &&
+                _cachedSelectedOccupantTarget == _selectedOccupantText &&
+                _cachedInteractionStatusTarget == _interactionStatusText &&
+                string.Equals(_cachedSelectedCardId, selectedCardId, StringComparison.Ordinal) &&
+                string.Equals(_cachedInteractionStatus, interactionStatus, StringComparison.Ordinal))
+            {
+                return;
+            }
 
-            var interactionStatusText = _inputController == null
-                ? BattlePlayerInputFormatter.FormatInteractionStatus(string.Empty)
-                : BattlePlayerInputFormatter.FormatInteractionStatus(_inputController.InteractionStatus);
+            _hasCachedInputs = true;
+            _cachedSelectedCardId = selectedCardId;
+            _cachedHasSelectedUnit = hasSelectedUnit;
+            _cachedSelectedUnitCoord = selectedUnitCoord;
+            _cachedInteractionStatus = interactionStatus;
+            _cachedLanguage = language;
+            _cachedSelectedCardTarget = _selectedCardText;
+            _cachedSelectedOccupantTarget = _selectedOccupantText;
+            _cachedInteractionStatusTarget = _interactionStatusText;
+            FormatCount++;
+
+            var selectedCardText = BattlePlayerInputFormatter.FormatSelectedCard(selectedCardId);
+            var selectedOccupantText = BattlePlayerInputFormatter.FormatSelectedOccupant(
+                hasSelectedUnit,
+                selectedUnitCoord);
+            var interactionStatusText = BattlePlayerInputFormatter.FormatInteractionStatus(interactionStatus);
 
             if (_selectedCardText != null && _lastSelectedCardText != selectedCardText)
             {

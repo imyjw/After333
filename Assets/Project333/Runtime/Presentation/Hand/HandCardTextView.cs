@@ -167,6 +167,8 @@ namespace Project333.Runtime.Presentation.Hand
 #endif
         }
 
+        private bool _runtimeEmptyCleared;
+
         private void LateUpdate()
         {
             Refresh();
@@ -174,7 +176,6 @@ namespace Project333.Runtime.Presentation.Hand
             if (HasRuntimeVisual)
             {
                 ApplyRuntimeAnimation();
-                RefreshRuntimeEdgeGlow();
                 return;
             }
 
@@ -406,6 +407,14 @@ namespace Project333.Runtime.Presentation.Hand
 
             if (!hasCard)
             {
+                if (_runtimeEmptyCleared &&
+                    !_runtimeCardImage.enabled &&
+                    (_runtimeCardRect == null || !_runtimeCardRect.gameObject.activeSelf))
+                {
+                    return;
+                }
+
+                _runtimeEmptyCleared = true;
                 _lastArtworkCardId = string.Empty;
                 CardLocalizedFaceOverlay.Clear(_runtimeCardImage);
                 _runtimeCardImage.sprite = null;
@@ -430,6 +439,8 @@ namespace Project333.Runtime.Presentation.Hand
                 }
                 return;
             }
+
+            _runtimeEmptyCleared = false;
 
             if (TryGetOpaqueRuntimeArtwork(cardId, out var artworkSprite))
             {
@@ -1230,22 +1241,67 @@ namespace Project333.Runtime.Presentation.Hand
 
             var lerpT = 1f - Mathf.Exp(-Mathf.Max(1f, _layoutLerpSpeed) * Time.unscaledDeltaTime);
 
-            _runtimeCardRect.sizeDelta = Vector2.Lerp(_runtimeCardRect.sizeDelta, _targetRuntimeSize, lerpT);
-            _runtimeCardRect.anchoredPosition = Vector2.Lerp(_runtimeCardRect.anchoredPosition, _targetRuntimeAnchoredPosition, lerpT);
-            _runtimeCardRect.localRotation = Quaternion.Slerp(
-                _runtimeCardRect.localRotation,
-                Quaternion.Euler(0f, 0f, _targetRuntimeRotationDegrees),
-                lerpT);
-            _runtimeCardRect.localScale = Vector3.Lerp(
-                _runtimeCardRect.localScale,
-                Vector3.one * _targetRuntimeScale,
-                lerpT);
+            var currentSize = _runtimeCardRect.sizeDelta;
+            if ((currentSize - _targetRuntimeSize).sqrMagnitude > 0.0025f)
+            {
+                var nextSize = Vector2.Lerp(currentSize, _targetRuntimeSize, lerpT);
+                _runtimeCardRect.sizeDelta = (nextSize - _targetRuntimeSize).sqrMagnitude <= 0.0025f ? _targetRuntimeSize : nextSize;
+            }
+            else if (currentSize != _targetRuntimeSize)
+            {
+                _runtimeCardRect.sizeDelta = _targetRuntimeSize;
+            }
+
+            var currentPos = _runtimeCardRect.anchoredPosition;
+            if ((currentPos - _targetRuntimeAnchoredPosition).sqrMagnitude > 0.0025f)
+            {
+                var nextPos = Vector2.Lerp(currentPos, _targetRuntimeAnchoredPosition, lerpT);
+                _runtimeCardRect.anchoredPosition = (nextPos - _targetRuntimeAnchoredPosition).sqrMagnitude <= 0.0025f ? _targetRuntimeAnchoredPosition : nextPos;
+            }
+            else if (currentPos != _targetRuntimeAnchoredPosition)
+            {
+                _runtimeCardRect.anchoredPosition = _targetRuntimeAnchoredPosition;
+            }
+
+            var targetRotation = Quaternion.Euler(0f, 0f, _targetRuntimeRotationDegrees);
+            var currentRotation = _runtimeCardRect.localRotation;
+            if (Quaternion.Angle(currentRotation, targetRotation) > 0.05f)
+            {
+                var nextRotation = Quaternion.Slerp(currentRotation, targetRotation, lerpT);
+                _runtimeCardRect.localRotation = Quaternion.Angle(nextRotation, targetRotation) <= 0.05f ? targetRotation : nextRotation;
+            }
+            else if (currentRotation != targetRotation)
+            {
+                _runtimeCardRect.localRotation = targetRotation;
+            }
+
+            var targetScale = Vector3.one * _targetRuntimeScale;
+            var currentScale = _runtimeCardRect.localScale;
+            if ((currentScale - targetScale).sqrMagnitude > 0.000001f)
+            {
+                var nextScale = Vector3.Lerp(currentScale, targetScale, lerpT);
+                _runtimeCardRect.localScale = (nextScale - targetScale).sqrMagnitude <= 0.000001f ? targetScale : nextScale;
+            }
+            else if (currentScale != targetScale)
+            {
+                _runtimeCardRect.localScale = targetScale;
+            }
 
             ApplyRuntimeSortingOrder();
             var targetAlpha = _targetRuntimeVisible && _hasCard ? 1f : 0f;
-            _runtimeCanvasGroup.alpha = targetAlpha;
-            _runtimeCanvasGroup.blocksRaycasts = targetAlpha > 0.95f;
-            _runtimeCanvasGroup.interactable = targetAlpha > 0.95f;
+            if (!Mathf.Approximately(_runtimeCanvasGroup.alpha, targetAlpha))
+            {
+                _runtimeCanvasGroup.alpha = targetAlpha;
+            }
+            var interactive = targetAlpha > 0.95f;
+            if (_runtimeCanvasGroup.blocksRaycasts != interactive)
+            {
+                _runtimeCanvasGroup.blocksRaycasts = interactive;
+            }
+            if (_runtimeCanvasGroup.interactable != interactive)
+            {
+                _runtimeCanvasGroup.interactable = interactive;
+            }
         }
 
         private int ResolveRuntimeSortingOrder(int siblingIndex)
@@ -1276,28 +1332,38 @@ namespace Project333.Runtime.Presentation.Hand
                 return;
             }
 
-            _runtimeCardCanvas.overrideSorting = true;
-            _runtimeCardCanvas.sortingOrder = _targetRuntimeSortingOrder;
+            if (!_runtimeCardCanvas.overrideSorting) _runtimeCardCanvas.overrideSorting = true;
+            if (_runtimeCardCanvas.sortingOrder != _targetRuntimeSortingOrder)
+            {
+                _runtimeCardCanvas.sortingOrder = _targetRuntimeSortingOrder;
+            }
         }
 
         private void ApplyPulse()
         {
             var shouldPulse = _lastHighlightState == BattleHighlightState.Selected ||
                               _lastHighlightState == BattleHighlightState.MulliganSelected;
+            var lerpT = 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime);
 
             if (_text != null)
             {
+                var pulseText = _text.enabled && shouldPulse && !IsArtworkVisible;
                 var textTargetScale = _textBaseScale;
-                if (_text.enabled && shouldPulse && !IsArtworkVisible)
+                if (pulseText)
                 {
                     var pulse = 1f + (Mathf.Sin(Time.unscaledTime * _pulseSpeed) * (_pulseScale - 1f));
                     textTargetScale = _textBaseScale * pulse;
                 }
 
-                _text.rectTransform.localScale = Vector3.Lerp(
-                    _text.rectTransform.localScale,
-                    textTargetScale,
-                    Time.unscaledDeltaTime * 14f);
+                var currentTextScale = _text.rectTransform.localScale;
+                if (!pulseText && (currentTextScale - textTargetScale).sqrMagnitude < 1e-6f)
+                {
+                    if (currentTextScale != textTargetScale) _text.rectTransform.localScale = textTargetScale;
+                }
+                else
+                {
+                    _text.rectTransform.localScale = Vector3.Lerp(currentTextScale, textTargetScale, lerpT);
+                }
             }
 
             if (_artworkImage == null)
@@ -1305,17 +1371,22 @@ namespace Project333.Runtime.Presentation.Hand
                 return;
             }
 
+            var pulseArtwork = IsArtworkVisible && shouldPulse;
             var artworkTargetScale = _artworkBaseScale;
-            if (IsArtworkVisible && shouldPulse)
+            if (pulseArtwork)
             {
                 var pulse = 1f + (Mathf.Sin(Time.unscaledTime * _pulseSpeed) * (_pulseScale - 1f));
                 artworkTargetScale = _artworkBaseScale * pulse;
             }
 
-            _artworkImage.rectTransform.localScale = Vector3.Lerp(
-                _artworkImage.rectTransform.localScale,
-                artworkTargetScale,
-                Time.unscaledDeltaTime * 14f);
+            var currentArtworkScale = _artworkImage.rectTransform.localScale;
+            if (!pulseArtwork && (currentArtworkScale - artworkTargetScale).sqrMagnitude < 1e-6f)
+            {
+                if (currentArtworkScale != artworkTargetScale) _artworkImage.rectTransform.localScale = artworkTargetScale;
+                return;
+            }
+
+            _artworkImage.rectTransform.localScale = Vector3.Lerp(currentArtworkScale, artworkTargetScale, lerpT);
         }
 
         private void NotifyRuntimeCardClicked()
@@ -1885,13 +1956,17 @@ namespace Project333.Runtime.Presentation.Hand
             // Inherit rotation and drag scale, and fit the actual aspect-preserved image.
             var rect = HandCardStatOverlayLayout.CalculateRenderedSpriteRect(artwork);
             var haloRect = _image.rectTransform;
-            haloRect.anchorMin = haloRect.anchorMax = artwork.rectTransform.pivot;
-            haloRect.pivot = Vector2.one * 0.5f;
-            haloRect.anchoredPosition = rect.center;
+            var anchor = artwork.rectTransform.pivot;
+            if (haloRect.anchorMin != anchor) haloRect.anchorMin = anchor;
+            if (haloRect.anchorMax != anchor) haloRect.anchorMax = anchor;
+            var centerPivot = Vector2.one * 0.5f;
+            if (haloRect.pivot != centerPivot) haloRect.pivot = centerPivot;
+            if ((haloRect.anchoredPosition - rect.center).sqrMagnitude > 0.0025f) haloRect.anchoredPosition = rect.center;
             var textureSize = _image.sprite.rect.size;
-            haloRect.sizeDelta = new Vector2(
+            var desiredSize = new Vector2(
                 rect.width * textureSize.x / (textureSize.x - 2 * Padding),
                 rect.height * textureSize.y / (textureSize.y - 2 * Padding));
+            if ((haloRect.sizeDelta - desiredSize).sqrMagnitude > 0.0025f) haloRect.sizeDelta = desiredSize;
             var intensity = 0.9f + 0.1f * Mathf.Sin(Time.unscaledTime * 2.2f);
             _image.color = new Color(1f, 1f, 1f, intensity);
         }

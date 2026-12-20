@@ -44,6 +44,10 @@ namespace Project333.Runtime.Presentation.HUD
         [SerializeField, HideInInspector] private int _resourceLayoutVersion;
         private readonly ResourceGainIndicatorTracker _playerGainTracker = new ResourceGainIndicatorTracker();
         private readonly ResourceGainIndicatorTracker _aiGainTracker = new ResourceGainIndicatorTracker();
+        private TMP_Text _cachedPlayerResourceOwner;
+        private TMP_Text[] _cachedPlayerValueTexts;
+        private TMP_Text _cachedAiResourceOwner;
+        private TMP_Text[] _cachedAiValueTexts;
         private int _lastGainTurnNumber;
         private bool _hasVisibleGainIndicator;
 #if UNITY_EDITOR
@@ -63,11 +67,14 @@ namespace Project333.Runtime.Presentation.HUD
             public ResourceSlotDefinition(string objectName, string resourcePath, ResourceKind kind)
             {
                 ObjectName = objectName;
+                ValueChildPath = objectName + "/Value";
                 ResourcePath = resourcePath;
                 Kind = kind;
             }
 
             public string ObjectName { get; }
+
+            public string ValueChildPath { get; }
 
             public string ResourcePath { get; }
 
@@ -168,26 +175,53 @@ namespace Project333.Runtime.Presentation.HUD
 
         private void RefreshGainIndicatorValues(float now)
         {
-            PresentTrackedResourceValues(_playerResourceText, _playerGainTracker, now);
-            PresentTrackedResourceValues(_aiResourceText, _aiGainTracker, now);
+            PresentTrackedResourceValues(
+                _playerResourceText,
+                _playerGainTracker,
+                now,
+                ref _cachedPlayerResourceOwner,
+                ref _cachedPlayerValueTexts);
+            PresentTrackedResourceValues(
+                _aiResourceText,
+                _aiGainTracker,
+                now,
+                ref _cachedAiResourceOwner,
+                ref _cachedAiValueTexts);
             _hasVisibleGainIndicator = _playerGainTracker.HasVisibleGain(now) || _aiGainTracker.HasVisibleGain(now);
         }
 
-        private static void PresentTrackedResourceValues(TMP_Text ownerText, ResourceGainIndicatorTracker tracker, float now)
+        private static void PresentTrackedResourceValues(
+            TMP_Text ownerText,
+            ResourceGainIndicatorTracker tracker,
+            float now,
+            ref TMP_Text cachedOwner,
+            ref TMP_Text[] cachedValueTexts)
         {
             if (ownerText == null)
             {
                 return;
             }
 
+            if (cachedOwner != ownerText || cachedValueTexts == null || cachedValueTexts.Length != ResourceSlots.Length)
+            {
+                cachedOwner = ownerText;
+                cachedValueTexts = new TMP_Text[ResourceSlots.Length];
+            }
+
             for (var slotIndex = 0; slotIndex < ResourceSlots.Length; slotIndex++)
             {
-                var valueText = ownerText.transform
-                    .Find($"{ResourceSlots[slotIndex].ObjectName}/Value")
-                    ?.GetComponent<TMP_Text>();
+                var valueText = cachedValueTexts[slotIndex];
+                if (valueText == null)
+                {
+                    valueText = ownerText.transform
+                        .Find(ResourceSlots[slotIndex].ValueChildPath)
+                        ?.GetComponent<TMP_Text>();
+                    cachedValueTexts[slotIndex] = valueText;
+                }
+
                 if (valueText != null)
                 {
-                    valueText.richText = true;
+                    if (!valueText.richText) valueText.richText = true;
                     var text = tracker.Format((int)ResourceSlots[slotIndex].Kind, now);
                     if (valueText.text != text) valueText.text = text;
                 }

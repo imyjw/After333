@@ -188,24 +188,59 @@ namespace Project333.Runtime.Presentation.Startup
                         : 0.14f;
 
             var t = 1f - Mathf.Exp(-LerpSpeed * Time.unscaledDeltaTime);
-            _currentScale = Mathf.Lerp(_currentScale, targetScale, t);
-            _currentGlowAlpha = Mathf.Lerp(_currentGlowAlpha, targetGlow, t);
+            if (Mathf.Abs(_currentScale - targetScale) < 0.0005f)
+            {
+                _currentScale = targetScale;
+            }
+            else
+            {
+                _currentScale = Mathf.Lerp(_currentScale, targetScale, t);
+            }
+
+            if (Mathf.Abs(_currentGlowAlpha - targetGlow) < 0.0005f)
+            {
+                _currentGlowAlpha = targetGlow;
+            }
+            else
+            {
+                _currentGlowAlpha = Mathf.Lerp(_currentGlowAlpha, targetGlow, t);
+            }
 
             if (_iconRect != null)
             {
-                _iconRect.localScale = new Vector3(_currentScale, _currentScale, 1f);
+                var desiredIconScale = new Vector3(_currentScale, _currentScale, 1f);
+                if (_iconRect.localScale != desiredIconScale)
+                {
+                    _iconRect.localScale = desiredIconScale;
+                }
             }
 
             if (_glowImage != null)
             {
                 var c = _glowColor;
                 c.a = _currentGlowAlpha;
-                _glowImage.color = c;
+                if (_glowImage.color != c)
+                {
+                    _glowImage.color = c;
+                }
+
                 var glowScale = pressedActive ? 1.18f : (_isHovered ? 1.08f : 0.98f);
-                _glowImage.rectTransform.localScale = Vector3.Lerp(
-                    _glowImage.rectTransform.localScale,
-                    new Vector3(glowScale, glowScale, 1f),
-                    t);
+                var desiredGlowScale = new Vector3(glowScale, glowScale, 1f);
+                var currentGlowScale = _glowImage.rectTransform.localScale;
+                if ((currentGlowScale - desiredGlowScale).sqrMagnitude < 1e-6f)
+                {
+                    if (currentGlowScale != desiredGlowScale)
+                    {
+                        _glowImage.rectTransform.localScale = desiredGlowScale;
+                    }
+                }
+                else
+                {
+                    _glowImage.rectTransform.localScale = Vector3.Lerp(
+                        currentGlowScale,
+                        desiredGlowScale,
+                        t);
+                }
             }
         }
 
