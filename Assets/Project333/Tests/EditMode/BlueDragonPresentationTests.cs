@@ -24,11 +24,11 @@ namespace Project333.Tests.EditMode
         private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
         private const string ResourceRoot = "Project333/Presentation/BlueDragon/";
 
-        // User-authored BlueDragon motions (2026-11): no Run state, every clip at 12fps.
-        [TestCase("Idle", 3, 12f, true)]
+        // BlueDragon motions (2026-12-20 rebuilt from RedDragon base): no Run state, every clip at 12fps.
+        [TestCase("Idle", 4, 12f, true)]
         [TestCase("Attack", 6, 12f, false)]
         [TestCase("BeAttacked", 2, 12f, false)]
-        [TestCase("Death", 8, 12f, false)]
+        [TestCase("Death", 7, 12f, false)]
         public void ControllerMotion_UsesCompleteFramesAndAuthoredDuration(string stateName, int count, float fps, bool loop)
         {
             var clip = BoardAnimationControllerTestUtility.Clip("BlueDragon", stateName);
@@ -58,7 +58,7 @@ namespace Project333.Tests.EditMode
 
         [TestCase("Attack", 6, 1)]
         [TestCase("BeAttacked", 2, 1)]
-        [TestCase("Death", 8, 1)]
+        [TestCase("Death", 7, 1)]
         [TestCase("WaterAtlas", 4, 3)]
         public void PresentationAtlas_IsPackagedAndPreservesPixelArt(string resourceName, int columns, int rows)
         {

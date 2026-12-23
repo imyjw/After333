@@ -175,6 +175,28 @@ TextureImporter:
       indices: 
       edges: []
       weights: []
+    - serializedVersion: 2
+      name: Idle_3
+      rect:
+        serializedVersion: 2
+        x: 1536
+        y: 0
+        width: 512
+        height: 512
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 7e8b1a92c4d04f189a3b6e5c2d1f0a44
+      internalID: 1938472615
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
     outline: []
     customData: 
     physicsShape: []
@@ -194,6 +216,7 @@ TextureImporter:
       Idle_0: 1856248917
       Idle_1: -1672873509
       Idle_2: 1605213657
+      Idle_3: 1938472615
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

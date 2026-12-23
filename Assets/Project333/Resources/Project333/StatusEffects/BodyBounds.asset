@@ -2904,10 +2904,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.013671875
-      y: 0.037109375
-      width: 0.9433594
-      height: 0.47070312
+      x: 0.052734375
+      y: 0.029296875
+      width: 0.7988281
+      height: 0.40625
   - VisualKey: BlueDragon
     TextureName: Attack
     SpriteName: Attack_1
@@ -2919,10 +2919,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.03515625
-      y: 0.037109375
-      width: 0.8574219
-      height: 0.6640625
+      x: 0.072265625
+      y: 0.029296875
+      width: 0.7285156
+      height: 0.5722656
   - VisualKey: BlueDragon
     TextureName: Attack
     SpriteName: Attack_2
@@ -2934,10 +2934,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.013671875
-      y: 0.037109375
-      width: 0.9277344
-      height: 0.58984375
+      x: 0.046875
+      y: 0.029296875
+      width: 0.7890625
+      height: 0.5078125
   - VisualKey: BlueDragon
     TextureName: Attack
     SpriteName: Attack_3
@@ -2949,10 +2949,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.005859375
-      y: 0.037109375
-      width: 0.98828125
-      height: 0.6171875
+      x: 0.07421875
+      y: 0.029296875
+      width: 0.890625
+      height: 0.5058594
   - VisualKey: BlueDragon
     TextureName: Attack
     SpriteName: Attack_4
@@ -2964,10 +2964,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.01171875
-      y: 0.037109375
-      width: 0.9746094
-      height: 0.5722656
+      x: 0.0703125
+      y: 0.029296875
+      width: 0.8496094
+      height: 0.453125
   - VisualKey: BlueDragon
     TextureName: Attack
     SpriteName: Attack_5
@@ -2979,10 +2979,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.015625
-      y: 0.037109375
-      width: 0.8691406
-      height: 0.6171875
+      x: 0.068359375
+      y: 0.029296875
+      width: 0.73828125
+      height: 0.52734375
   - VisualKey: BlueDragon
     TextureName: BeAttacked
     SpriteName: BeAttacked_0
@@ -2995,9 +2995,9 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0
-      y: 0.037109375
-      width: 0.88671875
-      height: 0.64453125
+      y: 0.03125
+      width: 0.7421875
+      height: 0.5332031
   - VisualKey: BlueDragon
     TextureName: BeAttacked
     SpriteName: BeAttacked_1
@@ -3009,10 +3009,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.041015625
-      y: 0.037109375
-      width: 0.88671875
-      height: 0.64453125
+      x: 0.046875
+      y: 0.03125
+      width: 0.7421875
+      height: 0.5332031
   - VisualKey: BlueDragon
     TextureName: Death
     SpriteName: Death_0
@@ -3024,10 +3024,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.04296875
-      y: 0.037109375
-      width: 0.8847656
-      height: 0.6816406
+      x: 0.037109375
+      y: 0.029296875
+      width: 0.7558594
+      height: 0.5859375
   - VisualKey: BlueDragon
     TextureName: Death
     SpriteName: Death_1
@@ -3040,9 +3040,9 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.04296875
-      y: 0.037109375
-      width: 0.9160156
-      height: 0.5917969
+      y: 0.029296875
+      width: 0.7753906
+      height: 0.50390625
   - VisualKey: BlueDragon
     TextureName: Death
     SpriteName: Death_2
@@ -3054,10 +3054,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.04296875
-      y: 0.037109375
-      width: 0.9296875
-      height: 0.5214844
+      x: 0.052734375
+      y: 0.029296875
+      width: 0.80078125
+      height: 0.375
   - VisualKey: BlueDragon
     TextureName: Death
     SpriteName: Death_3
@@ -3069,10 +3069,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.046875
-      y: 0.037109375
-      width: 0.9394531
-      height: 0.43164062
+      x: 0.03515625
+      y: 0.029296875
+      width: 0.828125
+      height: 0.30078125
   - VisualKey: BlueDragon
     TextureName: Death
     SpriteName: Death_4
@@ -3084,10 +3084,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.04296875
-      y: 0.037109375
-      width: 0.9511719
-      height: 0.34765625
+      x: 0.05078125
+      y: 0.029296875
+      width: 0.8046875
+      height: 0.27148438
   - VisualKey: BlueDragon
     TextureName: Death
     SpriteName: Death_5
@@ -3099,10 +3099,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.04296875
-      y: 0.037109375
-      width: 0.94921875
-      height: 0.3203125
+      x: 0.052734375
+      y: 0.03125
+      width: 0.8027344
+      height: 0.26757812
   - VisualKey: BlueDragon
     TextureName: Death
     SpriteName: Death_6
@@ -3114,25 +3114,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.04296875
-      y: 0.037109375
-      width: 0.94921875
-      height: 0.3203125
-  - VisualKey: BlueDragon
-    TextureName: Death
-    SpriteName: Death_7
-    SpriteRect:
-      serializedVersion: 2
-      x: 3584
-      y: 0
-      width: 512
-      height: 512
-    NormalizedBounds:
-      serializedVersion: 2
-      x: 0.04296875
-      y: 0.037109375
-      width: 0.94921875
-      height: 0.3203125
+      x: 0.052734375
+      y: 0.03125
+      width: 0.8027344
+      height: 0.26757812
   - VisualKey: BlueDragon
     TextureName: Idle
     SpriteName: Idle_0
@@ -3144,10 +3129,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.037109375
-      y: 0.033203125
-      width: 0.89453125
-      height: 0.65234375
+      x: 0.046875
+      y: 0.03125
+      width: 0.7421875
+      height: 0.5332031
   - VisualKey: BlueDragon
     TextureName: Idle
     SpriteName: Idle_1
@@ -3159,10 +3144,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.0546875
-      y: 0.033203125
-      width: 0.8730469
-      height: 0.6484375
+      x: 0.0625
+      y: 0.03125
+      width: 0.7285156
+      height: 0.5488281
   - VisualKey: BlueDragon
     TextureName: Idle
     SpriteName: Idle_2
@@ -3174,10 +3159,25 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.037109375
-      y: 0.033203125
-      width: 0.8886719
-      height: 0.6386719
+      x: 0.046875
+      y: 0.03125
+      width: 0.75
+      height: 0.5410156
+  - VisualKey: BlueDragon
+    TextureName: Idle
+    SpriteName: Idle_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.05078125
+      y: 0.03125
+      width: 0.73828125
+      height: 0.5292969
   - VisualKey: Cerberus
     TextureName: Attack
     SpriteName: Attack_0
@@ -14170,7 +14170,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.052734375
-      y: 0.03515625
+      y: 0.029296875
       width: 0.80078125
       height: 0.40625
   - VisualKey: RedDragon
@@ -14185,7 +14185,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.072265625
-      y: 0.03515625
+      y: 0.029296875
       width: 0.7285156
       height: 0.5722656
   - VisualKey: RedDragon
@@ -14200,7 +14200,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.046875
-      y: 0.03515625
+      y: 0.029296875
       width: 0.7890625
       height: 0.5078125
   - VisualKey: RedDragon
@@ -14215,7 +14215,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.07421875
-      y: 0.03515625
+      y: 0.029296875
       width: 0.890625
       height: 0.5058594
   - VisualKey: RedDragon
@@ -14230,7 +14230,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.0703125
-      y: 0.03515625
+      y: 0.029296875
       width: 0.8496094
       height: 0.453125
   - VisualKey: RedDragon
@@ -14245,7 +14245,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.068359375
-      y: 0.03515625
+      y: 0.029296875
       width: 0.7402344
       height: 0.52734375
   - VisualKey: RedDragon
@@ -14260,7 +14260,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.052734375
-      y: 0.03515625
+      y: 0.029296875
       width: 0.7519531
       height: 0.5410156
   - VisualKey: RedDragon
@@ -14275,7 +14275,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.068359375
-      y: 0.03515625
+      y: 0.029296875
       width: 0.75
       height: 0.5488281
   - VisualKey: RedDragon
@@ -14290,7 +14290,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.060546875
-      y: 0.03515625
+      y: 0.029296875
       width: 0.75
       height: 0.58984375
   - VisualKey: RedDragon
@@ -14305,7 +14305,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.0625
-      y: 0.03515625
+      y: 0.029296875
       width: 0.7480469
       height: 0.5878906
   - VisualKey: RedDragon
@@ -14320,7 +14320,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.0625
-      y: 0.03515625
+      y: 0.029296875
       width: 0.7480469
       height: 0.5878906
   - VisualKey: RedDragon
@@ -14335,7 +14335,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.05859375
-      y: 0.03515625
+      y: 0.029296875
       width: 0.77734375
       height: 0.5136719
   - VisualKey: RedDragon
@@ -14350,7 +14350,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.06640625
-      y: 0.03515625
+      y: 0.029296875
       width: 0.73046875
       height: 0.5410156
   - VisualKey: RedDragon
@@ -14365,7 +14365,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.037109375
-      y: 0.03515625
+      y: 0.029296875
       width: 0.7558594
       height: 0.5859375
   - VisualKey: RedDragon
@@ -14380,7 +14380,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.04296875
-      y: 0.03515625
+      y: 0.029296875
       width: 0.7753906
       height: 0.50390625
   - VisualKey: RedDragon
@@ -14395,7 +14395,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.052734375
-      y: 0.03515625
+      y: 0.029296875
       width: 0.80078125
       height: 0.375
   - VisualKey: RedDragon
@@ -14410,7 +14410,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.03515625
-      y: 0.03515625
+      y: 0.029296875
       width: 0.828125
       height: 0.30078125
   - VisualKey: RedDragon
@@ -14425,7 +14425,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.05078125
-      y: 0.03515625
+      y: 0.029296875
       width: 0.8046875
       height: 0.27148438
   - VisualKey: RedDragon
@@ -14440,7 +14440,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.052734375
-      y: 0.037109375
+      y: 0.03125
       width: 0.8027344
       height: 0.26757812
   - VisualKey: RedDragon
@@ -14455,7 +14455,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.052734375
-      y: 0.037109375
+      y: 0.03125
       width: 0.8027344
       height: 0.26757812
   - VisualKey: RedDragon
@@ -14470,7 +14470,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.046875
-      y: 0.03515625
+      y: 0.029296875
       width: 0.7421875
       height: 0.53515625
   - VisualKey: RedDragon
@@ -14485,7 +14485,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.0625
-      y: 0.03515625
+      y: 0.029296875
       width: 0.7285156
       height: 0.55078125
   - VisualKey: RedDragon
@@ -14500,7 +14500,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.046875
-      y: 0.03515625
+      y: 0.029296875
       width: 0.75
       height: 0.54296875
   - VisualKey: RedDragon
@@ -14515,7 +14515,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.05078125
-      y: 0.03515625
+      y: 0.029296875
       width: 0.73828125
       height: 0.53125
   - VisualKey: RedDragon
@@ -14530,7 +14530,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.041015625
-      y: 0.03515625
+      y: 0.029296875
       width: 0.8339844
       height: 0.51953125
   - VisualKey: RedDragon
@@ -14545,7 +14545,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.0390625
-      y: 0.03515625
+      y: 0.029296875
       width: 0.8144531
       height: 0.49414062
   - VisualKey: RedDragon
@@ -14560,7 +14560,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.052734375
-      y: 0.03515625
+      y: 0.029296875
       width: 0.78125
       height: 0.5078125
   - VisualKey: RedDragon
@@ -14575,7 +14575,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.041015625
-      y: 0.03515625
+      y: 0.029296875
       width: 0.8496094
       height: 0.53125
   - VisualKey: RedDragon
@@ -14590,7 +14590,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.05078125
-      y: 0.03515625
+      y: 0.029296875
       width: 0.7832031
       height: 0.5097656
   - VisualKey: RedDragon
@@ -14605,7 +14605,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.041015625
-      y: 0.03515625
+      y: 0.029296875
       width: 0.80078125
       height: 0.5136719
   - VisualKey: Salamander
@@ -23274,10 +23274,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.013671875
-      y: 0.037109375
-      width: 0.9433594
-      height: 0.47070312
+      x: 0.052734375
+      y: 0.029296875
+      width: 0.7988281
+      height: 0.40625
   - VisualKey: unit:Assets/Unit/BlueDragon
     TextureName: Attack
     SpriteName: Attack_1
@@ -23289,10 +23289,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.03515625
-      y: 0.037109375
-      width: 0.8574219
-      height: 0.6640625
+      x: 0.072265625
+      y: 0.029296875
+      width: 0.7285156
+      height: 0.5722656
   - VisualKey: unit:Assets/Unit/BlueDragon
     TextureName: Attack
     SpriteName: Attack_2
@@ -23304,10 +23304,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.013671875
-      y: 0.037109375
-      width: 0.9277344
-      height: 0.58984375
+      x: 0.046875
+      y: 0.029296875
+      width: 0.7890625
+      height: 0.5078125
   - VisualKey: unit:Assets/Unit/BlueDragon
     TextureName: Attack
     SpriteName: Attack_3
@@ -23319,10 +23319,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.005859375
-      y: 0.037109375
-      width: 0.98828125
-      height: 0.6171875
+      x: 0.07421875
+      y: 0.029296875
+      width: 0.890625
+      height: 0.5058594
   - VisualKey: unit:Assets/Unit/BlueDragon
     TextureName: Attack
     SpriteName: Attack_4
@@ -23334,10 +23334,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.01171875
-      y: 0.037109375
-      width: 0.9746094
-      height: 0.5722656
+      x: 0.0703125
+      y: 0.029296875
+      width: 0.8496094
+      height: 0.453125
   - VisualKey: unit:Assets/Unit/BlueDragon
     TextureName: Attack
     SpriteName: Attack_5
@@ -23349,10 +23349,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.015625
-      y: 0.037109375
-      width: 0.8691406
-      height: 0.6171875
+      x: 0.068359375
+      y: 0.029296875
+      width: 0.73828125
+      height: 0.52734375
   - VisualKey: unit:Assets/Unit/BlueDragon
     TextureName: BeAttacked
     SpriteName: BeAttacked_0
@@ -23365,9 +23365,9 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0
-      y: 0.037109375
-      width: 0.88671875
-      height: 0.64453125
+      y: 0.03125
+      width: 0.7421875
+      height: 0.5332031
   - VisualKey: unit:Assets/Unit/BlueDragon
     TextureName: BeAttacked
     SpriteName: BeAttacked_1
@@ -23379,10 +23379,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.041015625
-      y: 0.037109375
-      width: 0.88671875
-      height: 0.64453125
+      x: 0.046875
+      y: 0.03125
+      width: 0.7421875
+      height: 0.5332031
   - VisualKey: unit:Assets/Unit/BlueDragon
     TextureName: BlueDragon
     SpriteName: Attack2_0
@@ -23994,10 +23994,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.04296875
-      y: 0.037109375
-      width: 0.8847656
-      height: 0.6816406
+      x: 0.037109375
+      y: 0.029296875
+      width: 0.7558594
+      height: 0.5859375
   - VisualKey: unit:Assets/Unit/BlueDragon
     TextureName: Death
     SpriteName: Death_1
@@ -24010,9 +24010,9 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.04296875
-      y: 0.037109375
-      width: 0.9160156
-      height: 0.5917969
+      y: 0.029296875
+      width: 0.7753906
+      height: 0.50390625
   - VisualKey: unit:Assets/Unit/BlueDragon
     TextureName: Death
     SpriteName: Death_2
@@ -24024,10 +24024,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.04296875
-      y: 0.037109375
-      width: 0.9296875
-      height: 0.5214844
+      x: 0.052734375
+      y: 0.029296875
+      width: 0.80078125
+      height: 0.375
   - VisualKey: unit:Assets/Unit/BlueDragon
     TextureName: Death
     SpriteName: Death_3
@@ -24039,10 +24039,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.046875
-      y: 0.037109375
-      width: 0.9394531
-      height: 0.43164062
+      x: 0.03515625
+      y: 0.029296875
+      width: 0.828125
+      height: 0.30078125
   - VisualKey: unit:Assets/Unit/BlueDragon
     TextureName: Death
     SpriteName: Death_4
@@ -24054,10 +24054,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.04296875
-      y: 0.037109375
-      width: 0.9511719
-      height: 0.34765625
+      x: 0.05078125
+      y: 0.029296875
+      width: 0.8046875
+      height: 0.27148438
   - VisualKey: unit:Assets/Unit/BlueDragon
     TextureName: Death
     SpriteName: Death_5
@@ -24069,10 +24069,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.04296875
-      y: 0.037109375
-      width: 0.94921875
-      height: 0.3203125
+      x: 0.052734375
+      y: 0.03125
+      width: 0.8027344
+      height: 0.26757812
   - VisualKey: unit:Assets/Unit/BlueDragon
     TextureName: Death
     SpriteName: Death_6
@@ -24084,25 +24084,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.04296875
-      y: 0.037109375
-      width: 0.94921875
-      height: 0.3203125
-  - VisualKey: unit:Assets/Unit/BlueDragon
-    TextureName: Death
-    SpriteName: Death_7
-    SpriteRect:
-      serializedVersion: 2
-      x: 3584
-      y: 0
-      width: 512
-      height: 512
-    NormalizedBounds:
-      serializedVersion: 2
-      x: 0.04296875
-      y: 0.037109375
-      width: 0.94921875
-      height: 0.3203125
+      x: 0.052734375
+      y: 0.03125
+      width: 0.8027344
+      height: 0.26757812
   - VisualKey: unit:Assets/Unit/BlueDragon
     TextureName: Idle
     SpriteName: Idle_0
@@ -24114,10 +24099,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.037109375
-      y: 0.033203125
-      width: 0.89453125
-      height: 0.65234375
+      x: 0.046875
+      y: 0.03125
+      width: 0.7421875
+      height: 0.5332031
   - VisualKey: unit:Assets/Unit/BlueDragon
     TextureName: Idle
     SpriteName: Idle_1
@@ -24129,10 +24114,10 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.0546875
-      y: 0.033203125
-      width: 0.8730469
-      height: 0.6484375
+      x: 0.0625
+      y: 0.03125
+      width: 0.7285156
+      height: 0.5488281
   - VisualKey: unit:Assets/Unit/BlueDragon
     TextureName: Idle
     SpriteName: Idle_2
@@ -24144,10 +24129,25 @@ MonoBehaviour:
       height: 512
     NormalizedBounds:
       serializedVersion: 2
-      x: 0.037109375
-      y: 0.033203125
-      width: 0.8886719
-      height: 0.6386719
+      x: 0.046875
+      y: 0.03125
+      width: 0.75
+      height: 0.5410156
+  - VisualKey: unit:Assets/Unit/BlueDragon
+    TextureName: Idle
+    SpriteName: Idle_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.05078125
+      y: 0.03125
+      width: 0.73828125
+      height: 0.5292969
   - VisualKey: unit:Assets/Unit/Cerberus
     TextureName: Attack
     SpriteName: Attack_0
@@ -38575,7 +38575,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.052734375
-      y: 0.03515625
+      y: 0.029296875
       width: 0.80078125
       height: 0.40625
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38590,7 +38590,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.072265625
-      y: 0.03515625
+      y: 0.029296875
       width: 0.7285156
       height: 0.5722656
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38605,7 +38605,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.046875
-      y: 0.03515625
+      y: 0.029296875
       width: 0.7890625
       height: 0.5078125
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38620,7 +38620,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.07421875
-      y: 0.03515625
+      y: 0.029296875
       width: 0.890625
       height: 0.5058594
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38635,7 +38635,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.0703125
-      y: 0.03515625
+      y: 0.029296875
       width: 0.8496094
       height: 0.453125
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38650,7 +38650,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.068359375
-      y: 0.03515625
+      y: 0.029296875
       width: 0.7402344
       height: 0.52734375
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38665,7 +38665,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.052734375
-      y: 0.03515625
+      y: 0.029296875
       width: 0.7519531
       height: 0.5410156
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38680,7 +38680,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.068359375
-      y: 0.03515625
+      y: 0.029296875
       width: 0.75
       height: 0.5488281
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38695,7 +38695,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.060546875
-      y: 0.03515625
+      y: 0.029296875
       width: 0.75
       height: 0.58984375
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38710,7 +38710,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.0625
-      y: 0.03515625
+      y: 0.029296875
       width: 0.7480469
       height: 0.5878906
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38725,7 +38725,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.0625
-      y: 0.03515625
+      y: 0.029296875
       width: 0.7480469
       height: 0.5878906
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38740,7 +38740,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.05859375
-      y: 0.03515625
+      y: 0.029296875
       width: 0.77734375
       height: 0.5136719
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38755,7 +38755,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.06640625
-      y: 0.03515625
+      y: 0.029296875
       width: 0.73046875
       height: 0.5410156
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38770,7 +38770,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.037109375
-      y: 0.03515625
+      y: 0.029296875
       width: 0.7558594
       height: 0.5859375
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38785,7 +38785,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.04296875
-      y: 0.03515625
+      y: 0.029296875
       width: 0.7753906
       height: 0.50390625
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38800,7 +38800,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.052734375
-      y: 0.03515625
+      y: 0.029296875
       width: 0.80078125
       height: 0.375
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38815,7 +38815,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.03515625
-      y: 0.03515625
+      y: 0.029296875
       width: 0.828125
       height: 0.30078125
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38830,7 +38830,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.05078125
-      y: 0.03515625
+      y: 0.029296875
       width: 0.8046875
       height: 0.27148438
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38845,7 +38845,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.052734375
-      y: 0.037109375
+      y: 0.03125
       width: 0.8027344
       height: 0.26757812
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38860,7 +38860,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.052734375
-      y: 0.037109375
+      y: 0.03125
       width: 0.8027344
       height: 0.26757812
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38875,7 +38875,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.046875
-      y: 0.03515625
+      y: 0.029296875
       width: 0.7421875
       height: 0.53515625
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38890,7 +38890,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.0625
-      y: 0.03515625
+      y: 0.029296875
       width: 0.7285156
       height: 0.55078125
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38905,7 +38905,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.046875
-      y: 0.03515625
+      y: 0.029296875
       width: 0.75
       height: 0.54296875
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -38920,7 +38920,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.05078125
-      y: 0.03515625
+      y: 0.029296875
       width: 0.73828125
       height: 0.53125
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -39535,7 +39535,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.041015625
-      y: 0.03515625
+      y: 0.029296875
       width: 0.8339844
       height: 0.51953125
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -39550,7 +39550,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.0390625
-      y: 0.03515625
+      y: 0.029296875
       width: 0.8144531
       height: 0.49414062
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -39565,7 +39565,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.052734375
-      y: 0.03515625
+      y: 0.029296875
       width: 0.78125
       height: 0.5078125
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -39580,7 +39580,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.041015625
-      y: 0.03515625
+      y: 0.029296875
       width: 0.8496094
       height: 0.53125
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -39595,7 +39595,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.05078125
-      y: 0.03515625
+      y: 0.029296875
       width: 0.7832031
       height: 0.5097656
   - VisualKey: unit:Assets/Unit/RedDragon
@@ -39610,7 +39610,7 @@ MonoBehaviour:
     NormalizedBounds:
       serializedVersion: 2
       x: 0.041015625
-      y: 0.03515625
+      y: 0.029296875
       width: 0.80078125
       height: 0.5136719
   - VisualKey: unit:Assets/Unit/Salamander

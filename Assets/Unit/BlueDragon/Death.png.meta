@@ -276,28 +276,6 @@ TextureImporter:
       indices: 
       edges: []
       weights: []
-    - serializedVersion: 2
-      name: Death_7
-      rect:
-        serializedVersion: 2
-        x: 3584
-        y: 0
-        width: 512
-        height: 512
-      alignment: 0
-      pivot: {x: 0.5, y: 0.5}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: 0
-      bones: []
-      spriteID: d05582abb12b06f498d6c9411677205e
-      internalID: -1763204410
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
     outline: []
     customData: 
     physicsShape: []
@@ -321,7 +299,6 @@ TextureImporter:
       Death_4: 1754273102
       Death_5: -1480453889
       Death_6: 1449269872
-      Death_7: -1763204410
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

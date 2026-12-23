@@ -25,8 +25,8 @@ namespace Project333.Runtime.Presentation.Battle
         public const float RearTarget = 98f / 112f;
         public const float Aspect = 28f / 112f;
 
-        // Matches BlueDragonWaterCannon's mouth origin
-        public static readonly Vector2 MouthAnchor = new Vector2(0.90f, 0.52f);
+        // Matches BlueDragonWaterCannon's mouth origin on the rebuilt BlueDragon Attack.png (2026-12-21).
+        public static readonly Vector2 MouthAnchor = new Vector2(0.90f, 0.38f);
 
         private static Sprite[] _frames;
 

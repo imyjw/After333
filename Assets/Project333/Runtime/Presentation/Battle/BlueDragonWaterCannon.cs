@@ -28,7 +28,8 @@ namespace Project333.Runtime.Presentation.Battle
             var generation = ++_generation;
             var sourceId = attacker.VisualRuntimeId;
             var targetId = target.VisualRuntimeId;
-            var start = _root.InverseTransformPoint(attacker.GetVisualNormalizedWorldPosition(new Vector2(0.90f, 0.52f)));
+            // 2026-12-21: matches rebuilt BlueDragon Attack.png jaw height inside the 512px cell.
+            var start = _root.InverseTransformPoint(attacker.GetVisualNormalizedWorldPosition(new Vector2(0.90f, 0.38f)));
             var end = _root.InverseTransformPoint(target.GetVisualImpactWorldPosition());
             var direction = end - start;
             var visualWidth = Vector3.Distance(

@@ -101,8 +101,8 @@ namespace Project333.Tests.EditMode
         private static IEnumerator VerifyFlight(MonoBehaviour effect, TileTextView source, TileTextView target,
             Camera camera, RenderTexture renderTarget, string direction)
         {
-            var mouth = source.GetVisualNormalizedWorldPosition(new Vector2(0.90f, 0.52f));
-            var center = source.GetVisualNormalizedWorldPosition(new Vector2(0.5f, 0.52f));
+            var mouth = source.GetVisualNormalizedWorldPosition(new Vector2(0.90f, 0.38f));
+            var center = source.GetVisualNormalizedWorldPosition(new Vector2(0.5f, 0.38f));
             Assert.That(Mathf.Sign(mouth.x - center.x), Is.EqualTo(direction == "right" ? 1f : -1f),
                 "Mouth socket must mirror with the actual occupant root.");
             var arrival = target.GetVisualImpactWorldPosition();

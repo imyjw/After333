@@ -195,8 +195,9 @@ namespace Project333.Tests.EditMode
         {
             var inlet = image.rectTransform.position;
             var outlet = image.rectTransform.TransformPoint(new Vector3(image.rectTransform.rect.width * 0.90f, 0f));
-            var authoredJawPositions = new[] { new Vector2(0.78f, 0.385f), new Vector2(0.92f, 0.37f),
-                new Vector2(0.88f, 0.33f), new Vector2(0.76f, 0.39f) };
+            const float shiftY = 3f / 512f;
+            var authoredJawPositions = new[] { new Vector2(0.78f, 0.385f - shiftY), new Vector2(0.92f, 0.37f - shiftY),
+                new Vector2(0.88f, 0.33f - shiftY), new Vector2(0.76f, 0.39f - shiftY) };
             Assert.That(authoredJawPositions.Any(point => Vector3.Distance(inlet,
                 attacker.GetVisualNormalizedWorldPosition(point)) < 0.01f), Is.True, "Inlet follows an authored breathing jaw position.");
             Assert.That(Vector3.Distance(outlet, target.GetVisualImpactWorldPosition()), Is.LessThan(0.01f), "Outlet follows the shared lowered impact anchor.");

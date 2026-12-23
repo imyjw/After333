@@ -14,14 +14,16 @@ namespace Project333.Runtime.Presentation.Battle
         internal const float FlameInlet = 0.04f;
         internal const float FlameOutlet = 0.94f;
         // Stand-off uses the farthest forward breathing pose; the emitter follows each authored jaw pose.
-        internal static readonly Vector2 MouthAnchor = new Vector2(0.92f, 0.37f);
+        // 2026-12-21: RedDragon board sprites were shifted 3px down inside the 512px cell.
+        private const float SpriteDownShiftY = 3f / 512f;
+        internal static readonly Vector2 MouthAnchor = new Vector2(0.92f, 0.37f - SpriteDownShiftY);
         internal static Vector2 GetMouthAnchor(float attackElapsed)
         {
             var frame = Mathf.FloorToInt(attackElapsed * 12f);
-            if (frame <= 2) return new Vector2(0.78f, 0.385f);
-            if (frame == 3) return new Vector2(0.92f, 0.37f);
-            if (frame == 4) return new Vector2(0.88f, 0.33f);
-            return new Vector2(0.76f, 0.39f);
+            if (frame <= 2) return new Vector2(0.78f, 0.385f - SpriteDownShiftY);
+            if (frame == 3) return new Vector2(0.92f, 0.37f - SpriteDownShiftY);
+            if (frame == 4) return new Vector2(0.88f, 0.33f - SpriteDownShiftY);
+            return new Vector2(0.76f, 0.39f - SpriteDownShiftY);
         }
         private static Sprite[] _fire;
         private static AudioClip _breathSound;
