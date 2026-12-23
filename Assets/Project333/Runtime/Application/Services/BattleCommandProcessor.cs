@@ -57,6 +57,7 @@ namespace Project333.Runtime.Application.Services
             battleState.ClearResourceChangeEvents();
             battleState.ClearAttackResolution();
             battleState.ClearTrapEvents();
+            battleState.ClearWeaponEvents();
             battleState.ClearSummonedOccupant();
 
             var handCardCommand = command as IHandCardCommand;
@@ -80,7 +81,10 @@ namespace Project333.Runtime.Application.Services
                         actorId,
                         playUnitCardCommand.CardId,
                         playUnitCardCommand.TargetCoord,
-                        playUnitCardCommand.HandCardRuntimeId);
+                        playUnitCardCommand.HandCardRuntimeId,
+                        playUnitCardCommand.HasDeployTarget,
+                        playUnitCardCommand.DeployTargetOwnerId,
+                        playUnitCardCommand.DeployTargetCoord);
                     break;
 
                 case PlayBuildingCardCommand playBuildingCardCommand:
@@ -89,7 +93,10 @@ namespace Project333.Runtime.Application.Services
                         actorId,
                         playBuildingCardCommand.CardId,
                         playBuildingCardCommand.TargetCoord,
-                        playBuildingCardCommand.HandCardRuntimeId);
+                        playBuildingCardCommand.HandCardRuntimeId,
+                        playBuildingCardCommand.HasDeployTarget,
+                        playBuildingCardCommand.DeployTargetOwnerId,
+                        playBuildingCardCommand.DeployTargetCoord);
                     break;
 
                 case CastDamageSpellCommand castDamageSpellCommand:
@@ -100,6 +107,19 @@ namespace Project333.Runtime.Application.Services
                         castDamageSpellCommand.TargetOwnerId,
                         castDamageSpellCommand.TargetCoord,
                         castDamageSpellCommand.HandCardRuntimeId);
+                    break;
+
+                case CastWeaponSpellCommand castWeaponSpellCommand:
+                    _spellService.CastWeaponSpell(
+                        battleState,
+                        actorId,
+                        castWeaponSpellCommand.CardId,
+                        castWeaponSpellCommand.TargetOwnerId,
+                        castWeaponSpellCommand.TargetCoord,
+                        castWeaponSpellCommand.HandCardRuntimeId,
+                        castWeaponSpellCommand.HasDeployTarget,
+                        castWeaponSpellCommand.DeployTargetOwnerId,
+                        castWeaponSpellCommand.DeployTargetCoord);
                     break;
 
                 case CastPersistentResourceSpellCommand castPersistentResourceSpellCommand:

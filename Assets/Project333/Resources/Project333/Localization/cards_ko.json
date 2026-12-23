@@ -59,7 +59,7 @@
       "id": "Assassin",
       "name": "살수",
       "race": "인간",
-      "effect": "<b>은신</b>, 다른 유닛을 처치하면 <b>은신</b>한다."
+      "effect": "<b>출정</b>: 선택한 유닛에게 10 물리 데미지를 입힌다.\n다른 유닛을 처치하면 <b>은신</b>한다."
     },
     {
       "id": "BioEnhancer",
@@ -108,6 +108,12 @@
       "name": "대환단",
       "race": "",
       "effect": "마스터의 공격력을 증가시킨다."
+    },
+    {
+      "id": "DemonicSword",
+      "name": "마검",
+      "race": "",
+      "effect": "<b>무기, 흡혈</b>"
     },
     {
       "id": "EMP",
@@ -272,6 +278,12 @@
       "effect": "<b>속공</b>, 상대 소환물을 공격하여 파괴할 시, 공격력 또는 HP+33"
     },
     {
+      "id": "HolySword",
+      "name": "성검",
+      "race": "",
+      "effect": "<b>무기, 정화</b>"
+    },
+    {
       "id": "HuanShu",
       "name": "환술",
       "race": "",
@@ -344,6 +356,12 @@
       "effect": "선택한 유닛의 최대 체력을 증가시킨다."
     },
     {
+      "id": "Lightsaber",
+      "name": "광선검",
+      "race": "",
+      "effect": "<b>무기, 전력 소모:1</b>"
+    },
+    {
       "id": "MagicAmplificationCircle",
       "name": "마법 증폭진",
       "race": "",
@@ -401,7 +419,7 @@
       "id": "MasterAssassin",
       "name": "살문주",
       "race": "인간",
-      "effect": "<b>은신</b>, 다른 유닛을 처치하면 {gold}1을 얻고 <b>은신</b>한다."
+      "effect": "<b>출정</b>: 선택한 유닛에게 30 물리 데미지를 입힌다.\n다른 유닛을 처치하면 {gold}1을 얻고 <b>은신</b>한다."
     },
     {
       "id": "MerchantCaravan",
@@ -438,6 +456,12 @@
       "name": "나노머신",
       "race": "",
       "effect": "선택한 유닛(마스터 제외)은 내 턴 종료 시 체력을 회복한다."
+    },
+    {
+      "id": "Necronomicon",
+      "name": "네크로노미콘",
+      "race": "",
+      "effect": "<b>무기</b>, <b>출정</b>: 마스터를 제외한 유닛 하나에게 <b>소생</b>을 부여한다."
     },
     {
       "id": "Nuclear",

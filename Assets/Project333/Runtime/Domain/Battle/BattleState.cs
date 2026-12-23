@@ -23,6 +23,7 @@ namespace Project333.Runtime.Domain.Battle
             PersistentEffects = new List<PersistentEffectState>();
             ArmedTraps = new List<ArmedTrapState>();
             TrapEvents = new List<BattleTrapEvent>();
+            WeaponEvents = new List<BattleWeaponEvent>();
             ValuePopupEvents = new List<BattleValuePopupEvent>();
             CardDrawEvents = new List<BattleCardDrawEvent>();
             DiscardedDrawEvents = new List<BattleCardDrawEvent>();
@@ -61,6 +62,8 @@ namespace Project333.Runtime.Domain.Battle
         public List<ArmedTrapState> ArmedTraps { get; }
 
         public List<BattleTrapEvent> TrapEvents { get; }
+
+        public List<BattleWeaponEvent> WeaponEvents { get; }
 
         public List<BattleValuePopupEvent> ValuePopupEvents { get; }
 
@@ -184,6 +187,13 @@ namespace Project333.Runtime.Domain.Battle
         public void RecordTrapEvent(BattleTrapEvent trapEvent)
         {
             if (trapEvent != null) TrapEvents.Add(trapEvent);
+        }
+
+        public void ClearWeaponEvents() => WeaponEvents.Clear();
+
+        public void RecordWeaponEvent(BattleWeaponEvent weaponEvent)
+        {
+            if (weaponEvent != null) WeaponEvents.Add(weaponEvent);
         }
 
         public void ClearValuePopupEvents()

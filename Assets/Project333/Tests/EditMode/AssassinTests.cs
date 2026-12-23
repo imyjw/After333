@@ -35,7 +35,9 @@ namespace Project333.Tests.EditMode
             Assert.That(record.PhysicalDefense, Is.EqualTo(0));
             Assert.That(record.MagicDefense, Is.EqualTo(0));
             Assert.That(record.CanMove, Is.True);
-            Assert.That(record.HasHiding, Is.True);
+            Assert.That(record.HasHiding, Is.False);
+            Assert.That(record.SpecialEffectText, Is.EqualTo(AssassinRules.SpecialEffectText));
+            Assert.That(record.EffectText, Is.EqualTo(AssassinRules.EffectText));
             Assert.That(record.Races, Is.EqualTo(new[] { UnitRace.Human }));
 
             var asset = AssetDatabase.LoadAssetAtPath<UnitCardDefinitionAsset>(AssetPath);
@@ -44,10 +46,41 @@ namespace Project333.Tests.EditMode
             Assert.That(Resources.Load<Texture2D>("Project333/CardArtwork/Assassin"), Is.Not.Null);
 
             var definition = jsonDatabase.CreateProvider().GetRequired(AssassinRules.CardId);
+            Assert.That(definition.HasDeploy, Is.True);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(definition), Is.True);
             var lv3 = CardLevelStatRules.CalculateBonus(AssassinRules.CardId, 3);
             Assert.That(lv3.AttackBonus, Is.EqualTo(6));
             Assert.That(lv3.HpBonus, Is.EqualTo(6));
+        }
+
+        [Test]
+        public void Assassin_DeployKillsUnitEntersHiding_AndNonKillStaysRevealed()
+        {
+            var provider = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(DataPath)).CreateProvider();
+
+            // Case 1: Deploy 10 physical damage kills a 10 HP enemy unit -> enters Hiding.
+            var stateKill = CreateBattleState();
+            var victimCoord = new TileCoord(0, 0);
+            var victim = new UnitState(
+                "enemy-weak", "Goblin", PlayerId.AI, victimCoord,
+                AttackType.Melee, 10, 10, true, false, 0, races: new[] { UnitRace.Goblin });
+            stateKill.AIBoard.Place(victimCoord, victim);
+
+            var hiddenAssassin = SummonReadyAssassin(stateKill, provider, new TileCoord(1, 0), PlayerId.AI, victimCoord);
+
+            Assert.That(stateKill.AIBoard.GetOccupant(victimCoord), Is.Null);
+            Assert.That(hiddenAssassin.IsAlive, Is.True);
+            Assert.That(hiddenAssassin.IsHiding, Is.True);
+
+            // Case 2: Deploy hits enemy Master (does not kill a Unit) -> stays revealed.
+            var stateNoKill = CreateBattleState();
+            var masterHpBefore = stateNoKill.AI.Master.CurrentHp;
+
+            var revealedAssassin = SummonReadyAssassin(stateNoKill, provider, new TileCoord(1, 0), PlayerId.AI, stateNoKill.AI.Master.Position);
+
+            Assert.That(stateNoKill.AI.Master.CurrentHp, Is.EqualTo(masterHpBefore - AssassinRules.DeployPhysicalDamage));
+            Assert.That(revealedAssassin.IsAlive, Is.True);
+            Assert.That(revealedAssassin.IsHiding, Is.False);
         }
 
         [Test]
@@ -59,6 +92,7 @@ namespace Project333.Tests.EditMode
             var targetCoord = new TileCoord(1, 0);
 
             var assassin = SummonReadyAssassin(state, provider, assassinCoord);
+            assassin.ReenterHiding();
             Assert.That(assassin.IsHiding, Is.True);
 
             // Target has ATK 3 (counterattack leaves Assassin alive at 7 HP) and HP 15 (dies to Assassin).
@@ -84,7 +118,6 @@ namespace Project333.Tests.EditMode
             var targetCoord = new TileCoord(1, 0);
 
             var assassin = SummonReadyAssassin(state, provider, assassinCoord);
-            assassin.RevealHiding();
             Assert.That(assassin.IsHiding, Is.False);
 
             var rangedTarget = new UnitState(
@@ -108,6 +141,7 @@ namespace Project333.Tests.EditMode
             var targetCoord = new TileCoord(1, 0);
 
             var assassin = SummonReadyAssassin(state, provider, assassinCoord);
+            assassin.ReenterHiding();
             Assert.That(assassin.IsHiding, Is.True);
 
             // 25 * 2 critical = 50 damage, so 100 HP target survives at 50 HP.
@@ -133,6 +167,7 @@ namespace Project333.Tests.EditMode
             var buildingCoord = new TileCoord(1, 0);
 
             var assassin = SummonReadyAssassin(state, provider, assassinCoord);
+            assassin.ReenterHiding();
             Assert.That(assassin.IsHiding, Is.True);
 
             var building = new BuildingState(
@@ -186,11 +221,22 @@ namespace Project333.Tests.EditMode
         private static UnitState SummonReadyAssassin(
             BattleState state,
             ICardDefinitionProvider provider,
-            TileCoord coord)
+            TileCoord coord,
+            PlayerId? deployTargetOwnerId = null,
+            TileCoord? deployTargetCoord = null)
         {
             state.Player.Resources.Add(new ResourceSet(0, 10, 0, 0));
             state.Player.Hand.Add(AssassinRules.CardId);
-            var assassin = new PlayCardService(provider).PlayUnitCard(state, PlayerId.Player, AssassinRules.CardId, coord);
+            var targetOwner = deployTargetOwnerId ?? PlayerId.AI;
+            var targetCoord = deployTargetCoord ?? state.AI.Master.Position;
+            var assassin = new PlayCardService(provider).PlayUnitCard(
+                state,
+                PlayerId.Player,
+                AssassinRules.CardId,
+                coord,
+                hasDeployTarget: true,
+                deployTargetOwnerId: targetOwner,
+                deployTargetCoord: targetCoord);
             assassin.HasSummoningSickness = false;
             assassin.WasSummonedThisTurn = false;
             assassin.RemainingAttacksThisTurn = 1;

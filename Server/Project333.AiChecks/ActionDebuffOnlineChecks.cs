@@ -180,6 +180,9 @@ internal static class ActionDebuffOnlineChecks
         Reject(() => fixture.Session.ApplyCommand(new ServerCommand { ActorId = ToDto(owner), CommandType = ServerCommandType.Attack,
             ExpectedTurnNumber = fixture.State.TurnNumber, SourceCoord = Coord(fixture.Unit.Position), TargetCoord = Coord(target.Position),
             TargetOwnerId = ToDto(target.OwnerId), OccupantRuntimeId = fixture.Unit.RuntimeId }));
+        Reject(() => fixture.Session.ApplyCommand(new ServerCommand { ActorId = ToDto(owner), CommandType = ServerCommandType.MoveOccupant,
+            ExpectedTurnNumber = fixture.State.TurnNumber, SourceCoord = Coord(fixture.Unit.Position), TargetCoord = Coord(new TileCoord(4, 0)),
+            OccupantRuntimeId = fixture.Unit.RuntimeId }));
         Reject(() => fixture.Session.ApplyCommand(new ServerCommand { ActorId = ToDto(owner), CommandType = ServerCommandType.ActivateEffect,
             ExpectedTurnNumber = fixture.State.TurnNumber, SourceCoord = Coord(fixture.Plant.Position), OccupantRuntimeId = fixture.Plant.RuntimeId }));
         Require(AiBattleStateCopy.PositionKey(fixture.State) == key, "Rejected debuffed command consumed resources, attacks or timers.");

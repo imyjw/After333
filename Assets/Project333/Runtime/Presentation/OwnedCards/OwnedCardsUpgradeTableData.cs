@@ -37,7 +37,9 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 return Empty(false, After333Localization.T("collection.not_upgradeable"));
 
             var rows = new OwnedCardUpgradeRow[CardUpgradeRules.MaxLevel];
-            if (definition is UnitCardDefinition || definition is BuildingCardDefinition)
+            if (definition is UnitCardDefinition ||
+                definition is BuildingCardDefinition ||
+                definition is WeaponSpellCardDefinition)
             {
                 CardStatDisplay.TryCreate(definition, 0, out var previous);
                 for (var level = 1; level <= CardUpgradeRules.MaxLevel; level++)

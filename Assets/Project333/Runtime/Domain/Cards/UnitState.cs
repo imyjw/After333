@@ -34,7 +34,8 @@ namespace Project333.Runtime.Domain.Cards
             bool hasHiding = false,
             bool hasFlying = false,
             int spellPower = 0,
-            bool hasPiercing = false)
+            bool hasPiercing = false,
+            bool hasPurify = false)
             : base(
                 runtimeId,
                 cardId,
@@ -59,7 +60,8 @@ namespace Project333.Runtime.Domain.Cards
                 hasHiding,
                 hasFlying,
                 spellPower,
-                hasPiercing)
+                hasPiercing,
+                hasPurify)
         {
             IsScience = isScience;
             SciencePowerUpkeep = sciencePowerUpkeep;

@@ -17,5 +17,6 @@ public enum OnlineBattleCommandType
     EndTurn = 12,
     Surrender = 13,
         ActivateEffect = 14,
-        InstallTrap = 15
+        InstallTrap = 15,
+        CastWeaponSpell = 16
 }

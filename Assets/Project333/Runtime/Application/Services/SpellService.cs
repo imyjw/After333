@@ -167,6 +167,93 @@ namespace Project333.Runtime.Application.Services
                 handCardRuntimeId);
         }
 
+        public void CastWeaponSpell(
+            BattleState battleState,
+            PlayerId casterId,
+            string cardId,
+            PlayerId targetOwnerId,
+            TileCoord targetCoord,
+            string handCardRuntimeId = null,
+            bool hasDeployTarget = false,
+            PlayerId deployTargetOwnerId = default,
+            TileCoord deployTargetCoord = default)
+        {
+            if (string.IsNullOrWhiteSpace(cardId))
+            {
+                throw new ArgumentException("Weapon card id is required.", nameof(cardId));
+            }
+
+            var definition = GetRequiredDefinition<WeaponSpellCardDefinition>(cardId);
+            ValidateSpellCastPhase(battleState, casterId);
+
+            if (!WeaponRules.IsLegalTarget(battleState, casterId, targetOwnerId, targetCoord))
+            {
+                throw new InvalidOperationException("자신의 마스터만 지정할 수 있습니다.");
+            }
+
+            DeployEffectService.ValidateTargetBeforePlay(
+                battleState,
+                casterId,
+                definition.CardId,
+                hasDeployTarget,
+                deployTargetOwnerId,
+                deployTargetCoord);
+
+            var caster = battleState.GetPlayer(casterId);
+            var targetMaster = battleState.GetBoard(targetOwnerId).GetOccupant(targetCoord);
+            ConsumeSpellCard(caster, cardId, definition.Cost, handCardRuntimeId);
+
+            var resolvedAttack = WeaponRules.ResolveAttack(
+                definition.CardId,
+                definition.Attack,
+                _cardUpgradeLevelProvider.GetUpgradeLevel(casterId, definition.CardId));
+
+            var replacedWeapon = targetMaster.EquipWeapon(
+                definition.CardId,
+                resolvedAttack,
+                definition.Durability,
+                definition.AttackType,
+                definition.DamageType,
+                definition.SciencePowerUpkeep,
+                definition.HasLifeSteal,
+                definition.HasPurify);
+
+            if (replacedWeapon != null)
+            {
+                battleState.RecordWeaponEvent(new BattleWeaponEvent(
+                    BattleWeaponEventKind.Broken,
+                    casterId,
+                    replacedWeapon.CardId,
+                    targetMaster.Position,
+                    replacedWeapon.AttackBonus,
+                    0,
+                    replacedWeapon.MaxDurability,
+                    replacedWeapon.AttackType,
+                    replacedWeapon.DamageType,
+                    wasReplaced: true));
+            }
+
+            battleState.RecordWeaponEvent(new BattleWeaponEvent(
+                BattleWeaponEventKind.Equipped,
+                casterId,
+                definition.CardId,
+                targetMaster.Position,
+                resolvedAttack,
+                definition.Durability,
+                definition.Durability,
+                definition.AttackType,
+                definition.DamageType,
+                wasReplaced: replacedWeapon != null));
+
+            DeployEffectService.ResolveWeaponDeploy(
+                battleState,
+                casterId,
+                definition.CardId,
+                hasDeployTarget,
+                deployTargetOwnerId,
+                deployTargetCoord);
+        }
+
         private static void ValidateSpellCastPhase(BattleState battleState, PlayerId casterId)
         {
             if (battleState == null)

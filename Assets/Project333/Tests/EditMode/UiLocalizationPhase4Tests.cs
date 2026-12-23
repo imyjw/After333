@@ -152,14 +152,14 @@ namespace Project333.Tests.EditMode
                 Assert.That(line, Is.Not.Empty, context);
                 Assert.That(UiLocalizationSourceScan.ContainsHangul(line), Is.False, context);
                 Assert.That(line, Does.Not.Contain("battle.").And.Not.Contain("{"), context);
-                Assert.That(line, Does.Not.Contain("Erasure"), "망각 is shown as Oblivion (user 2026-12-18). " + context);
+                Assert.That(line, Does.Not.Contain("Erasure").And.Not.Contain("Oblivion"), "침묵 is shown as Silence/Silenced (user 2026-12-20). " + context);
 
                 var rows = CombatLogCompactRowModel.BuildRows(new[] { entry }, new[] { line }, EnglishName);
                 foreach (var row in rows)
                 {
                     var rowText = string.Join(" | ", new[] { row.PrimaryText, row.SecondaryText, row.BadgeText, row.SourceBadgeText, row.CollapsedSummaryText });
                     Assert.That(UiLocalizationSourceScan.ContainsHangul(rowText), Is.False, entry.EntryType + ": " + rowText);
-                    Assert.That(rowText, Does.Not.Contain("battle.").And.Not.Contain("Erasure"), entry.EntryType + ": " + rowText);
+                    Assert.That(rowText, Does.Not.Contain("battle.").And.Not.Contain("Erasure").And.Not.Contain("Oblivion"), entry.EntryType + ": " + rowText);
                 }
             }
 

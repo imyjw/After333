@@ -56,7 +56,11 @@ namespace Project333.Tests.EditMode
         {
             var stunnedGun = Building(canAttack: true);
             stunnedGun.ApplyStun(1);
-            Assert.That(BattleActionBlockReasons.DescribeOccupant(stunnedGun), Is.EqualTo("스턴 상태라 공격할 수 없습니다."));
+            Assert.That(BattleActionBlockReasons.DescribeOccupant(stunnedGun), Is.EqualTo("스턴 상태라 행동할 수 없습니다."));
+
+            var stunnedUnit = Unit(canMove: true);
+            stunnedUnit.ApplyStun(1);
+            Assert.That(BattleActionBlockReasons.DescribeOccupant(stunnedUnit), Is.EqualTo("스턴 상태라 행동할 수 없습니다."));
 
             var newGun = Building(canAttack: true);
             newGun.HasSummoningSickness = true;
@@ -68,7 +72,7 @@ namespace Project333.Tests.EditMode
 
             After333Localization.SetLanguage(GameLanguage.English, persist: false);
             Assert.That(BattleActionBlockReasons.DescribeOccupant(usedGun), Is.EqualTo("This unit has already attacked."));
-            Assert.That(BattleActionBlockReasons.DescribeOccupant(stunnedGun), Is.EqualTo("It is Stunned and cannot attack."));
+            Assert.That(BattleActionBlockReasons.DescribeOccupant(stunnedGun), Is.EqualTo("It is Stunned and cannot act."));
         }
 
         [Test]

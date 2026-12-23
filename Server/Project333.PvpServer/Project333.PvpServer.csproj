@@ -44,6 +44,7 @@
     <Compile Include="..\..\Assets\Project333\Runtime\Infrastructure\Data\ScriptedSpellCardDefinition.cs" Link="Shared\Infrastructure\Data\ScriptedSpellCardDefinition.cs" />
     <Compile Include="..\..\Assets\Project333\Runtime\Infrastructure\Data\SpellCardDefinition.cs" Link="Shared\Infrastructure\Data\SpellCardDefinition.cs" />
     <Compile Include="..\..\Assets\Project333\Runtime\Infrastructure\Data\TrapSpellCardDefinition.cs" Link="Shared\Infrastructure\Data\TrapSpellCardDefinition.cs" />
+    <Compile Include="..\..\Assets\Project333\Runtime\Infrastructure\Data\WeaponSpellCardDefinition.cs" Link="Shared\Infrastructure\Data\WeaponSpellCardDefinition.cs" />
     <Compile Include="..\..\Assets\Project333\Runtime\Infrastructure\Data\TrapReturnCardRules.cs" Link="Shared\Infrastructure\Data\TrapReturnCardRules.cs" />
     <Compile Include="..\..\Assets\Project333\Runtime\Infrastructure\Data\TrapMirrorFieldCardRules.cs" Link="Shared\Infrastructure\Data\TrapMirrorFieldCardRules.cs" />
     <Compile Include="..\..\Assets\Project333\Runtime\Infrastructure\Data\ReboundingQiCardRules.cs" Link="Shared\Infrastructure\Data\ReboundingQiCardRules.cs" />

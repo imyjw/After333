@@ -222,15 +222,16 @@ namespace Project333.Runtime.Application.Services
                     // Keep flat priority 70 for ordinary placements so round-robin interleaving across
                     // hand cards stays intact; only prioritize MagicAmplificationCircle ahead of magic spells this turn.
                     var tempBonus = _useSmartPruning && hand.IsTemporaryReplicate ? 4 : 0;
-                    for (var ci = 0; ci < candidateCoords.Count; ci++)
+                    if (DeployRules.RequiresTargetSelection(definition.CardId))
                     {
-                        var coord = candidateCoords[ci];
-                        if (definition is UnitCardDefinition)
-                            group.Add(new AiAction(70 + tempBonus, new PlayUnitCardCommand(hand.CardId, coord, hand.RuntimeId)));
-                        else
+                        AddDeployTargetedSummons(group, state, definition, hand.RuntimeId, candidateCoords, tempBonus, boostSpellAmpRear);
+                    }
+                    else
+                    {
+                        for (var ci = 0; ci < candidateCoords.Count; ci++)
                         {
-                            var bPrio = (boostSpellAmpRear && coord.Row == 1 ? 94 : 70) + tempBonus;
-                            group.Add(new AiAction(bPrio, new PlayBuildingCardCommand(hand.CardId, coord, hand.RuntimeId)));
+                            var coord = candidateCoords[ci];
+                            group.Add(CreateSummonAction(definition, hand.RuntimeId, coord, tempBonus, boostSpellAmpRear, 70, false, default, default));
                         }
                     }
                 }
@@ -256,6 +257,33 @@ namespace Project333.Runtime.Application.Services
                         { duplicate = true; break; }
                     if (!duplicate && state.AI.Master.IsAlive)
                         group.Add(new AiAction(80, new InstallTrapCommand(hand.CardId, hand.RuntimeId)));
+                }
+                else if (definition is WeaponSpellCardDefinition weapon)
+                {
+                    var master = state.AI.Master;
+                    if (master != null && WeaponRules.IsLegalTarget(state, PlayerId.AI, PlayerId.AI, master.Position))
+                    {
+                        var requiresDeploy = DeployRules.RequiresTargetSelection(weapon.CardId);
+                        var redundantSameWeapon = _useSmartPruning &&
+                            !hand.IsTemporaryReplicate &&
+                            !requiresDeploy &&
+                            master.HasEquippedWeapon &&
+                            string.Equals(master.EquippedWeaponCardId, weapon.CardId, StringComparison.Ordinal) &&
+                            master.EquippedWeaponDurability >= weapon.Durability;
+                        if (!redundantSameWeapon)
+                        {
+                            var tempBonus = _useSmartPruning && hand.IsTemporaryReplicate ? 4 : 0;
+                            if (requiresDeploy && DeployRules.HasAnyLegalTarget(state, PlayerId.AI, weapon.CardId))
+                            {
+                                AddDeployTargetedWeaponCasts(group, state, weapon, master.Position, hand.RuntimeId, tempBonus);
+                            }
+                            else
+                            {
+                                group.Add(new AiAction(86 + tempBonus,
+                                    new CastWeaponSpellCommand(hand.CardId, PlayerId.AI, master.Position, hand.RuntimeId)));
+                            }
+                        }
+                    }
                 }
                 else if (definition is PersistentResourceSpellCardDefinition)
                     group.Add(new AiAction(80 + (_useSmartPruning && hand.IsTemporaryReplicate ? 4 : 0), new CastPersistentResourceSpellCommand(hand.CardId, hand.RuntimeId)));
@@ -606,6 +634,222 @@ namespace Project333.Runtime.Application.Services
             }
 
             return selected.Count > 0 ? selected : emptySafe;
+        }
+
+        private static AiAction CreateSummonAction(
+            CardDefinition definition,
+            string handRuntimeId,
+            TileCoord coord,
+            int tempBonus,
+            bool boostSpellAmpRear,
+            int basePriority,
+            bool hasDeployTarget,
+            PlayerId deployTargetOwnerId,
+            TileCoord deployTargetCoord)
+        {
+            if (definition is UnitCardDefinition)
+            {
+                return new AiAction(
+                    basePriority + tempBonus,
+                    new PlayUnitCardCommand(definition.CardId, coord, handRuntimeId, hasDeployTarget, deployTargetOwnerId, deployTargetCoord));
+            }
+
+            var bPrio = (boostSpellAmpRear && coord.Row == 1 ? Math.Max(basePriority, 94) : basePriority) + tempBonus;
+            return new AiAction(
+                bPrio,
+                new PlayBuildingCardCommand(definition.CardId, coord, handRuntimeId, hasDeployTarget, deployTargetOwnerId, deployTargetCoord));
+        }
+
+        private static void AddDeployTargetedWeaponCasts(
+            List<AiAction> group,
+            BattleState state,
+            WeaponSpellCardDefinition weapon,
+            TileCoord masterCoord,
+            string handRuntimeId,
+            int tempBonus)
+        {
+            var allyTargets = new List<(TileCoord Coord, int Score)>();
+            var enemyTargets = new List<(TileCoord Coord, int Score)>();
+            foreach (var owner in new[] { PlayerId.AI, PlayerId.Player })
+            {
+                var board = state.GetBoard(owner);
+                foreach (var coord in Coordinates)
+                {
+                    if (!DeployRules.IsLegalTarget(state, PlayerId.AI, weapon.CardId, owner, coord))
+                    {
+                        continue;
+                    }
+
+                    var target = board.GetOccupant(coord);
+                    if (target == null) continue;
+                    var score = target.Attack * 3 + target.MaxHp;
+                    if (owner == PlayerId.AI) allyTargets.Add((coord, score));
+                    else enemyTargets.Add((coord, score));
+                }
+            }
+
+            if (allyTargets.Count > 0)
+            {
+                allyTargets.Sort((a, b) => b.Score.CompareTo(a.Score));
+                for (var i = 0; i < Math.Min(3, allyTargets.Count); i++)
+                {
+                    group.Add(new AiAction(
+                        90 + tempBonus - i,
+                        new CastWeaponSpellCommand(
+                            weapon.CardId,
+                            PlayerId.AI,
+                            masterCoord,
+                            handRuntimeId,
+                            hasDeployTarget: true,
+                            deployTargetOwnerId: PlayerId.AI,
+                            deployTargetCoord: allyTargets[i].Coord)));
+                }
+                return;
+            }
+
+            if (enemyTargets.Count > 0)
+            {
+                // Avoid helping strong enemy units; if forced to pick an enemy unit, pick the weakest one.
+                enemyTargets.Sort((a, b) => a.Score.CompareTo(b.Score));
+                group.Add(new AiAction(
+                    74 + tempBonus,
+                    new CastWeaponSpellCommand(
+                        weapon.CardId,
+                        PlayerId.AI,
+                        masterCoord,
+                        handRuntimeId,
+                        hasDeployTarget: true,
+                        deployTargetOwnerId: PlayerId.Player,
+                        deployTargetCoord: enemyTargets[0].Coord)));
+            }
+        }
+
+        private void AddDeployTargetedSummons(
+            List<AiAction> group,
+            BattleState state,
+            CardDefinition definition,
+            string handRuntimeId,
+            List<TileCoord> candidateCoords,
+            int tempBonus,
+            bool boostSpellAmpRear)
+        {
+            var deployDamage = DeployRules.GetDamageAmount(definition.CardId);
+            var isAssassinKillTrigger = definition.CardId == AssassinRules.CardId ||
+                                        definition.CardId == MasterAssassinRules.CardId;
+            var enemyTargets = new List<(PlayerId Owner, TileCoord Coord, int Priority, int TieScore)>();
+            var allyTargets = new List<(PlayerId Owner, TileCoord Coord, int Priority, int TieScore)>();
+
+            foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
+            {
+                var board = state.GetBoard(owner);
+                foreach (var coord in Coordinates)
+                {
+                    if (!DeployRules.IsLegalTarget(state, PlayerId.AI, definition.CardId, owner, coord))
+                        continue;
+                    var target = board.GetOccupant(coord);
+                    if (target == null) continue;
+
+                    var defense = target.IsDrained ? 0 : target.PhysicalDefense;
+                    var effectiveDamage = target.IsInvincible
+                        ? 0
+                        : Math.Max(0, (deployDamage - defense) * (target.IsDrained ? 3 : 1));
+                    var killsTarget = effectiveDamage >= target.CurrentHp && effectiveDamage > 0;
+
+                    if (owner == PlayerId.Player)
+                    {
+                        var prio = 72;
+                        var tieScore = effectiveDamage * 10;
+                        if (target.Kind == OccupantKind.Master)
+                        {
+                            prio = killsTarget ? 98 : 72;
+                            tieScore += killsTarget ? 10000 : 100;
+                        }
+                        else if (killsTarget)
+                        {
+                            prio = isAssassinKillTrigger ? 92 : 86;
+                            tieScore += 5000 + target.Attack * 20 + target.MaxHp * 5;
+                        }
+                        else
+                        {
+                            prio = 76;
+                            tieScore += target.Attack * 10 + (effectiveDamage > 0 ? 200 : 0);
+                        }
+                        enemyTargets.Add((owner, coord, prio, tieScore));
+                    }
+                    else
+                    {
+                        var hasDestruction = OccupantDestructionService.HasActiveDestructionEffect(target);
+                        if (_useSmartPruning && !hasDestruction)
+                        {
+                            allyTargets.Add((owner, coord, 55, 0));
+                        }
+                        else
+                        {
+                            var prio = hasDestruction && killsTarget ? 78 : 60;
+                            allyTargets.Add((owner, coord, prio, hasDestruction ? 500 : 0));
+                        }
+                    }
+                }
+            }
+
+            if (enemyTargets.Count == 0 && allyTargets.Count == 0)
+            {
+                for (var ci = 0; ci < candidateCoords.Count; ci++)
+                {
+                    group.Add(CreateSummonAction(definition, handRuntimeId, candidateCoords[ci], tempBonus, boostSpellAmpRear, 70, false, default, default));
+                }
+                return;
+            }
+
+            var selectedTargets = new List<(PlayerId Owner, TileCoord Coord, int Priority, int TieScore)>();
+            selectedTargets.AddRange(enemyTargets);
+            if (!_useSmartPruning || enemyTargets.Count == 0)
+            {
+                selectedTargets.AddRange(allyTargets);
+            }
+            else
+            {
+                for (var i = 0; i < allyTargets.Count; i++)
+                {
+                    if (allyTargets[i].TieScore > 0) selectedTargets.Add(allyTargets[i]);
+                }
+            }
+
+            selectedTargets.Sort((a, b) =>
+            {
+                var c = b.Priority.CompareTo(a.Priority);
+                if (c != 0) return c;
+                c = b.TieScore.CompareTo(a.TieScore);
+                if (c != 0) return c;
+                c = a.Owner.CompareTo(b.Owner);
+                if (c != 0) return c;
+                c = a.Coord.Row.CompareTo(b.Coord.Row);
+                if (c != 0) return c;
+                return a.Coord.Column.CompareTo(b.Coord.Column);
+            });
+
+            var maxTargets = _useSmartPruning ? Math.Min(selectedTargets.Count, 4) : selectedTargets.Count;
+            var maxCoordsForPrimary = candidateCoords.Count;
+            var maxCoordsForSecondary = _useSmartPruning ? Math.Min(candidateCoords.Count, 2) : candidateCoords.Count;
+
+            for (var ti = 0; ti < maxTargets; ti++)
+            {
+                var target = selectedTargets[ti];
+                var coordLimit = ti == 0 ? maxCoordsForPrimary : maxCoordsForSecondary;
+                for (var ci = 0; ci < coordLimit; ci++)
+                {
+                    group.Add(CreateSummonAction(
+                        definition,
+                        handRuntimeId,
+                        candidateCoords[ci],
+                        tempBonus,
+                        boostSpellAmpRear,
+                        target.Priority,
+                        true,
+                        target.Owner,
+                        target.Coord));
+                }
+            }
         }
 
         private static int TacticalTargetGroup(BattleState state, IBattleCommand command)

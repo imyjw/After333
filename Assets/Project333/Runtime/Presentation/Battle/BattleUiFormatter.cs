@@ -39,7 +39,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (occupant.IsErasure)
             {
-                statusLabels.Add("Oblivion");
+                statusLabels.Add("Silence");
             }
 
             if (occupant.IsStunned)

@@ -538,7 +538,10 @@ public sealed partial class BattleSession
                         new PlayUnitCardCommand(
                             command.CardId,
                             ToTileCoord(command.TargetCoord, "target"),
-                            command.HandCardRuntimeId));
+                            command.HandCardRuntimeId,
+                            command.HasDeployTarget,
+                            command.HasDeployTarget ? ToRuntimePlayerId(command.DeployTargetOwnerId) : default,
+                            command.HasDeployTarget ? ToTileCoord(command.DeployTargetCoord, "deployTarget") : default));
                     battleEvents.Add(CreateCardPlayedEvent(command, actorId));
                     CompleteTrapAwareSummonPresentation(battleEvents, beforeSnapshot, command.ActorId);
                     break;
@@ -547,13 +550,18 @@ public sealed partial class BattleSession
                 case ServerOnlineBattleCommandType.PlayBuildingCard:
                 {
                     var actorId = ToRuntimePlayerId(command.ActorId);
+                    var beforeSnapshot = CaptureBattleSnapshot(_battleFlowController.CurrentBattleState);
                     _battleFlowController.ExecuteCommand(
                         actorId,
                         new PlayBuildingCardCommand(
                             command.CardId,
                             ToTileCoord(command.TargetCoord, "target"),
-                            command.HandCardRuntimeId));
+                            command.HandCardRuntimeId,
+                            command.HasDeployTarget,
+                            command.HasDeployTarget ? ToRuntimePlayerId(command.DeployTargetOwnerId) : default,
+                            command.HasDeployTarget ? ToTileCoord(command.DeployTargetCoord, "deployTarget") : default));
                     battleEvents.Add(CreateCardPlayedEvent(command, actorId));
+                    CompleteTrapAwareSummonPresentation(battleEvents, beforeSnapshot, command.ActorId);
                     break;
                 }
 
@@ -569,6 +577,26 @@ public sealed partial class BattleSession
                             ToTileCoord(command.TargetCoord, "target"),
                             command.HandCardRuntimeId));
                     battleEvents.Add(CreateSpellCastEvent(command, SumDamageValuePopupEvents(), cardSpellDamage));
+                    AppendValuePopupEvents(battleEvents, command.ActorId);
+                    AppendRemovedOccupantEvents(battleEvents, beforeSnapshot, CaptureBattleSnapshot(_battleFlowController.CurrentBattleState));
+                    AppendBattleEndedEventIfNeeded(battleEvents);
+                    break;
+                }
+
+                case ServerOnlineBattleCommandType.CastWeaponSpell:
+                {
+                    var beforeSnapshot = CaptureBattleSnapshot(_battleFlowController.CurrentBattleState);
+                    _battleFlowController.ExecuteCommand(
+                        ToRuntimePlayerId(command.ActorId),
+                        new CastWeaponSpellCommand(
+                            command.CardId,
+                            ToRuntimePlayerId(command.TargetOwnerId),
+                            ToTileCoord(command.TargetCoord, "target"),
+                            command.HandCardRuntimeId,
+                            command.HasDeployTarget,
+                            command.HasDeployTarget ? ToRuntimePlayerId(command.DeployTargetOwnerId) : default,
+                            command.HasDeployTarget ? ToTileCoord(command.DeployTargetCoord, "deployTarget") : default));
+                    battleEvents.Add(CreateSpellCastEvent(command, 0, null));
                     AppendValuePopupEvents(battleEvents, command.ActorId);
                     AppendRemovedOccupantEvents(battleEvents, beforeSnapshot, CaptureBattleSnapshot(_battleFlowController.CurrentBattleState));
                     AppendBattleEndedEventIfNeeded(battleEvents);
@@ -1806,13 +1834,17 @@ public sealed partial class BattleSession
             }
 
             case PlayBuildingCardCommand playBuildingCardCommand:
+            {
+                var beforeSnapshot = CaptureBattleSnapshot(_battleFlowController.CurrentBattleState);
                 _battleFlowController.ExecuteCommand(actorId, playBuildingCardCommand);
                 battleEvents.Add(CreateCardPlayedEvent(
                     playBuildingCardCommand.CardId,
                     actorId,
                     actorDto,
                     playBuildingCardCommand.TargetCoord));
+                CompleteTrapAwareSummonPresentation(battleEvents, beforeSnapshot, actorDto);
                 break;
+            }
 
             case CastDamageSpellCommand castDamageSpellCommand:
             {
@@ -1825,6 +1857,22 @@ public sealed partial class BattleSession
                     castDamageSpellCommand.TargetOwnerId,
                     castDamageSpellCommand.TargetCoord,
                     SumDamageValuePopupEvents(), cardSpellDamage));
+                AppendValuePopupEvents(battleEvents, actorDto);
+                AppendRemovedOccupantEvents(battleEvents, beforeSnapshot, CaptureBattleSnapshot(_battleFlowController.CurrentBattleState));
+                AppendBattleEndedEventIfNeeded(battleEvents);
+                break;
+            }
+
+            case CastWeaponSpellCommand castWeaponSpellCommand:
+            {
+                var beforeSnapshot = CaptureBattleSnapshot(_battleFlowController.CurrentBattleState);
+                _battleFlowController.ExecuteCommand(actorId, castWeaponSpellCommand);
+                battleEvents.Add(CreateSpellCastEvent(
+                    castWeaponSpellCommand.CardId,
+                    actorDto,
+                    castWeaponSpellCommand.TargetOwnerId,
+                    castWeaponSpellCommand.TargetCoord,
+                    0, null));
                 AppendValuePopupEvents(battleEvents, actorDto);
                 AppendRemovedOccupantEvents(battleEvents, beforeSnapshot, CaptureBattleSnapshot(_battleFlowController.CurrentBattleState));
                 AppendBattleEndedEventIfNeeded(battleEvents);
@@ -1993,6 +2041,7 @@ public sealed partial class BattleSession
         commandType == ServerOnlineBattleCommandType.PlayUnitCard ||
         commandType == ServerOnlineBattleCommandType.PlayBuildingCard ||
         commandType == ServerOnlineBattleCommandType.CastDamageSpell ||
+        commandType == ServerOnlineBattleCommandType.CastWeaponSpell ||
         commandType == ServerOnlineBattleCommandType.CastPersistentResourceSpell ||
         commandType == ServerOnlineBattleCommandType.CastScriptedSpell ||
         commandType == ServerOnlineBattleCommandType.MoveOccupant ||
@@ -2989,6 +3038,7 @@ public sealed partial class BattleSession
             HuanShuOwnerTurnsRemaining: occupant.HuanShuOwnerTurnsRemaining,
             HuanShuEligibleAfterTurnNumber: occupant.HuanShuEligibleAfterTurnNumber,
             HasPiercing: occupant.HasPiercing,
+            HasPurify: occupant.HasPurify,
             IsDemonKingRevivalPending: occupant.IsDemonKingRevivalPending,
             DemonKingRevivalTurnStartsRemaining: occupant.DemonKingRevivalTurnStartsRemaining,
             DemonKingRevivalCountdownPlayerId: occupant.DemonKingRevivalCountdownPlayerId.ToString(),
@@ -2998,6 +3048,7 @@ public sealed partial class BattleSession
             LastActiveEffectTurnNumber: occupant.LastActiveEffectTurnNumber,
             LastPhoenixRevivalTurnNumber: occupant.LastPhoenixRevivalTurnNumber,
             ReviveUsed: occupant.ReviveUsed,
+            HasGrantedRevive: occupant.HasGrantedRevive,
             FalloutPlayerStacks: occupant.FalloutPlayerStacks,
             FalloutAiStacks: occupant.FalloutAiStacks,
             CombatStatBuffs: occupant.CombatStatBuffs
@@ -3012,7 +3063,16 @@ public sealed partial class BattleSession
             HasGrantedFlying: occupant.HasGrantedFlying,
             HasGrantedLifeSteal: occupant.HasGrantedLifeSteal,
             NanoMachineHealAmount: occupant.NanoMachineHealAmount,
-            ClosedDoorTurnEndsRemaining: occupant.ClosedDoorTurnEndsRemaining);
+            ClosedDoorTurnEndsRemaining: occupant.ClosedDoorTurnEndsRemaining,
+            EquippedWeaponCardId: occupant.EquippedWeaponCardId,
+            EquippedWeaponAttackBonus: occupant.EquippedWeaponAttackBonus,
+            EquippedWeaponDurability: occupant.EquippedWeaponDurability,
+            EquippedWeaponMaxDurability: occupant.EquippedWeaponMaxDurability,
+            EquippedWeaponAttackType: occupant.HasEquippedWeapon ? occupant.EquippedWeapon.AttackType.ToString() : string.Empty,
+            EquippedWeaponDamageType: occupant.HasEquippedWeapon ? occupant.EquippedWeapon.DamageType.ToString() : string.Empty,
+            EquippedWeaponSciencePowerUpkeep: occupant.EquippedWeaponSciencePowerUpkeep,
+            EquippedWeaponGrantsLifeSteal: occupant.HasWeaponLifeSteal,
+            EquippedWeaponGrantsPurify: occupant.HasWeaponPurify);
     }
 
     private static BattleSessionPersistentEffectSnapshot CreatePersistentEffectSnapshot(PersistentEffectState effect)
@@ -3280,13 +3340,15 @@ public sealed partial class BattleSession
                     snapshot.HasHiding,
                     snapshot.HasFlying,
                     snapshot.SpellPower,
-                    snapshot.HasPiercing);
+                    snapshot.HasPiercing,
+                    snapshot.HasPurify);
 
         occupant.CurrentHp = snapshot.CurrentHp;
         occupant.RestoreFallout(snapshot.FalloutPlayerStacks, snapshot.FalloutAiStacks);
         occupant.RestoreActiveEffectUsage(snapshot.LastActiveEffectTurnNumber);
         occupant.RestorePhoenixRevivalUsage(snapshot.LastPhoenixRevivalTurnNumber);
         occupant.RestoreReviveUsage(snapshot.ReviveUsed);
+        occupant.RestoreGrantedRevive(snapshot.HasGrantedRevive);
         occupant.RestoreCombatStatBuffs(
             (snapshot.CombatStatBuffs ?? Array.Empty<BattleSessionCombatStatBuffSnapshot>())
                 .Select(buff => new CombatStatBuffState(
@@ -3316,6 +3378,18 @@ public sealed partial class BattleSession
             snapshot.DemonKingRevivalCount);
         occupant.RestoreActionDebuffs(snapshot.StunTurnEndsRemaining, snapshot.FreezeTurnEndsRemaining);
         occupant.RestoreClosedDoorTraining(snapshot.ClosedDoorTurnEndsRemaining);
+        occupant.RestoreEquippedWeapon(
+            snapshot.EquippedWeaponCardId ?? string.Empty,
+            snapshot.EquippedWeaponAttackBonus,
+            snapshot.EquippedWeaponDurability,
+            snapshot.EquippedWeaponMaxDurability,
+            ParseAttackType(snapshot.EquippedWeaponAttackType, AttackType.Melee),
+            Enum.TryParse<DamageType>(snapshot.EquippedWeaponDamageType, ignoreCase: true, out var savedWeaponDamageType)
+                ? savedWeaponDamageType
+                : DamageType.None,
+            snapshot.EquippedWeaponSciencePowerUpkeep,
+            snapshot.EquippedWeaponGrantsLifeSteal,
+            snapshot.EquippedWeaponGrantsPurify);
         occupant.RestoreGrantedBerserker(snapshot.GrantedBerserkerBaselineHp);
         occupant.RestoreGrantedFlying(snapshot.HasGrantedFlying);
         occupant.RestoreGrantedLifeSteal(snapshot.HasGrantedLifeSteal);
@@ -3656,10 +3730,12 @@ public sealed partial class BattleSession
         {
             AppendAttackCombatLogs(attackEvent, battleEvents, beforeSnapshot);
             AppendHeroGrowthCombatLogs(beforeSnapshot, afterSnapshot);
+            AppendWeaponCombatLogs(beforeSnapshot);
         }
         else if (spellEvent != null)
         {
             AppendSpellCombatLogs(spellEvent, battleEvents, beforeSnapshot);
+            AppendWeaponCombatLogs(beforeSnapshot);
             AppendPersistentTriggerCombatLogs(isTurnEnd: false);
             AppendResourceChangeCombatLogs(beforeSnapshot);
         }
@@ -3704,6 +3780,7 @@ public sealed partial class BattleSession
                 TurnNumber = turnNumber
             });
             AppendResourceChangeCombatLogs(beforeSnapshot);
+            AppendWeaponCombatLogs(beforeSnapshot);
             AppendRobotFactoryGenerationCombatLogs(beforeSnapshot);
             AppendTimedBombCountdownCombatLogs(battleEvents);
             AppendPersistentTriggerCombatLogs(isTurnEnd: false);
@@ -4734,7 +4811,8 @@ public sealed partial class BattleSession
         if (remaining?.IsDemonKingRevivalPending == true &&
             (WasSummonTrapTriggered(allEvents, battleEvent.TargetRuntimeId) ||
              WasReflectedByTrap(allEvents, battleEvent.TargetRuntimeId) ||
-             battleEvent.ValueCause == BattleValueChangeCause.Spell))
+             battleEvent.ValueCause == BattleValueChangeCause.Spell ||
+             battleEvent.ValueCause == BattleValueChangeCause.Deploy))
         {
             killed = false;
         }
@@ -4878,12 +4956,27 @@ public sealed partial class BattleSession
             return BattleCombatLogCardSnapshotDto.CreateHandCard("Master", 3, 333, ownerId: sourceOwnerId);
         }
 
+        if (cause == BattleValueChangeCause.Deploy && !string.IsNullOrWhiteSpace(sourceRuntimeId))
+        {
+            var summonedCurrent = _battleFlowController?.CurrentBattleState?
+                .GetBoard(sourceOwnerId)
+                .EnumerateOccupants()
+                .FirstOrDefault(o => string.Equals(o.RuntimeId, sourceRuntimeId, StringComparison.Ordinal));
+            if (summonedCurrent != null)
+            {
+                var copy = BattleCombatLogCardSnapshotDto.Capture(summonedCurrent);
+                copy.OwnerId = sourceOwnerId;
+                return copy;
+            }
+        }
+
         if (cause == BattleValueChangeCause.BlueDragon ||
             cause == BattleValueChangeCause.GreenDragon ||
             cause == BattleValueChangeCause.RedDragon ||
             cause == BattleValueChangeCause.NuclearPowerPlant ||
             cause == BattleValueChangeCause.Piercing ||
-            cause == BattleValueChangeCause.LifeSteal)
+            cause == BattleValueChangeCause.LifeSteal ||
+            cause == BattleValueChangeCause.Deploy)
         {
             var occupant = beforeSnapshot?.Occupants.FirstOrDefault(o =>
                 o.OwnerId == sourceOwnerId &&
@@ -5305,6 +5398,56 @@ public sealed partial class BattleSession
                 TargetCardId = after.CardId,
                 AttackBonus = attackBonus,
                 HpBonus = hpBonus
+            });
+        }
+    }
+
+    private void AppendWeaponCombatLogs(ServerBattleSnapshot? beforeSnapshot)
+    {
+        var weaponEvents = _battleFlowController?.CurrentBattleState?.WeaponEvents;
+        if (weaponEvents == null || weaponEvents.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var weaponEvent in weaponEvents)
+        {
+            if (weaponEvent == null)
+            {
+                continue;
+            }
+
+            var master = _battleFlowController?.CurrentBattleState?.GetPlayer(weaponEvent.OwnerId).Master;
+            var masterPreview = beforeSnapshot?.FindByRuntimeId(master?.RuntimeId ?? string.Empty)?.Preview?.Clone();
+            if (masterPreview != null)
+            {
+                masterPreview.OwnerId = weaponEvent.OwnerId;
+            }
+
+            var weaponPreview = BattleCombatLogCardSnapshotDto.CreateSpellCard(
+                weaponEvent.CardId,
+                weaponEvent.OwnerId,
+                string.Empty);
+
+            AppendCombatLogRecord(new BattleCombatLogEntryDto
+            {
+                EntryType = weaponEvent.Kind == BattleWeaponEventKind.Equipped
+                    ? BattleCombatLogEntryType.WeaponEquipped
+                    : BattleCombatLogEntryType.WeaponBroken,
+                SourceOwnerId = weaponEvent.OwnerId,
+                TargetOwnerId = weaponEvent.OwnerId,
+                SourceCardId = weaponEvent.CardId,
+                TargetCardId = "Master",
+                TargetCoord = Project333.Runtime.Application.Online.TileCoordDto.FromDomain(weaponEvent.MasterCoord),
+                AttackBonus = weaponEvent.AttackBonus,
+                Amount = weaponEvent.Durability,
+                AttackType = weaponEvent.AttackType,
+                DamageType = weaponEvent.DamageType,
+                SourcePreview = weaponPreview,
+                TargetPreview = masterPreview,
+                TargetPreviews = masterPreview != null
+                    ? new List<BattleCombatLogCardSnapshotDto> { masterPreview.Clone() }
+                    : new List<BattleCombatLogCardSnapshotDto>()
             });
         }
     }
@@ -6147,6 +6290,7 @@ public sealed record BattleSessionOccupantSnapshot(
     int HuanShuOwnerTurnsRemaining = 0,
     int HuanShuEligibleAfterTurnNumber = 0,
     bool HasPiercing = false,
+    bool HasPurify = false,
     bool IsDemonKingRevivalPending = false,
     int DemonKingRevivalTurnStartsRemaining = 0,
     string DemonKingRevivalCountdownPlayerId = "",
@@ -6166,11 +6310,21 @@ public sealed record BattleSessionOccupantSnapshot(
     int FreezeTurnEndsRemaining = 0,
     int LastPhoenixRevivalTurnNumber = -1,
     bool ReviveUsed = false,
+    bool HasGrantedRevive = false,
     int GrantedBerserkerBaselineHp = 0,
     bool HasGrantedFlying = false,
     int NanoMachineHealAmount = 0,
     int ClosedDoorTurnEndsRemaining = 0,
-    bool HasGrantedLifeSteal = false);
+    bool HasGrantedLifeSteal = false,
+    string EquippedWeaponCardId = "",
+    int EquippedWeaponAttackBonus = 0,
+    int EquippedWeaponDurability = 0,
+    int EquippedWeaponMaxDurability = 0,
+    string EquippedWeaponAttackType = "",
+    string EquippedWeaponDamageType = "",
+    int EquippedWeaponSciencePowerUpkeep = 0,
+    bool EquippedWeaponGrantsLifeSteal = false,
+    bool EquippedWeaponGrantsPurify = false);
 
 public sealed record BattleSessionCombatStatBuffSnapshot(
     string SourceCardId,

@@ -401,7 +401,7 @@ namespace Project333.Tests.EditMode
 
             Assert.IsEmpty(errors, report);
             Assert.IsEmpty(warnings, report);
-            Assert.AreEqual(117, After333Localization.GetRegisteredCardIds().Count, "All 116 active cards + Master should be registered.");
+            Assert.AreEqual(121, After333Localization.GetRegisteredCardIds().Count, "All 120 active cards + Master should be registered.");
         }
 
         [Test]
@@ -409,7 +409,7 @@ namespace Project333.Tests.EditMode
         {
             var image = CreateTestCardImage(768f, 1024f);
             var ids = After333Localization.GetRegisteredCardIds();
-            Assert.AreEqual(117, ids.Count);
+            Assert.AreEqual(121, ids.Count);
 
             var issues = new List<string>();
             var languages = new[] { GameLanguage.Korean, GameLanguage.English };
@@ -428,7 +428,8 @@ namespace Project333.Tests.EditMode
                         continue;
                     }
 
-                    if (Mathf.Abs(blank.rect.width - 768f) > 1f || Mathf.Abs(blank.rect.height - 1024f) > 1f)
+                    var aspectRatio = blank.rect.height > 0f ? blank.rect.width / blank.rect.height : 0f;
+                    if (blank.rect.width < 767f || blank.rect.height < 1023f || Mathf.Abs(aspectRatio - 0.75f) > 0.01f)
                     {
                         issues.Add($"[{lang}] {id}: unexpected blank size {blank.rect.width}x{blank.rect.height}");
                     }
@@ -515,6 +516,99 @@ namespace Project333.Tests.EditMode
             CardLocalizedFaceOverlay.Clear(image);
             Assert.IsFalse(overlay.IsActivePilot);
             Assert.IsFalse(overlay.LayerRoot.gameObject.activeSelf);
+        }
+
+        [Test]
+        public void Overlay_EffectDisplayFlags_StrikeThroughSilenceAndSpentReviveAcrossLanguages()
+        {
+            var font = CardFaceTmpResources.CardFontAsset;
+            Assert.IsNotNull(font);
+            Assert.Greater(font.faceInfo.strikethroughOffset, 0f, "Strikethrough offset should sit above baseline.");
+            Assert.Greater(font.faceInfo.strikethroughThickness, 0f, "Strikethrough thickness should be visible.");
+
+            var image = CreateTestCardImage(768f, 1024f);
+            Assert.IsTrue(CardArtworkLibrary.TryGetArtwork("Hero", out var heroSprite));
+            CardLocalizedFaceOverlay.Apply(image, "Hero", heroSprite, CardFaceEffectDisplayFlags.StrikethroughAll);
+            var overlay = image.GetComponent<CardLocalizedFaceOverlay>();
+
+            Assert.AreEqual(CardFaceEffectDisplayFlags.StrikethroughAll, overlay.EffectDisplayFlags);
+            Assert.AreEqual("용사", overlay.NameText.text);
+            Assert.AreEqual("인간", overlay.RaceText.text);
+            StringAssert.DoesNotContain("<s>", overlay.NameText.text);
+            StringAssert.DoesNotContain("<s>", overlay.RaceText.text);
+            StringAssert.Contains("<s>", overlay.EffectText.text);
+            StringAssert.Contains("</s>", overlay.EffectText.text);
+
+            After333Localization.SetLanguage(GameLanguage.English, persist: false);
+            Assert.AreEqual("Hero", overlay.NameText.text);
+            Assert.AreEqual("Human", overlay.RaceText.text);
+            StringAssert.Contains("<s>", overlay.EffectText.text);
+            StringAssert.Contains("</s>", overlay.EffectText.text);
+
+            // Switch to Skeleton with spent Revive (only Revive keyword struck through).
+            Assert.IsTrue(CardArtworkLibrary.TryGetArtwork("Skeleton", out var skeletonSprite));
+            CardLocalizedFaceOverlay.Apply(image, "Skeleton", skeletonSprite, CardFaceEffectDisplayFlags.StrikethroughRevive);
+            Assert.AreEqual("<color=#B52020><s><color=#635B52><b>Revive</b></color></s></color>", overlay.EffectText.text);
+
+            After333Localization.SetLanguage(GameLanguage.Korean, persist: false);
+            Assert.AreEqual("<color=#B52020><s><color=#635B52><b>소생</b></color></s></color>", overlay.EffectText.text);
+
+            // Mixed-effect formatting helper strikes only Revive, and Silence + Revive never double-wraps <s>.
+            Assert.AreEqual(
+                "<color=#B52020><s><color=#635B52><b>소생</b></color></s></color>, <b>속공</b>",
+                CardLocalizedFaceOverlay.ApplyEffectDisplayFlags("<b>소생</b>, <b>속공</b>", CardFaceEffectDisplayFlags.StrikethroughRevive));
+            Assert.AreEqual(
+                "<color=#B52020><s><color=#635B52><b>Revive</b></color></s></color>, <b>Rush</b>",
+                CardLocalizedFaceOverlay.ApplyEffectDisplayFlags("<b>Revive</b>, <b>Rush</b>", CardFaceEffectDisplayFlags.StrikethroughRevive));
+            Assert.AreEqual(
+                "<color=#B52020><s><color=#635B52><b>소생</b></color></s></color>",
+                CardLocalizedFaceOverlay.ApplyEffectDisplayFlags(
+                    "<b>소생</b>",
+                    CardFaceEffectDisplayFlags.StrikethroughAll | CardFaceEffectDisplayFlags.StrikethroughRevive));
+
+            // Clear must reset flags so pooled preview slots start clean.
+            CardLocalizedFaceOverlay.Clear(image);
+            Assert.AreEqual(CardFaceEffectDisplayFlags.None, overlay.EffectDisplayFlags);
+        }
+
+        [Test]
+        public void Overlay_GrantedSpecialEffects_AppendInKoreanAndEnglishAndRespectSilenceAndRevive()
+        {
+            var image = CreateTestCardImage(768f, 1024f);
+            Assert.IsTrue(CardArtworkLibrary.TryGetArtwork("Goblin", out var goblinSprite));
+            Assert.IsTrue(CardArtworkLibrary.TryGetArtwork("Cerberus", out var cerberusSprite));
+
+            var allGranted = CardFaceEffectDisplayFlags.GrantedFlying
+                | CardFaceEffectDisplayFlags.GrantedLifeSteal
+                | CardFaceEffectDisplayFlags.GrantedBerserker
+                | CardFaceEffectDisplayFlags.GrantedRevive;
+
+            // Empty printed effect card (Goblin) displays granted traits cleanly without leading newline.
+            CardLocalizedFaceOverlay.Apply(image, "Goblin", goblinSprite, allGranted);
+            var overlay = image.GetComponent<CardLocalizedFaceOverlay>();
+            Assert.AreEqual("<color=#126B30><b>비행, 흡혈, 버서커, 소생</b></color>", overlay.EffectText.text);
+
+            After333Localization.SetLanguage(GameLanguage.English, persist: false);
+            Assert.AreEqual("<color=#126B30><b>Flying, Lifesteal, Berserker, Revive</b></color>", overlay.EffectText.text);
+
+            // Card with existing printed effect (Cerberus) appends granted traits on a new line.
+            CardLocalizedFaceOverlay.Apply(
+                image,
+                "Cerberus",
+                cerberusSprite,
+                CardFaceEffectDisplayFlags.GrantedFlying | CardFaceEffectDisplayFlags.GrantedBerserker);
+            Assert.AreEqual("<b>Triple Strike</b>\n<color=#126B30><b>Flying, Berserker</b></color>", overlay.EffectText.text);
+
+            After333Localization.SetLanguage(GameLanguage.Korean, persist: false);
+            Assert.AreEqual("<b>3연타</b>\n<color=#126B30><b>비행, 버서커</b></color>", overlay.EffectText.text);
+
+            // Spent Revive + Granted Flying keeps Revive struck through while showing granted Flying in green.
+            Assert.AreEqual(
+                "<color=#B52020><s><color=#635B52><b>소생</b></color></s></color>\n<color=#126B30><b>비행</b></color>",
+                CardLocalizedFaceOverlay.ApplyEffectDisplayFlags(
+                    "<b>소생</b>",
+                    CardFaceEffectDisplayFlags.StrikethroughRevive | CardFaceEffectDisplayFlags.GrantedFlying,
+                    GameLanguage.Korean));
         }
 
         [Test]

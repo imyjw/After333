@@ -365,6 +365,10 @@ namespace Project333.Runtime.Infrastructure.Data
                     ValidateTrapSpell(card, result, id);
                     break;
 
+                case JsonCardDefinitionKind.WeaponSpell:
+                    ValidateWeaponSpell(card, result, id);
+                    break;
+
                 default:
                     result.AddError($"Card '{id}' uses unsupported definitionType '{card.DefinitionType}'.");
                     break;
@@ -372,6 +376,7 @@ namespace Project333.Runtime.Infrastructure.Data
 
             ValidateReplicateText(card, result, id);
             ValidateTrapText(card, result, id);
+            ValidateWeaponText(card, result, id);
 
             if (string.Equals(card.Id, RobotFactoryService.CardId, StringComparison.Ordinal))
             {
@@ -401,6 +406,26 @@ namespace Project333.Runtime.Infrastructure.Data
             if (string.Equals(card.Id, RandomMachineRules.CardId, StringComparison.Ordinal))
             {
                 ValidateRandomMachine(card, result);
+            }
+
+            if (string.Equals(card.Id, LightsaberRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateLightsaber(card, result);
+            }
+
+            if (string.Equals(card.Id, DemonicSwordRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateDemonicSword(card, result);
+            }
+
+            if (string.Equals(card.Id, HolySwordRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateHolySword(card, result);
+            }
+
+            if (string.Equals(card.Id, NecronomiconRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateNecronomicon(card, result);
             }
 
             var mentionsRevive = !string.IsNullOrEmpty(card.SpecialEffectText) && card.SpecialEffectText.Contains(ReviveRules.SpecialEffectText);
@@ -1884,15 +1909,15 @@ namespace Project333.Runtime.Infrastructure.Data
             if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Human)
                 result.AddError("Assassin must have exactly the Human race.");
             if (card.EffectText != AssassinRules.EffectText || !string.IsNullOrWhiteSpace(card.EffectId) ||
-                card.SpecialEffectText != AssassinRules.SpecialEffectText || !card.HasHiding)
-                result.AddError("Assassin must have its kill-rehide effect text and Hiding (은신).");
+                card.SpecialEffectText != AssassinRules.SpecialEffectText || card.HasHiding)
+                result.AddError("Assassin must have its Deploy-damage and kill-rehide effect text, Deploy (출정), and no innate Hiding.");
             var gain = card.TurnStartResourceGain;
             if (card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal || card.HasRush ||
                 card.CanAttackOnSummon || card.HasReplicate || card.HasFlying || card.HasPiercing ||
                 card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
                 card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
                 card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
-                result.AddError("Assassin must have one ordinary attack, only Hiding, and no resource production or upkeep.");
+                result.AddError("Assassin must have one ordinary attack, Deploy only, and no resource production or upkeep.");
         }
 
         private static void ValidateMasterAssassin(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
@@ -1911,15 +1936,15 @@ namespace Project333.Runtime.Infrastructure.Data
             if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Human)
                 result.AddError("MasterAssassin must have exactly the Human race.");
             if (card.EffectText != MasterAssassinRules.EffectText || !string.IsNullOrWhiteSpace(card.EffectId) ||
-                card.SpecialEffectText != MasterAssassinRules.SpecialEffectText || !card.HasHiding)
-                result.AddError("MasterAssassin must have its kill-gold-and-rehide effect text and Hiding (은신).");
+                card.SpecialEffectText != MasterAssassinRules.SpecialEffectText || card.HasHiding)
+                result.AddError("MasterAssassin must have its Deploy-damage and kill-gold-and-rehide effect text, Deploy (출정), and no innate Hiding.");
             var gain = card.TurnStartResourceGain;
             if (card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal || card.HasRush ||
                 card.CanAttackOnSummon || card.HasReplicate || card.HasFlying || card.HasPiercing ||
                 card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
                 card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
                 card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
-                result.AddError("MasterAssassin must have one ordinary attack, only Hiding, and no resource production or upkeep.");
+                result.AddError("MasterAssassin must have one ordinary attack, Deploy only, and no resource production or upkeep.");
         }
 
         private static void ValidateGaebangBeggar(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
@@ -3311,6 +3336,16 @@ namespace Project333.Runtime.Infrastructure.Data
                 result.AddError($"Card '{id}' specialEffectText contains LifeSteal/흡혈 but hasLifeSteal is false.");
             }
 
+            var containsPurify = ContainsToken(text, PurifyRules.KeywordEn) || text.Contains(PurifyRules.KeywordKo);
+            if (card.HasPurify && !containsPurify)
+            {
+                result.AddError($"Card '{id}' has Purify but specialEffectText does not contain 'Purify' or '정화'.");
+            }
+            if (containsPurify && !card.HasPurify)
+            {
+                result.AddError($"Card '{id}' specialEffectText contains Purify/정화 but hasPurify is false.");
+            }
+
 
             if (ContainsToken(text, "Robot") || text.Contains("로봇"))
             {
@@ -3415,6 +3450,184 @@ namespace Project333.Runtime.Infrastructure.Data
             if (!card.HasTrap && (card.TrapTrigger != TrapTriggerType.None || card.TrapEffect != TrapEffectType.None ||
                 (card.TrapActivationCost != null && (card.TrapActivationCost.Mana != 0 || card.TrapActivationCost.Qi != 0 || card.TrapActivationCost.Power != 0 || card.TrapActivationCost.Gold != 0))))
                 result.AddError($"Card '{id}' must not carry trap activation metadata without Trap.");
+        }
+
+        private static void ValidateWeaponText(JsonCardDefinitionRecord card, CardDatabaseValidationResult result, string id)
+        {
+            var containsWeapon = (card.SpecialEffectText ?? string.Empty).Contains(WeaponRules.KeywordKo) ||
+                ContainsToken(card.SpecialEffectText ?? string.Empty, WeaponRules.KeywordEn);
+            if (card.HasWeapon != (card.DefinitionType == JsonCardDefinitionKind.WeaponSpell))
+                result.AddError($"Card '{id}' Weapon flag and definition kind must match.");
+            if (card.HasWeapon != containsWeapon)
+                result.AddError($"Card '{id}' Weapon flag and special-effect text must match.");
+            if (!card.HasWeapon && (card.Durability != 0 || !string.IsNullOrWhiteSpace(card.MasterWeaponVisualId)))
+                result.AddError($"Card '{id}' must not carry weapon metadata without Weapon.");
+        }
+
+        private static void ValidateWeaponSpell(JsonCardDefinitionRecord card, CardDatabaseValidationResult result, string id)
+        {
+            if (card.ChargeTileFootprint != ChargeTileFootprint.None)
+                result.AddError($"Weapon spell '{id}' must use None footprint.");
+            if (!WeaponRules.IsSupportedAttackType(card.AttackType))
+                result.AddError($"Weapon spell '{id}' requires Melee or Ranged attackType.");
+            if (!WeaponRules.IsSupportedDamageType(card.DamageType))
+                result.AddError($"Weapon spell '{id}' requires Physical, Magic, or Fixed damageType.");
+            if (card.Attack < 0)
+                result.AddError($"Weapon spell '{id}' cannot have negative attack.");
+            if (card.Durability <= 0)
+                result.AddError($"Weapon spell '{id}' requires positive durability.");
+            if (card.SciencePowerUpkeep < 0)
+                result.AddError($"Weapon spell '{id}' cannot have negative sciencePowerUpkeep.");
+
+            var text = card.SpecialEffectText ?? string.Empty;
+            var hasPowerConsumptionText = false;
+            foreach (var segment in text.Split(new[] { '\r', '\n', ',' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var label = segment.Trim();
+                if (!Regex.IsMatch(label, @"^전력\s*소모\s*:"))
+                {
+                    continue;
+                }
+
+                var match = Regex.Match(label, @"^전력\s*소모\s*:\s*([0-9]+)\s*$");
+                if (!match.Success || !int.TryParse(match.Groups[1].Value, out var amount) ||
+                    amount <= 0 || amount != card.SciencePowerUpkeep)
+                {
+                    result.AddError(
+                        $"Weapon spell '{id}' specialEffectText must use '전력 소모:{card.SciencePowerUpkeep}' matching positive sciencePowerUpkeep.");
+                    continue;
+                }
+
+                hasPowerConsumptionText = true;
+            }
+
+            if (card.SciencePowerUpkeep > 0 && !hasPowerConsumptionText)
+            {
+                result.AddError(
+                    $"Weapon spell '{id}' has sciencePowerUpkeep but specialEffectText does not contain '전력 소모:{card.SciencePowerUpkeep}'.");
+            }
+
+            var containsLifeSteal = ContainsToken(text, "LifeSteal") || text.Contains("흡혈");
+            if (card.HasLifeSteal != containsLifeSteal)
+            {
+                result.AddError($"Weapon spell '{id}' hasLifeSteal flag and specialEffectText (흡혈/LifeSteal) must match.");
+            }
+
+            var containsPurify = ContainsToken(text, PurifyRules.KeywordEn) || text.Contains(PurifyRules.KeywordKo);
+            if (card.HasPurify != containsPurify)
+            {
+                result.AddError($"Weapon spell '{id}' hasPurify flag and specialEffectText (정화/Purify) must match.");
+            }
+        }
+
+        private static void ValidateDemonicSword(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != DemonicSwordRules.DisplayName ||
+                card.DefinitionType != JsonCardDefinitionKind.WeaponSpell ||
+                !card.HasWeapon ||
+                !card.HasLifeSteal ||
+                card.HasPurify ||
+                card.Rarity != CardRarity.Rare ||
+                card.Affiliation != CardAffiliation.Fantasy ||
+                card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                card.Cost == null || card.Cost.Mana != DemonicSwordRules.ManaCost ||
+                card.Cost.Power != 0 || card.Cost.Qi != 0 || card.Cost.Gold != 0 ||
+                card.AttackType != AttackType.Melee ||
+                card.DamageType != DamageType.Physical ||
+                card.Attack != DemonicSwordRules.BaseAttack ||
+                card.Durability != DemonicSwordRules.BaseDurability ||
+                card.SciencePowerUpkeep != 0 ||
+                card.SpecialEffectText != DemonicSwordRules.SpecialEffectText ||
+                !string.IsNullOrWhiteSpace(card.EffectText) ||
+                card.HasReplicate ||
+                !card.IncludeInDraft ||
+                !card.IncludeInRewards)
+            {
+                result.AddError(
+                    "DemonicSword must be the released Fantasy Rare WeaponSpell 마검: Mana 4, Melee Physical, ATK 44, Durability 1, hasLifeSteal true, specialEffectText '무기, 흡혈', draft and rewards enabled.");
+            }
+        }
+
+        private static void ValidateHolySword(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != HolySwordRules.DisplayName ||
+                card.DefinitionType != JsonCardDefinitionKind.WeaponSpell ||
+                !card.HasWeapon ||
+                card.HasLifeSteal ||
+                !card.HasPurify ||
+                card.Rarity != CardRarity.Unique ||
+                card.Affiliation != CardAffiliation.Fantasy ||
+                card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                card.Cost == null || card.Cost.Mana != HolySwordRules.ManaCost ||
+                card.Cost.Power != 0 || card.Cost.Qi != 0 || card.Cost.Gold != 0 ||
+                card.AttackType != AttackType.Melee ||
+                card.DamageType != DamageType.Fixed ||
+                card.Attack != HolySwordRules.BaseAttack ||
+                card.Durability != HolySwordRules.BaseDurability ||
+                card.SciencePowerUpkeep != 0 ||
+                card.SpecialEffectText != HolySwordRules.SpecialEffectText ||
+                !string.IsNullOrWhiteSpace(card.EffectText) ||
+                card.HasReplicate ||
+                !card.IncludeInDraft ||
+                !card.IncludeInRewards)
+            {
+                result.AddError(
+                    "HolySword must be the released Fantasy Unique WeaponSpell 성검: Mana 3, Melee Fixed, ATK 33, Durability 3, hasPurify true, specialEffectText '무기, 정화', draft and rewards enabled.");
+            }
+        }
+
+        private static void ValidateNecronomicon(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != NecronomiconRules.DisplayName ||
+                card.DefinitionType != JsonCardDefinitionKind.WeaponSpell ||
+                !card.HasWeapon ||
+                card.HasLifeSteal ||
+                card.HasPurify ||
+                card.Rarity != CardRarity.Rare ||
+                card.Affiliation != CardAffiliation.Fantasy ||
+                card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                card.Cost == null || card.Cost.Mana != NecronomiconRules.ManaCost ||
+                card.Cost.Power != 0 || card.Cost.Qi != 0 || card.Cost.Gold != 0 ||
+                card.AttackType != AttackType.Ranged ||
+                card.DamageType != DamageType.Magic ||
+                card.Attack != NecronomiconRules.BaseAttack ||
+                card.Durability != NecronomiconRules.BaseDurability ||
+                card.SciencePowerUpkeep != 0 ||
+                card.SpecialEffectText != NecronomiconRules.SpecialEffectText ||
+                card.EffectText != NecronomiconRules.EffectText ||
+                card.HasReplicate ||
+                !card.IncludeInDraft ||
+                !card.IncludeInRewards)
+            {
+                result.AddError(
+                    "Necronomicon must be the released Fantasy Rare WeaponSpell 네크로노미콘: Mana 4, Ranged Magic, ATK 24, Durability 2, Deploy grant Revive, draft and rewards enabled.");
+            }
+        }
+
+        private static void ValidateLightsaber(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != LightsaberRules.DisplayName ||
+                card.DefinitionType != JsonCardDefinitionKind.WeaponSpell ||
+                !card.HasWeapon ||
+                card.Rarity != CardRarity.Common ||
+                card.Affiliation != CardAffiliation.ScienceCivilization ||
+                card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                card.Cost == null || card.Cost.Power != LightsaberRules.PowerCost ||
+                card.Cost.Mana != 0 || card.Cost.Qi != 0 || card.Cost.Gold != 0 ||
+                card.AttackType != AttackType.Melee ||
+                card.DamageType != DamageType.Physical ||
+                card.Attack != LightsaberRules.BaseAttack ||
+                card.Durability != LightsaberRules.BaseDurability ||
+                card.SciencePowerUpkeep != LightsaberRules.PowerUpkeep ||
+                card.SpecialEffectText != LightsaberRules.SpecialEffectText ||
+                !string.IsNullOrWhiteSpace(card.EffectText) ||
+                card.HasReplicate ||
+                !card.IncludeInDraft ||
+                !card.IncludeInRewards)
+            {
+                result.AddError(
+                    "Lightsaber must be the released Science Common WeaponSpell 광선검: Power 2, Melee Physical, ATK 25, Durability 2, sciencePowerUpkeep 1, specialEffectText '무기, 전력 소모:1', draft and rewards enabled.");
+            }
         }
 
         private static void ValidateTrapSpell(JsonCardDefinitionRecord card, CardDatabaseValidationResult result, string id)

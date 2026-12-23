@@ -168,7 +168,7 @@ namespace Project333.Runtime.Application.Services
                 .Append(',').Append(o.DemonKingRevivalCountdownPlayerId).Append(',').Append(o.DemonKingRevivalEligibleAfterTurnNumber)
                 .Append(',').Append(o.FalloutPlayerStacks).Append(',').Append(o.FalloutAiStacks)
                 .Append(',').Append(o.LastActiveEffectTurnNumber)
-                .Append(',').Append(o.LastPhoenixRevivalTurnNumber).Append(',').Append(o.ReviveUsed)
+                .Append(',').Append(o.LastPhoenixRevivalTurnNumber).Append(',').Append(o.ReviveUsed).Append(',').Append(o.HasGrantedRevive)
                 .Append(',').Append(o.TurnStartResourceGain.Mana).Append(',').Append(o.TurnStartResourceGain.Qi)
                 .Append(',').Append(o.TurnStartResourceGain.Power).Append(',').Append(o.TurnStartResourceGain.Gold);
             if (o is UnitState u) key.Append(',').Append(string.Join("|", u.Races)).Append(',').Append(u.SciencePowerUpkeep);

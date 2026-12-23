@@ -10,6 +10,7 @@ using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Domain.Board;
 using Project333.Runtime.Domain.Cards;
 using Project333.Runtime.Presentation.Battle;
+using Project333.Runtime.Presentation.Localization;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -475,6 +476,169 @@ namespace Project333.Tests.EditMode
             var actual = Stat(name).rectTransform.anchoredPosition;
             Assert.That(actual.x, Is.EqualTo(expected.x).Within(0.01f));
             Assert.That(actual.y, Is.EqualTo(expected.y).Within(0.01f));
+        }
+
+        [Test]
+        public void Show_SilencedOccupantStrikesThroughEffectTextOnly_AndLiveRefreshesWithoutLeakingToNextPreview()
+        {
+            After333Localization.ResetForTests(GameLanguage.Korean);
+            try
+            {
+                var hero = new UnitState("hero-silence", "Hero", PlayerId.Player, new TileCoord(0, 0),
+                    AttackType.Melee, 33, 33, true, false, 0, hasRush: true, races: new[] { UnitRace.Human });
+                _tile.Present(hero);
+
+                Assert.That(_view.TryShowCurrentCardPreview(), Is.True);
+                var overlay = TileTextView.VisibleCardPreviewArtwork.GetComponent<CardLocalizedFaceOverlay>();
+                Assert.That(overlay, Is.Not.Null);
+                Assert.That(overlay.EffectDisplayFlags, Is.EqualTo(CardFaceEffectDisplayFlags.None));
+                Assert.That(overlay.EffectText.text, Does.Not.Contain("<s>"));
+
+                // Applying Silence live-updates the open long-press preview with strikethrough on Effect only.
+                hero.ApplyErasure();
+                RefreshPreview();
+                Assert.That(overlay.EffectDisplayFlags, Is.EqualTo(CardFaceEffectDisplayFlags.StrikethroughAll));
+                Assert.That(overlay.NameText.text, Does.Not.Contain("<s>"));
+                Assert.That(overlay.RaceText.text, Does.Not.Contain("<s>"));
+                Assert.That(overlay.EffectText.text, Does.Contain("<s>").And.Contain("</s>"));
+
+                // Closing and opening a non-silenced Hero must not keep stale strikethrough.
+                _view.HideCurrentCardPreview();
+                var freshHero = new UnitState("hero-fresh", "Hero", PlayerId.Player, new TileCoord(0, 0),
+                    AttackType.Melee, 33, 33, true, false, 0, hasRush: true, races: new[] { UnitRace.Human });
+                _tile.Present(freshHero);
+                Assert.That(_view.TryShowCurrentCardPreview(), Is.True);
+                Assert.That(overlay.EffectDisplayFlags, Is.EqualTo(CardFaceEffectDisplayFlags.None));
+                Assert.That(overlay.EffectText.text, Does.Not.Contain("<s>"));
+            }
+            finally
+            {
+                _view.HideCurrentCardPreview();
+                After333Localization.ResetForTests(GameLanguage.Korean);
+            }
+        }
+
+        [Test]
+        public void Show_SpentReviveStrikesThroughSkeletonEffect_ClearsOnNecronomiconRegrant_AndDoesNotAffectOtherCards()
+        {
+            After333Localization.ResetForTests(GameLanguage.Korean);
+            try
+            {
+                var skeleton = new UnitState("skel-revive", "Skeleton", PlayerId.Player, new TileCoord(0, 0),
+                    AttackType.Melee, 10, 10, true, false, 0, races: new[] { UnitRace.Undead });
+                _tile.Present(skeleton);
+
+                Assert.That(_view.TryShowCurrentCardPreview(), Is.True);
+                var overlay = TileTextView.VisibleCardPreviewArtwork.GetComponent<CardLocalizedFaceOverlay>();
+                Assert.That(overlay, Is.Not.Null);
+                Assert.That(overlay.EffectText.text, Is.EqualTo("<b>소생</b>"));
+
+                // After reviving once, no Revive remains -> strikethrough appears in Korean and English.
+                Assert.That(skeleton.TryTriggerRevive(), Is.True);
+                RefreshPreview();
+                Assert.That(overlay.EffectDisplayFlags, Is.EqualTo(CardFaceEffectDisplayFlags.StrikethroughRevive));
+                Assert.That(overlay.EffectText.text, Is.EqualTo("<color=#B52020><s><color=#635B52><b>소생</b></color></s></color>"));
+
+                After333Localization.SetLanguage(GameLanguage.English, persist: false);
+                Assert.That(overlay.EffectText.text, Is.EqualTo("<color=#B52020><s><color=#635B52><b>Revive</b></color></s></color>"));
+
+                // Necronomicon re-grants Revive -> remaining Revive exists again -> strikethrough clears.
+                skeleton.GrantRevive();
+                RefreshPreview();
+                Assert.That(overlay.EffectDisplayFlags, Is.EqualTo(CardFaceEffectDisplayFlags.None));
+                Assert.That(overlay.EffectText.text, Is.EqualTo("<b>Revive</b>"));
+
+                // Triggering the re-granted Revive brings strikethrough back.
+                After333Localization.SetLanguage(GameLanguage.Korean, persist: false);
+                Assert.That(skeleton.TryTriggerRevive(), Is.True);
+                RefreshPreview();
+                Assert.That(overlay.EffectDisplayFlags, Is.EqualTo(CardFaceEffectDisplayFlags.StrikethroughRevive));
+                Assert.That(overlay.EffectText.text, Is.EqualTo("<color=#B52020><s><color=#635B52><b>소생</b></color></s></color>"));
+
+                // Non-Revive unit (Cerberus) that used a Necronomicon-granted Revive must NOT strike through its own Triple Strike.
+                _view.HideCurrentCardPreview();
+                var cerberus = new UnitState("cerb-revive", "Cerberus", PlayerId.Player, new TileCoord(0, 0),
+                    AttackType.Melee, 15, 25, true, false, 0, hitsPerAttack: 3, races: new[] { UnitRace.Beast });
+                cerberus.GrantRevive();
+                Assert.That(cerberus.TryTriggerRevive(), Is.True);
+                _tile.Present(cerberus);
+                Assert.That(_view.TryShowCurrentCardPreview(), Is.True);
+                Assert.That(overlay.EffectDisplayFlags, Is.EqualTo(CardFaceEffectDisplayFlags.None));
+                Assert.That(overlay.EffectText.text, Is.EqualTo("<b>3연타</b>"));
+            }
+            finally
+            {
+                _view.HideCurrentCardPreview();
+                After333Localization.ResetForTests(GameLanguage.Korean);
+            }
+        }
+
+        [Test]
+        public void Show_GrantedSpecialEffects_AppearInPreviewLiveAndClearOnSilenceOrRevive()
+        {
+            After333Localization.ResetForTests(GameLanguage.Korean);
+            try
+            {
+                var cerberus = new UnitState("cerb-granted", "Cerberus", PlayerId.Player, new TileCoord(0, 0),
+                    AttackType.Melee, 15, 25, true, false, 0, hitsPerAttack: 3, races: new[] { UnitRace.Beast });
+                _tile.Present(cerberus);
+
+                Assert.That(_view.TryShowCurrentCardPreview(), Is.True);
+                var overlay = TileTextView.VisibleCardPreviewArtwork.GetComponent<CardLocalizedFaceOverlay>();
+                Assert.That(overlay.EffectText.text, Is.EqualTo("<b>3연타</b>"));
+
+                // Grant Flying (Jetpack), Lifesteal (StarAbsorbingTome), Berserker (KillingStar), Revive (Necronomicon).
+                cerberus.GrantFlying();
+                cerberus.GrantLifeSteal();
+                cerberus.GrantBerserker();
+                cerberus.GrantRevive();
+                RefreshPreview();
+                Assert.That(overlay.EffectText.text,
+                    Is.EqualTo("<b>3연타</b>\n<color=#126B30><b>비행, 흡혈, 버서커, 소생</b></color>"));
+
+                After333Localization.SetLanguage(GameLanguage.English, persist: false);
+                var enEffect = overlay.EffectText.text;
+                Assert.That(enEffect, Does.StartWith("<b>Triple Strike</b>\n<color=#126B30><b>Flying, Lifesteal,"));
+                Assert.That(enEffect, Does.Contain("Berserker, Revive</b></color>"));
+
+                // Silence removes granted traits and strikes through the printed effect.
+                After333Localization.SetLanguage(GameLanguage.Korean, persist: false);
+                cerberus.ApplyErasure();
+                RefreshPreview();
+                Assert.That(overlay.EffectDisplayFlags, Is.EqualTo(CardFaceEffectDisplayFlags.StrikethroughAll));
+                Assert.That(overlay.EffectText.text,
+                    Is.EqualTo("<color=#B52020><s><color=#635B52><b>3연타</b></color></s></color>"));
+
+                // Skeleton (innate Revive) with spent Revive + Jetpack Flying + Necronomicon re-grant must not duplicate Revive.
+                _view.HideCurrentCardPreview();
+                var skeleton = new UnitState("skel-granted", "Skeleton", PlayerId.Player, new TileCoord(0, 0),
+                    AttackType.Melee, 10, 10, true, false, 0, races: new[] { UnitRace.Undead });
+                Assert.That(skeleton.TryTriggerRevive(), Is.True);
+                skeleton.GrantFlying();
+                _tile.Present(skeleton);
+                Assert.That(_view.TryShowCurrentCardPreview(), Is.True);
+                Assert.That(overlay.EffectText.text,
+                    Is.EqualTo("<color=#B52020><s><color=#635B52><b>소생</b></color></s></color>\n<color=#126B30><b>비행</b></color>"));
+
+                skeleton.GrantRevive();
+                RefreshPreview();
+                Assert.That(overlay.EffectText.text,
+                    Is.EqualTo("<b>소생</b>\n<color=#126B30><b>비행</b></color>"));
+
+                // Vanilla Goblin (no printed effect) + Jetpack shows only the granted trait cleanly.
+                _view.HideCurrentCardPreview();
+                var goblin = new UnitState("goblin-granted", "Goblin", PlayerId.Player, new TileCoord(0, 0),
+                    AttackType.Melee, 10, 10, true, false, 0);
+                goblin.GrantFlying();
+                _tile.Present(goblin);
+                Assert.That(_view.TryShowCurrentCardPreview(), Is.True);
+                Assert.That(overlay.EffectText.text, Is.EqualTo("<color=#126B30><b>비행</b></color>"));
+            }
+            finally
+            {
+                _view.HideCurrentCardPreview();
+                After333Localization.ResetForTests(GameLanguage.Korean);
+            }
         }
     }
 }

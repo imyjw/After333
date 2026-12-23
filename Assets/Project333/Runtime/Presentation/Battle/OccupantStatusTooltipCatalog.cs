@@ -25,6 +25,30 @@ namespace Project333.Runtime.Presentation.Battle
             var isEn = After333Localization.IsEnglish;
             var entries = new List<OccupantSpecialEffectTooltip>();
             AddStatBuffs(entries, occupant, isEn);
+            if (occupant.HasEquippedWeapon)
+            {
+                var weaponName = ResolveWeaponName(occupant.EquippedWeaponCardId, cardDefinitionResolver, isEn);
+                var extras = string.Empty;
+                if (occupant.EquippedWeaponSciencePowerUpkeep > 0)
+                {
+                    extras += isEn
+                        ? $", Power Upkeep: {occupant.EquippedWeaponSciencePowerUpkeep}"
+                        : $", 전력 소모:{occupant.EquippedWeaponSciencePowerUpkeep}";
+                }
+                if (occupant.HasWeaponLifeSteal)
+                {
+                    extras += isEn ? ", Lifesteal" : ", 흡혈";
+                }
+                if (occupant.HasWeaponPurify)
+                {
+                    extras += isEn ? ", Purify" : ", 정화";
+                }
+                Add(entries,
+                    isEn
+                        ? $"Weapon ({weaponName}): ATK +{occupant.EquippedWeaponAttackBonus}, Durability {occupant.EquippedWeaponDurability}/{occupant.EquippedWeaponMaxDurability}{extras}"
+                        : $"무기({weaponName}): 공격력 +{occupant.EquippedWeaponAttackBonus}, 내구도 {occupant.EquippedWeaponDurability}/{occupant.EquippedWeaponMaxDurability}{extras}",
+                    OccupantTooltipKind.Buff);
+            }
             if (occupant.NanoMachineHealAmount > 0)
                 Add(entries,
                     isEn
@@ -52,9 +76,9 @@ namespace Project333.Runtime.Presentation.Battle
                     isEn ? "Drained: Cannot act, effects/defense disabled, takes 3x damage" : "방전:모든 행동 불가 및 모든 효과·방어력 무효화, 받는 데미지 3배",
                     OccupantTooltipKind.Debuff);
             if (occupant.IsErasure)
-                Add(entries, isEn ? "Oblivion" : "망각", OccupantTooltipKind.Debuff);
+                Add(entries, isEn ? "Silence" : "침묵", OccupantTooltipKind.Debuff);
             if (occupant.IsStunned)
-                Add(entries, isEn ? "Stun: Cannot attack, counterattack, or use Active" : "스턴:공격·반격·액티브 불가", OccupantTooltipKind.Debuff);
+                Add(entries, isEn ? "Stun: Cannot attack, counterattack, move, or use Active" : "스턴:공격·반격·이동·액티브 불가", OccupantTooltipKind.Debuff);
             if (occupant.IsFrozen)
                 Add(entries, isEn ? "Frozen: Cannot attack, counterattack, use Active, move, or block" : "빙결:공격·반격·액티브 발동·이동·전열 차단 불가", OccupantTooltipKind.Debuff);
             if (occupant.IsUnderHuanShu)
@@ -457,6 +481,29 @@ namespace Project333.Runtime.Presentation.Battle
             var result = new List<string>();
             foreach (var pair in counts) result.Add(pair.Key + (pair.Value > 1 ? $" ×{pair.Value}" : string.Empty));
             return result;
+        }
+
+        private static string ResolveWeaponName(
+            string cardId,
+            Func<string, CardDefinition> cardDefinitionResolver,
+            bool isEn)
+        {
+            if (string.IsNullOrWhiteSpace(cardId))
+            {
+                return isEn ? "Weapon" : "무기";
+            }
+
+            var fallback = cardId;
+            if (cardDefinitionResolver != null)
+            {
+                var def = cardDefinitionResolver(cardId);
+                if (def != null && !string.IsNullOrWhiteSpace(def.DisplayName))
+                {
+                    fallback = def.DisplayName;
+                }
+            }
+
+            return After333Localization.ResolveUiCardName(cardId, fallback);
         }
 
         private static void Add(List<OccupantSpecialEffectTooltip> entries, string title, OccupantTooltipKind kind)

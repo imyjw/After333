@@ -1546,6 +1546,22 @@ namespace Project333.Runtime.Presentation.Battle
                     row.BadgeColor = HealBadgeColor;
                     return row;
 
+                case BattleCombatLogEntryType.WeaponEquipped:
+                    row.Owner = ToRowOwner(entry.TargetOwnerId);
+                    row.Icon = CombatLogRowIcon.Buff;
+                    row.PrimaryText = $"{coloredSource} → {coloredTarget}";
+                    row.BadgeText = $"ATK +{Math.Max(0, entry.AttackBonus)} ({Math.Max(0, entry.Amount)})";
+                    row.BadgeColor = GoldColor;
+                    return row;
+
+                case BattleCombatLogEntryType.WeaponBroken:
+                    row.Owner = ToRowOwner(entry.TargetOwnerId);
+                    row.Icon = CombatLogRowIcon.Skull;
+                    row.PrimaryText = coloredSource;
+                    row.BadgeText = After333Localization.T("battle.row_weapon_broken");
+                    row.BadgeColor = KillBadgeColor;
+                    return row;
+
                 case BattleCombatLogEntryType.HeroGrowth:
                     row.Owner = ToRowOwner(entry.TargetOwnerId);
                     row.Icon = CombatLogRowIcon.Buff;
@@ -1615,9 +1631,9 @@ namespace Project333.Runtime.Presentation.Battle
                 case BattleCombatLogEntryType.FreezeCleared:
                     return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, After333Localization.IsEnglish ? "Frozen Cleared" : "빙결 해제", true);
                 case BattleCombatLogEntryType.ErasureApplied:
-                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, After333Localization.IsEnglish ? "Oblivion" : "망각", false);
+                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, After333Localization.IsEnglish ? "Silence" : "침묵", false);
                 case BattleCombatLogEntryType.ErasureCleared:
-                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, After333Localization.IsEnglish ? "Oblivion Cleared" : "망각 해제", true);
+                    return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, After333Localization.IsEnglish ? "Silence Cleared" : "침묵 해제", true);
                 case BattleCombatLogEntryType.HidingApplied:
                     return BuildStatusRow(row, entry.TargetOwnerId, coloredTarget, After333Localization.IsEnglish ? "Stealth" : "은신", false);
                 case BattleCombatLogEntryType.HidingRevealed:
@@ -1844,6 +1860,9 @@ namespace Project333.Runtime.Presentation.Battle
                 BattleValueChangeCause.Fallout => isEn ? "Fallout" : "낙진",
                 BattleValueChangeCause.BiochemicalBomb => isEn ? "Biochemical Bomb" : "생화학폭탄",
                 BattleValueChangeCause.DeckExhaustion => isEn ? "Deck Empty" : "덱 고갈",
+                BattleValueChangeCause.Deploy => string.IsNullOrWhiteSpace(sourceName)
+                    ? (isEn ? "Deploy" : "출정")
+                    : (isEn ? $"{sourceName} (Deploy)" : $"{sourceName} (출정)"),
                 BattleValueChangeCause.Spell => sourceName,
                 _ => string.IsNullOrWhiteSpace(sourceName) ? (isEn ? "Effect" : "효과") : sourceName
             };

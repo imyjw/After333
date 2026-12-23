@@ -1392,9 +1392,16 @@ namespace Project333.Runtime.Application.Services
                 EndTurnCommand => "end",
                 AttackCommand a => $"atk:{a.AttackerCoord.Column},{a.AttackerCoord.Row}->{a.TargetCoord.Column},{a.TargetCoord.Row}",
                 MoveOccupantCommand m => $"mov:{m.From.Column},{m.From.Row}->{m.To.Column},{m.To.Row}",
-                PlayUnitCardCommand u => $"unit:{u.CardId}@{u.TargetCoord.Column},{u.TargetCoord.Row}",
-                PlayBuildingCardCommand b => $"bld:{b.CardId}@{b.TargetCoord.Column},{b.TargetCoord.Row}",
+                PlayUnitCardCommand u => u.HasDeployTarget
+                    ? $"unit:{u.CardId}@{u.TargetCoord.Column},{u.TargetCoord.Row}->{u.DeployTargetOwnerId}:{u.DeployTargetCoord.Column},{u.DeployTargetCoord.Row}"
+                    : $"unit:{u.CardId}@{u.TargetCoord.Column},{u.TargetCoord.Row}",
+                PlayBuildingCardCommand b => b.HasDeployTarget
+                    ? $"bld:{b.CardId}@{b.TargetCoord.Column},{b.TargetCoord.Row}->{b.DeployTargetOwnerId}:{b.DeployTargetCoord.Column},{b.DeployTargetCoord.Row}"
+                    : $"bld:{b.CardId}@{b.TargetCoord.Column},{b.TargetCoord.Row}",
                 CastDamageSpellCommand d => $"dmg:{d.CardId}->{d.TargetOwnerId}:{d.TargetCoord.Column},{d.TargetCoord.Row}",
+                CastWeaponSpellCommand w => w.HasDeployTarget
+                    ? $"wpn:{w.CardId}->{w.TargetOwnerId}:{w.TargetCoord.Column},{w.TargetCoord.Row}|dep:{w.DeployTargetOwnerId}:{w.DeployTargetCoord.Column},{w.DeployTargetCoord.Row}"
+                    : $"wpn:{w.CardId}->{w.TargetOwnerId}:{w.TargetCoord.Column},{w.TargetCoord.Row}",
                 CastScriptedSpellCommand s => s.HasTarget
                     ? $"scr:{s.CardId}->{s.TargetOwnerId}:{s.TargetCoord.Column},{s.TargetCoord.Row}"
                     : $"scr:{s.CardId}",

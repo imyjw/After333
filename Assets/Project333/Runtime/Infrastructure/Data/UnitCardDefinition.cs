@@ -38,7 +38,8 @@ namespace Project333.Runtime.Infrastructure.Data
             int spellPower = 0,
             InvincibleDurationType invincibleDuration = InvincibleDurationType.None,
             int invincibleOwnerTurns = 0,
-            bool hasPiercing = false)
+            bool hasPiercing = false,
+            bool hasPurify = false)
             : base(cardId, displayName, CardType.Unit, cost, includeInDraft, hasReplicate)
         {
             if (sealboundOwnerTurnStarts < 0)
@@ -78,6 +79,7 @@ namespace Project333.Runtime.Infrastructure.Data
             InvincibleDuration = invincibleDuration;
             InvincibleOwnerTurns = invincibleOwnerTurns;
             HasPiercing = hasPiercing;
+            HasPurify = hasPurify;
         }
 
         public AttackType AttackType { get; }
@@ -107,6 +109,7 @@ namespace Project333.Runtime.Infrastructure.Data
         public InvincibleDurationType InvincibleDuration { get; }
         public int InvincibleOwnerTurns { get; }
         public bool HasPiercing { get; }
+        public bool HasPurify { get; }
 
         private static void ValidateInvincible(
             InvincibleDurationType duration,

@@ -40,14 +40,25 @@ namespace Project333.Runtime.Application.Services
             PlayerId playerId,
             string cardId,
             TileCoord targetCoord,
-            string handCardRuntimeId = null)
+            string handCardRuntimeId = null,
+            bool hasDeployTarget = false,
+            PlayerId deployTargetOwnerId = default,
+            TileCoord deployTargetCoord = default)
         {
             ValidateCommonPlayRequirements(battleState, playerId, cardId, targetCoord, handCardRuntimeId);
 
             var definition = _cardDefinitionProvider.GetRequired(cardId) as UnitCardDefinition
                 ?? throw new InvalidOperationException("The specified card is not a unit card.");
 
-            return PlayUnitCardInternal(battleState, playerId, definition, targetCoord, handCardRuntimeId);
+            return PlayUnitCardInternal(
+                battleState,
+                playerId,
+                definition,
+                targetCoord,
+                handCardRuntimeId,
+                hasDeployTarget,
+                deployTargetOwnerId,
+                deployTargetCoord);
         }
 
         public BuildingState PlayBuildingCard(
@@ -55,14 +66,25 @@ namespace Project333.Runtime.Application.Services
             PlayerId playerId,
             string cardId,
             TileCoord targetCoord,
-            string handCardRuntimeId = null)
+            string handCardRuntimeId = null,
+            bool hasDeployTarget = false,
+            PlayerId deployTargetOwnerId = default,
+            TileCoord deployTargetCoord = default)
         {
             ValidateCommonPlayRequirements(battleState, playerId, cardId, targetCoord, handCardRuntimeId);
 
             var definition = _cardDefinitionProvider.GetRequired(cardId) as BuildingCardDefinition
                 ?? throw new InvalidOperationException("The specified card is not a building card.");
 
-            return PlayBuildingCardInternal(battleState, playerId, definition, targetCoord, handCardRuntimeId);
+            return PlayBuildingCardInternal(
+                battleState,
+                playerId,
+                definition,
+                targetCoord,
+                handCardRuntimeId,
+                hasDeployTarget,
+                deployTargetOwnerId,
+                deployTargetCoord);
         }
 
         private UnitState PlayUnitCardInternal(
@@ -70,12 +92,17 @@ namespace Project333.Runtime.Application.Services
             PlayerId playerId,
             UnitCardDefinition definition,
             TileCoord targetCoord,
-            string handCardRuntimeId)
+            string handCardRuntimeId,
+            bool hasDeployTarget,
+            PlayerId deployTargetOwnerId,
+            TileCoord deployTargetCoord)
         {
             battleState.ClearSummonedOccupant();
             var playerState = battleState.GetPlayer(playerId);
             EnsureCardCanBeAfforded(playerState, definition);
             EnsureSummonTargetIsValid(battleState, playerId, targetCoord);
+            DeployEffectService.ValidateTargetBeforePlay(
+                battleState, playerId, definition.CardId, hasDeployTarget, deployTargetOwnerId, deployTargetCoord);
 
             var upgradeLevel = _cardUpgradeLevelProvider.GetUpgradeLevel(playerId, definition.CardId);
             var unit = new UnitState(
@@ -104,7 +131,8 @@ namespace Project333.Runtime.Application.Services
                 hasHiding: definition.HasHiding,
                 hasFlying: definition.HasFlying,
                 spellPower: definition.SpellPower,
-                hasPiercing: definition.HasPiercing);
+                hasPiercing: definition.HasPiercing,
+                hasPurify: definition.HasPurify);
 
             playerState.Resources.Spend(definition.Cost);
             if (!playerState.Hand.Remove(definition.CardId, handCardRuntimeId))
@@ -132,6 +160,12 @@ namespace Project333.Runtime.Application.Services
                 battleState.ActivePlayerId);
 
             battleState.RecordSummonedOccupant(unit);
+            // User rule 2026-12-20: 4-1 summon-cancel/silence traps -> 4-2 Deploy -> 4-3 other summon traps (SummonTrap).
+            var skipDeploy = TrapService.TryResolvePreDeploySummonTraps(battleState, unit);
+            if (!skipDeploy)
+            {
+                DeployEffectService.Resolve(battleState, unit, hasDeployTarget, deployTargetOwnerId, deployTargetCoord);
+            }
             TrapService.TryResolveAcceptedUnitSummon(battleState, unit);
 
             return unit;
@@ -142,12 +176,17 @@ namespace Project333.Runtime.Application.Services
             PlayerId playerId,
             BuildingCardDefinition definition,
             TileCoord targetCoord,
-            string handCardRuntimeId)
+            string handCardRuntimeId,
+            bool hasDeployTarget,
+            PlayerId deployTargetOwnerId,
+            TileCoord deployTargetCoord)
         {
             battleState.ClearSummonedOccupant();
             var playerState = battleState.GetPlayer(playerId);
             EnsureCardCanBeAfforded(playerState, definition);
             EnsureSummonTargetIsValid(battleState, playerId, targetCoord);
+            DeployEffectService.ValidateTargetBeforePlay(
+                battleState, playerId, definition.CardId, hasDeployTarget, deployTargetOwnerId, deployTargetCoord);
 
             var upgradeLevel = _cardUpgradeLevelProvider.GetUpgradeLevel(playerId, definition.CardId);
             var building = new BuildingState(
@@ -190,6 +229,12 @@ namespace Project333.Runtime.Application.Services
                 definition.InvincibleOwnerTurns,
                 battleState.TurnNumber,
                 battleState.ActivePlayerId);
+
+            var skipDeploy = TrapService.TryResolvePreDeploySummonTraps(battleState, building);
+            if (!skipDeploy)
+            {
+                DeployEffectService.Resolve(battleState, building, hasDeployTarget, deployTargetOwnerId, deployTargetCoord);
+            }
 
             return building;
         }

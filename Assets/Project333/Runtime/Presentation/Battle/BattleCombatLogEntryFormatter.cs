@@ -192,6 +192,12 @@ namespace Project333.Runtime.Presentation.Battle
                 case BattleCombatLogEntryType.HandFullDiscarded:
                     return After333Localization.Tf("battle.log_hand_full_discard", FormatPossessiveOwner(entry.SourceOwnerId), sourceName);
 
+                case BattleCombatLogEntryType.WeaponEquipped:
+                    return After333Localization.Tf("battle.log_weapon_equipped", FormatPossessiveOwner(entry.TargetOwnerId), targetName, sourceName, Math.Max(0, entry.AttackBonus), Math.Max(0, entry.Amount));
+
+                case BattleCombatLogEntryType.WeaponBroken:
+                    return After333Localization.Tf("battle.log_weapon_broken", FormatPossessiveOwner(entry.TargetOwnerId), sourceName);
+
                 case BattleCombatLogEntryType.CardDrawn:
                     return After333Localization.Tf("battle.log_drawn", sourceName, FormatOwner(entry.SourceOwnerId), Math.Max(1, entry.Amount));
 
@@ -280,6 +286,7 @@ namespace Project333.Runtime.Presentation.Battle
                 BattleValueChangeCause.Fallout => After333Localization.T("battle.cause_fallout"),
                 BattleValueChangeCause.BiochemicalBomb => After333Localization.T("battle.cause_biochemical"),
                 BattleValueChangeCause.DeckExhaustion => After333Localization.T("battle.cause_deck_empty"),
+                BattleValueChangeCause.Deploy => After333Localization.Tf("battle.cause_deploy", sourceName),
                 BattleValueChangeCause.Spell => After333Localization.Tf("battle.cause_named", sourceName),
                 _ => After333Localization.T("battle.cause_card")
             };

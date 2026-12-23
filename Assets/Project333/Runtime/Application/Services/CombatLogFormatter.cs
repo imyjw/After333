@@ -36,6 +36,7 @@ namespace Project333.Runtime.Application.Services
                 PlayUnitCardCommand playUnitCardCommand => $"{actorId} played '{playUnitCardCommand.CardId}' to {playUnitCardCommand.TargetCoord}.",
                 PlayBuildingCardCommand playBuildingCardCommand => $"{actorId} played '{playBuildingCardCommand.CardId}' to {playBuildingCardCommand.TargetCoord}.",
                 CastDamageSpellCommand castDamageSpellCommand => $"{actorId} cast '{castDamageSpellCommand.CardId}' on {castDamageSpellCommand.TargetOwnerId} {castDamageSpellCommand.TargetCoord}.",
+                CastWeaponSpellCommand castWeaponSpellCommand => $"{actorId} equipped weapon '{ResolveCardName(castWeaponSpellCommand.CardId, cardNameResolver)}'.",
                 CastScriptedSpellCommand scriptedSpellCommand => FormatScriptedSpell(actorId,
                     scriptedSpellCommand, battleState, cardNameResolver),
                 CastPersistentResourceSpellCommand castPersistentResourceSpellCommand => $"{actorId} cast persistent spell '{castPersistentResourceSpellCommand.CardId}'.",

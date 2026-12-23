@@ -215,11 +215,11 @@ namespace Project333.Tests.EditMode
             Assert.AreEqual("카드팩 7개 (일반 2 · 희귀도 5) · 카드 35장", content.CardSummaryText);
             Assert.AreEqual("일반 카드팩 (1/2)", content.PackGroups[0].Title);
             Assert.AreEqual("일반 카드팩 (2/2)", content.PackGroups[1].Title);
-            Assert.AreEqual("승수 달성 보너스 팩 (커먼 5장 확정)", content.PackGroups[2].Title);
-            Assert.AreEqual("승수 달성 보너스 팩 (언커먼 5장 확정)", content.PackGroups[3].Title);
-            Assert.AreEqual("레어 카드팩 (레어 5장 확정)", content.PackGroups[4].Title);
-            Assert.AreEqual("유니크 카드팩 (유니크 5장 확정)", content.PackGroups[5].Title);
-            Assert.AreEqual("전설 카드팩 (전설 5장 확정)", content.PackGroups[6].Title);
+            Assert.AreEqual("커먼 카드팩", content.PackGroups[2].Title);
+            Assert.AreEqual("언커먼 카드팩", content.PackGroups[3].Title);
+            Assert.AreEqual("레어 카드팩", content.PackGroups[4].Title);
+            Assert.AreEqual("유니크 카드팩", content.PackGroups[5].Title);
+            Assert.AreEqual("전설 카드팩", content.PackGroups[6].Title);
             Assert.AreEqual(2, content.PackGroups[0].Cards[0].Count);
             Assert.AreEqual("카드-Goblin", content.PackGroups[0].Cards[0].Label);
             Assert.AreEqual("완성 카드 2장 → 골드", content.SurplusRowLabel);
@@ -260,8 +260,8 @@ namespace Project333.Tests.EditMode
             Assert.AreEqual("카드팩 26개 (일반 17 · 희귀도 9) · 카드 130장", content.CardSummaryText);
             Assert.AreEqual("일반 카드팩 (1/17)", content.PackGroups[0].Title);
             Assert.AreEqual("일반 카드팩 (17/17)", content.PackGroups[16].Title);
-            Assert.AreEqual("전설 카드팩 (전설 5장 확정) (1/5)", content.PackGroups[21].Title);
-            Assert.AreEqual("전설 카드팩 (전설 5장 확정) (5/5)", content.PackGroups[25].Title);
+            Assert.AreEqual("전설 카드팩 (1/5)", content.PackGroups[21].Title);
+            Assert.AreEqual("전설 카드팩 (5/5)", content.PackGroups[25].Title);
         }
 
         [Test]
@@ -291,11 +291,11 @@ namespace Project333.Tests.EditMode
             Assert.AreEqual("general_5", content.Rows[0].CardId);
             Assert.AreEqual("일반 카드팩", content.Rows[0].Label);
             Assert.AreEqual(17, content.Rows[0].Count);
-            Assert.AreEqual("승수 달성 보너스 팩 (커먼 5장 확정)", content.Rows[1].Label);
-            Assert.AreEqual("승수 달성 보너스 팩 (언커먼 5장 확정)", content.Rows[2].Label);
-            Assert.AreEqual("레어 카드팩 (레어 5장 확정)", content.Rows[3].Label);
-            Assert.AreEqual("유니크 카드팩 (유니크 5장 확정)", content.Rows[4].Label);
-            Assert.AreEqual("전설 카드팩 (전설 5장 확정)", content.Rows[5].Label);
+            Assert.AreEqual("커먼 카드팩", content.Rows[1].Label);
+            Assert.AreEqual("언커먼 카드팩", content.Rows[2].Label);
+            Assert.AreEqual("레어 카드팩", content.Rows[3].Label);
+            Assert.AreEqual("유니크 카드팩", content.Rows[4].Label);
+            Assert.AreEqual("전설 카드팩", content.Rows[5].Label);
             Assert.AreEqual(5, content.Rows[5].Count);
             Assert.IsEmpty(content.EmptyMessage);
         }

@@ -99,6 +99,99 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
+        public void Attack_MeleePiercingRearMaster_DoesNotPierceHiddenFrontUnit()
+        {
+            // User scenario 2026-12-20: Huashan Elder (melee Piercing) attacks enemy Master on rear row (2,1)
+            // while hidden MasterAssassin stands in front at (2,0). Only the rear Master takes damage;
+            // the hidden front unit is untouched and keeps Hiding.
+            var battleState = CreateBattleState();
+            var elder = CreateUnit(
+                "huashan-elder",
+                PlayerId.Player,
+                new TileCoord(0, 0),
+                AttackType.Melee,
+                attack: 25,
+                maxHp: 30,
+                hasPiercing: true);
+            var hiddenFront = CreateUnit(
+                "hidden-front-assassin",
+                PlayerId.AI,
+                new TileCoord(2, 0),
+                AttackType.Melee,
+                attack: 15,
+                maxHp: 10,
+                hasHiding: true);
+            PrepareAttacker(elder);
+            battleState.PlayerBoard.Place(elder.Position, elder);
+            battleState.AIBoard.Place(hiddenFront.Position, hiddenFront);
+
+            var aiMaster = battleState.AI.Master;
+            var masterHpBefore = aiMaster.CurrentHp;
+
+            new AttackService().Attack(battleState, PlayerId.Player, elder.Position, aiMaster.Position);
+
+            Assert.That(aiMaster.CurrentHp, Is.EqualTo(masterHpBefore - 25));
+            Assert.That(battleState.AIBoard.GetOccupant(hiddenFront.Position), Is.SameAs(hiddenFront));
+            Assert.That(hiddenFront.CurrentHp, Is.EqualTo(10));
+            Assert.That(hiddenFront.IsHiding, Is.True, "Melee Piercing on rear row must not hit or reveal the front unit.");
+            Assert.That(battleState.ValuePopupEvents.Any(v => v.Cause == BattleValueChangeCause.Piercing), Is.False);
+        }
+
+        [Test]
+        public void Attack_MeleePiercingFrontTarget_StillPiercesToRearUnit()
+        {
+            var battleState = CreateBattleState();
+            var elder = CreateUnit(
+                "huashan-elder",
+                PlayerId.Player,
+                new TileCoord(0, 0),
+                AttackType.Melee,
+                attack: 12,
+                maxHp: 30,
+                hasPiercing: true);
+            var front = CreateUnit("front", PlayerId.AI, new TileCoord(1, 0), AttackType.Melee, 0, 20);
+            var rear = CreateUnit("rear-hidden", PlayerId.AI, new TileCoord(1, 1), AttackType.Melee, 0, 20, hasHiding: true);
+            PrepareAttacker(elder);
+            battleState.PlayerBoard.Place(elder.Position, elder);
+            battleState.AIBoard.Place(front.Position, front);
+            battleState.AIBoard.Place(rear.Position, rear);
+
+            new AttackService().Attack(battleState, PlayerId.Player, elder.Position, front.Position);
+
+            Assert.That(front.CurrentHp, Is.EqualTo(8));
+            Assert.That(rear.CurrentHp, Is.EqualTo(8));
+            Assert.That(rear.IsHiding, Is.False);
+            Assert.That(battleState.ValuePopupEvents.Single(v => v.Cause == BattleValueChangeCause.Piercing).Amount, Is.EqualTo(12));
+        }
+
+        [Test]
+        public void Attack_FlyingMeleePiercingRearTarget_DoesNotPierceFrontUnit()
+        {
+            var battleState = CreateBattleState();
+            var attacker = CreateUnit(
+                "flying-melee-piercing",
+                PlayerId.Player,
+                new TileCoord(0, 0),
+                AttackType.Melee,
+                attack: 10,
+                maxHp: 30,
+                hasPiercing: true,
+                hasFlying: true);
+            var front = CreateUnit("front", PlayerId.AI, new TileCoord(1, 0), AttackType.Melee, 0, 20);
+            var rear = CreateUnit("rear", PlayerId.AI, new TileCoord(1, 1), AttackType.Melee, 0, 20);
+            PrepareAttacker(attacker);
+            battleState.PlayerBoard.Place(attacker.Position, attacker);
+            battleState.AIBoard.Place(front.Position, front);
+            battleState.AIBoard.Place(rear.Position, rear);
+
+            new AttackService().Attack(battleState, PlayerId.Player, attacker.Position, rear.Position);
+
+            Assert.That(rear.CurrentHp, Is.EqualTo(10));
+            Assert.That(front.CurrentHp, Is.EqualTo(20), "Melee Piercing never pierces from rear row into front row.");
+            Assert.That(battleState.ValuePopupEvents.Any(v => v.Cause == BattleValueChangeCause.Piercing), Is.False);
+        }
+
+        [Test]
         public void Attack_MultihitPiercingAppliesPerHitAndLifeStealUsesActualFrontAndRearHpLoss()
         {
             var battleState = CreateBattleState();

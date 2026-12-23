@@ -123,7 +123,7 @@ namespace Project333.Runtime.Application.Gateways
             switch (command)
             {
                 case PlayUnitCardCommand playUnitCardCommand:
-                    return CreateCardTargetMessage(
+                    var unitMessage = CreateCardTargetMessage(
                         serverActorId,
                         OnlineBattleCommandType.PlayUnitCard,
                         playUnitCardCommand.CardId,
@@ -131,9 +131,16 @@ namespace Project333.Runtime.Application.Gateways
                         default,
                         playUnitCardCommand.TargetCoord,
                         false);
+                    if (playUnitCardCommand.HasDeployTarget)
+                    {
+                        unitMessage.HasDeployTarget = true;
+                        unitMessage.DeployTargetOwnerId = ToServerOwnerId(playUnitCardCommand.DeployTargetOwnerId);
+                        unitMessage.DeployTargetCoord = TileCoordDto.FromDomain(playUnitCardCommand.DeployTargetCoord);
+                    }
+                    return unitMessage;
 
                 case PlayBuildingCardCommand playBuildingCardCommand:
-                    return CreateCardTargetMessage(
+                    var buildingMessage = CreateCardTargetMessage(
                         serverActorId,
                         OnlineBattleCommandType.PlayBuildingCard,
                         playBuildingCardCommand.CardId,
@@ -141,6 +148,13 @@ namespace Project333.Runtime.Application.Gateways
                         default,
                         playBuildingCardCommand.TargetCoord,
                         false);
+                    if (playBuildingCardCommand.HasDeployTarget)
+                    {
+                        buildingMessage.HasDeployTarget = true;
+                        buildingMessage.DeployTargetOwnerId = ToServerOwnerId(playBuildingCardCommand.DeployTargetOwnerId);
+                        buildingMessage.DeployTargetCoord = TileCoordDto.FromDomain(playBuildingCardCommand.DeployTargetCoord);
+                    }
+                    return buildingMessage;
 
                 case CastDamageSpellCommand castDamageSpellCommand:
                     return CreateCardTargetMessage(
@@ -151,6 +165,23 @@ namespace Project333.Runtime.Application.Gateways
                         ToServerOwnerId(castDamageSpellCommand.TargetOwnerId),
                         castDamageSpellCommand.TargetCoord,
                         true);
+
+                case CastWeaponSpellCommand castWeaponSpellCommand:
+                    var weaponMessage = CreateCardTargetMessage(
+                        serverActorId,
+                        OnlineBattleCommandType.CastWeaponSpell,
+                        castWeaponSpellCommand.CardId,
+                        castWeaponSpellCommand.HandCardRuntimeId,
+                        ToServerOwnerId(castWeaponSpellCommand.TargetOwnerId),
+                        castWeaponSpellCommand.TargetCoord,
+                        true);
+                    if (castWeaponSpellCommand.HasDeployTarget)
+                    {
+                        weaponMessage.HasDeployTarget = true;
+                        weaponMessage.DeployTargetOwnerId = ToServerOwnerId(castWeaponSpellCommand.DeployTargetOwnerId);
+                        weaponMessage.DeployTargetCoord = TileCoordDto.FromDomain(castWeaponSpellCommand.DeployTargetCoord);
+                    }
+                    return weaponMessage;
 
                 case InstallTrapCommand installTrapCommand:
                     return CreateCardMessage(serverActorId, OnlineBattleCommandType.InstallTrap,

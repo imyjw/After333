@@ -94,7 +94,8 @@ namespace Project333.Tests.EditMode
         {
             var withValue = 0;
             foreach (var record in Records.Where(card => card.DefinitionType != JsonCardDefinitionKind.Unit &&
-                                                          card.DefinitionType != JsonCardDefinitionKind.Building))
+                                                          card.DefinitionType != JsonCardDefinitionKind.Building &&
+                                                          card.DefinitionType != JsonCardDefinitionKind.WeaponSpell))
             {
                 var definition = record.ToDefinition();
                 var model = Build(record.Id, level: 1);
@@ -107,7 +108,15 @@ namespace Project333.Tests.EditMode
                 if (expectsValue) withValue++;
             }
 
-            Assert.That(withValue, Is.EqualTo(19), "User 2026-12-01/02: the 19 upgradeable spells show an effect value.");
+            Assert.That(withValue, Is.EqualTo(19), "User 2026-12-01/02: the 19 upgradeable non-weapon spells show an effect value.");
+
+            // Weapon spells show Attack, Durability, Attack Type, Damage Type, and Cost.
+            foreach (var weaponRecord in Records.Where(card => card.DefinitionType == JsonCardDefinitionKind.WeaponSpell))
+            {
+                var model = Build(weaponRecord.Id, level: 1);
+                Assert.That(model.Kind, Is.EqualTo(OwnedCardDetailKind.Spell), weaponRecord.Id);
+                Assert.That(Labels(model), Is.EqualTo(new[] { "공격력", "내구도", "공격 방식", "피해 종류", "비용" }), weaponRecord.Id);
+            }
         }
 
         // User 2026-12-11: Lv.0 -> Lv.1 adds +1.

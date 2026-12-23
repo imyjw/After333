@@ -85,7 +85,7 @@ namespace Project333.Tests.EditMode
             unit.ApplyCombatStatBuff("Daehwandan", attackBonus: 100); unit.RestoreFallout(2, 0);
             var entries = OccupantStatusTooltipCatalog.BuildAttached(null, unit, state);
             Assert.That(entries.Select(e => e.Title),
-                Is.EquivalentTo(new[] { "대환단: 공격력 +100", "망각", FalloutTitle }));
+                Is.EquivalentTo(new[] { "대환단: 공격력 +100", "침묵", FalloutTitle }));
             Assert.That(entries.All(e => e.Description == string.Empty), Is.True);
         }
 

@@ -234,11 +234,12 @@ When a unit is drained:
 - It can still be targeted by attacks and effects.
 - It does not participate in front-row blocking.
 
-### Erasure State
+### Erasure State (`침묵` / `Silence`)
 
-Erasure (`망각`) may affect Units, Buildings, and Master Units. It lasts until the occupant leaves the field.
+Erasure (display name: `침묵` / `Silence`, renamed 2026-12-20 from `망각` / `Oblivion`; internal flag `IsErasure` preserved) may affect Units, Buildings, and Master Units. It lasts until the occupant leaves the field.
 
-- Tooltip: `망각: 카드의 효과와 버프·디버프가 무효화됩니다.`
+- Tooltip: `침묵` / `Silence` (카드의 효과와 버프·디버프가 무효화됩니다.)
+- Long-press card preview (2026-12-23): while silenced (`IsErasure`), the card face effect text is displayed with font strikethrough (`<s>...</s>`, keeping card Name and Race normal).
 - The occupant may still attack, counterattack, and move when its printed rules otherwise allow those actions.
 - Its card effects and traits are suppressed, including Berserker, multi-hit, additional attacks, Endure, Shielder, LifeSteal, Rush, Replicate-related occupant traits, resource production, Robot Factory, SpellPower, Hiding, Flying, and Invincible.
 - Its science power upkeep is suppressed. Applying Erasure immediately clears Drained, and an Erasure occupant cannot become Drained.
@@ -251,9 +252,9 @@ Erasure (`망각`) may affect Units, Buildings, and Master Units. It lasts until
 - Sealbound is a separate state and is not removed by Erasure.
 - Reconnect state stores `IsErasure` and the original combat-stat baseline. Legacy snapshots containing `IsDisabled` are migrated to `IsErasure` when restored.
 
-### Stun and Freeze (2026-10-01)
+### Stun and Freeze (2026-10-01 / 2026-12-20 Stun movement block)
 
-- Stun (`스턴`) prevents normal attacks, counterattacks and active-effect activation. It does not prevent movement or front-row blocking.
+- Stun (`스턴`) prevents normal attacks, counterattacks, movement (including swapping a stunned occupant) and active-effect activation. It does not prevent front-row blocking. (Movement prohibition added 2026-12-20, `AG-20261220-04`.)
 - Freeze (`빙결`) prevents normal attacks, counterattacks, active-effect activation and movement, including swapping a frozen occupant. Frozen occupants do not block melee targeting of the back row.
 - These are independent attached debuffs. They do not suppress passive card effects, traits, upkeep, resource production, SpellPower, auras, Shielder or Invincible. They do not change ATK/HP/defenses or incoming damage and do not remove existing Hiding.
 - The applying card/effect specifies a positive number of global turn ends. At every player's accepted turn end, after turn-end occupant effects and before the next turn, remaining durations on both fields decrease by one. The application turn's end counts; zero expires the debuff. Existing durations also advance while ordinary Sealbound is active.
@@ -354,7 +355,7 @@ Unless another rule or effect says otherwise:
 - Immobile units cannot move.
 - Buildings cannot move.
 - A movable unit may move on the same turn it is summoned.
-- Drained, Sealbound and Frozen occupants cannot move. Both participants of a swap must be movable and free of movement-blocking statuses. Stun alone does not prohibit movement.
+- Drained, Sealbound, Stunned and Frozen occupants cannot move. Both participants of a swap must be movable and free of movement-blocking statuses.
 
 ## Attack Availability
 
@@ -946,8 +947,10 @@ The matrix lists damage before mitigation; each hit uses the defenses and effect
 ### Piercing
 
 - `Piercing` uses the occupant flag `hasPiercing: true`. Units and attack-capable Buildings may define it in card data, and Master Units may receive it from runtime battle setup.
-- Piercing applies to accepted normal attacks whose actual resolved target occupies either row of a field column.
-- After each normal-attack hit resolves, an occupied tile in the opposite row of the same column receives a separate damage packet with the attacker's same per-hit ATK amount and normal-attack DamageType. A front-row target pierces into the rear row, and a rear-row target pierces into the front row.
+- **2026-12-20 rule update (AG-20261220-09)**:
+  - **Ranged Piercing** applies to accepted normal attacks whose actual resolved target occupies either row of a field column (front row pierces into rear row, and rear row pierces into front row).
+  - **Melee Piercing** applies **only** when the actual resolved target occupies the **front row (`row 0`)**, piercing into the rear row (`row 1`). A melee Piercing attack targeting the rear row (`row 1`, e.g. past a Hiding/Flying/empty front tile or via Flying/HuanShu) deals damage only to the rear-row target and does **not** pierce into the front row.
+- After each qualifying normal-attack hit resolves, an occupied tile in the opposite row of the same column receives a separate damage packet with the attacker's same per-hit ATK amount and normal-attack DamageType.
 - Units, Buildings, and Master Units are valid front and rear occupants for Piercing.
 - The opposite-row packet uses normal-attack Shielder redirection but never causes another counterattack or recursively triggers Piercing. Determine damage against that opposite-row target independently: matching defense, Drained modifier, Invincible, and then Flying reduction for a ground melee source. If redirected, apply the Shielder's own defense/state next. Overflow is already mitigated for the original recipient, so do not apply that recipient's defense, Drained modifier, or Flying reduction again; Endure still applies to HP loss.
 - Resolve Shielder eligibility again after the direct hit. A Shielder killed by the direct hit cannot protect against the following Piercing packet. For example, with no defense and sufficient Shielder HP, an ATK `10` attack against either row deals `20` total damage to the front Shielder and `0` to the protected rear occupant.
@@ -1144,6 +1147,7 @@ Updated 2026-10-08: Nuclear is a Legendary Science spell costing 15 Power. It im
 
 - User-confirmed 2026-11-22: new shared trait 소생, registered by CardId in `ReviveRules` (currently `Skeleton`, `SkeletonArcher`, whose draw-one Legacy was removed).
 - Once per battle, when the summon dies from HP damage or is directly destroyed, it stays on its tile and revives with HP `1`. Reset like Phoenix: original (upgraded) stats, temporary buffs/debuffs and granted traits cleared, summoning sickness (cannot attack that turn). Any death effects (Legacy) still resolve. Suppressed (Drained, Erasure, Sealbound) summons do not revive; Masters never have it. `ReviveUsed` is preserved by view/snapshot/AI copies.
+- Long-press card preview (2026-12-23): once an innate-Revive unit has triggered `소생` and has no remaining Revive charge (`ReviveUsed && !HasGrantedRevive`), the `소생`/`Revive` keyword on its card face effect text is displayed with font strikethrough (`<s>...</s>`); re-granting `소생` (e.g. Necronomicon) clears the strikethrough until used again. Special effects granted during battle (`비행`/`Flying` from Jetpack, `흡혈`/`Lifesteal` from Star-Absorbing Tome, `버서커`/`Berserker` from Killing Star, `소생`/`Revive` from Necronomicon on non-innate-Revive units) are also shown on the card face effect text in green bold (`<color=#126B30><b>...</b></color>`) while active.
 
 ## Open Issues / TBD
 
@@ -1249,7 +1253,7 @@ These unresolved rules do not make the implemented Nuclear/Fallout or Magic Ampl
 - **소림 방장 (`ShaolinAbbot`, 2026-11-22 소림 장로 `ShaolinElder`에서 이름·CardId 변경)**: 무림 언커먼 인간 유닛, 기 6, 20/50, 물리/마법 방어력 20/0, 근거리 물리, 불굴(`hasEndure: true`), 표준 강화(Lv.3 26/56), 드래프트·보상 On.
 - **불사조 (`Phoenix`)**: 중립 레어 야수 유닛, 골드 6, 30/20, 근거리 마법, 비행, 표준 강화(Lv.3 36/26), 드래프트·보상 On. 1턴에 1번(`LastPhoenixRevivalTurnNumber != currentTurn`), 사망/직접 파괴 시 같은 타일에서 기본+강화 반영 능력치로 즉시 부활하며 임시 버프·상태이상을 모두 초기화한다(망각·방전·봉인 중 사망하거나 같은 턴 두 번째 사망이면 영구 제거).
 - **화산파1대제자 (`Huashan_1st_Disciple`) & 화산파 장로 (`HuashanElder`)**: 무림 인간 근거리 물리 유닛, 표준 강화, 드래프트·보상 On. 1대제자는 커먼·기 3·20/20·`관통`; 장로는 언커먼·기 6·30/40·`관통`+`속공`.
-- **살수 (`Assassin`) & 살문주 (`MasterAssassin`)**: 무림 커먼 인간 근거리 물리 유닛, 초기 `은신`(`hasHiding: true`), 표준 강화, 드래프트·보상 On. 살수는 기 4·25/10, 살문주는 기 7·35/20. 두 카드 모두 일반 공격으로 다른 유닛(`OccupantKind.Unit`, 건물·마스터 제외)을 1기 이상 처치하고 반격·사망 처리 후에도 살아남았으며 효과가 억제되지 않았을 때 다시 은신 상태에 돌입한다(`ReenterHiding()`). 살문주는 일반 공격으로 다른 유닛을 처치할 때(효과 미억제 시, 동시 반격 사망 포함) 소유자가 전투 골드 +1을 추가로 얻는다.
+- **살수 (`Assassin`) & 살문주 (`MasterAssassin`)** *(2026-12-20 개편)*: 무림 커먼 인간 근거리 물리 유닛, 고유 `은신` 제거(`hasHiding: false`) 및 `출정`(`Deploy`) 부여, 표준 강화(출정 피해 고정), 드래프트·보상 On. 살수는 기 4·25/10·`출정: 선택한 유닛에게 10 물리 데미지를 입힌다.`, 살문주는 기 7·35/20·`출정: 선택한 유닛에게 30 물리 데미지를 입힌다.`. 두 카드 모두 일반 공격 **또는 출정 물리 피해**로 다른 유닛(`OccupantKind.Unit`, 건물·마스터 제외)을 1기 이상 처치하고 살아남았으며 효과가 억제되지 않았을 때 은신 상태에 돌입한다(`ReenterHiding()`). 살문주는 일반 공격 또는 출정 피해로 다른 유닛을 처치할 때(효과 미억제 시, 동시 반격 사망 포함) 소유자가 전투 골드 +1을 추가로 얻는다. 출정으로 유닛을 처치하지 않고 소환하면 은신되지 않은 상태로 전장에 남는다.
 - **영약:공청석유 (`StalactiteMilk`)**: 무림 레어 마법(`stalactite_milk`), 기 5, 강화 불가, 드래프트 On·보상 Off. 선택한 아군·상대 단일 유닛(마스터·건물·봉인·적 은신 제외)의 모든 상태이상 7종(스턴·빙결·환술·낙진·방전·망각 및 해당 유닛의 `cheonra_jimang` 지연 파괴)을 먼저 해제한 뒤 최대 체력(`MaxHp`)까지 완전히 회복한다.
 - **개방 거지 (`GaebangBeggar`)**: 무림 커먼 인간 유닛, 기 2, 10/5, 근거리 물리, 표준 강화(Lv.3 16/11), 드래프트·보상 On. 일반 공격·근접 반격·쉴더 초과 피해로 상대 마스터에게 실제 피해(`actualDamage > 0`)를 입힐 때(효과 미억제 시, 동시 반격 사망 포함; 유닛/건물·0 피해·환술 아군 마스터 타격 제외) 소유자가 전투 골드 +1을 얻는다.
 - **EMP (`EMP`)**: 과학문명 커먼 마법(`emp`), 전력 1, 강화 불가, 드래프트 On·보상 Off. 비지정 즉시 마법으로 상대 전장의 살아 있고 마스터·봉인·망각이 아니며 `sciencePowerUpkeep > 0`인 모든 유닛·건물을 즉시 방전(`IsDrained = true`)시킨다.
@@ -1311,3 +1315,42 @@ These unresolved rules do not make the implemented Nuclear/Fallout or Magic Ampl
 - 사용자 확정: 프로스트의 일반 공격 **및 반격**으로 실제 HP 피해(>0)를 입힌 각 대상(유닛·건물·마스터, 쉴더·초과분·관통 수령자 포함)에 빙결을 전역 턴 종료 2회 부여한다(`FrostRules.FreezeTurnEnds = 2`, 기존 빙결 규칙: 중첩 시 큰 값 유지, 봉인 대상 제외).
 - 피해 후 부여이므로 같은 교환의 동시 반격은 막지 않는다. 막혀 0이 된 피해·무적으로 막힌 피해는 빙결을 걸지 않으며, 프로스트가 망각·방전·봉인으로 효과가 억제되면 발동하지 않는다.
 - 구현: `AttackService.ResolveAttackHit`(모든 공격·반격 피해 지점의 공통 처리) → `FrostRules.ApplyOnHitFreeze`.
+
+### 출정 (Deploy, 2026-12-20)
+
+- **정의**: 하스스톤의 전투의 함성(Battlecry)과 동일한 소환 시 발동 특수효과(`Deploy`). 영문 키워드 `Deploy`, 한국어 `출정`. 툴팁: `손패에서 직접 소환할 때 효과가 발동한다.` (`Triggers its effect when summoned directly from hand.`).
+- **발동 조건**: **손패에서 직접 소환할 때만**(`PlayUnitCardCommand` / `PlayBuildingCardCommand`) 발동한다. 효과 소환(로봇 공장·기가 팩토리·감염·부활 등)에서는 발동하지 않는다.
+- **소환 트랩과의 엄격한 처리 순서**:
+  1. **4-1. 소환 취소·침묵 트랩** (`TrapService.TryResolvePreDeploySummonTraps`): 소환을 취소하거나 소환된 대상을 침묵(효과 억제)시키는 트랩이 가장 먼저 발동한다. 소환 취소 또는 침묵 시 출정은 발동하지 않는다.
+  2. **4-2. 출정 효과 발동** (`DeployEffectService.Resolve`): 소환물이 살아 있고 효과가 억제되지 않았으면 출정 효과를 해소하고, 사망·부활·유산 등 연쇄 처리를 마친다.
+  3. **4-3. 그 외 소환 트랩** (`TrapService.TryResolveAcceptedUnitSummon`, 예: `트랩-서먼 트랩`): 출정 해소 뒤 발동한다. 따라서 서먼 트랩 피해로 소환물이 곧바로 사망해도 이미 발동한 출정 효과(및 살문주의 처치 골드 +1 등)는 그대로 유지된다.
+- **대상 지정 규칙(살수·살문주)**: "선택한 유닛"은 아군·상대 전장의 살아 있는 일반 유닛과 마스터(`OccupantKind.Unit` 또는 `OccupantKind.Master`)를 포함하며 건물·은신(`IsHiding`, 아군 은신 포함)·봉인(`IsSealbound`)·소환되는 자신은 제외한다. 합법 대상이 전장에 하나 이상 있으면 반드시 선택해야 하며(미선택·비합법 대상 시 자원·손패 소비 전 거절), 합법 대상이 전장에 하나도 없으면 하스스톤 방식으로 대상 없이 그대로 소환한다.
+- **살수·살문주 출정 연계**: 살수는 선택한 유닛에게 10 물리 피해, 살문주는 30 물리 피해를 입힌다(표준 강화로 공격력·체력만 증가하며 출정 피해는 10/30 고정, 물리 방어력·무적·불굴·방전 3배 등 공통 효과 피해 규칙 적용, 쉴더 이전·주문력·비행 반감 없음). 출정 피해로 다른 유닛(`OccupantKind.Unit`, 마스터 제외)을 처치하면 살수는 은신, 살문주는 전투 골드 +1 및 은신이 발동한다(출정으로 처치하지 못하면 은신 없이 소환).
+- **구현**: `DeployRules`, `DeployEffectService`, `PlayUnitCardCommand`/`PlayBuildingCardCommand`, `ClientBattleCommandMessage`, `BattleValueChangeCause.Deploy`, `BattlePlayerInputController`(2단계 소환→대상 선택 UI), `AiActionGenerator`/`AiLethalSolver`/`AiBattleSimulation`.
+
+### 무기 (Weapon, 2026-12-21)
+
+- **정의**: 자신의 마스터에게 장착하는 마법 카드(`definitionType: "WeaponSpell"`, `hasWeapon: true`). 영문 키워드 `Weapon`, 한국어 `무기`. 툴팁: `내 마스터에게 장착 가능합니다. 장착한 동안 무기의 공격력만큼 공격력을 얻고, 무기의 공격 유형에 따라 마스터의 공격 유형이 바뀝니다. 내구도만큼 공격·반격하면 무기가 파괴됩니다. 무기는 하나만 장착할 수 있습니다.`
+- **대상 지정 및 장착**: 자신의 행동 턴에 살아 있고 영향 가능한 **자신의 마스터**만 지정해 사용한다(`WeaponRules.IsLegalTarget`). 장착한 동안 마스터는 `BaseAttack`(대환단 등 기존 공격력 버프 보존)에 더해 `+WeaponAttack`을 얻고, 마스터의 `AttackType`(근접/원거리)·`DamageType`(물리/마법/고정)이 무기의 공격 유형으로 바뀐다. 한 번에 하나만 장착할 수 있으며, 다른 무기를 장착하면 기존 무기는 즉시 파괴·교체된다.
+- **내구도 차감·파괴**: 마스터가 **실제로 공격 또는 반격을 실행할 때** 1회당 내구도가 1 감소한다(방어력·무적 등으로 최종 피해가 0이어도 실행된 공격·반격이면 차감, 트랩에 의해 공격 자체가 취소된 경우는 미차감). 원거리 무기 장착 중에는 반격하지 않으므로 공격 시에만 차감된다. 내구도가 0이 되면 무기가 파괴·해제되어 무기 추가 공격력이 제거되고 마스터의 원래 공격 유형(근접 물리)으로 복구된다.
+- **침묵(`Silence`) 상호작용**: 마스터가 침묵(`ApplyErasure`)되어도 장착 중인 무기와 무기의 공격력/공격 유형·내구도는 유지되며, 내구도 소진·전력 소모 미지불 또는 다른 무기 교체로만 파괴된다.
+- **무기 전력 소모(`전력 소모:n`, 2026-12-21 사용자 확정)**: `sciencePowerUpkeep > 0`인 무기를 장착한 마스터는 내 턴 시작 유지비 단계(`ScienceUpkeepService`, 침묵 상태에서도 적용·사망/봉인 제외)에 표시된 전력(부족 시 전투 골드 1:1 대체)을 지불한다. 마스터가 활성 `발전 위성(PowerSatellite)`과 상하좌우 인접해 있으면 무기 전력 소모도 면제된다. 지불하지 못하면 **장착 중인 무기가 즉시 파괴**(마스터 본체는 방전되지 않음)되고 원래 마스터 공격 유형으로 복구된다.
+- **광선검 (`Lightsaber`, 2026-12-21 사용자 확정)**: 과학문명 커먼 무기 마법, 전력 2, 근접 물리, 기본 공격력 25(강화 Lv.1/2/3 공격력 +1/+2/+3 누적 → Lv.3 31), 내구도 2, 특수효과 `무기, 전력 소모:1`, 드래프트·보상 On. 마스터 장착 시 빨간 광선검(`MasterWeapon_Lightsaber`) 스프라이트·애니메이션으로 전환된다.
+- **무기 부가 특수효과(`흡혈`·`정화`, 2026-12-22 사용자 확정)**: 무기 카드가 `hasLifeSteal` 또는 `hasPurify`를 가지면 장착 중인 마스터가 해당 효과를 얻으며(침묵 중에도 무기 유지 규칙에 따라 유지, 내구도 0 파괴 직전 해당 공격의 흡혈/정화까지 정상 적용 후 해제), 파괴·교체 시 함께 해제된다.
+- **UI·연출·도구**:
+  - 카드 앞면은 유닛/건물 호환 프레임 기준으로 좌하단 공격력·우하단 내구도 위치·크기를 공유한다(`CardStatDisplay`, `CardEffectBoxKind.UnitOrBuilding`).
+  - 마스터 소환물 스탯창의 공격 유형 아이콘(검/활/지팡이) 왼쪽에 남은 내구도를 노란색 숫자로 표시한다(`TileTextView.WeaponDurability.cs`).
+  - 마스터 무기 애니메이션은 `Tools/Art/BuildMasterWeaponSprites.py`(`PixelFantasy` 레이어 12배 정수 합성) + `MasterWeaponVisualImporter`로 `Resources/Project333/BoardVisuals/MasterWeapon_<WeaponId>.asset`을 생성하며, 전투 중 장착/파괴에 맞춰 `AnimatorOverrideController`가 자동 교체·복구된다.
+- **구현**: `WeaponRules`, `EquippedWeaponState`, `BattleWeaponEvent`, `WeaponSpellCardDefinition`/`Asset`, `CastWeaponSpellCommand`, `SpellService.CastWeaponSpell`, `AttackService.ConsumeEquippedWeaponDurability`, `OnlineBattleCommandType.CastWeaponSpell`, `BattleStateViewDto`/`BattleSession`, `AiActionGenerator`/`AiLethalSolver`/`AiPositionEvaluator`.
+
+### 정화 (Purify, 2026-12-22)
+
+- **정의**: 영문 키워드 `Purify`, 한국어 `정화`. 툴팁: `언데드를 공격할 때 대상을 <b>침묵</b>시킨다.` (영문 `<b>Silences</b> an Undead target before dealing damage when attacking.`). 정화 툴팁이 표시되는 모든 곳에는 항상 바로 뒤에 **`침묵`(`Silence`) 툴팁을 함께 표시**한다(`OccupantSpecialEffectTooltipCatalog.AddPurifyWithSilence`).
+- **적용 대상·시점**:
+  - `정화`를 활성 보유한 소환물(유닛 `HasPurify` 또는 정화 무기를 장착한 마스터 `HasWeaponPurify`)이 살아 있고 봉인되지 않은 **언데드(`UnitRace.Undead`) 유닛**에게 **일반 공격·근접 반격·관통**으로 타격을 가할 때 **피해 계산 직전에 대상을 침묵(`ApplyErasure`)**시킨다(대상에 부착된 지속 효과 포함 정리).
+  - 트랩에 의해 공격 자체가 취소된 경우에는 발동하지 않으며, 비언데드(일반 비언데드 유닛·건물·마스터)에는 발동하지 않는다.
+  - 피해 계산 전에 침묵이 적용되므로 소생(스켈레톤 등)·불굴·흡혈·공격력 버프 등이 모두 무효화된 상태로 피해·사망이 판정된다.
+- **등록 카드(2026-12-22 사용자 확정 및 정식 등록)**:
+  - **마검 (`DemonicSword`)**: 판타지 레어 무기 마법(2026-12-23 유니크→레어 변경), 마나 4, 근접 물리, 공격력 44(강화 Lv.1/2/3 +1/+2/+3 누적 → Lv.3 50), 내구도 1, 특수효과 `무기, 흡혈`, 드래프트·보상 On.
+  - **성검 (`HolySword`)**: 판타지 유니크 무기 마법, 마나 3, 근접 고정, 공격력 33(강화 Lv.1/2/3 +1/+2/+3 누적 → Lv.3 39), 내구도 3, 특수효과 `무기, 정화`, 드래프트·보상 On. 마스터 장착 모션은 용사(`Hero`)의 빛나는 성검 모션·이펙트를 사용하며, 성검 장착 마스터의 공격·반격 시 공통 검흔 대신 용사의 성검 검흔 VFX(`HeroHolySlashSheet`)가 재생된다.
+  - **네크로노미콘 (`Necronomicon`, 2026-12-23 사용자 확정 및 정식 등록)**: 판타지 레어 무기 마법, 마나 4, 원거리 마법, 공격력 24(강화 Lv.1/2/3 +1/+2/+3 누적 → Lv.3 30), 내구도 2, 특수효과 `무기`, 효과 `출정: 마스터를 제외한 유닛 하나에게 소생을 부여한다.`, 드래프트·보상 On. 아군·상대 일반 유닛 모두 지정 가능(마스터·건물·봉인·상대 은신·현재 활성 소생 미소모 유닛 제외; 소생을 이미 써서 부활한 유닛에는 재부여 가능, 전장에 합법 대상이 없으면 대상 없이 무기 장착만 허용). 부여 소생(`HasGrantedRevive`)은 1회 부활 후 제거되며 침묵 시 제거된다. 마스터 장착 모션은 45° 대각선으로 비스듬히 누워 펼쳐진 네크로노미콘(대기 시 눈 감김·어두운 오러, 공격 시 눈 떠짐·에너지볼 생성)과 전용 원거리 어두운 에너지볼 투사체 VFX(`NecronomiconDarkOrbVfx`)를 사용하며, 출정으로 소생을 부여받은 선택 유닛에는 보라색 기운 강화 VFX(`Presentation/StatIncrease/Revive.png`, `OccupantStatIncreaseKind.Revive`)가 재생된다.

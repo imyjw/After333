@@ -65,6 +65,10 @@ namespace Project333.Runtime.Presentation.Battle
                 Add(entries,
                     isEn ? "Active" : "액티브",
                     isEn ? "Press the summon's Active button to trigger its active effect." : "소환물의 액티브 버튼을 눌러 액티브 효과를 발동시킬 수 있다.");
+            if (occupant.HasDeploy)
+                Add(entries,
+                    isEn ? DeployRules.TooltipTitleEn : DeployRules.TooltipTitleKo,
+                    isEn ? DeployRules.TooltipDescriptionEn : DeployRules.TooltipDescriptionKo);
             if (occupant.HasLegacy)
                 Add(entries,
                     isEn ? "Legacy" : "유산",
@@ -99,6 +103,27 @@ namespace Project333.Runtime.Presentation.Battle
                         : "공격·반격·액티브 발동·이동·전열 차단이 불가능하고 카드 효과와 특수효과가 무효화된다. 물리·마법 방어력을 0으로 취급하며 받는 데미지가 3배가 된다.");
             }
 
+            if (occupant.Kind == OccupantKind.Master && occupant.HasEquippedWeapon)
+            {
+                Add(entries,
+                    isEn ? WeaponRules.KeywordEn : WeaponRules.KeywordKo,
+                    isEn ? WeaponRules.TooltipDescriptionEn : WeaponRules.TooltipDescriptionKo);
+                if (occupant.EquippedWeaponSciencePowerUpkeep > 0)
+                {
+                    var weaponUpkeep = occupant.EquippedWeaponSciencePowerUpkeep;
+                    Add(
+                        entries,
+                        isEn ? $"Power Upkeep: {weaponUpkeep}" : $"전력소모: {weaponUpkeep}",
+                        isEn
+                            ? WeaponRules.FormatWeaponPowerUpkeepTooltipEn(weaponUpkeep)
+                            : WeaponRules.FormatWeaponPowerUpkeepTooltipKo(weaponUpkeep));
+                }
+                if (occupant.HasWeaponPurify)
+                {
+                    AddPurifyWithSilence(entries);
+                }
+            }
+
             if (occupant.HasInnateBerserker)
             {
                 Add(entries,
@@ -130,8 +155,8 @@ namespace Project333.Runtime.Presentation.Battle
                     entries,
                     isEn ? "Piercing" : "관통",
                     isEn
-                        ? "Normal attacks deal damage to all enemy summons in the target's column."
-                        : "일반공격 시 대상과 같은 열의 모두에게 피해를 입힌다.");
+                        ? "Normal attacks also deal damage to the summon behind the target."
+                        : "일반 공격 시 대상 뒤의 소환물에게도 피해를 입힌다.");
             }
 
             if (occupant.MaxAttacksPerTurn > 1)
@@ -165,7 +190,7 @@ namespace Project333.Runtime.Presentation.Battle
                         : "바로 뒤의 아군이 받는 일반 공격과 단일 대상 스펠의 피해를 대신 받는다. 초과한 피해는 원래 대상이 받는다.");
             }
 
-            if (occupant.HasLifeSteal)
+            if (occupant.HasLifeSteal || (occupant.Kind == OccupantKind.Master && occupant.HasWeaponLifeSteal))
             {
                 Add(
                     entries,
@@ -173,6 +198,11 @@ namespace Project333.Runtime.Presentation.Battle
                     isEn
                         ? "Restores HP equal to the actual damage dealt to a unit during attacks or counterattacks."
                         : "공격·반격 계산 후 공격한 유닛에게 실제로 입힌 피해만큼 회복한다.");
+            }
+
+            if (occupant.HasPurify)
+            {
+                AddPurifyWithSilence(entries);
             }
 
             if (occupant.HasRush)
@@ -211,7 +241,7 @@ namespace Project333.Runtime.Presentation.Battle
                         : $"내 턴 시작을 {sealboundTurns}번 맞을 때까지 봉인된다. 봉인 중 행동·대상 지정·효과 발동이 불가능하고 피해를 받지 않는다.");
             }
 
-            if (occupant.HasHiding)
+            if (occupant.HasHiding || AssassinRules.IsAssassin(occupant) || MasterAssassinRules.IsMasterAssassin(occupant))
             {
                 AddHidingWithCritical(entries);
             }
@@ -265,7 +295,8 @@ namespace Project333.Runtime.Presentation.Battle
                     turnStartResourceGain: unit.TurnStartResourceGain, maxAttacksPerTurn: unit.MaxAttacksPerTurn, hitsPerAttack: unit.HitsPerAttack,
                     hasBerserker: unit.HasBerserker, hasEndure: unit.HasEndure, hasShielder: unit.HasShielder,
                     hasLifeSteal: unit.HasLifeSteal, hasRush: unit.HasRush, hasHiding: unit.HasHiding,
-                    hasFlying: unit.HasFlying, spellPower: unit.SpellPower, hasPiercing: unit.HasPiercing));
+                    hasFlying: unit.HasFlying, spellPower: unit.SpellPower, hasPiercing: unit.HasPiercing,
+                    hasPurify: unit.HasPurify));
             if (definition is BuildingCardDefinition building)
                 return Build(definition, new BuildingState("preview", building.CardId,
                     Project333.Runtime.Domain.Battle.PlayerId.Player, new Project333.Runtime.Domain.Board.TileCoord(0, 0),
@@ -288,7 +319,7 @@ namespace Project333.Runtime.Presentation.Battle
                 acupointSeal.CardId == AcupointSealRules.CardId && acupointSeal.EffectId == AcupointSealRules.EffectId)
                 Add(entries,
                     isEn ? "Stun" : "스턴",
-                    isEn ? "Cannot attack, counterattack, or use Active effects." : "일반 공격·반격·액티브 발동 불가");
+                    isEn ? "Cannot attack, counterattack, move, or use Active effects." : "일반 공격·반격·이동·액티브 발동 불가");
             if (definition is ScriptedSpellCardDefinition jetpack &&
                 jetpack.CardId == JetpackRules.CardId && jetpack.EffectId == JetpackRules.EffectId)
                 Add(entries,
@@ -320,7 +351,7 @@ namespace Project333.Runtime.Presentation.Battle
                 AddHidingWithCritical(entries);
                 Add(entries,
                     isEn ? "Stun" : "스턴",
-                    isEn ? "Cannot attack, counterattack, or use Active effects." : "일반 공격·반격·액티브 발동 불가");
+                    isEn ? "Cannot attack, counterattack, move, or use Active effects." : "일반 공격·반격·이동·액티브 발동 불가");
             }
             if (definition is ScriptedSpellCardDefinition cryoGrenade &&
                 cryoGrenade.CardId == CryoGrenadeRules.CardId && cryoGrenade.EffectId == CryoGrenadeRules.EffectId)
@@ -356,6 +387,53 @@ namespace Project333.Runtime.Presentation.Battle
                     isEn
                         ? "Installed for free. When triggered, pays its activation cost and activates once. If you lack the cost, it stays armed. Hidden from the opponent until triggered. Only one copy of the same trap can be armed at a time."
                         : "무료로 설치한다. 조건 충족 시 발동 비용을 지불하고 한 번 발동한다. 비용이 부족하면 설치 상태를 유지한다. 발동 전에는 상대에게 종류가 공개되지 않는다. 같은 트랩은 동시에 하나만 설치할 수 있다.");
+            if (definition != null && definition.HasWeapon)
+            {
+                Add(entries,
+                    isEn ? WeaponRules.KeywordEn : WeaponRules.KeywordKo,
+                    isEn ? WeaponRules.TooltipDescriptionEn : WeaponRules.TooltipDescriptionKo);
+                if (definition is WeaponSpellCardDefinition weapon)
+                {
+                    if (weapon.SciencePowerUpkeep > 0)
+                    {
+                        Add(
+                            entries,
+                            isEn ? $"Power Upkeep: {weapon.SciencePowerUpkeep}" : $"전력소모: {weapon.SciencePowerUpkeep}",
+                            isEn
+                                ? WeaponRules.FormatWeaponPowerUpkeepTooltipEn(weapon.SciencePowerUpkeep)
+                                : WeaponRules.FormatWeaponPowerUpkeepTooltipKo(weapon.SciencePowerUpkeep));
+                    }
+                    if (weapon.HasLifeSteal)
+                    {
+                        Add(
+                            entries,
+                            isEn ? "Lifesteal" : "흡혈",
+                            isEn
+                                ? "Restores HP equal to the actual damage dealt to a unit during attacks or counterattacks."
+                                : "공격·반격 계산 후 공격한 유닛에게 실제로 입힌 피해만큼 회복한다.");
+                    }
+                    if (weapon.HasPurify)
+                    {
+                        AddPurifyWithSilence(entries);
+                    }
+                    if (DeployRules.HasDeploy(weapon.CardId))
+                    {
+                        Add(
+                            entries,
+                            isEn ? DeployRules.TooltipTitleEn : DeployRules.TooltipTitleKo,
+                            isEn ? DeployRules.TooltipDescriptionEn : DeployRules.TooltipDescriptionKo);
+                        if (DeployRules.GetEffectKind(weapon.CardId) == DeployEffectKind.TargetedUnitGrantRevive)
+                        {
+                            Add(
+                                entries,
+                                isEn ? "Revive" : "소생",
+                                isEn
+                                    ? "Once per battle, revives with 1 HP when killed or destroyed. Buffs and status effects reset, and it cannot attack that turn."
+                                    : ReviveRules.TooltipDescription);
+                        }
+                    }
+                }
+            }
             return entries;
         }
 
@@ -376,6 +454,19 @@ namespace Project333.Runtime.Presentation.Battle
             var isEn = IsEn;
             Add(entries, isEn ? "Stealth" : "은신", isEn ? HidingTooltipDescriptionEn : HidingTooltipDescription);
             Add(entries, isEn ? "Critical" : "치명타", isEn ? CriticalTooltipDescriptionEn : CriticalTooltipDescription);
+        }
+
+        // User rule 2026-12-22: wherever 정화 (Purify) is shown, 침묵 (Silence) is always shown right after it,
+        // and 침묵/Silences is bolded inside the Purify tooltip description.
+        private static void AddPurifyWithSilence(List<OccupantSpecialEffectTooltip> entries)
+        {
+            var isEn = IsEn;
+            Add(entries,
+                isEn ? PurifyRules.KeywordEn : PurifyRules.KeywordKo,
+                isEn ? PurifyRules.TooltipDescriptionEn : PurifyRules.TooltipDescriptionKo);
+            Add(entries,
+                isEn ? PurifyRules.SilenceTooltipTitleEn : PurifyRules.SilenceTooltipTitleKo,
+                isEn ? PurifyRules.SilenceTooltipDescriptionEn : PurifyRules.SilenceTooltipDescriptionKo);
         }
 
         public static int GetLeftColumnCount(int totalCount)

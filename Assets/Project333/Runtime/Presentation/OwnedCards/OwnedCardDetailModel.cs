@@ -197,13 +197,15 @@ namespace Project333.Runtime.Presentation.OwnedCards
             {
                 model.TypeLabel = model.Kind == OwnedCardDetailKind.Unit ? "Unit"
                     : model.Kind == OwnedCardDetailKind.Building ? "Building"
-                    : definition is TrapSpellCardDefinition ? "Spell · Trap" : "Spell";
+                    : definition is TrapSpellCardDefinition ? "Spell · Trap"
+                    : definition is WeaponSpellCardDefinition ? "Spell · Weapon" : "Spell";
             }
             else
             {
                 model.TypeLabel = model.Kind == OwnedCardDetailKind.Unit ? "유닛"
                     : model.Kind == OwnedCardDetailKind.Building ? "건물"
-                    : definition is TrapSpellCardDefinition ? "마법 · 트랩" : "마법";
+                    : definition is TrapSpellCardDefinition ? "마법 · 트랩"
+                    : definition is WeaponSpellCardDefinition ? "마법 · 무기" : "마법";
             }
 
             model.AffiliationLine = BuildAffiliationLine(definition, affiliation);
@@ -295,6 +297,16 @@ namespace Project333.Runtime.Presentation.OwnedCards
                     cells.Add(OwnedCardStatCell.Cost(isEn ? "Cost" : "비용", building.Cost));
                     cells.Add(OwnedCardStatCell.Text(isEn ? "Move" : "이동", isEn ? "No" : "불가능"));
                     cells.Add(OwnedCardStatCell.Text(isEn ? "Attack" : "공격", building.CanAttack ? (isEn ? "Yes" : "가능") : (isEn ? "No" : "불가능")));
+                    break;
+                case WeaponSpellCardDefinition weapon:
+                    var resolvedWeaponAttack = WeaponRules.ResolveAttack(weapon.CardId, weapon.Attack, level);
+                    cells.Add(isUpgradeable
+                        ? OwnedCardStatCell.Leveled(isEn ? "ATK" : "공격력", weapon.Attack, resolvedWeaponAttack)
+                        : OwnedCardStatCell.Text(isEn ? "ATK" : "공격력", FormatInt(weapon.Attack)));
+                    cells.Add(OwnedCardStatCell.Text(isEn ? "Durability" : "내구도", FormatInt(weapon.Durability)));
+                    cells.Add(OwnedCardStatCell.Text(isEn ? "Attack Type" : "공격 방식", FormatAttackType(weapon.AttackType)));
+                    cells.Add(OwnedCardStatCell.Text(isEn ? "Damage Type" : "피해 종류", FormatDamageType(weapon.DamageType)));
+                    cells.Add(OwnedCardStatCell.Cost(isEn ? "Cost" : "비용", weapon.Cost));
                     break;
                 default:
                     cells.Add(OwnedCardStatCell.Cost(isEn ? "Cost" : "비용", definition.Cost));

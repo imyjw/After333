@@ -202,7 +202,22 @@ namespace Project333.Runtime.Application.Services
             return false;
         }
 
-        /// <summary>After successful hand summon initialization, before the command finishes.</summary>
+        /// <summary>
+        /// Step 4-1 (user rule 2026-12-20): traps that cancel a summon or silence the summoned occupant
+        /// resolve before Deploy (4-2). Returns true when Deploy must be skipped (canceled or silenced).
+        /// No released trap currently cancels/silences on summon; this preserves the exact hook order.
+        /// </summary>
+        public static bool TryResolvePreDeploySummonTraps(BattleState state, OccupantState summoned)
+        {
+            if (state == null || state.IsEnded || summoned == null)
+            {
+                return true;
+            }
+
+            return summoned.EffectsSuppressed;
+        }
+
+        /// <summary>Step 4-3 (user rule 2026-12-20): post-deploy summon traps (e.g. SummonTrap).</summary>
         public static bool TryResolveAcceptedUnitSummon(BattleState state, OccupantState summoned)
         {
             if (state == null || state.IsEnded || summoned == null ||

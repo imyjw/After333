@@ -1511,7 +1511,7 @@
     },
     {
       "key": "pack.spec_common_name",
-      "value": "Win Milestone Pack (Common)"
+      "value": "Common Pack"
     },
     {
       "key": "pack.spec_common_short",
@@ -1519,11 +1519,11 @@
     },
     {
       "key": "pack.spec_common_sub",
-      "value": "Win Milestone Pack (5 Common Cards)"
+      "value": "5 Guaranteed Common Cards"
     },
     {
       "key": "pack.spec_uncommon_name",
-      "value": "Win Milestone Pack (Uncommon)"
+      "value": "Uncommon Pack"
     },
     {
       "key": "pack.spec_uncommon_short",
@@ -1531,7 +1531,7 @@
     },
     {
       "key": "pack.spec_uncommon_sub",
-      "value": "Win Milestone Pack (5 Uncommon Cards)"
+      "value": "5 Guaranteed Uncommon Cards"
     },
     {
       "key": "pack.spec_rare_name",
@@ -2395,15 +2395,15 @@
     },
     {
       "key": "reward.pack_rare",
-      "value": "Rare Pack (5 Rare Cards)"
+      "value": "Rare Pack"
     },
     {
       "key": "reward.pack_unique",
-      "value": "Unique Pack (5 Unique Cards)"
+      "value": "Unique Pack"
     },
     {
       "key": "reward.pack_legendary",
-      "value": "Legendary Pack (5 Legendary Cards)"
+      "value": "Legendary Pack"
     },
     {
       "key": "reward.packs_mixed",
@@ -2706,6 +2706,14 @@
       "value": "{0} gave {1} {2} ATK +{3}"
     },
     {
+      "key": "battle.log_weapon_equipped",
+      "value": "{0} {1} equipped {2} (ATK +{3}, Durability {4})"
+    },
+    {
+      "key": "battle.log_weapon_broken",
+      "value": "{0} weapon {1} broke"
+    },
+    {
       "key": "battle.log_marked",
       "value": "{0} marked {1} {2} for destruction"
     },
@@ -2751,11 +2759,11 @@
     },
     {
       "key": "battle.log_erasure",
-      "value": "{0} {1} is affected by Oblivion"
+      "value": "{0} {1} is Silenced"
     },
     {
       "key": "battle.log_erasure_cleared",
-      "value": "{0} {1}: Oblivion cleared"
+      "value": "{0} {1}: Silence cleared"
     },
     {
       "key": "battle.log_turn_ended",
@@ -2940,6 +2948,10 @@
     {
       "key": "battle.cause_named",
       "value": "from {0}"
+    },
+    {
+      "key": "battle.cause_deploy",
+      "value": "from {0}'s Deploy"
     },
     {
       "key": "battle.cause_card",
@@ -3374,6 +3386,14 @@
       "value": "Giga Factory target selection canceled."
     },
     {
+      "key": "battle.deploy_select",
+      "value": "Select a target for Deploy."
+    },
+    {
+      "key": "battle.deploy_cancelled",
+      "value": "Deploy target selection canceled."
+    },
+    {
       "key": "battle.gu_no_target",
       "value": "There is no enemy unit you can take control of."
     },
@@ -3682,6 +3702,22 @@
       "value": "A command from a previous turn cannot be used."
     },
     {
+      "key": "battle.rule_deploy_target_required",
+      "value": "You must choose a Deploy target."
+    },
+    {
+      "key": "battle.rule_own_master_only",
+      "value": "You can only target your own Master."
+    },
+    {
+      "key": "battle.rule_weapon_master_only",
+      "value": "Weapons can only be equipped to a Master."
+    },
+    {
+      "key": "battle.rule_weapon_cannot_equip_now",
+      "value": "Cannot equip a weapon in the current state."
+    },
+    {
       "key": "battle.blocked_drained",
       "value": "It is Drained and cannot act."
     },
@@ -3699,7 +3735,7 @@
     },
     {
       "key": "battle.blocked_stunned",
-      "value": "It is Stunned and cannot attack."
+      "value": "It is Stunned and cannot act."
     },
     {
       "key": "battle.blocked_presentation",
@@ -3712,6 +3748,10 @@
     {
       "key": "battle.row_discarded",
       "value": "Discarded"
+    },
+    {
+      "key": "battle.row_weapon_broken",
+      "value": "Weapon Broken"
     },
     {
       "key": "battle.hand_full_discarded",

@@ -224,6 +224,109 @@ namespace Project333.Tests.EditMode
             yield return new ExitPlayMode();
         }
 
+        [UnityTest]
+        public IEnumerator OnlineIronDome_SkeletonArcherRevive_PlaysMissileExplosionDeathThenReturnsToIdle()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); yield return new EnterPlayMode();
+            using (var f = new Fixture(true))
+            {
+                var archer = f.AddAttacker(PlayerId.Player, new TileCoord(0, 1), "SkeletonArcher", AttackType.Ranged);
+                f.CreateBoard(); yield return PlayerLoopFrames.Next();
+                var archerView = f.View(PlayerId.Player, archer.Position);
+                var startPosition = archerView.GetVisualWorldPosition();
+                var trigger = new BattleEventDto
+                {
+                    EventType = BattleEventType.TrapTriggered,
+                    CardId = IronDomeCardRules.CardId,
+                    SourceCardId = IronDomeCardRules.CardId,
+                    SourceOwnerId = PlayerId.AI,
+                    SourceRuntimeId = "consumed-iron-dome",
+                    RuntimeId = "consumed-iron-dome",
+                    TargetOwnerId = PlayerId.Player,
+                    TargetCoord = TileCoordDto.FromDomain(archer.Position),
+                    TargetRuntimeId = archer.RuntimeId,
+                    TargetCardId = "SkeletonArcher",
+                    TrapCount = 0
+                };
+
+                var duration = f.Bootstrapper.PlayOnlineBattleEventAnimations(new[] { trigger });
+                Assert.That(duration, Is.GreaterThanOrEqualTo(IronDomeMissileVfx.DurationSeconds));
+
+                var sawDeath = false;
+                var sawAttack = false;
+                var waitStart = Time.unscaledTime;
+                while (f.Bootstrapper.IsBusy && Time.unscaledTime - waitStart < 5f)
+                {
+                    var stateName = Get<string>(archerView, "_lastPlayedStateName");
+                    if (stateName == "Death") sawDeath = true;
+                    if (stateName == "Attack") sawAttack = true;
+                    yield return PlayerLoopFrames.Next();
+                }
+
+                Assert.That(sawDeath, Is.True, "Online SkeletonArcher destroyed by Iron Dome must play Death before reviving.");
+                Assert.That(sawAttack, Is.False, "Iron Dome intercepts without playing Attack on the ranged attacker.");
+
+                archer.CurrentHp = 1;
+                archer.RestoreReviveUsage(true);
+                f.Tile(PlayerId.Player, archer.Position).Present(archer);
+                archerView.Refresh();
+
+                var reviveDeadline = Time.unscaledTime + 3f;
+                while (Get<string>(archerView, "_lastPlayedStateName") != "Idle" && Time.unscaledTime < reviveDeadline)
+                {
+                    yield return PlayerLoopFrames.Next();
+                }
+
+                Assert.That((bool)Property(archerView, "IsDeathPresentation", Hidden), Is.False);
+                Assert.That(Get<string>(archerView, "_lastPlayedStateName"), Is.EqualTo("Idle"));
+                Assert.That(Vector3.Distance(archerView.GetVisualWorldPosition(), startPosition), Is.LessThan(0.5f));
+            }
+            yield return new ExitPlayMode();
+        }
+
+        [UnityTest]
+        public IEnumerator LocalIronDome_SkeletonArcherRevive_PlaysDeathThenReturnsToIdleOnItsTile()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); yield return new EnterPlayMode();
+            using (var f = new Fixture(true))
+            {
+                var archer = f.AddAttacker(PlayerId.Player, new TileCoord(0, 1), "SkeletonArcher", AttackType.Ranged);
+                f.Arm(PlayerId.AI);
+                f.CreateBoard(); yield return PlayerLoopFrames.Next();
+                var archerView = f.View(PlayerId.Player, archer.Position);
+                var startPosition = archerView.GetVisualWorldPosition();
+
+                Assert.That(f.Bootstrapper.TryAttackWithPlayerOccupant(archer.Position, f.State.AI.Master.Position, out var message), Is.True, message);
+
+                var sawDeath = false;
+                var sawAttack = false;
+                var waitStart = Time.unscaledTime;
+                while (f.Bootstrapper.IsBusy && Time.unscaledTime - waitStart < 5f)
+                {
+                    var stateName = Get<string>(archerView, "_lastPlayedStateName");
+                    if (stateName == "Death") sawDeath = true;
+                    if (stateName == "Attack") sawAttack = true;
+                    yield return PlayerLoopFrames.Next();
+                }
+
+                Assert.That(sawDeath, Is.True, "Local SkeletonArcher destroyed by Iron Dome must play Death.");
+                Assert.That(sawAttack, Is.False);
+                Assert.That(archer.ReviveUsed, Is.True);
+                Assert.That(archer.CurrentHp, Is.EqualTo(1));
+
+                var reviveDeadline = Time.unscaledTime + 3f;
+                while (Get<string>(archerView, "_lastPlayedStateName") != "Idle" && Time.unscaledTime < reviveDeadline)
+                {
+                    yield return PlayerLoopFrames.Next();
+                }
+
+                Assert.That((bool)Property(archerView, "IsDeathPresentation", Hidden), Is.False);
+                Assert.That(Get<string>(archerView, "_lastPlayedStateName"), Is.EqualTo("Idle"));
+                Assert.That(Vector3.Distance(archerView.GetVisualWorldPosition(), startPosition), Is.LessThan(0.5f));
+            }
+            yield return new ExitPlayMode();
+        }
+
         private static Rect ReadOpaqueBounds(Sprite sprite)
         {
             var source = new Texture2D(2, 2, TextureFormat.RGBA32, false);

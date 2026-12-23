@@ -6,8 +6,9 @@ namespace Project333.Runtime.Domain.Cards
     {
         public const string CardId = "Assassin";
         public const string DisplayName = "살수";
-        public const string EffectText = "다른 유닛을 처치 시 은신한다.";
-        public const string SpecialEffectText = "은신";
+        public const string EffectText = "출정: 선택한 유닛에게 10 물리 데미지를 입힌다.\n다른 유닛을 처치 시 은신한다.";
+        public const string SpecialEffectText = "출정";
+        public const int DeployPhysicalDamage = 10;
         public const int QiCost = 4;
         public const int BaseAttack = 25;
         public const int BaseHealth = 10;

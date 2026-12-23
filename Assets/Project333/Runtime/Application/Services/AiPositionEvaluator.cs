@@ -608,7 +608,9 @@ namespace Project333.Runtime.Application.Services
             foreach (var ally in board.EnumerateOccupants())
             {
                 if (ally == null || !ally.IsAlive || ally.IsSealbound || ReferenceEquals(ally, unit)) continue;
-                var upkeep = ally is UnitState u ? u.SciencePowerUpkeep : ally is BuildingState b ? b.SciencePowerUpkeep : 0;
+                var upkeep = ally is UnitState u ? u.SciencePowerUpkeep
+                    : ally is BuildingState b ? b.SciencePowerUpkeep
+                    : ally.EquippedWeaponSciencePowerUpkeep;
                 if (upkeep > 0 && PowerSatelliteRules.AreAdjacent(unit.Position, ally.Position))
                     return true;
             }
@@ -753,6 +755,24 @@ namespace Project333.Runtime.Application.Services
             }
 
             // Score PowerSatellite upkeep exemption once per exempt occupant (avoids double-counting overlapping satellites).
+            if (unit.Kind == OccupantKind.Master && unit.IsAlive && unit.HasEquippedWeapon)
+            {
+                var remainingCharges = Math.Min(3, unit.EquippedWeaponDurability);
+                bonus += unit.EquippedWeaponAttackBonus * remainingCharges * 0.45;
+                if (unit.AttackType == AttackType.Ranged)
+                {
+                    bonus += 6.0 * remainingCharges;
+                }
+                if (unit.HasWeaponLifeSteal)
+                {
+                    bonus += Math.Min(18.0, unit.EquippedWeaponAttackBonus * 0.25) * remainingCharges;
+                }
+                if (unit.HasWeaponPurify)
+                {
+                    bonus += 4.0 * remainingCharges;
+                }
+            }
+
             var scienceUpkeep = unit is UnitState scienceUnit ? scienceUnit.SciencePowerUpkeep
                 : unit is BuildingState scienceBuilding ? scienceBuilding.SciencePowerUpkeep : 0;
             if (unit.IsAlive && !unit.IsSealbound && scienceUpkeep > 0 &&
@@ -1206,7 +1226,8 @@ namespace Project333.Runtime.Application.Services
             double worst = 0;
             foreach (var enemy in state.PlayerBoard.EnumerateOccupants())
             {
-                if (enemy == null || !enemy.HasActivePiercing || !EnemyCanAttackNextTurn(state, enemy) ||
+                if (enemy == null || !AttackService.CanPierceFromTargetRow(enemy, attacked.Position.Row) ||
+                    !EnemyCanAttackNextTurn(state, enemy) ||
                     !_targeting.CanTarget(state, PlayerId.Player, enemy.Position, attacked.Position)) continue;
                 var raw = SpellPowerRules.ApplyCurrent(state, PlayerId.Player, enemy.Attack, enemy.DamageType);
                 var damage = DamageResolutionRules.ResolveIncomingDamage(pierced, raw, enemy.DamageType,

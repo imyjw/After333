@@ -9,6 +9,10 @@ namespace Project333.Runtime.Domain.Cards
     public abstract class OccupantState
     {
         private const int ActiveHuanShuStateMarker = 1;
+        private readonly bool _originalHasHiding;
+        private readonly AttackType _originalAttackType;
+        private readonly DamageType _originalDamageType;
+        private EquippedWeaponState _equippedWeapon;
         private bool _isDrained;
         private List<InvincibleEffectState> _invincibleEffects = new List<InvincibleEffectState>();
         private List<CombatStatBuffState> _combatStatBuffs = new List<CombatStatBuffState>();
@@ -42,7 +46,8 @@ namespace Project333.Runtime.Domain.Cards
             bool hasHiding = false,
             bool hasFlying = false,
             int spellPower = 0,
-            bool hasPiercing = false)
+            bool hasPiercing = false,
+            bool hasPurify = false)
         {
             if (physicalDefense < 0)
             {
@@ -70,6 +75,7 @@ namespace Project333.Runtime.Domain.Cards
             _currentActivePlayerId = ownerId;
             Kind = kind;
             Position = position;
+            _originalAttackType = attackType;
             AttackType = attackType;
             OriginalAttack = attack;
             BaseAttack = attack;
@@ -84,16 +90,19 @@ namespace Project333.Runtime.Domain.Cards
             HasEndure = hasEndure;
             HasShielder = hasShielder;
             HasLifeSteal = hasLifeSteal;
+            _originalDamageType = damageType;
             DamageType = damageType;
             OriginalPhysicalDefense = physicalDefense;
             OriginalMagicDefense = magicDefense;
             PhysicalDefense = physicalDefense;
             MagicDefense = magicDefense;
             HasRush = hasRush;
+            _originalHasHiding = hasHiding;
             HasHiding = hasHiding;
             HasFlying = hasFlying;
             SpellPower = spellPower;
             HasPiercing = hasPiercing;
+            HasPurify = hasPurify;
             HasSummoningSickness = true;
             RemainingAttacksThisTurn = maxAttacksPerTurn;
         }
@@ -124,14 +133,37 @@ namespace Project333.Runtime.Domain.Cards
         public int LastPhoenixRevivalTurnNumber { get; private set; } = -1;
         public void RestorePhoenixRevivalUsage(int turnNumber) => LastPhoenixRevivalTurnNumber = turnNumber;
 
-        // 소생: registered by CardId; the once-per-battle use survives movement, transfer and reconnect.
-        public bool HasRevive => Kind != OccupantKind.Master && !IsErasure && ReviveRules.HasRevive(CardId);
+        // 소생: innate by CardId or granted via Necronomicon Deploy; once-per-battle use survives movement, transfer and reconnect.
+        public bool HasGrantedRevive { get; private set; }
+        public bool HasRevive => Kind != OccupantKind.Master && !IsErasure && (ReviveRules.HasRevive(CardId) || HasGrantedRevive);
         public bool ReviveUsed { get; private set; }
         public void RestoreReviveUsage(bool used) => ReviveUsed = used;
+        public void RestoreGrantedRevive(bool granted) => HasGrantedRevive = Kind == OccupantKind.Unit && granted;
+
+        public void GrantRevive()
+        {
+            if (Kind != OccupantKind.Unit)
+            {
+                throw new InvalidOperationException("Only non-Master Units can receive Revive.");
+            }
+
+            if (!IsAlive || IsSealbound)
+            {
+                return;
+            }
+
+            HasGrantedRevive = true;
+            ReviveUsed = false;
+        }
+
+        private void ClearGrantedRevive()
+        {
+            HasGrantedRevive = false;
+        }
 
         public bool TryTriggerRevive()
         {
-            if (Kind == OccupantKind.Master || !ReviveRules.HasRevive(CardId) || ReviveUsed || EffectsSuppressed)
+            if (Kind == OccupantKind.Master || !(ReviveRules.HasRevive(CardId) || HasGrantedRevive) || ReviveUsed || EffectsSuppressed)
             {
                 return false;
             }
@@ -248,8 +280,131 @@ namespace Project333.Runtime.Domain.Cards
         // Erasure removes the old contribution without repeatedly receiving that same live aura.
         public IReadOnlyList<string> ErasedOrcChieftainSourceRuntimeIds => _erasedOrcChieftainSourceRuntimeIds;
         public int Attack => GetAttackForCurrentState() +
+                             EquippedWeaponAttackBonus +
                              WerewolfRules.CalculatePackAttackBonus(this, _currentBoard) +
                              GaebangChiefRules.CalculateGoldAttackBonus(this, _currentBoard);
+        public EquippedWeaponState EquippedWeapon => _equippedWeapon;
+        public bool HasEquippedWeapon => _equippedWeapon != null && _equippedWeapon.Durability > 0;
+        public string EquippedWeaponCardId => HasEquippedWeapon ? _equippedWeapon.CardId : string.Empty;
+        public int EquippedWeaponAttackBonus => HasEquippedWeapon ? _equippedWeapon.AttackBonus : 0;
+        public int EquippedWeaponDurability => HasEquippedWeapon ? _equippedWeapon.Durability : 0;
+        public int EquippedWeaponMaxDurability => HasEquippedWeapon ? _equippedWeapon.MaxDurability : 0;
+        public int EquippedWeaponSciencePowerUpkeep => HasEquippedWeapon ? _equippedWeapon.SciencePowerUpkeep : 0;
+        public bool HasWeaponLifeSteal => HasEquippedWeapon && _equippedWeapon.GrantsLifeSteal;
+        public bool HasWeaponPurify => HasEquippedWeapon && _equippedWeapon.GrantsPurify;
+        public bool HasActiveLifeSteal => IsAlive && !IsSealbound && !IsDrained && ((HasLifeSteal && !IsErasure) || HasWeaponLifeSteal);
+        public bool HasActivePurify => IsAlive && !IsSealbound && !IsDrained && ((HasPurify && !IsErasure) || HasWeaponPurify);
+
+        /// <summary>Equips a weapon to a Master occupant, replacing any existing weapon (returns the replaced weapon, if any).</summary>
+        public EquippedWeaponState EquipWeapon(
+            string cardId,
+            int attackBonus,
+            int durability,
+            AttackType attackType,
+            DamageType damageType,
+            int sciencePowerUpkeep = 0,
+            bool grantsLifeSteal = false,
+            bool grantsPurify = false)
+        {
+            if (Kind != OccupantKind.Master)
+            {
+                throw new InvalidOperationException("무기는 마스터에게만 장착할 수 있습니다.");
+            }
+
+            if (!IsAlive || IsSealbound)
+            {
+                throw new InvalidOperationException("현재 상태에서는 무기를 장착할 수 없습니다.");
+            }
+
+            var replaced = _equippedWeapon;
+            _equippedWeapon = new EquippedWeaponState(
+                cardId,
+                attackBonus,
+                durability,
+                durability,
+                attackType,
+                damageType,
+                sciencePowerUpkeep,
+                grantsLifeSteal,
+                grantsPurify);
+            AttackType = attackType;
+            DamageType = damageType;
+            return replaced;
+        }
+
+        /// <summary>Consumes 1 durability after an executed attack or counterattack. Clears weapon and restores original attack/damage type at 0.</summary>
+        public bool TryConsumeWeaponDurability(out EquippedWeaponState brokenWeapon)
+        {
+            brokenWeapon = null;
+            if (!HasEquippedWeapon)
+            {
+                return false;
+            }
+
+            var remaining = _equippedWeapon.ConsumeOneDurability();
+            if (remaining <= 0)
+            {
+                brokenWeapon = _equippedWeapon;
+                _equippedWeapon = null;
+                AttackType = _originalAttackType;
+                DamageType = _originalDamageType;
+            }
+
+            return true;
+        }
+
+        /// <summary>Immediately destroys and unequips the current weapon (e.g. unpaid Power Upkeep), restoring Master attack/damage type.</summary>
+        public EquippedWeaponState BreakEquippedWeapon()
+        {
+            if (!HasEquippedWeapon)
+            {
+                return null;
+            }
+
+            var broken = _equippedWeapon;
+            _equippedWeapon = null;
+            AttackType = _originalAttackType;
+            DamageType = _originalDamageType;
+            return broken;
+        }
+
+        public void RestoreEquippedWeapon(
+            string cardId,
+            int attackBonus,
+            int durability,
+            int maxDurability,
+            AttackType attackType,
+            DamageType damageType,
+            int sciencePowerUpkeep = 0,
+            bool grantsLifeSteal = false,
+            bool grantsPurify = false)
+        {
+            if (Kind != OccupantKind.Master ||
+                string.IsNullOrWhiteSpace(cardId) ||
+                durability <= 0 ||
+                !WeaponRules.IsSupportedAttackType(attackType) ||
+                !WeaponRules.IsSupportedDamageType(damageType))
+            {
+                _equippedWeapon = null;
+                AttackType = _originalAttackType;
+                DamageType = _originalDamageType;
+                return;
+            }
+
+            var resolvedMax = Math.Max(durability, maxDurability);
+            _equippedWeapon = new EquippedWeaponState(
+                cardId,
+                Math.Max(0, attackBonus),
+                durability,
+                resolvedMax,
+                attackType,
+                damageType,
+                Math.Max(0, sciencePowerUpkeep),
+                grantsLifeSteal,
+                grantsPurify);
+            AttackType = attackType;
+            DamageType = damageType;
+        }
         public int OriginalMaxHp { get; private set; }
         public int MaxHp { get; protected set; }
         public int CurrentHp { get; set; }
@@ -277,6 +432,7 @@ namespace Project333.Runtime.Domain.Cards
         public bool HasLifeSteal { get; protected set; }
 
         public bool HasLegacy => !IsErasure && LegacyRules.HasLegacy(CardId);
+        public bool HasDeploy => DeployRules.HasDeploy(CardId);
         public DamageType DamageType { get; protected set; }
         public int OriginalPhysicalDefense { get; private set; }
         public int OriginalMagicDefense { get; private set; }
@@ -291,6 +447,7 @@ namespace Project333.Runtime.Domain.Cards
         public int SpellPower { get; protected set; }
         public int EffectiveSpellPower => IsAlive && !EffectsSuppressed ? SpellPower : 0;
         public bool HasPiercing { get; protected set; }
+        public bool HasPurify { get; protected set; }
         public bool HasActivePiercing => HasPiercing && IsAlive && !EffectsSuppressed;
         public IReadOnlyList<InvincibleEffectState> InvincibleEffects => _invincibleEffects;
         public bool IsInvincible
@@ -361,7 +518,7 @@ namespace Project333.Runtime.Domain.Cards
 
         public bool CannotAttack => IsDrained || IsSealbound || IsStunned || IsFrozen || IsInClosedDoorTraining;
         public bool CannotCounterattack => IsDrained || IsSealbound || IsStunned || IsFrozen || IsInClosedDoorTraining;
-        public bool CannotMoveDueToState => IsDrained || IsSealbound || IsFrozen || IsInClosedDoorTraining;
+        public bool CannotMoveDueToState => IsDrained || IsSealbound || IsStunned || IsFrozen || IsInClosedDoorTraining;
 
         // 폐관수련 (Master only): counts every turn end of either player, like Stun.
         public int ClosedDoorTurnEndsRemaining { get; private set; }
@@ -394,6 +551,7 @@ namespace Project333.Runtime.Domain.Cards
             var copy = (OccupantState)MemberwiseClone();
             copy.RestoreFallout(FalloutPlayerStacks, FalloutAiStacks);
             copy._currentBoard = null!;
+            copy._equippedWeapon = _equippedWeapon?.Clone();
             copy.TurnStartResourceGain = TurnStartResourceGain.Clone();
             copy._invincibleEffects = new List<InvincibleEffectState>();
             foreach (var effect in _invincibleEffects) copy._invincibleEffects.Add(effect.Clone());
@@ -543,6 +701,7 @@ namespace Project333.Runtime.Domain.Cards
             GrantedBerserkerBaselineHp = 0;
             ClearGrantedFlying();
             ClearGrantedLifeSteal();
+            ClearGrantedRevive();
             NanoMachineHealAmount = 0;
             BaseAttack = OriginalAttack;
             MaxHp = OriginalMaxHp;
@@ -597,11 +756,12 @@ namespace Project333.Runtime.Domain.Cards
 
         public bool ReenterHiding()
         {
-            if (!HasHiding || !HidingRevealed || !IsAlive || EffectsSuppressed)
+            if (Kind != OccupantKind.Unit || !IsAlive || EffectsSuppressed || IsHiding)
             {
                 return false;
             }
 
+            HasHiding = true;
             HidingRevealed = false;
             return true;
         }
@@ -756,11 +916,13 @@ namespace Project333.Runtime.Domain.Cards
             _invincibleEffects.Clear();
             IsErasure = false;
             _isDrained = false;
+            HasHiding = _originalHasHiding;
             HidingRevealed = false;
             EndureUsed = false;
             GrantedBerserkerBaselineHp = 0;
             ClearGrantedFlying();
             ClearGrantedLifeSteal();
+            ClearGrantedRevive();
             NanoMachineHealAmount = 0;
 
             BaseAttack = DemonKingRules.CalculateRevivedStat(
@@ -840,11 +1002,13 @@ namespace Project333.Runtime.Domain.Cards
             RestoreFallout(0, 0);
             IsErasure = false;
             _isDrained = false;
+            HasHiding = _originalHasHiding;
             HidingRevealed = false;
             EndureUsed = false;
             GrantedBerserkerBaselineHp = 0;
             ClearGrantedFlying();
             ClearGrantedLifeSteal();
+            ClearGrantedRevive();
             NanoMachineHealAmount = 0;
 
             BaseAttack = OriginalAttack;

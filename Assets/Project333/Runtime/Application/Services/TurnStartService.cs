@@ -79,6 +79,7 @@ namespace Project333.Runtime.Application.Services
 
             battleState.ClearCardGenerationEvents();
             battleState.ClearResourceChangeEvents();
+            battleState.ClearWeaponEvents();
             // The online flow serializes EndTurn and the following TurnStart together.
             // Preserve its pending Dragon activation until the event exporter consumes it.
             battleState.AreaSpellEffectEvents.RemoveAll(effect =>

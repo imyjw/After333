@@ -385,6 +385,282 @@ namespace Project333.Tests.EditMode
                 Assert.That((bool)Property(f.GetEffect(), "IsPlaying", Hidden), Is.False);
             }
         }
+
+        [Test]
+        public void OnlineDirectDestruction_SynthesizesRevivalDeathForUnusedSkeletonAndPhoenix_NotDemonKingOrSpentRevive()
+        {
+            using (var f = new Fixture())
+            {
+                var skeleton = f.AddAttacker(PlayerId.Player, new TileCoord(0, 1), "Skeleton", AttackType.Melee);
+                var trigger = Trigger(PlayerId.AI, PlayerId.Player, skeleton.Position, skeleton.RuntimeId);
+                trigger.TargetCardId = "Skeleton";
+                var request = f.OnlineRequest(trigger, new[] { trigger });
+                var impacts = (IList)Property(request, "Impacts");
+                Assert.That(impacts.Count, Is.EqualTo(1), "Unused Skeleton 소생 must play Death before standing back up.");
+                Assert.That(Property(impacts[0], "Died"), Is.True);
+                Assert.That(Property(impacts[0], "TookDamage"), Is.False);
+
+                // Once Revive is already spent (or suppressed), no synthetic revival death is invented when no removal event arrived.
+                skeleton.RestoreReviveUsage(true);
+                var spentRequest = f.OnlineRequest(trigger, new[] { trigger });
+                Assert.That(((IList)Property(spentRequest, "Impacts")).Count, Is.Zero);
+            }
+
+            using (var f = new Fixture())
+            {
+                var phoenix = f.AddAttacker(PlayerId.Player, new TileCoord(1, 1), PhoenixRules.CardId, AttackType.Melee);
+                var trigger = Trigger(PlayerId.AI, PlayerId.Player, phoenix.Position, phoenix.RuntimeId);
+                trigger.TargetCardId = PhoenixRules.CardId;
+                var request = f.OnlineRequest(trigger, new[] { trigger });
+                var impacts = (IList)Property(request, "Impacts");
+                Assert.That(impacts.Count, Is.EqualTo(1), "Unused Phoenix revival must play Death before standing back up.");
+                Assert.That(Property(impacts[0], "Died"), Is.True);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator OnlineSkeletonRevivedByReactiveArmour_PlaysDeathThenReturnsToIdleOnItsTile()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); yield return new EnterPlayMode();
+            using (var f = new Fixture(true))
+            {
+                var skeleton = f.AddAttacker(PlayerId.Player, new TileCoord(0, 1), "Skeleton", AttackType.Melee);
+                f.CreateBoard(); yield return PlayerLoopFrames.Next();
+                var attackerView = f.View(PlayerId.Player, skeleton.Position);
+                var startPosition = attackerView.GetVisualWorldPosition();
+                var trigger = Trigger(PlayerId.AI, PlayerId.Player, skeleton.Position, skeleton.RuntimeId);
+                trigger.TargetCardId = "Skeleton";
+
+                var duration = f.Bootstrapper.PlayOnlineBattleEventAnimations(new[] { trigger });
+                Assert.That(duration, Is.GreaterThanOrEqualTo(ReactiveArmourVfx.DurationSeconds));
+
+                var sawDeath = false;
+                var waitStart = Time.unscaledTime;
+                while (f.Bootstrapper.IsBusy && Time.unscaledTime - waitStart < 5f)
+                {
+                    if (Get<string>(attackerView, "_lastPlayedStateName") == "Death") sawDeath = true;
+                    yield return PlayerLoopFrames.Next();
+                }
+
+                Assert.That(sawDeath, Is.True, "Online Skeleton destroyed by Reactive Armour must play Death.");
+
+                // Apply post-revival state (same RuntimeId, HP 1, ReviveUsed = true) just like the online snapshot after events.
+                skeleton.CurrentHp = 1;
+                skeleton.RestoreReviveUsage(true);
+                f.Tile(PlayerId.Player, skeleton.Position).Present(skeleton);
+                attackerView.Refresh();
+
+                var reviveDeadline = Time.unscaledTime + 3f;
+                while (Get<string>(attackerView, "_lastPlayedStateName") != "Idle" && Time.unscaledTime < reviveDeadline)
+                {
+                    yield return PlayerLoopFrames.Next();
+                }
+
+                Assert.That((bool)Property(attackerView, "IsDeathPresentation", Hidden), Is.False,
+                    "Revived Skeleton must leave death presentation.");
+                Assert.That(Get<string>(attackerView, "_lastPlayedStateName"), Is.EqualTo("Idle"),
+                    "Revived Skeleton must resume Idle instead of freezing on Attack's last frame.");
+                Assert.That(Vector3.Distance(attackerView.GetVisualWorldPosition(), startPosition), Is.LessThan(0.5f),
+                    "Revived Skeleton must stand back up on its own tile.");
+            }
+            yield return new ExitPlayMode();
+        }
+
+        [UnityTest]
+        public IEnumerator OnlineNonDeathReactiveArmourSurvivor_ReturnsToTileInIdleInsteadOfAttackLastFrame()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); yield return new EnterPlayMode();
+            using (var f = new Fixture(true))
+            {
+                var demonKing = f.AddAttacker(PlayerId.Player, new TileCoord(0, 1), DemonKingRules.CardId, AttackType.Melee);
+                f.CreateBoard(); yield return PlayerLoopFrames.Next();
+                var attackerView = f.View(PlayerId.Player, demonKing.Position);
+                var startPosition = attackerView.GetVisualWorldPosition();
+                var trigger = Trigger(PlayerId.AI, PlayerId.Player, demonKing.Position, demonKing.RuntimeId);
+
+                f.Bootstrapper.PlayOnlineBattleEventAnimations(new[] { trigger });
+                var waitStart = Time.unscaledTime;
+                while (f.Bootstrapper.IsBusy && Time.unscaledTime - waitStart < 5f)
+                {
+                    yield return PlayerLoopFrames.Next();
+                }
+
+                Assert.That(f.Bootstrapper.IsBusy, Is.False);
+                Assert.That((bool)Property(attackerView, "IsDeathPresentation", Hidden), Is.False);
+                Assert.That(Get<string>(attackerView, "_lastPlayedStateName"), Is.EqualTo("Idle"),
+                    "A non-death Reactive Armour survivor must return to Idle instead of freezing on Attack's last frame.");
+                Assert.That(Vector3.Distance(attackerView.GetVisualWorldPosition(), startPosition), Is.LessThan(0.5f));
+            }
+            yield return new ExitPlayMode();
+        }
+
+        [Test]
+        public void OnlineDirectDestruction_FormlessPoisionAndCheonraJimang_SynthesizeRevivalDeathOnlyWhenRevivable()
+        {
+            using (var f = new Fixture())
+            {
+                var skeleton = f.AddAttacker(PlayerId.Player, new TileCoord(0, 1), "Skeleton", AttackType.Melee);
+                var spellEvent = new BattleEventDto
+                {
+                    EventType = BattleEventType.SpellCast,
+                    CardId = FormlessPoisionRules.CardId,
+                    SourceCardId = FormlessPoisionRules.CardId,
+                    SourceOwnerId = PlayerId.AI,
+                    TargetOwnerId = PlayerId.Player,
+                    TargetCoord = TileCoordDto.FromDomain(skeleton.Position),
+                    TargetRuntimeId = string.Empty
+                };
+
+                var request = f.OnlineRequest(spellEvent, new[] { spellEvent });
+                var impacts = (IList)Property(request, "Impacts");
+                Assert.That(impacts.Count, Is.EqualTo(1), "FormlessPoision on unused Skeleton 소생 must synthesize Death.");
+                Assert.That(Property(impacts[0], "Died"), Is.True);
+                Assert.That(Property(impacts[0], "TookDamage"), Is.False);
+
+                skeleton.RestoreReviveUsage(true);
+                var spentRequest = f.OnlineRequest(spellEvent, new[] { spellEvent });
+                Assert.That(((IList)Property(spentRequest, "Impacts")).Count, Is.Zero);
+            }
+
+            using (var f = new Fixture())
+            {
+                var archer = f.AddAttacker(PlayerId.Player, new TileCoord(2, 0), "SkeletonArcher", AttackType.Ranged);
+                f.State.PersistentEffects.Add(new PersistentEffectState(
+                    sourceCardId: "CheonraJimang",
+                    ownerId: PlayerId.AI,
+                    effectId: "cheonra_jimang",
+                    appliedTurn: 1,
+                    endConditionText: "next AI turn start",
+                    turnStartResourceGain: new ResourceSet(0, 0, 0, 0),
+                    ownerTurnStartsRemaining: 1,
+                    targetRuntimeId: archer.RuntimeId));
+                var turnStarted = new BattleEventDto
+                {
+                    EventType = BattleEventType.TurnStarted,
+                    SourceOwnerId = PlayerId.AI,
+                    Amount = 2
+                };
+
+                var groups = (IList)typeof(BattleBootstrapper)
+                    .GetMethod("BuildOnlineAnimationGroups", StaticHidden)
+                    .Invoke(null, new object[] { new[] { turnStarted }, f.State });
+                Assert.That(groups.Count, Is.EqualTo(1), "TurnStarted with active CheonraJimang on revivable unit must form an animation group.");
+
+                var request = f.OnlineRequest(null, new[] { turnStarted });
+                var impacts = (IList)Property(request, "Impacts");
+                Assert.That(impacts.Count, Is.EqualTo(1));
+                Assert.That(Property(impacts[0], "Died"), Is.True);
+
+                archer.RestoreReviveUsage(true);
+                var spentGroups = (IList)typeof(BattleBootstrapper)
+                    .GetMethod("BuildOnlineAnimationGroups", StaticHidden)
+                    .Invoke(null, new object[] { new[] { turnStarted }, f.State });
+                Assert.That(spentGroups.Count, Is.Zero);
+            }
+
+            using (var f = new Fixture())
+            {
+                var phoenix = f.AddAttacker(PlayerId.Player, new TileCoord(1, 0), PhoenixRules.CardId, AttackType.Melee);
+                phoenix.RestorePhoenixRevivalUsage(1);
+                f.State.PersistentEffects.Add(new PersistentEffectState(
+                    sourceCardId: "CheonraJimang",
+                    ownerId: PlayerId.AI,
+                    effectId: "cheonra_jimang",
+                    appliedTurn: 1,
+                    endConditionText: "next AI turn start",
+                    turnStartResourceGain: new ResourceSet(0, 0, 0, 0),
+                    ownerTurnStartsRemaining: 1,
+                    targetRuntimeId: phoenix.RuntimeId));
+
+                var nextTurnStarted = new BattleEventDto
+                {
+                    EventType = BattleEventType.TurnStarted,
+                    SourceOwnerId = PlayerId.AI,
+                    Amount = 2
+                };
+                var nextTurnRequest = f.OnlineRequest(null, new[] { nextTurnStarted });
+                Assert.That(((IList)Property(nextTurnRequest, "Impacts")).Count, Is.EqualTo(1),
+                    "Phoenix can revive again on Turn 2 when CheonraJimang fires.");
+
+                var sameTurnStarted = new BattleEventDto
+                {
+                    EventType = BattleEventType.TurnStarted,
+                    SourceOwnerId = PlayerId.AI,
+                    Amount = 1
+                };
+                var sameTurnRequest = f.OnlineRequest(null, new[] { sameTurnStarted });
+                Assert.That(((IList)Property(sameTurnRequest, "Impacts")).Count, Is.Zero,
+                    "Phoenix already revived on Turn 1 must not synthesize a duplicate revival death.");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TrapReturnVfx_EarlyCancelRestoresPassiveAnimationInsteadOfFreezingOnAttack()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); yield return new EnterPlayMode();
+            using (var f = new Fixture(true))
+            {
+                var attacker = f.AddAttacker(PlayerId.Player, new TileCoord(0, 1), "Skeleton", AttackType.Melee);
+                f.CreateBoard(); yield return PlayerLoopFrames.Next();
+                var attackerView = f.View(PlayerId.Player, attacker.Position);
+                var vfxType = typeof(BattleBootstrapper).Assembly.GetType("Project333.Runtime.Presentation.Battle.TrapReturnVfx");
+                var vfx = f.Root.AddComponent(vfxType);
+
+                var duration = (float)Invoke(vfx, "Play", attackerView, attacker.RuntimeId);
+                Assert.That(duration, Is.GreaterThan(0f));
+                Assert.That(Get<string>(attackerView, "_lastPlayedStateName"), Is.EqualTo("Attack"));
+
+                Invoke(vfx, "Cancel");
+                Assert.That(Get<string>(attackerView, "_lastPlayedStateName"), Is.EqualTo("Idle"),
+                    "Cancelling TrapReturnVfx before completion must restore Idle instead of freezing on Attack.");
+            }
+            yield return new ExitPlayMode();
+        }
+
+        [UnityTest]
+        public IEnumerator TileTextView_StuckTransientCombatClipGuard_RecoversAfterCombatEndsAndRespectsActiveCombatFrozenAndDeath()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); yield return new EnterPlayMode();
+            using (var f = new Fixture(true))
+            {
+                var unit = f.AddAttacker(PlayerId.Player, new TileCoord(0, 1), "Skeleton", AttackType.Melee);
+                f.CreateBoard(); yield return PlayerLoopFrames.Next();
+                var view = f.View(PlayerId.Player, unit.Position);
+
+                // 1) While combat presentation is active, guard must NOT interrupt Attack.
+                Set(f.Bootstrapper, "_activeCombatAnimationCount", 1);
+                view.PlayAttackAnimation();
+                Set(view, "_lastAnimationPlayedAt", Time.realtimeSinceStartup - 10f);
+                Invoke(view, "LateUpdate");
+                Assert.That(Get<string>(view, "_lastPlayedStateName"), Is.EqualTo("Attack"),
+                    "Active combat presentation must not be interrupted by the stuck-clip guard.");
+
+                // 2) Once combat presentation ends and clip duration + grace has elapsed, recover to Idle.
+                Set(f.Bootstrapper, "_activeCombatAnimationCount", 0);
+                Invoke(view, "LateUpdate");
+                Assert.That(Get<string>(view, "_lastPlayedStateName"), Is.EqualTo("Idle"),
+                    "A living unit stranded on Attack after combat ends must automatically return to Idle.");
+
+                // 3) Drained unit recovers to Drained, not Idle.
+                unit.IsDrained = true;
+                f.Tile(PlayerId.Player, unit.Position).Present(unit);
+                view.PlayAttackAnimation();
+                Set(view, "_lastAnimationPlayedAt", Time.realtimeSinceStartup - 10f);
+                Invoke(view, "LateUpdate");
+                Assert.That(Get<string>(view, "_lastPlayedStateName"), Is.EqualTo("Drained"),
+                    "A drained unit stranded on Attack must recover to Drained.");
+
+                // 4) Death presentation must never be interrupted by the transient combat clip guard.
+                unit.IsDrained = false;
+                f.Tile(PlayerId.Player, unit.Position).Present(unit);
+                view.PlayDeathAnimation();
+                Set(view, "_lastAnimationPlayedAt", Time.realtimeSinceStartup - 10f);
+                Invoke(view, "LateUpdate");
+                Assert.That((bool)Property(view, "IsDeathPresentation", Hidden), Is.True);
+                Assert.That(Get<string>(view, "_lastPlayedStateName"), Is.EqualTo("Death"));
+            }
+            yield return new ExitPlayMode();
+        }
         private static PlayerId Opposite(PlayerId owner) => owner == PlayerId.Player ? PlayerId.AI : PlayerId.Player;
         private static Sprite[] Frames() => Resources.LoadAll<Sprite>(ReactiveArmourVfx.FramesResourcePath).OrderBy(s => s.name, StringComparer.Ordinal).ToArray();
         private static object Snapshot(BattleState state) => typeof(BattleBootstrapper).GetMethod("CaptureBattleSnapshot", StaticHidden).Invoke(null, new object[] { state });

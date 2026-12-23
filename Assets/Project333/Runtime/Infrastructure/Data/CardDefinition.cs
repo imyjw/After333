@@ -46,6 +46,10 @@ namespace Project333.Runtime.Infrastructure.Data
 
         public bool HasLegacy => LegacyRules.HasLegacy(CardId);
 
+        public bool HasDeploy => DeployRules.HasDeploy(CardId);
+
         public virtual bool HasTrap => false;
+
+        public virtual bool HasWeapon => false;
     }
 }

@@ -160,7 +160,9 @@ namespace Project333.Runtime.Presentation.Draft
                     }
                     else if (cardAsset is DamageSpellCardDefinitionAsset ||
                              cardAsset is PersistentResourceSpellCardDefinitionAsset ||
-                             cardAsset is ScriptedSpellCardDefinitionAsset)
+                             cardAsset is ScriptedSpellCardDefinitionAsset ||
+                             cardAsset is TrapSpellCardDefinitionAsset ||
+                             cardAsset is WeaponSpellCardDefinitionAsset)
                     {
                         spellCount += 1;
                     }

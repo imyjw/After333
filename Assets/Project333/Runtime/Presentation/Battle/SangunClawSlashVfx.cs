@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using Project333.Runtime.Domain.Cards;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -14,6 +15,8 @@ namespace Project333.Runtime.Presentation.Battle
         public const string WhiteDiagonalSlashSheetResourcePath = "Project333/Presentation/Common/WhiteDiagonalSlashSheet";
         public const string CommonFistImpactSheetResourcePath = "Project333/Presentation/Common/CommonFistImpactSheet";
         public const string HeroHolySlashSheetResourcePath = "Project333/Presentation/Hero/HeroHolySlashSheet";
+        public const string DemonicSwordSlashSheetResourcePath = "Project333/Presentation/DemonicSword/DemonicSwordSlashSheet";
+        public const string LightsaberSlashSheetResourcePath = "Project333/Presentation/Lightsaber/LightsaberSlashSheet";
         public const string A112BeamSlashSheetResourcePath = "Project333/Presentation/A-112/BeamSlashSheet";
         public const string CerberusBiteSheetResourcePath = "Project333/Presentation/Cerberus/BiteSheet";
         public const int FrameCount = 6;
@@ -27,10 +30,33 @@ namespace Project333.Runtime.Presentation.Battle
         public const float CommonFistImpactBaseSize = 118f;
         public const float HeroHolySlashDurationSeconds = 0.38f;
         public const float HeroHolySlashBaseSize = 132f;
+        public const float DemonicSwordSlashDurationSeconds = 0.38f;
+        public const float DemonicSwordSlashBaseSize = 132f;
+        public const float LightsaberSlashDurationSeconds = 0.36f;
+        public const float LightsaberSlashBaseSize = 132f;
         public const float A112BeamSlashDurationSeconds = 0.36f;
         public const float A112BeamSlashBaseSize = 132f;
         public const float CerberusBiteDurationSeconds = 0.5f;
         public const float CerberusBiteBaseSize = 132f;
+
+        public static bool UsesHeroHolySlashVfx(string cardId, string equippedWeaponCardId = null)
+        {
+            return cardId == HeroRules.CardId ||
+                   (string.Equals(cardId, "master", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(equippedWeaponCardId, HolySwordRules.CardId, StringComparison.Ordinal));
+        }
+
+        public static bool UsesDemonicSwordSlashVfx(string cardId, string equippedWeaponCardId = null)
+        {
+            return string.Equals(cardId, "master", StringComparison.OrdinalIgnoreCase) &&
+                   string.Equals(equippedWeaponCardId, DemonicSwordRules.CardId, StringComparison.Ordinal);
+        }
+
+        public static bool UsesLightsaberSlashVfx(string cardId, string equippedWeaponCardId = null)
+        {
+            return string.Equals(cardId, "master", StringComparison.OrdinalIgnoreCase) &&
+                   string.Equals(equippedWeaponCardId, LightsaberRules.CardId, StringComparison.Ordinal);
+        }
 
         public static bool UsesWhiteDiagonalSlashVfx(string cardId)
         {

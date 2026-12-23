@@ -466,7 +466,8 @@ namespace Project333.Tests.EditMode
             Assert.That(assassin.DamageType, Is.EqualTo(DamageType.Physical));
             Assert.That(assassin.PhysicalDefense, Is.EqualTo(0));
             Assert.That(assassin.MagicDefense, Is.EqualTo(0));
-            Assert.That(assassin.HasHiding, Is.True);
+            Assert.That(assassin.HasHiding, Is.False);
+            Assert.That(assassin.HasDeploy, Is.True);
             Assert.That(assassin.CanMove, Is.True);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(assassin), Is.True);
             var assassinLv3 = CardLevelStatRules.CalculateBonus(AssassinRules.CardId, 3);
@@ -491,7 +492,8 @@ namespace Project333.Tests.EditMode
             Assert.That(masterAssassin.DamageType, Is.EqualTo(DamageType.Physical));
             Assert.That(masterAssassin.PhysicalDefense, Is.EqualTo(0));
             Assert.That(masterAssassin.MagicDefense, Is.EqualTo(0));
-            Assert.That(masterAssassin.HasHiding, Is.True);
+            Assert.That(masterAssassin.HasHiding, Is.False);
+            Assert.That(masterAssassin.HasDeploy, Is.True);
             Assert.That(masterAssassin.CanMove, Is.True);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(masterAssassin), Is.True);
             var masterAssassinLv3 = CardLevelStatRules.CalculateBonus(MasterAssassinRules.CardId, 3);

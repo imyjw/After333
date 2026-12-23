@@ -35,7 +35,9 @@ namespace Project333.Tests.EditMode
             Assert.That(record.PhysicalDefense, Is.EqualTo(0));
             Assert.That(record.MagicDefense, Is.EqualTo(0));
             Assert.That(record.CanMove, Is.True);
-            Assert.That(record.HasHiding, Is.True);
+            Assert.That(record.HasHiding, Is.False);
+            Assert.That(record.SpecialEffectText, Is.EqualTo(MasterAssassinRules.SpecialEffectText));
+            Assert.That(record.EffectText, Is.EqualTo(MasterAssassinRules.EffectText));
             Assert.That(record.Races, Is.EqualTo(new[] { UnitRace.Human }));
 
             var asset = AssetDatabase.LoadAssetAtPath<UnitCardDefinitionAsset>(AssetPath);
@@ -44,10 +46,60 @@ namespace Project333.Tests.EditMode
             Assert.That(Resources.Load<Texture2D>("Project333/CardArtwork/MasterAssassin"), Is.Not.Null);
 
             var definition = jsonDatabase.CreateProvider().GetRequired(MasterAssassinRules.CardId);
+            Assert.That(definition.HasDeploy, Is.True);
             Assert.That(CardUpgradeRules.IsCardUpgradeable(definition), Is.True);
             var lv3 = CardLevelStatRules.CalculateBonus(MasterAssassinRules.CardId, 3);
             Assert.That(lv3.AttackBonus, Is.EqualTo(6));
             Assert.That(lv3.HpBonus, Is.EqualTo(6));
+        }
+
+        [Test]
+        public void MasterAssassin_DeployKillsUnitGrantsGoldAndHiding_AndNonKillStaysRevealed()
+        {
+            var provider = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(DataPath)).CreateProvider();
+
+            // Case 1: Deploy 30 physical damage kills a 30 HP enemy unit -> +1 Gold and enters Hiding.
+            var stateKill = CreateBattleState();
+            var victimCoord = new TileCoord(0, 0);
+            var victim = new UnitState(
+                "enemy-target", "Goblin", PlayerId.AI, victimCoord,
+                AttackType.Melee, 10, 30, true, false, 0, races: new[] { UnitRace.Goblin });
+            stateKill.AIBoard.Place(victimCoord, victim);
+            stateKill.Player.Resources.Add(new ResourceSet(0, 10, 0, 0));
+            var goldBefore = stateKill.Player.Resources.Gold;
+            stateKill.ClearResourceChangeEvents();
+
+            stateKill.Player.Hand.Add(MasterAssassinRules.CardId);
+            var maHidden = new PlayCardService(provider).PlayUnitCard(
+                stateKill,
+                PlayerId.Player,
+                MasterAssassinRules.CardId,
+                new TileCoord(1, 0),
+                hasDeployTarget: true,
+                deployTargetOwnerId: PlayerId.AI,
+                deployTargetCoord: victimCoord);
+
+            Assert.That(stateKill.AIBoard.GetOccupant(victimCoord), Is.Null);
+            Assert.That(maHidden.IsAlive, Is.True);
+            Assert.That(maHidden.IsHiding, Is.True);
+            Assert.That(stateKill.Player.Resources.Gold, Is.EqualTo(goldBefore + 1));
+            Assert.That(stateKill.ResourceChangeEvents.Count, Is.EqualTo(1));
+            Assert.That(stateKill.ResourceChangeEvents[0].SourceCardId, Is.EqualTo(MasterAssassinRules.CardId));
+            Assert.That(stateKill.ResourceChangeEvents[0].Gained.Gold, Is.EqualTo(1));
+
+            // Case 2: Deploy hits enemy Master -> deals 30 physical damage, no gold and stays revealed.
+            var stateNoKill = CreateBattleState();
+            var masterHpBefore = stateNoKill.AI.Master.CurrentHp;
+            var goldBefore2 = stateNoKill.Player.Resources.Gold;
+            stateNoKill.ClearResourceChangeEvents();
+
+            var maRevealed = SummonReadyMasterAssassin(stateNoKill, provider, new TileCoord(1, 0), PlayerId.AI, stateNoKill.AI.Master.Position);
+
+            Assert.That(stateNoKill.AI.Master.CurrentHp, Is.EqualTo(masterHpBefore - MasterAssassinRules.DeployPhysicalDamage));
+            Assert.That(maRevealed.IsAlive, Is.True);
+            Assert.That(maRevealed.IsHiding, Is.False);
+            Assert.That(stateNoKill.Player.Resources.Gold, Is.EqualTo(goldBefore2));
+            Assert.That(stateNoKill.ResourceChangeEvents, Is.Empty);
         }
 
         [Test]
@@ -58,6 +110,7 @@ namespace Project333.Tests.EditMode
             var coord = new TileCoord(1, 0);
 
             var masterAssassin = SummonReadyMasterAssassin(state, provider, coord);
+            masterAssassin.ReenterHiding();
             var goldBefore = state.Player.Resources.Gold;
             state.ClearResourceChangeEvents();
             Assert.That(masterAssassin.IsHiding, Is.True);
@@ -87,10 +140,11 @@ namespace Project333.Tests.EditMode
             var coord = new TileCoord(1, 0);
 
             var masterAssassin = SummonReadyMasterAssassin(state, provider, coord);
+            masterAssassin.ReenterHiding();
             var goldBefore = state.Player.Resources.Gold;
             state.ClearResourceChangeEvents();
 
-            // Target has ATK 20 (lethal counterattack on MasterAssassin's 20 HP) and HP 40 (dies to MasterAssassin).
+            // Target has ATK 20 (lethal counterattack on MasterAssassin's 20 HP) and HP 40 (dies to MasterAssassin's 70 crit).
             var target = new UnitState(
                 "enemy-orc", "OrcWarrior", PlayerId.AI, coord,
                 AttackType.Melee, 20, 40, true, false, 0, races: new[] { UnitRace.Orc });
@@ -115,6 +169,7 @@ namespace Project333.Tests.EditMode
             var state1 = CreateBattleState();
             var coord = new TileCoord(0, 0);
             var ma1 = SummonReadyMasterAssassin(state1, provider, coord);
+            ma1.ReenterHiding();
             var goldBefore1 = state1.Player.Resources.Gold;
             state1.ClearResourceChangeEvents();
             var tank = new UnitState(
@@ -133,6 +188,7 @@ namespace Project333.Tests.EditMode
             // Case 2: Destroying a building grants neither gold nor re-hiding.
             var state2 = CreateBattleState();
             var ma2 = SummonReadyMasterAssassin(state2, provider, coord);
+            ma2.ReenterHiding();
             var goldBefore2 = state2.Player.Resources.Gold;
             state2.ClearResourceChangeEvents();
             var building = new BuildingState(
@@ -177,11 +233,22 @@ namespace Project333.Tests.EditMode
         private static UnitState SummonReadyMasterAssassin(
             BattleState state,
             ICardDefinitionProvider provider,
-            TileCoord coord)
+            TileCoord coord,
+            PlayerId? deployTargetOwnerId = null,
+            TileCoord? deployTargetCoord = null)
         {
             state.Player.Resources.Add(new ResourceSet(0, 10, 0, 0));
             state.Player.Hand.Add(MasterAssassinRules.CardId);
-            var unit = new PlayCardService(provider).PlayUnitCard(state, PlayerId.Player, MasterAssassinRules.CardId, coord);
+            var targetOwner = deployTargetOwnerId ?? PlayerId.AI;
+            var targetCoord = deployTargetCoord ?? state.AI.Master.Position;
+            var unit = new PlayCardService(provider).PlayUnitCard(
+                state,
+                PlayerId.Player,
+                MasterAssassinRules.CardId,
+                coord,
+                hasDeployTarget: true,
+                deployTargetOwnerId: targetOwner,
+                deployTargetCoord: targetCoord);
             unit.HasSummoningSickness = false;
             unit.WasSummonedThisTurn = false;
             unit.RemainingAttacksThisTurn = 1;

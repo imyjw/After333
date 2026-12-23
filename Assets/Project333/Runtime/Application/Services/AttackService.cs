@@ -154,6 +154,13 @@ namespace Project333.Runtime.Application.Services
             // 좀비 감염: before the shared resolver, so infected victims skip revival and 유산.
             ZombieInfectionService.ResolveAttackInfections(
                 battleState, attacker, combatResult.AffectedDefenders, combatResult.Counterattacker);
+            // 무기 내구도 (user decision 2026-12-21): consume 1 on executed attack and executed counterattack.
+            // Trap-canceled attacks returned earlier and never lose durability.
+            ConsumeEquippedWeaponDurability(battleState, attacker);
+            if (combatResult.Counterattacker != null)
+            {
+                ConsumeEquippedWeaponDurability(battleState, combatResult.Counterattacker);
+            }
             attacker.RemainingAttacksThisTurn -= 1;
             OccupantDestructionService.ResolveDefeatedOccupants(battleState);
             if (shouldReenterAssassinHiding && attacker.IsAlive && !attacker.EffectsSuppressed)
@@ -166,6 +173,26 @@ namespace Project333.Runtime.Application.Services
             {
                 attacker.ReenterHiding();
             }
+        }
+
+        private static void ConsumeEquippedWeaponDurability(BattleState battleState, OccupantState occupant)
+        {
+            if (occupant == null || !occupant.TryConsumeWeaponDurability(out var brokenWeapon) || brokenWeapon == null)
+            {
+                return;
+            }
+
+            battleState.RecordWeaponEvent(new BattleWeaponEvent(
+                BattleWeaponEventKind.Broken,
+                occupant.OwnerId,
+                brokenWeapon.CardId,
+                occupant.Position,
+                brokenWeapon.AttackBonus,
+                0,
+                brokenWeapon.MaxDurability,
+                brokenWeapon.AttackType,
+                brokenWeapon.DamageType,
+                wasReplaced: false));
         }
 
         private static int CountDefeatedOtherUnits(
@@ -374,6 +401,8 @@ namespace Project333.Runtime.Application.Services
             var counterattacker = initialShielderInfo.IsProtected
                 ? initialShielderInfo.Shielder
                 : declaredDefender;
+            // Purify (정화, user decision 2026-12-22): silence Undead target BEFORE damage & counterattack calculation.
+            ApplyPurifyBeforeDamage(battleState, attacker, counterattacker);
             var defenderCounterDamage = DamageResolutionRules.GetDamageAgainst(counterattacker, attacker);
             var defenderCounterDamageType = counterattacker.DamageType;
             var defenderCounterHits = counterattacker.EffectiveHitsPerAttack;
@@ -449,6 +478,7 @@ namespace Project333.Runtime.Application.Services
             if (shielderInfo.IsProtected)
             {
                 affectedDefenders.Add(shielderInfo.Shielder);
+                ApplyPurifyBeforeDamage(battleState, attacker, shielderInfo.Shielder);
                 var shielderDamage = ResolveDeclaredTargetDamage(
                     attacker, shielderInfo.OriginalTarget, attackerDamagePerHit, attackerDamageType);
                 var shielderHpBefore = Math.Max(0, shielderInfo.Shielder.CurrentHp);
@@ -475,6 +505,7 @@ namespace Project333.Runtime.Application.Services
                 if (remainingDamage > 0)
                 {
                     affectedDefenders.Add(shielderInfo.OriginalTarget);
+                    ApplyPurifyBeforeDamage(battleState, attacker, shielderInfo.OriginalTarget);
                     var overflowDamage = DamageResolutionRules.ApplyResolvedAttackDamage(
                         shielderInfo.OriginalTarget,
                         remainingDamage);
@@ -534,6 +565,7 @@ namespace Project333.Runtime.Application.Services
             DamageType attackerDamageType,
             bool isCritical)
         {
+            ApplyPurifyBeforeDamage(battleState, attacker, defender);
             var actualDamage = DamageResolutionRules.ApplyAttackDamage(
                 defender,
                 attackerDamagePerHit,
@@ -592,6 +624,8 @@ namespace Project333.Runtime.Application.Services
                 affectedDefenders,
                 isCritical);
             var counterattackDamage = 0;
+            // Purify (정화, user decision 2026-12-22): also applies on melee counterattack before damage calculation.
+            ApplyPurifyBeforeDamage(battleState, counterattacker, attacker);
             // The counterattacker's own hit count applies once per exchange, independently
             // of the attacker's hit count. Keep separate packets for defense and Endure.
             // As with the existing simultaneous exchange, defeat does not cancel these hits.
@@ -619,6 +653,23 @@ namespace Project333.Runtime.Application.Services
             ApplyAttackHitEffectsIfAlive(battleState, counterattacker, counterattackDamage);
         }
 
+        // User rule 2026-12-20: ranged Piercing hits the opposite row from either row, whereas
+        // melee Piercing only pierces backward (front row -> rear row), never rear -> front.
+        internal static bool CanPierceFromTargetRow(OccupantState attacker, int resolvedTargetRow)
+        {
+            if (attacker == null || !attacker.HasActivePiercing)
+            {
+                return false;
+            }
+
+            if (resolvedTargetRow == 0)
+            {
+                return true;
+            }
+
+            return resolvedTargetRow == 1 && attacker.AttackType == AttackType.Ranged;
+        }
+
         private static int ApplyPiercingDamageWithoutHitEffects(
             BattleState battleState,
             BoardState defenderBoard,
@@ -630,9 +681,8 @@ namespace Project333.Runtime.Application.Services
             bool isCritical)
         {
             if (attacker == null ||
-                !attacker.HasActivePiercing ||
                 defenderBoard == null ||
-                (resolvedTargetCoord.Row != 0 && resolvedTargetCoord.Row != 1))
+                !CanPierceFromTargetRow(attacker, resolvedTargetCoord.Row))
             {
                 return 0;
             }
@@ -677,6 +727,7 @@ namespace Project333.Runtime.Application.Services
             if (!shielderInfo.IsProtected)
             {
                 affectedDefenders.Add(shielderInfo.OriginalTarget);
+                ApplyPurifyBeforeDamage(battleState, attacker, shielderInfo.OriginalTarget);
                 var directDamage = DamageResolutionRules.ApplyAttackDamage(
                     shielderInfo.OriginalTarget,
                     attackerDamagePerHit,
@@ -698,6 +749,7 @@ namespace Project333.Runtime.Application.Services
             }
 
             affectedDefenders.Add(shielderInfo.Shielder);
+            ApplyPurifyBeforeDamage(battleState, attacker, shielderInfo.Shielder);
             var shielderDamage = ResolveDeclaredTargetDamage(
                 attacker, shielderInfo.OriginalTarget, attackerDamagePerHit, attackerDamageType);
             var shielderHpBefore = Math.Max(0, shielderInfo.Shielder.CurrentHp);
@@ -728,6 +780,7 @@ namespace Project333.Runtime.Application.Services
             }
 
             affectedDefenders.Add(shielderInfo.OriginalTarget);
+            ApplyPurifyBeforeDamage(battleState, attacker, shielderInfo.OriginalTarget);
             var overflowDamage = DamageResolutionRules.ApplyResolvedAttackDamage(
                 shielderInfo.OriginalTarget,
                 remainingDamage);
@@ -807,6 +860,16 @@ namespace Project333.Runtime.Application.Services
         private static int LifeStealEligibleDamage(OccupantState healer, OccupantState damagedTarget, int actualDamage) =>
             healer == null || damagedTarget == null || damagedTarget.Kind == OccupantKind.Building ? 0 : actualDamage;
 
+        private static void ApplyPurifyBeforeDamage(BattleState battleState, OccupantState source, OccupantState target)
+        {
+            if (source == null || !source.HasActivePurify || !PurifyRules.IsPurifyTarget(target) || target.IsErasure)
+            {
+                return;
+            }
+
+            ErasureService.ApplyWithoutDestructionResolution(battleState, target);
+        }
+
         // actualDamageDealt is the 흡혈-eligible damage (see LifeStealEligibleDamage).
         private static void ApplyAttackHitEffects(BattleState battleState, OccupantState attacker, int actualDamageDealt)
         {
@@ -815,7 +878,7 @@ namespace Project333.Runtime.Application.Services
                 return;
             }
 
-            if (attacker.HasLifeSteal && !attacker.EffectsSuppressed)
+            if (attacker.HasActiveLifeSteal)
             {
                 BattleValuePopupRecorder.HealAndRecord(
                     battleState,

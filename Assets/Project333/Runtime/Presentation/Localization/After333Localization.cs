@@ -1176,7 +1176,7 @@ namespace Project333.Runtime.Presentation.Localization
                 CanonicalCardIdById[canonical] = canonical;
 
                 CardEffectBoxKind kind;
-                if (def is UnitCardDefinition || def is BuildingCardDefinition)
+                if (def is UnitCardDefinition || def is BuildingCardDefinition || def is WeaponSpellCardDefinition)
                 {
                     kind = CardEffectBoxKind.UnitOrBuilding;
                 }

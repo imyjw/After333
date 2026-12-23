@@ -59,7 +59,7 @@
       "id": "Assassin",
       "name": "Assassin",
       "race": "Human",
-      "effect": "<b>Stealth</b>. Gains <b>Stealth</b> when it kills another unit."
+      "effect": "<b>Deploy</b>: Deal 10 physical damage to a chosen unit.\nGains <b>Stealth</b> when it kills another unit."
     },
     {
       "id": "BioEnhancer",
@@ -108,6 +108,12 @@
       "name": "Daehwandan",
       "race": "",
       "effect": "Increase your Master's ATK."
+    },
+    {
+      "id": "DemonicSword",
+      "name": "Demonic Sword",
+      "race": "",
+      "effect": "<b>Weapon, Lifesteal</b>"
     },
     {
       "id": "EMP",
@@ -272,6 +278,12 @@
       "effect": "<b>Rush</b>. When this attacks and destroys an enemy summon, gain +33 ATK or HP."
     },
     {
+      "id": "HolySword",
+      "name": "Holy Sword",
+      "race": "",
+      "effect": "<b>Weapon, Purify</b>"
+    },
+    {
       "id": "HuanShu",
       "name": "Huan Shu",
       "race": "",
@@ -344,6 +356,12 @@
       "effect": "Increase a chosen unit's Max HP."
     },
     {
+      "id": "Lightsaber",
+      "name": "Lightsaber",
+      "race": "",
+      "effect": "<b>Weapon, Power Upkeep: 1</b>"
+    },
+    {
       "id": "MagicAmplificationCircle",
       "name": "Magic Amp Circle",
       "race": "",
@@ -401,7 +419,7 @@
       "id": "MasterAssassin",
       "name": "Master Assassin",
       "race": "Human",
-      "effect": "<b>Stealth</b>. Killing another unit grants {gold}1 and <b>Stealth</b>."
+      "effect": "<b>Deploy</b>: Deal 30 physical damage to a chosen unit.\nKilling another unit grants {gold}1 and <b>Stealth</b>."
     },
     {
       "id": "MerchantCaravan",
@@ -438,6 +456,12 @@
       "name": "Nano Machine",
       "race": "",
       "effect": "A chosen non-Master unit restores HP at the end of your turn."
+    },
+    {
+      "id": "Necronomicon",
+      "name": "Necronomicon",
+      "race": "",
+      "effect": "<b>Weapon</b>, <b>Deploy</b>: Grant <b>Revive</b> to a chosen non-Master unit."
     },
     {
       "id": "Nuclear",

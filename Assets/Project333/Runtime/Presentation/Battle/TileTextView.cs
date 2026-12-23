@@ -257,6 +257,8 @@ namespace Project333.Runtime.Presentation.Battle
         private string _frozenHoldRuntimeId;
         // Last state actually started by PlayAnimationState (requests dropped while frozen are excluded).
         private string _lastPlayedStateName;
+        private const float StuckTransientCombatGraceSeconds = 0.35f;
+        private float _lastAnimationPlayedAt = float.NegativeInfinity;
         private bool _isBindingVisual;
         private Canvas _occupantVisualCanvas;
         private SpriteAnimationSequence _activeSpriteSequence;
@@ -489,6 +491,7 @@ namespace Project333.Runtime.Presentation.Battle
         private void LateUpdate()
         {
             RefreshCore(refreshStatusVfx: false);
+            RecoverStuckTransientCombatAnimation();
             EnsureInteractionSurface();
             AdvanceSampledAnimation();
             SyncAnimatedVisualSprite();
@@ -859,6 +862,11 @@ namespace Project333.Runtime.Presentation.Battle
         public void PlayIdleAnimation()
         {
             PlayAnimationState(_idleStateName);
+        }
+
+        public void RestorePassiveAnimation()
+        {
+            ApplyPassiveAnimationState(_tileView == null ? null : _tileView.CurrentOccupant);
         }
 
         public void PlayDrainedAnimation()
@@ -1295,6 +1303,47 @@ namespace Project333.Runtime.Presentation.Battle
             return TryGetPreviewSprite(out _);
         }
 
+        internal static CardFaceEffectDisplayFlags ResolveCardFaceEffectDisplayFlags(OccupantState occupant)
+        {
+            if (occupant == null)
+            {
+                return CardFaceEffectDisplayFlags.None;
+            }
+
+            var flags = CardFaceEffectDisplayFlags.None;
+            if (occupant.IsErasure)
+            {
+                flags |= CardFaceEffectDisplayFlags.StrikethroughAll;
+            }
+
+            if (occupant.ReviveUsed && !occupant.HasGrantedRevive && ReviveRules.HasRevive(occupant.CardId))
+            {
+                flags |= CardFaceEffectDisplayFlags.StrikethroughRevive;
+            }
+
+            if (occupant.HasGrantedFlying)
+            {
+                flags |= CardFaceEffectDisplayFlags.GrantedFlying;
+            }
+
+            if (occupant.HasGrantedLifeSteal)
+            {
+                flags |= CardFaceEffectDisplayFlags.GrantedLifeSteal;
+            }
+
+            if (occupant.HasGrantedBerserker)
+            {
+                flags |= CardFaceEffectDisplayFlags.GrantedBerserker;
+            }
+
+            if (occupant.HasGrantedRevive && !occupant.ReviveUsed && !ReviveRules.HasRevive(occupant.CardId))
+            {
+                flags |= CardFaceEffectDisplayFlags.GrantedRevive;
+            }
+
+            return flags;
+        }
+
         public bool TryShowCurrentCardPreview()
         {
             if (!TryGetPreviewSprite(out var previewSprite))
@@ -1309,8 +1358,10 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             var cardId = _tileView == null ? string.Empty : _tileView.CurrentOccupantCardId;
+            var occupant = _tileView == null ? null : _tileView.CurrentOccupant;
+            var effectDisplayFlags = ResolveCardFaceEffectDisplayFlags(occupant);
             s_previewCardImage.color = Color.white;
-            CardLocalizedFaceOverlay.Apply(s_previewCardImage, cardId, previewSprite);
+            CardLocalizedFaceOverlay.Apply(s_previewCardImage, cardId, previewSprite, effectDisplayFlags);
             s_previewCardImage.enabled = s_previewCardImage.sprite != null;
             s_previewOwner = this;
             _previewOccupantRuntimeId = _tileView.CurrentOccupantRuntimeId;
@@ -1529,6 +1580,40 @@ namespace Project333.Runtime.Presentation.Battle
             ApplyPassiveAnimationState(occupant);
         }
 
+        private bool IsTransientCombatAnimationState(string stateName) =>
+            string.Equals(stateName, _attackStateName, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(stateName, _beAttackedStateName, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(stateName, _runStateName, StringComparison.OrdinalIgnoreCase);
+
+        // Defensive safeguard: if a living, non-frozen occupant ever remains on a completed non-looping
+        // combat clip (Attack/BeAttacked/Run) after all combat presentations have ended, restore its passive pose.
+        private void RecoverStuckTransientCombatAnimation()
+        {
+            if (!UnityEngine.Application.isPlaying || !_isVisualActive || _isDeathPresentation ||
+                _scanReturnCoroutine != null || ShouldPauseFrozenBody() ||
+                _battleBootstrapper == null || _battleBootstrapper.HasActiveCombatPresentation ||
+                !IsTransientCombatAnimationState(_lastPlayedStateName))
+            {
+                return;
+            }
+
+            var occupant = _tileView == null ? null : _tileView.CurrentOccupant;
+            if (occupant == null || !occupant.IsAlive ||
+                !string.Equals(occupant.RuntimeId, _lastVisualRuntimeId, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            var minHoldSeconds = Mathf.Max(0.5f, GetAnimationDurationSeconds(_lastPlayedStateName) + StuckTransientCombatGraceSeconds);
+            if (Time.realtimeSinceStartup - _lastAnimationPlayedAt < minHoldSeconds)
+            {
+                return;
+            }
+
+            RestoreVisualLayout();
+            ApplyPassiveAnimationState(occupant);
+        }
+
         private void ReleaseFrozenBodyPause()
         {
             if (_isFrozenBodyPaused && _frozenBodyAnimator != null)
@@ -1660,6 +1745,8 @@ namespace Project333.Runtime.Presentation.Battle
                 boardSprite = GetFallbackOccupantSprite(occupant);
             }
 
+            TryApplyMasterWeaponVisual(occupant, ref boardSprite, ref boardAnimatorController);
+
             var hasVisual = boardSprite != null || boardAnimatorController != null || _showOccupantStats;
 
             if (!hasVisual)
@@ -1693,7 +1780,7 @@ namespace Project333.Runtime.Presentation.Battle
                 // A render that arrives after the Death clip finishes restores a revived (소생) unit.
                 TryReviveFromDeathPresentation(occupantRuntimeId);
             }
-            else if (_lastVisualWasDrained != occupant.IsDrained && !ShouldPauseFrozenBody())
+            else if (!_isDeathPresentation && _lastVisualWasDrained != occupant.IsDrained && !ShouldPauseFrozenBody())
             {
                 ApplyPassiveAnimationState(occupant);
             }
@@ -1897,6 +1984,9 @@ namespace Project333.Runtime.Presentation.Battle
 
             var hasPhysicalDefense = _showDefenseIcons && occupant.EffectivePhysicalDefense > 0;
             var hasMagicDefense = _showDefenseIcons && occupant.EffectiveMagicDefense > 0;
+            var weaponDurability = occupant.Kind == OccupantKind.Master && occupant.HasEquippedWeapon
+                ? occupant.EquippedWeaponDurability
+                : 0;
             var facingScaleX = GetOccupantFacingScaleX();
             var responsiveTileScale = GetResponsiveTileScale();
 
@@ -1908,6 +1998,8 @@ namespace Project333.Runtime.Presentation.Battle
                 _cachedStatBarSuppressed != shouldUseSuppressedStatColors ||
                 _cachedStatBarAttackType != occupant.AttackType ||
                 _cachedStatBarDamageType != occupant.DamageType ||
+                _cachedStatBarWeaponDurability != weaponDurability ||
+                _cachedStatBarWeaponDurabilityObj != _weaponDurabilityText ||
                 _cachedStatBarHasPhysDef != hasPhysicalDefense ||
                 _cachedStatBarHasMagDef != hasMagicDefense ||
                 _cachedStatBarPhysIconObj != _physicalDefenseIcon ||
@@ -1954,6 +2046,7 @@ namespace Project333.Runtime.Presentation.Battle
                 }
 
                 RefreshDefenseIconState(occupant);
+                RefreshWeaponDurabilityState(occupant);
                 ApplyStatBarLayout(barColor);
 
                 if (_occupantStatHeartImage.color != iconColor)
@@ -1962,6 +2055,7 @@ namespace Project333.Runtime.Presentation.Battle
                 }
 
                 ApplyDefenseIconColor(shouldUseSuppressedStatColors);
+                ApplyWeaponDurabilityColor(occupant);
 
                 if (_occupantStatAttackTypeImage.color != attackIconColor)
                 {
@@ -1986,6 +2080,8 @@ namespace Project333.Runtime.Presentation.Battle
                 _cachedStatBarSuppressed = shouldUseSuppressedStatColors;
                 _cachedStatBarAttackType = occupant.AttackType;
                 _cachedStatBarDamageType = occupant.DamageType;
+                _cachedStatBarWeaponDurability = weaponDurability;
+                _cachedStatBarWeaponDurabilityObj = _weaponDurabilityText;
                 _cachedStatBarHasPhysDef = hasPhysicalDefense;
                 _cachedStatBarHasMagDef = hasMagicDefense;
                 _cachedStatBarPhysIconObj = _physicalDefenseIcon;
@@ -2213,6 +2309,7 @@ namespace Project333.Runtime.Presentation.Battle
             }
             _isDeathPresentation = requestsDeath;
             _lastPlayedStateName = stateName;
+            _lastAnimationPlayedAt = Time.realtimeSinceStartup;
             if (_isDeathPresentation) { _drainedStatusVfx?.Cancel(); _hidingStatusVfx?.Cancel(); _closedDoorTrainingVfx?.Cancel(); }
 
             // All motion frames and playback timing come from the card's controller.
@@ -3116,6 +3213,13 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 HideCurrentCardPreview();
                 return;
+            }
+
+            if (s_previewCardImage != null)
+            {
+                CardLocalizedFaceOverlay.SetEffectDisplayFlags(
+                    s_previewCardImage,
+                    ResolveCardFaceEffectDisplayFlags(_tileView.CurrentOccupant));
             }
 
             var battle = _battleBootstrapper == null ? null : _battleBootstrapper.CurrentBattleState;
@@ -4558,12 +4662,14 @@ namespace Project333.Runtime.Presentation.Battle
             const float iconTextGap = 3f;
             const float pairGap = 8f;
             var defenseLane = DefenseIconLaneWidth;
-            var groupWidth = _occupantStatIconSize.x * 2f + hpWidth + attackWidth + iconTextGap * 2f + pairGap + defenseLane;
-            // CC-20261218-15: defence shields widen the bar a little (up to _defenseIconMaxBarGrowth) before the
-            // stat text has to shrink. Without shields the bar keeps its authored width exactly.
-            var barWidth = defenseLane > 0f
+            var weaponDurabilityLane = WeaponDurabilityLaneWidth;
+            var groupWidth = weaponDurabilityLane + _occupantStatIconSize.x * 2f + hpWidth + attackWidth + iconTextGap * 2f + pairGap + defenseLane;
+            // CC-20261218-15 + 2026-12-21 weapon durability: extra lanes widen the bar a little before the
+            // stat text has to shrink. Without extra lanes the bar keeps its authored width exactly.
+            var extraLane = defenseLane + weaponDurabilityLane;
+            var barWidth = extraLane > 0f
                 ? Mathf.Clamp(groupWidth + indicatorLane + 8f, _occupantStatBarSize.x,
-                    _occupantStatBarSize.x + _defenseIconMaxBarGrowth)
+                    _occupantStatBarSize.x + _defenseIconMaxBarGrowth + (weaponDurabilityLane > 0f ? 20f : 0f))
                 : _occupantStatBarSize.x;
             _occupantStatRoot.sizeDelta = new Vector2(barWidth, _occupantStatBarSize.y);
             var availableWidth = Mathf.Max(1f, barWidth - indicatorLane - 8f);
@@ -4571,7 +4677,8 @@ namespace Project333.Runtime.Presentation.Battle
             var cursor = -indicatorLane * 0.5f - groupWidth * fitScale * 0.5f;
             var iconWidth = _occupantStatIconSize.x * fitScale;
             var textHeight = Mathf.Max(22f, _occupantStatBarSize.y - 4f);
-            // User request 2026-12-08: attack icon/value on the left, heart/HP on the right.
+            // User request 2026-12-08 & 2026-12-21: [yellow weapon durability] attack icon/value on the left, heart/HP on the right.
+            cursor = PlaceWeaponDurability(cursor, fitScale, textHeight);
             ApplyStatIconLayout(_occupantStatAttackTypeImage, new Vector2(cursor + iconWidth * 0.5f, 0f), fitScale);
             cursor += iconWidth + iconTextGap * fitScale;
             ApplyStatTextLayout(_occupantStatAttackText, new Vector2(cursor + attackWidth * fitScale * 0.5f, 0f),

@@ -305,7 +305,7 @@ namespace Project333.Tests.EditMode
             Assert.That(Child<Text>(view, "Wallet").text, Is.EqualTo("Gold Owned  1,234"));
             Assert.That(Child<Text>(view, "OpenPacksLabel").text, Is.EqualTo("Open Packs (5)"));
             var rowNames = view.GetComponentsInChildren<Text>(false).Where(t => t.name == "Name").Select(t => t.text).ToArray();
-            Assert.That(rowNames, Is.EqualTo(new[] { "Standard Pack", "Rare Pack (5 Rare Cards)" }));
+            Assert.That(rowNames, Is.EqualTo(new[] { "Standard Pack", "Rare Pack" }));
             UiLocalizationSourceScan.AssertFits(Child<Text>(view, "OpenPacksLabel"));
         }
 

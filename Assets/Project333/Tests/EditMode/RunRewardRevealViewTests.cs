@@ -224,7 +224,7 @@ namespace Project333.Tests.EditMode
 
             next.onClick.Invoke();
             Assert.That(_view.CurrentPackIndex, Is.EqualTo(2));
-            Assert.That(Find<Text>("PackTitle").text, Is.EqualTo("승수 달성 보너스 팩 (커먼 5장 확정)"));
+            Assert.That(Find<Text>("PackTitle").text, Is.EqualTo("커먼 카드팩"));
             Assert.That(Find<Text>("NextPackLabel").text, Is.EqualTo("전체 요약"));
 
             next.onClick.Invoke();
@@ -234,7 +234,7 @@ namespace Project333.Tests.EditMode
             Assert.That(Find<Text>("CardSummary").text, Is.EqualTo("카드팩 3개 (일반 2 · 희귀도 1) · 카드 15장"));
             var rowNames = Find<ScrollRect>("RewardList").content.GetComponentsInChildren<Text>(true)
                 .Where(t => t.name == "Name").Select(t => t.text).ToArray();
-            Assert.That(rowNames, Does.Contain("승수 달성 보너스 팩 (커먼 5장 확정)"));
+            Assert.That(rowNames, Does.Contain("커먼 카드팩"));
             Assert.That(rowNames, Does.Contain("완성 카드 4장 → 골드"));
         }
 

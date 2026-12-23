@@ -20,7 +20,8 @@ namespace Project333.Runtime.Domain.Battle
         NuclearPowerPlant = 11,
         BiochemicalBomb = 12,
         Fallout = 13,
-        GreenDragon = 14
+        GreenDragon = 14,
+        Deploy = 15
     }
 
     public sealed class BattleValuePopupEvent

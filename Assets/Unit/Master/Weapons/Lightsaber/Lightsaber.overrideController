@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!221 &22100000
+AnimatorOverrideController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Lightsaber
+  m_Controller: {fileID: 9100000, guid: df6d44d74cf36d244af6eccf72f68b3c, type: 2}
+  m_Clips:
+  - m_OriginalClip: {fileID: 7400000, guid: 495dccf133d57ac45a5fceb23db52507, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: cfb1df79c4ae7e544ab8956da116a727, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 392624a25c8c4c043885e006e68dbb8a, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 6e9bcc34a79f19642a571331811bfdde, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 4c7660b2580e7d849a591bab1dcc0908, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: b31c1d6c6547dbb4dbd2ee4c7a7c019a, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 352108ff46d3218409f29740894586ab, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: ae4e9a201689c4946a7b707b8b268fd1, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: ffba48ed8344e2f4cb8662fdd5b8c304, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 0a0a17ea4c2e60547afb7a9ea924b024, type: 2}

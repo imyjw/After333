@@ -60,6 +60,9 @@ namespace Project333.Runtime.Application.Online
         PersistentEffectTriggered = 49,
         // SourceCardId/SourcePreview: the card discarded because the hand was full (public, CC-20261218-05).
         HandFullDiscarded = 50,
+        // Master weapon equipped or broken (user decision 2026-12-21).
+        WeaponEquipped = 51,
+        WeaponBroken = 52,
     }
 
     public enum BattleCombatLogResourceType
@@ -163,6 +166,8 @@ namespace Project333.Runtime.Application.Online
                 case BattleCombatLogEntryType.DestroyedByMark:
                 case BattleCombatLogEntryType.CardDrawn:
                 case BattleCombatLogEntryType.CardGenerated:
+                case BattleCombatLogEntryType.WeaponEquipped:
+                case BattleCombatLogEntryType.WeaponBroken:
                     return true;
                 default:
                     return false;

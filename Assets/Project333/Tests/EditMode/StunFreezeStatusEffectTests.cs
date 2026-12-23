@@ -151,8 +151,9 @@ namespace Project333.Tests.EditMode
             Assert.That(front.CanBeAffected, Is.True);
         }
 
-        [Test]
-        public void StunnedUnitCanMoveAndSwapWhileItsDebuffFollowsTheSameOccupant()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void StunnedUnitCannotMoveOrBeSwappedByAnAlly(bool stunnedIsSwapTarget)
         {
             var state = Battle();
             var stunned = Unit("stunned", PlayerId.Player, new TileCoord(0, 0));
@@ -160,11 +161,11 @@ namespace Project333.Tests.EditMode
             state.PlayerBoard.Place(stunned.Position, stunned);
             state.PlayerBoard.Place(ally.Position, ally);
             stunned.ApplyStun(3);
-            var service = new MoveService();
-            service.Move(state, PlayerId.Player, stunned.Position, ally.Position);
-            Assert.That(state.PlayerBoard.GetOccupant(new TileCoord(1, 0)), Is.SameAs(stunned));
-            service.Move(state, PlayerId.Player, stunned.Position, new TileCoord(4, 0));
-            Assert.That(state.PlayerBoard.GetOccupant(new TileCoord(4, 0)), Is.SameAs(stunned));
+            var from = stunnedIsSwapTarget ? ally.Position : stunned.Position;
+            var to = stunnedIsSwapTarget ? stunned.Position : new TileCoord(4, 0);
+            Assert.Throws<InvalidOperationException>(() => new MoveService().Move(state, PlayerId.Player, from, to));
+            Assert.That(state.PlayerBoard.GetOccupant(new TileCoord(0, 0)), Is.SameAs(stunned));
+            Assert.That(state.PlayerBoard.GetOccupant(new TileCoord(1, 0)), Is.SameAs(ally));
             AssertDurations(stunned, 3, 0);
         }
 

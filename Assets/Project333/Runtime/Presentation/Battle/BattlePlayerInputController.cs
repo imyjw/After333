@@ -24,8 +24,14 @@ namespace Project333.Runtime.Presentation.Battle
         private bool _isActiveEffectTargetSelectionMode;
         private TileCoord _pendingActiveEffectSourceCoord;
         private string _pendingActiveEffectRuntimeId = string.Empty;
+        private bool _isDeployTargetSelectionMode;
+        private string _pendingDeployCardId = string.Empty;
+        private string _pendingDeployHandCardRuntimeId = string.Empty;
+        private int _pendingDeploySlotIndex = -1;
+        private TileCoord _pendingDeploySummonCoord;
 
         public bool IsActiveEffectTargetSelectionMode => _isActiveEffectTargetSelectionMode;
+        public bool IsDeployTargetSelectionMode => _isDeployTargetSelectionMode;
 
         public const string ActiveEffectButtonFrameResourcePath = "Project333/UI/PixelEndTurnButton";
         public static readonly Vector2 DefaultActiveEffectButtonSize = new Vector2(125f, 100f);
@@ -49,6 +55,9 @@ namespace Project333.Runtime.Presentation.Battle
         [SerializeField] private int _selectedUnitColumn;
         [SerializeField] private int _selectedUnitRow;
         [SerializeField] private float _selfCastDragReleaseThreshold = 140f;
+        // Drag return zone (2026-12-20): bottom 30% of screen within the center gap between both boards (+3% exit hysteresis).
+        [SerializeField, Range(0.05f, 0.5f)] private float _dragReturnZoneHeightRatio = 0.30f;
+        [SerializeField, Range(0f, 0.15f)] private float _dragReturnZoneExitMarginRatio = 0.03f;
         // 2026-11-30: the Active button looked small at the END button's size; scale it up (tunable in the Inspector).
         [SerializeField, Min(0.1f)] private float _activeEffectButtonSizeMultiplier = DefaultActiveEffectButtonSizeMultiplier;
         [SerializeField, Min(0f)] private float _backgroundDeselectMaxPointerTravel = 18f;
@@ -176,6 +185,8 @@ namespace Project333.Runtime.Presentation.Battle
         public void ClearSelection()
         {
             HideActiveEffectButton();
+            ClearActiveEffectTargetSelection();
+            ClearDeployTargetSelection();
             ClearCardSelection();
             ClearUnitSelection();
             ClearHandCardDragState();
@@ -198,6 +209,7 @@ namespace Project333.Runtime.Presentation.Battle
             if (isMulliganPhase)
             {
                 ClearActiveEffectTargetSelection();
+                ClearDeployTargetSelection();
                 ClearCardSelection();
                 ClearUnitSelection();
                 ClearHandCardDragState();
@@ -209,8 +221,30 @@ namespace Project333.Runtime.Presentation.Battle
                 battleState.ActivePlayerId != PlayerId.Player)
             {
                 ClearActiveEffectTargetSelection();
+                ClearDeployTargetSelection();
                 HighlightSelectedHandCard();
                 return;
+            }
+
+            if (_isDeployTargetSelectionMode)
+            {
+                var pendingIsWeapon = _battleBootstrapper.TryGetCardDefinition(_pendingDeployCardId, out var pendingDef) &&
+                                      pendingDef is WeaponSpellCardDefinition;
+                var summonTileValid = pendingIsWeapon
+                    ? WeaponRules.IsLegalTarget(battleState, PlayerId.Player, PlayerId.Player, _pendingDeploySummonCoord)
+                    : battleState.PlayerBoard?.GetOccupant(_pendingDeploySummonCoord) == null;
+                var handStillHasCard = !string.IsNullOrWhiteSpace(_pendingDeployCardId) &&
+                                       battleState.Player?.Hand?.Contains(_pendingDeployCardId, _pendingDeployHandCardRuntimeId) == true;
+                if (!summonTileValid || !handStillHasCard ||
+                    !DeployRules.HasAnyLegalTarget(battleState, PlayerId.Player, _pendingDeployCardId))
+                {
+                    ClearDeployTargetSelection();
+                }
+                else
+                {
+                    HighlightDeployTargets(battleState);
+                    return;
+                }
             }
 
             if (_isActiveEffectTargetSelectionMode)
@@ -363,6 +397,7 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void HandleHandCardClicked(HandCardView handCardView)
         {
+            if (_isDeployTargetSelectionMode) ClearDeployTargetSelection();
             if (_battleBootstrapper != null && !_battleBootstrapper.TutorialHandInputAllowed(handCardView?.CardId)) return;
             if (handCardView == null)
             {
@@ -555,7 +590,21 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void TryClearCardSelectionFromPointerTarget(GameObject pointerTarget)
         {
-            if (string.IsNullOrWhiteSpace(_selectedCardId) || IsSelectionPreservingPointerTarget(pointerTarget))
+            if (IsSelectionPreservingPointerTarget(pointerTarget))
+            {
+                return;
+            }
+
+            if (_isDeployTargetSelectionMode)
+            {
+                ClearDeployTargetSelection();
+                ClearCardSelection();
+                _interactionStatus = After333Localization.T("battle.deploy_cancelled");
+                RefreshHighlights();
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(_selectedCardId))
             {
                 return;
             }
@@ -576,6 +625,7 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void HandleHandCardDragStarted(HandCardView handCardView, Vector2 screenPosition)
         {
+            if (_isDeployTargetSelectionMode) ClearDeployTargetSelection();
             if (_battleBootstrapper != null && !_battleBootstrapper.TutorialHandInputAllowed(handCardView?.CardId)) return;
             if (handCardView == null || !handCardView.HasCard || string.IsNullOrWhiteSpace(handCardView.CardId))
             {
@@ -609,8 +659,9 @@ namespace Project333.Runtime.Presentation.Battle
             _handWasExpandedBeforeDrag = _handPresenter != null && _handPresenter.IsExpanded;
             _dragHasLeftHand = false;
             _dragReturnedToHand = false;
-            _hasDragReturnHorizontalBounds = _handPresenter != null &&
-                _handPresenter.TryGetDragReturnHorizontalBounds(out _dragReturnHorizontalBounds);
+            _hasDragReturnHorizontalBounds =
+                (_boardPresenter != null && _boardPresenter.TryGetCenterGapHorizontalScreenBounds(out _dragReturnHorizontalBounds)) ||
+                (_handPresenter != null && _handPresenter.TryGetDragReturnHorizontalBounds(out _dragReturnHorizontalBounds));
             _handPresenter?.SetExpanded(false);
             _interactionStatus = BuildDragMessage(handCardView.CardId);
         }
@@ -634,23 +685,49 @@ namespace Project333.Runtime.Presentation.Battle
         private void UpdateDraggedHandExpansion(Vector2 screenPosition)
         {
             if (!_handWasExpandedBeforeDrag || _handPresenter == null) return;
-            var travelUp = screenPosition.y - _dragStartScreenPosition.y;
-            var withinHandWidth = !_hasDragReturnHorizontalBounds ||
+
+            // Hovering over a legal target tile always keeps the hand collapsed so nearby tiles stay easy to drop on.
+            if (_dragHoveredTileView != null)
+            {
+                _dragHasLeftHand = true;
+                _dragReturnedToHand = false;
+                _handPresenter.SetExpanded(false);
+                return;
+            }
+
+            var withinReturnHorizontal = !_hasDragReturnHorizontalBounds ||
                 (screenPosition.x >= _dragReturnHorizontalBounds.x && screenPosition.x <= _dragReturnHorizontalBounds.y);
-            var leaveDistance = Mathf.Max(1f, _selfCastDragReleaseThreshold);
-            if (travelUp >= leaveDistance || !withinHandWidth)
+            var screenHeight = Mathf.Max(1f, Screen.height);
+            var returnHeight = screenHeight * Mathf.Clamp(_dragReturnZoneHeightRatio, 0.05f, 0.5f);
+            var exitHeight = screenHeight * Mathf.Clamp(_dragReturnZoneHeightRatio + _dragReturnZoneExitMarginRatio, 0.05f, 0.65f);
+
+            if (_dragReturnedToHand)
+            {
+                if (!withinReturnHorizontal || screenPosition.y > exitHeight)
+                {
+                    _dragHasLeftHand = true;
+                    _dragReturnedToHand = false;
+                    _handPresenter.SetExpanded(false);
+                }
+                else
+                {
+                    _dragHoveredTileView = null;
+                }
+                return;
+            }
+
+            if (!withinReturnHorizontal || screenPosition.y > returnHeight)
             {
                 _dragHasLeftHand = true;
                 _dragReturnedToHand = false;
                 _handPresenter.SetExpanded(false);
             }
-            else if (_dragHasLeftHand && travelUp <= leaveDistance * 0.5f)
+            else if (_dragHasLeftHand)
             {
-                // Separate return/leave thresholds prevent flicker near the boundary.
                 _dragReturnedToHand = true;
                 _handPresenter.SetExpanded(true);
+                _dragHoveredTileView = null;
             }
-            if (_dragReturnedToHand) _dragHoveredTileView = null;
         }
 
         private void HandleHandCardDragCancelled(HandCardView handCardView)
@@ -677,6 +754,7 @@ namespace Project333.Runtime.Presentation.Battle
             _dragCurrentScreenPosition = screenPosition;
             var restoreExpandedHand = _handWasExpandedBeforeDrag;
             var usedCard = false;
+            var enteredDeployTargetSelection = false;
             _isSubmittingHandCardDrop = true;
 
             try
@@ -696,6 +774,17 @@ namespace Project333.Runtime.Presentation.Battle
                 if (hoveredTileView != null && CanCardUseOnTile(battleState, cardId, hoveredTileView))
                 {
                     var resolvedTargetCoord = ResolveCardTargetCoord(cardId, hoveredTileView);
+                    if (TryBeginDeployTargetSelection(
+                            battleState,
+                            cardId,
+                            _draggedHandCardRuntimeId,
+                            _draggedSlotIndex,
+                            hoveredTileView.OwnerId,
+                            resolvedTargetCoord))
+                    {
+                        enteredDeployTargetSelection = true;
+                        return;
+                    }
                     usedCard = _battleBootstrapper.TryUsePlayerCardOnTile(
                         cardId,
                         _draggedHandCardRuntimeId,
@@ -736,7 +825,7 @@ namespace Project333.Runtime.Presentation.Battle
                 // source view. Keep the original expansion intent in this scope.
                 _handWasExpandedBeforeDrag = false;
                 ClearHandCardDragState();
-                if (restoreExpandedHand) _handPresenter?.SetExpanded(!usedCard);
+                if (restoreExpandedHand && !enteredDeployTargetSelection) _handPresenter?.SetExpanded(!usedCard);
             }
         }
 
@@ -865,6 +954,105 @@ namespace Project333.Runtime.Presentation.Battle
             _pendingActiveEffectRuntimeId = string.Empty;
         }
 
+        private void ClearDeployTargetSelection()
+        {
+            _isDeployTargetSelectionMode = false;
+            _pendingDeployCardId = string.Empty;
+            _pendingDeployHandCardRuntimeId = string.Empty;
+            _pendingDeploySlotIndex = -1;
+            _pendingDeploySummonCoord = default;
+        }
+
+        private bool TryBeginDeployTargetSelection(
+            BattleState battleState,
+            string cardId,
+            string handCardRuntimeId,
+            int slotIndex,
+            PlayerId summonOwnerId,
+            TileCoord summonCoord)
+        {
+            if (battleState == null || _battleBootstrapper == null ||
+                summonOwnerId != PlayerId.Player ||
+                !DeployRules.RequiresTargetSelection(cardId) ||
+                !DeployRules.HasAnyLegalTarget(battleState, PlayerId.Player, cardId))
+            {
+                return false;
+            }
+
+            if (!_battleBootstrapper.TryGetCardDefinition(cardId, out var definition) ||
+                definition == null ||
+                !battleState.Player.Resources.CanAfford(definition.Cost))
+            {
+                return false;
+            }
+
+            var isWeaponDeploy = definition is WeaponSpellCardDefinition;
+            if (isWeaponDeploy)
+            {
+                if (!WeaponRules.IsLegalTarget(battleState, PlayerId.Player, summonOwnerId, summonCoord))
+                {
+                    return false;
+                }
+            }
+            else if ((definition.CardType != CardType.Unit && definition.CardType != CardType.Building) ||
+                     battleState.PlayerBoard?.GetOccupant(summonCoord) != null)
+            {
+                return false;
+            }
+
+            HideActiveEffectButton();
+            ClearActiveEffectTargetSelection();
+            ClearUnitSelection();
+            _isDeployTargetSelectionMode = true;
+            _pendingDeployCardId = cardId;
+            _pendingDeployHandCardRuntimeId = handCardRuntimeId ?? string.Empty;
+            _pendingDeploySlotIndex = slotIndex;
+            _pendingDeploySummonCoord = summonCoord;
+            _handPresenter?.SetExpanded(false);
+            _interactionStatus = After333Localization.T("battle.deploy_select");
+            _battleBootstrapper.ShowCommandErrorToast(_interactionStatus);
+            RefreshHighlights();
+            return true;
+        }
+
+        private void HighlightDeployTargets(BattleState battleState)
+        {
+            if (_boardPresenter == null || battleState == null)
+            {
+                return;
+            }
+
+            if (_boardPresenter.PlayerTileViews != null)
+            {
+                foreach (var tileView in _boardPresenter.PlayerTileViews)
+                {
+                    if (tileView == null) continue;
+                    if (tileView.Coord == _pendingDeploySummonCoord)
+                    {
+                        tileView.SetHighlight(BattleHighlightState.Selected);
+                        continue;
+                    }
+
+                    if (DeployRules.IsLegalTarget(battleState, PlayerId.Player, _pendingDeployCardId, PlayerId.Player, tileView.Coord))
+                    {
+                        tileView.SetHighlight(BattleHighlightState.SpellTarget);
+                    }
+                }
+            }
+
+            if (_boardPresenter.AITileViews != null)
+            {
+                foreach (var tileView in _boardPresenter.AITileViews)
+                {
+                    if (tileView == null) continue;
+                    if (DeployRules.IsLegalTarget(battleState, PlayerId.Player, _pendingDeployCardId, PlayerId.AI, tileView.Coord))
+                    {
+                        tileView.SetHighlight(BattleHighlightState.SpellTarget);
+                    }
+                }
+            }
+        }
+
         private void HighlightActiveEffectTargets(BattleState battleState)
         {
             if (_boardPresenter?.PlayerTileViews == null || battleState?.PlayerBoard == null)
@@ -940,6 +1128,7 @@ namespace Project333.Runtime.Presentation.Battle
         {
             HideActiveEffectButton();
             ClearActiveEffectTargetSelection();
+            ClearDeployTargetSelection();
             if (_isDraggingCard)
             {
                 ClearCardSelection();
@@ -986,6 +1175,40 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             HideActiveEffectButton();
+            if (_isDeployTargetSelectionMode)
+            {
+                var deployBattleState = _battleBootstrapper.CurrentBattleState;
+                if (DeployRules.IsLegalTarget(
+                        deployBattleState,
+                        PlayerId.Player,
+                        _pendingDeployCardId,
+                        tileView.OwnerId,
+                        tileView.Coord))
+                {
+                    var cardId = _pendingDeployCardId;
+                    var runtimeId = _pendingDeployHandCardRuntimeId;
+                    var summonCoord = _pendingDeploySummonCoord;
+                    ClearDeployTargetSelection();
+                    ClearCardSelection();
+                    _battleBootstrapper.TryUsePlayerCardOnTile(
+                        cardId,
+                        runtimeId,
+                        PlayerId.Player,
+                        summonCoord,
+                        hasDeployTarget: true,
+                        deployTargetOwnerId: tileView.OwnerId,
+                        deployTargetCoord: tileView.Coord,
+                        out _interactionStatus);
+                    RefreshHighlights();
+                    return;
+                }
+
+                ClearDeployTargetSelection();
+                ClearCardSelection();
+                _interactionStatus = After333Localization.T("battle.deploy_cancelled");
+                RefreshHighlights();
+                return;
+            }
             if (_isActiveEffectTargetSelectionMode)
             {
                 var activeBattleState = _battleBootstrapper.CurrentBattleState;
@@ -1079,11 +1302,23 @@ namespace Project333.Runtime.Presentation.Battle
                     return;
                 }
 
+                var resolvedTapCoord = ResolveCardTargetCoord(selectedCardId, tileView);
+                if (TryBeginDeployTargetSelection(
+                        selectedBattleState,
+                        selectedCardId,
+                        _selectedHandCardRuntimeId,
+                        _selectedSlotIndex,
+                        tileView.OwnerId,
+                        resolvedTapCoord))
+                {
+                    return;
+                }
+
                 var wasPlayed = _battleBootstrapper.TryUsePlayerCardOnTile(
                     selectedCardId,
                     _selectedHandCardRuntimeId,
                     tileView.OwnerId,
-                    ResolveCardTargetCoord(selectedCardId, tileView),
+                    resolvedTapCoord,
                     out var message);
                 _interactionStatus = message;
 
@@ -1244,6 +1479,11 @@ namespace Project333.Runtime.Presentation.Battle
             if (definition is DamageSpellCardDefinition)
             {
                 return occupant.CanBeAffected;
+            }
+
+            if (definition is WeaponSpellCardDefinition)
+            {
+                return WeaponRules.IsLegalTarget(battleState, PlayerId.Player, occupant.OwnerId, occupant.Position);
             }
 
             if (definition is not ScriptedSpellCardDefinition scriptedSpellDefinition)
@@ -1908,6 +2148,11 @@ namespace Project333.Runtime.Presentation.Battle
                                (tileView.OwnerId == PlayerId.Player || !target.IsHiding);
                     }
 
+                    if (definition is WeaponSpellCardDefinition)
+                    {
+                        return WeaponRules.IsLegalTarget(battleState, PlayerId.Player, tileView.OwnerId, tileView.Coord);
+                    }
+
                     if (definition is ScriptedSpellCardDefinition scriptedSpellDefinition &&
                         string.Equals(scriptedSpellDefinition.EffectId, "cheonra_jimang", StringComparison.Ordinal))
                     {
@@ -2095,6 +2340,10 @@ namespace Project333.Runtime.Presentation.Battle
         {
             if (definition.HasTrap)
                 return battleState?.Player.Master?.IsAlive == true && !HasDuplicateTrap(battleState, definition.CardId);
+
+            if (definition is WeaponSpellCardDefinition)
+                return battleState?.Player.Master != null &&
+                       WeaponRules.IsLegalTarget(battleState, PlayerId.Player, PlayerId.Player, battleState.Player.Master.Position);
 
             if (IsGuDefinition(definition))
             {

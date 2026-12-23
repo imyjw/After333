@@ -135,7 +135,11 @@ namespace Project333.Runtime.Presentation.Battle
         {
             if (visualImage != null) visualImage.color = Color.white;
             if (visualRoot != null) visualRoot.localScale = baseScale;
-            if (attacker != null) attacker.RestoreVisualLayout();
+            if (attacker != null)
+            {
+                attacker.RestoreVisualLayout();
+                if (!attacker.IsDeathPresentation) attacker.RestorePassiveAnimation();
+            }
         }
 
         private bool EnsureOverlay(TileTextView attacker)

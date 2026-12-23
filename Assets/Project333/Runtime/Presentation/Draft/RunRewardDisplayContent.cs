@@ -151,12 +151,11 @@ namespace Project333.Runtime.Presentation.Draft
             switch (packKind.Trim().ToLowerInvariant())
             {
                 case GeneralPackKind: return After333Localization.T("gift.pack_general");
-                // docs/economy_design.md §8: keep Common and Uncommon milestone packs understated.
-                case CommonPackKind: return After333Localization.T("pack.spec_common_sub");
-                case UncommonPackKind: return After333Localization.T("pack.spec_uncommon_sub");
-                case RarePackKind: return After333Localization.T("reward.pack_rare");
-                case UniquePackKind: return After333Localization.T("reward.pack_unique");
-                case LegendaryPackKind: return After333Localization.T("reward.pack_legendary");
+                case CommonPackKind: return After333Localization.T("gift.pack_common");
+                case UncommonPackKind: return After333Localization.T("gift.pack_uncommon");
+                case RarePackKind: return After333Localization.T("gift.pack_rare");
+                case UniquePackKind: return After333Localization.T("gift.pack_unique");
+                case LegendaryPackKind: return After333Localization.T("gift.pack_legendary");
                 default: return packKind.Trim();
             }
         }

@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!221 &22100000
+AnimatorOverrideController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Necronomicon
+  m_Controller: {fileID: 9100000, guid: df6d44d74cf36d244af6eccf72f68b3c, type: 2}
+  m_Clips:
+  - m_OriginalClip: {fileID: 7400000, guid: 495dccf133d57ac45a5fceb23db52507, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 7895ba3cb9a3cea4e8f955740c20eefa, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 392624a25c8c4c043885e006e68dbb8a, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 93298188e980ba34ba4de52929fd0399, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 4c7660b2580e7d849a591bab1dcc0908, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: a9d1c98892c0331429e80390e26c46c5, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 352108ff46d3218409f29740894586ab, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 1c4699e82f5d41748a447b6648424dba, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: ffba48ed8344e2f4cb8662fdd5b8c304, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: d6530351d30ff024a9ee64b0a9f62a49, type: 2}

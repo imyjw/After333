@@ -157,6 +157,18 @@ namespace Project333.Runtime.Application.Services
                     {
                         upperBound += dmg.Damage + 9 + (dmg.DamageType == DamageType.Magic ? aiSpellPower : 0);
                     }
+                    else if (def is WeaponSpellCardDefinition weapon)
+                    {
+                        var master = state.AI.Master;
+                        if (master != null && master.IsAlive && !master.CannotAttack && master.RemainingAttacksThisTurn > 0)
+                        {
+                            upperBound += weapon.Attack +
+                                (WeaponRules.IsUpgradeableWeaponCard(weapon.CardId)
+                                    ? SpellUpgradeRules.GetLevelBonus(SpellUpgradeRules.MaxLevel)
+                                    : 0) +
+                                (weapon.DamageType == DamageType.Magic ? aiSpellPower : 0);
+                        }
+                    }
                     else if (def is ScriptedSpellCardDefinition script)
                     {
                         if (script.Damage > 0)
@@ -395,6 +407,14 @@ namespace Project333.Runtime.Application.Services
                         filtered.Add(action);
                     }
                 }
+                else if (cmd is CastWeaponSpellCommand)
+                {
+                    var master = state.AI.Master;
+                    if (master != null && master.IsAlive && !master.CannotAttack && master.RemainingAttacksThisTurn > 0)
+                    {
+                        filtered.Add(action);
+                    }
+                }
                 else if (cmd is CastScriptedSpellCommand script)
                 {
                     if (IsLethalScriptSpell(state, script))
@@ -406,20 +426,40 @@ namespace Project333.Runtime.Application.Services
                 {
                     try
                     {
-                        if (_provider.GetRequired(playUnit.CardId) is UnitCardDefinition u &&
-                            (u.HasRush || u.CanAttackOnSummon || u.CardId == "RedDragon"))
+                        if (_provider.GetRequired(playUnit.CardId) is UnitCardDefinition u)
                         {
-                            // Keep only one empty-tile placement per rush/RedDragon card to prevent branching explosion.
-                            var alreadyAdded = false;
-                            for (var k = 0; k < filtered.Count; k++)
+                            var isDeployDamageLethalCandidate = false;
+                            if (DeployRules.GetDamageAmount(playUnit.CardId) > 0 && playUnit.HasDeployTarget)
                             {
-                                if (filtered[k].Commands[0] is PlayUnitCardCommand existing && existing.CardId == playUnit.CardId)
+                                var deployTarget = state.GetBoard(playUnit.DeployTargetOwnerId).GetOccupant(playUnit.DeployTargetCoord);
+                                if (deployTarget != null &&
+                                    ((playUnit.DeployTargetOwnerId == PlayerId.Player &&
+                                      (deployTarget is MasterState || playUnit.DeployTargetCoord == frontMasterCoord || deployTarget.HasActiveShielder)) ||
+                                     OccupantDestructionService.HasActiveDestructionEffect(deployTarget)))
                                 {
-                                    alreadyAdded = true;
-                                    break;
+                                    isDeployDamageLethalCandidate = true;
                                 }
                             }
-                            if (!alreadyAdded) filtered.Add(action);
+
+                            if (u.HasRush || u.CanAttackOnSummon || u.CardId == "RedDragon" || isDeployDamageLethalCandidate)
+                            {
+                                // Keep only one empty-tile placement per (card, deployTarget) to prevent branching explosion.
+                                var alreadyAdded = false;
+                                for (var k = 0; k < filtered.Count; k++)
+                                {
+                                    if (filtered[k].Commands[0] is PlayUnitCardCommand existing &&
+                                        existing.CardId == playUnit.CardId &&
+                                        existing.HasDeployTarget == playUnit.HasDeployTarget &&
+                                        (!playUnit.HasDeployTarget ||
+                                         (existing.DeployTargetOwnerId == playUnit.DeployTargetOwnerId &&
+                                          existing.DeployTargetCoord == playUnit.DeployTargetCoord)))
+                                    {
+                                        alreadyAdded = true;
+                                        break;
+                                    }
+                                }
+                                if (!alreadyAdded) filtered.Add(action);
+                            }
                         }
                     }
                     catch { }

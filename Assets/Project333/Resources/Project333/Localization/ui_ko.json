@@ -1511,7 +1511,7 @@
     },
     {
       "key": "pack.spec_common_name",
-      "value": "승수 달성 보너스 팩 (커먼)"
+      "value": "커먼 카드팩"
     },
     {
       "key": "pack.spec_common_short",
@@ -1519,11 +1519,11 @@
     },
     {
       "key": "pack.spec_common_sub",
-      "value": "승수 달성 보너스 팩 (커먼 5장 확정)"
+      "value": "커먼 카드 5장 확정"
     },
     {
       "key": "pack.spec_uncommon_name",
-      "value": "승수 달성 보너스 팩 (언커먼)"
+      "value": "언커먼 카드팩"
     },
     {
       "key": "pack.spec_uncommon_short",
@@ -1531,7 +1531,7 @@
     },
     {
       "key": "pack.spec_uncommon_sub",
-      "value": "승수 달성 보너스 팩 (언커먼 5장 확정)"
+      "value": "언커먼 카드 5장 확정"
     },
     {
       "key": "pack.spec_rare_name",
@@ -2395,15 +2395,15 @@
     },
     {
       "key": "reward.pack_rare",
-      "value": "레어 카드팩 (레어 5장 확정)"
+      "value": "레어 카드팩"
     },
     {
       "key": "reward.pack_unique",
-      "value": "유니크 카드팩 (유니크 5장 확정)"
+      "value": "유니크 카드팩"
     },
     {
       "key": "reward.pack_legendary",
-      "value": "전설 카드팩 (전설 5장 확정)"
+      "value": "전설 카드팩"
     },
     {
       "key": "reward.packs_mixed",
@@ -2706,6 +2706,14 @@
       "value": "{0} 효과로 {1} {2}에 ATK +{3} 부여"
     },
     {
+      "key": "battle.log_weapon_equipped",
+      "value": "{0} {1}에 무기 {2} 장착 (공격력 +{3}, 내구도 {4})"
+    },
+    {
+      "key": "battle.log_weapon_broken",
+      "value": "{0} 무기 {1} 파괴"
+    },
+    {
       "key": "battle.log_marked",
       "value": "{0} 효과로 {1} {2}에 파괴 표식 부여"
     },
@@ -2751,11 +2759,11 @@
     },
     {
       "key": "battle.log_erasure",
-      "value": "{0} {1} 망각 상태가 됨"
+      "value": "{0} {1} 침묵 상태가 됨"
     },
     {
       "key": "battle.log_erasure_cleared",
-      "value": "{0} {1} 망각 해제"
+      "value": "{0} {1} 침묵 해제"
     },
     {
       "key": "battle.log_turn_ended",
@@ -2940,6 +2948,10 @@
     {
       "key": "battle.cause_named",
       "value": "{0} 효과로"
+    },
+    {
+      "key": "battle.cause_deploy",
+      "value": "{0}의 출정 효과로"
     },
     {
       "key": "battle.cause_card",
@@ -3374,6 +3386,14 @@
       "value": "기가 팩토리 대상 선택을 취소했습니다."
     },
     {
+      "key": "battle.deploy_select",
+      "value": "출정 효과의 대상을 선택하세요."
+    },
+    {
+      "key": "battle.deploy_cancelled",
+      "value": "출정 대상 선택을 취소했습니다."
+    },
+    {
       "key": "battle.gu_no_target",
       "value": "복종시킬 수 있는 상대방 유닛이 없습니다."
     },
@@ -3682,6 +3702,22 @@
       "value": "이전 턴의 명령은 실행할 수 없습니다."
     },
     {
+      "key": "battle.rule_deploy_target_required",
+      "value": "출정 대상을 선택해야 합니다."
+    },
+    {
+      "key": "battle.rule_own_master_only",
+      "value": "자신의 마스터만 지정할 수 있습니다."
+    },
+    {
+      "key": "battle.rule_weapon_master_only",
+      "value": "무기는 마스터에게만 장착할 수 있습니다."
+    },
+    {
+      "key": "battle.rule_weapon_cannot_equip_now",
+      "value": "현재 상태에서는 무기를 장착할 수 없습니다."
+    },
+    {
       "key": "battle.blocked_drained",
       "value": "방전 상태라 행동할 수 없습니다."
     },
@@ -3699,7 +3735,7 @@
     },
     {
       "key": "battle.blocked_stunned",
-      "value": "스턴 상태라 공격할 수 없습니다."
+      "value": "스턴 상태라 행동할 수 없습니다."
     },
     {
       "key": "battle.blocked_presentation",
@@ -3712,6 +3748,10 @@
     {
       "key": "battle.row_discarded",
       "value": "버려짐"
+    },
+    {
+      "key": "battle.row_weapon_broken",
+      "value": "무기 파괴"
     },
     {
       "key": "battle.hand_full_discarded",

@@ -444,8 +444,8 @@ namespace Project333.Tests.EditMode
                 Assert.That(Get<bool>(slot.Text, "_isRuntimeDragActive"), Is.True);
                 harness.Pointer.position += new Vector2(0, 200);
                 slot.Relay.OnDrag(harness.Pointer);
-                // Use the same x that was initially pressed, so this is a hand return.
-                harness.Pointer.position -= new Vector2(0, 200);
+                // Return into the bottom 30% hand return zone within the hand's horizontal span.
+                harness.Pointer.position = new Vector2(harness.Pointer.position.x, Screen.height * 0.15f);
                 slot.Relay.OnDrag(harness.Pointer);
                 Assert.That(hand.IsExpanded, Is.True);
                 Invoke(hand, "ApplyCurvedLayout");

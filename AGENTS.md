@@ -132,7 +132,7 @@ New-Item -ItemType Directory -Path $testOutput -Force | Out-Null
 - 경제 트랜잭션·멱등 operation/receipt·영속 결과 outbox를 유지한다. 클라이언트 승수/보상 제출을 다시 허용하지 않는다. 구매/강화 복구는 자동 처리하며 수동 복구 버튼·연결 복구 안내를 임의 추가하지 않는다.
 - 서버 장애/점검 중 미완료 전투는 무승패 취소, 확정 결과는 멱등 전달. 모드별 도전 환급은 `battle_modes.md`. 단일 로그인 교체 자체로 패배를 만들지 않는다.
 - **카드 변경은 한 묶음**: `cards.json` + 해당 ScriptableObject/카탈로그 + Domain/Data의 Rules/validator + 생성 도구 + 서버 링크/DTO + 테스트 + 카드/규칙 문서를 함께 대조한다. 복사된 `Builds/**/Data/cards.json`을 원본처럼 편집하지 않는다. 최종 랜덤 보상은 `RewardCardEligibility`까지 확인한다.
-- 새 카드 강화 가능 여부와 Lv.1–3 증가량, 새 유닛 종족(없음 포함)은 사용자 확정이 필요하다. 기존 답은 다시 묻지 않고 이름/그림/유사 카드로 추측하지 않는다. 종족은 효과와 별개이며 망각으로 제거하지 않는다. 건물/마법에는 유닛 종족을 추가하지 않는다. 확정 예(2026-12-11): Cerberus Lv.1 HP+1, Lv.2 ATK+1·HP+2, Lv.3 ATK+1·HP+3; ManaPond HP+1/+2/+3, ATK 증가 없음.
+- 새 카드 강화 가능 여부와 Lv.1–3 증가량, 새 유닛 종족(없음 포함)은 사용자 확정이 필요하다. 기존 답은 다시 묻지 않고 이름/그림/유사 카드로 추측하지 않는다. 종족은 효과와 별개이며 침묵으로 제거하지 않는다. 건물/마법에는 유닛 종족을 추가하지 않는다. 확정 예(2026-12-11): Cerberus Lv.1 HP+1, Lv.2 ATK+1·HP+2, Lv.3 ATK+1·HP+3; ManaPond HP+1/+2/+3, ATK 증가 없음.
 - C# 기존 스타일: 4칸 들여쓰기, PascalCase 타입/공개 멤버, camelCase 인자/지역변수, `_camelCase` private 필드. MonoBehaviour 설정은 `[SerializeField] private`. 파일명/클래스명과 `Project333.*` namespace를 유지하고 주변 파일 스타일을 따른다. DTO/enum 숫자/직렬화 필드/CardId 변경은 호환성을 먼저 확인한다(`firebolt`, `A-111` 같은 기존 ID 보존).
 - Domain/공유 Services에 UnityEngine·Editor 의존성을 넣지 않는다. Unity 객체 조작은 메인 스레드에서 하고 씬 종료/disable 시 비동기 작업·이벤트·코루틴을 정리한다. 연출 완료가 서버 판정을 대신하지 않는다.
 - `.meta` GUID와 사용자 수동 자산/씬 편집을 보존한다. 새 자산과 `.meta`는 함께 관리한다. Visible Meta Files/Force Text 설정을 유지한다. 일괄 재생성·자동 정렬·씬 YAML 정리로 무관한 변경을 만들지 않는다.

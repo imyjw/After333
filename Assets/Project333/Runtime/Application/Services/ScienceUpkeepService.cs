@@ -29,7 +29,59 @@ namespace Project333.Runtime.Application.Services
             foreach (var tileCoord in PaymentOrder)
             {
                 var occupant = activeBoard.GetOccupant(tileCoord);
-                if (occupant == null || !occupant.IsAlive || occupant.IsErasure || occupant.IsSealbound)
+                if (occupant == null || !occupant.IsAlive || occupant.IsSealbound)
+                {
+                    continue;
+                }
+
+                // Master equipped weapon Power Upkeep (user decision 2026-12-21):
+                // Evaluated even if Master is silenced (Silence does not remove equipped weapons);
+                // exempt when adjacent to PowerSatellite; unpaid breaks the weapon without draining Master.
+                if (occupant.Kind == OccupantKind.Master &&
+                    occupant.HasEquippedWeapon &&
+                    occupant.EquippedWeaponSciencePowerUpkeep > 0)
+                {
+                    if (!PowerSatelliteRules.IsUpkeepExempt(activeBoard, occupant))
+                    {
+                        var weaponUpkeep = new ResourceSet(mana: 0, qi: 0, power: occupant.EquippedWeaponSciencePowerUpkeep, gold: 0);
+                        if (activePlayer.Resources.CanAfford(weaponUpkeep))
+                        {
+                            var resourcesBeforeWeaponPayment = activePlayer.Resources.Clone();
+                            activePlayer.Resources.Spend(weaponUpkeep);
+                            battleState.RecordResourceChange(new BattleResourceChangeEvent(
+                                activePlayer.Id,
+                                occupant.EquippedWeaponCardId,
+                                gained: new ResourceSet(),
+                                spent: new ResourceSet(
+                                    resourcesBeforeWeaponPayment.Mana - activePlayer.Resources.Mana,
+                                    resourcesBeforeWeaponPayment.Qi - activePlayer.Resources.Qi,
+                                    resourcesBeforeWeaponPayment.Power - activePlayer.Resources.Power,
+                                    resourcesBeforeWeaponPayment.Gold - activePlayer.Resources.Gold)));
+                        }
+                        else
+                        {
+                            var brokenWeapon = occupant.BreakEquippedWeapon();
+                            if (brokenWeapon != null)
+                            {
+                                battleState.RecordWeaponEvent(new BattleWeaponEvent(
+                                    BattleWeaponEventKind.Broken,
+                                    activePlayer.Id,
+                                    brokenWeapon.CardId,
+                                    occupant.Position,
+                                    brokenWeapon.AttackBonus,
+                                    0,
+                                    brokenWeapon.MaxDurability,
+                                    brokenWeapon.AttackType,
+                                    brokenWeapon.DamageType,
+                                    wasReplaced: false));
+                            }
+                        }
+                    }
+
+                    continue;
+                }
+
+                if (occupant.IsErasure)
                 {
                     continue;
                 }

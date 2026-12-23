@@ -137,9 +137,9 @@ namespace Project333.Runtime.Presentation.PackOpening
                 "pack.spec_general_sub"),
             new CardPackVisualSpec(
                 CommonPackId,
-                "승수 달성 보너스 팩 (커먼)",
+                "커먼 카드팩",
                 "커먼 팩",
-                "승수 달성 보너스 팩 (커먼 5장 확정)",
+                "커먼 카드 5장 확정",
                 "Project333/UI/Shop/CardPack_rarity_common_5",
                 new Color(0.86f, 0.90f, 0.96f, 1f),
                 new Color(1.00f, 0.97f, 0.88f, 1f),
@@ -150,9 +150,9 @@ namespace Project333.Runtime.Presentation.PackOpening
                 "pack.spec_common_sub"),
             new CardPackVisualSpec(
                 UncommonPackId,
-                "승수 달성 보너스 팩 (언커먼)",
+                "언커먼 카드팩",
                 "언커먼 팩",
-                "승수 달성 보너스 팩 (언커먼 5장 확정)",
+                "언커먼 카드 5장 확정",
                 "Project333/UI/Shop/CardPack_rarity_uncommon_5",
                 new Color(0.28f, 0.84f, 0.46f, 1f),
                 new Color(0.66f, 1f, 0.76f, 1f),

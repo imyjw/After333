@@ -40,6 +40,8 @@ namespace Project333.Runtime.Infrastructure.Data
         [SerializeField] private bool _hasFlying;
         [InspectorName("Has Piercing (관통)")]
         [SerializeField] private bool _hasPiercing;
+        [InspectorName("Has Purify (정화)")]
+        [SerializeField] private bool _hasPurify;
         [Min(0)]
         [InspectorName("Spell Power (주문력)")]
         [SerializeField] private int _spellPower;
@@ -99,6 +101,13 @@ namespace Project333.Runtime.Infrastructure.Data
                     lines.Add("관통");
                 }
 
+                if (_hasPurify && !lines.Exists(text =>
+                        text.IndexOf(PurifyRules.KeywordKo, StringComparison.Ordinal) >= 0 ||
+                        text.IndexOf(PurifyRules.KeywordEn, StringComparison.OrdinalIgnoreCase) >= 0))
+                {
+                    lines.Add(PurifyRules.KeywordKo);
+                }
+
                 if (_spellPower > 0 && !lines.Exists(ContainsSpellPowerSpecialEffectText))
                 {
                     lines.Add($"주문력 +{_spellPower}");
@@ -145,7 +154,8 @@ namespace Project333.Runtime.Infrastructure.Data
                 spellPower: _spellPower,
                 invincibleDuration: _invincibleDuration,
                 invincibleOwnerTurns: _invincibleOwnerTurns,
-                hasPiercing: _hasPiercing);
+                hasPiercing: _hasPiercing,
+                hasPurify: _hasPurify);
         }
 
         public void ConfigureForTests(

@@ -56,10 +56,15 @@ namespace Project333.Runtime.Presentation.Localization
                 _cardFontAsset.boldSpacing = 6f;
                 // Ensure a consistent capLine (62% of pointSize) so TextAlignmentOptions.Capline centers
                 // both Korean and English single-line titles identically regardless of descenders like 'q', 'g', 'p', 'y'.
+                // Also guarantee visible, centered strikethrough metrics for Silenced / spent-Revive card previews.
                 var faceInfo = _cardFontAsset.faceInfo;
                 if (faceInfo.pointSize > 0)
                 {
                     faceInfo.capLine = Mathf.Round(faceInfo.pointSize * 0.62f);
+                    faceInfo.strikethroughOffset = Mathf.Round(faceInfo.capLine * 0.50f);
+                    faceInfo.strikethroughThickness = Mathf.Max(
+                        faceInfo.strikethroughThickness,
+                        Mathf.Round(faceInfo.pointSize * 0.11f));
                     _cardFontAsset.faceInfo = faceInfo;
                 }
                 if (_cardFontAsset.material != null)

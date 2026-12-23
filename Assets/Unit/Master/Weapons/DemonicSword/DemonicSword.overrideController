@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!221 &22100000
+AnimatorOverrideController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: DemonicSword
+  m_Controller: {fileID: 9100000, guid: df6d44d74cf36d244af6eccf72f68b3c, type: 2}
+  m_Clips:
+  - m_OriginalClip: {fileID: 7400000, guid: 495dccf133d57ac45a5fceb23db52507, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 2c2c69c268d345849b201cabb6d05963, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 392624a25c8c4c043885e006e68dbb8a, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: aeb42e6f2f2dfc04ba792c5ac7e3d8a5, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 4c7660b2580e7d849a591bab1dcc0908, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: cb4ac309827302d4b86d9168345ba7ce, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 352108ff46d3218409f29740894586ab, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 2a3f0fd0eae7f784cbfe3c1c4e24e977, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: ffba48ed8344e2f4cb8662fdd5b8c304, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 052ed72790d6a764688e7f9620b3761f, type: 2}

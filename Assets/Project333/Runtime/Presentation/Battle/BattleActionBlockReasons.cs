@@ -16,11 +16,11 @@ namespace Project333.Runtime.Presentation.Battle
             if (occupant.IsSealbound) return After333Localization.T("battle.blocked_sealed");
             if (occupant.IsFrozen) return After333Localization.T("battle.blocked_frozen");
             if (occupant.IsInClosedDoorTraining) return After333Localization.T("battle.blocked_closed_door");
+            if (occupant.IsStunned) return After333Localization.T("battle.blocked_stunned");
 
             var canEverAttack = occupant.MaxAttacksPerTurn > 0 &&
                 (!(occupant is BuildingState building) || building.CanAttackAsBuilding);
             if (!canEverAttack) return null;
-            if (occupant.IsStunned) return After333Localization.T("battle.blocked_stunned");
             if (occupant.HasSummoningSickness) return After333Localization.T("battle.rule_summoning_sickness");
             if (occupant.RemainingAttacksThisTurn <= 0) return After333Localization.T("battle.rule_already_attacked");
             if (occupant.Attack <= 0) return After333Localization.T("battle.rule_zero_attack");

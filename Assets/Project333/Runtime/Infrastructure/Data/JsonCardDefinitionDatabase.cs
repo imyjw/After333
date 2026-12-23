@@ -88,6 +88,7 @@ namespace Project333.Runtime.Infrastructure.Data
         PersistentResourceSpell = 3,
         ScriptedSpell = 4,
         TrapSpell = 5,
+        WeaponSpell = 6,
     }
 
     public sealed class JsonCardDefinitionRecord
@@ -188,6 +189,8 @@ namespace Project333.Runtime.Infrastructure.Data
 
         public bool HasPiercing { get; set; }
 
+        public bool HasPurify { get; set; }
+
         public InvincibleDurationType InvincibleDuration { get; set; } = InvincibleDurationType.None;
 
         public int InvincibleOwnerTurns { get; set; }
@@ -211,11 +214,17 @@ namespace Project333.Runtime.Infrastructure.Data
         public TrapEffectType TrapEffect { get; set; }
         public JsonResourceSet TrapActivationCost { get; set; } = new JsonResourceSet();
 
+        public bool HasWeapon { get; set; }
+        public int Durability { get; set; }
+        public string MasterWeaponVisualId { get; set; } = string.Empty;
+
         public CardDefinition ToDefinition()
         {
             ValidateCoreFields();
             if (HasTrap != (DefinitionType == JsonCardDefinitionKind.TrapSpell))
                 throw new InvalidOperationException($"Trap flag and definition kind must match: '{Id}'.");
+            if (HasWeapon != (DefinitionType == JsonCardDefinitionKind.WeaponSpell))
+                throw new InvalidOperationException($"Weapon flag and definition kind must match: '{Id}'.");
             if (DefinitionType != JsonCardDefinitionKind.Unit && Races != null)
                 throw new InvalidOperationException($"Only Unit cards may define races: '{Id}'.");
 
@@ -253,7 +262,8 @@ namespace Project333.Runtime.Infrastructure.Data
                         SpellPower,
                         InvincibleDuration,
                         InvincibleOwnerTurns,
-                        HasPiercing);
+                        HasPiercing,
+                        HasPurify);
 
                 case JsonCardDefinitionKind.Building:
                     return new BuildingCardDefinition(
@@ -315,6 +325,21 @@ namespace Project333.Runtime.Infrastructure.Data
                         throw new InvalidOperationException($"Trap installation cost must be zero: '{Id}'.");
                     return new TrapSpellCardDefinition(Id, DisplayName, (TrapActivationCost ?? new JsonResourceSet()).ToRuntime(),
                         TrapTrigger, TrapEffect, HasReplicate, Damage);
+
+                case JsonCardDefinitionKind.WeaponSpell:
+                    return new WeaponSpellCardDefinition(
+                        Id,
+                        DisplayName,
+                        ToCost(),
+                        AttackType,
+                        DamageType,
+                        Attack,
+                        Durability,
+                        HasReplicate,
+                        MasterWeaponVisualId,
+                        SciencePowerUpkeep,
+                        HasLifeSteal,
+                        HasPurify);
 
                 default:
                     throw new InvalidOperationException($"Unsupported JSON card definition type '{DefinitionType}'.");

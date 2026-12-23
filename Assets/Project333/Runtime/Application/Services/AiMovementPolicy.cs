@@ -384,7 +384,8 @@ namespace Project333.Runtime.Application.Services
                 attacked.IsHiding || attacked.IsSealbound) return 0;
             foreach (var enemy in state.PlayerBoard.EnumerateOccupants())
             {
-                if (enemy == null || !enemy.HasActivePiercing || !AiPositionEvaluator.EnemyCanAttackNextTurn(state, enemy)) continue;
+                if (enemy == null || !AttackService.CanPierceFromTargetRow(enemy, attackedCoord.Row) ||
+                    !AiPositionEvaluator.EnemyCanAttackNextTurn(state, enemy)) continue;
                 var reaches = enemy.AttackType == AttackType.Ranged || enemy.HasActiveFlying || attackedCoord.Row == 0;
                 if (!reaches)
                 {

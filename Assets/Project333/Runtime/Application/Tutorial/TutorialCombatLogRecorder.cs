@@ -237,7 +237,7 @@ namespace Project333.Runtime.Application.Tutorial
             {
                 var groupList = batch.ToList();
                 var batchTargets = BuildBatchTargets(groupList, after);
-                var sourcePreview = BuildEffectSourcePreview(batch.Key.SourceOwnerId, batch.Key.SourceCardId, batch.Key.SourceRuntimeId, batch.Key.Cause, groupList[0]);
+                var sourcePreview = BuildEffectSourcePreview(batch.Key.SourceOwnerId, batch.Key.SourceCardId, batch.Key.SourceRuntimeId, batch.Key.Cause, groupList[0], after);
                 foreach (var value in groupList)
                 {
                     var affected = _before.TryGetValue(value.RuntimeId, out var old) ? old :
@@ -435,7 +435,8 @@ namespace Project333.Runtime.Application.Tutorial
             string sourceCardId,
             string sourceRuntimeId,
             BattleValueChangeCause cause,
-            BattleValuePopupEvent sample)
+            BattleValuePopupEvent sample,
+            Dictionary<string, OccupantState> after)
         {
             if (!string.IsNullOrEmpty(sourceRuntimeId) && _previewBefore.TryGetValue(sourceRuntimeId, out var byId))
             {
@@ -443,6 +444,13 @@ namespace Project333.Runtime.Application.Tutorial
                 copy.OwnerId = sourceOwnerId;
                 if (cause == BattleValueChangeCause.LifeSteal && sample != null && sample.RuntimeId == sourceRuntimeId && sample.HpBefore > 0)
                     copy.Hp = sample.HpBefore;
+                return copy;
+            }
+            if (cause == BattleValueChangeCause.Deploy && !string.IsNullOrEmpty(sourceRuntimeId) &&
+                after != null && after.TryGetValue(sourceRuntimeId, out var deployed))
+            {
+                var copy = BattleCombatLogCardSnapshotDto.Capture(deployed);
+                copy.OwnerId = sourceOwnerId;
                 return copy;
             }
             if (cause == BattleValueChangeCause.DeckExhaustion || string.Equals(sourceCardId, "Master", StringComparison.OrdinalIgnoreCase))
@@ -455,7 +463,7 @@ namespace Project333.Runtime.Application.Tutorial
             }
             if (cause == BattleValueChangeCause.BlueDragon || cause == BattleValueChangeCause.GreenDragon || cause == BattleValueChangeCause.RedDragon ||
                 cause == BattleValueChangeCause.NuclearPowerPlant || cause == BattleValueChangeCause.Piercing ||
-                cause == BattleValueChangeCause.LifeSteal)
+                cause == BattleValueChangeCause.LifeSteal || cause == BattleValueChangeCause.Deploy)
             {
                 var occ = _before.Values.FirstOrDefault(o => o.OwnerId == sourceOwnerId && string.Equals(o.CardId, sourceCardId, StringComparison.Ordinal));
                 if (occ != null && _previewBefore.TryGetValue(occ.RuntimeId, out var op))

@@ -352,7 +352,7 @@ namespace Project333.Tests.EditMode
                 },
                 ResolveCardName);
 
-            Assert.That(result, Is.EqualTo("상대방의 고블린이 망각 상태가 됨"));
+            Assert.That(result, Is.EqualTo("상대방의 고블린이 침묵 상태가 됨"));
         }
 
         [Test]

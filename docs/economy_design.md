@@ -187,7 +187,7 @@ Lv.3까지 더 필요한 사본(§5의 정의)이 0장인 카드가 보상으로
 - **카드팩 종류 ID 체계** (`Economy/EconomyRules.cs`): `general_5`, `rarity_common_5`, `rarity_uncommon_5`, `rarity_rare_5`, `rarity_unique_5`, `rarity_legendary_5`.
 - **단일 추첨·확률 산출 경로** (`Shop/CardPackService.cs`): `DrawCardIds(database, packKind)`로 일반·희귀도 카드팩을 한 곳에서 추첨하며, 향후 캐시 판매 확률 공개에 그대로 쓸 수 있도록 `RewardCardEligibility` 기준 카드별 확률을 계산하는 `CalculateCardProbabilities(database, packKind)`를 분리했다. 캐시 판매·보관함 개봉은 구현하지 않았다.
 - **런 종료 지급·변환·영수증** (`Runs/RunStartService.cs`): 일반 카드팩(`(wins + 1) / 2`)과 승수 누적 희귀도 카드팩(최대 33승 기준 일반 17 + 희귀도 9 = 26팩·130장)을 함께 추첨하고 `Economy/CardCopyGrants.PlanAsync`로 남는 사본 골드 변환을 적용한다(`draft_runs` → `user_wallets` → `user_card_collection` 잠금 순서 유지). `reward_grants.opened_packs`(JSONB)에 열린 카드팩 목록(팩 종류·추첨 순서)을 저장하고 `account_transactions`에 `pack_open` 원장을 기록한다. 기존 영수증(`opened_packs = '[]'`)도 그대로 재조회된다.
-- **앱 런 보상 화면** (`Presentation/Draft/RunRewardDisplayContent.cs`, `RunRewardRevealView.cs`): 상자 개봉 후 카드팩별 묶음 공개(`다음 팩`/`건너뛰기`, 개봉 중 `건너뛰기` 포함) → 팩별 묶음 전체 요약 목록으로 표시한다. 커먼·언커먼 팩은 `"승수 달성 보너스 팩 (커먼 5장 확정)"` / `"승수 달성 보너스 팩 (언커먼 5장 확정)"`으로 담백하게 표기하고, 변환된 골드는 `"완성 카드 N장 → 골드"` 줄을 유지한다.
+- **앱 런 보상 화면** (`Presentation/Draft/RunRewardDisplayContent.cs`, `RunRewardRevealView.cs`): 상자 개봉 후 카드팩별 묶음 공개(`다음 팩`/`건너뛰기`, 개봉 중 `건너뛰기` 포함) → 팩별 묶음 전체 요약 목록으로 표시한다. 희귀도 카드팩 이름은 모두 `커먼 카드팩`·`언커먼 카드팩`·`레어 카드팩`·`유니크 카드팩`·`전설 카드팩`으로 통일하고(2026-12-20 사용자 결정 `AG-20261220-05`), 변환된 골드는 `"완성 카드 N장 → 골드"` 줄을 유지한다.
 
 ## 9. 신규 마스터 기프트 (확정, 새 기능)
 

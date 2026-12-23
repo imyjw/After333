@@ -36,6 +36,14 @@ namespace Project333.Runtime.Application.Services
                         CardLevelStatRules.ApplyAttackBonus(building.CardId, building.Attack, upgradeLevel),
                         CardLevelStatRules.ApplyHpBonus(building.CardId, building.Health, upgradeLevel), true);
                     return true;
+                case WeaponSpellCardDefinition weapon:
+                    // User decision 2026-12-21: weapon cards show Attack bottom-left and Durability bottom-right
+                    // in the same position and size as Unit/Building Attack and HP.
+                    stats = new CardStatDisplay(
+                        WeaponRules.ResolveAttack(weapon.CardId, weapon.Attack, upgradeLevel),
+                        weapon.Durability,
+                        true);
+                    return true;
                 case ScriptedSpellCardDefinition spell when spell.CardId == DaehwandanCardRules.CardId &&
                     spell.EffectId == DaehwandanCardRules.EffectId:
                     stats = new CardStatDisplay(
@@ -80,6 +88,7 @@ namespace Project333.Runtime.Application.Services
             value = 0;
             isSpellPowerAmplified = false;
             if (definition == null || definition is UnitCardDefinition || definition is BuildingCardDefinition ||
+                definition is WeaponSpellCardDefinition ||
                 !TryCreate(definition, upgradeLevel, out var stats, spellPower))
             {
                 return false;
@@ -131,7 +140,8 @@ namespace Project333.Runtime.Application.Services
         public static string GetEffectText(CardDefinition definition, string baseText, int upgradeLevel)
         {
             var powerConsumption = definition is UnitCardDefinition unit ? unit.SciencePowerUpkeep :
-                definition is BuildingCardDefinition building ? building.SciencePowerUpkeep : 0;
+                definition is BuildingCardDefinition building ? building.SciencePowerUpkeep :
+                definition is WeaponSpellCardDefinition weapon ? weapon.SciencePowerUpkeep : 0;
             if (powerConsumption > 0 && !string.IsNullOrEmpty(baseText))
             {
                 // Server/native legacy metadata may still have the old upkeep name; don't rewrite cost sentences.

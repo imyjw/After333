@@ -166,9 +166,10 @@ namespace Project333.Runtime.Application.Services
             var id = state.AI.Hand.Cards[handIndex].RuntimeId;
             return command switch
             {
-                PlayUnitCardCommand c => new PlayUnitCardCommand(c.CardId, c.TargetCoord, id),
-                PlayBuildingCardCommand c => new PlayBuildingCardCommand(c.CardId, c.TargetCoord, id),
+                PlayUnitCardCommand c => new PlayUnitCardCommand(c.CardId, c.TargetCoord, id, c.HasDeployTarget, c.DeployTargetOwnerId, c.DeployTargetCoord),
+                PlayBuildingCardCommand c => new PlayBuildingCardCommand(c.CardId, c.TargetCoord, id, c.HasDeployTarget, c.DeployTargetOwnerId, c.DeployTargetCoord),
                 CastDamageSpellCommand c => new CastDamageSpellCommand(c.CardId, c.TargetOwnerId, c.TargetCoord, id),
+                CastWeaponSpellCommand c => new CastWeaponSpellCommand(c.CardId, c.TargetOwnerId, c.TargetCoord, id, c.HasDeployTarget, c.DeployTargetOwnerId, c.DeployTargetCoord),
                 InstallTrapCommand c => new InstallTrapCommand(c.CardId, id),
                 CastPersistentResourceSpellCommand c => new CastPersistentResourceSpellCommand(c.CardId, id),
                 CastScriptedSpellCommand c when c.HasTarget => new CastScriptedSpellCommand(c.CardId, c.TargetOwnerId, c.TargetCoord, id),

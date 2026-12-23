@@ -150,6 +150,7 @@ namespace Project333.Runtime.Application.Online
                 HidingRevealed = occupant.HidingRevealed,
                 HasFlying = occupant.HasFlying,
                 HasPiercing = occupant.HasPiercing,
+                HasPurify = occupant.HasPurify,
                 SpellPower = occupant.SpellPower,
                 HasShielder = occupant.HasShielder,
                 HasEndure = occupant.HasEndure,
@@ -161,13 +162,23 @@ namespace Project333.Runtime.Application.Online
                 LastActiveEffectTurnNumber = occupant.LastActiveEffectTurnNumber,
                 LastPhoenixRevivalTurnNumber = occupant.LastPhoenixRevivalTurnNumber,
                 ReviveUsed = occupant.ReviveUsed,
+                HasGrantedRevive = occupant.HasGrantedRevive,
                 EndureUsed = occupant.EndureUsed,
                 WasSummonedThisTurn = occupant.WasSummonedThisTurn,
                 HasSummoningSickness = occupant.HasSummoningSickness,
                 RemainingAttacksThisTurn = occupant.RemainingAttacksThisTurn,
                 StunTurnEndsRemaining = occupant.StunTurnEndsRemaining,
                 FreezeTurnEndsRemaining = occupant.FreezeTurnEndsRemaining,
-                ClosedDoorTurnEndsRemaining = occupant.ClosedDoorTurnEndsRemaining
+                ClosedDoorTurnEndsRemaining = occupant.ClosedDoorTurnEndsRemaining,
+                EquippedWeaponCardId = occupant.EquippedWeaponCardId,
+                EquippedWeaponAttackBonus = occupant.EquippedWeaponAttackBonus,
+                EquippedWeaponDurability = occupant.EquippedWeaponDurability,
+                EquippedWeaponMaxDurability = occupant.EquippedWeaponMaxDurability,
+                EquippedWeaponAttackType = occupant.HasEquippedWeapon ? occupant.EquippedWeapon.AttackType : AttackType.Melee,
+                EquippedWeaponDamageType = occupant.HasEquippedWeapon ? occupant.EquippedWeapon.DamageType : DamageType.None,
+                EquippedWeaponSciencePowerUpkeep = occupant.EquippedWeaponSciencePowerUpkeep,
+                EquippedWeaponGrantsLifeSteal = occupant.HasWeaponLifeSteal,
+                EquippedWeaponGrantsPurify = occupant.HasWeaponPurify
             };
 
             foreach (var source in occupant.ErasedOrcChieftainSourceRuntimeIds)

@@ -464,19 +464,20 @@ namespace Project333.Tests.EditMode
         {
             var input = CreateControllerWithHand(out var card);
             var hand = (HandPresenter)typeof(BattlePlayerInputController).GetField("_handPresenter", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(input);
-            var start = new Vector2(500, 120);
+            var h = Mathf.Max(1f, Screen.height);
+            var start = new Vector2(500, h * 0.15f);
             card.NotifyDragStarted(start);
             Assert.That(hand.IsExpanded, Is.False);
             Assert.That(input.SelectedCardId, Is.EqualTo(card.CardId));
-            card.NotifyDragged(start + new Vector2(0, 220));
+            card.NotifyDragged(new Vector2(500, h * 0.45f));
             Assert.That(hand.IsExpanded, Is.False);
-            card.NotifyDragged(start + new Vector2(0, 30));
+            card.NotifyDragged(new Vector2(500, h * 0.25f));
             Assert.That(hand.IsExpanded, Is.True);
-            card.NotifyDragged(start + new Vector2(0, 100));
+            card.NotifyDragged(new Vector2(500, h * 0.315f));
             Assert.That(hand.IsExpanded, Is.True, "Separate thresholds prevent flicker after returning.");
-            card.NotifyDragged(start + new Vector2(0, 220));
+            card.NotifyDragged(new Vector2(500, h * 0.36f));
             Assert.That(hand.IsExpanded, Is.False);
-            card.NotifyDragEnded(start);
+            card.NotifyDragEnded(new Vector2(500, h * 0.20f));
             Assert.That(hand.IsExpanded, Is.True);
             Assert.That(input.SelectedCardId, Is.Empty);
         }
@@ -514,18 +515,100 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void ReturningHandDrag_HonorsFrozenHorizontalBoundsInsteadOfExpandingOverSideTiles()
+        public void ReturningHandDrag_HonorsCenterGapHorizontalBoundsInsteadOfExpandingOverSideTiles()
         {
             var input = CreateControllerWithHand(out var card);
             var hand = (HandPresenter)typeof(BattlePlayerInputController).GetField("_handPresenter", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(input);
-            card.NotifyDragStarted(new Vector2(500, 100));
+            var h = Mathf.Max(1f, Screen.height);
+            card.NotifyDragStarted(new Vector2(500, h * 0.35f));
             SetPrivateField(input, "_hasDragReturnHorizontalBounds", true);
             SetPrivateField(input, "_dragReturnHorizontalBounds", new Vector2(300, 700));
-            card.NotifyDragged(new Vector2(800, 100));
-            Assert.That(hand.IsExpanded, Is.False, "A low side tile is outside the hand's horizontal range.");
-            card.NotifyDragged(new Vector2(500, 130));
+            // Low side tiles on both left (player) and right (opponent) never re-expand the hand.
+            card.NotifyDragged(new Vector2(250, h * 0.12f));
+            Assert.That(hand.IsExpanded, Is.False, "Low player-side tile is outside the center gap.");
+            card.NotifyDragged(new Vector2(750, h * 0.12f));
+            Assert.That(hand.IsExpanded, Is.False, "Low opponent-side tile is outside the center gap.");
+            // Moving back inside the center gap under 30% height re-expands the hand.
+            card.NotifyDragged(new Vector2(500, h * 0.25f));
             Assert.That(hand.IsExpanded, Is.True);
+            // Moving horizontally back onto a side tile immediately collapses again even under 30% height.
+            card.NotifyDragged(new Vector2(280, h * 0.25f));
+            Assert.That(hand.IsExpanded, Is.False);
             card.NotifyDragCancelled();
+        }
+
+        [Test]
+        public void ReturningHandDrag_LegalHoveredTileTakesPriorityOverReturnZone()
+        {
+            var input = CreateControllerWithHand(out var card);
+            var hand = (HandPresenter)typeof(BattlePlayerInputController).GetField("_handPresenter", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(input);
+            var h = Mathf.Max(1f, Screen.height);
+            var tileHost = new GameObject("LegalHoveredTile");
+            _createdObjects.Add(tileHost);
+            var tileView = tileHost.AddComponent<TileView>();
+            tileView.Configure(PlayerId.Player, 4, 0);
+
+            card.NotifyDragStarted(new Vector2(500, h * 0.15f));
+            SetPrivateField(input, "_hasDragReturnHorizontalBounds", true);
+            SetPrivateField(input, "_dragReturnHorizontalBounds", new Vector2(300, 700));
+            card.NotifyDragged(new Vector2(500, h * 0.45f));
+            Assert.That(hand.IsExpanded, Is.False);
+
+            // Even inside the center gap below 30% height, a legal hovered tile prevents re-expansion.
+            SetPrivateField(input, "_dragHoveredTileView", tileView);
+            InvokePrivateMethod(input, "UpdateDraggedHandExpansion", new Vector2(500, h * 0.20f));
+            Assert.That(hand.IsExpanded, Is.False);
+            Assert.That(GetPrivateField<bool>(input, "_dragReturnedToHand"), Is.False);
+            Assert.That(GetPrivateField<TileView>(input, "_dragHoveredTileView"), Is.SameAs(tileView));
+
+            // Clearing the hovered tile inside the return zone allows normal return expansion.
+            SetPrivateField(input, "_dragHoveredTileView", (TileView)null);
+            InvokePrivateMethod(input, "UpdateDraggedHandExpansion", new Vector2(500, h * 0.20f));
+            Assert.That(hand.IsExpanded, Is.True);
+            Assert.That(GetPrivateField<bool>(input, "_dragReturnedToHand"), Is.True);
+            card.NotifyDragCancelled();
+        }
+
+        [Test]
+        public void BoardPresenter_CenterGapHorizontalScreenBoundsMatchesEmptyCorridorBetweenBoards()
+        {
+            var canvasObj = new GameObject("BoardCenterGapCanvas", typeof(RectTransform), typeof(Canvas));
+            _createdObjects.Add(canvasObj);
+            var canvas = canvasObj.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+
+            var boardObj = new GameObject("BoardCenterGapPresenter");
+            boardObj.SetActive(false);
+            _createdObjects.Add(boardObj);
+            var board = boardObj.AddComponent<BoardPresenter>();
+            SetPrivateField(board, "_useResponsiveLayout", false);
+
+            TileView CreatePlacedTile(string name, PlayerId owner, int col, int row, float centerX, float width)
+            {
+                var host = new GameObject(name, typeof(RectTransform));
+                host.transform.SetParent(canvasObj.transform, false);
+                var rect = (RectTransform)host.transform;
+                rect.anchorMin = Vector2.zero;
+                rect.anchorMax = Vector2.zero;
+                rect.pivot = new Vector2(0.5f, 0.5f);
+                rect.sizeDelta = new Vector2(width, 100f);
+                rect.anchoredPosition = new Vector2(centerX, 200f);
+                var tile = host.AddComponent<TileView>();
+                tile.Configure(owner, col, row);
+                var textView = host.AddComponent<TileTextView>();
+                SetPrivateField(textView, "_interactionSurfaceRoot", rect);
+                return tile;
+            }
+
+            var playerTile = CreatePlacedTile("PlayerFront", PlayerId.Player, 4, 0, centerX: 350f, width: 100f); // right edge = 400
+            var aiTile = CreatePlacedTile("AiFront", PlayerId.AI, 0, 0, centerX: 750f, width: 100f);             // left edge = 700
+            SetPrivateField(board, "_playerTileViews", new[] { playerTile });
+            SetPrivateField(board, "_aiTileViews", new[] { aiTile });
+            Canvas.ForceUpdateCanvases();
+
+            Assert.That(board.TryGetCenterGapHorizontalScreenBounds(out var bounds), Is.True);
+            Assert.That(bounds.x, Is.EqualTo(400f).Within(1f));
+            Assert.That(bounds.y, Is.EqualTo(700f).Within(1f));
         }
 
         [Test]
@@ -1139,6 +1222,13 @@ namespace Project333.Tests.EditMode
         {
             _createdObjects.Add(gameObject);
             return gameObject;
+        }
+
+        private static TValue GetPrivateField<TValue>(object target, string fieldName)
+        {
+            var field = target.GetType().GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(field, Is.Not.Null, $"Expected field '{fieldName}' on {target.GetType().Name}.");
+            return (TValue)field.GetValue(target);
         }
 
         private static void SetPrivateField<TTarget, TValue>(TTarget target, string fieldName, TValue value)

@@ -139,7 +139,7 @@ namespace Project333.Runtime.Presentation.HUD
                 _turnText.text = BattleRichTextStyler.StyleTurnSummary(turnSummary);
             }
 
-            // "+n" gain indicators: a missing battle or a lower turn number starts a new baseline.
+            // "+n" / "-n" resource delta indicators: a missing battle or a lower turn number starts a new baseline.
             var hasTurn = TryParseTurnNumber(turnSummary, out var turnNumber);
             if (!UnityEngine.Application.isPlaying || !hasTurn || turnNumber < _lastGainTurnNumber)
             {
@@ -187,7 +187,7 @@ namespace Project333.Runtime.Presentation.HUD
                 now,
                 ref _cachedAiResourceOwner,
                 ref _cachedAiValueTexts);
-            _hasVisibleGainIndicator = _playerGainTracker.HasVisibleGain(now) || _aiGainTracker.HasVisibleGain(now);
+            _hasVisibleGainIndicator = _playerGainTracker.HasVisibleIndicator(now) || _aiGainTracker.HasVisibleIndicator(now);
         }
 
         private static void PresentTrackedResourceValues(

@@ -112,7 +112,7 @@ namespace Project333.Tests.EditMode
                 Is.EqualTo("공격·반격 시 3번 데미지를 가한다."));
             Assert.That(
                 entries.Single(entry => entry.Title == "관통").Description,
-                Is.EqualTo("일반공격 시 대상과 같은 열의 모두에게 피해를 입힌다."));
+                Is.EqualTo("일반 공격 시 대상 뒤의 소환물에게도 피해를 입힌다."));
             Assert.That(
                 entries.Single(entry => entry.Title == "불굴").Description,
                 Is.EqualTo("처음 받는 치명적인 피해를 버티고 HP 1로 생존한다."));
@@ -214,14 +214,14 @@ namespace Project333.Tests.EditMode
 
             Assert.That(
                 OccupantSpecialEffectTooltipCatalog.Build(null, occupant).Select(entry => entry.Title),
-                Does.Not.Contain("망각"));
+                Does.Not.Contain("침묵"));
 
             occupant.ApplyErasure();
 
             Assert.That(
                 OccupantSpecialEffectTooltipCatalog.Build(null, occupant).Select(entry => entry.Title),
-                Does.Not.Contain("망각"));
-            Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null, occupant, null).Select(entry => entry.Title), Does.Contain("망각"));
+                Does.Not.Contain("침묵"));
+            Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null, occupant, null).Select(entry => entry.Title), Does.Contain("침묵"));
         }
 
         [Test]
@@ -323,7 +323,7 @@ namespace Project333.Tests.EditMode
 
             var previewEntries = OccupantSpecialEffectTooltipCatalog.Build(definition);
             Assert.That(previewEntries.Select(entry => entry.Title), Is.EqualTo(new[] { "스턴" }));
-            Assert.That(previewEntries[0].Description, Is.EqualTo("일반 공격·반격·액티브 발동 불가"));
+            Assert.That(previewEntries[0].Description, Is.EqualTo("일반 공격·반격·이동·액티브 발동 불가"));
         }
 
         [Test]
@@ -337,7 +337,7 @@ namespace Project333.Tests.EditMode
 
             var previewEntries = OccupantSpecialEffectTooltipCatalog.Build(definition);
             Assert.That(previewEntries.Select(entry => entry.Title), Is.EqualTo(new[] { "은신", "치명타", "스턴" }));
-            Assert.That(previewEntries[2].Description, Is.EqualTo("일반 공격·반격·액티브 발동 불가"));
+            Assert.That(previewEntries[2].Description, Is.EqualTo("일반 공격·반격·이동·액티브 발동 불가"));
         }
 
         [Test]

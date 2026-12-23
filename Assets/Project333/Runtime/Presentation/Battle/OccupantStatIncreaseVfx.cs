@@ -10,7 +10,7 @@ namespace Project333.Runtime.Presentation.Battle
     // Non-blocking feedback for confirmed combat stat increases on any occupant.
     // Conditional attack from HP, resources or pack size is deliberately not a combat buff.
     [Flags]
-    public enum OccupantStatIncreaseKind { None = 0, Attack = 1, MaxHealth = 2, Both = Attack | MaxHealth }
+    public enum OccupantStatIncreaseKind { None = 0, Attack = 1, MaxHealth = 2, Both = Attack | MaxHealth, Revive = 4 }
 
     public sealed class OccupantStatIncreaseVfx : MonoBehaviour
     {
@@ -36,6 +36,7 @@ namespace Project333.Runtime.Presentation.Battle
         {
             public string CardId;
             public int Attack, MaxHp;
+            public bool HasAvailableGrantedRevive;
         }
 
         private struct IncreaseCue
@@ -123,7 +124,13 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 if (occupant == null || !occupant.IsAlive || string.IsNullOrEmpty(occupant.RuntimeId)) continue;
                 var key = (occupant.OwnerId, occupant.RuntimeId);
-                var value = new StatSample { CardId = occupant.CardId, Attack = occupant.BaseAttack, MaxHp = occupant.MaxHp };
+                var value = new StatSample
+                {
+                    CardId = occupant.CardId,
+                    Attack = occupant.BaseAttack,
+                    MaxHp = occupant.MaxHp,
+                    HasAvailableGrantedRevive = occupant.HasGrantedRevive && !occupant.ReviveUsed,
+                };
                 _current[key] = value;
                 // A new identity/definition is a spawn/transform, not an increase to an
                 // existing occupant. CurrentHp intentionally does not enter this comparison.
@@ -131,6 +138,7 @@ namespace Project333.Runtime.Presentation.Battle
                 var kind = OccupantStatIncreaseKind.None;
                 if (value.Attack > before.Attack) kind |= OccupantStatIncreaseKind.Attack;
                 if (value.MaxHp > before.MaxHp) kind |= OccupantStatIncreaseKind.MaxHealth;
+                if (value.HasAvailableGrantedRevive && !before.HasAvailableGrantedRevive) kind |= OccupantStatIncreaseKind.Revive;
                 if (kind != OccupantStatIncreaseKind.None)
                     _cues.Add(new IncreaseCue { Owner = occupant.OwnerId, RuntimeId = occupant.RuntimeId, Kind = kind });
             }
@@ -568,19 +576,32 @@ namespace Project333.Runtime.Presentation.Battle
         public float RisingQiCenterY { get; private set; }
         public Sprite CurrentFrame => _sprite;
 
-        // Representative hue of the current sheet (ENDESGA red / green / gold).
+        // Representative hue of the current sheet (ENDESGA red / green / gold / purple).
         public Color PrimaryColor =>
+            _kind == OccupantStatIncreaseKind.Revive ? new Color(0.792f, 0.322f, 0.788f, 1f) :
             _kind == OccupantStatIncreaseKind.MaxHealth ? new Color(0.353f, 0.773f, 0.310f, 1f) :
             _kind == OccupantStatIncreaseKind.Both ? new Color(1.000f, 0.784f, 0.145f, 1f) :
             new Color(0.918f, 0.196f, 0.235f, 1f);
 
+        private static OccupantStatIncreaseKind NormalizeKind(OccupantStatIncreaseKind kind)
+        {
+            if (kind == OccupantStatIncreaseKind.Revive) return OccupantStatIncreaseKind.Revive;
+            var statKind = kind & OccupantStatIncreaseKind.Both;
+            if (statKind == OccupantStatIncreaseKind.MaxHealth || statKind == OccupantStatIncreaseKind.Both)
+                return statKind;
+            if ((kind & OccupantStatIncreaseKind.Revive) != 0)
+                return OccupantStatIncreaseKind.Revive;
+            return OccupantStatIncreaseKind.Attack;
+        }
+
         public static IReadOnlyList<Sprite> GetFrames(OccupantStatIncreaseKind kind)
         {
-            if (kind != OccupantStatIncreaseKind.MaxHealth && kind != OccupantStatIncreaseKind.Both)
-                kind = OccupantStatIncreaseKind.Attack;
+            kind = NormalizeKind(kind);
             if (s_frames.TryGetValue(kind, out var cached) && cached != null && cached.Length > 0 && cached[0] != null)
                 return cached;
-            var name = kind == OccupantStatIncreaseKind.MaxHealth ? "Health" : kind == OccupantStatIncreaseKind.Both ? "Both" : "Attack";
+            var name = kind == OccupantStatIncreaseKind.Revive ? "Revive" :
+                kind == OccupantStatIncreaseKind.MaxHealth ? "Health" :
+                kind == OccupantStatIncreaseKind.Both ? "Both" : "Attack";
             var frames = Resources.LoadAll<Sprite>(ResourceFolder + name);
             Array.Sort(frames, (a, b) => FrameIndex(a).CompareTo(FrameIndex(b)));
             s_frames[kind] = frames;
@@ -599,9 +620,7 @@ namespace Project333.Runtime.Presentation.Battle
         public void Present(Rect bodyRect, float normalizedTime, OccupantStatIncreaseKind kind, float cellSide = 0f)
         {
             _cellSide = cellSide;
-            _kind = kind == OccupantStatIncreaseKind.MaxHealth || kind == OccupantStatIncreaseKind.Both
-                ? kind
-                : OccupantStatIncreaseKind.Attack;
+            _kind = NormalizeKind(kind);
             _bodyRect = bodyRect;
             _normalizedTime = Mathf.Clamp01(normalizedTime);
             var frames = GetFrames(_kind);

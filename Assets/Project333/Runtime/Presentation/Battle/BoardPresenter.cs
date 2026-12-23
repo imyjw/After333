@@ -127,6 +127,54 @@ namespace Project333.Runtime.Presentation.Battle
             return found;
         }
 
+        public bool TryGetCenterGapHorizontalScreenBounds(out Vector2 screenBoundsX)
+        {
+            screenBoundsX = default;
+            if (!TryGetPlayerTilesRightEdgeWorldPosition(out var playerRightWorld) ||
+                !TryGetOpponentTilesLeftEdgeWorldPosition(out var opponentLeftWorld))
+            {
+                return false;
+            }
+
+            var camera = ResolveBoardScreenCamera();
+            var leftX = RectTransformUtility.WorldToScreenPoint(camera, playerRightWorld).x;
+            var rightX = RectTransformUtility.WorldToScreenPoint(camera, opponentLeftWorld).x;
+            if (leftX >= rightX)
+            {
+                return false;
+            }
+
+            screenBoundsX = new Vector2(leftX, rightX);
+            return true;
+        }
+
+        private Camera ResolveBoardScreenCamera()
+        {
+            var canvas = FindBoardTileCanvas(_playerTileViews) ?? FindBoardTileCanvas(_aiTileViews);
+            var rootCanvas = canvas != null && canvas.rootCanvas != null ? canvas.rootCanvas : canvas;
+            return rootCanvas != null && rootCanvas.renderMode != RenderMode.ScreenSpaceOverlay
+                ? rootCanvas.worldCamera
+                : null;
+        }
+
+        private static Canvas FindBoardTileCanvas(TileView[] tileViews)
+        {
+            if (tileViews == null) return null;
+            for (var i = 0; i < tileViews.Length; i++)
+            {
+                var tileView = tileViews[i];
+                if (tileView == null) continue;
+                var tileTextView = tileView.GetComponent<TileTextView>();
+                var tileImageRect = tileTextView != null ? tileTextView.GetTileImageRectTransform() : null;
+                var canvas = tileImageRect != null
+                    ? tileImageRect.GetComponentInParent<Canvas>()
+                    : tileView.GetComponentInParent<Canvas>();
+                if (canvas != null) return canvas;
+            }
+
+            return null;
+        }
+
         private void Awake()
         {
             RebuildTileRegistry();

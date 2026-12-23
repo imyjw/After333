@@ -9,6 +9,7 @@ ground burst ring for t < 0.66, rising elements from t >= 0.14, everything fades
   Attack.png  red: spiked burst ring, flame tongues up both flanks, upward chevrons over the head.
   Health.png  green: soft double ring, spiralling leaf wisps up the flanks, rising plus crosses.
   Both.png    gold: star-burst ring, light pillars at the flanks, chevrons + crosses + twinkling stars.
+  Revive.png  purple: arcane double ring, rising purple soul wisps & flames, upward soul stars & chevrons.
 
 ENDESGA 64 colours only, alpha 0/255, no black outline (energy effect; darkest shade edges it).
 
@@ -32,11 +33,12 @@ def hexes(*hs):
     return [tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) for h in hs]
 
 
-# dark -> light
+# dark -> light (strictly ENDESGA 64)
 PALETTES = {
     "Attack": hexes("571c27", "891e2b", "c42430", "ea323c", "f5555d", "f68187"),
     "Health": hexes("134c4c", "1e6f50", "33984b", "5ac54f", "99e65f", "d3fc7e"),
     "Both": hexes("c64524", "ed7614", "ffa214", "ffc825", "ffeb57", "f9e6cf"),
+    "Revive": hexes("3b1443", "622461", "93388f", "ca52c9", "db3ffd", "f389f5"),
 }
 
 
@@ -104,6 +106,17 @@ def ring(cv, pal, t, style):
             a = 2 * math.pi * k / 4 + math.pi / 4
             for i in range(1, 3):
                 cv.put(CX + (rx + i) * math.cos(a), FY + (ry + i * .4) * math.sin(a), shade(pal, 5 - i + off))
+    if style == "Revive" and p < .85:                       # arcane inner echo + rising soul spikes
+        r2 = rx * .66
+        for k in range(110):
+            if k % 2:
+                continue
+            a = 2 * math.pi * k / 110
+            cv.put(CX + r2 * math.cos(a), FY + max(1, r2 * .28) * math.sin(a), shade(pal, 3 + off), over=False)
+        for k in range(6):
+            a = 2 * math.pi * k / 6 + math.pi / 6
+            for i in range(1, 3):
+                cv.put(CX + (rx + i) * math.cos(a), FY + (ry + i * .4) * math.sin(a) - i * .35, shade(pal, 5 - i + off))
 
 
 def chevron(cv, pal, x, y, size, age):
@@ -215,6 +228,20 @@ def frame(kind, f):
                 if 0 <= age < 1:
                     cross(cv, pal, CX + dx, FY - 12 - age * 20, 2 if age < .6 else 1, age)
             motes(cv, pal, q, .3, 4)
+        elif kind == "Revive":
+            flame(cv, pal, -1, q, 0.4)
+            flame(cv, pal, 1, q, 2.3)
+            wisp(cv, pal, -1, max(0, q - .05), 1.2)
+            wisp(cv, pal, 1, max(0, q - .05), 3.1)
+            for dx, start in ((-4, .04), (4, .18), (0, .32)):
+                age = (q - start) / (1 - start)
+                if 0 <= age < 1:
+                    chevron(cv, pal, CX + dx, FY - 17 - age * 18, 2, age)
+            for sx, sy, start in ((-13, 27, .02), (13, 23, .18), (-6, 13, .36), (7, 10, .50)):
+                age = (q - start) / .38
+                if 0 <= age < 1:
+                    star(cv, pal, CX + sx, sy, 2 if .22 < age < .78 else 1, age)
+            motes(cv, pal, q, .55, 6)
         else:
             pillar(cv, pal, -1, q)
             pillar(cv, pal, 1, max(0, q - .06))

@@ -99,6 +99,8 @@ namespace Project333.Runtime.Infrastructure.Data
 
         public virtual bool HasTrap => false;
 
+        public virtual bool HasWeapon => false;
+
         protected string RawSpecialEffectText => _specialEffectText;
 
         // Blocking accessors (edit mode, Owned Cards detail, tools). Battle tiles use TryGetLoadedBoardVisuals.

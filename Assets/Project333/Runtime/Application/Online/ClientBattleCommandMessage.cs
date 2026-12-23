@@ -37,6 +37,12 @@ namespace Project333.Runtime.Application.Online
 
         public TileCoordDto TargetCoord { get; set; }
 
+        public bool HasDeployTarget { get; set; }
+
+        public PlayerId DeployTargetOwnerId { get; set; }
+
+        public TileCoordDto DeployTargetCoord { get; set; }
+
         public List<string> SelectedCardIds { get; set; } = new List<string>();
     }
 }

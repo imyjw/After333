@@ -207,6 +207,8 @@ namespace Project333.Runtime.Application.Online
 
         public bool HasPiercing { get; set; }
 
+        public bool HasPurify { get; set; }
+
         public int SpellPower { get; set; }
 
         public List<InvincibleEffectViewDto> InvincibleEffects { get; set; } =
@@ -263,6 +265,8 @@ namespace Project333.Runtime.Application.Online
 
         public bool ReviveUsed { get; set; }
 
+        public bool HasGrantedRevive { get; set; }
+
         public bool EndureUsed { get; set; }
 
         public bool WasSummonedThisTurn { get; set; }
@@ -278,6 +282,17 @@ namespace Project333.Runtime.Application.Online
 
         // 폐관수련 (Master only); missing in older payloads means inactive.
         public int ClosedDoorTurnEndsRemaining { get; set; }
+
+        // Master equipped weapon (user decision 2026-12-21); empty/0 in older payloads means no weapon.
+        public string EquippedWeaponCardId { get; set; } = string.Empty;
+        public int EquippedWeaponAttackBonus { get; set; }
+        public int EquippedWeaponDurability { get; set; }
+        public int EquippedWeaponMaxDurability { get; set; }
+        public AttackType EquippedWeaponAttackType { get; set; }
+        public DamageType EquippedWeaponDamageType { get; set; }
+        public int EquippedWeaponSciencePowerUpkeep { get; set; }
+        public bool EquippedWeaponGrantsLifeSteal { get; set; }
+        public bool EquippedWeaponGrantsPurify { get; set; }
     }
 
     public sealed class CombatStatBuffViewDto

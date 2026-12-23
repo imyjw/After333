@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using Project333.Runtime.Presentation.Hand;
 using TMPro;
 using UnityEngine;
@@ -6,6 +8,18 @@ using UnityEngine.UI;
 
 namespace Project333.Runtime.Presentation.Localization
 {
+    [Flags]
+    public enum CardFaceEffectDisplayFlags
+    {
+        None = 0,
+        StrikethroughAll = 1 << 0,
+        StrikethroughRevive = 1 << 1,
+        GrantedFlying = 1 << 2,
+        GrantedLifeSteal = 1 << 3,
+        GrantedBerserker = 1 << 4,
+        GrantedRevive = 1 << 5,
+    }
+
     /// <summary>
     /// Attaches a localized TextMeshPro SDF text layer (Name, Race, Effect with inline resource icons
     /// and rich-text keyword emphasis) directly over a text-free blank card sprite for pilot cards,
@@ -14,6 +28,17 @@ namespace Project333.Runtime.Presentation.Localization
     [DisallowMultipleComponent]
     public sealed class CardLocalizedFaceOverlay : MonoBehaviour
     {
+        private const string StrikethroughOpenTag = "<color=#B52020><s><color=#635B52>";
+        private const string StrikethroughCloseTag = "</color></s></color>";
+        private const string GrantedTraitOpenTag = "<color=#126B30><b>";
+        private const string GrantedTraitCloseTag = "</b></color>";
+
+        private static readonly Regex BoldReviveKeywordPattern = new Regex(
+            @"<b>(?:소생|Revive)</b>",
+            RegexOptions.Compiled);
+        private static readonly Regex PlainReviveKeywordPattern = new Regex(
+            @"소생|\bRevive\b",
+            RegexOptions.Compiled);
         public const string LayerObjectName = "CardFaceTextLayer";
         public const string NameTextObjectName = "NameText";
         public const string RaceTextObjectName = "RaceText";
@@ -110,11 +135,13 @@ namespace Project333.Runtime.Presentation.Localization
         private int _lastVisibleEffectLength;
         private string _baseFormattedEffect = string.Empty;
         private CardEffectBoxKind _activeEffectBoxKind = CardEffectBoxKind.UnitOrBuilding;
+        private CardFaceEffectDisplayFlags _effectDisplayFlags = CardFaceEffectDisplayFlags.None;
         private bool _effectNotchDirty;
 
         public bool IsActivePilot => _isActivePilot;
         public string ActiveCardId => _activeCardId;
         public CardEffectBoxKind ActiveEffectBoxKind => _activeEffectBoxKind;
+        public CardFaceEffectDisplayFlags EffectDisplayFlags => _effectDisplayFlags;
         public RectTransform LayerRoot => _layerRoot;
         public TMP_Text NameText => _nameText;
         public TMP_Text RaceText => _raceText;
@@ -122,6 +149,15 @@ namespace Project333.Runtime.Presentation.Localization
         internal int TextApplyCount { get; private set; }
 
         public static void Apply(Image artworkImage, string cardId, Sprite fallbackOriginalSprite)
+        {
+            Apply(artworkImage, cardId, fallbackOriginalSprite, CardFaceEffectDisplayFlags.None);
+        }
+
+        public static void Apply(
+            Image artworkImage,
+            string cardId,
+            Sprite fallbackOriginalSprite,
+            CardFaceEffectDisplayFlags effectDisplayFlags)
         {
             if (artworkImage == null)
             {
@@ -132,7 +168,7 @@ namespace Project333.Runtime.Presentation.Localization
             var existing = artworkImage.GetComponent<CardLocalizedFaceOverlay>();
             if (existing != null &&
                 trimmedCardId.Length > 0 &&
-                existing.IsSameActiveCard(artworkImage, trimmedCardId, fallbackOriginalSprite))
+                existing.IsSameActiveCard(artworkImage, trimmedCardId, fallbackOriginalSprite, effectDisplayFlags))
             {
                 if (existing._blankSprite != null && artworkImage.sprite != existing._blankSprite)
                 {
@@ -169,7 +205,25 @@ namespace Project333.Runtime.Presentation.Localization
                 existing = artworkImage.gameObject.AddComponent<CardLocalizedFaceOverlay>();
             }
 
-            existing.Activate(artworkImage, trimmedCardId, blankSprite, fallbackOriginalSprite, faceText);
+            existing.Activate(artworkImage, trimmedCardId, blankSprite, fallbackOriginalSprite, faceText, effectDisplayFlags);
+        }
+
+        public static void SetEffectDisplayFlags(Image artworkImage, CardFaceEffectDisplayFlags effectDisplayFlags)
+        {
+            if (artworkImage == null)
+            {
+                return;
+            }
+
+            var existing = artworkImage.GetComponent<CardLocalizedFaceOverlay>();
+            if (existing == null || !existing._isActivePilot || existing._effectDisplayFlags == effectDisplayFlags)
+            {
+                return;
+            }
+
+            existing._effectDisplayFlags = effectDisplayFlags;
+            existing.RefreshTextFromCurrentLanguage();
+            existing.SyncLayoutAndColor(force: true);
         }
 
         public static void Clear(Image artworkImage)
@@ -186,7 +240,11 @@ namespace Project333.Runtime.Presentation.Localization
             }
         }
 
-        private bool IsSameActiveCard(Image artworkImage, string trimmedCardId, Sprite fallbackSprite)
+        private bool IsSameActiveCard(
+            Image artworkImage,
+            string trimmedCardId,
+            Sprite fallbackSprite,
+            CardFaceEffectDisplayFlags effectDisplayFlags)
         {
             if (!_isActivePilot ||
                 _artworkImage != artworkImage ||
@@ -194,6 +252,7 @@ namespace Project333.Runtime.Presentation.Localization
                 !_layerRoot.gameObject.activeSelf ||
                 _blankSprite == null ||
                 _activatedLanguage != After333Localization.CurrentLanguage ||
+                _effectDisplayFlags != effectDisplayFlags ||
                 !string.Equals(_activeCardId, trimmedCardId, StringComparison.OrdinalIgnoreCase))
             {
                 return false;
@@ -273,7 +332,8 @@ namespace Project333.Runtime.Presentation.Localization
             string cardId,
             Sprite blankSprite,
             Sprite fallbackSprite,
-            LocalizedCardFaceText faceText)
+            LocalizedCardFaceText faceText,
+            CardFaceEffectDisplayFlags effectDisplayFlags)
         {
             _artworkImage = artworkImage;
             _activeCardId = cardId;
@@ -281,6 +341,7 @@ namespace Project333.Runtime.Presentation.Localization
             _fallbackSprite = fallbackSprite;
             _isActivePilot = true;
             _activatedLanguage = After333Localization.CurrentLanguage;
+            _effectDisplayFlags = effectDisplayFlags;
 
             if (_artworkImage.sprite != _blankSprite)
             {
@@ -315,6 +376,7 @@ namespace Project333.Runtime.Presentation.Localization
             _fallbackSprite = null;
             _lastVisibleEffectLength = 0;
             _baseFormattedEffect = string.Empty;
+            _effectDisplayFlags = CardFaceEffectDisplayFlags.None;
             _effectNotchDirty = false;
 
             if (_layerRoot != null && _layerRoot.gameObject.activeSelf)
@@ -452,8 +514,15 @@ namespace Project333.Runtime.Presentation.Localization
 
             var rawEffect = faceText.Effect ?? string.Empty;
             _activeEffectBoxKind = faceText.EffectBoxKind;
-            _baseFormattedEffect = CardFaceTmpResources.FormatRichText(rawEffect);
-            _lastVisibleEffectLength = CardFaceTmpResources.MeasureVisibleLength(rawEffect);
+            var formattedEffect = CardFaceTmpResources.FormatRichText(rawEffect);
+            _baseFormattedEffect = ApplyEffectDisplayFlags(formattedEffect, _effectDisplayFlags, _activatedLanguage);
+            var grantedSummary = BuildGrantedTraitsText(_effectDisplayFlags, _activatedLanguage);
+            var lengthSource = string.IsNullOrEmpty(grantedSummary)
+                ? rawEffect
+                : string.IsNullOrEmpty(rawEffect)
+                    ? grantedSummary
+                    : rawEffect + "\n" + grantedSummary;
+            _lastVisibleEffectLength = CardFaceTmpResources.MeasureVisibleLength(lengthSource);
             _effectNotchDirty = true;
             if (_effectText != null)
             {
@@ -537,6 +606,95 @@ namespace Project333.Runtime.Presentation.Localization
                 if (_raceText != null) _raceText.color = ink;
                 if (_effectText != null) _effectText.color = ink;
             }
+        }
+
+        public static string ApplyEffectDisplayFlags(string formattedEffect, CardFaceEffectDisplayFlags flags)
+        {
+            return ApplyEffectDisplayFlags(formattedEffect, flags, After333Localization.CurrentLanguage);
+        }
+
+        public static string ApplyEffectDisplayFlags(
+            string formattedEffect,
+            CardFaceEffectDisplayFlags flags,
+            GameLanguage language)
+        {
+            var baseText = formattedEffect ?? string.Empty;
+            if (flags == CardFaceEffectDisplayFlags.None)
+            {
+                return baseText;
+            }
+
+            var grantedSummary = BuildGrantedTraitsText(flags, language);
+            if ((flags & CardFaceEffectDisplayFlags.StrikethroughAll) != 0)
+            {
+                var combined = string.IsNullOrEmpty(grantedSummary)
+                    ? baseText
+                    : string.IsNullOrEmpty(baseText)
+                        ? "<b>" + grantedSummary + "</b>"
+                        : baseText + "\n<b>" + grantedSummary + "</b>";
+                return string.IsNullOrEmpty(combined)
+                    ? string.Empty
+                    : StrikethroughOpenTag + combined + StrikethroughCloseTag;
+            }
+
+            if ((flags & CardFaceEffectDisplayFlags.StrikethroughRevive) != 0 && !string.IsNullOrEmpty(baseText))
+            {
+                var replacedBold = BoldReviveKeywordPattern.Replace(
+                    baseText,
+                    StrikethroughOpenTag + "$0" + StrikethroughCloseTag);
+                baseText = !string.Equals(replacedBold, baseText, StringComparison.Ordinal)
+                    ? replacedBold
+                    : PlainReviveKeywordPattern.Replace(
+                        baseText,
+                        StrikethroughOpenTag + "$0" + StrikethroughCloseTag);
+            }
+
+            if (string.IsNullOrEmpty(grantedSummary))
+            {
+                return baseText;
+            }
+
+            var grantedSegment = GrantedTraitOpenTag + grantedSummary + GrantedTraitCloseTag;
+            return string.IsNullOrEmpty(baseText)
+                ? grantedSegment
+                : baseText + "\n" + grantedSegment;
+        }
+
+        private static string BuildGrantedTraitsText(CardFaceEffectDisplayFlags flags, GameLanguage language)
+        {
+            var hasAny = (flags & (
+                CardFaceEffectDisplayFlags.GrantedFlying |
+                CardFaceEffectDisplayFlags.GrantedLifeSteal |
+                CardFaceEffectDisplayFlags.GrantedBerserker |
+                CardFaceEffectDisplayFlags.GrantedRevive)) != 0;
+            if (!hasAny)
+            {
+                return string.Empty;
+            }
+
+            var isEn = language == GameLanguage.English;
+            var parts = new List<string>(4);
+            if ((flags & CardFaceEffectDisplayFlags.GrantedFlying) != 0)
+            {
+                parts.Add(isEn ? "Flying" : "비행");
+            }
+
+            if ((flags & CardFaceEffectDisplayFlags.GrantedLifeSteal) != 0)
+            {
+                parts.Add(isEn ? "Lifesteal" : "흡혈");
+            }
+
+            if ((flags & CardFaceEffectDisplayFlags.GrantedBerserker) != 0)
+            {
+                parts.Add(isEn ? "Berserker" : "버서커");
+            }
+
+            if ((flags & CardFaceEffectDisplayFlags.GrantedRevive) != 0)
+            {
+                parts.Add(isEn ? "Revive" : "소생");
+            }
+
+            return string.Join(", ", parts);
         }
 
         private static EffectBoxSpec ResolveEffectBoxSpec(CardEffectBoxKind kind)

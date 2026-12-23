@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using Project333.Runtime.Domain.Cards;
 using Project333.Runtime.Infrastructure.Data;
 using UnityEditor;
 using UnityEngine;
@@ -62,6 +63,11 @@ namespace Project333.Tests.EditMode
         {
             var catalog = AssetDatabase.LoadAssetAtPath<CardDefinitionCatalogAsset>(CatalogPath);
             var knownIds = new HashSet<string>(catalog.Cards.Where(card => card != null).Select(card => card.CardId)) { "master" };
+            foreach (var weapon in catalog.Cards.OfType<WeaponSpellCardDefinitionAsset>())
+            {
+                var visualKey = WeaponRules.GetMasterWeaponVisualKey(weapon.MasterWeaponVisualId);
+                if (!string.IsNullOrWhiteSpace(visualKey)) knownIds.Add(visualKey);
+            }
             var problems = new List<string>();
             foreach (var guid in AssetDatabase.FindAssets("t:CardBoardVisualAsset", new[] { CardBoardVisualAsset.AssetFolder }))
             {

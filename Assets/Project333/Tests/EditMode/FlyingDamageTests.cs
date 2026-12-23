@@ -82,7 +82,7 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void Attack_DirectRearHitAlsoHalvesPiercingAgainstFlyingFront()
+        public void Attack_DirectRearMeleeHitDoesNotPierceFlyingFront()
         {
             var state = State();
             var attacker = Unit(state, PlayerId.Player, new TileCoord(0, 0), attack: 10, piercing: true);
@@ -91,9 +91,8 @@ namespace Project333.Tests.EditMode
             Attack(state, attacker, back);
 
             Assert.That(back.CurrentHp, Is.EqualTo(40));
-            Assert.That(front.CurrentHp, Is.EqualTo(45));
-            Assert.That(state.ValuePopupEvents.Single(e => e.Cause == BattleValueChangeCause.Piercing).Amount,
-                Is.EqualTo(5));
+            Assert.That(front.CurrentHp, Is.EqualTo(50), "Melee Piercing does not pierce from rear row into front row (2026-12-20).");
+            Assert.That(state.ValuePopupEvents.Any(e => e.Cause == BattleValueChangeCause.Piercing), Is.False);
         }
 
         [Test]

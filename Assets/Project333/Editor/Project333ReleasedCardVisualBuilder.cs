@@ -87,6 +87,7 @@ namespace Project333.Editor
                 case JsonCardDefinitionKind.Building: return ScriptableObject.CreateInstance<BuildingCardDefinitionAsset>();
                 case JsonCardDefinitionKind.ScriptedSpell: return ScriptableObject.CreateInstance<ScriptedSpellCardDefinitionAsset>();
                 case JsonCardDefinitionKind.PersistentResourceSpell: return ScriptableObject.CreateInstance<PersistentResourceSpellCardDefinitionAsset>();
+                case JsonCardDefinitionKind.WeaponSpell: return ScriptableObject.CreateInstance<WeaponSpellCardDefinitionAsset>();
                 default: throw new InvalidOperationException("Unsupported release card kind: " + kind);
             }
         }
@@ -122,6 +123,8 @@ namespace Project333.Editor
             else if (asset is PersistentResourceSpellCardDefinitionAsset persistent)
                 persistent.ConfigureForTests(r.EffectId, Resources(r.TurnStartResourceGain),
                     r.EndConditionText, r.OwnerTurnStartsRemaining);
+            else if (asset is WeaponSpellCardDefinitionAsset weapon)
+                weapon.ConfigureWeaponForTests(r.AttackType, r.DamageType, r.Attack, r.Durability, r.MasterWeaponVisualId);
         }
 
         private static void ImportArtwork(string id)

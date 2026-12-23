@@ -211,7 +211,8 @@ namespace Project333.Runtime.Application.Online
                         hasHiding: view.HasHiding,
                         hasFlying: view.HasFlying,
                         spellPower: view.SpellPower,
-                        hasPiercing: view.HasPiercing);
+                        hasPiercing: view.HasPiercing,
+                        hasPurify: view.HasPurify);
                     break;
             }
 
@@ -242,6 +243,16 @@ namespace Project333.Runtime.Application.Online
                 view.DemonKingRevivalCount);
             occupant.RestoreActionDebuffs(view.StunTurnEndsRemaining, view.FreezeTurnEndsRemaining);
             occupant.RestoreClosedDoorTraining(view.ClosedDoorTurnEndsRemaining);
+            occupant.RestoreEquippedWeapon(
+                view.EquippedWeaponCardId,
+                view.EquippedWeaponAttackBonus,
+                view.EquippedWeaponDurability,
+                view.EquippedWeaponMaxDurability,
+                view.EquippedWeaponAttackType,
+                view.EquippedWeaponDamageType,
+                view.EquippedWeaponSciencePowerUpkeep,
+                view.EquippedWeaponGrantsLifeSteal,
+                view.EquippedWeaponGrantsPurify);
             occupant.RestoreGrantedBerserker(view.GrantedBerserkerBaselineHp);
             occupant.RestoreGrantedFlying(view.HasGrantedFlying);
             occupant.RestoreGrantedLifeSteal(view.HasGrantedLifeSteal);
@@ -287,6 +298,7 @@ namespace Project333.Runtime.Application.Online
             occupant.RestoreActiveEffectUsage(view.LastActiveEffectTurnNumber);
             occupant.RestorePhoenixRevivalUsage(view.LastPhoenixRevivalTurnNumber);
             occupant.RestoreReviveUsage(view.ReviveUsed);
+            occupant.RestoreGrantedRevive(view.HasGrantedRevive);
             occupant.EndureUsed = view.EndureUsed;
             return occupant;
         }
