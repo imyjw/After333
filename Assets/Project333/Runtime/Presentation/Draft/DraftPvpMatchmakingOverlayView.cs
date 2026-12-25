@@ -108,12 +108,58 @@ namespace Project333.Runtime.Presentation.Draft
             }
         }
 
+        internal Action Retry;
+        private Text _elapsedLabel;
+        private Image _blades;
+        private Button _retryButton;
+        private float _began;
+        private int _seconds;
+        private bool _waiting;
+
+        private void Update()
+        {
+            if (!_waiting || _blades == null) return;
+            float t = Time.unscaledTime-_began;
+            int seconds = Mathf.FloorToInt(t);
+            if (_seconds != seconds)
+            {
+                _seconds=seconds;
+                _elapsedLabel.text=$"{seconds/60:00}:{seconds%60:00}";
+            }
+            float wave = Mathf.Sin(t*4);
+            _blades.rectTransform.localRotation=Quaternion.Euler(0,0,wave*11);
+            _blades.rectTransform.GetChild(0).localRotation=Quaternion.Euler(0,0,-wave*22);
+        }
+
+        private void LayoutMatch(bool waiting, bool failed)
+        {
+            if (_blades==null)
+            {
+                _blades=LobbyArt.Swords(_panelRect,new Vector2(.5f,.81f),Vector2.zero,76);
+                _elapsedLabel=LobbyArt.Label(_panelRect,"Elapsed",_statusText.font,34,Startup.StartMenuStyle.Gold,.1f,.29f,.9f,.45f);
+                _retryButton=LobbyArt.Action(_panelRect,_statusText.font,.52f,.09f,.88f,.31f);
+                _retryButton.onClick.AddListener(()=>Retry?.Invoke());
+            }
+            _waiting=waiting;
+            _began=Time.unscaledTime;
+            _seconds=-1;
+            _panelRect.sizeDelta=new Vector2(680,waiting?385:300);
+            _elapsedLabel.gameObject.SetActive(waiting);
+            _blades.gameObject.SetActive(waiting);
+            _retryButton.gameObject.SetActive(failed);
+            _retryButton.GetComponentInChildren<Text>(true).text=After333Localization.T("draft.lobby_retry");
+            LobbyArt.Place(_statusText.rectTransform,.055f,waiting?.46f:.35f,.945f,waiting?.68f:.95f);
+            LobbyArt.Place((RectTransform)_cancelButton.transform,failed?.12f:.29f,.08f,failed?.48f:.71f,waiting?.26f:.31f);
+            Update();
+        }
+
         public void ShowWaiting(bool isReconnect)
         {
             Show(
                 After333Localization.T(isReconnect ? "match.reconnecting" : "match.searching"),
-                After333Localization.T("common.cancel"),
+                After333Localization.T("draft.lobby_cancel"),
                 true);
+            LayoutMatch(true,false);
         }
 
         public void ShowCancelling()
@@ -122,6 +168,7 @@ namespace Project333.Runtime.Presentation.Draft
                 After333Localization.T("match.cancelling"),
                 After333Localization.T("match.cancelling_button"),
                 false);
+            LayoutMatch(false,false);
         }
 
         public void ShowFailure(string message)
@@ -132,6 +179,7 @@ namespace Project333.Runtime.Presentation.Draft
                     : message,
                 After333Localization.T("match.go_back"),
                 true);
+            LayoutMatch(false,Retry!=null);
         }
 
         private void OnDisable()
@@ -149,11 +197,15 @@ namespace Project333.Runtime.Presentation.Draft
             if (_statusText != null)
                 _statusText.text = After333Localization.Relocalize(_statusText.text, "match.", "error.");
             if (_cancelButtonLabel != null)
-                _cancelButtonLabel.text = After333Localization.Relocalize(_cancelButtonLabel.text, "match.", "common.");
+                _cancelButtonLabel.text = _waiting ? After333Localization.T("draft.lobby_cancel") :
+                    After333Localization.Relocalize(_cancelButtonLabel.text, "match.", "common.");
+            if (_retryButton != null)
+                _retryButton.GetComponentInChildren<Text>(true).text = After333Localization.T("draft.lobby_retry");
         }
 
         public void Hide()
         {
+            _waiting=false;
             After333Localization.LanguageChanged -= HandleLanguageChanged;
             if (_canvasGroup == null)
             {

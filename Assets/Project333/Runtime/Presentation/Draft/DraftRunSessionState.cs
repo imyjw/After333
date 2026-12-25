@@ -41,6 +41,8 @@ namespace Project333.Runtime.Presentation.Draft
 
         // Built on read so the outcome line follows a language change after the battle.
         private static Func<string> _lastBattleOutcomeText;
+        internal static DraftBattleOutcome? LobbyOutcome { get; private set; }
+        internal static int BonusGold { get; private set; }
         public static string LastBattleOutcomeText => _lastBattleOutcomeText?.Invoke() ?? string.Empty;
 
         public static string ServerRunId { get; private set; } = string.Empty;
@@ -103,6 +105,8 @@ namespace Project333.Runtime.Presentation.Draft
             Wins = 0;
             Losses = 0;
             _lastBattleOutcomeText = null;
+            LobbyOutcome = null;
+            BonusGold = 0;
             PendingAiChallengeResultAttemptId = string.Empty;
             ActiveBattleIsReconnect = false;
             ActiveBattleGameMode = "run";
@@ -345,6 +349,8 @@ namespace Project333.Runtime.Presentation.Draft
             ClearPveReconnectLaunch();
             RestoreCurrentDraftDeckFromCompletedDeckIfNeeded();
             _lastBattleOutcomeText = null;
+            LobbyOutcome = null;
+            BonusGold = 0;
         }
         public static void QueueAiChallengeReceiptRefresh()
         {
@@ -356,6 +362,9 @@ namespace Project333.Runtime.Presentation.Draft
         {
             PendingAiChallengeResultAttemptId = ActiveAiChallengeAttemptId;
             var isDaily = DailyDungeonSessionState.IsDailyAttempt(ActiveAiChallengeAttemptId);
+            LobbyOutcome = isDaily ? null : draw ? DraftBattleOutcome.Draw :
+                won ? DraftBattleOutcome.Victory : DraftBattleOutcome.Defeat;
+            BonusGold = 0;
             var key = draw
                 ? isDaily ? "draft.outcome_daily_draw" : "draft.outcome_bonus_draw"
                 : won
@@ -369,6 +378,10 @@ namespace Project333.Runtime.Presentation.Draft
             if (receipt == null || !receipt.IsFinished ||
                 receipt.AttemptId != PendingAiChallengeResultAttemptId) return;
             var rewardGold = Math.Max(0, receipt.RewardGold);
+            LobbyOutcome = receipt.Status != "completed" ? null : receipt.Won == true
+                ? DraftBattleOutcome.Victory : LobbyOutcome == DraftBattleOutcome.Draw
+                    ? DraftBattleOutcome.Draw : DraftBattleOutcome.Defeat;
+            BonusGold = LobbyOutcome == DraftBattleOutcome.Victory ? rewardGold : 0;
             var key = receipt.Status == "completed"
                 ? receipt.Won == true
                     ? receipt.RunWinAwarded ? "draft.receipt_bonus_win_run" : "draft.receipt_bonus_win"
@@ -380,6 +393,8 @@ namespace Project333.Runtime.Presentation.Draft
 
         public static void SetLastBattleOutcome(DraftBattleOutcome outcome)
         {
+            LobbyOutcome = outcome;
+            BonusGold = 0;
             _lastBattleOutcomeText = () => outcome.ToString();
         }
 

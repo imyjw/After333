@@ -57,7 +57,9 @@ namespace Project333.Runtime.Presentation.Draft
             if (IsDeckBuildingScene())
             {
                 _draftOverlayPresenter?.ShowLoading();
-                await LoadDailyDeckBuildingAsync();
+                _isDailyBusy = true;
+                try { await LoadDailyDeckBuildingAsync(); }
+                finally { FinishDailyPick(); }
                 return;
             }
 
@@ -67,13 +69,64 @@ namespace Project333.Runtime.Presentation.Draft
             if (this != null) await ShowPendingDailyResultAsync();
         }
 
+        private bool _expiredDeck;
+        private bool DailyDeckExpired => _dailyStatus != null && _dailyStatus.NextResetUtc != default &&
+            DailyServerNow() >= _dailyStatus.NextResetUtc;
+
+        private bool _returnAfterDailyPick;
+
+        private void FinishDailyPick()
+        {
+            if (this == null) return;
+            _isDailyBusy = false;
+            _draftOverlayPresenter?.SetRerollBusy(false);
+            if (!_returnAfterDailyPick) return;
+            _returnAfterDailyPick = false;
+            if (_draftOverlayPresenter == null || !_draftOverlayPresenter.HasDeckError) ReturnFromDailyDungeon();
+        }
+
+        private async void ExpireDailyDeck(bool confirmed = false)
+        {
+            if (_expiredDeck || this == null) return;
+            _expiredDeck = true;
+            if (!confirmed)
+            {
+                // The countdown is an estimate. Confirm the new reset boundary before discarding the offer.
+                var previousReset = _dailyStatus.NextResetUtc;
+                _isDailyBusy = true;
+                _draftOverlayPresenter?.SetRerollBusy(true);
+                try
+                {
+                    var status = await new DailyDungeonClient(AccountServerUrl)
+                        .GetStatusAsync(AccountSessionState.SessionToken, DailyToken);
+                    if (this == null) return;
+                    ApplyDailyStatus(status);
+                    if (status.NextResetUtc <= previousReset)
+                    {
+                        _expiredDeck = false;
+                        return;
+                    }
+                }
+                catch (OperationCanceledException) { return; }
+                catch (Exception ex)
+                {
+                    if (this != null)
+                        _draftOverlayPresenter?.ShowNetworkError(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
+                    return;
+                }
+                finally { FinishDailyPick(); }
+            }
+            if (this != null) _draftOverlayPresenter?.ShowDayReset();
+        }
+
         private void UpdateDailyDungeonMode()
         {
             if (IsDeckBuildingScene())
             {
                 if (Time.unscaledTime < _nextDailyUiTick) return;
                 _nextDailyUiTick = Time.unscaledTime + 1f;
-                RefreshDailyDeckBuildingBadge();
+                if (!_isDailyBusy && DailyDeckExpired && _draftOverlayPresenter != null && !_draftOverlayPresenter.HasDeckError) ExpireDailyDeck();
+                if (!_expiredDeck) RefreshDailyDeckBuildingBadge();
                 return;
             }
             if (!_isLoadingDailyStatus && !_isDailyBusy && Time.unscaledTime >= _nextDailyStatusRefresh)
@@ -84,7 +137,7 @@ namespace Project333.Runtime.Presentation.Draft
                 // Midnight passed while the screen was open: ask the server for the new day at once.
                 if (_dailyStatus != null && DailyServerNow() >= _dailyStatus.NextResetUtc && !_isLoadingDailyStatus)
                     _nextDailyStatusRefresh = 0f;
-                RefreshDailyDungeonUi();
+                UpdateResetClock();
             }
         }
 
@@ -115,11 +168,12 @@ namespace Project333.Runtime.Presentation.Draft
                     .GetStatusAsync(AccountSessionState.SessionToken, DailyToken);
                 if (this == null || !string.Equals(accountId, AccountSessionState.AccountId, StringComparison.OrdinalIgnoreCase)) return;
                 ApplyDailyStatus(status);
+                if (_retryStatus != null && _retryStatus.gameObject.activeSelf) SetStatus(null);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
-                if (this != null) _dailyMessage = ex.Message;
+                if (this != null) ShowLobbyError(ex);
             }
             finally
             {
@@ -163,19 +217,11 @@ namespace Project333.Runtime.Presentation.Draft
                     ? _dailyMessage
                     : status == null
                         ? After333Localization.T("daily.status_loading")
-                        : After333Localization.Tf("daily.status_line",
-                            DailyDungeonSessionState.RewardText(status.RewardKind, status.RewardAmount),
-                            DailyDungeonSessionState.FormatTimeUntil(status.NextResetUtc, DailyServerNow()));
+                        : After333Localization.Tf("draft.lobby_reward",
+                            DailyDungeonSessionState.RewardText(status.RewardKind, status.RewardAmount));
             }
 
-            var emptyText = After333Localization.T("daily.deck_empty");
-            ConfigureDailyDeckList(_deckListText, cards, emptyText);
-            ConfigureDailyDeckList(_runtimeDeckListDisplayText, cards, emptyText);
-            ConfigureDailyDeckList(_runtimeDeckPanelText, cards, emptyText);
-            if (_runtimeDeckSummaryText != null)
-                _runtimeDeckSummaryText.text =
-                    After333Localization.Tf(ready ? "daily.summary_ready" : "daily.summary_building", cards.Count);
-            RefreshDeckListViewport(cards);
+            if (IsPreparation) RefreshLobby(cards, false);
 
             var busy = _isDailyBusy || _isLoadingBattleScene;
             var canBuild = status != null && !ready && !busy;
@@ -345,8 +391,9 @@ namespace Project333.Runtime.Presentation.Draft
             catch (Exception ex)
             {
                 if (this == null) return;
-                _dailyMessage = ex.Message;
+                _dailyMessage = string.Empty;
                 await RefreshDailyStatusAsync();
+                if (this != null) ShowLobbyError(ex);
             }
             finally
             {
@@ -474,6 +521,13 @@ namespace Project333.Runtime.Presentation.Draft
                 var client = new DailyDungeonClient(AccountServerUrl);
                 var status = await client.GetStatusAsync(AccountSessionState.SessionToken, DailyToken);
                 if (this == null || !string.Equals(accountId, AccountSessionState.AccountId, StringComparison.OrdinalIgnoreCase)) return;
+                if (_expiredDeck && _dailyStatus != null && status.NextResetUtc > _dailyStatus.NextResetUtc)
+                {
+                    ApplyDailyStatus(status);
+                    _draftOverlayPresenter?.ShowDayReset();
+                    return;
+                }
+                _expiredDeck = false;
                 ApplyDailyStatus(status);
                 if (status.Draft == null)
                 {
@@ -493,7 +547,7 @@ namespace Project333.Runtime.Presentation.Draft
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
-                if (this != null) _draftOverlayPresenter?.ShowValidationMessage(ex.Message);
+                if (this != null) _draftOverlayPresenter?.ShowNetworkError(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
             }
         }
 
@@ -506,6 +560,7 @@ namespace Project333.Runtime.Presentation.Draft
                 After333Localization.T("start.daily_dungeon"),
                 After333Localization.Tf("daily.reset_in",
                     DailyDungeonSessionState.FormatTimeUntil(_dailyStatus.NextResetUtc, DailyServerNow())));
+            _draftOverlayPresenter.SetResetWarning((_dailyStatus.NextResetUtc - DailyServerNow()).TotalSeconds);
         }
 
         private void PresentDailyOffer(DailyDungeonDraftResponseDto draft)
@@ -532,6 +587,7 @@ namespace Project333.Runtime.Presentation.Draft
         {
             var draft = DailyDraft;
             if (_isDailyBusy || draft == null || draft.IsReady) return;
+            if (DailyDeckExpired || _expiredDeck) { ExpireDailyDeck(); return; }
             _isDailyBusy = true;
             _draftOverlayPresenter?.SetRerollBusy(true);
             try
@@ -546,6 +602,7 @@ namespace Project333.Runtime.Presentation.Draft
                     _draftOverlayPresenter?.PlayDeckCompleteCelebration(response.Draft.Picks);
                     await Task.Delay(650, DailyToken);
                     if (this == null) return;
+                    _returnAfterDailyPick = false;
                     _draftOverlayPresenter?.Hide();
                     LoadDraftSceneFromDeckBuilding(After333Localization.T("daily.deck_completed"));
                     return;
@@ -559,20 +616,16 @@ namespace Project333.Runtime.Presentation.Draft
             {
                 if (this == null) return;
                 _isDailyBusy = false;
-                _draftOverlayPresenter?.ShowValidationMessage(ex.Message);
+                if (ex.Code == "daily_dungeon_day_changed") { ExpireDailyDeck(true); return; }
                 await LoadDailyDeckBuildingAsync();
             }
             catch (Exception ex)
             {
-                if (this != null) _draftOverlayPresenter?.ShowValidationMessage(ex.Message);
+                if (this != null) _draftOverlayPresenter?.ShowNetworkError(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
             }
             finally
             {
-                if (this != null)
-                {
-                    _isDailyBusy = false;
-                    _draftOverlayPresenter?.SetRerollBusy(false);
-                }
+                FinishDailyPick();
             }
         }
 
@@ -580,6 +633,7 @@ namespace Project333.Runtime.Presentation.Draft
         {
             var draft = DailyDraft;
             if (_isDailyBusy || draft == null || draft.IsReady) return;
+            if (DailyDeckExpired || _expiredDeck) { ExpireDailyDeck(); return; }
             _isDailyBusy = true;
             _draftOverlayPresenter?.SetRerollBusy(true);
             try
@@ -598,20 +652,16 @@ namespace Project333.Runtime.Presentation.Draft
             {
                 if (this == null) return;
                 _isDailyBusy = false;
-                _draftOverlayPresenter?.ShowValidationMessage(ex.Message);
+                if (ex.Code == "daily_dungeon_day_changed") { ExpireDailyDeck(true); return; }
                 await LoadDailyDeckBuildingAsync();
             }
             catch (Exception ex)
             {
-                if (this != null) _draftOverlayPresenter?.ShowValidationMessage(ex.Message);
+                if (this != null) _draftOverlayPresenter?.ShowNetworkError(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
             }
             finally
             {
-                if (this != null)
-                {
-                    _isDailyBusy = false;
-                    _draftOverlayPresenter?.SetRerollBusy(false);
-                }
+                FinishDailyPick();
             }
         }
 
@@ -622,6 +672,7 @@ namespace Project333.Runtime.Presentation.Draft
             if (_isLoadingBattleScene) return;
             if (IsDeckBuildingScene())
             {
+                if (_isDailyBusy) { _returnAfterDailyPick = true; return; }
                 CancelDailyDungeonRequests();
                 LoadDraftSceneFromDeckBuilding(After333Localization.T("daily.returning_to_deck"));
                 return;

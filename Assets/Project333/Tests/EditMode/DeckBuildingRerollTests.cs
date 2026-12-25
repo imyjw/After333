@@ -92,6 +92,46 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
+        public void OfferChange_CancelsOldPress_AndNetworkErrorPreservesRows()
+        {
+            var scene = EditorSceneManager.OpenScene("Assets/DeckBuilding_VSlice.unity", OpenSceneMode.Additive);
+            try
+            {
+                var presenter = Presenter(scene);
+                var host = new FakeRerollHost();
+                presenter.Bind(host);
+                var a = host.Add(CreateCard("old_pick", CardRarity.Common));
+                var b = host.Add(CreateCard("next_pick", CardRarity.Common));
+                presenter.SetRerollState(0, 3);
+                presenter.ShowOffer(new DraftOffer(new[] { a, a, a }, 2, false), new[] { a.CardId });
+                Assert.That(presenter.TitleTextValue, Is.EqualTo("카드 1장을 선택해 덱을 완성하세요."));
+                Assert.That(presenter.StatusTextValue, Is.EqualTo("카드를 길게 누르면 상세 정보를 확인할 수 있습니다."));
+                var hold = presenter.GetComponentsInChildren<CardHoldPreview>().First();
+                var pointer = new UnityEngine.EventSystems.PointerEventData(null) { eligibleForClick = true };
+                hold.OnPointerDown(pointer);
+                Assert.That(presenter.GetCostCurveCount(1), Is.EqualTo(1));
+                var row = presenter.TutorialDeckListTextRect.Find("DeckCardRow");
+                Assert.That(row.Find("Mana").GetComponent<RawImage>().texture, Is.Not.Null);
+                presenter.SetRerollBusy(true);
+                Assert.That(hold.GetComponent<Button>().interactable, Is.False);
+                presenter.ShowOffer(new DraftOffer(new[] { b, b, b }, 2, false), new[] { a.CardId });
+                presenter.SetRerollBusy(false);
+                hold.OnPointerUp(pointer);
+                Assert.That(pointer.eligibleForClick, Is.False);
+                Assert.That(hold.SuppressClick, Is.True);
+                presenter.ShowOffer(new DraftOffer(new[] { b, b, b }, 3, false), new[] { a.CardId, a.CardId });
+                presenter.ShowNetworkError("offline");
+                Assert.That(presenter.HasDeckError, Is.True);
+                Assert.That(presenter.TutorialDeckListTextRect.Find("DeckCardRow"), Is.SameAs(row));
+                Assert.That(presenter.GetCostCurveCount(1), Is.EqualTo(2));
+                Assert.That(presenter.GetCostCurveCount(0), Is.Zero);
+                presenter.ShowDayReset();
+                Assert.That(presenter.IsRerollButtonVisible, Is.False);
+            }
+            finally { EditorSceneManager.CloseScene(scene, true); }
+        }
+
+        [Test]
         public void RerollButton_ShowsRemainingCount_AndGreysOutAtZero()
         {
             var scene = EditorSceneManager.OpenScene("Assets/DeckBuilding_VSlice.unity", OpenSceneMode.Additive);

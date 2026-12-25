@@ -56,7 +56,52 @@ namespace Project333.Runtime.Presentation.Startup
         private static readonly Color DailyStardustGlowColor = new Color(1.00f, 0.86f, 0.36f, 1f);
         private static readonly Color DailyCardPackGlowColor = new Color(0.32f, 0.92f, 0.86f, 1f);
         private static readonly Color DailyTicketGlowColor = new Color(1.00f, 0.86f, 0.48f, 1f);
-        private static readonly Color PackBadgeBgColor = new Color(0.85f, 0.28f, 0.22f, 0.96f);
+        private enum StartAction { NewRun, Draft, Continue, Claim, Review }
+        private StartAction _displayedAction;
+        private Sprite _closedChest, _openChest;
+        private Image _dailyDoneMark;
+
+        private StartAction CurrentStartAction
+        {
+            get
+            {
+                if (IsTutorialPracticeMode || !_useServerAccount || !AccountSessionState.IsAuthenticated)
+                    return StartAction.NewRun;
+                if (AccountSessionState.HasResumableRun)
+                    return AccountSessionState.HasSavedDraftDeck ? StartAction.Continue : StartAction.Draft;
+                if (HasPendingRunRewardPresentation) return StartAction.Review;
+                return AccountSessionState.HasUnclaimedLatestRunRewards ? StartAction.Claim : StartAction.NewRun;
+            }
+        }
+
+        private void RefreshStartActionIcon()
+        {
+            if (_startGameIconAnimator == null) return;
+            var action = CurrentStartAction;
+            if (_displayedAction == action) return;
+            _displayedAction = action;
+            if (action == StartAction.Claim || action == StartAction.Review)
+            {
+                if (_closedChest == null || _openChest == null)
+                {
+                    foreach (var sprite in Resources.LoadAll<Sprite>("Project333/UI/RunRewards/RewardChestStates"))
+                    {
+                        if (sprite.name == "RewardChestClosed") _closedChest = sprite;
+                        if (sprite.name == "RewardChestOpen") _openChest = sprite;
+                    }
+                }
+                if (_closedChest != null && _openChest != null)
+                {
+                    _startGameIconAnimator.SetSprites(action == StartAction.Claim ? _closedChest : _openChest,
+                        _openChest, CardPacksGlowColor);
+                    return;
+                }
+            }
+            var icon = action == StartAction.Draft ? "StartIcon_Draft" :
+                action == StartAction.Continue ? "StartIcon_Continue" : "StartIcon_StartGame";
+            _startGameIconAnimator.SetSprites(LoadStartMenuIconSprite(icon + "_Normal"),
+                LoadStartMenuIconSprite(icon + "_Pressed"), StartGameGlowColor);
+        }
 
         private static Sprite s_startIconRadialGlow;
 
@@ -177,6 +222,7 @@ namespace Project333.Runtime.Presentation.Startup
                 StartGameGlowColor,
                 ref _startGameIconAnimator);
 
+            _displayedAction = StartAction.NewRun;
             var dailyKind = ResolveEffectiveDailyDungeonRewardKind();
             _appliedDailyDungeonIconKind = dailyKind;
             if (_dailyDungeonButton != null)
@@ -186,13 +232,13 @@ namespace Project333.Runtime.Presentation.Startup
                     _dailyDungeonButtonLabel,
                     new Vector2(TopRowHalfOffsetX, TopRowCenterY),
                     new Vector2(TopRowButtonWidth, TopRowButtonHeight),
-                    TopRowArtSize,
-                    TopRowArtOffsetY,
+                    112f,
+                    27f,
                     TopRowGlowSize,
-                    TopRowLabelBandHeight,
-                    TopRowLabelBottomInset,
-                    19,
-                    12,
+                    54f,
+                    7f,
+                    20,
+                    16,
                     TopRimColor,
                     GetDailyDungeonIconBaseName(dailyKind),
                     GetDailyDungeonGlowColor(dailyKind),
@@ -523,7 +569,7 @@ namespace Project333.Runtime.Presentation.Startup
             _cardPacksCountBadge.SetAsLastSibling();
 
             var bg = _cardPacksCountBadge.GetComponent<Image>();
-            CardPackRoundedUiSprites.ApplyRoundedFill(bg, PackBadgeBgColor, pill: true);
+            CardPackRoundedUiSprites.ApplyRoundedFill(bg, StartMenuStyle.Badge, pill: true);
             bg.raycastTarget = false;
 
             if (_cardPacksCountBadgeLabel != null)
@@ -554,9 +600,10 @@ namespace Project333.Runtime.Presentation.Startup
                 : 0;
             var visible = count > 0;
             _cardPacksCountBadge.gameObject.SetActive(visible);
+            _cardPacksIconAnimator?.SetIdleGlow(visible);
             if (visible && _cardPacksCountBadgeLabel != null)
             {
-                _cardPacksCountBadgeLabel.text = count > 99 ? "99+" : $"X{count}";
+                _cardPacksCountBadgeLabel.text = count > 99 ? "99+" : count.ToString(System.Globalization.CultureInfo.InvariantCulture);
             }
         }
 
@@ -601,6 +648,7 @@ namespace Project333.Runtime.Presentation.Startup
                 return;
             }
 
+            RefreshStartActionIcon();
             _startGameIconAnimator?.ApplyVisualStateImmediate();
             RefreshDailyDungeonIconVisual();
             _shopIconAnimator?.ApplyVisualStateImmediate();

@@ -110,6 +110,13 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void Awake()
         {
+            // Share the existing safe-area anchors with the side HUD. Keep the full
+            // authored button hit box, including its transparent padding, inside them.
+            if (_endTurnButton != null && _endTurnButton.transform.parent is RectTransform parent &&
+                parent.Find("BattleResourcesSafeArea") is RectTransform safeRoot)
+            {
+                _endTurnButton.transform.SetParent(safeRoot, false);
+            }
             ApplyEndTurnButtonVisual();
             EnsureSoundEffectAudioSource();
             EnsureOpponentHandPresenter();

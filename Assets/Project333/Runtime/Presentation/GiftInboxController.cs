@@ -102,6 +102,8 @@ namespace Project333.Runtime.Presentation.Startup
             _badge = Label("Count", badgeRoot, string.Empty, 19, Color.white);
             Stretch(_badge.rectTransform);
             _badge.alignment = TextAnchor.MiddleCenter;
+            if (UnityEngine.Application.isPlaying && !IsTutorialPracticeMode && gameObject.scene.name == "GameStart_VSlice")
+                StyleStartGift();
 
             // Reserve one button slot between the wallet and the settings gear, idempotently.
             var settings = gameObject.scene.GetRootGameObjects().SelectMany(x => x.GetComponentsInChildren<GlobalSettingsMenuController>(true)).FirstOrDefault();
@@ -180,6 +182,18 @@ namespace Project333.Runtime.Presentation.Startup
             RefreshLocalizedLabels();
             RefreshHeader();
             if (IsTutorialPracticeMode && _giftButton != null) _giftButton.interactable = true;
+        }
+
+        private void StyleStartGift()
+        {
+            StartMenuStyle.Frame(_giftButton.image);
+            StartMenuStyle.PressTint(_giftButton);
+            var badgeRoot = (RectTransform)_badge.transform.parent;
+            PackOpening.CardPackRoundedUiSprites.ApplyRoundedFill(
+                badgeRoot.GetComponent<UnityEngine.UI.Image>(), StartMenuStyle.Badge, pill: true);
+            badgeRoot.sizeDelta = new Vector2(54, 28);
+            _badge.fontSize = 16;
+            _badge.fontStyle = FontStyle.Bold;
         }
 
         private void Awake()

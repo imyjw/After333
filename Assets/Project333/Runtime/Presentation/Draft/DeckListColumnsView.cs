@@ -19,6 +19,8 @@ namespace Project333.Runtime.Presentation.Draft
             public Text Cost;
             public Image Rarity;
             public Image Background;
+            public float IconWidth;
+            public string CostKey;
         }
 
         private readonly List<Row> _rows = new List<Row>();
@@ -91,12 +93,24 @@ namespace Project333.Runtime.Presentation.Draft
             var unchanged = _rows.Count == values.Count;
             for (var i = 0; unchanged && i < values.Count; i++)
                 unchanged = _rows[i].CardId == values[i].Item1 &&
-                    _rows[i].Name.text == values[i].Item2 && _rows[i].Cost.text == values[i].Item3;
+                    _rows[i].Name.text == values[i].Item2 && _rows[i].CostKey == values[i].Item3;
             if (!unchanged)
             {
-                Clear();
+                ClearHighlight();
+                var previous = new Dictionary<string,Row>();
+                foreach (var old in _rows) previous[old.CardId] = old;
+                _rows.Clear();
+                var icons = showCosts && GetComponentInParent<DraftOverlayPresenter>() != null;
                 foreach (var value in values)
                 {
+                    if (previous.TryGetValue(value.Item1,out var kept) && kept.CostKey == value.Item3)
+                    {
+                        previous.Remove(value.Item1);
+                        kept.Name.text = value.Item2;
+                        kept.Rect.SetAsLastSibling();
+                        _rows.Add(kept);
+                        continue;
+                    }
                     var rowObject = new GameObject("DeckCardRow", typeof(RectTransform), typeof(Image));
                     rowObject.transform.SetParent(transform, false);
                     var image = rowObject.GetComponent<Image>();
@@ -106,12 +120,81 @@ namespace Project333.Runtime.Presentation.Draft
                     row.Name = CreateText(row.Rect, "CardName", value.Item2, TextAnchor.UpperLeft);
                     row.Cost = CreateText(row.Rect, "CardCost", value.Item3, TextAnchor.UpperRight);
                     row.Rarity = CreateRarityStrip(row.Rect, resolver?.Invoke(value.Item1)?.Rarity ?? CardRarity.Common);
+                    row.CostKey = value.Item3;
+                    if (icons) AddCosts(row,resolver?.Invoke(value.Item1));
                     _rows.Add(row);
+                }
+                foreach(var old in previous.Values)
+                {
+                    old.Rect.gameObject.SetActive(false);
+                    if (UnityEngine.Application.isPlaying) Destroy(old.Rect.gameObject);
+                    else DestroyImmediate(old.Rect.gameObject);
                 }
             }
             source.text = HasRows ? string.Empty : emptyText;
             RefreshLayout();
             return !unchanged;
+        }
+
+        internal void ShowLobbyStars()
+        {
+            foreach (var row in _rows)
+            {
+                int level = Mathf.Clamp(Project333.Runtime.Application.Accounts.AccountSessionState.GetOwnedCardUpgradeLevel(row.CardId),0,3);
+                row.IconWidth = level > 0 ? 16 + level*25 : 0;
+                for (int i=0; i<3; i++)
+                {
+                    string name = "Upgrade"+i;
+                    var star = row.Rect.Find(name);
+                    if (star != null) star.gameObject.SetActive(i<level);
+                    else if (i<level)
+                        Startup.StartMenuStyle.Decoration(row.Rect,name,Vector2.one,
+                            new Vector2(-27-25*i,-17),Vector2.one*23,DraftOverlayPresenter.StarSprite,Color.white);
+                }
+            }
+            RefreshLayout();
+        }
+
+        private void AddCosts(Row row, CardDefinitionAsset asset)
+        {
+            if (asset == null) return;
+            var trap = asset as TrapSpellCardDefinitionAsset;
+            var cost = trap != null ? trap.ActivationCost : asset.Cost;
+            float offset = 14;
+            void Add(string name, int amount)
+            {
+                if (amount <= 0) return;
+                var texture = Resources.Load<Texture2D>("Project333/BattleUI/ResourceIcons/"+name);
+                var text = CreateText(row.Rect,name+"Amount",amount.ToString(),TextAnchor.MiddleRight);
+                CopyStyle(text);
+                text.fontSize = 26;
+                float digits = amount > 9 ? 30 : 16;
+                var rect = text.rectTransform;
+                rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one;
+                rect.sizeDelta = new Vector2(digits,34);
+                rect.anchoredPosition = new Vector2(-offset,0);
+                offset += digits+15;
+                var icon = new GameObject(name,typeof(RectTransform),typeof(RawImage)).GetComponent<RawImage>();
+                icon.rectTransform.SetParent(row.Rect,false);
+                icon.rectTransform.anchorMin = icon.rectTransform.anchorMax = Vector2.one;
+                icon.rectTransform.anchoredPosition = new Vector2(-offset,-17);
+                icon.rectTransform.sizeDelta = Vector2.one*29;
+                icon.raycastTarget = false;
+                icon.texture = texture;
+                offset += 18;
+            }
+            Add("Power",cost.Power);
+            Add("Qi",cost.Qi);
+            Add("Mana",cost.Mana);
+            Add("ServerGoldIcon256",cost.Gold);
+            if (trap != null)
+            {
+                Startup.StartMenuStyle.Decoration(row.Rect,"Activation",Vector2.one,new Vector2(-offset-15,-17),
+                    new Vector2(28,24),DeckGlyphs.Get(3),Startup.StartMenuStyle.Gold);
+                offset += 32;
+            }
+            row.IconWidth = offset > 14 ? offset : 0;
+            row.Cost.text = row.IconWidth > 0 ? string.Empty : Localization.After333Localization.T("draft.cost_free");
         }
 
         private Text CreateText(RectTransform parent, string name, string value, TextAnchor alignment)
@@ -163,14 +246,17 @@ namespace Project333.Runtime.Presentation.Draft
                 }
                 var hasCosts = costWidth > 0f;
                 costWidth = hasCosts ? Mathf.Min(width - 1f, Mathf.Ceil(costWidth) + 2f) : 0f;
-                var gap = hasCosts ? Mathf.Min(12f, width * .05f) : 0f;
+                float nameWidth;
                 var fontSize = Mathf.Max(1f, _source.fontSize);
                 var stripWidth = Mathf.Max(4f, Mathf.Round(fontSize * .22f));
                 var nameLeft = stripWidth + Mathf.Round(fontSize * .35f);
-                var nameWidth = Mathf.Max(1f, width - costWidth - gap - nameLeft);
+
                 var top = 0f;
                 foreach (var row in _rows)
                 {
+                    var reserved = Mathf.Max(row.IconWidth,costWidth);
+                    nameWidth = Mathf.Max(1,width-reserved-(reserved>0?12:0)-nameLeft);
+                    if (width < 350 && row.IconWidth > 0) row.Name.fontSize = Mathf.Min(26,_source.fontSize);
                     row.Name.horizontalOverflow = HorizontalWrapMode.Wrap;
                     row.Cost.horizontalOverflow = HorizontalWrapMode.Overflow;
                     Position(row.Name.rectTransform, nameLeft, 0f, nameWidth, 1f);

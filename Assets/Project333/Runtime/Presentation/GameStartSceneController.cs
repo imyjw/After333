@@ -281,6 +281,7 @@ namespace Project333.Runtime.Presentation.Startup
             EnsureStartConnectionOverlay();
             EnsureStartNoticeBanner();
             ConfigureWalletShortcut();
+            ConfigureMenuDetails();
             EnsureBackgroundAmbience();
         }
 
@@ -290,6 +291,7 @@ namespace Project333.Runtime.Presentation.Startup
             UnregisterBattleAutoReturnHost();
             CancelDailyDungeonStatus();
             UnbindTutorialEntryButton();
+            CloseTicketDialog();
             CancelAccountRestore();
             CancelReplacementLoginReadiness();
             CancelLoginStatusRetry();
@@ -780,7 +782,7 @@ namespace Project333.Runtime.Presentation.Startup
 
             if (_startGameButton != null)
             {
-                _startGameButton.interactable = CanStartGame();
+                _startGameButton.interactable = CanStartGame() || CanExplainTicketShortage;
             }
 
             if (_startGameButtonLabel != null)
@@ -843,6 +845,8 @@ namespace Project333.Runtime.Presentation.Startup
             RefreshAccountLoginGateUi();
             RefreshNicknameSetupUi();
             RefreshAccountProfileUi();
+            RefreshMenuProgress();
+            RefreshTicketDialog();
             RefreshStartConnectionOverlay();
             RefreshStartNoticeBanner();
             RefreshDevelopmentSmokePanel();
@@ -883,7 +887,7 @@ namespace Project333.Runtime.Presentation.Startup
                     try
                     {
                         Debug.Log($"After333 saved session restore starting: server={resolvedAccountServerUrl}, accountKind={AccountSessionState.AccountKind}");
-                        await RefreshServerAccountStateAsync(cancellationToken);
+                        await RefreshServerAccountStateAsync(cancellationToken, client);
                         _authFailed = false;
                         Debug.Log($"After333 saved session restored: account={AccountSessionState.AccountId}, displayName={AccountSessionState.DisplayName}, accountKind={AccountSessionState.AccountKind}, tickets={AccountSessionState.Tickets}, gold={AccountSessionState.ResourceGold}");
                         ClearServerUnreachable();
@@ -915,7 +919,7 @@ namespace Project333.Runtime.Presentation.Startup
                             ResolvedClientVersion,
                             cancellationToken);
                         AccountSessionState.ApplyRefreshAuthResponse(refreshResponse);
-                        await RefreshServerAccountStateAsync(cancellationToken);
+                        await RefreshServerAccountStateAsync(cancellationToken, client);
                         _authFailed = false;
                         Debug.Log($"After333 refresh-token login restored: account={AccountSessionState.AccountId}, displayName={AccountSessionState.DisplayName}, accountKind={AccountSessionState.AccountKind}");
                         ClearServerUnreachable();
@@ -1112,7 +1116,7 @@ namespace Project333.Runtime.Presentation.Startup
 
                 try
                 {
-                    await RefreshServerAccountStateAsync(cancellationToken);
+                    await RefreshServerAccountStateAsync(cancellationToken, client);
                 }
                 catch (Exception ex) when (!(ex is OperationCanceledException) && !(ex is AccountSessionReplacedException))
                 {
@@ -1225,8 +1229,7 @@ namespace Project333.Runtime.Presentation.Startup
 
             if (AccountSessionState.Tickets < _ticketCost)
             {
-                SetStatus(After333Localization.Tf("start.insufficient_tickets", _ticketCost));
-                RefreshUi();
+                ShowTicketDialog();
                 return;
             }
 
@@ -1281,37 +1284,17 @@ namespace Project333.Runtime.Presentation.Startup
 
         private string BuildStartButtonLabel()
         {
-            if (_useServerAccount && AccountSessionState.HasResumableRun)
+            switch (CurrentStartAction)
             {
-                return AccountSessionState.HasSavedDraftDeck
-                    ? After333Localization.T("start.resume_run")
-                    : After333Localization.T("start.resume_draft");
+                case StartAction.Continue: return After333Localization.T("start.resume_run");
+                case StartAction.Draft: return After333Localization.T("start.resume_draft");
+                case StartAction.Claim: return After333Localization.T("start.claim_rewards");
+                case StartAction.Review: return After333Localization.T("start.check_rewards");
+                default: return After333Localization.Tf("start.start_game_tickets", _ticketCost);
             }
-
-            if (_useServerAccount && (AccountSessionState.HasUnclaimedLatestRunRewards || HasPendingRunRewardPresentation))
-            {
-                return HasPendingRunRewardPresentation
-                    ? After333Localization.T("start.check_rewards")
-                    : After333Localization.T("start.claim_rewards");
-            }
-
-            return After333Localization.Tf("start.start_game_tickets", _ticketCost);
         }
 
-        private bool ShouldShowStartButtonTicketCost()
-        {
-            if (_useServerAccount && AccountSessionState.HasResumableRun)
-            {
-                return false;
-            }
-
-            if (_useServerAccount && (AccountSessionState.HasUnclaimedLatestRunRewards || HasPendingRunRewardPresentation))
-            {
-                return false;
-            }
-
-            return true;
-        }
+        private bool ShouldShowStartButtonTicketCost() => CurrentStartAction == StartAction.NewRun;
 
         private void RefreshStartButtonLabelPresentation(bool showTicketIcon, string overridePlainLabel = null)
         {
@@ -1734,7 +1717,11 @@ namespace Project333.Runtime.Presentation.Startup
                 return After333Localization.T("start.summary_login_needed");
             }
 
-            return $"{BuildAccountPanelNameLine()}\n{BuildRunSummaryText()}";
+            var summary = BuildRunSummaryText();
+            var action = CurrentStartAction;
+            if (action == StartAction.Claim || action == StartAction.Review)
+                summary = $"<color=#FFD681>{summary}</color>";
+            return $"{BuildAccountPanelNameLine()}\n{summary}";
         }
 
         private string BuildRunSummaryText()
@@ -1743,7 +1730,7 @@ namespace Project333.Runtime.Presentation.Startup
             {
                 return AccountSessionState.HasSavedDraftDeck
                     ? After333Localization.Tf("start.run_in_progress", AccountSessionState.ActiveRunWins, AccountSessionState.ActiveRunLosses)
-                    : After333Localization.T("start.run_drafting");
+                    : After333Localization.Tf("start.draft_progress", AccountSessionState.ActiveDraftPicks.Count);
             }
 
             if (AccountSessionState.HasUnclaimedLatestRunRewards || HasPendingRunRewardPresentation)
@@ -2228,10 +2215,14 @@ namespace Project333.Runtime.Presentation.Startup
             }
         }
 
-        private async Task RefreshServerAccountStateAsync(CancellationToken cancellationToken)
+        private async Task RefreshServerAccountStateAsync(
+            CancellationToken cancellationToken, GuestAuthClient restoreClient = null)
         {
-            var client = new GuestAuthClient(AccountServerUrl);
-            await RefreshServerStatusAsync(client, cancellationToken);
+            // Only reuse a successful status from this restore. Manual Google login and failed
+            // probes still fetch the current notice and legal versions before checking consent.
+            var client = restoreClient ?? new GuestAuthClient(AccountServerUrl);
+            if (restoreClient == null || _serverStatus == null)
+                await RefreshServerStatusAsync(client, cancellationToken);
 
             if (!AccountSessionState.IsAuthenticated)
             {
@@ -2242,8 +2233,10 @@ namespace Project333.Runtime.Presentation.Startup
                 AccountSessionState.SessionToken,
                 cancellationToken);
             AccountSessionState.ApplyMeResponse(response);
-            await RefreshConsentRequirementAsync(client, cancellationToken);
-            await RefreshNicknameRequirementAsync(client, cancellationToken);
+            await Task.WhenAll(
+                RefreshConsentRequirementAsync(client, cancellationToken),
+                RefreshNicknameRequirementAsync(client, cancellationToken));
+            cancellationToken.ThrowIfCancellationRequested();
             RequestBattleAutoReturnCheck();
         }
 

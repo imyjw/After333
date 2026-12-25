@@ -74,18 +74,26 @@ namespace Project333.Runtime.Presentation.Startup
                     ? BuildLocalizedDailyDungeonButtonLabel(DailyDungeonSessionState.LastStatus)
                     : After333Localization.T("start.daily_dungeon");
             }
+            var status = DailyDungeonSessionState.LastStatus;
+            var done = AccountSessionState.IsAuthenticated && IsDailyComplete(status);
+            _dailyDungeonIconAnimator?.SetSubdued(done);
+            if (_dailyDoneMark != null) _dailyDoneMark.gameObject.SetActive(done);
             RefreshDailyDungeonIconVisual();
         }
 
+        private static bool IsDailyComplete(DailyDungeonStatusResponse status) =>
+            status != null && status.AttemptLimit > 0 && status.RemainingAttempts <= 0;
+
         private static string BuildLocalizedDailyDungeonButtonLabel(DailyDungeonStatusResponse status)
         {
-            if (status == null) return After333Localization.T("start.daily_dungeon");
+            var title = After333Localization.T("start.daily_dungeon");
+            if (status == null || status.AttemptLimit <= 0) return title;
+            if (IsDailyComplete(status)) return title + "\n" + After333Localization.T("start.daily_done");
             var kind = ResolveLocalizedDailyKind(status.RewardKind);
-            var limit = Math.Max(0, status.AttemptLimit);
-            var remaining = Math.Min(limit, Math.Max(0, status.RemainingAttempts));
-            return string.IsNullOrEmpty(kind)
-                ? After333Localization.Tf("start.daily_dungeon_count", remaining, limit)
-                : After333Localization.Tf("start.daily_dungeon_kind_count", kind, remaining, limit);
+            var remaining = Math.Min(status.AttemptLimit, status.RemainingAttempts);
+            return title + "\n" + (string.IsNullOrEmpty(kind)
+                ? $"{remaining}/{status.AttemptLimit}"
+                : After333Localization.Tf("start.daily_detail", kind, remaining, status.AttemptLimit));
         }
 
         private static string ResolveLocalizedDailyKind(string rewardKind)

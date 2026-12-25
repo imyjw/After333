@@ -2,6 +2,86 @@
   "language": "ko",
   "entries": [
     {
+      "key": "draft.lobby_end",
+      "value": "런 종료"
+    },
+    {
+      "key": "draft.lobby_saving",
+      "value": "저장 중"
+    },
+    {
+      "key": "draft.lobby_failed",
+      "value": "저장 실패"
+    },
+    {
+      "key": "draft.lobby_unsaved",
+      "value": "덱 저장 필요"
+    },
+    {
+      "key": "draft.lobby_check",
+      "value": "전투 결과 확인 중…"
+    },
+    {
+      "key": "draft.lobby_progress",
+      "value": "33승까지 {0}승"
+    },
+    {
+      "key": "draft.lobby_last",
+      "value": "직전 전투"
+    },
+    {
+      "key": "draft.lobby_win",
+      "value": "승리"
+    },
+    {
+      "key": "draft.lobby_loss",
+      "value": "패배"
+    },
+    {
+      "key": "draft.lobby_draw",
+      "value": "무승부"
+    },
+    {
+      "key": "draft.lobby_daily",
+      "value": "오늘의 던전"
+    },
+    {
+      "key": "draft.lobby_today",
+      "value": "오늘의 덱"
+    },
+    {
+      "key": "draft.lobby_challenge",
+      "value": "던전 도전"
+    },
+    {
+      "key": "draft.lobby_reset",
+      "value": "초기화까지 {0}"
+    },
+    {
+      "key": "draft.lobby_reward",
+      "value": "승리 보상 {0}"
+    },
+    {
+      "key": "draft.lobby_connection",
+      "value": "상태를 확인할 수 없습니다."
+    },
+    {
+      "key": "draft.lobby_retry",
+      "value": "다시 시도"
+    },
+    {
+      "key": "draft.lobby_match",
+      "value": "상대와 연결하지 못했습니다."
+    },
+    {
+      "key": "draft.lobby_empty",
+      "value": "아직 선택한 카드가 없습니다."
+    },
+    {
+      "key": "draft.lobby_cancel",
+      "value": "매칭 취소"
+    },
+    {
       "key": "common.ok",
       "value": "확인"
     },
@@ -760,6 +840,34 @@
     {
       "key": "ad.err_network",
       "value": "광고 보상 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."
+    },
+    {
+      "key": "start.shortage_title",
+      "value": "게임 티켓이 부족합니다."
+    },
+    {
+      "key": "start.shortage_balance",
+      "value": "보유 티켓 {0}장 / 필요 티켓 {1}장"
+    },
+    {
+      "key": "start.shortage_hint",
+      "value": "상점에서 티켓을 구매하거나\n요일 던전에 도전할 수 있습니다"
+    },
+    {
+      "key": "start.shortage_shop",
+      "value": "상점으로"
+    },
+    {
+      "key": "start.daily_done",
+      "value": "오늘 도전 완료"
+    },
+    {
+      "key": "start.draft_progress",
+      "value": "덱 구성 중 {0}/33"
+    },
+    {
+      "key": "start.daily_detail",
+      "value": "{0} · {1}/{2}"
     },
     {
       "key": "start.shop",
@@ -1922,16 +2030,40 @@
       "value": "마법 방어력"
     },
     {
+      "key": "draft.retry_state",
+      "value": "다시 시도"
+    },
+    {
+      "key": "draft.day_reset",
+      "value": "요일 던전이 초기화되었습니다."
+    },
+    {
+      "key": "draft.day_new",
+      "value": "새로운 요일 던전의 덱을 구성해주세요."
+    },
+    {
+      "key": "draft.complete_banner",
+      "value": "덱 완성!"
+    },
+    {
+      "key": "draft.cost_free",
+      "value": "무료"
+    },
+    {
+      "key": "draft.to_daily",
+      "value": "요일 던전으로"
+    },
+    {
       "key": "draft.offer_title",
-      "value": "카드 1장을 고르세요"
+      "value": "카드 1장을 선택해 덱을 완성하세요."
     },
     {
       "key": "draft.legendary_offer_title",
-      "value": "전설 카드 1장을 고르세요"
+      "value": "카드 1장을 선택해 덱을 완성하세요."
     },
     {
       "key": "draft.guide",
-      "value": "카드 한 장을 선택해 덱을 완성하세요."
+      "value": "카드를 길게 누르면 상세 정보를 확인할 수 있습니다."
     },
     {
       "key": "draft.deck_title",
@@ -2027,7 +2159,7 @@
     },
     {
       "key": "draft.status_deck_verified",
-      "value": "Draft complete. Server deck verified (33/33). 전투 또는 보너스 던전을 선택해 주세요."
+      "value": "덱 완성 (33/33)"
     },
     {
       "key": "draft.choose_mode",
@@ -2239,11 +2371,11 @@
     },
     {
       "key": "daily.summary_ready",
-      "value": "요일 던전 덱   {0}/33 Cards"
+      "value": "요일 던전 덱 ({0}/33)"
     },
     {
       "key": "daily.summary_building",
-      "value": "덱 빌딩 전   {0}/33 Cards"
+      "value": "덱 구성 중 ({0}/33)"
     },
     {
       "key": "daily.build_deck",

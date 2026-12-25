@@ -1,5 +1,18 @@
 # Draft Pixel UI
 
+## 전투 준비 화면 변경 (2026-12-25)
+
+아래의 초기 배치 설명보다 이 절이 우선한다. 일반 런과 요일 던전은 Draft_VSlice를 공유한다. 저장된 씬을 재생성할 필요가 없다.
+
+- DraftSceneController.Lobby.cs가 전술 지도, 패널, 전적 및 덱 구성을 런타임에 배치한다. 1672×941 DraftMap의 두 촛불은 DeckCandlelight의 DRAFT_TACTICAL_MAP 변형으로 처리한다. 미지원 기기는 정적 이미지로 표시한다.
+- 일반 런은 전투를 위에, 런당 한 번인 보너스 던전을 아래에 표시한다. Win과 Loss 픽셀 표시는 전적과 직전 결과에서 공유하며 2패 강조는 없다. 보너스 승리 골드는 서버가 확정한 수치만 표시한다. 자동 복귀와 보상 지급 규칙은 유지한다.
+- 덱 구성은 유형 아이콘, 문명, 비용 분포 및 강화 별로 표시한다. 비용 열과 평균 비용은 없으며 빈 구간도 0을 표시한다. 덱, 강화, 언어, 모드가 변할 때만 목록을 갱신한다.
+- 요일 던전은 전투 준비 제목 오른쪽에 초기화 시간을 표시한다. 일반 런 포기를 허용하지 않으며 이 제한은 덱 빌딩에도 적용한다.
+- 매칭 시간은 경과 시간이다. 서버의 매칭 규칙은 변경하지 않는다. 뒤로가기는 설명창과 매칭 취소를 우선하며 보상 결과는 확인 버튼으로 닫는다.
+- 검증 범위는 별도 사본의 EditMode 검사와 모의 화면이다. 기기 입력, 라이브 서비스, GPU 성능과 앱 빌드는 별도 확인이 필요하다.
+
+## 초기 씬 구성 기록
+
 The Draft lobby uses the same teal, gold, cream and PixelMenuButton sprite as
 GameStart, OwnedCards, Shop and DeckBuilding. The existing scene controller and
 button handlers remain the source of behavior; no server or battle rules change.

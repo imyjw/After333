@@ -11,6 +11,8 @@ namespace Project333.Runtime.Presentation.Draft
         private Func<string> _identity;
         private Action<Component> _show;
         private Action _pressStarted;
+        public Action HoldEnded { get; set; }
+        public Func<bool> CanPress { get; set; }
         private Action _previewReleased;
         private PointerEventData _pointer;
         private string _heldIdentity;
@@ -33,7 +35,8 @@ namespace Project333.Runtime.Presentation.Draft
         {
             if (data == null || data.button != PointerEventData.InputButton.Left || _pointer != null) return;
             CancelHold();
-            SuppressClick = false;
+            SuppressClick = CanPress != null && !CanPress();
+            if (SuppressClick) { data.eligibleForClick = false; return; }
             _previewTriggered = false;
             _pressStarted?.Invoke();
             var identity = _identity?.Invoke();
@@ -83,7 +86,7 @@ namespace Project333.Runtime.Presentation.Draft
 
         public void OnPointerExit(PointerEventData data)
         {
-            if (Owns(data)) CancelHold();
+            if (Owns(data)) InvalidatePress();
         }
 
         // Called by the existing hand drag relay; this component does not capture drag events.
@@ -98,8 +101,20 @@ namespace Project333.Runtime.Presentation.Draft
         private bool Owns(PointerEventData data) =>
             _pointer != null && data != null && data.pointerId == _pointer.pointerId;
 
+        public void InvalidatePress()
+        {
+            if (_pointer == null) return;
+            _pointer.eligibleForClick = false;
+            SuppressClick = true;
+            CancelHold();
+        }
+
         public void CancelHold()
         {
+            if (_pointer != null)
+            {
+                HoldEnded?.Invoke();
+            }
             DeckCardPreviewOverlay.HideFor(this);
             _pointer = null;
             _heldIdentity = null;

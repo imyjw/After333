@@ -17,9 +17,9 @@ namespace Project333.Runtime.Presentation.Draft
     public sealed partial class DraftOverlayPresenter
     {
         // Korean originals; the screen shows them through After333Localization (keys below, ui_ko/ui_en.json).
-        public const string OfferTitle = "카드 1장을 고르세요";
-        public const string LegendaryOfferTitle = "전설 카드 1장을 고르세요";
-        public const string GuideText = "카드 한 장을 선택해 덱을 완성하세요.";
+        public const string OfferTitle = "카드 1장을 선택해 덱을 완성하세요.";
+        public const string LegendaryOfferTitle = OfferTitle;
+        public const string GuideText = "카드를 길게 누르면 상세 정보를 확인할 수 있습니다.";
         public const string DeckTitlePrefix = "현재 덱";
         public const string EmptyDeckText = "아직 고른 카드가 없습니다.";
         public const string ErrorTitle = "덱 빌딩을 진행할 수 없습니다";
@@ -69,6 +69,7 @@ namespace Project333.Runtime.Presentation.Draft
             EnsureUi();
             _lastPresentedOfferKey = null;
             _isShowingLoading = true;
+            ResetDeckChrome();
             SetVisible(true);
             if (_titleText != null)
             {
@@ -326,7 +327,8 @@ namespace Project333.Runtime.Presentation.Draft
             _deckSummaryRoot.gameObject.SetActive(!_isShowingLoading);
             int units = 0, buildings = 0, spells = 0;
             int fantasy = 0, murim = 0, science = 0, neutral = 0;
-            var buckets = new int[CostBucketLabels.Length];
+            var buckets = _counts;
+            System.Array.Clear(buckets,0,buckets.Length);
             if (draftedCardIds != null)
             {
                 foreach (var cardId in draftedCardIds)
@@ -355,6 +357,7 @@ namespace Project333.Runtime.Presentation.Draft
             _deckSummaryCivilizationText.text =
                 After333Localization.Tf("draft.summary_civilizations", fantasy, murim, science, neutral);
             if (_deckSummaryCostLabel != null) _deckSummaryCostLabel.text = After333Localization.T(CostLabelKey);
+            UpdateSummaryParts(units, buildings, spells);
             var max = 1;
             foreach (var count in buckets) max = Mathf.Max(max, count);
             for (var i = 0; i < buckets.Length && i < _costBars.Count; i++)
@@ -365,6 +368,45 @@ namespace Project333.Runtime.Presentation.Draft
                 _costBars[i].enabled = buckets[i] > 0;
                 _costCountTexts[i].text = buckets[i].ToString();
                 _costCountTexts[i].color = buckets[i] > 0 ? SummaryTextColor : SummaryMutedColor;
+            }
+        }
+
+        private readonly Text[] _parts = new Text[7];
+        private void UpdateSummaryParts(int units, int buildings, int spells)
+        {
+            string[] civ = _deckSummaryCivilizationText.text.Split('·');
+            if (civ.Length != 4) return;
+            _deckSummaryTypeText.enabled = _deckSummaryCivilizationText.enabled = false;
+            for (int i=0;i<7;i++)
+            {
+                bool type = i<3;
+                int slot = type ? i : i-3;
+                float step = type ? 1f/3 : .25f;
+                if (_parts[i] == null)
+                {
+                    var parent = type ? _deckSummaryTypeText.rectTransform : _deckSummaryCivilizationText.rectTransform;
+                    var color = type ? SummaryTextColor : i==3 ? new Color(.55f,.8f,1) :
+                        i==4 ? new Color(.57f,1,.75f) : i==5 ? new Color(1,.68f,.49f) : SummaryTextColor;
+                    var label = CreateSummaryText("Part"+i,parent,0,1,type?23:21,color);
+                    SetRegion(label.rectTransform,slot*step,0,(slot+1)*step,1);
+                    if (type)
+                    {
+                        SetRegion(label.rectTransform,(slot+.5f)*step,0,(slot+.5f)*step,1);
+                        label.rectTransform.offsetMin = new Vector2(2,0);
+                        label.rectTransform.offsetMax = new Vector2(42,0);
+                        label.alignment = TextAnchor.MiddleLeft;
+                    }
+                    else label.rectTransform.offsetMin = new Vector2(1,0);
+                    Fit(label,12);
+                    label.verticalOverflow = VerticalWrapMode.Truncate;
+                    _parts[i] = label;
+                    if (type)
+                        Startup.StartMenuStyle.Decoration(parent,"Type"+i,new Vector2((slot+.5f)*step,.5f),
+                            new Vector2(-18,0),Vector2.one*24,DeckGlyphs.Get(i),Startup.StartMenuStyle.Gold);
+                }
+                _parts[i].text = type
+                    ? (i == 0 ? units : i == 1 ? buildings : spells).ToString()
+                    : civ[slot].Trim().Replace(' ', '\u00A0');
             }
         }
 
@@ -383,7 +425,7 @@ namespace Project333.Runtime.Presentation.Draft
             rootObject.hideFlags = HideFlags.DontSave;
             _deckSummaryRoot = (RectTransform)rootObject.transform;
             _deckSummaryRoot.SetParent(_deckPanelRectTransform, false);
-            SetRegion(_deckSummaryRoot, 0.065f, 0.705f, 0.935f, 0.875f);
+            SetRegion(_deckSummaryRoot, 0.035f, 0.705f, 0.965f, 0.881f);
 
             _deckSummaryTypeText = CreateSummaryText("TypeCounts", _deckSummaryRoot, 0.80f, 1f, 22, SummaryTextColor);
             _deckSummaryCivilizationText = CreateSummaryText("CivilizationCounts", _deckSummaryRoot, 0.60f, 0.80f, 20, SummaryTextColor);
@@ -407,16 +449,16 @@ namespace Project333.Runtime.Presentation.Draft
                 var x0 = left + i * column + column * 0.15f;
                 var x1 = left + (i + 1) * column - column * 0.15f;
                 var track = CreateSummaryImage("Track" + i, curve, CostBarTrackColor);
-                SetRegion(track.rectTransform, x0, 0.36f, x1, 0.82f);
-                var bar = CreateSummaryImage("Bar", track.rectTransform, CostBarColor);
+                SetRegion(track.rectTransform, x0, 0.34f, x1, 0.76f);
+                var bar = CreateSummaryImage("Bar", track.rectTransform, i<=2 ? new Color(.3f,.76f,.68f) : i<=5 ? CostBarColor : new Color(.87f,.46f,.39f));
                 SetRegion(bar.rectTransform, 0f, 0f, 1f, 0f);
                 _costBars.Add(bar);
 
-                var count = CreateSummaryText("Count" + i, curve, 0.82f, 1f, 14, SummaryTextColor);
-                SetRegion(count.rectTransform, x0 - column * 0.15f, 0.82f, x1 + column * 0.15f, 1f);
+                var count = CreateSummaryText("Count" + i, curve, 0.76f, 1f, 19, SummaryTextColor);
+                SetRegion(count.rectTransform, x0 - column * 0.15f, 0.76f, x1 + column * 0.15f, 1f);
                 _costCountTexts.Add(count);
 
-                var costLabel = CreateSummaryText("Cost" + i, curve, 0f, 0.36f, 15, SummaryMutedColor);
+                var costLabel = CreateSummaryText("Cost" + i, curve, 0f, 0.36f, 18, SummaryMutedColor);
                 costLabel.text = CostBucketLabels[i];
                 SetRegion(costLabel.rectTransform, x0 - column * 0.15f, 0f, x1 + column * 0.15f, 0.36f);
             }

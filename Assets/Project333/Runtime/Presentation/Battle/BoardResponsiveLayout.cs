@@ -69,6 +69,27 @@ namespace Project333.Runtime.Presentation.Battle
             return referenceOffset * CalculateUniformTileScale(tileSize, referenceTileSize);
         }
 
+        // Battle_VSlice uses pixel-space tiles and height-scaled (1920 x 1080) HUD canvases.
+        // The resource values end at x=158 and the END hit rect starts 150 units from the right.
+        // Use one inset so the center lane stays aligned with the hand.
+        public static BoardResponsiveLayout CalculateForBattle(
+            int screenWidth, int screenHeight, Rect safeArea, float heightUsage,
+            float outerHorizontalPadding, float centerGap, Vector2 tileGap,
+            float tileAspectRatio, float boardOutwardOffset)
+        {
+            var safe = ResolveSafeArea(safeArea, Mathf.Max(1, screenWidth), Mathf.Max(1, screenHeight));
+            var hudScale = screenHeight / 1080f;
+            var sideInset = Mathf.Max(outerHorizontalPadding, 164f * hudScale);
+            // Give the recovered side space to the center lane, preserving tile sizes on tablets.
+            var minimumGap = Mathf.Max(centerGap, Mathf.Min(568f * hudScale, safe.width * .44f));
+            // Each half's center moves by a quarter of any extra screen width.
+            // Follow the side controls on wide phones too. Calculate clamps at the inset.
+            var extraWidth = Mathf.Max(0f, safe.width - 1920f * hudScale);
+            var offset = boardOutwardOffset * hudScale + extraWidth * .25f;
+            return Calculate(screenWidth, screenHeight, safe, heightUsage, sideInset,
+                minimumGap, tileGap, tileAspectRatio, Mathf.Max(0f, offset));
+        }
+
         public static BoardResponsiveLayout Calculate(
             int screenWidth,
             int screenHeight,

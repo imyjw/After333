@@ -78,6 +78,12 @@ namespace Project333.Runtime.Presentation.Draft
         {
             if (_rerollBusy == busy) return;
             _rerollBusy = busy;
+            foreach (var option in _optionViews)
+            {
+                if (option?.Button == null) continue;
+                if (busy) option.Button.GetComponent<CardHoldPreview>()?.InvalidatePress();
+                option.Button.interactable = !busy && _lastPresentedOfferKey != null;
+            }
             RefreshRerollButton();
         }
 
@@ -105,6 +111,7 @@ namespace Project333.Runtime.Presentation.Draft
             _rerollButton.interactable = hasRerolls && !_rerollBusy && (!_tutorialMode || _tutorialRerollEnabled);
             _rerollLabel.text = FormatRerollLabel(remaining, displayLimit);
             _rerollLabel.color = hasRerolls ? RerollLabelColor : RerollDisabledLabelColor;
+            Startup.StartMenuStyle.Frame(_rerollFace);
             _rerollFace.color = hasRerolls ? RerollFaceColor : RerollDisabledFaceColor;
             _rerollOutline.effectColor = hasRerolls ? RerollOutlineColor : RerollDisabledOutlineColor;
             _rerollIcon.color = hasRerolls ? Color.white : RerollDisabledIconTint;
@@ -119,6 +126,7 @@ namespace Project333.Runtime.Presentation.Draft
                 if (_tutorialRerollEnabled) _tutorialRerollRequested?.Invoke();
                 return;
             }
+            StartRerollMotion();
             (_host as IDraftOfferRerollHost)?.RerollDraftOffer();
         }
 

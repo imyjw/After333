@@ -353,6 +353,11 @@ namespace Project333.Runtime.Presentation.Settings
 
                     // Then the account profile window (2026-12-10).
                     var startController = FindSceneComponent<GameStartSceneController>(gameObject.scene);
+                    if (startController != null && startController.IsTicketDialogOpen)
+                    {
+                        startController.CloseTicketDialog();
+                        return;
+                    }
                     if (startController != null && startController.IsAccountProfileOpen)
                     {
                         startController.CloseAccountProfile();
@@ -411,10 +416,12 @@ namespace Project333.Runtime.Presentation.Settings
 
                 case "Draft_VSlice":
                 case "DeckBuilding_VSlice":
-                    _isHandlingSceneBackNavigation = true;
+                    _isHandlingSceneBackNavigation = false;
                     var draftController = FindSceneComponent<DraftSceneController>(gameObject.scene);
                     if (draftController != null)
                     {
+                        if (draftController.HandleLobbyBack()) return;
+                        _isHandlingSceneBackNavigation = _sceneName == "Draft_VSlice";
                         draftController.ReturnToStartSceneFromUi();
                         return;
                     }
@@ -482,6 +489,17 @@ namespace Project333.Runtime.Presentation.Settings
             }
 
             _gearIcon.color = Color.white;
+            if (UnityEngine.Application.isPlaying && (_sceneName == "GameStart_VSlice" || _sceneName == "DeckBuilding_VSlice" || _sceneName == "Draft_VSlice") && !IsTutorialPracticeMode)
+                StyleStartGear();
+        }
+
+        private void StyleStartGear()
+        {
+            StartMenuStyle.Frame(_gearButton.image);
+            StartMenuStyle.PressTint(_gearButton);
+            _gearIcon.sprite = GameStartSceneController.LoadStartMenuIconSprite("StartIcon_Gear");
+            _gearIcon.rectTransform.offsetMin = new Vector2(14f, 14f);
+            _gearIcon.rectTransform.offsetMax = new Vector2(-14f, -14f);
         }
 
         private void EnsureModalHierarchy()

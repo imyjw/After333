@@ -177,6 +177,9 @@ namespace Project333.Runtime.Presentation.Draft
         private void OnDestroy()
         {
             After333Localization.LanguageChanged -= HandleLanguageChanged;
+            if (_candlelight == null) return;
+            if (UnityEngine.Application.isPlaying) Destroy(_candlelight);
+            else DestroyImmediate(_candlelight);
         }
 
         private void HandleLanguageChanged(GameLanguage _)
@@ -192,6 +195,7 @@ namespace Project333.Runtime.Presentation.Draft
             }
 
             RefreshRerollButton();
+            RefreshNoticeLabels();
         }
 
         private string ResolveBackButtonLabel() =>
@@ -201,6 +205,7 @@ namespace Project333.Runtime.Presentation.Draft
         {
             RefreshResponsiveOptionLayout();
             AdvanceDeckListAutoScroll(Time.unscaledDeltaTime);
+            TickDeckChrome();
 
             for (var optionIndex = 0; optionIndex < _optionViews.Count; optionIndex++)
             {
@@ -289,6 +294,7 @@ namespace Project333.Runtime.Presentation.Draft
             }
 
             EnsureUi();
+            ResetDeckChrome();
             var offerKey = BuildOfferPresentationKey(draftOffer);
             var wasVisible = _rootCanvasGroup != null && _rootCanvasGroup.alpha > 0.001f;
             var shouldPlayPresentationEffects = !wasVisible || !string.Equals(_lastPresentedOfferKey, offerKey, StringComparison.Ordinal);
@@ -322,7 +328,7 @@ namespace Project333.Runtime.Presentation.Draft
                 }
 
                 var cardAsset = draftOffer.CandidateCards[i];
-                optionView.Button.interactable = true;
+                optionView.Button.interactable = !_rerollBusy;
                 optionView.Button.gameObject.SetActive(true);
                 ConfigureOption(optionView, cardAsset, i);
                 if (shouldPlayPresentationEffects)
@@ -370,6 +376,7 @@ namespace Project333.Runtime.Presentation.Draft
             _lastPresentedOfferKey = null;
             SetVisible(true);
             RefreshDeckList(completedCardIds);
+            CelebrateDeck();
 
             for (var i = 0; i < _optionViews.Count; i++)
             {
@@ -399,7 +406,11 @@ namespace Project333.Runtime.Presentation.Draft
                 ? After333Localization.T(ErrorFallbackMessageKey, ErrorFallbackMessage)
                 : message;
             _statusText.color = _bodyColor;
-            RefreshDeckList(null);
+            ClearDeckNotice();
+            RefreshDeckList(_shownDraftCardIds);
+            _hasShownDeckCards = false;
+            StopDeckListAutoScroll();
+            if (_deckListText != null) _deckListText.GetComponent<DeckListColumnsView>()?.ClearHighlight();
 
             foreach (var optionView in _optionViews)
             {
@@ -442,16 +453,19 @@ namespace Project333.Runtime.Presentation.Draft
             var cardId = cardAsset == null ? string.Empty : cardAsset.CardId;
             var hold = optionView.Button.GetComponent<CardHoldPreview>();
             if (hold == null) hold = optionView.Button.gameObject.AddComponent<CardHoldPreview>();
-            hold.CancelHold();
+            hold.InvalidatePress();
+            hold.CanPress = () => !_rerollBusy && _lastPresentedOfferKey != null;
+            hold.HoldEnded = ClearCurvePreview;
             hold.Configure(() => cardId, owner =>
                 DeckCardPreviewOverlay.ShowFor(owner, cardId, cardAsset, ResolveFont(), upgradeLevelOverride: _localUpgradeLevelOverride),
+                pressStarted: () => PreviewCost(cardAsset),
                 previewReleased: () =>
                 {
                     if (_tutorialMode && TutorialInputAllowed) _tutorialPreviewReleased?.Invoke(false, optionIndex);
                 });
             optionView.Button.onClick.AddListener(() =>
             {
-                if (!hold.SuppressClick && TutorialInputAllowed && (!_tutorialMode || _tutorialOfferClicksEnabled))
+                if (!_rerollBusy && _lastPresentedOfferKey != null && !hold.SuppressClick && TutorialInputAllowed && (!_tutorialMode || _tutorialOfferClicksEnabled))
                 {
                     PlayOptionPickFeedback(optionIndex, cardAsset);
                     _host?.SelectDraftCard(cardId);
@@ -1028,6 +1042,7 @@ namespace Project333.Runtime.Presentation.Draft
             _optionsRoot.pivot = new Vector2(0f, 0.5f);
             _optionsRoot.anchoredPosition = new Vector2(leftPadding, optionCenterY);
             _optionsRoot.sizeDelta = new Vector2(unscaledAvailableWidth, cardHeight);
+            _baseScale = scale;
             _optionsRoot.localScale = new Vector3(scale, scale, 1f);
 
             if (_optionsRoot.TryGetComponent<LayoutElement>(out var rootLayoutElement))
@@ -1102,7 +1117,7 @@ namespace Project333.Runtime.Presentation.Draft
                 var panelWidth = ResolveDeckPanelWidth(layoutScale, rootRect);
                 // Taller panel (user 2026-12-02): fill the content band between the top and bottom insets
                 // instead of a centered 700 px box, so it stays clear of the title, back button and wallet.
-                var topInset = Mathf.Max(0f, _contentTopInset) * layoutScale;
+                var topInset = Mathf.Max(0f, _contentTopInset) * Mathf.Max(layoutScale, .92f);
                 var bottomInset = Mathf.Max(0f, _contentBottomInset) * layoutScale;
                 var panelHeight = Mathf.Max(1f, rootRect.height - topInset - bottomInset);
 

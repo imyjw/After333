@@ -1,5 +1,20 @@
 # GameStart Pixel Menu
 
+## 33OR3 runtime menu (2026-12-23)
+
+The current GameStart_VSlice menu uses five icon buttons. The older four-button layout and reconnect instructions below describe previous versions. Battle recovery is automatic.
+
+- The primary button uses crossed swords for a new run, three cards for a draft, a shield and sword for an active run, a closed chest to claim rewards and an open chest to review them. Resume and reward actions take priority over ticket cost.
+- Tapping a new run with too few tickets shows the current balance and required cost. The shop and Daily Dungeon buttons use their existing routes. Close and Android Back dismiss the dialog. No ticket is spent by opening it.
+- Daily Dungeon shows the reward and remaining attempts. When all attempts are spent, the icon dims and a check appears. The screen is still accessible. Unopened packs light up the pack icon and show a single count badge capped at 99+.
+- The profile shows draft picks out of 33, a win bar and three loss markers during a run, or a gold reward summary. The wallet plus sign shares the wallet tap action. Hold to see currency names. The book opens the four tutorial topics.
+- The original logo stays fixed. With background ambience enabled, TitleEmbers lights the blue digits and OR on a five-second cycle. Four sparks rise from the red digit. Login and notice placement are unchanged.
+- Saved login reuses a successful server status check within one restore. After /me, the consent and profile checks run concurrently. A failed status check can be retried.
+
+For isolated EditMode screenshots, set AFTER333_MENU_CAPTURE_DIR when running GameStartUxImprovementTests.MenuDetails. The fixture renders six menu states at three widths with test account data. The PNGs are simulated views.
+
+## Historical four-button layout
+
 The Start, Shop, Owned Cards and PvP Reconnect buttons share the generated `PixelMenuButton` sprite.
 Their Korean labels are Unity Text objects using the bundled Noto Sans KR Bold font.
 Start/resume/reward labels continue to follow account state.

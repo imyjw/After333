@@ -164,6 +164,18 @@ namespace Project333.Tests.EditMode
                 var offer = host.Add(CreateCard<ScriptedSpellCardDefinitionAsset>("s1", CardRarity.Common, CardAffiliation.Neutral, 0));
                 presenter.ShowOffer(new DraftOffer(new[] { offer, offer, offer }, 5, false), new List<string> { "u1", "u1", "u2", "b1" });
 
+                var background = presenter.GetComponentsInChildren<Image>(true).Single(x => x.name == "Library");
+                Assert.That(background.material.shader.name, Is.EqualTo("Project333/UI/DeckCandlelight"));
+                Assert.That(UnityEditor.ShaderUtil.ShaderHasError(background.material.shader), Is.False);
+                Assert.That(background.raycastTarget, Is.False);
+                var row = presenter.GetComponentsInChildren<Text>(true).Single(x => x.name == "TypeCounts");
+                Assert.That(row.enabled, Is.False);
+                var counts = new[] { "3", "1", "0" };
+                for (int i = 0; i < counts.Length; i++)
+                {
+                    Assert.That(row.transform.Find("Type" + i).GetComponent<Image>().sprite, Is.Not.Null);
+                    Assert.That(row.transform.Find("Part" + i).GetComponent<Text>().text, Is.EqualTo(counts[i]));
+                }
                 Assert.That(presenter.DeckSummaryTypeText, Is.EqualTo("유닛 3 · 건물 1 · 마법 0"));
                 Assert.That(presenter.DeckSummaryCivilizationText, Is.EqualTo("판타지 2 · 무림 1 · 과학 1 · 중립 0"));
                 Assert.That(presenter.GetCostCurveCount(2), Is.EqualTo(3));

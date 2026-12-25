@@ -222,10 +222,10 @@ namespace Project333.Tests.EditMode
                 BindingFlags.Static | BindingFlags.NonPublic);
             Assert.That(method, Is.Not.Null);
 
-            Assert.That(method.Invoke(null, new object[] { dailyStatus }), Is.EqualTo("요일 던전 · 골드 (2/3)"));
+            Assert.That(method.Invoke(null, new object[] { dailyStatus }), Is.EqualTo("요일 던전\n골드 · 2/3"));
 
             After333Localization.SetLanguage(GameLanguage.English, persist: false);
-            Assert.That(method.Invoke(null, new object[] { dailyStatus }), Is.EqualTo("Daily · Gold (2/3)"));
+            Assert.That(method.Invoke(null, new object[] { dailyStatus }), Is.EqualTo("Daily Dungeon\nGold · 2/3"));
         }
 
         private T Track<T>(T obj) where T : Object

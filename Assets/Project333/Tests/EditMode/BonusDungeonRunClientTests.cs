@@ -92,6 +92,18 @@ namespace Project333.Tests.EditMode
             Assert.That(Label(), Is.EqualTo($"보너스 던전 ({shown}/1)"));
         }
 
+        [Test]
+        public void DailyDungeon_DoesNotExposePaidRunAbandon()
+        {
+            typeof(AccountSessionState).GetProperty(nameof(AccountSessionState.SessionToken)).SetValue(null, "offline-test");
+            typeof(AccountSessionState).GetProperty(nameof(AccountSessionState.ActiveRunStatus)).SetValue(null, "ready");
+            DailyDungeonSessionState.Exit();
+            Assert.That(_controller.CanAbandonCurrentRun, Is.True);
+            DailyDungeonSessionState.Enter("offline-test");
+            try { Assert.That(_controller.CanAbandonCurrentRun, Is.False); }
+            finally { DailyDungeonSessionState.Exit(); }
+        }
+
         private static void SetRun(string runId) => typeof(AccountSessionState)
             .GetProperty(nameof(AccountSessionState.ActiveRunId), BindingFlags.Public | BindingFlags.Static)
             .SetValue(null, runId);

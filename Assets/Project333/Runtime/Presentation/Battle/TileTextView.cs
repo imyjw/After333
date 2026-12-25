@@ -314,6 +314,7 @@ namespace Project333.Runtime.Presentation.Battle
         private Image _cachedStatBarMagIconObj;
         private float _cachedStatBarFacingScaleX;
         private float _cachedStatBarResponsiveTileScale;
+        private float _responsiveTileWidth;
         private float _cachedStatBarVisualScaleMultiplier;
         private Vector2 _cachedStatBarOffset;
         private Vector2 _cachedStatBarSize;
@@ -700,6 +701,7 @@ namespace Project333.Runtime.Presentation.Battle
                 Mathf.Max(1f, tileSize.x),
                 Mathf.Max(1f, tileSize.y));
             var tileBackgroundRect = FindTileBackgroundRect();
+            _responsiveTileWidth = resolvedSize.x;
             ApplyCenteredRectLayout(tileBackgroundRect, anchoredPosition, resolvedSize);
 
             if (_text != null)
@@ -4671,6 +4673,8 @@ namespace Project333.Runtime.Presentation.Battle
                 ? Mathf.Clamp(groupWidth + indicatorLane + 8f, _occupantStatBarSize.x,
                     _occupantStatBarSize.x + _defenseIconMaxBarGrowth + (weaponDurabilityLane > 0f ? 20f : 0f))
                 : _occupantStatBarSize.x;
+            // Adjacent occupied tiles must not draw over each other's stats on small screens.
+            if (_responsiveTileWidth > 0f) barWidth = Mathf.Min(barWidth, _responsiveTileWidth);
             _occupantStatRoot.sizeDelta = new Vector2(barWidth, _occupantStatBarSize.y);
             var availableWidth = Mathf.Max(1f, barWidth - indicatorLane - 8f);
             var fitScale = Mathf.Min(1f, availableWidth / Mathf.Max(1f, groupWidth));

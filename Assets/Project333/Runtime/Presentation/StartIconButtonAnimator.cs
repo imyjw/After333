@@ -31,6 +31,24 @@ namespace Project333.Runtime.Presentation.Startup
         private Color _plateDisabledColor = new Color(0.10f, 0.11f, 0.14f, 0.62f); // 비활성 상태
         private Color _glowColor = new Color(1.00f, 0.84f, 0.38f, 1f);
 
+        private bool _idleGlow;
+        private bool _subdued;
+        private float IdleAlpha => _subdued ? 0f : _idleGlow ? .36f : .14f;
+
+        public void SetIdleGlow(bool active)
+        {
+            if (_idleGlow == active) return;
+            _idleGlow = active;
+            ApplyVisualStateImmediate();
+        }
+
+        public void SetSubdued(bool subdued)
+        {
+            if (_subdued == subdued) return;
+            _subdued = subdued;
+            ApplyVisualStateImmediate();
+        }
+
         private bool _isHovered;
         private bool _isPointerDown;
         private float _pressHoldUntil;
@@ -185,7 +203,7 @@ namespace Project333.Runtime.Presentation.Startup
                     ? 0.72f
                     : _isHovered
                         ? 0.38f
-                        : 0.14f;
+                        : IdleAlpha;
 
             var t = 1f - Mathf.Exp(-LerpSpeed * Time.unscaledDeltaTime);
             if (Mathf.Abs(_currentScale - targetScale) < 0.0005f)
@@ -260,7 +278,7 @@ namespace Project333.Runtime.Presentation.Startup
                 }
 
                 _iconImage.color = interactable
-                    ? Color.white
+                    ? (_subdued && !pressedActive ? new Color(.59f, .63f, .70f, .82f) : Color.white)
                     : new Color(0.55f, 0.57f, 0.62f, 0.72f);
             }
 
@@ -302,7 +320,7 @@ namespace Project333.Runtime.Presentation.Startup
                         ? 0.72f
                         : _isHovered
                             ? 0.38f
-                            : 0.14f;
+                            : IdleAlpha;
                 _glowImage.color = c;
             }
         }

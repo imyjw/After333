@@ -368,7 +368,7 @@ namespace Project333.Runtime.Presentation.Draft
         private void Update()
         {
             if (IsTutorialPracticeMode) return;
-            if (IsDailyDungeonMode) { UpdateDailyDungeonMode(); return; }
+            if (IsDailyDungeonMode) { AnimateLobby(); UpdateDailyDungeonMode(); return; }
             if (_runRewardReveal != null && !string.IsNullOrEmpty(_rewardPresentationAccountId) &&
                 (!string.Equals(_rewardPresentationAccountId, AccountSessionState.AccountId, StringComparison.OrdinalIgnoreCase) ||
                  !string.Equals(_rewardPresentationSession, AccountSessionState.SessionToken, StringComparison.Ordinal) ||
@@ -380,6 +380,7 @@ namespace Project333.Runtime.Presentation.Draft
                 RefreshStaticUi();
             }
             // The reward panel closes only through its explicit confirmation button.
+            AnimateLobby();
             UpdateBattleReconnectCountdown();
             PollBattleReconnectStatus();
             UpdatePvpMatchmakingState();
@@ -413,9 +414,10 @@ namespace Project333.Runtime.Presentation.Draft
             _nextBattleReconnectPollRealtime = UnityEngine.Time.unscaledTime + 3f;
             try
             {
+                var before = LobbyPollState();
                 await RefreshBattleReconnectStatusAsync(new GuestAuthClient(AccountServerUrl),
                     AccountSessionState.SessionToken, CancellationToken.None);
-                if (this != null)
+                if (this != null && before != LobbyPollState())
                 {
                     RefreshStaticUi();
                 }
@@ -425,6 +427,12 @@ namespace Project333.Runtime.Presentation.Draft
                 _isPollingBattleReconnect = false;
             }
         }
+
+        private (bool, int?, int?, string, string, string, long) LobbyPollState() =>
+            (_hasReconnectableBattle, CurrentRunAiChallengeStatus?.RemainingAttempts,
+             CurrentRunAiChallengeStatus?.RunLimit, CurrentRunAiChallengeStatus?.PendingAttempt?.AttemptId,
+             DraftRunSessionState.PendingAiChallengeResultAttemptId, AccountSessionState.ActiveRunId,
+             AccountSessionState.ResourceGold);
 
         private void UpdateBattleReconnectCountdown()
         {
@@ -443,6 +451,11 @@ namespace Project333.Runtime.Presentation.Draft
 
             _lastPresentedReconnectRemainingSeconds = remainingSeconds;
             _reconnectRemainingSeconds = remainingSeconds;
+            if (remainingSeconds > 0 && IsPreparation)
+            {
+                SetStatus(After333Localization.Tf("draft.status_auto_return_seconds", remainingSeconds));
+                return;
+            }
 
             if (remainingSeconds <= 0)
             {
@@ -483,6 +496,11 @@ namespace Project333.Runtime.Presentation.Draft
 
         private void OnDestroy()
         {
+            if (_mapLight!=null)
+            {
+                if (UnityEngine.Application.isPlaying) Destroy(_mapLight);
+                else DestroyImmediate(_mapLight);
+            }
             After333Localization.LanguageChanged -= HandleLanguageChanged;
             CancelCompleteDraftSave();
             CancelDailyDungeonRequests();
@@ -505,7 +523,7 @@ namespace Project333.Runtime.Presentation.Draft
             if (IsDailyDungeonMode) return;
             if (!CanBeginDraftInThisScene())
             {
-                SetStatus("Return to the start screen to begin a new server run.");
+                SetStatus(After333Localization.T("error.run_not_drafting"));
                 if (IsDeckBuildingScene()) _draftOverlayPresenter?.ShowValidationMessage(BuildDeckBuildingUnavailableMessage());
                 RefreshStaticUi();
                 return;
@@ -513,7 +531,7 @@ namespace Project333.Runtime.Presentation.Draft
 
             if (IsRunEndedForUi())
             {
-                SetStatus(BuildRunCompleteStatusText());
+                SetStatus(Lobby("end"));
                 if (IsDeckBuildingScene()) _draftOverlayPresenter?.ShowValidationMessage(After333Localization.T("draft.run_already_ended"));
                 RefreshStaticUi();
                 return;
@@ -646,8 +664,8 @@ namespace Project333.Runtime.Presentation.Draft
             }
             catch (Exception ex)
             {
-                SetStatus(ex.Message);
-                _draftOverlayPresenter?.ShowValidationMessage(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
+                SetStatus(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
+                _draftOverlayPresenter?.ShowNetworkError(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
             }
         }
 
@@ -701,7 +719,7 @@ namespace Project333.Runtime.Presentation.Draft
                 }
                 if (IsRunEndedForUi())
                 {
-                    SetStatus(BuildRunCompleteStatusText());
+                    SetStatus(Lobby("end"));
                     return;
                 }
                 if (!await EnsureCompletedDraftSavedAsync()) return;
@@ -746,7 +764,7 @@ namespace Project333.Runtime.Presentation.Draft
                 SceneManager.LoadScene(_battleSceneName);
             }
             catch (OperationCanceledException) { }
-            catch (Exception ex) { if (this != null) SetStatus(ex.Message); }
+            catch (Exception ex) { if (this != null) ShowLobbyError(ex); }
             finally
             {
                 _isPreparingBattle = false;
@@ -758,13 +776,14 @@ namespace Project333.Runtime.Presentation.Draft
         {
             EnsurePvpMatchmakingOverlay();
             _pvpSessionCoordinator = OnlineBattleSessionCoordinator.GetOrCreate();
+            _retryMatch = false;
             _isPvpMatchmakingActive = true;
             _isCancellingPvpMatchmaking = false;
             _hasPresentedPvpMatchmakingFailure = false;
             _returnToStartAfterPvpCancellation = false;
 
             SetBattleModeButtonsInteractable(false);
-            SetStatus(After333Localization.T("match.searching"));
+            SetStatus(null);
             _pvpMatchmakingOverlay?.ShowWaiting(false);
 
             var playerToken = $"player-a-{Guid.NewGuid():N}";
@@ -802,8 +821,8 @@ namespace Project333.Runtime.Presentation.Draft
                 var message = _pvpSessionCoordinator.Phase == OnlineBattleSessionPhase.Ended
                     ? After333Localization.T("match.battle_already_ended")
                     : _pvpSessionCoordinator.LastError;
-                SetStatus(message);
-                _pvpMatchmakingOverlay?.ShowFailure(message);
+                SetStatus(null);
+                _pvpMatchmakingOverlay?.ShowFailure(Lobby("match"));
                 RefreshStaticUi();
             }
         }
@@ -852,7 +871,7 @@ namespace Project333.Runtime.Presentation.Draft
 
             _isCancellingPvpMatchmaking = true;
             _pvpMatchmakingOverlay?.ShowCancelling();
-            SetStatus(After333Localization.T("match.cancelling"));
+            SetStatus(null);
 
             var cancelled = _pvpSessionCoordinator == null ||
                             await _pvpSessionCoordinator.CancelMatchmakingAndDisposeAsync();
@@ -883,7 +902,14 @@ namespace Project333.Runtime.Presentation.Draft
                 return;
             }
 
-            SetStatus(After333Localization.T("match.cancelled"));
+            if (_retryMatch)
+            {
+                _retryMatch = false;
+                RefreshStaticUi();
+                StartPvpBattleFromUi();
+                return;
+            }
+            SetStatus(null);
             RefreshStaticUi();
         }
 
@@ -904,6 +930,7 @@ namespace Project333.Runtime.Presentation.Draft
             }
 
             _pvpMatchmakingOverlay.BindCancel(CancelPvpMatchmakingFromUi);
+            _pvpMatchmakingOverlay.Retry = RetryMatch;
         }
 
         public void ReturnToStartSceneFromUi()
@@ -939,6 +966,30 @@ namespace Project333.Runtime.Presentation.Draft
             SceneManager.LoadScene(startSceneName);
         }
 
+        private bool _returnAfterPick;
+
+        private void FinishPick()
+        {
+            _isSavingDraftPicks = false;
+            CancelDraftPickSave();
+            RefreshStaticUi();
+            if (!_returnAfterPick) return;
+            _returnAfterPick = false;
+            if (!_draftOverlayPresenter || !_draftOverlayPresenter.HasDeckError) LoadStartScene();
+        }
+
+        public async void RetryDeckState()
+        {
+            if (IsTutorialPracticeMode || _isSavingDraftPicks || _isDailyBusy || !IsDeckBuildingScene()) return;
+            if (IsDailyDungeonMode)
+            {
+                _isDailyBusy = true;
+                try { await LoadDailyDeckBuildingAsync(); }
+                finally { FinishDailyPick(); }
+            }
+            else await LoadAuthoritativeDraftStateAsync();
+        }
+
         private async void ReturnToStartSceneFromDeckBuilding()
         {
             if (_isReturningToStartFromDeckBuilding)
@@ -948,8 +999,7 @@ namespace Project333.Runtime.Presentation.Draft
 
             if (_isSavingDraftPicks)
             {
-                SetStatus("Saving the current deck-building pick. Please wait a moment.");
-                RefreshStaticUi();
+                _returnAfterPick = true;
                 return;
             }
 
@@ -1119,6 +1169,7 @@ namespace Project333.Runtime.Presentation.Draft
         }
 
         public bool CanAbandonCurrentRun =>
+            !IsDailyDungeonMode &&
             !IsTutorialPracticeMode &&
             !_isPreparingBattle &&
             !_isLoadingBattleScene &&
@@ -1295,48 +1346,12 @@ namespace Project333.Runtime.Presentation.Draft
             var isRunEndedForUi = IsRunEndedForUi();
             var isDeckBuildingScene = IsDeckBuildingScene();
 
-            if (_recordText != null)
+            if (IsPreparation)
+                RefreshLobby(visibleDeckCardIds, isRunEndedForUi);
+            else if (_deckListText != null)
             {
-                _recordText.text = isRunEndedForUi
-                    ? $"Run Complete   Wins: {DraftRunSessionState.Wins}   Losses: {DraftRunSessionState.Losses}"
-                    : $"Wins: {DraftRunSessionState.Wins}   Losses: {DraftRunSessionState.Losses}";
-            }
-
-            if (_lastResultText != null)
-            {
-                _lastResultText.text = isRunEndedForUi
-                    ? BuildRunCompleteStatusText()
-                    : string.IsNullOrWhiteSpace(DraftRunSessionState.LastBattleOutcomeText)
-                    ? "Last Battle: -"
-                    : $"Last Battle: {DraftRunSessionState.LastBattleOutcomeText}";
-            }
-
-            if (_deckListText != null)
-            {
-                // Rows with a rarity strip left of the count, no cost column (user 2026-12-02; was "•  " text lines).
-                DeckListCardHoldPreview.Configure(
-                    _deckListText, visibleDeckCardIds, ResolveCardAsset, "No drafted deck yet.",
-                    namesAndCostsOnly: true, showCosts: false);
-
-                if (_runtimeDeckListDisplayText != null)
-                {
-                    DeckListCardHoldPreview.Configure(
-                        _runtimeDeckListDisplayText, visibleDeckCardIds, ResolveCardAsset, "No drafted deck yet.",
-                        namesAndCostsOnly: true, showCosts: false);
-                }
-
-                 if (_runtimeDeckPanelText != null)
-                 {
-                     DeckListCardHoldPreview.Configure(
-                         _runtimeDeckPanelText, visibleDeckCardIds, ResolveCardAsset, "No drafted deck yet.",
-                         namesAndCostsOnly: true, showCosts: false);
-                 }
-
-                if (_runtimeDeckSummaryText != null)
-                {
-                    _runtimeDeckSummaryText.text = BuildDeckSummaryText(visibleDeckCardIds);
-                }
-
+                DeckListCardHoldPreview.Configure(_deckListText, visibleDeckCardIds, ResolveCardAsset,
+                    Lobby("empty"), namesAndCostsOnly: true, showCosts: false);
                 RefreshDeckListViewport(visibleDeckCardIds);
             }
 
@@ -2125,14 +2140,14 @@ namespace Project333.Runtime.Presentation.Draft
 
             if (_isSavingCompletedDeck)
             {
-                SetStatus("Draft deck is still saving to the server.");
+                SetStatus(Lobby("saving"));
                 return false;
             }
 
             var deckCardIds = ResolveVisibleDeckCardIds();
             if (deckCardIds == null || deckCardIds.Count != 33)
             {
-                SetStatus("Complete the 33-card draft before saving the deck.");
+                SetStatus(After333Localization.T("draft.status_need_deck"));
                 return false;
             }
 
@@ -2155,8 +2170,7 @@ namespace Project333.Runtime.Presentation.Draft
                 }
 
                 _completedDeckSaveFailed = true;
-                SetStatus(
-                    $"Server deck save mismatch: local {deckCardIds.Count}, server {AccountSessionState.ActiveDeckCardCount}.");
+                ShowLobbyError(null);
                 return false;
             }
 
@@ -2169,7 +2183,7 @@ namespace Project333.Runtime.Presentation.Draft
             _completeDraftCancellation = new CancellationTokenSource();
             _isSavingCompletedDeck = true;
             _completedDeckSaveFailed = false;
-            SetStatus("Saving completed draft deck to server...");
+            SetStatus(Lobby("saving"));
             RefreshStaticUi();
 
             try
@@ -2191,12 +2205,11 @@ namespace Project333.Runtime.Presentation.Draft
                 if (!isVerified)
                 {
                     _completedDeckSaveFailed = true;
-                    SetStatus(
-                        $"Server deck save mismatch: local {deckCardIds.Count}, server {serverDeckCardCount}.");
+                    ShowLobbyError(null);
                     return false;
                 }
 
-                SetStatus(After333Localization.T("draft.status_deck_verified"));
+                SetStatus(null);
                 return true;
             }
             catch (OperationCanceledException)
@@ -2207,7 +2220,7 @@ namespace Project333.Runtime.Presentation.Draft
             {
                 _completedDeckSaveFailed = true;
                 Debug.LogWarning($"After333 server draft deck save failed: {ex.Message}");
-                SetStatus($"Server deck save failed: {ex.Message}");
+                ShowLobbyError(ex);
                 return false;
             }
             finally
@@ -2270,14 +2283,12 @@ namespace Project333.Runtime.Presentation.Draft
             {
                 Debug.LogWarning($"After333 authoritative draft load failed: {ex.Message}");
                 SetStatus(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
-                _draftOverlayPresenter?.ShowValidationMessage(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
+                _draftOverlayPresenter?.ShowNetworkError(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
                 return false;
             }
             finally
             {
-                _isSavingDraftPicks = false;
-                CancelDraftPickSave();
-                RefreshStaticUi();
+                FinishPick();
             }
         }
 
@@ -2332,6 +2343,7 @@ namespace Project333.Runtime.Presentation.Draft
                         return;
                     }
 
+                    if (_returnAfterPick) return;
                     _draftOverlayPresenter?.Hide();
                     LoadDraftSceneAfterDeckBuildingComplete();
                     return;
@@ -2355,16 +2367,14 @@ namespace Project333.Runtime.Presentation.Draft
                 if (!restored && this != null)
                 {
                     SetStatus(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
-                    _draftOverlayPresenter?.ShowValidationMessage(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
+                    _draftOverlayPresenter?.ShowNetworkError(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
                 }
             }
             finally
             {
                 if (this != null)
                 {
-                    _isSavingDraftPicks = false;
-                    CancelDraftPickSave();
-                    RefreshStaticUi();
+                    FinishPick();
                 }
             }
         }
@@ -2477,16 +2487,14 @@ namespace Project333.Runtime.Presentation.Draft
                 if (!restored && this != null)
                 {
                     SetStatus(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
-                    _draftOverlayPresenter?.ShowValidationMessage(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
+                    _draftOverlayPresenter?.ShowNetworkError(AccountErrorMessages.Describe(ex, AccountErrorContext.DeckBuilding));
                 }
             }
             finally
             {
                 if (this != null)
                 {
-                    _isSavingDraftPicks = false;
-                    CancelDraftPickSave();
-                    RefreshStaticUi();
+                    FinishPick();
                 }
             }
         }
@@ -2586,9 +2594,7 @@ namespace Project333.Runtime.Presentation.Draft
             }
             finally
             {
-                _isSavingDraftPicks = false;
-                CancelDraftPickSave();
-                RefreshStaticUi();
+                FinishPick();
             }
         }
 
@@ -2686,14 +2692,13 @@ namespace Project333.Runtime.Presentation.Draft
                             AccountSessionState.ActiveRunLosses))
                     {
                         _isWaitingForServerRunResultSync = true;
-                        SetStatus(
-                            $"Waiting for server run result sync... Local W:{localWinsBeforeSync} L:{localLossesBeforeSync}, Server W:{AccountSessionState.ActiveRunWins} L:{AccountSessionState.ActiveRunLosses}.");
+                        SetStatus(Lobby("check"));
                         QueueCompletedRunServerSyncRetry();
                     }
                     else if (localRunEndedBeforeSync && AccountSessionState.HasResumableRun)
                     {
                         _isWaitingForServerRunResultSync = true;
-                        SetStatus("Waiting for the server to confirm the run result. Rewards are not available yet.");
+                        SetStatus(Lobby("check"));
                         QueueCompletedRunServerSyncRetry();
                     }
                     else
@@ -2704,15 +2709,7 @@ namespace Project333.Runtime.Presentation.Draft
                             AccountSessionState.ActiveRunWins,
                             AccountSessionState.ActiveRunLosses);
 
-                        if (DraftRunSessionState.HasDraftedDeckReady)
-                        {
-                            SetStatus(
-                                $"Server run synced. Wins: {AccountSessionState.ActiveRunWins} Losses: {AccountSessionState.ActiveRunLosses}.");
-                        }
-                        else
-                        {
-                            SetStatus("Server draft run synced. Continue drafting.");
-                        }
+                        SetStatus(null);
                     }
 
                     Debug.Log(
@@ -2736,9 +2733,7 @@ namespace Project333.Runtime.Presentation.Draft
                         AccountSessionState.LatestRunWins,
                         AccountSessionState.LatestRunLosses);
 
-                    SetStatus(AccountSessionState.IsLatestRunCompleted
-                        ? BuildRunCompleteStatusText()
-                        : $"Latest server run synced. Wins: {AccountSessionState.LatestRunWins} Losses: {AccountSessionState.LatestRunLosses}.");
+                    SetStatus(null);
 
                     Debug.Log(
                         $"[After333 Draft Sync] /me latestRun={FormatLogValue(AccountSessionState.LatestRunId)} status={FormatLogValue(AccountSessionState.LatestRunStatus)} latestDeck={FormatLogValue(AccountSessionState.LatestDeckId)} latestRecord={AccountSessionState.LatestRunWins}-{AccountSessionState.LatestRunLosses} latestDeckCards={latestDeckCardCount} localBefore={localWinsBeforeSync}-{localLossesBeforeSync} localDeckBefore={localDeckCountBeforeSync}");
@@ -2748,14 +2743,14 @@ namespace Project333.Runtime.Presentation.Draft
                     if (localRunEndedBeforeSync && DraftRunSessionState.HasDraftedDeckReady && !IsCurrentRunRewardClaimed())
                     {
                         _isWaitingForServerRunResultSync = true;
-                        SetStatus("Waiting for the server to confirm the run result. Rewards are not available yet.");
+                        SetStatus(Lobby("check"));
                         QueueCompletedRunServerSyncRetry();
                     }
                     else
                     {
                         _isWaitingForServerRunResultSync = false;
                         DraftRunSessionState.ResetForNewDraft();
-                        SetStatus("Rewards already claimed. Return to the start screen to begin a new run.");
+                        SetStatus(null);
                     }
 
                     Debug.Log(
@@ -2766,7 +2761,7 @@ namespace Project333.Runtime.Presentation.Draft
                     if (localRunEndedBeforeSync && DraftRunSessionState.HasDraftedDeckReady)
                     {
                         _isWaitingForServerRunResultSync = true;
-                        SetStatus("Waiting for the server to confirm the run result. Rewards are not available yet.");
+                        SetStatus(Lobby("check"));
                         QueueCompletedRunServerSyncRetry();
                     }
 
@@ -2792,6 +2787,8 @@ namespace Project333.Runtime.Presentation.Draft
             catch (Exception ex)
             {
                 Debug.LogWarning($"After333 server account refresh failed: {ex.Message}");
+                if (this != null && IsPreparation && ReferenceEquals(_accountRefreshCancellation, refresh))
+                    ShowLobbyError(ex);
             }
             finally
             {
@@ -3088,22 +3085,22 @@ namespace Project333.Runtime.Presentation.Draft
         {
             if (IsRunEndedForUi())
             {
-                return "Run Complete";
+                return Lobby("end");
             }
 
             if (_isSavingCompletedDeck)
             {
-                return "Saving Deck...";
+                return Lobby("saving");
             }
 
             if (_completedDeckSaveFailed)
             {
-                return "Save Failed";
+                return Lobby("failed");
             }
 
             if (DraftRunSessionState.HasDraftedDeckReady && IsServerDraftSaveBlockingBattle())
             {
-                return "Deck Not Saved";
+                return Lobby("unsaved");
             }
 
             return FormatLockedBattleModeLabel(labelFormat, visibleDeckCount);
@@ -3231,7 +3228,7 @@ namespace Project333.Runtime.Presentation.Draft
                 {
                     CommonBackButtonPresenter.Apply(_returnToStartButton, headerPanel);
                     var sceneTitle = headerPanel.Find("SceneTitle")?.GetComponent<Text>();
-                    CommonBackButtonPresenter.ShiftHeaderTitleRightOfBackButton(sceneTitle, 0.42f);
+                    if (_recordRoot == null) CommonBackButtonPresenter.ShiftHeaderTitleRightOfBackButton(sceneTitle, 0.42f);
                 }
                 if (controlPanel != null)
                 {
@@ -3460,6 +3457,12 @@ namespace Project333.Runtime.Presentation.Draft
                 return;
             }
 
+            if (_serverWalletPanelImage == null && gameObject.scene.name == "DeckBuilding_VSlice" &&
+                _serverWalletText.transform.parent is RectTransform panel && panel.name == "DraftServerWalletPanel")
+            {
+                _serverWalletPanelImage = panel.GetComponent<Image>();
+                if (_serverWalletPanelImage != null) _serverWalletPanelImage.enabled = true;
+            }
             ApplyServerWalletDisplaySettings();
             // Stardust only on the Daily Dungeon deck screen (user 2026-12-12), not the run deck or deck building.
             AccountWalletView.ShowSession(_serverWalletText, vertical: false,
@@ -3495,7 +3498,9 @@ namespace Project333.Runtime.Presentation.Draft
 
             if (_serverWalletPanelImage != null)
             {
-                _serverWalletPanelImage.color = _serverWalletPanelColor;
+                if ((gameObject.scene.name == "DeckBuilding_VSlice" || IsPreparation) && !IsTutorialPracticeMode)
+                    Startup.StartMenuStyle.Frame(_serverWalletPanelImage);
+                else _serverWalletPanelImage.color = _serverWalletPanelColor;
                 _serverWalletPanelImage.raycastTarget = false;
             }
 
@@ -4222,7 +4227,12 @@ namespace Project333.Runtime.Presentation.Draft
         {
             if (_statusText != null)
             {
-                _statusText.text = string.IsNullOrWhiteSpace(status) ? "Ready." : status;
+                if (IsPreparation)
+                {
+                    _statusText.text = status ?? string.Empty;
+                    if (_retryStatus != null) _retryStatus.gameObject.SetActive(false);
+                }
+                else _statusText.text = string.IsNullOrWhiteSpace(status) ? "Ready." : status;
             }
         }
 
@@ -4335,7 +4345,7 @@ namespace Project333.Runtime.Presentation.Draft
 
             if (!UnityEngine.Application.CanStreamedLevelBeLoaded(sceneName))
             {
-                SetStatus("DeckBuilding scene is not in Build Settings. Run Tools > Project333 > Draft > Create Deck Building Scene.");
+                SetStatus(After333Localization.T("daily.open_deck_building_failed"));
                 RefreshStaticUi();
                 return false;
             }

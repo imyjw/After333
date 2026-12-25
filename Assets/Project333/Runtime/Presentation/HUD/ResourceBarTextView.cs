@@ -118,6 +118,22 @@ namespace Project333.Runtime.Presentation.HUD
         private void Awake()
         {
             EnsureResourceIconRows(allowCreationInEditMode: false);
+            // Keep the existing turn label in the strip above the opponent's top
+            // tiles, clear of the opponent hand and the settings button.
+            if (_turnText != null && _turnText.rectTransform.parent is RectTransform parent &&
+                parent.Find("BattleResourcesSafeArea") is RectTransform safeRoot)
+            {
+                var rect = _turnText.rectTransform;
+                rect.SetParent(safeRoot, false);
+                rect.anchorMin = new Vector2(.69f, .95f);
+                rect.anchorMax = Vector2.one;
+                rect.offsetMin = new Vector2(0f, 2f);
+                rect.offsetMax = new Vector2(-120f, -8f);
+                _turnText.raycastTarget = false;
+                _turnText.fontSizeMax = _turnText.fontSize;
+                _turnText.enableAutoSizing = true;
+                _turnText.textWrappingMode = TextWrappingModes.NoWrap;
+            }
         }
 
         private void OnEnable()
@@ -216,6 +232,14 @@ namespace Project333.Runtime.Presentation.HUD
                     valueText = ownerText.transform
                         .Find(ResourceSlots[slotIndex].ValueChildPath)
                         ?.GetComponent<TMP_Text>();
+                    if (valueText != null && !valueText.enableAutoSizing)
+                    {
+                        // Keep temporary gains and spends inside the existing value slot.
+                        // Changing resources must never shift the board during a drag.
+                        valueText.fontSizeMax = valueText.fontSize;
+                        valueText.enableAutoSizing = true;
+                        valueText.textWrappingMode = TextWrappingModes.NoWrap;
+                    }
                     cachedValueTexts[slotIndex] = valueText;
                 }
 

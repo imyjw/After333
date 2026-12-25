@@ -222,7 +222,10 @@ namespace Project333.Runtime.Presentation.Startup
             if (_backgroundImage == null) return;
             var logo = _titleLogoSprite != null ? _titleLogoSprite : LoadSpriteFromResources(_titleLogoResourcePath);
             if (logo == null) return;
-            StartTitleLogo.Attach(_backgroundImage, logo, _titleLogoCenterFromTop, _titleLogoHeight);
+            var title = StartTitleLogo.Attach(_backgroundImage, logo, _titleLogoCenterFromTop, _titleLogoHeight);
+            if (UnityEngine.Application.isPlaying && !IsTutorialPracticeMode && _enableBackgroundAmbience &&
+                _titleLogoSprite == null && _titleLogoResourcePath == StartTitleLogo.DefaultResourcePath)
+                title.EnableAmbience();
         }
 
         private void EnsureBackgroundCoverFit()
@@ -241,7 +244,8 @@ namespace Project333.Runtime.Presentation.Startup
             if (IsTutorialPracticeMode || _ticketText == null) return;
             var wallet = _ticketText.transform.parent as RectTransform;
             if (wallet == null || wallet.name != "WalletPanel") return;
-            WalletShortcut.Attach(wallet, BuildWalletTooltipText, OpenShopFromWallet);
+            WalletShortcut.Attach(wallet, BuildWalletTooltipText, OpenShopFromWallet)
+                .StyleStartWallet(_ticketText.rectTransform);
         }
 
         private string BuildWalletTooltipText()

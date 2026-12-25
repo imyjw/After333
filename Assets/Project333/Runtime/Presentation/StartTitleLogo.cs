@@ -63,9 +63,54 @@ namespace Project333.Runtime.Presentation.Startup
             _logo.SetAsLastSibling();
         }
 
+        private Material _emberMaterial;
+        private Image[] _sparks;
+        private float _nextSparkStep;
+
+        public void EnableAmbience()
+        {
+            if (_logoImage == null || _sparks != null) return;
+            var shader = Resources.Load<Shader>("Project333/StartScene/TitleEmbers");
+            if (shader != null && shader.isSupported)
+            {
+                _emberMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+                _logoImage.material = _emberMaterial;
+            }
+
+            _sparks = new Image[4];
+            for (var i = 0; i < _sparks.Length; i++)
+            {
+                var origin = new Vector2(.76f + .035f * i, .56f - .08f * (i % 2));
+                var spark = StartMenuStyle.Decoration(_logo, "Ember" + i, origin,
+                    Vector2.zero, Vector2.one * (i % 2 == 0 ? 4f : 3f), null, Color.clear);
+                spark.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
+                _sparks[i] = spark;
+            }
+        }
+
         private void LateUpdate()
         {
             Layout();
+            var now = Time.unscaledTime;
+            if (_sparks == null || now < _nextSparkStep) return;
+            _nextSparkStep = now + .08f;
+            for (var i = 0; i < _sparks.Length; i++)
+            {
+                var spark = _sparks[i];
+                var life = Mathf.Repeat(now - i * .31f, 5f) / 1.45f;
+                spark.enabled = life < 1f;
+                if (!spark.enabled) continue;
+                spark.rectTransform.anchoredPosition = new Vector2(
+                    (24 + 7 * i) * life + 7 * Mathf.Sin(6 * life + i), 122 * life);
+                spark.color = new Color(1f, .86f - .55f * life, .2f, Mathf.Sin(life * Mathf.PI));
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_emberMaterial == null) return;
+            if (UnityEngine.Application.isPlaying) Destroy(_emberMaterial);
+            else DestroyImmediate(_emberMaterial);
         }
 
         public void Layout()

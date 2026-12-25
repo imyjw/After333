@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 using Project333.Runtime.Application.Accounts;
 using Project333.Runtime.Presentation;
+using Project333.Runtime.Presentation.Localization;
 using Project333.Runtime.Presentation.Settings;
 using Project333.Runtime.Presentation.Startup;
 using Project333.Runtime.Presentation.Tutorial;
@@ -40,6 +41,8 @@ namespace Project333.Tests.EditMode
         [SetUp]
         public void SetUp()
         {
+            foreach (var field in typeof(DailyDungeonSessionState).GetFields(HiddenStatic).Where(f => !f.IsInitOnly && !f.IsLiteral))
+                _savedSession[field] = field.GetValue(null);
             foreach (var field in typeof(AccountSessionState).GetFields(HiddenStatic)
                          .Where(f => f.Name.EndsWith(">k__BackingField", StringComparison.Ordinal)))
                 _savedSession[field] = field.GetValue(null);
@@ -110,6 +113,28 @@ namespace Project333.Tests.EditMode
                 Assert.That(unknown, Does.Not.Contain("HTTP").And.Not.Contain("{"), context.ToString());
                 Assert.That(unknown, Is.Not.Empty);
             }
+        }
+
+        [UnityTest]
+        public IEnumerator Restore_SavedSession_ReadsSuccessfulStatusOnlyOnce()
+        {
+            using var server = new RouteServer();
+            server.Route("GET /server/status", () => (200, "{\"Status\":\"Ok\"}"));
+            server.Route("GET /me", () => (200, "{\"Account\":{\"Id\":\"restore-fixture\"}}"));
+            server.Route("GET /account/consent", () => (200, "{\"IsCurrent\":false}"));
+            server.Route("GET /account/profile", () => (200, "{\"NicknameRequired\":true}"));
+            CreateStart();
+            Configure(server.Url);
+            SetSession("SessionToken", "local-fixture");
+            SetSession("AccountId", "restore-fixture");
+            Invoke(_start, "StartAccountRestoreIfNeeded");
+            yield return WaitFor(() => !(bool)Get(_start, "_isAuthenticating"), 10f);
+
+            Assert.That(Get(_start, "_isAuthenticating"), Is.False);
+            CollectionAssert.AreEquivalent(new[] { "GET /server/status", "GET /me", "GET /account/consent",
+                "GET /account/profile" }, server.Requests);
+            Assert.That(_gate.IsConsentOnlyMode, Is.True);
+            Assert.That(Get(_start, "_nicknameRequired"), Is.True);
         }
 
         [UnityTest]
@@ -320,6 +345,206 @@ namespace Project333.Tests.EditMode
             finally
             {
                 EditorSceneManager.CloseScene(scene, true);
+            }
+        }
+
+        [TestCase(1920, 1)]
+        [TestCase(1440, 0)]
+        [TestCase(2340, 2)]
+        public void MenuDetails_TracksSessionWithoutSpendingTickets(int width, int tickets)
+        {
+            var originalLanguage = After333Localization.CurrentLanguage;
+            var scene = EditorSceneManager.OpenScene("Assets/GameStart_VSlice.unity", OpenSceneMode.Additive);
+            var run = Guid.NewGuid().ToString("D");
+            var account = "menu-fixture";
+            var endpoint = string.Empty;
+            try
+            {
+                After333Localization.SetLanguage(GameLanguage.Korean, persist: false);
+                SetSession("AccountId", account);
+                SetSession("SessionToken", "offline-fixture");
+                SetSession("DisplayName", "별빛기사");
+                SetSession("Tickets", tickets);
+                SetSession("ResourceGold", 12345L);
+                DailyDungeonSessionState.EnsureAccountScope(account);
+                var daily = new DailyDungeonStatusResponse
+                {
+                    RewardKind = DailyDungeonClient.RewardStardust, AttemptLimit = 3, RemainingAttempts = 2
+                };
+                DailyDungeonSessionState.ApplyStatus(daily);
+                AccountSessionState.ApplyPackInventory(new[] { new PackInventoryItemDto { PackId = "general_5", Quantity = 5 } });
+                var scripts = scene.GetRootGameObjects().SelectMany(x => x.GetComponentsInChildren<MonoBehaviour>(true)).ToArray();
+                var start = scripts.OfType<GameStartSceneController>().Single();
+                var settings = scripts.OfType<GlobalSettingsMenuController>().Single();
+                var gifts = scripts.OfType<GiftInboxController>().Single();
+                Set(settings, "_sceneName", scene.name);
+                settings.EnsureEditableHierarchy();
+                settings.CloseMenu();
+                Invoke(settings, "StyleStartGear");
+                gifts.EnsureEditableHierarchy();
+                gifts.Close();
+                Invoke(gifts, "StyleStartGift");
+                Set(start, "_hasLoadedSavedAccountCredentials", true);
+                Invoke(start, "InitializeStartUi");
+                start.EnsureAccountProfileTapTarget();
+                start.RefreshUiFromExternalState();
+                endpoint = (string)typeof(GameStartSceneController).GetProperty("AccountServerUrl", Hidden).GetValue(start);
+                var logo = start.GetComponentInChildren<StartTitleLogo>(true);
+                logo.EnableAmbience();
+                logo.EnableAmbience();
+                if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+                    Assert.That(logo.LogoImage.material.shader.name, Is.EqualTo("Project333/UI/TitleEmbers"));
+                Assert.That(logo.LogoRect.childCount, Is.EqualTo(4));
+                var main = (Button)Get(start, "_startGameButton");
+                var animator = main.GetComponent<StartIconButtonAnimator>();
+                Assert.That(main.interactable, Is.True);
+                Assert.That((bool)Invoke(start, "CanStartGame"), Is.False);
+                Assert.That(animator.NormalSprite.name, Is.EqualTo("StartIcon_StartGame_Normal"));
+                Assert.That(((Text)Get(start, "_cardPacksButtonLabel")).text, Is.EqualTo("카드팩"));
+                Assert.That(((Text)Get(start, "_cardPacksCountBadgeLabel")).text, Is.EqualTo("5"));
+                Assert.That(((Text)Get(start, "_dailyDungeonButtonLabel")).text, Is.EqualTo("요일 던전\n별의 조각 · 2/3"));
+                Assert.That(start.transform.Find("TutorialEntryCanvas/TutorialButton/Book").GetComponent<Image>().sprite, Is.Not.Null);
+                var plus = settings.transform.Find("SafeAreaRoot/WalletPanel/ShopPlus");
+                Assert.That(plus.GetComponent<Image>().raycastTarget, Is.False);
+                var wallet = plus.parent.GetComponent<WalletShortcut>();
+                wallet.OnPointerDown(new PointerEventData(null));
+                Assert.That(plus.localScale.x, Is.LessThan(1f));
+                wallet.OnPointerUp(new PointerEventData(null));
+                Assert.That(plus.localScale, Is.EqualTo(Vector3.one));
+
+                start.StartGameFromUi();
+                Assert.That(start.IsTicketDialogOpen, Is.True);
+                Assert.That(((Text)Get(start, "_ticketTitle")).text, Is.EqualTo("게임 티켓이 부족합니다."));
+                Assert.That(((Text)Get(start, "_ticketBalance")).text, Is.EqualTo($"보유 티켓 {tickets}장 / 필요 티켓 3장"));
+                Assert.That(((Text)Get(start, "_ticketHint")).text, Is.EqualTo("상점에서 티켓을 구매하거나\n요일 던전에 도전할 수 있습니다"));
+                var dialog = (RectTransform)Get(start, "_ticketDialog");
+                CollectionAssert.AreEqual(new[] { "상점으로", "요일 던전", "닫기" },
+                    dialog.GetComponentsInChildren<Button>().Select(b => b.GetComponentInChildren<Text>().text));
+                CaptureMenu(scene, logo, width, "tickets");
+                After333Localization.SetLanguage(GameLanguage.English, persist: false);
+                Assert.That(((Text)Get(start, "_ticketTitle")).text, Is.EqualTo("Not enough game tickets."));
+                dialog.Find("Panel/Close").GetComponent<Button>().onClick.Invoke();
+                Assert.That(start.IsTicketDialogOpen, Is.False);
+                start.StartGameFromUi();
+                Invoke(settings, "HandleSceneBackNavigation");
+                Assert.That(start.IsTicketDialogOpen, Is.False);
+                // Exercise both callbacks without loading a new scene into the EditMode test runner.
+                foreach (var route in new[] { ("Shop", "_shopSceneName"), ("Daily", "_draftSceneName") })
+                {
+                    start.StartGameFromUi();
+                    var destination = (string)Get(start, route.Item2);
+                    Assert.That(UnityEngine.Application.CanStreamedLevelBeLoaded(destination), Is.True, destination);
+                    Set(start, route.Item2, "MissingSceneForMenuTest");
+                    dialog.Find("Panel/" + route.Item1).GetComponent<Button>().onClick.Invoke();
+                    Set(start, route.Item2, destination);
+                    Assert.That(start.IsTicketDialogOpen, Is.False);
+                }
+                Assert.That(AccountSessionState.Tickets, Is.EqualTo(tickets));
+                start.StartGameFromUi();
+                Set(start, "_isAuthenticating", true);
+                start.RefreshUiFromExternalState();
+                Assert.That(start.IsTicketDialogOpen, Is.False);
+                Assert.That(main.interactable, Is.False);
+                Set(start, "_isAuthenticating", false);
+                SetSession("Tickets", 3);
+                start.RefreshUiFromExternalState();
+                Assert.That((bool)Invoke(start, "CanStartGame"), Is.True);
+                CaptureMenu(scene, logo, width, "ready");
+
+                SetSession("Tickets", 0);
+                SetSession("ActiveRunId", run);
+                SetSession("ActiveRunStatus", "drafting");
+                start.RefreshUiFromExternalState();
+                Assert.That(animator.NormalSprite.name, Is.EqualTo("StartIcon_Draft_Normal"));
+                Assert.That(((Text)Get(start, "_accountInfoText")).text, Does.Contain("0/33"));
+                Assert.That((bool)Invoke(start, "CanStartGame"), Is.True);
+                CaptureMenu(scene, logo, width, "draft");
+                After333Localization.SetLanguage(GameLanguage.Korean, persist: false);
+                SetSession("ActiveRunStatus", "ready");
+                SetSession("ActiveDeckId", "deck");
+                SetSession("ActiveRunWins", 12);
+                SetSession("ActiveRunLosses", 1);
+                daily.RemainingAttempts = 0;
+                start.RefreshUiFromExternalState();
+                Assert.That(animator.NormalSprite.name, Is.EqualTo("StartIcon_Continue_Normal"));
+                Assert.That(((Image)Get(start, "_progressTrack")).gameObject.activeSelf, Is.True);
+                Assert.That(((Image)Get(start, "_dailyDoneMark")).gameObject.activeSelf, Is.True);
+                Assert.That(start.DailyDungeonButton.interactable, Is.True);
+                Assert.That(((Text)Get(start, "_dailyDungeonButtonLabel")).text, Does.Contain("오늘 도전 완료"));
+                CaptureMenu(scene, logo, width, "continue");
+
+                SetSession("ActiveRunId", string.Empty);
+                SetSession("LatestRunId", run);
+                SetSession("LatestRunStatus", "completed");
+                SetSession("LatestRunRewardClaimedAt", string.Empty);
+                AccountSessionState.ApplyPackInventory(null);
+                start.RefreshUiFromExternalState();
+                Assert.That(animator.NormalSprite.name, Is.EqualTo("RewardChestClosed"));
+                Assert.That(((RectTransform)Get(start, "_cardPacksCountBadge")).gameObject.activeSelf, Is.False);
+                CaptureMenu(scene, logo, width, "claim");
+                PendingRunRewardPresentation.Remember(endpoint, account, run);
+                SetSession("LatestRunRewardClaimedAt", "2026-12-23T12:00:00Z");
+                start.RefreshUiFromExternalState();
+                Assert.That(animator.NormalSprite.name, Is.EqualTo("RewardChestOpen"));
+                Assert.That((bool)Invoke(start, "CanStartGame"), Is.True);
+                CaptureMenu(scene, logo, width, "review");
+            }
+            finally
+            {
+                if (!string.IsNullOrEmpty(endpoint)) PendingRunRewardPresentation.Clear(endpoint, account, run);
+                EditorSceneManager.CloseScene(scene, true);
+                After333Localization.SetLanguage(originalLanguage, persist: false);
+                DailyDungeonSessionState.EnsureAccountScope(string.Empty);
+                AccountSessionState.ApplyPackInventory(null);
+            }
+        }
+
+        private static void CaptureMenu(UnityEngine.SceneManagement.Scene scene, StartTitleLogo logo, int width, string state)
+        {
+            var directory = Environment.GetEnvironmentVariable("AFTER333_MENU_CAPTURE_DIR");
+            if (string.IsNullOrEmpty(directory)) return;
+            System.IO.Directory.CreateDirectory(directory);
+            const int height = 1080;
+            var camera = new GameObject("StartMenuCamera").AddComponent<Camera>();
+            var target = new RenderTexture(width, height, 24);
+            var previous = RenderTexture.active;
+            var image = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            try
+            {
+                camera.transform.position = new Vector3(0, 0, -1000);
+                camera.orthographic = true;
+                camera.orthographicSize = height / 2f;
+                camera.farClipPlane = 2000;
+                camera.targetTexture = target;
+                foreach (var canvas in scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<Canvas>(true)))
+                {
+                    if (canvas.isRootCanvas)
+                    {
+                        if (canvas.TryGetComponent<CanvasScaler>(out var scaler)) scaler.enabled = false;
+                        canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                        canvas.planeDistance = 100;
+                        var rect = (RectTransform)canvas.transform;
+                        rect.localScale = Vector3.one;
+                        rect.sizeDelta = new Vector2(width, height);
+                        rect.anchoredPosition3D = Vector3.zero;
+                    }
+                    canvas.worldCamera = camera;
+                }
+                Canvas.ForceUpdateCanvases();
+                logo.Layout();
+                Canvas.ForceUpdateCanvases();
+                camera.Render();
+                RenderTexture.active = target;
+                image.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                image.Apply();
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(directory, $"{state}-{width}.png"), image.EncodeToPNG());
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                Object.DestroyImmediate(camera.gameObject);
+                Object.DestroyImmediate(image);
+                Object.DestroyImmediate(target);
             }
         }
 

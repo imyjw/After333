@@ -8,7 +8,7 @@ using UnityEngine.UI;
 namespace Project333.Runtime.Presentation.Startup
 {
     // Card Pack Opening entry on Start screen (AG-20261213-02): a button between "상점" and "보유 카드"
-    // that displays the unopened pack count badge ("카드팩 (N)") and opens CardPackOpening_VSlice.
+    // that shows the unopened count only in its badge and opens CardPackOpening_VSlice.
     public sealed partial class GameStartSceneController
     {
         public const string CardPacksButtonName = "CardPacksButton";
@@ -78,10 +78,7 @@ namespace Project333.Runtime.Presentation.Startup
 
             if (_cardPacksButtonLabel != null)
             {
-                var count = AccountSessionState.IsAuthenticated ? AccountSessionState.TotalUnopenedPackCount : 0;
-                _cardPacksButtonLabel.text = count > 0
-                    ? After333Localization.Tf("start.card_packs_count", count)
-                    : After333Localization.T("start.card_packs");
+                _cardPacksButtonLabel.text = After333Localization.T("start.card_packs");
             }
             RefreshCardPacksCountBadge();
         }

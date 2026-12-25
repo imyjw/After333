@@ -280,7 +280,7 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             EnsureTileRegistry();
-            var layout = BoardResponsiveLayoutCalculator.Calculate(
+            var layout = BoardResponsiveLayoutCalculator.CalculateForBattle(
                 Screen.width,
                 Screen.height,
                 safeArea,

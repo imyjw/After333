@@ -19,6 +19,7 @@ namespace Project333.Runtime.Presentation
         private Action _tap;
         private RectTransform _tooltip;
         private Text _tooltipLabel;
+        private RectTransform _plus;
         private bool _pressed;
         private bool _tooltipShownThisPress;
         private float _pressedAt;
@@ -42,6 +43,7 @@ namespace Project333.Runtime.Presentation
         public void OnPointerDown(PointerEventData eventData)
         {
             _pressed = true;
+            if (_plus != null) _plus.localScale = Vector3.one * .82f;
             _tooltipShownThisPress = false;
             _pressedAt = Time.unscaledTime;
         }
@@ -67,6 +69,7 @@ namespace Project333.Runtime.Presentation
         private void OnDisable()
         {
             _pressed = false;
+            if (_plus != null) _plus.localScale = Vector3.one;
             HideTooltip();
         }
 
@@ -81,12 +84,32 @@ namespace Project333.Runtime.Presentation
         private void EndPress()
         {
             _pressed = false;
+            if (_plus != null) _plus.localScale = Vector3.one;
             HideTooltip();
         }
 
         private void HideTooltip()
         {
             if (_tooltip != null) _tooltip.gameObject.SetActive(false);
+        }
+
+        public void StyleStartWallet(RectTransform values)
+        {
+            if (_plus != null) return;
+            var panel = (RectTransform)transform;
+            Startup.StartMenuStyle.Frame(GetComponent<Image>());
+            // Reserve a trailing slot while keeping the original two currency columns.
+            panel.sizeDelta += new Vector2(42f, 0);
+            values.offsetMax -= new Vector2(42f, 0);
+            var badge = Startup.StartMenuStyle.Decoration(panel, "ShopPlus", new Vector2(1, .5f),
+                new Vector2(-33, 0), Vector2.one * 38, null, Color.white);
+            PackOpening.CardPackRoundedUiSprites.ApplyRoundedFill(badge, new Color32(39, 90, 90, 255), true);
+            _plus = badge.rectTransform;
+            var center = Vector2.one * .5f;
+            Startup.StartMenuStyle.Decoration(_plus, "Across", center, Vector2.zero,
+                new Vector2(22, 5), null, Startup.StartMenuStyle.Gold);
+            Startup.StartMenuStyle.Decoration(_plus, "Down", center, Vector2.zero,
+                new Vector2(5, 22), null, Startup.StartMenuStyle.Gold);
         }
 
         private void EnsureInputTarget()

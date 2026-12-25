@@ -28,13 +28,15 @@ namespace Project333.Runtime.Presentation.Draft
             if (string.IsNullOrEmpty(title))
             {
                 if (_modeBadge != null) _modeBadge.gameObject.SetActive(false);
+                FitHeader();
                 return;
             }
 
             EnsureUi();
             if (_rootCanvasGroup == null) return;
             EnsureModeBadge();
-            _modeBadge.gameObject.SetActive(true);
+            if (!_modeBadge.gameObject.activeSelf) _modeBadge.gameObject.SetActive(true);
+            if (_modeBadgeTitle.text != title) FitHeader();
             _modeBadgeTitle.text = title;
             _modeBadgeDetail.text = detail ?? string.Empty;
         }
@@ -45,12 +47,11 @@ namespace Project333.Runtime.Presentation.Draft
             if (_modeBadge != null) return;
             var face = CreateSummaryImage(ModeBadgeName, (RectTransform)_rootCanvasGroup.transform, ModeBadgeFaceColor);
             _modeBadge = face.rectTransform;
+            Startup.StartMenuStyle.Frame(face);
             _modeBadge.anchorMin = _modeBadge.anchorMax = _modeBadge.pivot = new Vector2(0f, 1f);
             _modeBadge.anchoredPosition = ModeBadgePosition;
             _modeBadge.sizeDelta = ModeBadgeSize;
-            var outline = face.gameObject.AddComponent<Outline>();
-            outline.effectColor = ModeBadgeAccentColor;
-            outline.effectDistance = new Vector2(2f, -2f);
+            face.color = ModeBadgeFaceColor;
 
             _modeBadgeTitle = CreateSummaryText("Title", _modeBadge, 0.46f, 0.96f, 32, ModeBadgeAccentColor);
             _modeBadgeDetail = CreateSummaryText("Detail", _modeBadge, 0.06f, 0.46f, 22, SummaryTextColor);

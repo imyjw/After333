@@ -137,8 +137,8 @@ namespace Project333.Tests.EditMode
                 Assert.That(deckList.text, Is.EqualTo(DraftOverlayPresenter.EmptyDeckText));
 
                 After333Localization.SetLanguage(GameLanguage.English, persist: false);
-                Assert.That(presenter.TitleTextValue, Is.EqualTo("Choose 1 Legendary Card"));
-                Assert.That(presenter.StatusTextValue, Is.EqualTo("Pick one card at a time to complete your deck."));
+                Assert.That(presenter.TitleTextValue, Is.EqualTo("Choose 1 card to complete your deck."));
+                Assert.That(presenter.StatusTextValue, Is.EqualTo("Hold a card to view its details."));
                 Assert.That(deckTitle.text, Is.EqualTo("Current Deck (0/33)"));
                 Assert.That(deckList.text, Is.EqualTo("No cards picked yet."));
                 Assert.That(presenter.DeckSummaryTypeText, Is.EqualTo("Units 0 · Buildings 0 · Spells 0"));
@@ -146,7 +146,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(DraftOverlayPresenter.FormatRerollLabel(2, 3), Is.EqualTo("Reroll 2/3"));
 
                 presenter.ShowOffer(new DraftOffer(new[] { card, card, card }, 2, false), new List<string> { "common_a" });
-                Assert.That(presenter.TitleTextValue, Is.EqualTo("Choose 1 Card"));
+                Assert.That(presenter.TitleTextValue, Is.EqualTo("Choose 1 card to complete your deck."));
                 Assert.That(deckTitle.text, Is.EqualTo("Current Deck (1/33)"));
 
                 presenter.ShowValidationMessage(After333Localization.T("draft.run_already_ended"));
@@ -216,16 +216,19 @@ namespace Project333.Tests.EditMode
                 var build = Field<Text>(controller, "_startPveBattleButtonLabel");
                 var enter = Field<Text>(controller, "_startPvpBattleButtonLabel");
                 Assert.That(record.text, Is.EqualTo("요일 던전 · 수요일 별의 조각 던전"));
-                Assert.That(last.text, Does.StartWith("승리 보상 별의 조각 1개 · 초기화까지 "));
+                Assert.That(last.text, Is.EqualTo("승리 보상 별의 조각 1개"));
+                var reset = LabelAt(controller, "HeaderPanel/Reset");
+                Assert.That(reset.text, Does.StartWith("초기화까지 "));
                 Assert.That(build.text, Is.EqualTo("덱 빌딩"));
                 Assert.That(enter.text, Is.EqualTo("요일 던전 입장\n(2/3)"));
 
                 After333Localization.SetLanguage(GameLanguage.English, persist: false);
                 Assert.That(record.text, Is.EqualTo("Daily · Wednesday Stardust Dungeon"));
-                Assert.That(last.text, Does.StartWith("Win: 1 Stardust · Resets in "));
+                Assert.That(last.text, Is.EqualTo("Win: 1 Stardust"));
+                Assert.That(reset.text, Does.StartWith("Resets in "));
                 Assert.That(build.text, Is.EqualTo("Build Deck"));
                 Assert.That(enter.text, Is.EqualTo("Enter Daily Dungeon\n(2/3)"));
-                Assert.That(Field<Text>(controller, "_deckListText").text, Does.Contain("Build Deck"));
+                Assert.That(Field<Text>(controller, "_runtimeDeckPanelText").text, Does.Contain("Build Deck"));
                 foreach (var label in new[] { record, last, build, enter })
                     UiLocalizationSourceScan.AssertFits(label);
 
@@ -233,6 +236,30 @@ namespace Project333.Tests.EditMode
                     .SetValue(controller, After333Localization.T("daily.entering"));
                 After333Localization.SetLanguage(GameLanguage.Korean, persist: false);
                 Assert.That(last.text, Is.EqualTo("요일 던전에 입장하는 중입니다..."));
+            });
+        }
+
+        [Test]
+        public void Lobby_BonusResult_UsesConfirmedGoldAndNeverLabelsLossWithGold()
+        {
+            WithScene("Assets/Draft_VSlice.unity", scene =>
+            {
+                var controller = Single<DraftSceneController>(scene);
+                DraftRunSessionState.ApplyAuthoritativeBattleMode("ai_challenge", "bonus-ui");
+                foreach (bool won in new[] { true, false })
+                {
+                    DraftRunSessionState.RecordAiChallengeOutcome(won, false);
+                    DraftRunSessionState.ApplyAiChallengeReceipt(new AiChallengeAttemptResponse
+                    {
+                        AttemptId = "bonus-ui", Status = "completed", Won = won, RewardGold = won ? 10 : 0
+                    });
+                    Invoke(controller, "RefreshStaticUi");
+                    var result = Field<Text>(controller, "_outcome");
+                    Assert.That(result.text, Is.EqualTo(won ? "승리 +10 GOLD" : "패배"));
+                    var badge = Field<Image>(controller, "_resultIcon");
+                    Assert.That(badge.sprite, Is.SameAs(controller.transform.Find(
+                        "RunStatusPanel/Score/" + (won ? "Win" : "Loss")).GetComponent<Image>().sprite));
+                }
             });
         }
 
@@ -245,11 +272,11 @@ namespace Project333.Tests.EditMode
             var button = Field<Text>(overlay, "_cancelButtonLabel");
             overlay.ShowWaiting(false);
             Assert.That(message.text, Is.EqualTo("상대를 찾는 중입니다..."));
-            Assert.That(button.text, Is.EqualTo("취소"));
+            Assert.That(button.text, Is.EqualTo("매칭 취소"));
 
             After333Localization.SetLanguage(GameLanguage.English, persist: false);
             Assert.That(message.text, Is.EqualTo("Searching for an opponent..."));
-            Assert.That(button.text, Is.EqualTo("Cancel"));
+            Assert.That(button.text, Is.EqualTo("Cancel search"));
             overlay.ShowCancelling();
             Assert.That(message.text, Is.EqualTo("Canceling matchmaking..."));
             overlay.ShowFailure(null);

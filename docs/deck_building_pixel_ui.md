@@ -1,5 +1,23 @@
 # Deck Building Pixel UI
 
+## Runtime changes on 2026-12-24
+
+The presenter stretches the deck-only DeckLibrary sprite to keep the candlelight and magic dust at the edges. DeckCandlelight animates the ten flame tips and nearby light using Unity shader time. The surrounding artwork and particles stay still. Wick coordinates are measured from the upper left of the 1672 × 941 artwork and must be updated if the art changes. Unsupported shaders fall back to the static sprite. Type totals display a helmet, tower or star with just a number in every language. Civilization labels remain visible. The mode badge, wallet and settings gear reserve header space. During every pick the two Korean lines stay fixed.
+
+> 카드 1장을 선택해 덱을 완성하세요.
+> 카드를 길게 누르면 상세 정보를 확인할 수 있습니다.
+
+- The deck panel groups types and civilizations and colors the eight cost buckets. Each bucket keeps its count, including zero. There is no average. Holding a candidate previews its contribution without changing the saved deck.
+- Rows reuse card IDs and reserve space for resource icons and the scrollbar. A jaw trap glyph marks activation cost. Sorting and the graph still use placement cost.
+- Changing offers invalidates earlier presses. Network errors retain the last displayed deck and provide retry. Back requests can wait for pending saves. Daily mode warns near reset and checks the server before expiring a deck.
+- Reroll and completion feedback are transient. No new comparison panel was added.
+
+The isolated EditMode run cdx241_fourth.xml passed 182/182 selected tests, including temporary mock captures at widths 1440, 1920 and 2340. Device input, animation timing, live requests and midnight rollover still need runtime verification.
+
+## Original authored layout
+
+The following notes describe the earlier scene setup.
+
 The deck-building screen shares the teal, gold and cream palette and pixel
 Back button used by GameStart, OwnedCards and Shop. This is presentation only:
 offer generation, selection, account levels, save/resume and server calls are

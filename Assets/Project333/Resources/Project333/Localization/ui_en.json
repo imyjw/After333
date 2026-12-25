@@ -2,6 +2,86 @@
   "language": "en",
   "entries": [
     {
+      "key": "draft.lobby_end",
+      "value": "Run complete"
+    },
+    {
+      "key": "draft.lobby_saving",
+      "value": "Saving"
+    },
+    {
+      "key": "draft.lobby_failed",
+      "value": "Save failed"
+    },
+    {
+      "key": "draft.lobby_unsaved",
+      "value": "Deck not saved"
+    },
+    {
+      "key": "draft.lobby_check",
+      "value": "Checking results…"
+    },
+    {
+      "key": "draft.lobby_progress",
+      "value": "{0} wins to 33"
+    },
+    {
+      "key": "draft.lobby_last",
+      "value": "Last battle"
+    },
+    {
+      "key": "draft.lobby_win",
+      "value": "Victory"
+    },
+    {
+      "key": "draft.lobby_loss",
+      "value": "Defeat"
+    },
+    {
+      "key": "draft.lobby_draw",
+      "value": "Draw"
+    },
+    {
+      "key": "draft.lobby_daily",
+      "value": "Today’s dungeon"
+    },
+    {
+      "key": "draft.lobby_today",
+      "value": "Today’s deck"
+    },
+    {
+      "key": "draft.lobby_challenge",
+      "value": "Challenge"
+    },
+    {
+      "key": "draft.lobby_reset",
+      "value": "Resets in {0}"
+    },
+    {
+      "key": "draft.lobby_reward",
+      "value": "Win: {0}"
+    },
+    {
+      "key": "draft.lobby_connection",
+      "value": "Could not refresh your status."
+    },
+    {
+      "key": "draft.lobby_retry",
+      "value": "Retry"
+    },
+    {
+      "key": "draft.lobby_match",
+      "value": "Could not connect to a match."
+    },
+    {
+      "key": "draft.lobby_empty",
+      "value": "No cards selected yet."
+    },
+    {
+      "key": "draft.lobby_cancel",
+      "value": "Cancel search"
+    },
+    {
       "key": "common.ok",
       "value": "OK"
     },
@@ -760,6 +840,34 @@
     {
       "key": "ad.err_network",
       "value": "Could not reach the ad reward server. Please try again."
+    },
+    {
+      "key": "start.shortage_title",
+      "value": "Not enough game tickets."
+    },
+    {
+      "key": "start.shortage_balance",
+      "value": "Tickets owned {0} / Required {1}"
+    },
+    {
+      "key": "start.shortage_hint",
+      "value": "You can buy tickets in the Shop\nor try the Daily Dungeon."
+    },
+    {
+      "key": "start.shortage_shop",
+      "value": "Go to Shop"
+    },
+    {
+      "key": "start.daily_done",
+      "value": "Done today"
+    },
+    {
+      "key": "start.draft_progress",
+      "value": "Drafting {0}/33"
+    },
+    {
+      "key": "start.daily_detail",
+      "value": "{0} · {1}/{2}"
     },
     {
       "key": "start.shop",
@@ -1922,16 +2030,40 @@
       "value": "Magic Def Bonus"
     },
     {
+      "key": "draft.retry_state",
+      "value": "Retry"
+    },
+    {
+      "key": "draft.day_reset",
+      "value": "Daily Dungeon has reset."
+    },
+    {
+      "key": "draft.day_new",
+      "value": "Build a new deck for today’s dungeon."
+    },
+    {
+      "key": "draft.complete_banner",
+      "value": "Deck complete!"
+    },
+    {
+      "key": "draft.cost_free",
+      "value": "Free"
+    },
+    {
+      "key": "draft.to_daily",
+      "value": "Daily Dungeon"
+    },
+    {
       "key": "draft.offer_title",
-      "value": "Choose 1 Card"
+      "value": "Choose 1 card to complete your deck."
     },
     {
       "key": "draft.legendary_offer_title",
-      "value": "Choose 1 Legendary Card"
+      "value": "Choose 1 card to complete your deck."
     },
     {
       "key": "draft.guide",
-      "value": "Pick one card at a time to complete your deck."
+      "value": "Hold a card to view its details."
     },
     {
       "key": "draft.deck_title",

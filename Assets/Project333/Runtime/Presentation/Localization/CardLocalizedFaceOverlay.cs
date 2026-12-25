@@ -387,7 +387,7 @@ namespace Project333.Runtime.Presentation.Localization
 
         private void RefreshTextFromCurrentLanguage()
         {
-            if (!_isActivePilot || string.IsNullOrWhiteSpace(_activeCardId))
+            if (this == null || !_isActivePilot || string.IsNullOrWhiteSpace(_activeCardId))
             {
                 return;
             }
@@ -516,6 +516,9 @@ namespace Project333.Runtime.Presentation.Localization
             _activeEffectBoxKind = faceText.EffectBoxKind;
             var formattedEffect = CardFaceTmpResources.FormatRichText(rawEffect);
             _baseFormattedEffect = ApplyEffectDisplayFlags(formattedEffect, _effectDisplayFlags, _activatedLanguage);
+            // Keep Korean words and sentence endings together in the three offer slots only.
+            if (_activatedLanguage == GameLanguage.Korean && GetComponentInParent<Draft.DraftOverlayPresenter>() != null)
+                _baseFormattedEffect = Regex.Replace(_baseFormattedEffect, @"[가-힣]{2,}[.,]?", "<nobr>$0</nobr>");
             var grantedSummary = BuildGrantedTraitsText(_effectDisplayFlags, _activatedLanguage);
             var lengthSource = string.IsNullOrEmpty(grantedSummary)
                 ? rawEffect
