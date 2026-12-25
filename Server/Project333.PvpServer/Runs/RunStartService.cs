@@ -903,6 +903,10 @@ public sealed class RunStartService
             ? DeserializeCardIdList(reader.GetString(14))
             : Array.Empty<string>();
         await reader.CloseAsync();
+        var outcomeHistory = (run.Wins > 0 || run.Losses > 0)
+            ? await LoadRunOutcomeHistoryAsync(connection, run.Id, cancellationToken)
+            : string.Empty;
+        run = run with { OutcomeHistory = outcomeHistory };
         var deckCardIds = deckId.HasValue
             ? await LoadDeckCardIdsAsync(connection, deckId.Value, cancellationToken)
             : Array.Empty<string>();
@@ -911,6 +915,54 @@ public sealed class RunStartService
             : Array.Empty<string>();
 
         return new RunStateQueryResult(run, deck, deckCardIds, draftPickCardIds, currentOfferCardIds);
+    }
+
+    private static async Task<string> LoadRunOutcomeHistoryAsync(
+        NpgsqlConnection connection,
+        Guid runId,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            select outcome
+            from (
+                select
+                    case when brr.won then 'W' else 'L' end as outcome,
+                    br.recorded_at as occurred_at,
+                    0 as source_order,
+                    brr.result_id::text as tie_id
+                from battle_run_results brr
+                join battle_result_receipts br on br.result_id = brr.result_id
+                where brr.run_id = @runId
+
+                union all
+
+                select
+                    'W' as outcome,
+                    coalesce(a.completed_at, a.created_at) as occurred_at,
+                    1 as source_order,
+                    a.id::text as tie_id
+                from ai_challenge_attempts a
+                where a.run_id = @runId
+                  and a.challenge_kind = 'bonus'
+                  and a.run_win_awarded = true
+            ) history
+            order by occurred_at asc, source_order asc, tie_id asc;
+            """;
+
+        await using var command = new NpgsqlCommand(sql, connection);
+        command.Parameters.AddWithValue("runId", runId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var chars = new List<char>(36);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var token = reader.GetString(0);
+            if (!string.IsNullOrEmpty(token))
+            {
+                chars.Add(token[0]);
+            }
+        }
+
+        return chars.Count == 0 ? string.Empty : new string(chars.ToArray());
     }
 
     private sealed record RunStateQueryResult(

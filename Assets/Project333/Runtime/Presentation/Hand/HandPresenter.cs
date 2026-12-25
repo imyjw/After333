@@ -473,48 +473,36 @@ namespace Project333.Runtime.Presentation.Hand
 
             if (_spacingByCardCount == null) _spacingByCardCount = new HandCardCountSpacing();
             var spacing = _spacingByCardCount.GetSpacing(visibleCount);
-            _layoutScratch.Clear();
             var selectedVisibleIndex = -1;
+            var selectedCardAlwaysExpanded = false;
 
             for (var i = 0; i < visibleCount; i++)
             {
-                var visibleHandCard = _visibleHandCards[i];
-                var layout = HandPresenterLayout.CalculateFanLayoutWithSpacing(
-                    visibleCount,
-                    i,
-                    spacing,
-                    _maxRotationDegrees,
-                    _arcHeight,
-                    _edgeDrop,
-                    _minimumLargeHandScale);
-
-                if ((IsExpanded && visibleHandCard.View.HighlightState == BattleHighlightState.Selected) ||
-                    visibleHandCard.View.HighlightState == BattleHighlightState.MulliganSelected)
+                var highlight = _visibleHandCards[i].View.HighlightState;
+                if ((IsExpanded && highlight == BattleHighlightState.Selected) ||
+                    highlight == BattleHighlightState.MulliganSelected)
                 {
                     selectedVisibleIndex = i;
-                    layout = new HandCardFanLayout(
-                        layout.AnchoredPosition + new Vector2(0f, _selectedLift),
-                        0f,
-                        layout.Scale * _selectedScaleMultiplier,
-                        layout.NormalizedPosition);
-                }
-
-                _layoutScratch.Add(HandPresenterLayout.ApplyExpansion(layout, IsExpanded ||
-                    visibleHandCard.View.HighlightState == BattleHighlightState.MulliganSelected));
-            }
-
-            var fit = HandPresenterLayout.CalculateHorizontalFitFactor(
-                _layoutScratch, _cardSize, _visibleHandPivots, ResolveAvailableWidth());
-            if (fit < 1f)
-            {
-                for (var i = 0; i < visibleCount; i++)
-                {
-                    var layout = _layoutScratch[i];
-                    _layoutScratch[i] = new HandCardFanLayout(
-                        new Vector2(layout.AnchoredPosition.x * fit, layout.AnchoredPosition.y),
-                        layout.RotationDegrees, layout.Scale, layout.NormalizedPosition);
+                    selectedCardAlwaysExpanded = highlight == BattleHighlightState.MulliganSelected;
                 }
             }
+
+            HandPresenterLayout.ComputeHandLayouts(
+                _layoutScratch,
+                visibleCount,
+                IsExpanded,
+                selectedVisibleIndex,
+                selectedCardAlwaysExpanded,
+                spacing,
+                _cardSize,
+                _visibleHandPivots,
+                _maxRotationDegrees,
+                _minimumLargeHandScale,
+                _selectedLift,
+                _selectedScaleMultiplier,
+                ResolveAvailableWidth(),
+                ResolveAvailableHeight(),
+                _bottomPadding);
 
             PopulateSiblingRanks(_layoutScratch, selectedVisibleIndex);
 
@@ -596,6 +584,21 @@ namespace Project333.Runtime.Presentation.Hand
             }
 
             return _runtimeCanvas != null ? Screen.safeArea.width / Mathf.Max(0.001f, _runtimeCanvas.scaleFactor) : Screen.safeArea.width;
+        }
+
+        private float ResolveAvailableHeight()
+        {
+            if (_runtimeHandRoot != null && _runtimeHandRoot.parent is RectTransform safeParent && safeParent.rect.height > 0.1f)
+            {
+                return safeParent.rect.height;
+            }
+
+            if (_runtimeCanvasRect != null && _runtimeCanvasRect.rect.height > 0.1f)
+            {
+                return _runtimeCanvasRect.rect.height;
+            }
+
+            return _runtimeCanvas != null ? Screen.safeArea.height / Mathf.Max(0.001f, _runtimeCanvas.scaleFactor) : Screen.safeArea.height;
         }
 
         private static HandCardView[] CollectDirectChildHandCardViews(Transform root)

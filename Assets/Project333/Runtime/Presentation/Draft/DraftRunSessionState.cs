@@ -39,6 +39,9 @@ namespace Project333.Runtime.Presentation.Draft
 
         public static int Losses { get; private set; }
 
+        // Chronological 'W'/'L' sequence for the active run (authoritative from server /me when available).
+        public static string OutcomeHistory { get; private set; } = string.Empty;
+
         // Built on read so the outcome line follows a language change after the battle.
         private static Func<string> _lastBattleOutcomeText;
         internal static DraftBattleOutcome? LobbyOutcome { get; private set; }
@@ -104,6 +107,7 @@ namespace Project333.Runtime.Presentation.Draft
             ServerDeckId = string.Empty;
             Wins = 0;
             Losses = 0;
+            OutcomeHistory = string.Empty;
             _lastBattleOutcomeText = null;
             LobbyOutcome = null;
             BonusGold = 0;
@@ -325,11 +329,13 @@ namespace Project333.Runtime.Presentation.Draft
             if (playerWon)
             {
                 Wins += 1;
+                OutcomeHistory += "W";
                 SetLastBattleOutcome(DraftBattleOutcome.Victory);
                 return;
             }
 
             Losses += 1;
+            OutcomeHistory += "L";
             SetLastBattleOutcome(DraftBattleOutcome.Defeat);
         }
 
@@ -398,13 +404,20 @@ namespace Project333.Runtime.Presentation.Draft
             _lastBattleOutcomeText = () => outcome.ToString();
         }
 
-        public static void ApplyServerRunRecord(int wins, int losses)
+        public static void ApplyServerRunRecord(int wins, int losses, string outcomeHistory = null)
         {
-            Wins = Math.Max(0, wins);
-            Losses = Math.Max(0, losses);
+            var normalizedWins = Math.Max(0, wins);
+            var normalizedLosses = Math.Max(0, losses);
+            Wins = normalizedWins;
+            Losses = normalizedLosses;
+            ReconcileOutcomeHistory(normalizedWins, normalizedLosses, outcomeHistory);
         }
 
-        public static bool TryApplyAuthoritativeServerRunRecord(int wins, int losses, bool isCompletedRun)
+        public static bool TryApplyAuthoritativeServerRunRecord(
+            int wins,
+            int losses,
+            bool isCompletedRun,
+            string outcomeHistory = null)
         {
             var normalizedWins = Math.Max(0, wins);
             var normalizedLosses = Math.Max(0, losses);
@@ -415,7 +428,45 @@ namespace Project333.Runtime.Presentation.Draft
 
             Wins = normalizedWins;
             Losses = normalizedLosses;
+            ReconcileOutcomeHistory(normalizedWins, normalizedLosses, outcomeHistory);
             return true;
+        }
+
+        private static void ReconcileOutcomeHistory(int wins, int losses, string serverOutcomeHistory)
+        {
+            if (serverOutcomeHistory != null)
+            {
+                OutcomeHistory = AccountSessionState.NormalizeRunOutcomeHistory(serverOutcomeHistory);
+                return;
+            }
+
+            if (wins == 0 && losses == 0)
+            {
+                OutcomeHistory = string.Empty;
+                return;
+            }
+
+            var current = AccountSessionState.NormalizeRunOutcomeHistory(OutcomeHistory);
+            var existingWins = 0;
+            var existingLosses = 0;
+            for (var i = 0; i < current.Length; i++)
+            {
+                if (current[i] == 'W') existingWins++;
+                else if (current[i] == 'L') existingLosses++;
+            }
+
+            if (wins >= existingWins && losses >= existingLosses)
+            {
+                var addedWins = wins - existingWins;
+                var addedLosses = losses - existingLosses;
+                if (addedWins > 0 || addedLosses > 0)
+                {
+                    OutcomeHistory = current + new string('W', addedWins) + new string('L', addedLosses);
+                }
+                return;
+            }
+
+            OutcomeHistory = new string('W', wins) + new string('L', losses);
         }
 
         public static void RestoreCurrentDraftDeckFromCompletedDeckIfNeeded()

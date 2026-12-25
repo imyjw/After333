@@ -18,6 +18,7 @@ namespace Project333.Runtime.Presentation.Battle
     public sealed partial class TileTextView : MonoBehaviour
     {
         private TileTargetPulse _cardTargetPulse;
+        private TilePiercingPreviewOverlay _piercingPreviewOverlay;
         private TrapStatusMarker _trapStatusMarker;
 
         private const string AutoVisualName = "OccupantVisual";
@@ -577,6 +578,11 @@ namespace Project333.Runtime.Presentation.Battle
                 if (UnityEngine.Application.isPlaying) Destroy(_cardTargetPulse.gameObject);
                 else DestroyImmediate(_cardTargetPulse.gameObject);
             }
+            if (_piercingPreviewOverlay != null)
+            {
+                if (UnityEngine.Application.isPlaying) Destroy(_piercingPreviewOverlay.gameObject);
+                else DestroyImmediate(_piercingPreviewOverlay.gameObject);
+            }
             HideCurrentCardPreview();
         }
 
@@ -832,6 +838,7 @@ namespace Project333.Runtime.Presentation.Battle
             _defenseGuardVfx?.Cancel();
             ReleaseFrozenBodyPause();
             if (_cardTargetPulse != null) _cardTargetPulse.GetComponent<Image>().enabled = false;
+            if (_piercingPreviewOverlay != null) _piercingPreviewOverlay.Hide();
         }
 
         private void StopCharacterSound()
@@ -4875,6 +4882,7 @@ namespace Project333.Runtime.Presentation.Battle
                 BattleHighlightState.AttackTarget => _attackTargetColor,
                 BattleHighlightState.SpellTarget => _spellTargetColor,
                 BattleHighlightState.DragHoverTarget => _attackTargetColor,
+                BattleHighlightState.PiercingSecondaryTarget => new Color(1f, 0.84f, 0.45f),
                 _ => _normalColor,
             };
         }
@@ -4884,6 +4892,7 @@ namespace Project333.Runtime.Presentation.Battle
             var tileBackgroundImage = FindTileBackgroundImage();
             if (tileBackgroundImage == null)
             {
+                if (_piercingPreviewOverlay != null) _piercingPreviewOverlay.Hide();
                 return;
             }
 
@@ -4895,10 +4904,25 @@ namespace Project333.Runtime.Presentation.Battle
             if (_cardTargetPulse != null)
                 _cardTargetPulse.Refresh(tileBackgroundImage, showTargetPulse, Time.unscaledTime);
 
+            var showPiercingPreview = highlight == BattleHighlightState.PiercingSecondaryTarget;
+            if (showPiercingPreview && _piercingPreviewOverlay == null)
+                _piercingPreviewOverlay = TilePiercingPreviewOverlay.Create(tileBackgroundImage.rectTransform);
+            if (_piercingPreviewOverlay != null)
+            {
+                var pointsRight = _tileView == null ||
+                                  BattlePiercingPreviewResolver.ResolvePointsRight(_tileView.OwnerId, _tileView.Coord.Row);
+                _piercingPreviewOverlay.Refresh(
+                    tileBackgroundImage.rectTransform,
+                    showPiercingPreview,
+                    pointsRight,
+                    Time.unscaledTime);
+            }
+
             var targetColor = highlight switch
             {
                 BattleHighlightState.Selected => _tileBackgroundSelectedTint,
                 BattleHighlightState.DragHoverTarget => _tileBackgroundDragHoverTint,
+                BattleHighlightState.PiercingSecondaryTarget => new Color(1f, 0.90f, 0.72f, 1f),
                 _ => _tileBackgroundNormalColor,
             };
             if (tileBackgroundImage.color != targetColor)

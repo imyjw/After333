@@ -1,6 +1,7 @@
 using System;
 using TMPro;
 using Project333.Runtime.Presentation.Battle;
+using Project333.Runtime.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.UI;
 #if UNITY_EDITOR
@@ -50,6 +51,9 @@ namespace Project333.Runtime.Presentation.HUD
         private TMP_Text[] _cachedAiValueTexts;
         private int _lastGainTurnNumber;
         private bool _hasVisibleGainIndicator;
+        private string _lastTurnSummary;
+        private BattleTurnIndicatorFrame _turnIndicatorFrame;
+        private bool _languageSubscribed;
 #if UNITY_EDITOR
         private bool _editorMaterializationQueued;
 #endif
@@ -114,31 +118,32 @@ namespace Project333.Runtime.Presentation.HUD
 
         public RectTransform TutorialPlayerResourcesRect => _playerResourceText != null ? _playerResourceText.rectTransform : null;
         public RectTransform TutorialOpponentResourcesRect => _aiResourceText != null ? _aiResourceText.rectTransform : null;
+        public BattleTurnIndicatorFrame TurnIndicatorFrame => _turnIndicatorFrame;
 
         private void Awake()
         {
             EnsureResourceIconRows(allowCreationInEditMode: false);
-            // Keep the existing turn label in the strip above the opponent's top
-            // tiles, clear of the opponent hand and the settings button.
-            if (_turnText != null && _turnText.rectTransform.parent is RectTransform parent &&
-                parent.Find("BattleResourcesSafeArea") is RectTransform safeRoot)
-            {
-                var rect = _turnText.rectTransform;
-                rect.SetParent(safeRoot, false);
-                rect.anchorMin = new Vector2(.69f, .95f);
-                rect.anchorMax = Vector2.one;
-                rect.offsetMin = new Vector2(0f, 2f);
-                rect.offsetMax = new Vector2(-120f, -8f);
-                _turnText.raycastTarget = false;
-                _turnText.fontSizeMax = _turnText.fontSize;
-                _turnText.enableAutoSizing = true;
-                _turnText.textWrappingMode = TextWrappingModes.NoWrap;
-            }
+            EnsureTurnIndicatorFrame();
         }
 
         private void OnEnable()
         {
             EnsureResourceIconRows(allowCreationInEditMode: false);
+            SubscribeLanguageChanged();
+            if (!string.IsNullOrEmpty(_lastTurnSummary))
+            {
+                RefreshTurnDisplay();
+            }
+        }
+
+        private void OnDisable()
+        {
+            UnsubscribeLanguageChanged();
+        }
+
+        private void OnDestroy()
+        {
+            UnsubscribeLanguageChanged();
         }
 
         private void OnValidate()
@@ -150,10 +155,9 @@ namespace Project333.Runtime.Presentation.HUD
 
         public void SetResourceSummary(string turnSummary, string playerResourceSummary, string aiResourceSummary)
         {
-            if (_turnText != null)
-            {
-                _turnText.text = BattleRichTextStyler.StyleTurnSummary(turnSummary);
-            }
+            SubscribeLanguageChanged();
+            _lastTurnSummary = turnSummary;
+            RefreshTurnDisplay();
 
             // "+n" / "-n" resource delta indicators: a missing battle or a lower turn number starts a new baseline.
             var hasTurn = TryParseTurnNumber(turnSummary, out var turnNumber);
@@ -252,14 +256,115 @@ namespace Project333.Runtime.Presentation.HUD
             }
         }
 
+        private void SubscribeLanguageChanged()
+        {
+            if (_languageSubscribed)
+            {
+                return;
+            }
+
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            After333Localization.LanguageChanged += HandleLanguageChanged;
+            _languageSubscribed = true;
+        }
+
+        private void UnsubscribeLanguageChanged()
+        {
+            if (!_languageSubscribed)
+            {
+                return;
+            }
+
+            After333Localization.LanguageChanged -= HandleLanguageChanged;
+            _languageSubscribed = false;
+        }
+
+        private void HandleLanguageChanged(GameLanguage _)
+        {
+            if (!string.IsNullOrEmpty(_lastTurnSummary))
+            {
+                RefreshTurnDisplay();
+            }
+        }
+
+        public void EnsureTurnIndicatorFrame()
+        {
+            if (_turnText == null || _turnIndicatorFrame != null)
+            {
+                return;
+            }
+
+            var safeRoot = ResolveTurnSafeAreaRoot();
+            if (safeRoot != null)
+            {
+                _turnIndicatorFrame = BattleTurnIndicatorFrame.Attach(_turnText, safeRoot);
+            }
+        }
+
+        private RectTransform ResolveTurnSafeAreaRoot()
+        {
+            if (_turnText == null)
+            {
+                return null;
+            }
+
+            if (_turnText.rectTransform.parent is RectTransform parent)
+            {
+                if (parent.name == "BattleResourcesSafeArea")
+                {
+                    return parent;
+                }
+
+                if (parent.Find("BattleResourcesSafeArea") is RectTransform childSafe)
+                {
+                    return childSafe;
+                }
+            }
+
+            var canvas = _turnText.GetComponentInParent<Canvas>()?.rootCanvas;
+            if (canvas != null && canvas.transform.Find("BattleResourcesSafeArea") is RectTransform rootSafe)
+            {
+                return rootSafe;
+            }
+
+            return _turnText.rectTransform.parent as RectTransform;
+        }
+
+        private void RefreshTurnDisplay()
+        {
+            if (_turnText == null)
+            {
+                return;
+            }
+
+            if (_turnIndicatorFrame == null)
+            {
+                EnsureTurnIndicatorFrame();
+            }
+
+            if (_turnIndicatorFrame != null)
+            {
+                _turnIndicatorFrame.Present(_lastTurnSummary);
+            }
+            else
+            {
+                _turnText.text = BattleRichTextStyler.StyleTurnSummary(_lastTurnSummary);
+            }
+        }
+
         private static int[] ToArray(ResourceValues values) =>
             new[] { values.Mana, values.Qi, values.Power, values.Gold };
 
         private static bool TryParseTurnNumber(string turnSummary, out int turnNumber)
         {
+            if (BattleRichTextStyler.TryParseTurnSummary(turnSummary, out turnNumber, out _))
+            {
+                return true;
+            }
+
             turnNumber = 0;
             const string prefix = "Turn ";
-            if (string.IsNullOrEmpty(turnSummary) || !turnSummary.StartsWith(prefix, StringComparison.Ordinal))
+            if (string.IsNullOrEmpty(turnSummary) || !turnSummary.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             {
                 return false;
             }

@@ -1128,6 +1128,7 @@ namespace Project333.Runtime.Presentation.Battle
         private Coroutine _onlineErrorToastCoroutine;
         private Coroutine _onlineReconnectCountdownCoroutine;
         private Coroutine _onlineTurnTimerCoroutine;
+        private BattleTurnTimerArenaView _battleTurnTimerArenaView;
         private Coroutine _yourTurnBannerCoroutine;
         private bool _hasOpponentReconnectCountdown;
         private bool _isLocalConnectionRecoveryStatusVisible;
@@ -1431,6 +1432,10 @@ namespace Project333.Runtime.Presentation.Battle
         public void HideOnlineTurnTimer()
         {
             StopOnlineTurnTimer();
+            if (_battleTurnTimerArenaView != null)
+            {
+                _battleTurnTimerArenaView.Hide();
+            }
             if (_onlineTurnTimerCanvasGroup != null)
             {
                 _onlineTurnTimerCanvasGroup.alpha = 0f;
@@ -1711,25 +1716,87 @@ namespace Project333.Runtime.Presentation.Battle
             int durationSeconds)
         {
             var endTime = Time.unscaledTime + Mathf.Max(0f, remainingSeconds);
+            var lastWholeSeconds = -1;
+            var revealThreshold = Mathf.Max(0, _onlineTurnTimerRevealThresholdSeconds);
             while (true)
             {
-                var remainingWholeSeconds = Mathf.Max(0, Mathf.CeilToInt(endTime - Time.unscaledTime));
-                ApplyOnlineTurnTimerValue(
-                    isMulligan,
-                    localMulliganConfirmed,
-                    isLocalPlayerTurn,
-                    remainingWholeSeconds,
-                    durationSeconds);
+                var remainingFloat = Mathf.Max(0f, endTime - Time.unscaledTime);
+                var remainingWholeSeconds = Mathf.Max(0, Mathf.CeilToInt(remainingFloat));
+                if (remainingWholeSeconds != lastWholeSeconds)
+                {
+                    lastWholeSeconds = remainingWholeSeconds;
+                    ApplyOnlineTurnTimerValue(
+                        isMulligan,
+                        localMulliganConfirmed,
+                        isLocalPlayerTurn,
+                        remainingWholeSeconds,
+                        durationSeconds);
+                }
+
+                UpdateBattleTurnTimerArenaView(isMulligan, remainingFloat);
 
                 if (remainingWholeSeconds <= 0)
                 {
                     break;
                 }
 
-                yield return new WaitForSecondsRealtime(0.2f);
+                // Drive the arena border glow & pixel hourglass smoothly every frame while revealed;
+                // stay ultra-lightweight (5 Hz) during Mulligan or while >20s remain.
+                if (!isMulligan && remainingFloat <= revealThreshold + 0.25f)
+                {
+                    yield return null;
+                }
+                else
+                {
+                    yield return new WaitForSecondsRealtime(0.2f);
+                }
             }
 
             _onlineTurnTimerCoroutine = null;
+        }
+
+        private bool TryResolveBattleTurnTimerArenaView(out BattleTurnTimerArenaView arenaView)
+        {
+            arenaView = null;
+            var backgroundImage = _battleScreenPresenter != null ? _battleScreenPresenter.BackgroundImage : null;
+            if (backgroundImage == null)
+            {
+                return false;
+            }
+
+            if (_battleTurnTimerArenaView == null)
+            {
+                _battleTurnTimerArenaView = backgroundImage.GetComponent<BattleTurnTimerArenaView>();
+                if (_battleTurnTimerArenaView == null)
+                {
+                    _battleTurnTimerArenaView = backgroundImage.gameObject.AddComponent<BattleTurnTimerArenaView>();
+                }
+            }
+
+            _battleTurnTimerArenaView.BindBackground(backgroundImage);
+            arenaView = _battleTurnTimerArenaView;
+            return true;
+        }
+
+        private bool UpdateBattleTurnTimerArenaView(bool isMulligan, float remainingSeconds)
+        {
+            if (isMulligan || !TryResolveBattleTurnTimerArenaView(out var arenaView))
+            {
+                if (_battleTurnTimerArenaView != null)
+                {
+                    _battleTurnTimerArenaView.Hide();
+                }
+
+                return false;
+            }
+
+            arenaView.Present(
+                remainingSeconds,
+                Mathf.Max(1, _onlineTurnTimerRevealThresholdSeconds),
+                Mathf.Max(0, _onlineTurnTimerDangerThresholdSeconds),
+                BattleTurnTimerArenaView.DefaultRedZoneThresholdSeconds,
+                Time.unscaledTime);
+            return true;
         }
 
         private void ApplyOnlineTurnTimerValue(
@@ -1741,11 +1808,12 @@ namespace Project333.Runtime.Presentation.Battle
         {
             ApplyOnlineTurnTimerSettings();
 
-            var shouldReveal = isMulligan ||
-                               remainingSeconds <= Mathf.Max(0, _onlineTurnTimerRevealThresholdSeconds);
+            var usesArenaTurnTimer = UpdateBattleTurnTimerArenaView(isMulligan, remainingSeconds);
+            var shouldRevealFloatingPanel = isMulligan ||
+                (!usesArenaTurnTimer && remainingSeconds <= Mathf.Max(0, _onlineTurnTimerRevealThresholdSeconds));
             if (_onlineTurnTimerCanvasGroup != null)
             {
-                _onlineTurnTimerCanvasGroup.alpha = shouldReveal ? 1f : 0f;
+                _onlineTurnTimerCanvasGroup.alpha = shouldRevealFloatingPanel ? 1f : 0f;
                 _onlineTurnTimerCanvasGroup.blocksRaycasts = false;
             }
 
@@ -5713,7 +5781,8 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 DraftRunSessionState.ApplyServerRunRecord(
                     AccountSessionState.ActiveRunWins,
-                    AccountSessionState.ActiveRunLosses);
+                    AccountSessionState.ActiveRunLosses,
+                    AccountSessionState.ActiveRunOutcomeHistory);
                 return true;
             }
 
@@ -5721,7 +5790,8 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 DraftRunSessionState.ApplyServerRunRecord(
                     AccountSessionState.LatestRunWins,
-                    AccountSessionState.LatestRunLosses);
+                    AccountSessionState.LatestRunLosses,
+                    AccountSessionState.LatestRunOutcomeHistory);
                 return true;
             }
 

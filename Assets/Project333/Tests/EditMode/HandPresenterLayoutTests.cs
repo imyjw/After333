@@ -291,10 +291,29 @@ namespace Project333.Tests.EditMode
                         Assert.That(local.x, Is.InRange(-handRoot.rect.width * 0.5f - 0.01f, handRoot.rect.width * 0.5f + 0.01f));
                     }
                 }
-                var desired = new HandCardCountSpacing().GetSpacing(count);
-                var actual = rects[1].anchoredPosition.x - rects[0].anchoredPosition.x;
-                if (width == 1920) Assert.That(actual, Is.EqualTo(desired).Within(0.01f));
-                else Assert.That(actual, Is.LessThan(desired));
+                var configuredSpacing = new HandCardCountSpacing().GetSpacing(count);
+                var baseScale = HandPresenterLayout.CalculateExpandedBaseScale(count, 0.82f);
+                var expectedSpacing = HandPresenterLayout.CalculateExpandedSpacing(
+                    configuredSpacing, count, new Vector2(277, 370), baseScale);
+                var actual = selectEdge && count > 2
+                    ? rects[2].anchoredPosition.x - rects[1].anchoredPosition.x
+                    : rects[1].anchoredPosition.x - rects[0].anchoredPosition.x;
+                if (width == 1920)
+                {
+                    Assert.That(actual, Is.EqualTo(expectedSpacing).Within(0.01f));
+                    Assert.That(actual, Is.GreaterThanOrEqualTo(277f * baseScale * HandPresenterLayout.CostVisibleMinimumWidthRatio - 0.01f),
+                        "Top-left cost badge must remain exposed even in a 10-card hand.");
+                }
+                else
+                {
+                    Assert.That(actual, Is.LessThan(expectedSpacing));
+                    if (selectEdge && count > 2)
+                    {
+                        var selectedGap = rects[1].anchoredPosition.x - rects[0].anchoredPosition.x;
+                        Assert.That(selectedGap, Is.GreaterThan(actual),
+                            "Selected card should part its immediate neighbor outward.");
+                    }
+                }
 
                 camera.Render();
                 RenderTexture.active = target;

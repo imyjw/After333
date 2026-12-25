@@ -896,6 +896,7 @@ namespace Project333.Runtime.Application.Accounts
         public int TicketCostPaid;
         public string StartedAt;
         public string RewardClaimedAt;
+        public string OutcomeHistory;
 
         public string id;
         public string status;
@@ -905,6 +906,7 @@ namespace Project333.Runtime.Application.Accounts
         public int ticketCostPaid;
         public string startedAt;
         public string rewardClaimedAt;
+        public string outcomeHistory;
 
         public string ResolvedId => string.IsNullOrWhiteSpace(Id) ? id : Id;
         public string ResolvedStatus => string.IsNullOrWhiteSpace(Status) ? status : Status;
@@ -914,6 +916,7 @@ namespace Project333.Runtime.Application.Accounts
         public int ResolvedTicketCostPaid => TicketCostPaid != 0 ? TicketCostPaid : ticketCostPaid;
         public string ResolvedStartedAt => string.IsNullOrWhiteSpace(StartedAt) ? startedAt : StartedAt;
         public string ResolvedRewardClaimedAt => string.IsNullOrWhiteSpace(RewardClaimedAt) ? rewardClaimedAt : RewardClaimedAt;
+        public string ResolvedOutcomeHistory => OutcomeHistory != null ? OutcomeHistory : outcomeHistory;
     }
 
     [Serializable]

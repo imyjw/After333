@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using Project333.Runtime.Application.Accounts;
+using Project333.Runtime.Presentation.Draft;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -6,8 +9,10 @@ namespace Project333.Runtime.Presentation.Startup
 {
     public sealed partial class GameStartSceneController
     {
-        private Image _profileIcon, _progressTrack, _progressFill;
-        private readonly Image[] _lossPips = new Image[3];
+        private Image _profileIcon;
+        private RectTransform _runHistoryRoot;
+        private readonly List<Image> _runHistoryIcons = new List<Image>();
+        private string _shownStartRunHistory;
         private Image _arrowTop, _arrowBottom;
 
         // Runtime only. Keep the editable scene, tutorial copy and the user's anchors intact.
@@ -45,19 +50,14 @@ namespace Project333.Runtime.Presentation.Startup
             _accountInfoText.resizeTextMaxSize = _accountInfoFontSize;
             _accountInfoText.resizeTextMinSize = 16;
             _accountInfoText.verticalOverflow = VerticalWrapMode.Truncate;
-            _progressTrack = StartMenuStyle.Decoration(_accountInfoPanel, "RunProgress",
-                new Vector2(0, 0), new Vector2(101, 17), new Vector2(309, 8), null, new Color32(66, 79, 101, 255));
-            _progressTrack.rectTransform.pivot = new Vector2(0, .5f);
-            _progressFill = StartMenuStyle.Decoration(_progressTrack.transform, "Wins",
-                new Vector2(0, .5f), Vector2.zero, Vector2.zero, null, StartMenuStyle.Gold);
-            _progressFill.rectTransform.pivot = new Vector2(0, .5f);
-            for (int i = 0; i < _lossPips.Length; i++)
-            {
-                var pip = StartMenuStyle.Decoration(_progressTrack.transform, "Loss" + i,
-                    new Vector2(1, .5f), new Vector2(29 + i * 26, 0), Vector2.one * 12, null, Color.white);
-                pip.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
-                _lossPips[i] = pip;
-            }
+            var historyObject = new GameObject("RunHistory", typeof(RectTransform));
+            _runHistoryRoot = historyObject.GetComponent<RectTransform>();
+            _runHistoryRoot.SetParent(_accountInfoPanel, false);
+            _runHistoryRoot.anchorMin = Vector2.zero;
+            _runHistoryRoot.anchorMax = Vector2.one;
+            _runHistoryRoot.offsetMin = Vector2.zero;
+            _runHistoryRoot.offsetMax = Vector2.zero;
+            _runHistoryRoot.gameObject.SetActive(false);
         }
 
         private Image ChevronPart(string part, float y, float angle)
@@ -68,25 +68,112 @@ namespace Project333.Runtime.Presentation.Startup
             return image;
         }
 
+        private static string ResolveStartMenuRunHistory()
+        {
+            if (AccountSessionState.ActiveRunOutcomeHistory != null)
+            {
+                return AccountSessionState.ActiveRunOutcomeHistory;
+            }
+
+            var wins = Math.Max(0, AccountSessionState.ActiveRunWins);
+            var losses = Math.Max(0, AccountSessionState.ActiveRunLosses);
+            if (wins == 0 && losses == 0)
+            {
+                return string.Empty;
+            }
+
+            if (!string.IsNullOrWhiteSpace(AccountSessionState.ActiveRunId) &&
+                string.Equals(DraftRunSessionState.ServerRunId, AccountSessionState.ActiveRunId, StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrEmpty(DraftRunSessionState.OutcomeHistory))
+            {
+                var local = AccountSessionState.NormalizeRunOutcomeHistory(DraftRunSessionState.OutcomeHistory);
+                int w = 0, l = 0;
+                for (int i = 0; i < local.Length; i++)
+                {
+                    if (local[i] == 'W') w++;
+                    else if (local[i] == 'L') l++;
+                }
+
+                if (w == wins && l == losses)
+                {
+                    return local;
+                }
+            }
+
+            return AccountSessionState.NormalizeRunOutcomeHistory(new string('W', wins) + new string('L', losses));
+        }
+
         private void RefreshMenuProgress()
         {
-            if (_progressTrack == null) return;
+            if (_runHistoryRoot == null) return;
             var available = CanOpenAccountProfile && !_isStartingRun && !_serverUnreachable && !_authFailed;
             _arrowTop.enabled = _arrowBottom.enabled = available;
             _profileIcon.enabled = available;
-            var showProgress = available && AccountSessionState.HasSavedDraftDeck && !_showDevelopmentSmokePanel;
-            _progressTrack.gameObject.SetActive(showProgress);
+            var isSavedDeckRun = available && AccountSessionState.HasSavedDraftDeck && !_showDevelopmentSmokePanel;
+            var history = isSavedDeckRun ? ResolveStartMenuRunHistory() : string.Empty;
+            var showMarkers = isSavedDeckRun && history.Length > 0;
+            _runHistoryRoot.gameObject.SetActive(showMarkers);
+
             var rect = _accountInfoText.rectTransform;
             rect.anchorMin = Vector2.zero;
             rect.anchorMax = Vector2.one;
-            rect.offsetMin = new Vector2(available ? 101 : 22, showProgress ? 27 : 8);
+            rect.offsetMin = new Vector2(available ? 101 : 22, showMarkers ? 56 : 8);
             rect.offsetMax = new Vector2(-55, -8);
-            if (!showProgress) return;
-            float fraction = Mathf.Clamp01(AccountSessionState.ActiveRunWins / 33f);
-            _progressFill.rectTransform.sizeDelta = new Vector2(_progressTrack.rectTransform.sizeDelta.x * fraction, 8);
-            for (var i = 0; i < _lossPips.Length; i++)
-                _lossPips[i].color = i < AccountSessionState.ActiveRunLosses
-                    ? new Color32(255, 91, 86, 255) : new Color32(102, 115, 139, 255);
+
+            if (!showMarkers)
+            {
+                _shownStartRunHistory = string.Empty;
+                return;
+            }
+
+            float panelWidth = _accountInfoPanel.rect.width > 1f ? _accountInfoPanel.rect.width : _accountInfoPanelSize.x;
+            float leftX = 101f;
+            float availWidth = Mathf.Max(80f, panelWidth - leftX - 55f);
+            bool twoRows = history.Length > 17;
+            float iconSize = twoRows ? 18f : 20f;
+            float stepX = twoRows ? 22f : 23f;
+            int cols = Mathf.Max(1, Mathf.FloorToInt((availWidth + (stepX - iconSize)) / stepX));
+            int rows = (history.Length + cols - 1) / cols;
+            float rowStepY = twoRows ? 22f : 24f;
+            float firstRowY = rows <= 1 ? 33f : 44f;
+
+            bool rebuildSprites = !string.Equals(_shownStartRunHistory, history, StringComparison.Ordinal);
+            _shownStartRunHistory = history;
+            while (_runHistoryIcons.Count < history.Length)
+            {
+                int idx = _runHistoryIcons.Count;
+                var icon = StartMenuStyle.Decoration(_runHistoryRoot, "Result" + idx, Vector2.zero,
+                    Vector2.zero, Vector2.one * iconSize, null, Color.white);
+                _runHistoryIcons.Add(icon);
+            }
+
+            for (int i = 0; i < _runHistoryIcons.Count; i++)
+            {
+                var icon = _runHistoryIcons[i];
+                if (i < history.Length)
+                {
+                    icon.gameObject.SetActive(true);
+                    if (rebuildSprites || icon.sprite == null)
+                    {
+                        icon.sprite = LobbyArt.Icon(history[i] == 'W' ? LobbyArt.Mark.WinStar : LobbyArt.Mark.LossCross);
+                        icon.color = Color.white;
+                    }
+                    int col = i % cols;
+                    int row = i / cols;
+                    int rowCount = Math.Min(cols, history.Length - row * cols);
+                    float rowWidth = (rowCount - 1) * stepX + iconSize;
+                    float rowStartX = leftX + (availWidth - rowWidth) * 0.5f;
+                    var iconRect = icon.rectTransform;
+                    iconRect.anchorMin = iconRect.anchorMax = Vector2.zero;
+                    iconRect.pivot = new Vector2(0.5f, 0.5f);
+                    iconRect.sizeDelta = new Vector2(iconSize, iconSize);
+                    iconRect.anchoredPosition = new Vector2(rowStartX + col * stepX + iconSize * 0.5f, firstRowY - row * rowStepY);
+                }
+                else
+                {
+                    icon.gameObject.SetActive(false);
+                }
+            }
         }
     }
 }

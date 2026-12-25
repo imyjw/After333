@@ -239,8 +239,10 @@ namespace Project333.Tests.EditMode
             SetSession("ActiveRunLosses", 1);
 
             var text = (string)Invoke(_start, "BuildAccountInfoText");
-            Assert.That(text, Is.EqualTo("테스터\n진행 중인 런 · 12승 1패"));
-            Assert.That(text, Does.Not.Contain("Server").And.Not.Contain("Active Run"));
+            Assert.That(text, Is.EqualTo("테스터"));
+            Assert.That(text, Does.Not.Contain("진행 중인 런").And.Not.Contain("Server").And.Not.Contain("Active Run"));
+            Assert.That((string)Invoke(_start, "BuildRunSummaryText"), Is.EqualTo("진행 중인 런 · 12승 1패"),
+                "Profile modal summary remains intact.");
 
             Set(_start, "_showDevelopmentSmokePanel", true);
             Assert.That((string)Invoke(_start, "BuildAccountInfoText"), Does.Contain("Server:"),
@@ -464,14 +466,58 @@ namespace Project333.Tests.EditMode
                 SetSession("ActiveDeckId", "deck");
                 SetSession("ActiveRunWins", 12);
                 SetSession("ActiveRunLosses", 1);
+                SetSession("ActiveRunOutcomeHistory", "WWLWWWWWWWWWW");
                 daily.RemainingAttempts = 0;
                 start.RefreshUiFromExternalState();
                 Assert.That(animator.NormalSprite.name, Is.EqualTo("StartIcon_Continue_Normal"));
-                Assert.That(((Image)Get(start, "_progressTrack")).gameObject.activeSelf, Is.True);
+                var accountPanel = (RectTransform)Get(start, "_accountInfoPanel");
+                Assert.That(accountPanel.Find("RunProgress"), Is.Null, "Progress bar and 3 loss pips are removed.");
+                var historyRoot = (RectTransform)Get(start, "_runHistoryRoot");
+                Assert.That(historyRoot.gameObject.activeSelf, Is.True);
+                Assert.That(((Text)Get(start, "_accountInfoText")).text, Does.Not.Contain("진행 중인 런"));
+                var r0 = historyRoot.Find("Result0").GetComponent<Image>();
+                var r1 = historyRoot.Find("Result1").GetComponent<Image>();
+                var r2 = historyRoot.Find("Result2").GetComponent<Image>();
+                var r12 = historyRoot.Find("Result12").GetComponent<Image>();
+                Assert.That(r0.sprite, Is.SameAs(r1.sprite), "1st and 2nd are wins (green star).");
+                Assert.That(r0.sprite, Is.Not.SameAs(r2.sprite), "3rd is loss (red X).");
+                Assert.That(r2.rectTransform.anchoredPosition.x, Is.GreaterThan(r1.rectTransform.anchoredPosition.x));
+                Assert.That(r12.gameObject.activeSelf, Is.True);
+                var panelWidth = accountPanel.rect.width > 1f ? accountPanel.rect.width : 560f;
+                var expectedContentCenterX = 101f + (panelWidth - 101f - 55f) * 0.5f;
+                var rowMidX = (r0.rectTransform.anchoredPosition.x + r12.rectTransform.anchoredPosition.x) * 0.5f;
+                Assert.That(rowMidX, Is.EqualTo(expectedContentCenterX).Within(0.5f),
+                    "Run history markers must be horizontally centered inside the account panel content area.");
+                Assert.That(r0.rectTransform.anchoredPosition.x - r0.rectTransform.sizeDelta.x * 0.5f, Is.GreaterThanOrEqualTo(101f),
+                    "Centered markers must stay clear of the left profile icon.");
+                Assert.That(r12.rectTransform.anchoredPosition.x + r12.rectTransform.sizeDelta.x * 0.5f, Is.LessThanOrEqualTo(panelWidth - 55f),
+                    "Centered markers must stay clear of the right chevron.");
                 Assert.That(((Image)Get(start, "_dailyDoneMark")).gameObject.activeSelf, Is.True);
                 Assert.That(start.DailyDungeonButton.interactable, Is.True);
                 Assert.That(((Text)Get(start, "_dailyDungeonButtonLabel")).text, Does.Contain("오늘 도전 완료"));
                 CaptureMenu(scene, logo, width, "continue");
+
+                // Also verify centering for a short history (2 markers) and a 2-row history (20 markers).
+                SetSession("ActiveRunWins", 1);
+                SetSession("ActiveRunLosses", 1);
+                SetSession("ActiveRunOutcomeHistory", "WL");
+                start.RefreshUiFromExternalState();
+                var shortMidX = (historyRoot.Find("Result0").GetComponent<RectTransform>().anchoredPosition.x +
+                                 historyRoot.Find("Result1").GetComponent<RectTransform>().anchoredPosition.x) * 0.5f;
+                Assert.That(shortMidX, Is.EqualTo(expectedContentCenterX).Within(0.5f));
+
+                SetSession("ActiveRunWins", 18);
+                SetSession("ActiveRunLosses", 2);
+                SetSession("ActiveRunOutcomeHistory", new string('W', 18) + "LL");
+                start.RefreshUiFromExternalState();
+                var row0MidX = (historyRoot.Find("Result0").GetComponent<RectTransform>().anchoredPosition.x +
+                                historyRoot.Find("Result17").GetComponent<RectTransform>().anchoredPosition.x) * 0.5f;
+                var row1MidX = (historyRoot.Find("Result18").GetComponent<RectTransform>().anchoredPosition.x +
+                                historyRoot.Find("Result19").GetComponent<RectTransform>().anchoredPosition.x) * 0.5f;
+                Assert.That(row0MidX, Is.EqualTo(expectedContentCenterX).Within(0.5f));
+                Assert.That(row1MidX, Is.EqualTo(expectedContentCenterX).Within(0.5f));
+                Assert.That(historyRoot.Find("Result18").GetComponent<RectTransform>().anchoredPosition.y,
+                    Is.LessThan(historyRoot.Find("Result0").GetComponent<RectTransform>().anchoredPosition.y));
 
                 SetSession("ActiveRunId", string.Empty);
                 SetSession("LatestRunId", run);

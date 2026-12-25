@@ -1,5 +1,4 @@
 using Project333.Runtime.Presentation.Localization;
-using Project333.Runtime.Presentation.OwnedCards;
 using Project333.Runtime.Presentation.Settings;
 using Project333.Runtime.Presentation.Tutorial;
 using TMPro;
@@ -55,8 +54,11 @@ namespace Project333.Runtime.Presentation.Battle
     {
         public const float MinimumDisplaySeconds = 3.2f;
         public const float AutoReturnDelaySeconds = 60f;
+        public const int BannerCanvasSortingOrder = 26000;
+        public const int ControlsCanvasSortingOrder = 26050;
         private const string ResourceRoot = "Project333/UI/BattleOutcomes/";
         private const string SoundResourceRoot = "Project333/Audio/BattleOutcomes/";
+        private const string PixelButtonResourcePath = "Project333/StartScene/PixelMenuButton";
         [SerializeField, Range(0f, 1f)] private float _victorySoundVolume = 0.65f;
         [SerializeField, Range(0f, 1f)] private float _defeatSoundVolume = 1f;
         private AudioSource _soundSource;
@@ -85,6 +87,9 @@ namespace Project333.Runtime.Presentation.Battle
         private Button _reviewButton;
         private Image _reviewButtonBg;
         private TMP_Text _reviewButtonLabel;
+        private TMP_Text _tapContinueHint;
+        private static Sprite s_pixelButtonSprite;
+        private static bool s_pixelButtonUsesSliced;
         private static BattleOutcomeBannerView s_reviewingInstance;
         private static BattleOutcomeBannerView s_continueRequestedInstance;
 
@@ -102,6 +107,7 @@ namespace Project333.Runtime.Presentation.Battle
         public bool HasRequestedContinue => _hasRequestedContinue;
         public Button ReviewCombatLogButton => _reviewButton;
         public Button DismissScreenButton => _dismissScreenButton;
+        public TMP_Text TapToContinueHintText => _tapContinueHint;
 
         public void Initialize()
         {
@@ -110,7 +116,9 @@ namespace Project333.Runtime.Presentation.Battle
             var canvas = gameObject.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.overrideSorting = true;
-            canvas.sortingOrder = 12000; // Below the tutorial dialogue/skip controls (32000).
+            // Above ResourceBarTextView (25000) so resource HUD dims with the battleground,
+            // while remaining below settings (30000), card preview (31000) and tutorial (32000).
+            canvas.sortingOrder = BannerCanvasSortingOrder;
             var scaler = gameObject.AddComponent<UnityEngine.UI.CanvasScaler>();
             scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
@@ -256,14 +264,14 @@ namespace Project333.Runtime.Presentation.Battle
             var canvas = host.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.overrideSorting = true;
-            canvas.sortingOrder = 12050;
+            canvas.sortingOrder = ControlsCanvasSortingOrder;
             var scaler = host.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = .5f;
             _reviewControlsRoot = host;
 
-            // User 2026-12-04: clicking anywhere outside "전투기록 보기" immediately returns to Draft.
+            // User 2026-12-04: clicking anywhere outside the log-review button immediately returns to Draft.
             var dismissGo = new GameObject("DismissScreenButton", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
             var dismissRect = (RectTransform)dismissGo.transform;
             dismissRect.SetParent(host.transform, false);
@@ -276,46 +284,72 @@ namespace Project333.Runtime.Presentation.Battle
             _dismissScreenButton.targetGraphic = dismissImg;
             _dismissScreenButton.onClick.AddListener(RequestContinue);
 
+            var pixelFont = ResolvePixelTmpFont();
+
             var btnGo = new GameObject("ReviewCombatLogButton", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
             var btnRect = (RectTransform)btnGo.transform;
             btnRect.SetParent(host.transform, false);
-            btnRect.anchorMin = new Vector2(.5f, 0f);
-            btnRect.anchorMax = new Vector2(.5f, 0f);
-            btnRect.pivot = new Vector2(.5f, 0f);
-            btnRect.anchoredPosition = new Vector2(0f, 46f);
-            btnRect.sizeDelta = new Vector2(216f, 52f);
+            btnRect.anchorMin = new Vector2(0f, 0f);
+            btnRect.anchorMax = new Vector2(0f, 0f);
+            btnRect.pivot = new Vector2(0f, 0f);
+            btnRect.anchoredPosition = new Vector2(178f, 28f);
+            btnRect.sizeDelta = new Vector2(244f, 66f);
 
             _reviewButtonBg = btnGo.GetComponent<Image>();
-            OwnedCardRoundedSprites.ApplySliced(_reviewButtonBg, OwnedCardRoundedSprites.Filled(14));
-            _reviewButtonBg.color = new Color(.08f, .17f, .30f, .86f);
+            _reviewButtonBg.sprite = ResolvePixelButtonSprite();
+            _reviewButtonBg.type = s_pixelButtonUsesSliced ? Image.Type.Sliced : Image.Type.Simple;
+            if (s_pixelButtonUsesSliced) _reviewButtonBg.pixelsPerUnitMultiplier = 0.5f;
+            _reviewButtonBg.preserveAspect = false;
+            _reviewButtonBg.color = Color.white;
             _reviewButtonBg.raycastTarget = true;
-
-            var borderGo = new GameObject("BorderRing", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-            var borderRect = (RectTransform)borderGo.transform;
-            borderRect.SetParent(btnRect, false);
-            Stretch(borderRect);
-            var borderImg = borderGo.GetComponent<Image>();
-            OwnedCardRoundedSprites.ApplySliced(borderImg, OwnedCardRoundedSprites.Ring(14, 2));
-            borderImg.color = new Color(.54f, .80f, 1f, .74f);
-            borderImg.raycastTarget = false;
 
             var labelGo = new GameObject("Label", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
             var labelRect = (RectTransform)labelGo.transform;
             labelRect.SetParent(btnRect, false);
-            Stretch(labelRect);
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = new Vector2(18f, 6f);
+            labelRect.offsetMax = new Vector2(-18f, -6f);
+            labelRect.localScale = Vector3.one;
             _reviewButtonLabel = labelGo.GetComponent<TMP_Text>();
-            var koreanFont = CombatLogTextView.ResolveRuntimeKoreanFontAsset();
-            if (koreanFont != null) _reviewButtonLabel.font = koreanFont;
-            else if (_font != null) _reviewButtonLabel.font = _font;
-            _reviewButtonLabel.fontSize = 22f;
-            _reviewButtonLabel.fontStyle = FontStyles.Bold;
+            if (pixelFont != null) _reviewButtonLabel.font = pixelFont;
+            _reviewButtonLabel.fontSize = 23f;
+            _reviewButtonLabel.fontStyle = FontStyles.Normal;
+            _reviewButtonLabel.textWrappingMode = TextWrappingModes.NoWrap;
             _reviewButtonLabel.alignment = TextAlignmentOptions.Midline;
-            _reviewButtonLabel.color = new Color(.94f, .98f, 1f, 1f);
+            _reviewButtonLabel.color = new Color(1f, 0.955f, 0.83f, 1f);
             _reviewButtonLabel.raycastTarget = false;
 
             _reviewButton = btnGo.GetComponent<Button>();
             _reviewButton.targetGraphic = _reviewButtonBg;
+            var colors = _reviewButton.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = new Color(1f, 0.99f, 0.88f, 1f);
+            colors.pressedColor = new Color(0.76f, 0.80f, 0.82f, 1f);
+            colors.selectedColor = Color.white;
+            colors.disabledColor = new Color(0.55f, 0.58f, 0.60f, 0.85f);
+            _reviewButton.colors = colors;
             _reviewButton.onClick.AddListener(ToggleCombatLogReview);
+
+            var hintGo = new GameObject("TapToContinueHint", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+            var hintRect = (RectTransform)hintGo.transform;
+            hintRect.SetParent(host.transform, false);
+            hintRect.anchorMin = new Vector2(1f, 0f);
+            hintRect.anchorMax = new Vector2(1f, 0f);
+            hintRect.pivot = new Vector2(1f, 0f);
+            hintRect.anchoredPosition = new Vector2(-34f, 24f);
+            hintRect.sizeDelta = new Vector2(460f, 34f);
+            hintRect.localScale = Vector3.one;
+            _tapContinueHint = hintGo.GetComponent<TMP_Text>();
+            if (pixelFont != null) _tapContinueHint.font = pixelFont;
+            _tapContinueHint.fontSize = 18f;
+            _tapContinueHint.fontStyle = FontStyles.Normal;
+            _tapContinueHint.alignment = TextAlignmentOptions.BottomRight;
+            _tapContinueHint.textWrappingMode = TextWrappingModes.NoWrap;
+            _tapContinueHint.overflowMode = TextOverflowModes.Overflow;
+            _tapContinueHint.color = new Color(0.92f, 0.90f, 0.82f, 1f);
+            _tapContinueHint.raycastTarget = false;
+            _tapContinueHint.richText = false;
         }
 
         private void SyncReviewControlsVisual()
@@ -338,8 +372,14 @@ namespace Project333.Runtime.Presentation.Battle
             if (_reviewButtonBg != null)
             {
                 _reviewButtonBg.color = _isReviewingCombatLog
-                    ? new Color(.14f, .38f, .52f, .94f)
-                    : new Color(.08f, .17f, .30f, .86f);
+                    ? new Color(0.78f, 0.97f, 1f, 1f)
+                    : Color.white;
+            }
+
+            if (_tapContinueHint != null)
+            {
+                _tapContinueHint.gameObject.SetActive(!_isReviewingCombatLog);
+                _tapContinueHint.text = After333Localization.T("battle.outcome_tap_to_continue");
             }
         }
 
@@ -414,6 +454,12 @@ namespace Project333.Runtime.Presentation.Battle
                 .66f * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / .4f)));
             _title.alpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((elapsed - .16f) / .27f));
             _accent.Animate(victory, elapsed);
+            if (_tapContinueHint != null)
+            {
+                var hintFade = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((elapsed - .30f) / .35f));
+                var pulse = .74f + .16f * Mathf.Sin(Mathf.Max(0f, elapsed - .30f) * 2.4f);
+                _tapContinueHint.alpha = hintFade * pulse;
+            }
         }
 
         private void OnRectTransformDimensionsChange()
@@ -486,6 +532,102 @@ namespace Project333.Runtime.Presentation.Battle
             var image = NewRect(name, parent).gameObject.AddComponent<UnityEngine.UI.Image>();
             image.raycastTarget = false;
             return image;
+        }
+
+        private TMP_FontAsset ResolvePixelTmpFont()
+        {
+            var pixelFont = CardFaceTmpResources.CardFontAsset;
+            if (pixelFont != null) return pixelFont;
+            var koreanFont = CombatLogTextView.ResolveRuntimeKoreanFontAsset();
+            return koreanFont != null ? koreanFont : _font;
+        }
+
+        private static Sprite ResolvePixelButtonSprite()
+        {
+            if (s_pixelButtonSprite != null) return s_pixelButtonSprite;
+            var authored = Resources.Load<Sprite>(PixelButtonResourcePath);
+            if (authored != null && authored.texture != null)
+            {
+                var tex = authored.texture;
+                if (tex.width >= 1857 && tex.height >= 688)
+                {
+                    // Tightly frame the opaque pixel-art border so hitbox and visual align 1:1.
+                    s_pixelButtonSprite = Sprite.Create(
+                        tex,
+                        new Rect(24f, 191f, 1833f, 497f),
+                        new Vector2(0.5f, 0.5f),
+                        100f,
+                        0,
+                        SpriteMeshType.FullRect);
+                    s_pixelButtonSprite.name = "BattleOutcomePixelButton";
+                    s_pixelButtonSprite.hideFlags = HideFlags.HideAndDontSave;
+                    s_pixelButtonUsesSliced = false;
+                    return s_pixelButtonSprite;
+                }
+
+                s_pixelButtonUsesSliced = false;
+                return authored;
+            }
+
+            s_pixelButtonUsesSliced = true;
+            s_pixelButtonSprite = BuildFallbackPixelButtonSprite();
+            return s_pixelButtonSprite;
+        }
+
+        private static Sprite BuildFallbackPixelButtonSprite()
+        {
+            const int size = 17;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = "BattleOutcomePixelButtonFallback_Tex",
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+
+            var clear = new Color32(0, 0, 0, 0);
+            var outline = new Color32(16, 10, 4, 255);
+            var rimHighlight = new Color32(252, 224, 126, 255);
+            var rimMain = new Color32(216, 168, 54, 255);
+            var rimShadow = new Color32(132, 88, 22, 255);
+            var innerTrench = new Color32(9, 40, 52, 246);
+            var rivet = new Color32(255, 232, 148, 255);
+            var fillTop = new Color32(13, 66, 82, 242);
+            var fillBottom = new Color32(7, 41, 54, 246);
+
+            for (var y = 0; y < size; y++)
+            {
+                var fillRow = Color32.Lerp(fillBottom, fillTop, (float)y / (size - 1));
+                for (var x = 0; x < size; x++)
+                {
+                    var dx = Mathf.Min(x, size - 1 - x);
+                    var dy = Mathf.Min(y, size - 1 - y);
+                    var corner = dx + dy;
+
+                    Color32 px;
+                    if (corner < 2) px = clear;
+                    else if (corner == 2 || dx == 0 || dy == 0) px = outline;
+                    else if (corner == 3 || dx == 1 || dy == 1)
+                        px = y == size - 2 ? rimHighlight : (y == 1 ? rimShadow : rimMain);
+                    else if (corner == 4 || dx == 2 || dy == 2) px = innerTrench;
+                    else if (dx == 3 && dy == 3) px = rivet;
+                    else px = fillRow;
+                    texture.SetPixel(x, y, px);
+                }
+            }
+
+            texture.Apply(false, true);
+            var sprite = Sprite.Create(
+                texture,
+                new Rect(0f, 0f, size, size),
+                new Vector2(0.5f, 0.5f),
+                100f,
+                0,
+                SpriteMeshType.FullRect,
+                new Vector4(5f, 5f, 5f, 5f));
+            sprite.name = "BattleOutcomePixelButtonFallback";
+            sprite.hideFlags = HideFlags.HideAndDontSave;
+            return sprite;
         }
 
         private static void Stretch(RectTransform rect)

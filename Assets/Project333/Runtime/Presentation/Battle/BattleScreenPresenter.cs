@@ -20,6 +20,7 @@ namespace Project333.Runtime.Presentation.Battle
     {
         [SerializeField, HideInInspector] private int _editableUiVersion;
         public int EditableUiVersion => _editableUiVersion;
+        public Image BackgroundImage => _backgroundImage;
 
         private const string DefaultBackgroundResourcePath = "Project333/BattleScene/BattleBackground";
         private const string RuntimeBackgroundCanvasName = "BattleSceneBackgroundCanvas";
@@ -45,6 +46,7 @@ namespace Project333.Runtime.Presentation.Battle
         [SerializeField] private BattleMulliganOverlayPresenter _mulliganOverlayPresenter;
         [SerializeField] private Button _endTurnButton;
         [SerializeField, HideInInspector] private int _endTurnButtonVisualVersion;
+        private BattleEndTurnButtonView _endTurnButtonView;
         [SerializeField] private Image _backgroundImage;
         [SerializeField] private Sprite _backgroundSprite;
         [SerializeField] private string _backgroundResourcePath = DefaultBackgroundResourcePath;
@@ -145,6 +147,12 @@ namespace Project333.Runtime.Presentation.Battle
         {
             if (_endTurnButton == null) return;
             PreserveExpandedHand.Attach(_endTurnButton.gameObject);
+            if (UnityEngine.Application.isPlaying)
+            {
+                _endTurnButtonView = BattleEndTurnButtonView.Attach(_endTurnButton);
+                return;
+            }
+
             if (_endTurnButtonVisualVersion >= 1) return;
             var sprite = Resources.Load<Sprite>("Project333/UI/PixelEndTurnButtonFinal");
             var image = _endTurnButton.GetComponent<Image>();
@@ -283,6 +291,7 @@ namespace Project333.Runtime.Presentation.Battle
             _opponentHandPresenter?.Present(battleState?.AI.Hand);
             _opponentDeckPresenter?.Present(battleState?.AI.Deck);
             _playerDeckPresenter?.Present(battleState?.Player.Deck);
+            _playerDeckPresenter?.SetHandFullWarning(IsPlayerHandFull(battleState));
             _resourceBarPresenter?.Present(battleState);
             if (_resourceGainSoundDetector.Observe(battleState)) PlayResourceGainSound();
             PresentMulliganControls(battleState);
@@ -309,7 +318,16 @@ namespace Project333.Runtime.Presentation.Battle
             _handPresenter.Present(battleState.Player.Hand,
                 Project333.Runtime.Application.Services.SpellPowerRules.GetTotal(battleState, PlayerId.Player));
             _playerDeckPresenter?.Present(battleState.Player.Deck);
+            _playerDeckPresenter?.SetHandFullWarning(IsPlayerHandFull(battleState));
             return true;
+        }
+
+        private static bool IsPlayerHandFull(BattleState battleState)
+        {
+            return battleState != null &&
+                   battleState.Phase != PhaseType.Mulligan &&
+                   battleState.Player != null &&
+                   battleState.Player.Hand.Count >= battleState.Player.MaxHandSize;
         }
 
         public void QueueTemporaryReplicateExpiry() => _handPresenter?.QueueTemporaryReplicateExpiry();
@@ -492,12 +510,34 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void RefreshEndTurnInteractable()
         {
-            if (_endTurnButton != null)
-                _endTurnButton.interactable = _battleBootstrapper != null && _battleBootstrapper.CanPlayerEndTurn;
+            if (_endTurnButton == null) return;
+            var canEndTurn = _battleBootstrapper != null && _battleBootstrapper.CanPlayerEndTurn;
+            if (_endTurnButton.interactable != canEndTurn)
+            {
+                _endTurnButton.interactable = canEndTurn;
+            }
+
+            if (_endTurnButtonView == null)
+            {
+                _endTurnButtonView = _endTurnButton.GetComponent<BattleEndTurnButtonView>();
+            }
+
+            _endTurnButtonView?.SetInteractableState(canEndTurn);
         }
 
         public void EndTurnFromUi()
         {
+            var canEndTurn = _battleBootstrapper != null && _battleBootstrapper.CanPlayerEndTurn;
+            if (canEndTurn)
+            {
+                if (_endTurnButtonView == null && _endTurnButton != null)
+                {
+                    _endTurnButtonView = _endTurnButton.GetComponent<BattleEndTurnButtonView>();
+                }
+
+                _endTurnButtonView?.TriggerRequestPressFeedback();
+            }
+
             _battleBootstrapper?.EndTurn();
             RefreshEndTurnInteractable();
         }

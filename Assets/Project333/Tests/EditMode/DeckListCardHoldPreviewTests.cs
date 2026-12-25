@@ -471,6 +471,76 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
+        public void NameCostColumns_LobbyStarsSitImmediatelyRightOfCardName()
+        {
+            var levels = (Dictionary<string, int>)typeof(Project333.Runtime.Application.Accounts.AccountSessionState)
+                .GetField("OwnedCardUpgradeLevels", BindingFlags.Static | BindingFlags.NonPublic)
+                .GetValue(null);
+            var saved = new Dictionary<string, int>(levels, StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                AddCard("long_upgraded", "Bravo Charlie Delta", 2);
+                levels.Clear();
+                levels["cheap"] = 2;
+                levels["long_upgraded"] = 3;
+                levels["expensive"] = 0;
+
+                _text.fontSize = 32;
+                _text.rectTransform.sizeDelta = new Vector2(700f, 2000f);
+                DeckListCardHoldPreview.Configure(_text, new[] { "cheap", "long_upgraded", "expensive" },
+                    id => _cards[id], "Empty", namesAndCostsOnly: true, showCosts: false);
+                var columns = _text.GetComponent<DeckListColumnsView>();
+                typeof(DeckListColumnsView)
+                    .GetMethod("ShowLobbyStars", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Invoke(columns, null);
+                Canvas.ForceUpdateCanvases();
+
+                var shortRow = _text.transform.GetChild(0);      // cheap (cost 1, Lv.2)
+                var longRow = _text.transform.GetChild(1);       // long_upgraded (cost 2, Lv.3)
+                var unupgradedRow = _text.transform.GetChild(2); // expensive (cost 9, Lv.0)
+
+                var shortName = shortRow.Find("CardName").GetComponent<Text>();
+                var shortStar0 = shortRow.Find("Upgrade0") as RectTransform;
+                var shortStar1 = shortRow.Find("Upgrade1") as RectTransform;
+                var shortStar2 = shortRow.Find("Upgrade2");
+                Assert.That(shortStar0, Is.Not.Null);
+                Assert.That(shortStar1, Is.Not.Null);
+                Assert.That(shortStar0.gameObject.activeSelf, Is.True);
+                Assert.That(shortStar1.gameObject.activeSelf, Is.True);
+                Assert.That(shortStar2 == null || !shortStar2.gameObject.activeSelf, Is.True);
+
+                var shortTextRight = shortName.rectTransform.anchoredPosition.x + Mathf.Ceil(shortName.preferredWidth);
+                Assert.That(shortStar0.anchoredPosition.x - shortTextRight, Is.InRange(4f, 16f),
+                    "Stars must sit immediately to the right of the card name, not pinned to the far right.");
+                Assert.That(shortStar1.anchoredPosition.x, Is.GreaterThan(shortStar0.anchoredPosition.x));
+                Assert.That(shortStar1.anchoredPosition.x + shortStar1.sizeDelta.x, Is.LessThan(500f));
+
+                var longName = longRow.Find("CardName").GetComponent<Text>();
+                var longStar0 = longRow.Find("Upgrade0") as RectTransform;
+                var longStar2 = longRow.Find("Upgrade2") as RectTransform;
+                Assert.That(longStar0, Is.Not.Null);
+                Assert.That(longStar2, Is.Not.Null);
+                var longTextRight = longName.rectTransform.anchoredPosition.x + Mathf.Ceil(longName.preferredWidth);
+                Assert.That(longStar0.anchoredPosition.x - longTextRight, Is.InRange(4f, 16f));
+                Assert.That(longStar0.anchoredPosition.x, Is.GreaterThan(shortStar0.anchoredPosition.x),
+                    "Longer card names push their stars further right than shorter card names.");
+                Assert.That(longStar2.anchoredPosition.x + longStar2.sizeDelta.x, Is.LessThanOrEqualTo(700f));
+
+                Assert.That(unupgradedRow.Find("Upgrade0"), Is.Null);
+
+                // Narrow width keeps stars inside row bounds without clipping.
+                _text.rectTransform.sizeDelta = new Vector2(260f, 2000f);
+                columns.RefreshLayout();
+                Assert.That(longStar2.anchoredPosition.x + longStar2.sizeDelta.x, Is.LessThanOrEqualTo(260f));
+            }
+            finally
+            {
+                levels.Clear();
+                foreach (var entry in saved) levels[entry.Key] = entry.Value;
+            }
+        }
+
+        [Test]
         public void NameCostColumns_WrappedNamesHaveEnoughHeightAndDoNotOverlapCostColumn()
         {
             AddCard("long", "Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliet Kilo Lima", 0); // cheaper than "cheap": first row

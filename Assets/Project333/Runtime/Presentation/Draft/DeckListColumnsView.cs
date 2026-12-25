@@ -20,6 +20,7 @@ namespace Project333.Runtime.Presentation.Draft
             public Image Rarity;
             public Image Background;
             public float IconWidth;
+            public int LobbyStarLevel;
             public string CostKey;
         }
 
@@ -141,15 +142,16 @@ namespace Project333.Runtime.Presentation.Draft
             foreach (var row in _rows)
             {
                 int level = Mathf.Clamp(Project333.Runtime.Application.Accounts.AccountSessionState.GetOwnedCardUpgradeLevel(row.CardId),0,3);
-                row.IconWidth = level > 0 ? 16 + level*25 : 0;
+                row.LobbyStarLevel = level;
+                row.IconWidth = 0f;
                 for (int i=0; i<3; i++)
                 {
                     string name = "Upgrade"+i;
                     var star = row.Rect.Find(name);
                     if (star != null) star.gameObject.SetActive(i<level);
                     else if (i<level)
-                        Startup.StartMenuStyle.Decoration(row.Rect,name,Vector2.one,
-                            new Vector2(-27-25*i,-17),Vector2.one*23,DraftOverlayPresenter.StarSprite,Color.white);
+                        Startup.StartMenuStyle.Decoration(row.Rect,name,new Vector2(0f,1f),
+                            Vector2.zero,Vector2.one*23,DraftOverlayPresenter.StarSprite,Color.white);
                 }
             }
             RefreshLayout();
@@ -254,9 +256,18 @@ namespace Project333.Runtime.Presentation.Draft
                 var top = 0f;
                 foreach (var row in _rows)
                 {
-                    var reserved = Mathf.Max(row.IconWidth,costWidth);
-                    nameWidth = Mathf.Max(1,width-reserved-(reserved>0?12:0)-nameLeft);
-                    if (width < 350 && row.IconWidth > 0) row.Name.fontSize = Mathf.Min(26,_source.fontSize);
+                    var starSize = Mathf.Clamp(Mathf.Round(fontSize * 0.72f), 16f, 24f);
+                    var starStep = starSize + 2f;
+                    var starGap = Mathf.Round(fontSize * 0.30f);
+                    var starBlockWidth = row.LobbyStarLevel > 0
+                        ? starGap + (row.LobbyStarLevel - 1) * starStep + starSize
+                        : 0f;
+                    var rightReserve = Mathf.Max(row.IconWidth, costWidth);
+                    var reserved = Mathf.Max(
+                        rightReserve > 0f ? rightReserve + 12f : 0f,
+                        starBlockWidth > 0f ? starBlockWidth + 4f : 0f);
+                    nameWidth = Mathf.Max(1f, width - reserved - nameLeft);
+                    if (width < 350 && (row.IconWidth > 0 || row.LobbyStarLevel > 0)) row.Name.fontSize = Mathf.Min(26, _source.fontSize);
                     row.Name.horizontalOverflow = HorizontalWrapMode.Wrap;
                     row.Cost.horizontalOverflow = HorizontalWrapMode.Overflow;
                     Position(row.Name.rectTransform, nameLeft, 0f, nameWidth, 1f);
@@ -264,12 +275,31 @@ namespace Project333.Runtime.Presentation.Draft
                     Position(row.Rect, 0f, -top, width, height);
                     Position(row.Name.rectTransform, nameLeft, 0f, nameWidth, height);
                     Position(row.Cost.rectTransform, width - costWidth, 0f, costWidth, height);
+                    var lineHeight = Mathf.Min(height, Mathf.Ceil(row.Name.fontSize * 1.15f));
                     if (row.Rarity != null)
                     {
                         // Centered on the first text line, left of the "Nx" count.
-                        var lineHeight = Mathf.Min(height, Mathf.Ceil(fontSize * 1.15f));
                         var stripHeight = Mathf.Min(lineHeight, Mathf.Round(fontSize * .9f));
                         Position(row.Rarity.rectTransform, 0f, -Mathf.Round((lineHeight - stripHeight) * .5f), stripWidth, stripHeight);
+                    }
+                    if (row.LobbyStarLevel > 0)
+                    {
+                        var effectiveStarSize = Mathf.Clamp(Mathf.Round(row.Name.fontSize * 0.72f), 16f, 24f);
+                        var effectiveStarStep = effectiveStarSize + 2f;
+                        var effectiveStarGap = Mathf.Round(row.Name.fontSize * 0.30f);
+                        var measuredNameWidth = Mathf.Min(nameWidth, Mathf.Ceil(row.Name.preferredWidth));
+                        var maxStartX = Mathf.Max(nameLeft, width - 4f - (row.LobbyStarLevel - 1) * effectiveStarStep - effectiveStarSize);
+                        var firstStarX = Mathf.Min(nameLeft + measuredNameWidth + effectiveStarGap, maxStartX);
+                        var starCenterY = -Mathf.Round(lineHeight * 0.5f);
+                        for (var i = 0; i < row.LobbyStarLevel; i++)
+                        {
+                            var star = row.Rect.Find("Upgrade" + i) as RectTransform;
+                            if (star == null) continue;
+                            star.anchorMin = star.anchorMax = new Vector2(0f, 1f);
+                            star.pivot = new Vector2(0f, 0.5f);
+                            star.sizeDelta = Vector2.one * effectiveStarSize;
+                            star.anchoredPosition = new Vector2(firstStarX + i * effectiveStarStep, starCenterY);
+                        }
                     }
                     top += height + 4f;
                 }

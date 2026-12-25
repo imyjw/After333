@@ -218,6 +218,52 @@ namespace Project333.Tests.EditMode
             Assert.That(fragileAssassin.IsAlive, Is.False);
         }
 
+        [Test]
+        public void Assassin_CounterattackKillAndSurvive_EntersHiding_AndSuppressedDoesNot()
+        {
+            var provider = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(DataPath)).CreateProvider();
+
+            // Case 1: Revealed Assassin (25/10) survives GoldMiner (3/15) melee attack and kills via counterattack -> hides.
+            var state1 = CreateBattleState();
+            var coord = new TileCoord(1, 0);
+            var assassin = SummonReadyAssassin(state1, provider, coord);
+            Assert.That(assassin.IsHiding, Is.False);
+            var miner = new UnitState(
+                "ai-miner", "GoldMiner", PlayerId.AI, coord,
+                AttackType.Melee, 3, 15, true, false, 0, races: new[] { UnitRace.Human });
+            miner.HasSummoningSickness = false;
+            miner.WasSummonedThisTurn = false;
+            miner.RemainingAttacksThisTurn = 1;
+            state1.AIBoard.Place(coord, miner);
+            state1.RestoreRuntimeState(2, PlayerId.AI, PhaseType.Main);
+
+            new AttackService().Attack(state1, PlayerId.AI, coord, coord);
+
+            Assert.That(miner.IsAlive, Is.False);
+            Assert.That(assassin.IsAlive, Is.True);
+            Assert.That(assassin.CurrentHp, Is.EqualTo(7));
+            Assert.That(assassin.IsHiding, Is.True);
+
+            // Case 2: Silenced Assassin kills via counterattack -> does not hide.
+            var state2 = CreateBattleState();
+            var silencedAssassin = SummonReadyAssassin(state2, provider, coord);
+            silencedAssassin.ApplyErasure();
+            var miner2 = new UnitState(
+                "ai-miner-2", "GoldMiner", PlayerId.AI, coord,
+                AttackType.Melee, 3, 15, true, false, 0, races: new[] { UnitRace.Human });
+            miner2.HasSummoningSickness = false;
+            miner2.WasSummonedThisTurn = false;
+            miner2.RemainingAttacksThisTurn = 1;
+            state2.AIBoard.Place(coord, miner2);
+            state2.RestoreRuntimeState(2, PlayerId.AI, PhaseType.Main);
+
+            new AttackService().Attack(state2, PlayerId.AI, coord, coord);
+
+            Assert.That(miner2.IsAlive, Is.False);
+            Assert.That(silencedAssassin.IsAlive, Is.True);
+            Assert.That(silencedAssassin.IsHiding, Is.False);
+        }
+
         private static UnitState SummonReadyAssassin(
             BattleState state,
             ICardDefinitionProvider provider,

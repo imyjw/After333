@@ -13,13 +13,15 @@ namespace Project333.Runtime.Presentation.Draft
     public sealed partial class DraftSceneController
     {
         private Material _mapLight;
-        private Vector2 _viewSize;
+        private Vector2 _viewSize, _recordSize;
 
         private bool IsPreparation => !IsTutorialPracticeMode && gameObject.scene.name == "Draft_VSlice";
         private static string Lobby(string key) => After333Localization.T("draft.lobby_"+key);
-        private Text _resetClock, _wins, _losses, _progress, _outcome, _hint, _deckTitle, _heading, _mode;
-        private Image _resultIcon, _dailyIcon, _thumb, _above, _below, _glint, _velvet;
-        private RectTransform _progressFill, _summary, _recordRoot;
+        private Text _resetClock, _wins, _losses, _lastCaption, _outcome, _hint, _deckTitle, _heading, _mode;
+        private Image _winIcon, _lossIcon, _resultIcon, _dailyIcon, _thumb, _above, _below, _glint, _velvet;
+        private RectTransform _summary, _recordRoot, _historyRoot;
+        private readonly List<Image> _historyIcons = new List<Image>();
+        private string _shownHistory;
         private Button _retryStatus;
         private bool _retryMatch, _inDaily, _retrying;
         private DraftBattleOutcome? _shownOutcome;
@@ -139,16 +141,25 @@ namespace Project333.Runtime.Presentation.Draft
             _recordRoot=new GameObject("Score",typeof(RectTransform)).GetComponent<RectTransform>();
             _recordRoot.SetParent(run,false);
             Place(_recordRoot,0,0,1,1);
-            Style.Decoration(_recordRoot,"Win",new Vector2(.13f,.63f),Vector2.zero,new Vector2(108,52),Icon(Mark.Win),Color.white);
-            Style.Decoration(_recordRoot,"Loss",new Vector2(.40f,.63f),Vector2.zero,new Vector2(108,52),Icon(Mark.Loss),Color.white);
-            _wins=Label(_recordRoot,"Wins",LobbyFont,40,Style.Gold,.22f,.48f,.30f,.78f);
-            _losses=Label(_recordRoot,"Losses",LobbyFont,40,new Color(1,.57f,.52f),.49f,.48f,.56f,.78f);
-            _progress=Label(_recordRoot,"Goal",LobbyFont,24,Cream,.57f,.48f,.96f,.78f,TextAnchor.MiddleRight);
-            var track=Style.Decoration(_recordRoot,"Track",Vector2.zero,Vector2.zero,Vector2.one,null,new Color(.19f,.29f,.32f));
-            Place(track.rectTransform,.045f,.38f,.955f,.42f);
-            _progressFill=Style.Decoration(track.rectTransform,"Progress",Vector2.zero,Vector2.zero,Vector2.one,null,Style.Gold).rectTransform;
-            _resultIcon=Style.Decoration(_recordRoot,"Result",new Vector2(.34f,.19f),Vector2.zero,new Vector2(81,39),null,Color.white);
-            _outcome=Label(_recordRoot,"Outcome",LobbyFont,27,Cream,.455f,.04f,.98f,.33f,TextAnchor.MiddleLeft);
+            _winIcon=Style.Decoration(_recordRoot,"Win",new Vector2(0f,.57f),Vector2.zero,new Vector2(108,52),Icon(Mark.Win),Color.white);
+            _winIcon.rectTransform.pivot=new Vector2(0f,.5f);
+            _lossIcon=Style.Decoration(_recordRoot,"Loss",new Vector2(0f,.57f),Vector2.zero,new Vector2(108,52),Icon(Mark.Loss),Color.white);
+            _lossIcon.rectTransform.pivot=new Vector2(0f,.5f);
+            _wins=Label(_recordRoot,"Wins",LobbyFont,40,Style.Gold,0f,.57f,0f,.57f,TextAnchor.MiddleLeft);
+            _wins.rectTransform.pivot=new Vector2(0f,.5f);
+            _losses=Label(_recordRoot,"Losses",LobbyFont,40,new Color(1,.57f,.52f),0f,.57f,0f,.57f,TextAnchor.MiddleLeft);
+            _losses.rectTransform.pivot=new Vector2(0f,.5f);
+            _lastCaption=Label(_recordRoot,"Last",LobbyFont,24,new Color(.65f,.8f,.8f),0f,.22f,0f,.22f,TextAnchor.MiddleLeft);
+            _lastCaption.rectTransform.pivot=new Vector2(0f,.5f);
+            _lastCaption.resizeTextForBestFit=false;
+            _lastCaption.horizontalOverflow=HorizontalWrapMode.Overflow;
+            _lastCaption.verticalOverflow=VerticalWrapMode.Overflow;
+            _resultIcon=Style.Decoration(_recordRoot,"Result",new Vector2(0f,.22f),Vector2.zero,new Vector2(81,39),null,Color.white);
+            _outcome=Label(_recordRoot,"Outcome",LobbyFont,26,Cream,0f,.22f,0f,.22f,TextAnchor.MiddleLeft);
+            _outcome.rectTransform.pivot=new Vector2(0f,.5f);
+            _historyRoot=new GameObject("History",typeof(RectTransform)).GetComponent<RectTransform>();
+            _historyRoot.SetParent(_recordRoot,false);
+            Place(_historyRoot,0,0,1,1);
             _dailyIcon=Style.Decoration(run,"Dungeon",new Vector2(.90f,.86f),Vector2.zero,Vector2.one*34,null,Style.Gold);
             var pvp=(RectTransform)_startPvpBattleButton.transform;
             var bonus=(RectTransform)_startPveBattleButton.transform;
@@ -226,23 +237,26 @@ namespace Project333.Runtime.Presentation.Draft
                 int w=DraftRunSessionState.Wins;
                 _wins.text=w.ToString();
                 _losses.text=DraftRunSessionState.Losses.ToString();
-                _progress.text=ended?Lobby("end"):After333Localization.Tf("draft.lobby_progress",Math.Max(0,33-w));
-                Place(_progressFill,0,0,Mathf.Clamp01(w/33f),1);
                 var outcome=DraftRunSessionState.LobbyOutcome;
                 if (_shownOutcome!=outcome)
                 {
                     _shownOutcome=outcome;
                     _showResultAt=Time.unscaledTime;
                 }
-                var caption=_recordRoot.Find("Last");
-                if(caption==null) caption=Label(_recordRoot,"Last",LobbyFont,21,new Color(.65f,.8f,.8f),.045f,.04f,.26f,.33f,TextAnchor.MiddleLeft).transform;
-                caption.GetComponent<Text>().text=outcome.HasValue?Lobby("last"):"";
+                _lastCaption.text=outcome.HasValue?Lobby("last")+":":string.Empty;
                 bool win=outcome==DraftBattleOutcome.Victory;
                 bool draw=outcome==DraftBattleOutcome.Draw;
                 _resultIcon.enabled=outcome.HasValue;
                 _resultIcon.sprite=Icon(win?Mark.Win:draw?Mark.Scale:Mark.Loss);
-                _outcome.text=outcome.HasValue?Lobby(win?"win":draw?"draw":"loss"):"";
-                if(win && DraftRunSessionState.BonusGold>0) _outcome.text+=" +"+DraftRunSessionState.BonusGold+" GOLD";
+                _outcome.text=!outcome.HasValue
+                    ? string.Empty
+                    : draw
+                        ? Lobby("draw")
+                        : win && DraftRunSessionState.BonusGold>0
+                            ? "+"+DraftRunSessionState.BonusGold+" GOLD"
+                            : string.Empty;
+                RefreshRunHistoryIcons(DraftRunSessionState.OutcomeHistory);
+                LayoutRecordPanel(outcome);
             }
 
             int n=cards?.Count??0;
@@ -279,6 +293,117 @@ namespace Project333.Runtime.Presentation.Draft
                 DailyDungeonSessionState.FormatTimeUntil(_dailyStatus.NextResetUtc,DailyServerNow()));
         }
 
+        private void RefreshRunHistoryIcons(string history)
+        {
+            var normalized = history ?? string.Empty;
+            if (string.Equals(_shownHistory, normalized, StringComparison.Ordinal)) return;
+            _shownHistory = normalized;
+            if (_historyRoot == null) return;
+            while (_historyIcons.Count < normalized.Length)
+            {
+                int idx = _historyIcons.Count;
+                var img = Style.Decoration(_historyRoot, "Result" + idx, new Vector2(0f, .57f), Vector2.zero,
+                    Vector2.one * 22f, null, Color.white);
+                _historyIcons.Add(img);
+            }
+            for (int i = 0; i < _historyIcons.Count; i++)
+            {
+                var img = _historyIcons[i];
+                if (i < normalized.Length)
+                {
+                    img.gameObject.SetActive(true);
+                    img.sprite = Icon(normalized[i] == 'W' ? Mark.WinStar : Mark.LossCross);
+                    img.color = Color.white;
+                }
+                else
+                {
+                    img.gameObject.SetActive(false);
+                }
+            }
+        }
+
+        private void LayoutRecordPanel(DraftBattleOutcome? outcome)
+        {
+            if (_recordRoot == null) return;
+            var rectSize = _recordRoot.rect.size;
+            _recordSize = rectSize;
+            float panelWidth = rectSize.x > 1f ? rectSize.x : 816f;
+            float leftMargin = Mathf.Round(panelWidth * 0.045f);
+
+            if (_winIcon != null)
+            {
+                _winIcon.rectTransform.anchoredPosition = new Vector2(leftMargin, 0f);
+                _winIcon.rectTransform.sizeDelta = new Vector2(108f, 52f);
+            }
+            if (_wins != null)
+            {
+                _wins.rectTransform.anchoredPosition = new Vector2(leftMargin + 118f, 0f);
+                _wins.rectTransform.sizeDelta = new Vector2(58f, 56f);
+            }
+            if (_lossIcon != null)
+            {
+                _lossIcon.rectTransform.anchoredPosition = new Vector2(leftMargin + 186f, 0f);
+                _lossIcon.rectTransform.sizeDelta = new Vector2(108f, 52f);
+            }
+            if (_losses != null)
+            {
+                _losses.rectTransform.anchoredPosition = new Vector2(leftMargin + 304f, 0f);
+                _losses.rectTransform.sizeDelta = new Vector2(44f, 56f);
+            }
+
+            int historyCount = _shownHistory != null ? _shownHistory.Length : 0;
+            if (historyCount > 0 && _historyRoot != null)
+            {
+                float historyLeft = leftMargin + 356f;
+                float availWidth = Mathf.Max(60f, panelWidth - leftMargin - historyLeft);
+                float iconSize = availWidth >= 260f ? 22f : 20f;
+                float step = iconSize + 4f;
+                int cols = Mathf.Max(1, Mathf.FloorToInt((availWidth + 4f) / step));
+                int rows = (historyCount + cols - 1) / cols;
+                float topY = rows == 1 ? 0f : rows == 2 ? step * 0.5f : 18f;
+                for (int i = 0; i < historyCount && i < _historyIcons.Count; i++)
+                {
+                    int col = i % cols;
+                    int row = i / cols;
+                    var rt = _historyIcons[i].rectTransform;
+                    rt.anchorMin = rt.anchorMax = new Vector2(0f, .57f);
+                    rt.pivot = new Vector2(.5f, .5f);
+                    rt.sizeDelta = new Vector2(iconSize, iconSize);
+                    rt.anchoredPosition = new Vector2(
+                        historyLeft + col * step + iconSize * 0.5f,
+                        topY - row * step);
+                }
+            }
+
+            float captionWidth = _lastCaption != null && !string.IsNullOrEmpty(_lastCaption.text)
+                ? Mathf.Ceil(_lastCaption.preferredWidth)
+                : 0f;
+            if (_lastCaption != null)
+            {
+                _lastCaption.rectTransform.anchoredPosition = new Vector2(leftMargin, 0f);
+                _lastCaption.rectTransform.sizeDelta = new Vector2(captionWidth + 4f, 44f);
+            }
+
+            bool isDraw = outcome == DraftBattleOutcome.Draw;
+            float iconWidth = isDraw ? 39f : 81f;
+            const float iconHeight = 39f;
+            const float gapAfterColon = 12f;
+            const float gapAfterIcon = 12f;
+            if (_resultIcon != null)
+            {
+                _resultIcon.rectTransform.sizeDelta = new Vector2(iconWidth, iconHeight);
+                _resultIcon.rectTransform.anchoredPosition = new Vector2(
+                    leftMargin + captionWidth + gapAfterColon + iconWidth * 0.5f, 0f);
+            }
+            if (_outcome != null)
+            {
+                float outcomeLeft = leftMargin + captionWidth + gapAfterColon + iconWidth + gapAfterIcon;
+                float outcomeWidth = Mathf.Max(60f, panelWidth - leftMargin - outcomeLeft);
+                _outcome.rectTransform.anchoredPosition = new Vector2(outcomeLeft, 0f);
+                _outcome.rectTransform.sizeDelta = new Vector2(outcomeWidth, 44f);
+            }
+        }
+
         private void AnimateLobby()
         {
             if (_glint==null) return;
@@ -289,6 +414,12 @@ namespace Project333.Runtime.Presentation.Draft
                 _runtimeDeckPanelText.GetComponent<DeckListColumnsView>()?.RefreshLayout();
                 RefreshRuntimeDeckPanelScrollLayout(false);
                 UpdateEdges(Vector2.zero);
+            }
+            if (!_inDaily && _recordRoot != null)
+            {
+                var recordSize = _recordRoot.rect.size;
+                if (recordSize != _recordSize && recordSize.x > 1f && recordSize.y > 1f)
+                    LayoutRecordPanel(DraftRunSessionState.LobbyOutcome);
             }
             _glint.enabled=_startPvpBattleButton.interactable;
             if (_inDaily) return;

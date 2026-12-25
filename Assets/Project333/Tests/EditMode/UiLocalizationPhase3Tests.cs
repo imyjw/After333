@@ -255,11 +255,116 @@ namespace Project333.Tests.EditMode
                     });
                     Invoke(controller, "RefreshStaticUi");
                     var result = Field<Text>(controller, "_outcome");
-                    Assert.That(result.text, Is.EqualTo(won ? "승리 +10 GOLD" : "패배"));
+                    Assert.That(result.text, Is.EqualTo(won ? "+10 GOLD" : string.Empty));
                     var badge = Field<Image>(controller, "_resultIcon");
                     Assert.That(badge.sprite, Is.SameAs(controller.transform.Find(
                         "RunStatusPanel/Score/" + (won ? "Win" : "Loss")).GetComponent<Image>().sprite));
                 }
+            });
+        }
+
+        [Test]
+        public void Lobby_ThisRunPanel_OmitsProgressBarAndShowsTightIconOnlyLastBattle()
+        {
+            WithScene("Assets/Draft_VSlice.unity", scene =>
+            {
+                var controller = Single<DraftSceneController>(scene);
+                DraftRunSessionState.SetLastBattleOutcome(DraftBattleOutcome.Defeat);
+                Invoke(controller, "RefreshStaticUi");
+                Canvas.ForceUpdateCanvases();
+
+                var score = controller.transform.Find("RunStatusPanel/Score");
+                Assert.That(score, Is.Not.Null);
+                Assert.That(score.Find("Track"), Is.Null, "Progress bar must be removed from This Run panel.");
+                Assert.That(score.Find("Goal"), Is.Null, "33-win countdown label must be removed from This Run panel.");
+
+                var caption = score.Find("Last")?.GetComponent<Text>();
+                var badge = Field<Image>(controller, "_resultIcon");
+                var outcome = Field<Text>(controller, "_outcome");
+                Assert.That(caption, Is.Not.Null);
+                Assert.That(caption.text, Is.EqualTo("직전 전투:"));
+                Assert.That(badge.enabled, Is.True);
+                Assert.That(badge.sprite, Is.SameAs(score.Find("Loss").GetComponent<Image>().sprite));
+                Assert.That(outcome.text, Is.Empty, "Loss must show icon only without '패배' text.");
+
+                var captionRight = caption.rectTransform.anchoredPosition.x + Mathf.Ceil(caption.preferredWidth);
+                var badgeLeft = badge.rectTransform.anchoredPosition.x - badge.rectTransform.sizeDelta.x * 0.5f;
+                Assert.That(badgeLeft - captionRight, Is.InRange(6f, 16f),
+                    "Last battle icon sits tightly right after '직전 전투:'.");
+
+                DraftRunSessionState.SetLastBattleOutcome(DraftBattleOutcome.Victory);
+                Invoke(controller, "RefreshStaticUi");
+                Assert.That(badge.sprite, Is.SameAs(score.Find("Win").GetComponent<Image>().sprite));
+                Assert.That(outcome.text, Is.Empty, "Normal win must show icon only without '승리' text.");
+
+                After333Localization.SetLanguage(GameLanguage.English, persist: false);
+                Assert.That(caption.text, Is.EqualTo("Last battle:"));
+                Assert.That(outcome.text, Is.Empty);
+                var enCaptionRight = caption.rectTransform.anchoredPosition.x + Mathf.Ceil(caption.preferredWidth);
+                var enBadgeLeft = badge.rectTransform.anchoredPosition.x - badge.rectTransform.sizeDelta.x * 0.5f;
+                Assert.That(enBadgeLeft - enCaptionRight, Is.InRange(6f, 16f),
+                    "English 'Last battle:' keeps the same tight spacing.");
+
+                DraftRunSessionState.SetLastBattleOutcome(DraftBattleOutcome.Draw);
+                Invoke(controller, "RefreshStaticUi");
+                Assert.That(badge.enabled, Is.True);
+                Assert.That(outcome.text, Is.EqualTo("Draw"));
+            });
+        }
+
+        [Test]
+        public void Lobby_RunOutcomeHistory_RendersOrderedGreenStarsAndRedTrianglesRightOfLoss()
+        {
+            WithScene("Assets/Draft_VSlice.unity", scene =>
+            {
+                var controller = Single<DraftSceneController>(scene);
+                DraftRunSessionState.ResetForNewDraft();
+                Invoke(controller, "RefreshStaticUi");
+                Canvas.ForceUpdateCanvases();
+
+                var history = controller.transform.Find("RunStatusPanel/Score/History");
+                Assert.That(history, Is.Not.Null);
+                var activeAtStart = Enumerable.Range(0, history.childCount)
+                    .Count(i => history.GetChild(i).gameObject.activeSelf);
+                Assert.That(activeAtStart, Is.Zero, "Before any battle, no Win/Loss markers are shown.");
+
+                // 1 win -> 1 loss -> 1 win ("WLW")
+                DraftRunSessionState.ApplyServerRunRecord(2, 1, "WLW");
+                Invoke(controller, "RefreshStaticUi");
+                Canvas.ForceUpdateCanvases();
+
+                var losses = Field<Text>(controller, "_losses").rectTransform;
+                var lossesRight = losses.anchoredPosition.x + losses.sizeDelta.x;
+                var m0 = history.Find("Result0").GetComponent<Image>();
+                var m1 = history.Find("Result1").GetComponent<Image>();
+                var m2 = history.Find("Result2").GetComponent<Image>();
+                Assert.That(m0.gameObject.activeSelf && m1.gameObject.activeSelf && m2.gameObject.activeSelf, Is.True);
+                Assert.That(m0.sprite, Is.Not.Null);
+                Assert.That(m1.sprite, Is.Not.Null);
+                Assert.That(m0.sprite, Is.SameAs(m2.sprite), "1st and 3rd results are both wins (green star).");
+                Assert.That(m0.sprite, Is.Not.SameAs(m1.sprite), "2nd result is loss (red X).");
+
+                var x0 = m0.rectTransform.anchoredPosition.x;
+                var x1 = m1.rectTransform.anchoredPosition.x;
+                var x2 = m2.rectTransform.anchoredPosition.x;
+                Assert.That(x0 - m0.rectTransform.sizeDelta.x * 0.5f, Is.GreaterThan(lossesRight),
+                    "Markers start strictly to the right of the Loss count.");
+                Assert.That(x1, Is.GreaterThan(x0));
+                Assert.That(x2, Is.GreaterThan(x1));
+                Assert.That(m0.rectTransform.anchoredPosition.y, Is.EqualTo(m2.rectTransform.anchoredPosition.y).Within(0.01f));
+
+                // Long run (35 battles: 33W + 2L) wraps cleanly within panel bounds without clipping.
+                var longHistory = "WL" + new string('W', 15) + "L" + new string('W', 17);
+                DraftRunSessionState.ApplyServerRunRecord(33, 2, longHistory);
+                Invoke(controller, "RefreshStaticUi");
+                Canvas.ForceUpdateCanvases();
+                var panelWidth = ((RectTransform)controller.transform.Find("RunStatusPanel/Score")).rect.width;
+                var lastMarker = history.Find("Result34").GetComponent<Image>();
+                Assert.That(lastMarker.gameObject.activeSelf, Is.True);
+                Assert.That(lastMarker.rectTransform.anchoredPosition.x + lastMarker.rectTransform.sizeDelta.x * 0.5f,
+                    Is.LessThanOrEqualTo(panelWidth));
+                Assert.That(lastMarker.rectTransform.anchoredPosition.y, Is.LessThan(m0.rectTransform.anchoredPosition.y),
+                    "Long history wraps onto subsequent rows cleanly.");
             });
         }
 

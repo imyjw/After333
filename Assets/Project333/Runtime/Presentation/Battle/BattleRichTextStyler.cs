@@ -138,9 +138,79 @@ namespace Project333.Runtime.Presentation.Battle
             return builder.ToString();
         }
 
+        public static bool TryParseTurnSummary(string turnSummary, out int turnNumber, out bool isPlayerTurn)
+        {
+            turnNumber = 0;
+            isPlayerTurn = false;
+            if (string.IsNullOrWhiteSpace(turnSummary))
+            {
+                return false;
+            }
+
+            var trimmed = turnSummary.Trim();
+            const string prefix = "Turn ";
+            if (!trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            var numberStart = prefix.Length;
+            while (numberStart < trimmed.Length && trimmed[numberStart] == ' ')
+            {
+                numberStart++;
+            }
+
+            var numberEnd = numberStart;
+            while (numberEnd < trimmed.Length && char.IsDigit(trimmed[numberEnd]))
+            {
+                numberEnd++;
+            }
+
+            if (numberEnd <= numberStart ||
+                !int.TryParse(trimmed.Substring(numberStart, numberEnd - numberStart), out turnNumber))
+            {
+                return false;
+            }
+
+            var remainder = trimmed.Substring(numberEnd);
+            if (remainder.IndexOf("Player", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                isPlayerTurn = true;
+                return true;
+            }
+
+            if (remainder.IndexOf("Opponent", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                remainder.IndexOf("AI", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                isPlayerTurn = false;
+                return true;
+            }
+
+            return false;
+        }
+
+        public static string FormatLocalizedTurnText(int turnNumber, bool isPlayerTurn)
+        {
+            var ownerKey = isPlayerTurn ? "battle.turn_owner_mine" : "battle.turn_owner_opponent";
+            var ownerLabel = After333Localization.T(ownerKey);
+            return $"TURN {turnNumber} \u00B7 {ownerLabel}";
+        }
+
         public static string StyleTurnSummary(string turnSummary)
         {
-            return $"<size=112%><b>{turnSummary}</b></size>";
+            if (TryParseTurnSummary(turnSummary, out var turnNumber, out var isPlayerTurn))
+            {
+                var ownerKey = isPlayerTurn ? "battle.turn_owner_mine" : "battle.turn_owner_opponent";
+                var ownerLabel = After333Localization.T(ownerKey);
+                if (isPlayerTurn)
+                {
+                    return $"<color=#EAF8FA><b>TURN {turnNumber}</b></color> <color=#5BC8CC>\u00B7</color> <color=#5CF2EC><b>{ownerLabel}</b></color>";
+                }
+
+                return $"<color=#FCEEEE><b>TURN {turnNumber}</b></color> <color=#D96870>\u00B7</color> <color=#FF6B73><b>{ownerLabel}</b></color>";
+            }
+
+            return $"<color=#CFD9E4><b>{turnSummary}</b></color>";
         }
 
         public static string StyleResourceSummary(string ownerLabel, string resourceSummary)

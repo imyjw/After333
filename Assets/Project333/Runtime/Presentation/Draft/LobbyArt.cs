@@ -6,13 +6,15 @@ namespace Project333.Runtime.Presentation.Draft
 {
     internal static class LobbyArt
     {
-        public enum Mark { Win, Loss, Sword, Chest, Scale, Coin, Pack, Shard, Ticket }
-        private static readonly Sprite[] Cache = new Sprite[9];
+        public enum Mark { Win, Loss, Sword, Chest, Scale, Coin, Pack, Shard, Ticket, WinStar, LossCross }
+        private static readonly Sprite[] Cache = new Sprite[11];
 
         public static Sprite Icon(Mark mark)
         {
             int i = (int)mark;
             if (Cache[i] != null) return Cache[i];
+            if (mark == Mark.WinStar || mark == Mark.LossCross)
+                return Cache[i] = BuildRunHistoryMarker(mark == Mark.WinStar);
             string[] art;
             switch (mark)
             {
@@ -48,6 +50,60 @@ namespace Project333.Runtime.Presentation.Draft
             var sprite=Sprite.Create(texture,new Rect(0,0,w,h),Vector2.one*.5f);
             sprite.hideFlags=HideFlags.HideAndDontSave;
             return Cache[i]=sprite;
+        }
+
+        private static Sprite BuildRunHistoryMarker(bool isWin)
+        {
+            var art = isWin
+                ? new[]
+                {
+                    ".....#.....",
+                    "....#G#....",
+                    "....#L#....",
+                    "####GLG####",
+                    "#GGLLLLLGG#",
+                    ".#GGLGLGG#.",
+                    "..#GGGGG#..",
+                    "..#GD#DG#..",
+                    ".#GD#.#DG#.",
+                    ".#D#...#D#.",
+                    ".##.....##.",
+                }
+                : new[]
+                {
+                    ".##.....##.",
+                    "#LR#...#LR#",
+                    "#LRR#.#LRR#",
+                    ".#LRR#LRD#.",
+                    "..#LRRRD#..",
+                    "...#LRD#...",
+                    "..#LRRRD#..",
+                    ".#LRR#RRD#.",
+                    "#LRR#.#RRD#",
+                    "#RD#...#RD#",
+                    ".##.....##.",
+                };
+            const int w = 11, h = 11;
+            var texture = new Texture2D(w, h, TextureFormat.RGBA32, false)
+                { filterMode = FilterMode.Point, hideFlags = HideFlags.HideAndDontSave };
+            var outline = isWin ? new Color(0.04f, 0.12f, 0.07f) : new Color(0.15f, 0.04f, 0.05f);
+            var dark = isWin ? new Color(0.11f, 0.55f, 0.26f) : new Color(0.64f, 0.11f, 0.14f);
+            var mid = isWin ? new Color(0.22f, 0.87f, 0.42f) : new Color(0.95f, 0.27f, 0.27f);
+            var light = isWin ? new Color(0.62f, 1f, 0.72f) : new Color(1f, 0.64f, 0.58f);
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                char ch = art[y][x];
+                Color color = ch == '#' ? outline :
+                    ch == 'D' ? dark :
+                    (ch == 'G' || ch == 'R') ? mid :
+                    ch == 'L' ? light : Color.clear;
+                texture.SetPixel(x, h - 1 - y, color);
+            }
+            texture.Apply(false, true);
+            var sprite = Sprite.Create(texture, new Rect(0, 0, w, h), Vector2.one * 0.5f);
+            sprite.hideFlags = HideFlags.HideAndDontSave;
+            return sprite;
         }
 
         public static Image Swords(RectTransform parent, Vector2 anchor, Vector2 pos, int size)

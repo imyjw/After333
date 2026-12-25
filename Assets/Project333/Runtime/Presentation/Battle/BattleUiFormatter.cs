@@ -114,6 +114,7 @@ namespace Project333.Runtime.Presentation.Battle
                 BattleHighlightState.AttackTarget => "[Attack]",
                 BattleHighlightState.SpellTarget => "[Spell]",
                 BattleHighlightState.DragHoverTarget => "[Drag]",
+                BattleHighlightState.PiercingSecondaryTarget => "[Piercing]",
                 _ => string.Empty,
             };
         }

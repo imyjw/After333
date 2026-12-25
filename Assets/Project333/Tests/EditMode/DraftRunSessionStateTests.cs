@@ -123,6 +123,30 @@ namespace Project333.Tests.EditMode
             Assert.That(DraftRunSessionState.Losses, Is.EqualTo(2));
         }
 
+        [Test]
+        public void OutcomeHistory_TracksWinLossOrderAcrossLocalAndServerSyncWithoutAddingDraws()
+        {
+            Assert.That(DraftRunSessionState.OutcomeHistory, Is.Empty);
+
+            DraftRunSessionState.RecordBattleResult(playerWon: true);
+            DraftRunSessionState.RecordBattleDraw();
+            DraftRunSessionState.RecordBattleResult(playerWon: false);
+            DraftRunSessionState.RecordBattleResult(playerWon: true);
+
+            Assert.That(DraftRunSessionState.OutcomeHistory, Is.EqualTo("WLW"));
+
+            // Server delta without explicit history appends chronologically.
+            DraftRunSessionState.ApplyServerRunRecord(3, 1);
+            Assert.That(DraftRunSessionState.OutcomeHistory, Is.EqualTo("WLWW"));
+
+            // Authoritative server history overrides exact order.
+            DraftRunSessionState.TryApplyAuthoritativeServerRunRecord(3, 2, isCompletedRun: false, outcomeHistory: "WWLWL");
+            Assert.That(DraftRunSessionState.OutcomeHistory, Is.EqualTo("WWLWL"));
+
+            DraftRunSessionState.ResetForNewDraft();
+            Assert.That(DraftRunSessionState.OutcomeHistory, Is.Empty);
+        }
+
         private static string[] CreateDeck(int count)
         {
             var deck = new string[count];

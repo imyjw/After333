@@ -1717,6 +1717,11 @@ namespace Project333.Runtime.Presentation.Startup
                 return After333Localization.T("start.summary_login_needed");
             }
 
+            if (AccountSessionState.HasSavedDraftDeck)
+            {
+                return BuildAccountPanelNameLine();
+            }
+
             var summary = BuildRunSummaryText();
             var action = CurrentStartAction;
             if (action == StartAction.Claim || action == StartAction.Review)

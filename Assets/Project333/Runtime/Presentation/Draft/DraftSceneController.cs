@@ -1234,7 +1234,8 @@ namespace Project333.Runtime.Presentation.Draft
                 AccountSessionState.ApplyAbandonRunResponse(response);
                 var wins = response.ResolvedRun?.ResolvedWins ?? AccountSessionState.LatestRunWins;
                 var losses = response.ResolvedRun?.ResolvedLosses ?? AccountSessionState.LatestRunLosses;
-                DraftRunSessionState.ApplyServerRunRecord(wins, losses);
+                var outcomeHistory = response.ResolvedRun?.ResolvedOutcomeHistory ?? AccountSessionState.LatestRunOutcomeHistory;
+                DraftRunSessionState.ApplyServerRunRecord(wins, losses, outcomeHistory);
                 if (IsDeckBuildingScene())
                 {
                     // Abandoned mid deck building (2026-12-10): stop offering cards; the reward box opens on top.
@@ -2707,7 +2708,8 @@ namespace Project333.Runtime.Presentation.Draft
                         _completedRunServerSyncAttempts = 0;
                         DraftRunSessionState.ApplyServerRunRecord(
                             AccountSessionState.ActiveRunWins,
-                            AccountSessionState.ActiveRunLosses);
+                            AccountSessionState.ActiveRunLosses,
+                            AccountSessionState.ActiveRunOutcomeHistory);
 
                         SetStatus(null);
                     }
@@ -2731,7 +2733,8 @@ namespace Project333.Runtime.Presentation.Draft
 
                     DraftRunSessionState.ApplyServerRunRecord(
                         AccountSessionState.LatestRunWins,
-                        AccountSessionState.LatestRunLosses);
+                        AccountSessionState.LatestRunLosses,
+                        AccountSessionState.LatestRunOutcomeHistory);
 
                     SetStatus(null);
 
@@ -2977,7 +2980,8 @@ namespace Project333.Runtime.Presentation.Draft
                 DraftRunSessionState.TryApplyAuthoritativeServerRunRecord(
                     AccountSessionState.LatestRunWins,
                     AccountSessionState.LatestRunLosses,
-                    isCompletedRun: true);
+                    isCompletedRun: true,
+                    outcomeHistory: AccountSessionState.LatestRunOutcomeHistory);
                 return;
             }
 
@@ -2999,7 +3003,8 @@ namespace Project333.Runtime.Presentation.Draft
             DraftRunSessionState.TryApplyAuthoritativeServerRunRecord(
                 AccountSessionState.ActiveRunWins,
                 AccountSessionState.ActiveRunLosses,
-                isCompletedRun: false);
+                isCompletedRun: false,
+                outcomeHistory: AccountSessionState.ActiveRunOutcomeHistory);
         }
 
         private static string ResolveServerDeckIdForLocalCompletion()

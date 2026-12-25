@@ -150,6 +150,14 @@ namespace Project333.Runtime.Application.Services
             var killedOtherUnitCount = CountDefeatedOtherUnits(attacker, combatResult.AffectedDefenders);
             var shouldReenterAssassinHiding = ShouldReenterKillHiding(attacker, killedOtherUnitCount);
             ResolveMasterAssassinKillGold(battleState, attacker, killedOtherUnitCount);
+
+            var counterattacker = combatResult.Counterattacker;
+            var counterKilledOtherUnitCount = CountCounterattackDefeatedOtherUnits(counterattacker, attacker);
+            var shouldCounterattackerReenterHiding = ShouldReenterKillHiding(
+                counterattacker,
+                counterKilledOtherUnitCount);
+            ResolveMasterAssassinKillGold(battleState, counterattacker, counterKilledOtherUnitCount);
+
             ResolveHeroAttackKillBonus(attacker, combatResult.AffectedDefenders);
             // 좀비 감염: before the shared resolver, so infected victims skip revival and 유산.
             ZombieInfectionService.ResolveAttackInfections(
@@ -166,6 +174,14 @@ namespace Project333.Runtime.Application.Services
             if (shouldReenterAssassinHiding && attacker.IsAlive && !attacker.EffectsSuppressed)
             {
                 attacker.ReenterHiding();
+            }
+
+            if (shouldCounterattackerReenterHiding &&
+                counterattacker != null &&
+                counterattacker.IsAlive &&
+                !counterattacker.EffectsSuppressed)
+            {
+                counterattacker.ReenterHiding();
             }
 
             // 스텔스 폭격기: attacking a building (actual target) hides it again after the attack settles.
@@ -211,6 +227,19 @@ namespace Project333.Runtime.Application.Services
             }
 
             return count;
+        }
+
+        private static int CountCounterattackDefeatedOtherUnits(
+            OccupantState counterattacker,
+            OccupantState attacker)
+        {
+            return counterattacker != null &&
+                   attacker != null &&
+                   !attacker.IsAlive &&
+                   attacker.Kind == OccupantKind.Unit &&
+                   !ReferenceEquals(attacker, counterattacker)
+                ? 1
+                : 0;
         }
 
         private static bool ShouldReenterKillHiding(

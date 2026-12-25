@@ -595,8 +595,11 @@ namespace Project333.Runtime.Presentation.Battle
                     selectionOverlay.gameObject.SetActive(isSelected);
                 }
                 RefreshDesignSelection(slotIndex, hasCard, isSelected);
-
             }
+
+            RefreshTurnOrderBadge();
+            RefreshInstructionAndHoldHint();
+            RefreshConfirmButtonText();
         }
 
         private void SetSelectionInteractable(bool interactable)
@@ -616,16 +619,33 @@ namespace Project333.Runtime.Presentation.Battle
                 _confirmButton.interactable = interactable;
             }
 
-            if (_confirmButtonText != null)
+            RefreshConfirmButtonText();
+        }
+
+        private void RefreshConfirmButtonText()
+        {
+            if (_confirmButtonText == null)
             {
-                _confirmButtonText.text = After333Localization.T(interactable || IsDealingCards
-                    ? "common.ok"
-                    : (_confirmationSent && !_hasReceivedConfirmedHand ? "battle.mulligan_confirming" : "battle.mulligan_confirmed"));
+                return;
             }
+
+            if (!_confirmationSent && !_hasReceivedConfirmedHand)
+            {
+                _confirmButtonText.text = _selectedSlotIndices.Count == 0
+                    ? After333Localization.T("battle.mulligan_confirm_keep")
+                    : After333Localization.Tf("battle.mulligan_confirm_replace", _selectedSlotIndices.Count);
+                return;
+            }
+
+            _confirmButtonText.text = After333Localization.T(
+                _confirmationSent && !_hasReceivedConfirmedHand
+                    ? "battle.mulligan_confirming"
+                    : "battle.mulligan_confirmed");
         }
 
         private void UpdateSelectionStatus()
         {
+            RefreshConfirmButtonText();
             if (IsDealingCards) return;
             SetStatus(_selectedSlotIndices.Count == 0
                 ? After333Localization.T("battle.mulligan_keep_hint")
@@ -683,12 +703,9 @@ namespace Project333.Runtime.Presentation.Battle
             if (!string.IsNullOrEmpty(_titleKey)) SetTitle(_titleKey);
             if (_statusText != null)
                 _statusText.text = After333Localization.Relocalize(_statusText.text, "battle.mulligan_");
-            if (_confirmButtonText != null)
-                _confirmButtonText.text = After333Localization.Relocalize(_confirmButtonText.text, "battle.mulligan_", "common.");
-            if (_turnOrderText != null)
-                _turnOrderText.text = After333Localization.Relocalize(_turnOrderText.text, "battle.mulligan_");
-            if (_instructionText != null)
-                _instructionText.text = After333Localization.Relocalize(_instructionText.text, "battle.mulligan_");
+            RefreshConfirmButtonText();
+            RefreshTurnOrderBadge();
+            RefreshInstructionAndHoldHint();
             if (_replaceLabels == null) return;
             foreach (var label in _replaceLabels)
                 if (label != null) label.text = After333Localization.T("battle.mulligan_replace");
@@ -784,6 +801,9 @@ namespace Project333.Runtime.Presentation.Battle
             ApplyFont(_titleText, font);
             ApplyFont(_statusText, font);
             ApplyFont(_confirmButtonText, font);
+            ApplyFont(_instructionText, font);
+            ApplyFont(_holdHintText, font);
+            ApplyFont(_turnOrderText, font);
             ApplyFont(_fallbackCardIdTexts, font);
         }
 

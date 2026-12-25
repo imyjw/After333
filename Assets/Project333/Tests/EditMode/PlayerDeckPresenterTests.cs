@@ -82,6 +82,119 @@ namespace Project333.Tests.EditMode
             }
         }
 
+        [Test]
+        public void HandFullWarning_ShowsIconOnFullHand_HoldDisplaysLocalizedReason_AndAutoClearsWhenSpaceOpens()
+        {
+            var originalLang = Project333.Runtime.Presentation.Localization.After333Localization.CurrentLanguage;
+            var presenterObject = CreatePresenterObject();
+            var opponentObject = new GameObject("OpponentDeckWarnTest", typeof(RectTransform), typeof(Canvas), typeof(OpponentDeckPresenter));
+            try
+            {
+                Project333.Runtime.Presentation.Localization.After333Localization.SetLanguage(
+                    Project333.Runtime.Presentation.Localization.GameLanguage.Korean, persist: false);
+
+                var presenter = presenterObject.GetComponent<PlayerDeckPresenter>();
+                presenter.PresentCount(15);
+                Assert.That(presenter.IsHandFullWarningIconVisible, Is.False);
+                Assert.That(presenter.IsHandFullWarningTooltipVisible, Is.False);
+
+                // Opponent deck never shows player hand-full warning.
+                var opponent = opponentObject.GetComponent<OpponentDeckPresenter>();
+                opponent.PresentCount(15);
+                opponent.SetHandFullWarning(true);
+                Assert.That(opponent.IsHandFullWarningIconVisible, Is.False);
+
+                // Full hand enables small warning icon on player deck (no "9/10" hand-count text).
+                presenter.SetHandFullWarning(true);
+                Assert.That(presenter.IsHandFullWarningIconVisible, Is.True);
+                Assert.That(presenter.IsHandFullWarningTooltipVisible, Is.False);
+                Assert.That(presenter.HandFullWarningIconRect, Is.Not.Null);
+                Assert.That(presenter.HandFullWarningIconRect.GetComponent<Image>().raycastTarget, Is.False);
+
+                // Short tap while full still shows remaining deck count cleanly.
+                var button = FindChildComponent<Button>(presenterObject, "DeckTouchTarget");
+                var pointer = new UnityEngine.EventSystems.PointerEventData(null)
+                {
+                    button = UnityEngine.EventSystems.PointerEventData.InputButton.Left,
+                };
+                var holdFlags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                var onDown = typeof(PlayerDeckPresenter).GetMethod("HandleDeckPointerDown", holdFlags);
+                var advance = typeof(PlayerDeckPresenter).GetMethod("AdvanceDeckHold", holdFlags);
+                var onUp = typeof(PlayerDeckPresenter).GetMethod("HandleDeckPointerUp", holdFlags);
+
+                onDown.Invoke(presenter, new object[] { pointer });
+                advance.Invoke(presenter, new object[] { Time.unscaledTime + 0.1f });
+                Assert.That(presenter.IsHandFullWarningTooltipVisible, Is.False);
+                onUp.Invoke(presenter, null);
+                button.onClick.Invoke();
+                Assert.That(presenter.IsTooltipVisible, Is.True);
+                Assert.That(presenter.TooltipMessage, Is.EqualTo("덱에 카드가 15장 남았습니다."));
+
+                // Long press (>= 0.35s) hides deck count tooltip and shows Korean warning reason.
+                onDown.Invoke(presenter, new object[] { pointer });
+                advance.Invoke(presenter, new object[] { Time.unscaledTime + PlayerDeckPresenter.HandFullHoldDelaySeconds + 0.05f });
+                Assert.That(presenter.IsHandFullWarningTooltipVisible, Is.True);
+                Assert.That(presenter.IsTooltipVisible, Is.False);
+                Assert.That(presenter.HandFullWarningTooltipMessage,
+                    Is.EqualTo("손패가 가득 찼습니다.\n다음에 뽑는 카드는 버려집니다."));
+
+                // Live language switch updates visible warning tooltip to English.
+                Project333.Runtime.Presentation.Localization.After333Localization.SetLanguage(
+                    Project333.Runtime.Presentation.Localization.GameLanguage.English, persist: false);
+                Assert.That(presenter.HandFullWarningTooltipMessage,
+                    Is.EqualTo("Your hand is full.\nThe next card you draw will be discarded."));
+
+                // Releasing after hold hides warning tooltip and suppresses the trailing click toast.
+                onUp.Invoke(presenter, null);
+                Assert.That(presenter.IsHandFullWarningTooltipVisible, Is.False);
+                button.onClick.Invoke();
+                Assert.That(presenter.IsTooltipVisible, Is.False, "Releasing a warning hold must not flash deck count.");
+
+                // Re-opening hold then opening space in hand auto-clears both icon and tooltip.
+                onDown.Invoke(presenter, new object[] { pointer });
+                advance.Invoke(presenter, new object[] { Time.unscaledTime + PlayerDeckPresenter.HandFullHoldDelaySeconds + 0.05f });
+                Assert.That(presenter.IsHandFullWarningTooltipVisible, Is.True);
+                presenter.SetHandFullWarning(false);
+                Assert.That(presenter.IsHandFullWarningIconVisible, Is.False);
+                Assert.That(presenter.IsHandFullWarningTooltipVisible, Is.False);
+            }
+            finally
+            {
+                Project333.Runtime.Presentation.Localization.After333Localization.SetLanguage(originalLang, persist: false);
+                Object.DestroyImmediate(presenterObject);
+                Object.DestroyImmediate(opponentObject);
+            }
+        }
+
+        [Test]
+        public void BattleScreenPresenter_ReflectsDynamicMaxHandSizeOnPlayerDeckWarning()
+        {
+            var isFullMethod = typeof(Project333.Runtime.Presentation.Battle.BattleScreenPresenter)
+                .GetMethod("IsPlayerHandFull", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            Assert.That(isFullMethod, Is.Not.Null);
+
+            var deck = Enumerable.Repeat("goblin", 33).ToArray();
+            var state = new Project333.Runtime.Application.Services.BattleSetupService()
+                .CreateInitialState(new Project333.Runtime.Application.Services.BattleSetupRequest(
+                    deck, deck, Project333.Runtime.Domain.Battle.PlayerId.Player));
+
+            // Mulligan never triggers warning.
+            Assert.That((bool)isFullMethod.Invoke(null, new object[] { state }), Is.False);
+
+            state.SetPhase(Project333.Runtime.Domain.Battle.PhaseType.Main);
+            while (state.Player.Hand.Count < state.Player.MaxHandSize - 1) state.Player.Hand.Add("goblin");
+            Assert.That((bool)isFullMethod.Invoke(null, new object[] { state }), Is.False);
+
+            state.Player.Hand.Add("goblin");
+            Assert.That((bool)isFullMethod.Invoke(null, new object[] { state }), Is.True);
+
+            // Increasing MaxHandSize (e.g. JarOfGreed) clears full state until the new cap is reached.
+            state.Player.IncreaseMaxHandSizeBonus(1);
+            Assert.That((bool)isFullMethod.Invoke(null, new object[] { state }), Is.False);
+            state.Player.Hand.Add("goblin");
+            Assert.That((bool)isFullMethod.Invoke(null, new object[] { state }), Is.True);
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void RefreshPreservesAuthoredDeckCardsAndDrawSource(bool opponent)

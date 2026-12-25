@@ -3194,6 +3194,18 @@
       "value": "Turn {0} · Opponent"
     },
     {
+      "key": "battle.turn_owner_mine",
+      "value": "MY TURN"
+    },
+    {
+      "key": "battle.turn_owner_opponent",
+      "value": "OPPONENT"
+    },
+    {
+      "key": "battle.end_turn_button",
+      "value": "END TURN"
+    },
+    {
       "key": "battle.row_timeout",
       "value": "Time Out · Turn End"
     },
@@ -3318,6 +3330,14 @@
       "value": "{1} card(s) left in {0}."
     },
     {
+      "key": "battle.deck_hand_full_title",
+      "value": "Your hand is full."
+    },
+    {
+      "key": "battle.deck_hand_full_body",
+      "value": "The next card you draw will be discarded."
+    },
+    {
       "key": "battle.trap",
       "value": "Trap"
     },
@@ -3336,6 +3356,10 @@
     {
       "key": "battle.view_log",
       "value": "View Log"
+    },
+    {
+      "key": "battle.outcome_tap_to_continue",
+      "value": "Tap anywhere to continue"
     },
     {
       "key": "battle.opponent_reconnect_wait",
@@ -3526,6 +3550,30 @@
       "value": "Deploy target selection canceled."
     },
     {
+      "key": "battle.target_select_title_deploy",
+      "value": "{0} · Deploy"
+    },
+    {
+      "key": "battle.target_select_title_active",
+      "value": "{0} · Active"
+    },
+    {
+      "key": "battle.target_select_body_deploy_damage",
+      "value": "Select a unit to deal {0} physical damage."
+    },
+    {
+      "key": "battle.target_select_body_deploy_revive",
+      "value": "Select a unit to grant Revive."
+    },
+    {
+      "key": "battle.target_select_body_active_generic",
+      "value": "Select a target for Active."
+    },
+    {
+      "key": "battle.target_select_cancel_hint",
+      "value": "Tap elsewhere to cancel"
+    },
+    {
       "key": "battle.gu_no_target",
       "value": "There is no enemy unit you can take control of."
     },
@@ -3547,7 +3595,7 @@
     },
     {
       "key": "battle.mulligan_choose",
-      "value": "Choose Cards to Replace"
+      "value": "Select cards to replace."
     },
     {
       "key": "battle.mulligan_replace",
@@ -3620,6 +3668,18 @@
     {
       "key": "battle.mulligan_opening_hand",
       "value": "Opening Hand"
+    },
+    {
+      "key": "battle.mulligan_hold_hint",
+      "value": "Hold a card to view its details."
+    },
+    {
+      "key": "battle.mulligan_confirm_keep",
+      "value": "Keep Hand"
+    },
+    {
+      "key": "battle.mulligan_confirm_replace",
+      "value": "Replace {0}"
     },
     {
       "key": "battle.rule_not_enough_resources",

@@ -9,7 +9,7 @@ using UnityEngine.UI;
 namespace Project333.Runtime.Presentation.Hand
 {
     [DisallowMultipleComponent]
-    public class PlayerDeckPresenter : MonoBehaviour
+    public partial class PlayerDeckPresenter : MonoBehaviour
     {
         private const string DefaultCardBackResourcePath = "Project333/CardArtwork/OpponentCardBack";
         private const string PlayerSafeAreaRootName = "PlayerDeckSafeArea";
@@ -125,12 +125,17 @@ namespace Project333.Runtime.Presentation.Hand
             UpdateTooltipText();
         }
 
-        private void HandleLanguageChanged(GameLanguage _) => UpdateTooltipText();
+        private void HandleLanguageChanged(GameLanguage _)
+        {
+            UpdateTooltipText();
+            UpdateHandFullWarningTooltipText();
+        }
 
         protected virtual void OnDisable()
         {
             After333Localization.LanguageChanged -= HandleLanguageChanged;
             HideDeckCountTooltip();
+            CancelHandFullHold();
         }
 
         protected virtual void OnValidate()
@@ -196,6 +201,11 @@ namespace Project333.Runtime.Presentation.Hand
 
         public void ShowDeckCountFromUi()
         {
+            if (ConsumeSuppressedClickAfterHandFullHold())
+            {
+                return;
+            }
+
             EnsureVisualHierarchy();
             UpdateTooltipText();
             if (_tooltipPanel == null)
@@ -265,6 +275,7 @@ namespace Project333.Runtime.Presentation.Hand
             EnsureCardBackStack();
             EnsureTouchTarget();
             EnsureTooltip();
+            EnsureHandFullWarningVisuals();
         }
 
         private void EnsureCanvas()

@@ -11,5 +11,6 @@ namespace Project333.Runtime.Presentation.Battle
         SpellTarget = 6,
         DragHoverTarget = 7,
         MulliganSelected = 8,
+        PiercingSecondaryTarget = 9,
     }
 }

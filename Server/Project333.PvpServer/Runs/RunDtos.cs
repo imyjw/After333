@@ -49,7 +49,8 @@ public sealed record RunSummaryDto(
     int Losses,
     int TicketCostPaid,
     DateTimeOffset StartedAt,
-    DateTimeOffset? RewardClaimedAt);
+    DateTimeOffset? RewardClaimedAt,
+    string? OutcomeHistory = null);
 
 public sealed record DeckSummaryDto(
     Guid Id,

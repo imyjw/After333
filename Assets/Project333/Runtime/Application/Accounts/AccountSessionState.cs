@@ -103,6 +103,7 @@ namespace Project333.Runtime.Application.Accounts
         public static string ActiveRunStatus { get; private set; } = string.Empty;
         public static int ActiveRunWins { get; private set; }
         public static int ActiveRunLosses { get; private set; }
+        public static string ActiveRunOutcomeHistory { get; private set; }
         public static string ActiveDeckId { get; private set; } = string.Empty;
         public static string ActiveDeckType { get; private set; } = string.Empty;
         public static int ActiveDeckCardCount { get; private set; }
@@ -111,6 +112,7 @@ namespace Project333.Runtime.Application.Accounts
         public static string LatestRunStatus { get; private set; } = string.Empty;
         public static int LatestRunWins { get; private set; }
         public static int LatestRunLosses { get; private set; }
+        public static string LatestRunOutcomeHistory { get; private set; }
         public static string LatestRunRewardClaimedAt { get; private set; } = string.Empty;
         public static string LatestDeckId { get; private set; } = string.Empty;
         public static string LatestDeckType { get; private set; } = string.Empty;
@@ -717,6 +719,29 @@ namespace Project333.Runtime.Application.Accounts
             ActiveRunStatus = activeRun.ResolvedStatus ?? ActiveRunStatus;
             ActiveRunWins = activeRun.ResolvedWins;
             ActiveRunLosses = activeRun.ResolvedLosses;
+            ActiveRunOutcomeHistory = activeRun.ResolvedOutcomeHistory != null
+                ? NormalizeRunOutcomeHistory(activeRun.ResolvedOutcomeHistory)
+                : null;
+        }
+
+        public static string NormalizeRunOutcomeHistory(string raw)
+        {
+            if (string.IsNullOrEmpty(raw))
+            {
+                return string.Empty;
+            }
+
+            var chars = new List<char>(Math.Min(raw.Length, 36));
+            for (var i = 0; i < raw.Length && chars.Count < 36; i++)
+            {
+                var c = char.ToUpperInvariant(raw[i]);
+                if (c == 'W' || c == 'L')
+                {
+                    chars.Add(c);
+                }
+            }
+
+            return chars.Count == 0 ? string.Empty : new string(chars.ToArray());
         }
 
         public static bool HasResumableRun
@@ -772,6 +797,7 @@ namespace Project333.Runtime.Application.Accounts
             ActiveRunStatus = string.Empty;
             ActiveRunWins = 0;
             ActiveRunLosses = 0;
+            ActiveRunOutcomeHistory = null;
             ActiveDeckId = string.Empty;
             ActiveDeckType = string.Empty;
             ActiveDeckCardCount = 0;
@@ -792,6 +818,9 @@ namespace Project333.Runtime.Application.Accounts
             LatestRunStatus = latestRun.ResolvedStatus ?? LatestRunStatus;
             LatestRunWins = latestRun.ResolvedWins;
             LatestRunLosses = latestRun.ResolvedLosses;
+            LatestRunOutcomeHistory = latestRun.ResolvedOutcomeHistory != null
+                ? NormalizeRunOutcomeHistory(latestRun.ResolvedOutcomeHistory)
+                : null;
             LatestRunRewardClaimedAt = latestRun.ResolvedRewardClaimedAt ?? string.Empty;
         }
 
@@ -802,6 +831,7 @@ namespace Project333.Runtime.Application.Accounts
             LatestRunStatus = string.Empty;
             LatestRunWins = 0;
             LatestRunLosses = 0;
+            LatestRunOutcomeHistory = null;
             LatestRunRewardClaimedAt = string.Empty;
             LatestDeckId = string.Empty;
             LatestDeckType = string.Empty;

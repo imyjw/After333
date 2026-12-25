@@ -214,30 +214,38 @@ namespace Project333.Tests.EditMode
                 fixture.Presenter.Present(BattleMulliganDesignTestScene.State());
                 var title = fixture.Text("TitleText");
                 var instruction = fixture.Text("InstructionText");
+                var holdHint = fixture.Text("HoldHintText");
                 var status = fixture.Text("StatusText");
                 var confirm = fixture.Confirm.GetComponentInChildren<Text>(true);
                 var order = fixture.Text("TurnOrderBadge");
                 Assert.That(title.text, Is.EqualTo("시작 핸드 카드"));
+                Assert.That(confirm.text, Is.EqualTo("그대로 시작"));
 
                 After333Localization.SetLanguage(GameLanguage.English, persist: false);
                 Assert.That(title.text, Is.EqualTo("Opening Hand"));
-                Assert.That(instruction.text, Is.EqualTo("Choose Cards to Replace"));
-                Assert.That(confirm.text, Is.EqualTo("OK"));
+                Assert.That(instruction.text, Is.EqualTo("Select cards to replace."));
+                Assert.That(holdHint.text, Is.EqualTo("Hold a card to view its details."));
+                Assert.That(confirm.text, Is.EqualTo("Keep Hand"));
                 Assert.That(order.text, Is.EqualTo("Going First"));
                 Assert.That(UiLocalizationSourceScan.ContainsHangul(status.text), Is.False, status.text);
                 fixture.Presenter.ToggleCardFromUi(0);
                 fixture.Presenter.ToggleCardFromUi(1);
+                Assert.That(confirm.text, Is.EqualTo("Replace 2"));
                 Assert.That(status.text, Is.EqualTo("Replacing 2 selected card(s).").Or.EqualTo("Drawing your opening hand..."));
                 var replaceLabels = fixture.Presenter.GetComponentsInChildren<Text>(true).Where(t => t.name == "ReplaceLabel").ToArray();
                 Assert.That(replaceLabels, Is.Not.Empty);
                 Assert.That(replaceLabels.Select(t => t.text).Distinct(), Is.EqualTo(new[] { "Replace" }));
                 Canvas.ForceUpdateCanvases();
-                foreach (var label in new[] { title, instruction, status, confirm, order }) UiLocalizationSourceScan.AssertFits(label);
+                foreach (var label in new[] { title, instruction, holdHint, status, confirm, order }) UiLocalizationSourceScan.AssertFits(label);
 
                 After333Localization.SetLanguage(GameLanguage.Korean, persist: false);
                 Assert.That(title.text, Is.EqualTo("시작 핸드 카드"));
-                Assert.That(instruction.text, Is.EqualTo("교환할 카드 선택"));
+                Assert.That(instruction.text, Is.EqualTo("교체할 카드를 선택하세요."));
+                Assert.That(holdHint.text, Is.EqualTo("카드를 길게 누르면 상세 정보를 확인할 수 있습니다."));
+                Assert.That(confirm.text, Is.EqualTo("2장 교체"));
                 Assert.That(order.text, Is.EqualTo("선공"));
+                Canvas.ForceUpdateCanvases();
+                foreach (var label in new[] { title, instruction, holdHint, status, confirm, order }) UiLocalizationSourceScan.AssertFits(label);
             }
             finally
             {

@@ -24,14 +24,17 @@ namespace Project333.Runtime.Presentation.Battle
         private bool _isActiveEffectTargetSelectionMode;
         private TileCoord _pendingActiveEffectSourceCoord;
         private string _pendingActiveEffectRuntimeId = string.Empty;
+        private string _pendingActiveEffectCardId = string.Empty;
         private bool _isDeployTargetSelectionMode;
         private string _pendingDeployCardId = string.Empty;
         private string _pendingDeployHandCardRuntimeId = string.Empty;
         private int _pendingDeploySlotIndex = -1;
         private TileCoord _pendingDeploySummonCoord;
+        private BattleTargetSelectionBannerView _targetSelectionBanner;
 
         public bool IsActiveEffectTargetSelectionMode => _isActiveEffectTargetSelectionMode;
         public bool IsDeployTargetSelectionMode => _isDeployTargetSelectionMode;
+        public BattleTargetSelectionBannerView TargetSelectionBanner => _targetSelectionBanner;
 
         public const string ActiveEffectButtonFrameResourcePath = "Project333/UI/PixelEndTurnButton";
         public static readonly Vector2 DefaultActiveEffectButtonSize = new Vector2(125f, 100f);
@@ -128,6 +131,12 @@ namespace Project333.Runtime.Presentation.Battle
                 if (UnityEngine.Application.isPlaying) Destroy(_dragAttackArrowView.gameObject);
                 else DestroyImmediate(_dragAttackArrowView.gameObject);
                 _dragAttackArrowView = null;
+            }
+            if (_targetSelectionBanner != null)
+            {
+                if (UnityEngine.Application.isPlaying) Destroy(_targetSelectionBanner.gameObject);
+                else DestroyImmediate(_targetSelectionBanner.gameObject);
+                _targetSelectionBanner = null;
             }
             UnbindViews();
         }
@@ -369,6 +378,7 @@ namespace Project333.Runtime.Presentation.Battle
         }
 
         private bool _backgroundPointerStartedOverHandPreservingTarget;
+        private bool _pointerBeganInTargetSelectionMode;
         private bool _collapseHandAfterClick;
 
         private static bool IsHandPointerTarget(GameObject target) => target != null &&
@@ -397,7 +407,23 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void HandleHandCardClicked(HandCardView handCardView)
         {
-            if (_isDeployTargetSelectionMode) ClearDeployTargetSelection();
+            if (_isDeployTargetSelectionMode)
+            {
+                ClearDeployTargetSelection();
+                ClearCardSelection();
+                _interactionStatus = After333Localization.T("battle.deploy_cancelled");
+                RefreshHighlights();
+                return;
+            }
+
+            if (_isActiveEffectTargetSelectionMode)
+            {
+                ClearActiveEffectTargetSelection();
+                _interactionStatus = After333Localization.T("battle.giga_cancelled");
+                RefreshHighlights();
+                return;
+            }
+
             if (_battleBootstrapper != null && !_battleBootstrapper.TutorialHandInputAllowed(handCardView?.CardId)) return;
             if (handCardView == null)
             {
@@ -511,6 +537,7 @@ namespace Project333.Runtime.Presentation.Battle
             _backgroundDeselectPointerStartPosition = screenPosition;
             _backgroundDeselectPointerMovedTooFar = false;
             var pointerTarget = ResolveTopScreenTarget(screenPosition);
+            _pointerBeganInTargetSelectionMode = _isDeployTargetSelectionMode || _isActiveEffectTargetSelectionMode;
             _backgroundPointerStartedOverHandPreservingTarget = IsHandExpansionPreservingTarget(pointerTarget);
             _backgroundDeselectPointerStartedOverPreservingTarget = IsSelectionPreservingPointerTarget(pointerTarget);
         }
@@ -537,18 +564,55 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             UpdateBackgroundDeselectPointer(pointerId, screenPosition);
-            var shouldTryDeselect = !_backgroundDeselectPointerMovedTooFar &&
+            var endTarget = ResolveTopScreenTarget(screenPosition);
+            var beganInTargetSelection = _pointerBeganInTargetSelectionMode;
+            var movedTooFar = _backgroundDeselectPointerMovedTooFar;
+            var shouldTryDeselect = !movedTooFar &&
                                     !_backgroundDeselectPointerStartedOverPreservingTarget &&
                                     !_isDraggingCard;
-            if (!_backgroundDeselectPointerMovedTooFar && !_backgroundPointerStartedOverHandPreservingTarget &&
-                !_isDraggingCard && !IsHandExpansionPreservingTarget(ResolveTopScreenTarget(screenPosition)))
+            if (!movedTooFar && !_backgroundPointerStartedOverHandPreservingTarget &&
+                !_isDraggingCard && !IsHandExpansionPreservingTarget(endTarget))
                 _collapseHandAfterClick = true;
             ResetBackgroundDeselectPointer();
 
+            if (beganInTargetSelection && !movedTooFar && !_isDraggingCard && !IsTileOrHandPointerTarget(endTarget))
+            {
+                CancelActiveTargetSelection();
+                return;
+            }
+
             if (shouldTryDeselect)
             {
-                TryClearCardSelectionFromPointerTarget(ResolveTopScreenTarget(screenPosition));
+                TryClearCardSelectionFromPointerTarget(endTarget);
             }
+        }
+
+        private void CancelActiveTargetSelection()
+        {
+            if (_isDeployTargetSelectionMode)
+            {
+                ClearDeployTargetSelection();
+                ClearCardSelection();
+                _interactionStatus = After333Localization.T("battle.deploy_cancelled");
+                RefreshHighlights();
+                return;
+            }
+
+            if (_isActiveEffectTargetSelectionMode)
+            {
+                ClearActiveEffectTargetSelection();
+                _interactionStatus = After333Localization.T("battle.giga_cancelled");
+                RefreshHighlights();
+            }
+        }
+
+        private static bool IsTileOrHandPointerTarget(GameObject pointerTarget)
+        {
+            return pointerTarget != null &&
+                   (pointerTarget.GetComponentInParent<HandCardView>() != null ||
+                    pointerTarget.GetComponentInParent<TileView>() != null ||
+                    pointerTarget.GetComponentInParent<TileTextView>() != null ||
+                    pointerTarget.GetComponentInParent<TileLongPressRelay>() != null);
         }
 
         private void ResetBackgroundDeselectPointer()
@@ -559,6 +623,7 @@ namespace Project333.Runtime.Presentation.Battle
             _backgroundDeselectPointerMovedTooFar = false;
             _backgroundDeselectPointerStartedOverPreservingTarget = false;
             _backgroundPointerStartedOverHandPreservingTarget = false;
+            _pointerBeganInTargetSelectionMode = false;
         }
 
         private bool IsSelectionPreservingScreenTarget(Vector2 screenPosition)
@@ -604,6 +669,14 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
 
+            if (_isActiveEffectTargetSelectionMode)
+            {
+                ClearActiveEffectTargetSelection();
+                _interactionStatus = After333Localization.T("battle.giga_cancelled");
+                RefreshHighlights();
+                return;
+            }
+
             if (string.IsNullOrWhiteSpace(_selectedCardId))
             {
                 return;
@@ -625,7 +698,23 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void HandleHandCardDragStarted(HandCardView handCardView, Vector2 screenPosition)
         {
-            if (_isDeployTargetSelectionMode) ClearDeployTargetSelection();
+            if (_isDeployTargetSelectionMode)
+            {
+                ClearDeployTargetSelection();
+                ClearCardSelection();
+                _interactionStatus = After333Localization.T("battle.deploy_cancelled");
+                RefreshHighlights();
+                return;
+            }
+
+            if (_isActiveEffectTargetSelectionMode)
+            {
+                ClearActiveEffectTargetSelection();
+                _interactionStatus = After333Localization.T("battle.giga_cancelled");
+                RefreshHighlights();
+                return;
+            }
+
             if (_battleBootstrapper != null && !_battleBootstrapper.TutorialHandInputAllowed(handCardView?.CardId)) return;
             if (handCardView == null || !handCardView.HasCard || string.IsNullOrWhiteSpace(handCardView.CardId))
             {
@@ -947,11 +1036,95 @@ namespace Project333.Runtime.Presentation.Battle
             _activeEffectButton.transform.SetAsLastSibling();
         }
 
+        private Canvas ResolveBattleUiCanvas()
+        {
+            Canvas canvas = null;
+            if (_boardPresenter?.PlayerTileViews != null)
+            {
+                for (var i = 0; i < _boardPresenter.PlayerTileViews.Length && canvas == null; i++)
+                {
+                    var tile = _boardPresenter.PlayerTileViews[i];
+                    if (tile != null) canvas = tile.GetComponentInParent<Canvas>();
+                }
+            }
+
+            if (canvas == null && _boardPresenter?.AITileViews != null)
+            {
+                for (var i = 0; i < _boardPresenter.AITileViews.Length && canvas == null; i++)
+                {
+                    var tile = _boardPresenter.AITileViews[i];
+                    if (tile != null) canvas = tile.GetComponentInParent<Canvas>();
+                }
+            }
+
+            if (canvas == null && _boardPresenter != null) canvas = _boardPresenter.GetComponentInParent<Canvas>();
+            if (canvas == null) canvas = GetComponentInParent<Canvas>();
+            if (canvas == null && _handPresenter != null) canvas = _handPresenter.GetComponentInParent<Canvas>();
+            if (canvas == null && _battleBootstrapper?.EndTurnButtonRect != null)
+                canvas = _battleBootstrapper.EndTurnButtonRect.GetComponentInParent<Canvas>();
+            return canvas != null && canvas.rootCanvas != null ? canvas.rootCanvas : canvas;
+        }
+
+        private BattleTargetSelectionBannerView EnsureTargetSelectionBanner()
+        {
+            if (_targetSelectionBanner != null)
+            {
+                return _targetSelectionBanner;
+            }
+
+            var rootCanvas = ResolveBattleUiCanvas();
+            if (rootCanvas == null)
+            {
+                return null;
+            }
+
+            _targetSelectionBanner = BattleTargetSelectionBannerView.Create(rootCanvas.transform, _boardPresenter);
+            return _targetSelectionBanner;
+        }
+
+        private void SyncTargetSelectionBanner()
+        {
+            if (_isDeployTargetSelectionMode)
+            {
+                string fallbackName = null;
+                if (_battleBootstrapper != null &&
+                    _battleBootstrapper.TryGetCardDefinition(_pendingDeployCardId, out var def) &&
+                    def != null)
+                {
+                    fallbackName = def.DisplayName;
+                }
+
+                EnsureTargetSelectionBanner()?.Show(BattleTargetSelectionKind.Deploy, _pendingDeployCardId, fallbackName);
+                return;
+            }
+
+            if (_isActiveEffectTargetSelectionMode)
+            {
+                string fallbackName = null;
+                if (_battleBootstrapper != null &&
+                    _battleBootstrapper.TryGetCardDefinition(_pendingActiveEffectCardId, out var def) &&
+                    def != null)
+                {
+                    fallbackName = def.DisplayName;
+                }
+
+                EnsureTargetSelectionBanner()?.Show(BattleTargetSelectionKind.Active, _pendingActiveEffectCardId, fallbackName);
+                return;
+            }
+
+            _targetSelectionBanner?.Hide();
+        }
+
         private void ClearActiveEffectTargetSelection()
         {
             _isActiveEffectTargetSelectionMode = false;
             _pendingActiveEffectSourceCoord = default;
             _pendingActiveEffectRuntimeId = string.Empty;
+            _pendingActiveEffectCardId = string.Empty;
+            if (!_isDeployTargetSelectionMode)
+            {
+                _targetSelectionBanner?.Hide();
+            }
         }
 
         private void ClearDeployTargetSelection()
@@ -961,6 +1134,10 @@ namespace Project333.Runtime.Presentation.Battle
             _pendingDeployHandCardRuntimeId = string.Empty;
             _pendingDeploySlotIndex = -1;
             _pendingDeploySummonCoord = default;
+            if (!_isActiveEffectTargetSelectionMode)
+            {
+                _targetSelectionBanner?.Hide();
+            }
         }
 
         private bool TryBeginDeployTargetSelection(
@@ -1009,8 +1186,8 @@ namespace Project333.Runtime.Presentation.Battle
             _pendingDeploySlotIndex = slotIndex;
             _pendingDeploySummonCoord = summonCoord;
             _handPresenter?.SetExpanded(false);
-            _interactionStatus = After333Localization.T("battle.deploy_select");
-            _battleBootstrapper.ShowCommandErrorToast(_interactionStatus);
+            _interactionStatus = BattleTargetSelectionBannerView.ResolveBody(BattleTargetSelectionKind.Deploy, cardId);
+            SyncTargetSelectionBanner();
             RefreshHighlights();
             return true;
         }
@@ -1107,7 +1284,11 @@ namespace Project333.Runtime.Presentation.Battle
                 _isActiveEffectTargetSelectionMode = true;
                 _pendingActiveEffectSourceCoord = tile.Coord;
                 _pendingActiveEffectRuntimeId = runtimeId;
-                _interactionStatus = After333Localization.T("battle.giga_select");
+                _pendingActiveEffectCardId = occupant?.CardId ?? string.Empty;
+                _interactionStatus = BattleTargetSelectionBannerView.ResolveBody(
+                    BattleTargetSelectionKind.Active,
+                    _pendingActiveEffectCardId);
+                SyncTargetSelectionBanner();
                 RefreshHighlights();
                 return;
             }
@@ -1787,6 +1968,23 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void HandleTileDragStarted(TileView sourceTile, Vector2 screenPosition)
         {
+            if (_isDeployTargetSelectionMode)
+            {
+                ClearDeployTargetSelection();
+                ClearCardSelection();
+                _interactionStatus = After333Localization.T("battle.deploy_cancelled");
+                RefreshHighlights();
+                return;
+            }
+
+            if (_isActiveEffectTargetSelectionMode)
+            {
+                ClearActiveEffectTargetSelection();
+                _interactionStatus = After333Localization.T("battle.giga_cancelled");
+                RefreshHighlights();
+                return;
+            }
+
             if (sourceTile == null ||
                 sourceTile.OwnerId != PlayerId.Player ||
                 _isDraggingCard ||
@@ -2063,6 +2261,20 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             _dragHoveredAttackTileView?.SetHighlight(BattleHighlightState.DragHoverTarget);
+
+            if (_dragHoveredAttackTileView != null &&
+                _dragHoveredAttackTileView.OwnerId == PlayerId.AI &&
+                CanOccupantAttack(source) &&
+                BattlePiercingPreviewResolver.TryResolveSecondaryTarget(
+                    battleState,
+                    source,
+                    _dragHoveredAttackTileView.Coord,
+                    out var piercingCoord,
+                    out _))
+            {
+                FindTileView(_boardPresenter.AITileViews, piercingCoord)
+                    ?.SetHighlight(BattleHighlightState.PiercingSecondaryTarget);
+            }
         }
 
         private bool CanOccupantAct(OccupantState occupant)

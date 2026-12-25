@@ -230,6 +230,112 @@ namespace Project333.Tests.EditMode
             Assert.That(state.ResourceChangeEvents, Is.Empty);
         }
 
+        [Test]
+        public void MasterAssassin_CounterattackKillOnPhoenix_GrantsGoldEvenWhenBothDieAndPhoenixRevives()
+        {
+            var provider = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(DataPath)).CreateProvider();
+            var state = CreateBattleState();
+            var coord = new TileCoord(1, 0);
+
+            // Player's revealed MasterAssassin (Lv.3 ATK 41 -> halved to 20 vs Flying Phoenix's 20 HP).
+            var masterAssassin = SummonReadyMasterAssassin(state, provider, coord);
+            masterAssassin.ApplyCombatStatBuff("TestUpgrade", attackBonus: 6);
+            Assert.That(masterAssassin.IsHiding, Is.False);
+
+            // AI's Phoenix (30/20, Melee, Flying) attacks MasterAssassin on AI's turn.
+            var phoenix = new UnitState(
+                "ai-phoenix", PhoenixRules.CardId, PlayerId.AI, coord,
+                AttackType.Melee, PhoenixRules.BaseAttack, PhoenixRules.BaseHealth,
+                true, false, 0, hasFlying: true);
+            phoenix.HasSummoningSickness = false;
+            phoenix.WasSummonedThisTurn = false;
+            phoenix.RemainingAttacksThisTurn = 1;
+            state.AIBoard.Place(coord, phoenix);
+            state.RestoreRuntimeState(2, PlayerId.AI, PhaseType.Main);
+
+            var goldBefore = state.Player.Resources.Gold;
+            state.ClearResourceChangeEvents();
+
+            new AttackService().Attack(state, PlayerId.AI, coord, coord);
+
+            // MasterAssassin died to Phoenix's 30 ATK, Phoenix died to counterattack 20 dmg and revived,
+            // and MasterAssassin's owner still received +1 Gold for killing another unit.
+            Assert.That(masterAssassin.IsAlive, Is.False);
+            Assert.That(state.PlayerBoard.GetOccupant(coord), Is.Null);
+            Assert.That(phoenix.IsAlive, Is.True);
+            Assert.That(phoenix.LastPhoenixRevivalTurnNumber, Is.EqualTo(state.TurnNumber));
+            Assert.That(state.Player.Resources.Gold, Is.EqualTo(goldBefore + 1));
+            Assert.That(state.ResourceChangeEvents.Count, Is.EqualTo(1));
+            Assert.That(state.ResourceChangeEvents[0].OwnerId, Is.EqualTo(PlayerId.Player));
+            Assert.That(state.ResourceChangeEvents[0].SourceCardId, Is.EqualTo(MasterAssassinRules.CardId));
+            Assert.That(state.ResourceChangeEvents[0].Gained.Gold, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void MasterAssassin_CounterattackKillAndSurvive_GrantsGoldAndEntersHiding()
+        {
+            var provider = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(DataPath)).CreateProvider();
+            var state = CreateBattleState();
+            var coord = new TileCoord(1, 0);
+
+            var masterAssassin = SummonReadyMasterAssassin(state, provider, coord);
+            Assert.That(masterAssassin.IsHiding, Is.False);
+
+            var attacker = new UnitState(
+                "ai-goblin", "Goblin", PlayerId.AI, coord,
+                AttackType.Melee, 10, 20, true, false, 0, races: new[] { UnitRace.Goblin });
+            attacker.HasSummoningSickness = false;
+            attacker.WasSummonedThisTurn = false;
+            attacker.RemainingAttacksThisTurn = 1;
+            state.AIBoard.Place(coord, attacker);
+            state.RestoreRuntimeState(2, PlayerId.AI, PhaseType.Main);
+
+            var goldBefore = state.Player.Resources.Gold;
+            state.ClearResourceChangeEvents();
+
+            new AttackService().Attack(state, PlayerId.AI, coord, coord);
+
+            Assert.That(attacker.IsAlive, Is.False);
+            Assert.That(state.AIBoard.GetOccupant(coord), Is.Null);
+            Assert.That(masterAssassin.IsAlive, Is.True);
+            Assert.That(masterAssassin.CurrentHp, Is.EqualTo(10));
+            Assert.That(masterAssassin.IsHiding, Is.True);
+            Assert.That(state.Player.Resources.Gold, Is.EqualTo(goldBefore + 1));
+            Assert.That(state.ResourceChangeEvents.Count, Is.EqualTo(1));
+            Assert.That(state.ResourceChangeEvents[0].Gained.Gold, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void MasterAssassin_CounterattackKillSuppressedByErasure_GrantsNoGoldAndDoesNotHide()
+        {
+            var provider = JsonCardDefinitionDatabase.FromJson(File.ReadAllText(DataPath)).CreateProvider();
+            var state = CreateBattleState();
+            var coord = new TileCoord(1, 0);
+
+            var masterAssassin = SummonReadyMasterAssassin(state, provider, coord);
+            masterAssassin.ApplyErasure();
+
+            var attacker = new UnitState(
+                "ai-goblin", "Goblin", PlayerId.AI, coord,
+                AttackType.Melee, 10, 20, true, false, 0, races: new[] { UnitRace.Goblin });
+            attacker.HasSummoningSickness = false;
+            attacker.WasSummonedThisTurn = false;
+            attacker.RemainingAttacksThisTurn = 1;
+            state.AIBoard.Place(coord, attacker);
+            state.RestoreRuntimeState(2, PlayerId.AI, PhaseType.Main);
+
+            var goldBefore = state.Player.Resources.Gold;
+            state.ClearResourceChangeEvents();
+
+            new AttackService().Attack(state, PlayerId.AI, coord, coord);
+
+            Assert.That(attacker.IsAlive, Is.False);
+            Assert.That(masterAssassin.IsAlive, Is.True);
+            Assert.That(masterAssassin.IsHiding, Is.False);
+            Assert.That(state.Player.Resources.Gold, Is.EqualTo(goldBefore));
+            Assert.That(state.ResourceChangeEvents, Is.Empty);
+        }
+
         private static UnitState SummonReadyMasterAssassin(
             BattleState state,
             ICardDefinitionProvider provider,

@@ -39,9 +39,11 @@ namespace Project333.Tests.EditMode
             Canvas.ForceUpdateCanvases();
 
             Assert.That(fixture.Text("TitleText").text, Is.EqualTo("시작 핸드 카드"));
-            Assert.That(fixture.Text("InstructionText").text, Is.EqualTo("교환할 카드 선택"));
-            Assert.That(fixture.Confirm.GetComponentInChildren<Text>(true).text, Is.EqualTo("확인"));
-            Assert.That(fixture.Text("TurnOrderBadge").text, Does.Contain("선공"));
+            Assert.That(fixture.Text("InstructionText").text, Is.EqualTo("교체할 카드를 선택하세요."));
+            Assert.That(fixture.Text("HoldHintText").text, Is.EqualTo("카드를 길게 누르면 상세 정보를 확인할 수 있습니다."));
+            Assert.That(fixture.Text("HoldHintText").gameObject.activeSelf, Is.True);
+            Assert.That(fixture.Confirm.GetComponentInChildren<Text>(true).text, Is.EqualTo("그대로 시작"));
+            Assert.That(fixture.Text("TurnOrderBadge").text, Is.EqualTo("선공"));
             Assert.That(fixture.ActiveCards.Length, Is.EqualTo(5));
             foreach (var unused in fixture.Buttons.Where(c => !c.gameObject.activeSelf))
                 AssertCardVisual(unused, keep: false, replace: false);
@@ -182,6 +184,9 @@ namespace Project333.Tests.EditMode
             Assert.That(statTexts.Select(t => t.font), Is.EqualTo(fonts));
             AssertCardVisual(fixture.Buttons[0], keep: false, replace: true);
             Assert.That(fixture.Presenter.GetComponentsInChildren<Transform>(true).Count(t => t.name == "InstructionText"), Is.EqualTo(1));
+            Assert.That(fixture.Presenter.GetComponentsInChildren<Transform>(true).Count(t => t.name == "HoldHintText"), Is.EqualTo(1));
+            Assert.That(fixture.Presenter.GetComponentsInChildren<Transform>(true).Count(t => t.name == "TurnOrderBadgeFrame"), Is.EqualTo(1));
+            Assert.That(fixture.Presenter.GetComponentsInChildren<Transform>(true).Count(t => t.name == "TurnOrderBadge"), Is.EqualTo(1));
             foreach (var card in fixture.ActiveCards)
             {
                 Assert.That(card.GetComponentsInChildren<Transform>(true).Count(t => t.name == "KeepAura"), Is.EqualTo(1));
@@ -190,6 +195,111 @@ namespace Project333.Tests.EditMode
                 foreach (var graphic in card.GetComponentsInChildren<Graphic>(true).Where(g => g.gameObject != card.gameObject))
                     Assert.That(graphic.raycastTarget, Is.False, "Decoration must not steal card clicks: " + graphic.name);
             }
+        }
+
+        [Test]
+        public void TurnOrderBadge_IsCenteredBelowTitleWithGoldFirstAndCyanSecondStyling()
+        {
+            var fixture = BattleMulliganDesignTestScene.Load();
+            fixture.Presenter.Present(BattleMulliganDesignTestScene.StateForFirstPlayer(PlayerId.Player));
+            Canvas.ForceUpdateCanvases();
+
+            var headerPlate = fixture.Presenter.GetComponentsInChildren<RectTransform>(true).Single(t => t.name == "HeaderPlate");
+            var badgeFrameTransform = fixture.Presenter.GetComponentsInChildren<RectTransform>(true).Single(t => t.name == "TurnOrderBadgeFrame");
+            var badgeFrame = badgeFrameTransform.GetComponent<Image>();
+            var badgeText = fixture.Text("TurnOrderBadge");
+            var instructionRect = fixture.Text("InstructionText").rectTransform;
+            var holdHintRect = fixture.Text("HoldHintText").rectTransform;
+            var cardRect = (RectTransform)fixture.ActiveCards[0].transform;
+
+            Assert.That(badgeFrame, Is.Not.Null);
+            Assert.That(badgeFrame.type, Is.EqualTo(Image.Type.Sliced));
+            Assert.That(badgeFrame.raycastTarget, Is.False);
+            Assert.That(badgeFrame.sprite, Is.Not.Null);
+            Assert.That(badgeFrame.sprite.texture.filterMode, Is.EqualTo(FilterMode.Point));
+            Assert.That(badgeText.transform.IsChildOf(badgeFrameTransform), Is.True);
+
+            // Centered horizontally directly beneath HeaderPlate and above InstructionText.
+            Assert.That(badgeFrameTransform.anchorMin.x, Is.EqualTo(0.5f).Within(0.001f));
+            Assert.That(badgeFrameTransform.anchorMax.x, Is.EqualTo(0.5f).Within(0.001f));
+            Assert.That(badgeFrameTransform.anchoredPosition.x, Is.EqualTo(0f).Within(1f));
+
+            var headerBottom = WorldBoundsY(headerPlate).min;
+            var badgeBounds = WorldBoundsY(badgeFrameTransform);
+            var instructionBounds = WorldBoundsY(instructionRect);
+            var holdHintBounds = WorldBoundsY(holdHintRect);
+            var cardTop = WorldBoundsY(cardRect).max;
+
+            Assert.That(badgeBounds.max, Is.LessThan(headerBottom), "Turn-order badge must sit below HeaderPlate.");
+            Assert.That(instructionBounds.max, Is.LessThan(badgeBounds.min), "InstructionText must sit below turn-order badge.");
+            Assert.That(holdHintBounds.max, Is.LessThan(instructionBounds.min), "HoldHintText must sit below InstructionText.");
+            Assert.That(cardTop, Is.LessThan(holdHintBounds.min), "Opening cards must stay clear below HoldHintText.");
+
+            // First player: gold pixel badge styling.
+            var firstSprite = badgeFrame.sprite;
+            Assert.That(badgeText.text, Is.EqualTo("선공"));
+            Assert.That(firstSprite.name, Is.EqualTo("MulliganTurnOrderBadge_First"));
+            Assert.That(badgeText.color.r, Is.GreaterThan(badgeText.color.b), "First-player badge text should be warm gold.");
+
+            // Switch to second player session: cyan/teal pixel badge styling.
+            fixture.Presenter.Present(null);
+            fixture.Presenter.Present(BattleMulliganDesignTestScene.StateForFirstPlayer(PlayerId.AI));
+            Canvas.ForceUpdateCanvases();
+
+            Assert.That(badgeText.text, Is.EqualTo("후공"));
+            Assert.That(badgeFrame.sprite, Is.Not.SameAs(firstSprite));
+            Assert.That(badgeFrame.sprite.name, Is.EqualTo("MulliganTurnOrderBadge_Second"));
+            Assert.That(badgeText.color.b, Is.GreaterThan(badgeText.color.r), "Second-player badge text should be cool cyan.");
+        }
+
+        [Test]
+        public void ConfirmButtonLabel_UpdatesDynamicallyBySelectedCountAndUnifiesReplaceCopy()
+        {
+            var fixture = BattleMulliganDesignTestScene.Load();
+            var state = BattleMulliganDesignTestScene.State();
+            fixture.Presenter.Present(state);
+
+            var confirmText = fixture.Confirm.GetComponentInChildren<Text>(true);
+            var instruction = fixture.Text("InstructionText");
+            var holdHint = fixture.Text("HoldHintText");
+
+            Assert.That(confirmText.text, Is.EqualTo("그대로 시작"));
+            Assert.That(instruction.text, Is.EqualTo("교체할 카드를 선택하세요."));
+            Assert.That(holdHint.text, Is.EqualTo("카드를 길게 누르면 상세 정보를 확인할 수 있습니다."));
+            Assert.That(holdHint.gameObject.activeSelf, Is.True);
+
+            fixture.Presenter.ToggleCardFromUi(0);
+            Assert.That(confirmText.text, Is.EqualTo("1장 교체"));
+
+            fixture.Presenter.ToggleCardFromUi(1);
+            fixture.Presenter.ToggleCardFromUi(2);
+            Assert.That(confirmText.text, Is.EqualTo("3장 교체"));
+
+            fixture.Presenter.ToggleCardFromUi(3);
+            fixture.Presenter.ToggleCardFromUi(4);
+            Assert.That(confirmText.text, Is.EqualTo("5장 교체"));
+
+            for (var i = 0; i < 5; i++) fixture.Presenter.ToggleCardFromUi(i);
+            Assert.That(confirmText.text, Is.EqualTo("그대로 시작"));
+
+            // Every visible Mulligan label must use '교체' rather than '교환'.
+            foreach (var label in fixture.Presenter.GetComponentsInChildren<Text>(true))
+                Assert.That(label.text ?? string.Empty, Does.Not.Contain("교환"), "Stale wording in " + label.name);
+
+            // Confirmed reconnect state must show unified '교체 완료' and hide selection hold hint.
+            fixture.Presenter.Present(null);
+            state.Player.MarkMulliganUsed();
+            fixture.Presenter.Present(state);
+            Assert.That(instruction.text, Is.EqualTo("교체 완료"));
+            Assert.That(holdHint.gameObject.activeSelf, Is.False);
+            Assert.That(confirmText.text, Is.EqualTo("확인 완료"));
+        }
+
+        private static (float min, float max) WorldBoundsY(RectTransform rect)
+        {
+            var corners = new Vector3[4];
+            rect.GetWorldCorners(corners);
+            return (corners.Min(c => c.y), corners.Max(c => c.y));
         }
 
         [UnityTest]
@@ -438,14 +548,17 @@ namespace Project333.Tests.EditMode
         public static Transform[] Ghosts(BattleMulliganOverlayPresenter presenter) =>
             presenter.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("DrawingCard_", StringComparison.Ordinal)).ToArray();
 
-        public static BattleState State(params string[] opening)
+        public static BattleState State(params string[] opening) =>
+            StateForFirstPlayer(PlayerId.Player, opening);
+
+        public static BattleState StateForFirstPlayer(PlayerId firstPlayer, params string[] opening)
         {
             var cards = opening.Length == 0 ? new[] { "Goblin", "SkeletonArcher", "ManaPond", "Goblin", "ManaPond" } : opening;
             // Deck.Draw removes from the end, so reverse makes the desired opening order explicit.
             var deck = new[] { "Goblin", "ManaPond", "SkeletonArcher", "Goblin", "ManaPond", "SkeletonArcher" }
                 .Concat(cards.Reverse()).ToArray();
             return new BattleSetupService(new NoOpShuffler()).CreateInitialState(
-                new BattleSetupRequest(deck, deck, PlayerId.Player, aiMulliganEnabled: true));
+                new BattleSetupRequest(deck, deck, firstPlayer, aiMulliganEnabled: true));
         }
 
         public static string TruthSnapshot(BattleState state) => string.Join("|",

@@ -14,10 +14,32 @@ namespace Project333.Runtime.Presentation.Battle
         [SerializeField, Min(0.1f)] private float _openingCardFlightSeconds = 0.48f;
         [SerializeField, Min(0f)] private float _openingCardStaggerSeconds = 0.13f;
 
+        private static readonly Color32 FirstBadgeOutline = new Color32(18, 10, 4, 255);
+        private static readonly Color32 FirstBadgeRimMain = new Color32(232, 184, 58, 255);
+        private static readonly Color32 FirstBadgeRimHighlight = new Color32(255, 238, 152, 255);
+        private static readonly Color32 FirstBadgeRimShadow = new Color32(146, 98, 22, 255);
+        private static readonly Color32 FirstBadgeInnerTrench = new Color32(66, 42, 10, 246);
+        private static readonly Color32 FirstBadgeRivet = new Color32(255, 242, 174, 255);
+        private static readonly Color32 FirstBadgeFillTop = new Color32(108, 74, 18, 242);
+        private static readonly Color32 FirstBadgeFillBottom = new Color32(62, 39, 9, 246);
+        private static readonly Color FirstBadgeTextColor = new Color(1f, 0.96f, 0.76f, 1f);
+
+        private static readonly Color32 SecondBadgeOutline = new Color32(4, 12, 17, 255);
+        private static readonly Color32 SecondBadgeRimMain = new Color32(54, 214, 214, 255);
+        private static readonly Color32 SecondBadgeRimHighlight = new Color32(148, 248, 245, 255);
+        private static readonly Color32 SecondBadgeRimShadow = new Color32(24, 118, 132, 255);
+        private static readonly Color32 SecondBadgeInnerTrench = new Color32(10, 44, 54, 246);
+        private static readonly Color32 SecondBadgeRivet = new Color32(118, 246, 242, 255);
+        private static readonly Color32 SecondBadgeFillTop = new Color32(16, 66, 78, 242);
+        private static readonly Color32 SecondBadgeFillBottom = new Color32(8, 34, 44, 246);
+        private static readonly Color SecondBadgeTextColor = new Color(0.84f, 0.98f, 0.99f, 1f);
+
         private RectTransform _designRoot;
         private RectTransform _drawSourceRect;
         private Sprite _drawCardBack;
+        private Image _turnOrderBadgeFrame;
         private Text _instructionText;
+        private Text _holdHintText;
         private Text _turnOrderText;
         private RectTransform[] _keepAuras;
         private RectTransform[] _replaceCrosses;
@@ -39,7 +61,10 @@ namespace Project333.Runtime.Presentation.Battle
         private Vector2 _designCanvasSize;
         private Rect _designSafeArea;
         private int _designCardCount;
+        private float _designScale = 1f;
         private static Sprite s_frameSprite;
+        private static Sprite s_firstBadgeSprite;
+        private static Sprite s_secondBadgeSprite;
 
         public bool IsDealingOpeningHand => _isDealingOpeningHand;
         public bool IsDealingReplacementHand => _isDealingReplacementHand;
@@ -72,14 +97,28 @@ namespace Project333.Runtime.Presentation.Battle
                 plate.type = UnityEngine.UI.Image.Type.Sliced;
                 plate.color = new Color(0.42f, 0.61f, 0.65f, 0.96f);
                 if (_titleText != null) _titleText.transform.SetParent(plate.transform, false);
-                _instructionText = EnsureDesignText(_designRoot, "InstructionText", 30);
-                _turnOrderText = EnsureDesignText(_designRoot, "TurnOrderBadge", 25);
+
+                _turnOrderBadgeFrame = EnsureDesignImage(_designRoot, "TurnOrderBadgeFrame");
+                _turnOrderBadgeFrame.type = UnityEngine.UI.Image.Type.Sliced;
+                _turnOrderBadgeFrame.pixelsPerUnitMultiplier = 0.5f;
+                _turnOrderBadgeFrame.color = Color.white;
+                var legacyBadge = _designRoot.Find("TurnOrderBadge");
+                if (legacyBadge != null) legacyBadge.SetParent(_turnOrderBadgeFrame.transform, false);
+                _turnOrderText = EnsureDesignText(_turnOrderBadgeFrame.rectTransform, "TurnOrderBadge", 24);
+                _turnOrderText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                _turnOrderText.verticalOverflow = VerticalWrapMode.Overflow;
+
+                _instructionText = EnsureDesignText(_designRoot, "InstructionText", 27);
                 _instructionText.text = After333Localization.T("battle.mulligan_choose");
-                _instructionText.color = new Color(1f, 0.86f, 0.46f, 1f);
-                _turnOrderText.color = new Color(0.85f, 0.94f, 0.95f, 1f);
-                StyleDesignText(_titleText, 48, new Color(1f, 0.93f, 0.70f, 1f));
-                StyleDesignText(_statusText, 23, new Color(0.78f, 0.85f, 0.87f, 1f));
-                StyleDesignText(_confirmButtonText, 32, new Color(1f, 0.94f, 0.76f, 1f));
+                _instructionText.color = new Color(1f, 0.87f, 0.48f, 1f);
+
+                _holdHintText = EnsureDesignText(_designRoot, "HoldHintText", 20);
+                _holdHintText.text = After333Localization.T("battle.mulligan_hold_hint");
+                _holdHintText.color = new Color(0.82f, 0.90f, 0.92f, 0.92f);
+
+                StyleDesignText(_titleText, 44, new Color(1f, 0.93f, 0.70f, 1f));
+                StyleDesignText(_statusText, 22, new Color(0.78f, 0.85f, 0.87f, 1f));
+                StyleDesignText(_confirmButtonText, 30, new Color(1f, 0.94f, 0.76f, 1f));
                 if (_confirmButton != null)
                 {
                     var image = _confirmButton.GetComponent<UnityEngine.UI.Image>();
@@ -184,16 +223,17 @@ namespace Project333.Runtime.Presentation.Battle
             _designRoot.offsetMax = new Vector2(-30f, -20f);
             var available = _designRoot.rect.size;
             var scale = Mathf.Clamp(available.y / 980f, 0.55f, 1f);
-            SetDesignRect(_designRoot.Find("HeaderPlate") as RectTransform, new Vector2(0.5f, 1f), new Vector2(0, -140f * scale), new Vector2(640f, 100f) * scale);
+            _designScale = scale;
+            SetDesignRect(_designRoot.Find("HeaderPlate") as RectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -122f * scale), new Vector2(560f, 82f) * scale);
             if (_titleText != null) StretchDesignRect(_titleText.rectTransform, 10f);
-            SetDesignRect(_instructionText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0, -220f * scale), new Vector2(1000f, 48f) * scale);
-            SetDesignRect(_turnOrderText.rectTransform, new Vector2(1f, 1f), new Vector2(-115f, -65f) * scale, new Vector2(180f, 42f) * scale);
-            if (_statusText != null) SetDesignRect(_statusText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0, 155f * scale), new Vector2(Mathf.Min(available.x - 40f, 1260f), 42f * scale));
-            if (_confirmButton != null) SetDesignRect(_confirmButton.transform as RectTransform, new Vector2(0.5f, 0f), new Vector2(0, 82f * scale), new Vector2(300f, 86f) * scale);
+            SetDesignRect(_instructionText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -242f * scale), new Vector2(Mathf.Min(available.x - 40f, 1080f * scale), 40f * scale));
+            if (_holdHintText != null) SetDesignRect(_holdHintText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -282f * scale), new Vector2(Mathf.Min(available.x - 40f, 1140f * scale), 34f * scale));
+            if (_statusText != null) SetDesignRect(_statusText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 148f * scale), new Vector2(Mathf.Min(available.x - 40f, 1260f), 40f * scale));
+            if (_confirmButton != null) SetDesignRect(_confirmButton.transform as RectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 76f * scale), new Vector2(320f, 84f) * scale);
             if (_confirmButtonText != null) StretchDesignRect(_confirmButtonText.rectTransform, 10f);
             // Space the visible hand, preserving unused authored card slots.
-            var spacing = 68f * scale;
-            var height = Mathf.Min(530f * scale, available.y - 380f * scale);
+            var spacing = Mathf.Min(64f * scale, available.x * 0.036f);
+            var height = Mathf.Min(480f * scale, available.y - 540f * scale);
             var width = Mathf.Min(height * (2f / 3f), (available.x - (count - 1) * spacing - 130f * scale) / count);
             height = Mathf.Min(height, width * 1.5f);
             for (var i = 0; i < _cardButtons.Length; i++)
@@ -201,14 +241,17 @@ namespace Project333.Runtime.Presentation.Battle
                 var card = _cardButtons[i]?.transform as RectTransform;
                 if (card == null) continue;
                 var row = card.parent as RectTransform;
-                SetDesignRect(row, new Vector2(0.5f, 0.5f), new Vector2(0, -5f * scale), new Vector2(available.x, height));
-                SetDesignRect(card, new Vector2(0.5f, 0.5f), new Vector2((i - (count - 1) * 0.5f) * (width + spacing), 0), new Vector2(width, height));
+                SetDesignRect(row, new Vector2(0.5f, 0.5f), new Vector2(0f, -42f * scale), new Vector2(available.x, height));
+                SetDesignRect(card, new Vector2(0.5f, 0.5f), new Vector2((i - (count - 1) * 0.5f) * (width + spacing), 0f), new Vector2(width, height));
             }
-            if (_titleText != null) _titleText.fontSize = Mathf.RoundToInt(48f * scale);
-            _instructionText.fontSize = Mathf.RoundToInt(30f * scale);
-            _turnOrderText.fontSize = Mathf.RoundToInt(25f * scale);
-            if (_statusText != null) _statusText.fontSize = Mathf.RoundToInt(23f * scale);
-            if (_confirmButtonText != null) _confirmButtonText.fontSize = Mathf.RoundToInt(32f * scale);
+            if (_titleText != null) _titleText.fontSize = Mathf.RoundToInt(44f * scale);
+            _instructionText.fontSize = Mathf.RoundToInt(27f * scale);
+            if (_holdHintText != null) _holdHintText.fontSize = Mathf.RoundToInt(20f * scale);
+            if (_turnOrderText != null) _turnOrderText.fontSize = Mathf.RoundToInt(24f * scale);
+            if (_statusText != null) _statusText.fontSize = Mathf.RoundToInt(22f * scale);
+            if (_confirmButtonText != null) _confirmButtonText.fontSize = Mathf.RoundToInt(30f * scale);
+            RefreshTurnOrderBadge();
+            RefreshInstructionAndHoldHint();
             Canvas.ForceUpdateCanvases();
             RefreshDecorationLayouts();
             if (_sessionActive) SetSelectionInteractable(!_confirmationSent && !_hasReceivedConfirmedHand);
@@ -252,10 +295,67 @@ namespace Project333.Runtime.Presentation.Battle
             if (_keepAuras[slot] != null) _keepAuras[slot].gameObject.SetActive(hasCard && choosing && !selected && !_confirmationSent);
             if (_replaceCrosses[slot] != null) _replaceCrosses[slot].gameObject.SetActive(hasCard && choosing && selected);
             if (_replaceLabels[slot] != null) _replaceLabels[slot].gameObject.SetActive(hasCard && choosing && selected);
-            if (_turnOrderText != null) _turnOrderText.text = After333Localization.T(_isLocalFirstPlayer ? "battle.mulligan_first" : "battle.mulligan_second");
-            if (_instructionText != null) _instructionText.text = After333Localization.T(_hasReceivedConfirmedHand
-                ? (_isShowingFinalResult ? "battle.mulligan_battle_ready" : "battle.mulligan_replaced")
-                : "battle.mulligan_choose");
+        }
+
+        private void RefreshTurnOrderBadge()
+        {
+            if (!_designApplied) return;
+            if (_turnOrderText != null)
+            {
+                _turnOrderText.text = After333Localization.T(_isLocalFirstPlayer ? "battle.mulligan_first" : "battle.mulligan_second");
+                _turnOrderText.color = _isLocalFirstPlayer ? FirstBadgeTextColor : SecondBadgeTextColor;
+            }
+
+            if (_turnOrderBadgeFrame != null)
+            {
+                _turnOrderBadgeFrame.sprite = _isLocalFirstPlayer ? FirstBadgeSprite : SecondBadgeSprite;
+                _turnOrderBadgeFrame.color = Color.white;
+            }
+
+            UpdateTurnOrderBadgeSize();
+        }
+
+        private void UpdateTurnOrderBadgeSize()
+        {
+            if (_turnOrderBadgeFrame == null || _turnOrderText == null) return;
+            var scale = _designScale > 0f ? _designScale : 1f;
+            var badgeHeight = 44f * scale;
+            var horizontalInset = 14f * scale;
+            var verticalInset = 4f * scale;
+            var settings = _turnOrderText.GetGenerationSettings(Vector2.zero);
+            settings.fontSize = Mathf.Max(1, _turnOrderText.fontSize);
+            settings.resizeTextForBestFit = false;
+            var generator = new TextGenerator();
+            var ppu = _turnOrderText.pixelsPerUnit > 0f ? _turnOrderText.pixelsPerUnit : 1f;
+            var textWidth = generator.GetPreferredWidth(_turnOrderText.text ?? string.Empty, settings) / ppu;
+            var badgeWidth = Mathf.Clamp(
+                Mathf.Ceil(textWidth) + horizontalInset * 2f + 22f * scale,
+                136f * scale,
+                360f * scale);
+            SetDesignRect(_turnOrderBadgeFrame.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -193f * scale), new Vector2(badgeWidth, badgeHeight));
+            var textRect = _turnOrderText.rectTransform;
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = new Vector2(horizontalInset, verticalInset);
+            textRect.offsetMax = new Vector2(-horizontalInset, -verticalInset);
+        }
+
+        private void RefreshInstructionAndHoldHint()
+        {
+            if (!_designApplied) return;
+            if (_instructionText != null)
+            {
+                _instructionText.text = After333Localization.T(_hasReceivedConfirmedHand
+                    ? (_isShowingFinalResult ? "battle.mulligan_battle_ready" : "battle.mulligan_replaced")
+                    : "battle.mulligan_choose");
+            }
+
+            if (_holdHintText != null)
+            {
+                var showHoldHint = !_hasReceivedConfirmedHand && !_isShowingFinalResult;
+                _holdHintText.gameObject.SetActive(showHoldHint);
+                _holdHintText.text = After333Localization.T("battle.mulligan_hold_hint");
+            }
         }
 
         private void AnimateKeepAuras()
@@ -506,6 +606,121 @@ namespace Project333.Runtime.Presentation.Battle
         {
             rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
             rect.offsetMin = new Vector2(inset, inset); rect.offsetMax = new Vector2(-inset, -inset);
+        }
+
+        private static Sprite FirstBadgeSprite
+        {
+            get
+            {
+                if (s_firstBadgeSprite != null) return s_firstBadgeSprite;
+                s_firstBadgeSprite = BuildTurnOrderBadgeSprite(
+                    "MulliganTurnOrderBadge_First",
+                    FirstBadgeOutline,
+                    FirstBadgeRimMain,
+                    FirstBadgeRimHighlight,
+                    FirstBadgeRimShadow,
+                    FirstBadgeInnerTrench,
+                    FirstBadgeRivet,
+                    FirstBadgeFillTop,
+                    FirstBadgeFillBottom);
+                return s_firstBadgeSprite;
+            }
+        }
+
+        private static Sprite SecondBadgeSprite
+        {
+            get
+            {
+                if (s_secondBadgeSprite != null) return s_secondBadgeSprite;
+                s_secondBadgeSprite = BuildTurnOrderBadgeSprite(
+                    "MulliganTurnOrderBadge_Second",
+                    SecondBadgeOutline,
+                    SecondBadgeRimMain,
+                    SecondBadgeRimHighlight,
+                    SecondBadgeRimShadow,
+                    SecondBadgeInnerTrench,
+                    SecondBadgeRivet,
+                    SecondBadgeFillTop,
+                    SecondBadgeFillBottom);
+                return s_secondBadgeSprite;
+            }
+        }
+
+        private static Sprite BuildTurnOrderBadgeSprite(
+            string spriteName,
+            Color32 outline,
+            Color32 rimMain,
+            Color32 rimHighlight,
+            Color32 rimShadow,
+            Color32 innerTrench,
+            Color32 rivet,
+            Color32 fillTop,
+            Color32 fillBottom)
+        {
+            const int size = 17;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = spriteName + "_Tex",
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+
+            var clear = new Color32(0, 0, 0, 0);
+            for (var y = 0; y < size; y++)
+            {
+                var verticalT = (float)y / (size - 1);
+                var fillRow = Color32.Lerp(fillBottom, fillTop, verticalT);
+                for (var x = 0; x < size; x++)
+                {
+                    var dx = Mathf.Min(x, size - 1 - x);
+                    var dy = Mathf.Min(y, size - 1 - y);
+                    var corner = dx + dy;
+
+                    Color32 px;
+                    if (corner < 2)
+                    {
+                        px = clear;
+                    }
+                    else if (corner == 2 || dx == 0 || dy == 0)
+                    {
+                        px = outline;
+                    }
+                    else if (corner == 3 || dx == 1 || dy == 1)
+                    {
+                        if (y == size - 2) px = rimHighlight;
+                        else if (y == 1) px = rimShadow;
+                        else px = rimMain;
+                    }
+                    else if (corner == 4 || dx == 2 || dy == 2)
+                    {
+                        px = innerTrench;
+                    }
+                    else if (dx == 3 && dy == 3)
+                    {
+                        px = rivet;
+                    }
+                    else
+                    {
+                        px = fillRow;
+                    }
+
+                    texture.SetPixel(x, y, px);
+                }
+            }
+
+            texture.Apply(false, true);
+            var sprite = Sprite.Create(
+                texture,
+                new Rect(0f, 0f, size, size),
+                new Vector2(0.5f, 0.5f),
+                100f,
+                0,
+                SpriteMeshType.FullRect,
+                new Vector4(5f, 5f, 5f, 5f));
+            sprite.name = spriteName;
+            sprite.hideFlags = HideFlags.HideAndDontSave;
+            return sprite;
         }
 
         private static Sprite FrameSprite

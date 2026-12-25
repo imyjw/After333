@@ -3194,6 +3194,18 @@
       "value": "{0}턴 · 상대 턴"
     },
     {
+      "key": "battle.turn_owner_mine",
+      "value": "내 턴"
+    },
+    {
+      "key": "battle.turn_owner_opponent",
+      "value": "상대 턴"
+    },
+    {
+      "key": "battle.end_turn_button",
+      "value": "턴 종료"
+    },
+    {
       "key": "battle.row_timeout",
       "value": "시간 초과 · 턴 종료"
     },
@@ -3318,6 +3330,14 @@
       "value": "{0}에 카드가 {1}장 남았습니다."
     },
     {
+      "key": "battle.deck_hand_full_title",
+      "value": "손패가 가득 찼습니다."
+    },
+    {
+      "key": "battle.deck_hand_full_body",
+      "value": "다음에 뽑는 카드는 버려집니다."
+    },
+    {
       "key": "battle.trap",
       "value": "트랩"
     },
@@ -3336,6 +3356,10 @@
     {
       "key": "battle.view_log",
       "value": "전투기록 보기"
+    },
+    {
+      "key": "battle.outcome_tap_to_continue",
+      "value": "화면을 터치하면 다음 화면으로 이동합니다"
     },
     {
       "key": "battle.opponent_reconnect_wait",
@@ -3526,6 +3550,30 @@
       "value": "출정 대상 선택을 취소했습니다."
     },
     {
+      "key": "battle.target_select_title_deploy",
+      "value": "{0} · 출정"
+    },
+    {
+      "key": "battle.target_select_title_active",
+      "value": "{0} · 액티브"
+    },
+    {
+      "key": "battle.target_select_body_deploy_damage",
+      "value": "{0}의 물리 데미지를 입힐 유닛을 선택하세요."
+    },
+    {
+      "key": "battle.target_select_body_deploy_revive",
+      "value": "소생을 부여할 유닛을 선택하세요."
+    },
+    {
+      "key": "battle.target_select_body_active_generic",
+      "value": "액티브 효과의 대상을 선택하세요."
+    },
+    {
+      "key": "battle.target_select_cancel_hint",
+      "value": "다른 곳을 누르면 취소됩니다"
+    },
+    {
       "key": "battle.gu_no_target",
       "value": "복종시킬 수 있는 상대방 유닛이 없습니다."
     },
@@ -3547,7 +3595,7 @@
     },
     {
       "key": "battle.mulligan_choose",
-      "value": "교환할 카드 선택"
+      "value": "교체할 카드를 선택하세요."
     },
     {
       "key": "battle.mulligan_replace",
@@ -3567,7 +3615,7 @@
     },
     {
       "key": "battle.mulligan_replaced",
-      "value": "교환 완료"
+      "value": "교체 완료"
     },
     {
       "key": "battle.mulligan_drawing",
@@ -3620,6 +3668,18 @@
     {
       "key": "battle.mulligan_opening_hand",
       "value": "시작 핸드 카드"
+    },
+    {
+      "key": "battle.mulligan_hold_hint",
+      "value": "카드를 길게 누르면 상세 정보를 확인할 수 있습니다."
+    },
+    {
+      "key": "battle.mulligan_confirm_keep",
+      "value": "그대로 시작"
+    },
+    {
+      "key": "battle.mulligan_confirm_replace",
+      "value": "{0}장 교체"
     },
     {
       "key": "battle.rule_not_enough_resources",

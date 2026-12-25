@@ -39,6 +39,7 @@ namespace Project333.Tests.EditMode
         }
 
         [TestCase("StartIcon_StartGame")]
+        [TestCase("StartIcon_Continue")]
         [TestCase("StartIcon_DailyGold")]
         [TestCase("StartIcon_DailyStardust")]
         [TestCase("StartIcon_DailyCardPack")]
