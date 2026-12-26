@@ -206,6 +206,12 @@
       "effect": "After dealing damage to an enemy, <b>Freeze</b> it for 2 turns."
     },
     {
+      "id": "FrostStorm",
+      "name": "Frost Storm",
+      "race": "",
+      "effect": "Summon 3 Frost units."
+    },
+    {
       "id": "GaebangBeggar",
       "name": "Gaebang Beggar",
       "race": "Human",
@@ -654,6 +660,12 @@
       "name": "Trap-Summon Trap",
       "race": "",
       "effect": "{gold}<b><color=#C87810>1</color> Trap:</b> When the enemy summons a unit, deal physical damage to it."
+    },
+    {
+      "id": "Supereruption",
+      "name": "Supereruption",
+      "race": "",
+      "effect": "Summon 3 Ignis units."
     },
     {
       "id": "Tank",

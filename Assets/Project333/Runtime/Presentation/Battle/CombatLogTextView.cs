@@ -300,18 +300,23 @@ namespace Project333.Runtime.Presentation.Battle
             ApplyRightOfPlayerTilesBelowOpponentHandLayout(force: false);
             ApplyKoreanFont();
             EnsureHoldTarget();
-            var formatted = FormatInteractiveLog(logText);
             var useCompactRows = _battleBootstrapper != null &&
                                  logText == _battleBootstrapper.CombatLogText &&
                                  _scrollRect != null;
             if (useCompactRows)
             {
-                _text.text = formatted;
+                if (CanSkipCompactRowRender(logText))
+                {
+                    return;
+                }
+
+                _text.text = FormatInteractiveLog(logText);
                 _lastRawLog = logText;
                 RenderCompactCardRows();
                 return;
             }
 
+            var formatted = FormatInteractiveLog(logText);
             DeactivateCompactCardRows();
             if (_text.text == formatted) { _lastRawLog = logText; return; }
             var followBottom = string.IsNullOrEmpty(_text.text) || _scrollRect == null || _scrollRect.verticalNormalizedPosition <= .02f;
@@ -332,8 +337,62 @@ namespace Project333.Runtime.Presentation.Battle
             KeepReadingPosition(previousTopOffset - removedHeight);
         }
 
+        private bool _compactRenderCacheValid;
+        private int _cachedCompactEntryCount;
+        private long _cachedCompactLastEntrySeq;
+        private string _cachedCompactRawLog;
+        private int _cachedCompactCollapsedVersion;
+        private int _cachedCompactWidthKey;
+        private int _cachedCompactScaleKey;
+        private int _cachedCompactOpacityKey;
+        private GameLanguage _cachedCompactLanguage;
+        private bool _cachedCompactExpanded;
+        private int _collapsedTurnVersion;
+
+        internal int CompactRowRebuildCount { get; private set; }
+
+        private bool CanSkipCompactRowRender(string rawLog)
+        {
+            if (!_compactRenderCacheValid || !_showingCompactRows || _battleBootstrapper == null)
+            {
+                return false;
+            }
+
+            var entries = _battleBootstrapper.CombatLogEntries;
+            var entryCount = entries != null ? entries.Count : 0;
+            var lastSeq = entryCount > 0 ? entries[entryCount - 1].Sequence : -1L;
+            var widthKey = Mathf.RoundToInt(ComputeCompactRowWidth());
+            var scaleKey = Mathf.RoundToInt(After333CombatLogSettings.TextScale * 100f);
+            var opacityKey = Mathf.RoundToInt(After333CombatLogSettings.BackgroundOpacityScale * 100f);
+            return entryCount == _cachedCompactEntryCount &&
+                   lastSeq == _cachedCompactLastEntrySeq &&
+                   _collapsedTurnVersion == _cachedCompactCollapsedVersion &&
+                   widthKey == _cachedCompactWidthKey &&
+                   scaleKey == _cachedCompactScaleKey &&
+                   opacityKey == _cachedCompactOpacityKey &&
+                   After333Localization.CurrentLanguage == _cachedCompactLanguage &&
+                   IsExpanded == _cachedCompactExpanded &&
+                   string.Equals(rawLog, _cachedCompactRawLog, System.StringComparison.Ordinal);
+        }
+
+        private void RecordCompactRenderCache(int widthKey, int scaleKey, int opacityKey)
+        {
+            var entries = _battleBootstrapper != null ? _battleBootstrapper.CombatLogEntries : null;
+            _cachedCompactEntryCount = entries != null ? entries.Count : 0;
+            _cachedCompactLastEntrySeq = _cachedCompactEntryCount > 0 ? entries[_cachedCompactEntryCount - 1].Sequence : -1L;
+            _cachedCompactRawLog = _lastRawLog;
+            _cachedCompactCollapsedVersion = _collapsedTurnVersion;
+            _cachedCompactWidthKey = widthKey;
+            _cachedCompactScaleKey = scaleKey;
+            _cachedCompactOpacityKey = opacityKey;
+            _cachedCompactLanguage = After333Localization.CurrentLanguage;
+            _cachedCompactExpanded = IsExpanded;
+            _compactRenderCacheValid = true;
+        }
+
         private void RenderCompactCardRows()
         {
+            CompactRowRebuildCount++;
             var rows = CombatLogCompactRowModel.BuildRows(
                 _battleBootstrapper.CombatLogEntries,
                 _battleBootstrapper.CombatLogLines,
@@ -368,6 +427,7 @@ namespace Project333.Runtime.Presentation.Battle
             var widthKey = Mathf.RoundToInt(width);
             var scaleKey = Mathf.RoundToInt(textScale * 100f);
             var opacityKey = Mathf.RoundToInt(opacityScale * 100f);
+            RecordCompactRenderCache(widthKey, scaleKey, opacityKey);
             var y = CompactRowTopPadding;
             var newNormalRowCount = 0;
             var allowHighlights = _hasInitialCompactRender && wasCompact;
@@ -474,6 +534,8 @@ namespace Project333.Runtime.Presentation.Battle
                 _collapsedTurnKeys.Remove(turnGroupKey);
             }
 
+            _collapsedTurnVersion++;
+            _compactRenderCacheValid = false;
             if (_showingCompactRows && _battleBootstrapper != null)
             {
                 RenderCompactCardRows();
@@ -522,6 +584,7 @@ namespace Project333.Runtime.Presentation.Battle
             SetLegacyTextVisible(true);
             SetOverlayButtonsVisible(false);
             _showingCompactRows = false;
+            _compactRenderCacheValid = false;
             _hasInitialCompactRender = false;
             _unreadRowsWhileScrolledUp = 0;
             _lastRowKeys.Clear();

@@ -2022,6 +2022,14 @@
       "value": "Spell Power Bonus"
     },
     {
+      "key": "collection.table_effect_summoned_frost_level",
+      "value": "Summoned Frost Lv."
+    },
+    {
+      "key": "collection.table_effect_summoned_ignis_level",
+      "value": "Summoned Ignis Lv."
+    },
+    {
       "key": "collection.table_effect_physical_def",
       "value": "Physical Def Bonus"
     },
@@ -3836,6 +3844,14 @@
     {
       "key": "battle.rule_gu_needs_empty_tile",
       "value": "You need an empty tile on your field to use Gu."
+    },
+    {
+      "key": "battle.rule_frost_storm_needs_empty_tile",
+      "value": "You need an empty tile on your board to cast Frost Storm."
+    },
+    {
+      "key": "battle.rule_supereruption_needs_empty_tile",
+      "value": "You need an empty tile on your board to cast Supereruption."
     },
     {
       "key": "battle.rule_invalid_target",

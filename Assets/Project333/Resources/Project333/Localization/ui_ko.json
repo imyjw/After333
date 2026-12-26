@@ -2022,6 +2022,14 @@
       "value": "주문력 증가량"
     },
     {
+      "key": "collection.table_effect_summoned_frost_level",
+      "value": "소환 프로스트 레벨"
+    },
+    {
+      "key": "collection.table_effect_summoned_ignis_level",
+      "value": "소환 이그니스 레벨"
+    },
+    {
       "key": "collection.table_effect_physical_def",
       "value": "물리 방어력"
     },
@@ -3836,6 +3844,14 @@
     {
       "key": "battle.rule_gu_needs_empty_tile",
       "value": "고독을 사용하려면 내 필드에 빈 타일이 필요합니다."
+    },
+    {
+      "key": "battle.rule_frost_storm_needs_empty_tile",
+      "value": "서리폭풍을 사용하려면 내 전장에 빈 타일이 필요합니다."
+    },
+    {
+      "key": "battle.rule_supereruption_needs_empty_tile",
+      "value": "대분화를 사용하려면 내 전장에 빈 타일이 필요합니다."
     },
     {
       "key": "battle.rule_invalid_target",

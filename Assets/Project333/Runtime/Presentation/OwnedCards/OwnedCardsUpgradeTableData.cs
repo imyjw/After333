@@ -76,6 +76,8 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 case "최대 체력 증가량": return After333Localization.T("collection.table_effect_max_hp");
                 case "체력 회복량": return After333Localization.T("collection.table_effect_heal");
                 case "주문력 증가량": return After333Localization.T("collection.table_effect_spell_power");
+                case "소환 프로스트 레벨": return After333Localization.T("collection.table_effect_summoned_frost_level");
+                case "소환 이그니스 레벨": return After333Localization.T("collection.table_effect_summoned_ignis_level");
                 case "물리 방어력": return After333Localization.T("collection.table_effect_physical_def");
                 case "마법 방어력": return After333Localization.T("collection.table_effect_magic_def");
                 default: return canonicalLabel;
@@ -137,6 +139,18 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 {
                     value = ManaPotionRules.GetSpellPowerBonus(scripted.EffectAmount, level);
                     label = "주문력 증가량";
+                    return true;
+                }
+                if (scripted.CardId == FrostStormRules.CardId && scripted.EffectId == FrostStormRules.EffectId)
+                {
+                    value = FrostStormRules.GetSummonedFrostLevel(scripted.EffectAmount, level);
+                    label = "소환 프로스트 레벨";
+                    return true;
+                }
+                if (scripted.CardId == SupereruptionRules.CardId && scripted.EffectId == SupereruptionRules.EffectId)
+                {
+                    value = SupereruptionRules.GetSummonedIgnisLevel(scripted.EffectAmount, level);
+                    label = "소환 이그니스 레벨";
                     return true;
                 }
                 if (scripted.CardId == NanoMachineRules.CardId && scripted.EffectId == NanoMachineRules.EffectId)

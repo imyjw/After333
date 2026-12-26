@@ -168,6 +168,19 @@ namespace Project333.Runtime.Presentation.Hand
         }
 
         private bool _runtimeEmptyCleared;
+        private bool _runtimeVisualCacheValid;
+        private string _cachedRuntimeVisualCardId = string.Empty;
+        private string _cachedRuntimeVisualRuntimeId = string.Empty;
+        private BattleHighlightState _cachedRuntimeVisualHighlight;
+        private bool _cachedRuntimeVisualPlayable;
+        private int _cachedRuntimeVisualSpellPower;
+        private int _cachedRuntimeVisualUpgradeLevel = -1;
+        private bool _cachedRuntimeVisualTemporary;
+        private GameLanguage _cachedRuntimeVisualLanguage;
+        private Sprite _cachedRuntimeVisualArtwork;
+
+        internal int RuntimeVisualRebuildCount { get; private set; }
+        internal int SiblingIndexWriteCount { get; private set; }
 
         private void LateUpdate()
         {
@@ -311,7 +324,12 @@ namespace Project333.Runtime.Presentation.Hand
 
             if (siblingIndex >= 0 && _runtimeCardRect.parent != null)
             {
-                _runtimeCardRect.SetSiblingIndex(Mathf.Clamp(siblingIndex, 0, _runtimeCardRect.parent.childCount - 1));
+                var clampedSiblingIndex = Mathf.Clamp(siblingIndex, 0, _runtimeCardRect.parent.childCount - 1);
+                if (_runtimeCardRect.GetSiblingIndex() != clampedSiblingIndex)
+                {
+                    _runtimeCardRect.SetSiblingIndex(clampedSiblingIndex);
+                    SiblingIndexWriteCount++;
+                }
             }
 
             ApplyRuntimeSortingOrder();
@@ -323,9 +341,19 @@ namespace Project333.Runtime.Presentation.Hand
             }
 
             var allowRuntimeCard = shouldShowRuntimeCard && !IsHandPresentationSuppressed;
-            _runtimeCanvasGroup.alpha = allowRuntimeCard ? 1f : 0f;
-            _runtimeCanvasGroup.blocksRaycasts = allowRuntimeCard;
-            _runtimeCanvasGroup.interactable = allowRuntimeCard;
+            var targetAlpha = allowRuntimeCard ? 1f : 0f;
+            if (!Mathf.Approximately(_runtimeCanvasGroup.alpha, targetAlpha))
+            {
+                _runtimeCanvasGroup.alpha = targetAlpha;
+            }
+            if (_runtimeCanvasGroup.blocksRaycasts != allowRuntimeCard)
+            {
+                _runtimeCanvasGroup.blocksRaycasts = allowRuntimeCard;
+            }
+            if (_runtimeCanvasGroup.interactable != allowRuntimeCard)
+            {
+                _runtimeCanvasGroup.interactable = allowRuntimeCard;
+            }
         }
 
         [ContextMenu("Refresh")]
@@ -407,6 +435,7 @@ namespace Project333.Runtime.Presentation.Hand
 
             if (!hasCard)
             {
+                _runtimeVisualCacheValid = false;
                 if (_runtimeEmptyCleared &&
                     !_runtimeCardImage.enabled &&
                     (_runtimeCardRect == null || !_runtimeCardRect.gameObject.activeSelf))
@@ -442,7 +471,48 @@ namespace Project333.Runtime.Presentation.Hand
 
             _runtimeEmptyCleared = false;
 
-            if (TryGetOpaqueRuntimeArtwork(cardId, out var artworkSprite))
+            var runtimeId = _handCardView.RuntimeId ?? string.Empty;
+            var isPlayable = _handCardView.IsPlayable;
+            var spellPower = _handCardView.SpellPower;
+            var isTemporary = _handCardView.IsTemporaryReplicate;
+            var currentLanguage = After333Localization.CurrentLanguage;
+            var upgradeLevel = Project333.Runtime.Presentation.Tutorial.TutorialRuntimeIsolation.IsActive
+                ? 0
+                : Project333.Runtime.Application.Accounts.AccountSessionState.GetOwnedCardUpgradeLevel(cardId);
+            var hasOpaqueArtwork = TryGetOpaqueRuntimeArtwork(cardId, out var artworkSprite);
+
+            if (_runtimeVisualCacheValid &&
+                _cachedRuntimeVisualHighlight == highlightState &&
+                _cachedRuntimeVisualPlayable == isPlayable &&
+                _cachedRuntimeVisualSpellPower == spellPower &&
+                _cachedRuntimeVisualUpgradeLevel == upgradeLevel &&
+                _cachedRuntimeVisualTemporary == isTemporary &&
+                _cachedRuntimeVisualLanguage == currentLanguage &&
+                _cachedRuntimeVisualArtwork == artworkSprite &&
+                string.Equals(_cachedRuntimeVisualCardId, cardId, StringComparison.Ordinal) &&
+                string.Equals(_cachedRuntimeVisualRuntimeId, runtimeId, StringComparison.Ordinal))
+            {
+                // Steady-state hand card: skip redundant Shadow/Outline/StatOverlay writes that mark UI vertices dirty.
+                if (isPlayable)
+                {
+                    RefreshRuntimeEdgeGlow();
+                }
+                return;
+            }
+
+            RuntimeVisualRebuildCount++;
+            _runtimeVisualCacheValid = true;
+            _cachedRuntimeVisualCardId = cardId;
+            _cachedRuntimeVisualRuntimeId = runtimeId;
+            _cachedRuntimeVisualHighlight = highlightState;
+            _cachedRuntimeVisualPlayable = isPlayable;
+            _cachedRuntimeVisualSpellPower = spellPower;
+            _cachedRuntimeVisualUpgradeLevel = upgradeLevel;
+            _cachedRuntimeVisualTemporary = isTemporary;
+            _cachedRuntimeVisualLanguage = currentLanguage;
+            _cachedRuntimeVisualArtwork = artworkSprite;
+
+            if (hasOpaqueArtwork)
             {
                 if (!string.Equals(_lastArtworkCardId, cardId) || _runtimeCardImage.sprite != artworkSprite)
                 {
@@ -450,51 +520,57 @@ namespace Project333.Runtime.Presentation.Hand
                     _lastArtworkCardId = cardId;
                 }
 
-                _runtimeCardImage.enabled = true;
-                _runtimeCardImage.color = ForceOpaque(ResolveRuntimeArtworkColor(highlightState));
+                if (!_runtimeCardImage.enabled) _runtimeCardImage.enabled = true;
+                var targetImageColor = ForceOpaque(ResolveRuntimeArtworkColor(highlightState));
+                if (_runtimeCardImage.color != targetImageColor) _runtimeCardImage.color = targetImageColor;
                 CardLocalizedFaceOverlay.Apply(_runtimeCardImage, cardId, artworkSprite);
-                _runtimeFallbackText.enabled = false;
+                if (_runtimeFallbackText.enabled) _runtimeFallbackText.enabled = false;
             }
             else
             {
                 _lastArtworkCardId = string.Empty;
                 CardLocalizedFaceOverlay.Clear(_runtimeCardImage);
                 _runtimeCardImage.sprite = null;
-                _runtimeCardImage.enabled = false;
-                _runtimeFallbackText.text = ResolveRuntimeFallbackLabel(cardId);
-                _runtimeFallbackText.enabled = true;
-                _runtimeFallbackText.color = ForceOpaque(ResolveRuntimeTextColor(highlightState));
+                if (_runtimeCardImage.enabled) _runtimeCardImage.enabled = false;
+                var fallbackLabel = ResolveRuntimeFallbackLabel(cardId);
+                if (_runtimeFallbackText.text != fallbackLabel) _runtimeFallbackText.text = fallbackLabel;
+                if (!_runtimeFallbackText.enabled) _runtimeFallbackText.enabled = true;
+                var targetFallbackColor = ForceOpaque(ResolveRuntimeTextColor(highlightState));
+                if (_runtimeFallbackText.color != targetFallbackColor) _runtimeFallbackText.color = targetFallbackColor;
             }
 
             RefreshRuntimeStatOverlay(cardId);
 
             if (_runtimeCardOutline != null)
             {
-                var isPlayable = highlightState == BattleHighlightState.Playable;
                 var isMulliganSelected = highlightState == BattleHighlightState.MulliganSelected;
-                _runtimeCardOutline.enabled = isMulliganSelected;
-                _runtimeCardOutline.effectColor = isMulliganSelected
+                if (_runtimeCardOutline.enabled != isMulliganSelected) _runtimeCardOutline.enabled = isMulliganSelected;
+                var targetOutlineColor = isMulliganSelected
                     ? _mulliganOutlineColor
                     : _playableOutlineColor;
-                _runtimeCardOutline.effectDistance = _playableOutlineDistance;
+                if (_runtimeCardOutline.effectColor != targetOutlineColor) _runtimeCardOutline.effectColor = targetOutlineColor;
+                if (_runtimeCardOutline.effectDistance != _playableOutlineDistance) _runtimeCardOutline.effectDistance = _playableOutlineDistance;
             }
 
             if (_runtimePlayableGlowImage != null)
             {
-                var isPlayable = highlightState == BattleHighlightState.Playable;
+                var isPlayableHighlight = highlightState == BattleHighlightState.Playable;
                 var isMulliganSelected = highlightState == BattleHighlightState.MulliganSelected;
-                _runtimePlayableGlowImage.enabled = isMulliganSelected;
-                _runtimePlayableGlowImage.color = isMulliganSelected
+                if (_runtimePlayableGlowImage.enabled != isMulliganSelected) _runtimePlayableGlowImage.enabled = isMulliganSelected;
+                var targetGlowColor = isMulliganSelected
                     ? _mulliganGlowColor
-                    : isPlayable
+                    : isPlayableHighlight
                         ? _playableGlowColor
                         : Color.clear;
+                if (_runtimePlayableGlowImage.color != targetGlowColor) _runtimePlayableGlowImage.color = targetGlowColor;
             }
 
             RefreshRuntimeEdgeGlow();
 
-            _runtimeShadow.effectColor = ResolveRuntimeShadowColor(highlightState);
-            _runtimeShadow.effectDistance = ResolveRuntimeShadowDistance(highlightState);
+            var targetShadowColor = ResolveRuntimeShadowColor(highlightState);
+            var targetShadowDistance = ResolveRuntimeShadowDistance(highlightState);
+            if (_runtimeShadow.effectColor != targetShadowColor) _runtimeShadow.effectColor = targetShadowColor;
+            if (_runtimeShadow.effectDistance != targetShadowDistance) _runtimeShadow.effectDistance = targetShadowDistance;
         }
 
         private void RefreshRuntimeEdgeGlow()
@@ -1460,7 +1536,10 @@ namespace Project333.Runtime.Presentation.Hand
         private bool OwnsRuntimeDrag(PointerEventData eventData) =>
             _isRuntimeDragActive && eventData != null && eventData.pointerId == _runtimeDragPointerId;
 
-        private void CancelRuntimeDrag()
+        internal bool IsPresentationSuppressed => IsHandPresentationSuppressed;
+        internal bool IsRuntimeDragActive => _isRuntimeDragActive;
+
+        internal void CancelActiveRuntimeDrag(bool notifyOwner = false)
         {
             if (this == null) return;
             var wasDragging = _isRuntimeDragActive;
@@ -1470,8 +1549,10 @@ namespace Project333.Runtime.Presentation.Hand
             _suppressNextRuntimeClick = false;
             _holdPreview?.CancelHold();
             RestoreRuntimeCardAfterDrag(snapToLayout: wasDragging);
-            if (wasDragging) _handCardView?.NotifyDragCancelled();
+            if (notifyOwner && wasDragging) _handCardView?.NotifyDragCancelled();
         }
+
+        private void CancelRuntimeDrag() => CancelActiveRuntimeDrag(notifyOwner: true);
 
         private void RestoreRuntimeCardAfterDrag(bool snapToLayout)
         {
@@ -1938,8 +2019,12 @@ namespace Project333.Runtime.Presentation.Hand
         public void Present(Image artwork, bool visible)
         {
             var source = artwork != null ? artwork.overrideSprite : null;
-            _image.enabled = visible && source != null && artwork.enabled;
-            if (!_image.enabled)
+            var shouldEnable = visible && source != null && artwork.enabled;
+            if (_image.enabled != shouldEnable)
+            {
+                _image.enabled = shouldEnable;
+            }
+            if (!shouldEnable)
                 return;
 
             if (_source != source || _image.sprite == null)

@@ -57,6 +57,23 @@ namespace Project333.Runtime.Presentation.Draft
             _instance.gameObject.SetActive(false);
         }
 
+        public static void HideAll()
+        {
+            if (_instance == null)
+            {
+                return;
+            }
+
+            _instance._owner = null;
+            if (_instance.gameObject.activeSelf)
+            {
+                _instance.gameObject.SetActive(false);
+            }
+        }
+
+        public static bool IsAnyVisible =>
+            _instance != null && _instance.gameObject.activeInHierarchy;
+
         public static bool IsVisibleFor(Component owner)
         {
             return owner != null && _instance != null &&

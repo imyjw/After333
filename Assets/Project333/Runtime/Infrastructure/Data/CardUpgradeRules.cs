@@ -44,6 +44,8 @@ namespace Project333.Runtime.Infrastructure.Data
                            string.Equals(cardDefinition.CardId, LifeInjectorRules.CardId, StringComparison.OrdinalIgnoreCase) ||
                            string.Equals(cardDefinition.CardId, NanoMachineRules.CardId, StringComparison.OrdinalIgnoreCase) ||
                            string.Equals(cardDefinition.CardId, ManaPotionRules.CardId, StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(cardDefinition.CardId, FrostStormRules.CardId, StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(cardDefinition.CardId, SupereruptionRules.CardId, StringComparison.OrdinalIgnoreCase) ||
                            string.Equals(cardDefinition.CardId, HPPotionRules.CardId, StringComparison.OrdinalIgnoreCase) ||
                            string.Equals(cardDefinition.CardId, FastingPillRules.CardId, StringComparison.OrdinalIgnoreCase) ||
                            string.Equals(cardDefinition.CardId, TimedBombRules.CardId, StringComparison.OrdinalIgnoreCase) ||

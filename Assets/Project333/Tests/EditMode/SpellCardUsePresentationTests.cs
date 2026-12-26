@@ -405,9 +405,10 @@ namespace Project333.Tests.EditMode
                 Call(input, "HandleHandCardDragStarted", card, start);
                 Assert.That(f.Hand.IsExpanded, Is.False);
                 Call(input, "HandleHandCardDragged", card, start + new Vector2(0, 250));
-                Call(input, "HandleHandCardDragged", card, start + new Vector2(0, 30));
+                var returnPoint = new Vector2(start.x, Mathf.Min(start.y, Screen.height * 0.18f));
+                Call(input, "HandleHandCardDragged", card, returnPoint);
                 Assert.That(f.Hand.IsExpanded, Is.True);
-                Call(input, "HandleHandCardDragEnded", card, start + new Vector2(0, 30));
+                Call(input, "HandleHandCardDragEnded", card, returnPoint);
                 Assert.That(state.Player.Hand.Contains("TrapReturn", "drag-return"), Is.True);
                 Assert.That(state.ArmedTraps, Is.Empty);
                 Assert.That(f.All(), Is.Empty, "Cancelled cards must not disintegrate.");

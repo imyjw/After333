@@ -110,10 +110,18 @@ namespace Project333.Runtime.Presentation.Battle
             UpdateBackgroundDeselectInput();
         }
 
+        private bool _hasHighlightSignature;
+        private int _lastHighlightSignature;
+        private Vector2Int _dragScreenSize;
+
+        internal int HighlightRefreshCount { get; private set; }
+        internal Vector2 DragReturnHorizontalBounds => _dragReturnHorizontalBounds;
+        internal bool HasDragReturnHorizontalBounds => _hasDragReturnHorizontalBounds;
+
         private void LateUpdate()
         {
             ApplyQueuedHandCollapse();
-            RefreshHighlights();
+            RefreshHighlightsIfDirty();
             RefreshActiveDragAttackArrow();
             PublishLiveIntent();
         }
@@ -193,45 +201,148 @@ namespace Project333.Runtime.Presentation.Battle
 
         public void ClearSelection()
         {
+            ClearSelectionCore(restoreExpandedHand: true);
+        }
+
+        internal void ClearSelectionWithoutReexpandingHand()
+        {
+            ClearSelectionCore(restoreExpandedHand: false);
+        }
+
+        private void ClearSelectionCore(bool restoreExpandedHand)
+        {
             HideActiveEffectButton();
             ClearActiveEffectTargetSelection();
             ClearDeployTargetSelection();
             ClearCardSelection();
             ClearUnitSelection();
-            ClearHandCardDragState();
+            ForceCancelHandCardDrag(restoreExpanded: restoreExpandedHand);
+            _hasHighlightSignature = false;
             _interactionStatus = "Selection cleared.";
+        }
+
+        private void ForceCancelHandCardDrag(bool restoreExpanded)
+        {
+            if (!_isDraggingCard)
+            {
+                return;
+            }
+
+            if (!restoreExpanded)
+            {
+                _handWasExpandedBeforeDrag = false;
+            }
+
+            ClearHandCardDragState();
+            _handPresenter?.CancelActiveDrags();
+            _hasHighlightSignature = false;
+        }
+
+        private bool CanPlayerInteractWithBoard(BattleState battleState)
+        {
+            return battleState != null &&
+                   !battleState.IsEnded &&
+                   battleState.Phase == PhaseType.Main &&
+                   battleState.ActivePlayerId == PlayerId.Player &&
+                   _battleBootstrapper != null &&
+                   !_battleBootstrapper.IsBusy &&
+                   !_battleBootstrapper.IsLocalConnectionRecovering;
+        }
+
+        private bool IsBlockedByBattleState(BattleState battleState)
+        {
+            return _battleBootstrapper != null && !CanPlayerInteractWithBoard(battleState);
+        }
+
+        internal void RefreshHighlightsIfDirty()
+        {
+            var battleState = _battleBootstrapper?.CurrentBattleState;
+            EnforceNonInteractiveCleanup(battleState);
+
+            var signature = ComputeHighlightSignature(battleState);
+            if (_hasHighlightSignature && signature == _lastHighlightSignature)
+            {
+                return;
+            }
+
+            RefreshHighlights();
+        }
+
+        private void EnforceNonInteractiveCleanup(BattleState battleState)
+        {
+            if (_battleBootstrapper == null)
+            {
+                return;
+            }
+
+            if (battleState == null)
+            {
+                ForceCancelHandCardDrag(restoreExpanded: false);
+                ClearUnitAttackDragState();
+                return;
+            }
+
+            if (battleState.Phase == PhaseType.Mulligan ||
+                battleState.IsEnded ||
+                (_battleBootstrapper != null && _battleBootstrapper.IsLocalConnectionRecovering))
+            {
+                HideActiveEffectButton();
+                ClearActiveEffectTargetSelection();
+                ClearDeployTargetSelection();
+                ClearCardSelection();
+                ClearUnitSelection();
+                ForceCancelHandCardDrag(restoreExpanded: false);
+                return;
+            }
+
+            if (!CanPlayerInteractWithBoard(battleState))
+            {
+                HideActiveEffectButton();
+                ClearActiveEffectTargetSelection();
+                ClearDeployTargetSelection();
+                if (_isDraggingCard)
+                {
+                    if (_selectedSlotIndex == _draggedSlotIndex &&
+                        _selectedHandCardRuntimeId == _draggedHandCardRuntimeId)
+                    {
+                        ClearCardSelection();
+                    }
+                    ForceCancelHandCardDrag(restoreExpanded: false);
+                }
+                if (_isDraggingUnitAttack)
+                {
+                    ClearUnitAttackDragState();
+                }
+            }
         }
 
         [ContextMenu("Refresh Highlights")]
         public void RefreshHighlights()
         {
+            var battleState = _battleBootstrapper?.CurrentBattleState;
+            EnforceNonInteractiveCleanup(battleState);
+            HighlightRefreshCount++;
             ClearAllHighlights();
 
-            var battleState = _battleBootstrapper?.CurrentBattleState;
             if (battleState == null)
             {
                 HighlightSelectedHandCard();
+                RecordHighlightSignature(null);
                 return;
             }
 
             var isMulliganPhase = battleState.Phase == PhaseType.Mulligan;
             if (isMulliganPhase)
             {
-                ClearActiveEffectTargetSelection();
-                ClearDeployTargetSelection();
-                ClearCardSelection();
-                ClearUnitSelection();
-                ClearHandCardDragState();
+                RecordHighlightSignature(battleState);
                 return;
             }
 
             // Inspection stays available while commands are locked; destination hints do not.
-            if (_battleBootstrapper.IsBusy || battleState.Phase != PhaseType.Main ||
-                battleState.ActivePlayerId != PlayerId.Player)
+            if (!CanPlayerInteractWithBoard(battleState))
             {
-                ClearActiveEffectTargetSelection();
-                ClearDeployTargetSelection();
                 HighlightSelectedHandCard();
+                RecordHighlightSignature(battleState);
                 return;
             }
 
@@ -252,6 +363,7 @@ namespace Project333.Runtime.Presentation.Battle
                 else
                 {
                     HighlightDeployTargets(battleState);
+                    RecordHighlightSignature(battleState);
                     return;
                 }
             }
@@ -268,6 +380,7 @@ namespace Project333.Runtime.Presentation.Battle
                 else
                 {
                     HighlightActiveEffectTargets(battleState);
+                    RecordHighlightSignature(battleState);
                     return;
                 }
             }
@@ -278,24 +391,164 @@ namespace Project333.Runtime.Presentation.Battle
             if (_isDraggingCard)
             {
                 HighlightDragHoverTarget();
+                RecordHighlightSignature(battleState);
                 return;
             }
 
             if (_isDraggingUnitAttack)
             {
                 HighlightDragAttackTargets(battleState);
+                RecordHighlightSignature(battleState);
                 return;
             }
 
             if (_hasSelectedUnit)
             {
                 HighlightSelectedUnit(battleState);
+                RecordHighlightSignature(battleState);
                 return;
             }
 
             if (!string.IsNullOrWhiteSpace(_selectedCardId))
             {
                 HighlightCardTargets(battleState);
+            }
+
+            RecordHighlightSignature(battleState);
+        }
+
+        private void RecordHighlightSignature(BattleState battleState)
+        {
+            _lastHighlightSignature = ComputeHighlightSignature(battleState);
+            _hasHighlightSignature = true;
+        }
+
+        private int ComputeHighlightSignature(BattleState battleState)
+        {
+            unchecked
+            {
+                var hash = 17;
+                hash = hash * 31 + (_battleBootstrapper != null && _battleBootstrapper.IsBusy ? 1 : 0);
+                hash = hash * 31 + (_battleBootstrapper != null && _battleBootstrapper.IsLocalConnectionRecovering ? 1 : 0);
+                hash = hash * 31 + (_isDeployTargetSelectionMode ? 1 : 0);
+                hash = hash * 31 + (_pendingDeployCardId != null ? StringComparer.Ordinal.GetHashCode(_pendingDeployCardId) : 0);
+                hash = hash * 31 + (_pendingDeployHandCardRuntimeId != null ? StringComparer.Ordinal.GetHashCode(_pendingDeployHandCardRuntimeId) : 0);
+                hash = hash * 31 + _pendingDeploySummonCoord.Column * 7 + _pendingDeploySummonCoord.Row;
+                hash = hash * 31 + (_isActiveEffectTargetSelectionMode ? 1 : 0);
+                hash = hash * 31 + (_pendingActiveEffectRuntimeId != null ? StringComparer.Ordinal.GetHashCode(_pendingActiveEffectRuntimeId) : 0);
+                hash = hash * 31 + _pendingActiveEffectSourceCoord.Column * 7 + _pendingActiveEffectSourceCoord.Row;
+                hash = hash * 31 + _selectedSlotIndex;
+                hash = hash * 31 + (_selectedCardId != null ? StringComparer.Ordinal.GetHashCode(_selectedCardId) : 0);
+                hash = hash * 31 + (_selectedHandCardRuntimeId != null ? StringComparer.Ordinal.GetHashCode(_selectedHandCardRuntimeId) : 0);
+                hash = hash * 31 + (_hasSelectedUnit ? 1 : 0);
+                hash = hash * 31 + _selectedUnitColumn * 7 + _selectedUnitRow;
+                hash = hash * 31 + (_isDraggingCard ? 1 : 0);
+                hash = hash * 31 + _draggedSlotIndex;
+                hash = hash * 31 + (_draggedCardId != null ? StringComparer.Ordinal.GetHashCode(_draggedCardId) : 0);
+                hash = hash * 31 + (_draggedHandCardRuntimeId != null ? StringComparer.Ordinal.GetHashCode(_draggedHandCardRuntimeId) : 0);
+                hash = hash * 31 + (_dragHoveredTileView != null ? _dragHoveredTileView.GetInstanceID() : 0);
+                hash = hash * 31 + (_isDraggingUnitAttack ? 1 : 0);
+                hash = hash * 31 + _dragAttackSourceCoord.Column * 7 + _dragAttackSourceCoord.Row;
+                hash = hash * 31 + (_dragHoveredAttackTileView != null ? _dragHoveredAttackTileView.GetInstanceID() : 0);
+
+                if (_handPresenter != null && _handPresenter.HandCardViews != null)
+                {
+                    var views = _handPresenter.HandCardViews;
+                    hash = hash * 31 + views.Length;
+                    for (var i = 0; i < views.Length; i++)
+                    {
+                        var v = views[i];
+                        if (v == null || !v.HasCard) { hash = hash * 31; continue; }
+                        hash = hash * 31 + v.SlotIndex;
+                        hash = hash * 31 + (v.CardId != null ? StringComparer.Ordinal.GetHashCode(v.CardId) : 0);
+                        hash = hash * 31 + (v.RuntimeId != null ? StringComparer.Ordinal.GetHashCode(v.RuntimeId) : 0);
+                    }
+                }
+
+                if (battleState == null)
+                {
+                    return hash;
+                }
+
+                hash = hash * 31 + (int)battleState.Phase;
+                hash = hash * 31 + battleState.TurnNumber;
+                hash = hash * 31 + (int)battleState.ActivePlayerId;
+                hash = hash * 31 + (battleState.IsEnded ? 1 : 0);
+
+                var res = battleState.Player?.Resources;
+                if (res != null)
+                {
+                    hash = hash * 31 + res.Mana;
+                    hash = hash * 31 + res.Qi;
+                    hash = hash * 31 + res.Power;
+                    hash = hash * 31 + res.Gold;
+                }
+
+                var handCards = battleState.Player?.Hand?.Cards;
+                if (handCards != null)
+                {
+                    hash = hash * 31 + handCards.Count;
+                    for (var i = 0; i < handCards.Count; i++)
+                    {
+                        var card = handCards[i];
+                        if (card == null) continue;
+                        hash = hash * 31 + (card.CardId != null ? StringComparer.Ordinal.GetHashCode(card.CardId) : 0);
+                        hash = hash * 31 + (card.RuntimeId != null ? StringComparer.Ordinal.GetHashCode(card.RuntimeId) : 0);
+                    }
+                }
+
+                hash = HashBoardForHighlights(hash, battleState.PlayerBoard);
+                hash = HashBoardForHighlights(hash, battleState.AIBoard);
+                return hash;
+            }
+        }
+
+        private static int HashBoardForHighlights(int hash, BoardState board)
+        {
+            if (board == null) return hash;
+            unchecked
+            {
+                for (var col = 0; col < BoardState.ColumnCount; col++)
+                {
+                    for (var row = 0; row < BoardState.RowCount; row++)
+                    {
+                        var occ = board.GetOccupant(new TileCoord(col, row));
+                        if (occ == null)
+                        {
+                            hash = hash * 31;
+                            continue;
+                        }
+
+                        hash = hash * 31 + (occ.RuntimeId != null ? StringComparer.Ordinal.GetHashCode(occ.RuntimeId) : 0);
+                        hash = hash * 31 + occ.CurrentHp;
+                        hash = hash * 31 + occ.Attack;
+                        hash = hash * 31 + occ.RemainingAttacksThisTurn;
+                        hash = hash * 31 + occ.LastActiveEffectTurnNumber;
+                        var flags =
+                            (occ.IsAlive ? 1 : 0) |
+                            (occ.HasSummoningSickness ? 2 : 0) |
+                            (occ.IsHiding ? 4 : 0) |
+                            (occ.IsDrained ? 8 : 0) |
+                            (occ.IsErasure ? 16 : 0) |
+                            (occ.IsSealbound ? 32 : 0) |
+                            (occ.IsStunned ? 64 : 0) |
+                            (occ.IsFrozen ? 128 : 0) |
+                            (occ.IsUnderHuanShu ? 256 : 0) |
+                            (occ.IsInClosedDoorTraining ? 512 : 0) |
+                            (occ.HasRevive ? 2048 : 0) |
+                            (occ.ReviveUsed ? 4096 : 0) |
+                            (occ.HasGrantedRevive ? 8192 : 0) |
+                            (occ.HasPiercing ? 16384 : 0);
+                        hash = hash * 31 + flags;
+                        var weapon = occ.EquippedWeapon;
+                        if (weapon != null)
+                        {
+                            hash = hash * 31 + weapon.Durability;
+                            hash = hash * 31 + (weapon.CardId != null ? StringComparer.Ordinal.GetHashCode(weapon.CardId) : 0);
+                        }
+                    }
+                }
+                return hash;
             }
         }
 
@@ -727,10 +980,17 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
 
-            if (_battleBootstrapper != null && _battleBootstrapper.IsBusy)
+            if (_battleBootstrapper != null && (_battleBootstrapper.IsBusy || _battleBootstrapper.IsLocalConnectionRecovering))
             {
                 _interactionStatus = "Animations are still resolving.";
                 ShowActionBlockedReason(_battleBootstrapper.DescribeBlockedInput());
+                return;
+            }
+
+            var currentState = _battleBootstrapper?.CurrentBattleState;
+            if (currentState != null &&
+                (currentState.IsEnded || currentState.Phase != PhaseType.Main || currentState.ActivePlayerId != PlayerId.Player))
+            {
                 return;
             }
 
@@ -744,15 +1004,38 @@ namespace Project333.Runtime.Presentation.Battle
             _draggedSlotIndex = handCardView.SlotIndex;
             _dragStartScreenPosition = screenPosition;
             _dragCurrentScreenPosition = screenPosition;
+            _dragScreenSize = new Vector2Int(Mathf.Max(1, Screen.width), Mathf.Max(1, Screen.height));
             _dragHoveredTileView = null;
             _handWasExpandedBeforeDrag = _handPresenter != null && _handPresenter.IsExpanded;
             _dragHasLeftHand = false;
             _dragReturnedToHand = false;
+            RefreshDragReturnHorizontalBounds();
+            _handPresenter?.SetExpanded(false);
+            _interactionStatus = BuildDragMessage(handCardView.CardId);
+        }
+
+        private void RefreshDragReturnHorizontalBounds()
+        {
             _hasDragReturnHorizontalBounds =
                 (_boardPresenter != null && _boardPresenter.TryGetCenterGapHorizontalScreenBounds(out _dragReturnHorizontalBounds)) ||
                 (_handPresenter != null && _handPresenter.TryGetDragReturnHorizontalBounds(out _dragReturnHorizontalBounds));
-            _handPresenter?.SetExpanded(false);
-            _interactionStatus = BuildDragMessage(handCardView.CardId);
+        }
+
+        internal void HandleScreenSizeChangedDuringDrag(int newWidth, int newHeight)
+        {
+            if (!_isDraggingCard) return;
+            var safeW = Mathf.Max(1, newWidth);
+            var safeH = Mathf.Max(1, newHeight);
+            if (_dragScreenSize.x == safeW && _dragScreenSize.y == safeH) return;
+            if (_dragScreenSize.x > 0 && _dragScreenSize.y > 0)
+            {
+                _dragStartScreenPosition = new Vector2(
+                    _dragStartScreenPosition.x * safeW / _dragScreenSize.x,
+                    _dragStartScreenPosition.y * safeH / _dragScreenSize.y);
+            }
+            _dragScreenSize = new Vector2Int(safeW, safeH);
+            RefreshDragReturnHorizontalBounds();
+            _hasHighlightSignature = false;
         }
 
         private void HandleHandCardDragged(HandCardView handCardView, Vector2 screenPosition)
@@ -766,6 +1049,20 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
 
+            var battleState = _battleBootstrapper?.CurrentBattleState;
+            if (IsBlockedByBattleState(battleState))
+            {
+                if (_selectedSlotIndex == _draggedSlotIndex &&
+                    _selectedHandCardRuntimeId == _draggedHandCardRuntimeId)
+                {
+                    ClearCardSelection();
+                }
+                ForceCancelHandCardDrag(restoreExpanded: false);
+                RefreshHighlights();
+                return;
+            }
+
+            HandleScreenSizeChangedDuringDrag(Screen.width, Screen.height);
             _dragCurrentScreenPosition = screenPosition;
             _dragHoveredTileView = ResolveLegalDragHoverTile(screenPosition);
             UpdateDraggedHandExpansion(screenPosition);
@@ -848,6 +1145,17 @@ namespace Project333.Runtime.Presentation.Battle
 
             try
             {
+                var cardId = _draggedCardId;
+                var battleState = _battleBootstrapper?.CurrentBattleState;
+                if (IsBlockedByBattleState(battleState))
+                {
+                    restoreExpandedHand = false;
+                    ClearCardSelection();
+                    _interactionStatus = string.Empty;
+                    return;
+                }
+
+                HandleScreenSizeChangedDuringDrag(Screen.width, Screen.height);
                 UpdateDraggedHandExpansion(screenPosition);
                 if (_dragReturnedToHand)
                 {
@@ -855,8 +1163,6 @@ namespace Project333.Runtime.Presentation.Battle
                     _interactionStatus = string.Empty;
                     return;
                 }
-                var cardId = _draggedCardId;
-                var battleState = _battleBootstrapper?.CurrentBattleState;
                 var hoveredTileView = ResolveLegalDragHoverTile(screenPosition);
                 var dragReleasedUpwardEnough = screenPosition.y - _dragStartScreenPosition.y >= _selfCastDragReleaseThreshold;
 
@@ -2492,6 +2798,16 @@ namespace Project333.Runtime.Presentation.Battle
                     return After333Localization.T("battle.huanshu_no_target");
                 }
 
+                if (IsFrostStormDefinition(definition))
+                {
+                    return After333Localization.T("battle.rule_frost_storm_needs_empty_tile");
+                }
+
+                if (IsSupereruptionDefinition(definition))
+                {
+                    return After333Localization.T("battle.rule_supereruption_needs_empty_tile");
+                }
+
                 if (definition.HasTrap) return HasDuplicateTrap(battleState, definition.CardId)
                     ? After333Localization.T("battle.trap_duplicate") : After333Localization.T("battle.rule_master_not_alive");
 
@@ -2562,6 +2878,16 @@ namespace Project333.Runtime.Presentation.Battle
                 return GuRules.CanCast(battleState, PlayerId.Player);
             }
 
+            if (IsFrostStormDefinition(definition))
+            {
+                return FrostStormRules.CanCast(battleState, PlayerId.Player);
+            }
+
+            if (IsSupereruptionDefinition(definition))
+            {
+                return SupereruptionRules.CanCast(battleState, PlayerId.Player);
+            }
+
             return !IsHuanShuDefinition(definition) ||
                    HuanShuRules.CanCast(battleState, PlayerId.Player);
         }
@@ -2578,6 +2904,18 @@ namespace Project333.Runtime.Presentation.Battle
         {
             return definition is ScriptedSpellCardDefinition scriptedSpell &&
                    string.Equals(scriptedSpell.EffectId, GuRules.EffectId, StringComparison.Ordinal);
+        }
+
+        private static bool IsFrostStormDefinition(CardDefinition definition)
+        {
+            return definition is ScriptedSpellCardDefinition scriptedSpell &&
+                   string.Equals(scriptedSpell.EffectId, FrostStormRules.EffectId, StringComparison.Ordinal);
+        }
+
+        private static bool IsSupereruptionDefinition(CardDefinition definition)
+        {
+            return definition is ScriptedSpellCardDefinition scriptedSpell &&
+                   string.Equals(scriptedSpell.EffectId, SupereruptionRules.EffectId, StringComparison.Ordinal);
         }
 
         private static bool IsHuanShuDefinition(CardDefinition definition)

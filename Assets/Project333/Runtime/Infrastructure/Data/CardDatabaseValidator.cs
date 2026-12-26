@@ -47,6 +47,8 @@ namespace Project333.Runtime.Infrastructure.Data
             LifeInjectorRules.EffectId,
             NanoMachineRules.EffectId,
             ManaPotionRules.EffectId,
+            FrostStormRules.EffectId,
+            SupereruptionRules.EffectId,
             ClosedDoorTrainingRules.EffectId,
             StarAbsorbingTomeRules.EffectId,
             HPPotionRules.EffectId,
@@ -974,6 +976,64 @@ namespace Project333.Runtime.Infrastructure.Data
                     card.Cost.Gold != 0 || card.Cost.Qi != 0 || card.Cost.Power != 0 ||
                     !card.IncludeInDraft || !card.IncludeInRewards || card.HasReplicate)
                     result.AddError("ManaPotion must be a released Fantasy Common spell costing 1 mana, granting stackable SpellPower +10 (+1 per level) until the turn ends, no target or damage, draft and rewards enabled.");
+            }
+
+            if (string.Equals(card.Id, FrostStormRules.CardId, StringComparison.Ordinal) ||
+                string.Equals(card.EffectId, FrostStormRules.EffectId, StringComparison.Ordinal))
+            {
+                if (card.Id != FrostStormRules.CardId ||
+                    card.DisplayName != FrostStormRules.DisplayName ||
+                    card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
+                    card.Rarity != CardRarity.Rare ||
+                    card.Affiliation != CardAffiliation.Fantasy ||
+                    card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                    card.EffectId != FrostStormRules.EffectId ||
+                    card.EffectText != FrostStormRules.EffectDescription ||
+                    !string.IsNullOrWhiteSpace(card.SpecialEffectText) ||
+                    card.TriggerCount != 0 ||
+                    card.EffectAmount != FrostStormRules.BaseEffectAmount ||
+                    card.Damage != 0 ||
+                    card.DamageType != DamageType.None ||
+                    card.Cost == null ||
+                    card.Cost.Mana != FrostStormRules.ManaCost ||
+                    card.Cost.Gold != 0 ||
+                    card.Cost.Qi != 0 ||
+                    card.Cost.Power != 0 ||
+                    !card.IncludeInDraft ||
+                    !card.IncludeInRewards ||
+                    card.HasReplicate)
+                {
+                    result.AddError("FrostStorm must be a released Fantasy Rare spell costing 8 mana, summoning up to 3 Frost units (front-row first, effectAmount 0 +1 per level matching summoned Frost level), no target or damage, draft and rewards enabled.");
+                }
+            }
+
+            if (string.Equals(card.Id, SupereruptionRules.CardId, StringComparison.Ordinal) ||
+                string.Equals(card.EffectId, SupereruptionRules.EffectId, StringComparison.Ordinal))
+            {
+                if (card.Id != SupereruptionRules.CardId ||
+                    card.DisplayName != SupereruptionRules.DisplayName ||
+                    card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
+                    card.Rarity != CardRarity.Rare ||
+                    card.Affiliation != CardAffiliation.Fantasy ||
+                    card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                    card.EffectId != SupereruptionRules.EffectId ||
+                    card.EffectText != SupereruptionRules.EffectDescription ||
+                    !string.IsNullOrWhiteSpace(card.SpecialEffectText) ||
+                    card.TriggerCount != 0 ||
+                    card.EffectAmount != SupereruptionRules.BaseEffectAmount ||
+                    card.Damage != 0 ||
+                    card.DamageType != DamageType.None ||
+                    card.Cost == null ||
+                    card.Cost.Mana != SupereruptionRules.ManaCost ||
+                    card.Cost.Gold != 0 ||
+                    card.Cost.Qi != 0 ||
+                    card.Cost.Power != 0 ||
+                    !card.IncludeInDraft ||
+                    !card.IncludeInRewards ||
+                    card.HasReplicate)
+                {
+                    result.AddError("Supereruption must be a released Fantasy Rare spell costing 8 mana, summoning up to 3 Ignis units (front-row first, effectAmount 0 +1 per level matching summoned Ignis level), no target or damage, draft and rewards enabled.");
+                }
             }
 
             if (string.Equals(card.Id, NanoMachineRules.CardId, StringComparison.Ordinal))

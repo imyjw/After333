@@ -3,6 +3,7 @@ using System.Collections;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
+using Project333.Runtime.Application.Online;
 using Project333.Runtime.Application.Services;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Domain.Board;
@@ -481,6 +482,189 @@ namespace Project333.Tests.EditMode
             Assert.That(glowImage.color.a, Is.EqualTo(0.14f).Within(0.0001f));
         }
 
+        [Test]
+        public void BattlePlayerInputController_SkipsIdleHighlightRefreshes_AndUpdatesOnStateChange()
+        {
+            _root = new GameObject("InputHighlightPerfRoot", typeof(RectTransform), typeof(Canvas));
+            var bootstrapper = _root.AddComponent<BattleBootstrapper>();
+            bootstrapper.enabled = false;
+            var provider = JsonCardDefinitionDatabase.FromJson(Resources.Load<TextAsset>("Project333/Data/cards").text).CreateProvider();
+            var deck = Enumerable.Repeat("Goblin", 33).ToArray();
+            var flow = new BattleFlowController();
+            var state = new BattleSetupService().CreateInitialState(new BattleSetupRequest(deck, deck, PlayerId.Player));
+            state.RestoreRuntimeState(3, PlayerId.Player, PhaseType.Main);
+            state.Player.Resources.Add(new ResourceSet(3, 3, 3, 5));
+            flow.RestoreBattleState(state);
+            SetField(bootstrapper, "_battleGateway", new Project333.Runtime.Application.Gateways.LocalBattleGateway(flow));
+            SetField(bootstrapper, "_cardDefinitionProvider", provider);
+            SetField(bootstrapper, "_sendPlayerActionsToOnlineGateway", false);
+
+            var controller = _root.AddComponent<BattlePlayerInputController>();
+            SetField(controller, "_battleBootstrapper", bootstrapper);
+
+            var refreshIfDirty = typeof(BattlePlayerInputController).GetMethod("RefreshHighlightsIfDirty",
+                BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+            Assert.That(refreshIfDirty, Is.Not.Null);
+
+            refreshIfDirty.Invoke(controller, null);
+            var afterFirst = GetIntProperty(controller, "HighlightRefreshCount");
+            Assert.That(afterFirst, Is.EqualTo(1));
+
+            for (var i = 0; i < 30; i++)
+            {
+                refreshIfDirty.Invoke(controller, null);
+            }
+
+            Assert.That(GetIntProperty(controller, "HighlightRefreshCount"), Is.EqualTo(1),
+                "Idle frames with unchanged battle & input state must not recompute all card/tile highlights.");
+
+            // Resource change immediately triggers a highlight refresh.
+            state.Player.Resources.Add(new ResourceSet(0, 0, 0, 1));
+            refreshIfDirty.Invoke(controller, null);
+            Assert.That(GetIntProperty(controller, "HighlightRefreshCount"), Is.EqualTo(2));
+
+            // Subsequent idle ticks skip again.
+            for (var i = 0; i < 10; i++) refreshIfDirty.Invoke(controller, null);
+            Assert.That(GetIntProperty(controller, "HighlightRefreshCount"), Is.EqualTo(2));
+
+            // Direct RefreshHighlights() always runs unconditionally.
+            controller.RefreshHighlights();
+            Assert.That(GetIntProperty(controller, "HighlightRefreshCount"), Is.EqualTo(3));
+        }
+
+        [UnityTest]
+        public IEnumerator HandPresenterAndCardTextView_SkipIdleCurvedLayoutSiblingAndVisualRebuilds()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            yield return new EnterPlayMode();
+
+            _root = new GameObject("HandPerfRoot", typeof(RectTransform), typeof(Canvas));
+            var canvas = _root.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var handRoot = new GameObject("HandRoot", typeof(RectTransform));
+            handRoot.transform.SetParent(_root.transform, false);
+            var presenter = _root.AddComponent<HandPresenter>();
+            SetField(presenter, "_handRoot", handRoot.transform);
+            presenter.RebuildCardRegistry();
+
+            var hand = new HandState();
+            hand.Add("Goblin");
+            hand.Add("SkeletonArcher");
+            hand.Add("ManaPond");
+            presenter.Present(hand, spellPower: 0);
+            yield return PlayerLoopFrames.Next(3);
+
+            var card0 = presenter.HandCardViews[0].GetComponent<HandCardTextView>();
+            var layoutCountAtRest = GetIntProperty(presenter, "CurvedLayoutComputeCount");
+            var siblingWritesAtRest = GetIntProperty(card0, "SiblingIndexWriteCount");
+            var visualRebuildsAtRest = GetIntProperty(card0, "RuntimeVisualRebuildCount");
+
+            yield return PlayerLoopFrames.Next(10);
+
+            Assert.That(GetIntProperty(presenter, "CurvedLayoutComputeCount"), Is.EqualTo(layoutCountAtRest),
+                "Idle 60 fps ticks must not recompute hand fan layout every frame.");
+            Assert.That(GetIntProperty(card0, "SiblingIndexWriteCount"), Is.EqualTo(siblingWritesAtRest),
+                "Idle ticks must not call SetSiblingIndex when sibling order is unchanged.");
+            Assert.That(GetIntProperty(card0, "RuntimeVisualRebuildCount"), Is.EqualTo(visualRebuildsAtRest),
+                "Idle ticks must not rewrite Shadow/Outline/StatOverlay on steady-state hand cards.");
+
+            // Expanding the hand must immediately recompute curved layout.
+            presenter.SetExpanded(true);
+            yield return PlayerLoopFrames.Next(2);
+            Assert.That(GetIntProperty(presenter, "CurvedLayoutComputeCount"), Is.GreaterThan(layoutCountAtRest));
+
+            // Changing highlight state must immediately rebuild card visual.
+            presenter.HandCardViews[0].SetHighlight(BattleHighlightState.Selected);
+            yield return PlayerLoopFrames.Next(2);
+            Assert.That(GetIntProperty(card0, "RuntimeVisualRebuildCount"), Is.GreaterThan(visualRebuildsAtRest));
+        }
+
+        [UnityTest]
+        public IEnumerator TileTextView_EmptyTileSkipsRedundantClearVisual_AndFloatingPopupsReusePool()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            yield return new EnterPlayMode();
+
+            InvokeStatic(typeof(TileTextView), "ResetFloatingPopupPoolStatsForTests");
+            _root = new GameObject("EmptyTileAndPopupPerfRoot", typeof(RectTransform), typeof(Canvas));
+            _root.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var tileObj = new GameObject("Tile", typeof(RectTransform));
+            tileObj.transform.SetParent(_root.transform, false);
+            var tileView = tileObj.AddComponent<TileView>();
+            tileView.Configure(PlayerId.Player, 0, 0);
+            var tileTextView = tileObj.AddComponent<TileTextView>();
+            var tileText = CreateTmp("TileText", tileObj.transform);
+            SetField(tileTextView, "_tileView", tileView);
+            SetField(tileTextView, "_text", tileText);
+            SetField(tileTextView, "_valuePopupDuration", 0.05f);
+
+            tileTextView.SetTile("P(0,0)", string.Empty, false);
+            yield return PlayerLoopFrames.Next(2);
+            var clearCountAfterInit = GetIntProperty(tileTextView, "ClearVisualExecutionCount");
+
+            for (var i = 0; i < 15; i++) tileTextView.Refresh();
+            yield return PlayerLoopFrames.Next(5);
+            Assert.That(GetIntProperty(tileTextView, "ClearVisualExecutionCount"), Is.EqualTo(clearCountAfterInit),
+                "Already-empty tile must not re-run ClearVisual on every 60 fps frame.");
+
+            // Trigger 3 sequential popups and verify pool reuse instead of Destroy + new GameObject every hit.
+            for (var i = 0; i < 3; i++)
+            {
+                tileTextView.QueueFloatingValuePopup(10 + i, isHealing: false);
+                yield return new WaitForSecondsRealtime(0.09f);
+            }
+
+            Assert.That(GetStaticIntProperty(typeof(TileTextView), "FloatingPopupCreateCount"), Is.EqualTo(1),
+                "Sequential floating popups must allocate once and reuse the pooled TMP_Text.");
+            Assert.That(GetStaticIntProperty(typeof(TileTextView), "FloatingPopupReuseCount"), Is.EqualTo(2),
+                "Subsequent floating popups must be acquired from the pool.");
+            InvokeStatic(typeof(TileTextView), "ResetFloatingPopupPoolStatsForTests");
+        }
+
+        [Test]
+        public void CombatLogTextView_SkipsRedundantCompactRowRebuildsWhenUnchanged()
+        {
+            _root = new GameObject("CombatLogPerfRoot", typeof(RectTransform), typeof(Canvas));
+            var bootstrapper = _root.AddComponent<BattleBootstrapper>();
+            bootstrapper.enabled = false;
+            var textGo = new GameObject("LogText", typeof(RectTransform), typeof(TextMeshProUGUI));
+            textGo.transform.SetParent(_root.transform, false);
+            var tmp = textGo.GetComponent<TextMeshProUGUI>();
+            tmp.font = CardFaceTmpResources.CardFontAsset;
+            ((RectTransform)textGo.transform).sizeDelta = new Vector2(360f, 160f);
+
+            var view = _root.AddComponent<CombatLogTextView>();
+            SetField(view, "_text", tmp);
+            view.BindHistorySource(bootstrapper);
+
+            var entries = new System.Collections.Generic.List<BattleCombatLogEntryDto>
+            {
+                new BattleCombatLogEntryDto { Sequence = 1, EntryType = BattleCombatLogEntryType.UnitSummoned, SourceOwnerId = PlayerId.Player, SourceCardId = "Goblin" },
+                new BattleCombatLogEntryDto { Sequence = 2, EntryType = BattleCombatLogEntryType.UnitSummoned, SourceOwnerId = PlayerId.AI, SourceCardId = "OrcWarrior" }
+            };
+            typeof(BattleBootstrapper).GetMethod("ReplaceCombatLogEntries", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(bootstrapper, new object[] { entries });
+
+            view.SetLog(bootstrapper.CombatLogText);
+            var firstBuildCount = GetIntProperty(view, "CompactRowRebuildCount");
+            Assert.That(firstBuildCount, Is.EqualTo(1));
+
+            for (var i = 0; i < 12; i++)
+            {
+                view.SetLog(bootstrapper.CombatLogText);
+            }
+
+            Assert.That(GetIntProperty(view, "CompactRowRebuildCount"), Is.EqualTo(1),
+                "Repeated SetLog calls with unchanged entries, settings and layout must skip rebuilding compact rows.");
+
+            entries.Add(new BattleCombatLogEntryDto { Sequence = 3, EntryType = BattleCombatLogEntryType.UnitSummoned, SourceOwnerId = PlayerId.Player, SourceCardId = "ManaPond" });
+            typeof(BattleBootstrapper).GetMethod("ReplaceCombatLogEntries", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(bootstrapper, new object[] { entries });
+            view.SetLog(bootstrapper.CombatLogText);
+            Assert.That(GetIntProperty(view, "CompactRowRebuildCount"), Is.EqualTo(2),
+                "Adding a new combat log entry must immediately trigger a compact row rebuild.");
+        }
+
         private static TMP_Text CreateTmp(string name, Transform parent)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));
@@ -493,6 +677,20 @@ namespace Project333.Tests.EditMode
             var prop = instance.GetType().GetProperty(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
             Assert.That(prop, Is.Not.Null, $"Property {name} not found on {instance.GetType().Name}.");
             return (int)prop.GetValue(instance);
+        }
+
+        private static int GetStaticIntProperty(Type type, string name)
+        {
+            var prop = type.GetProperty(name, BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+            Assert.That(prop, Is.Not.Null, $"Static property {name} not found on {type.Name}.");
+            return (int)prop.GetValue(null);
+        }
+
+        private static void InvokeStatic(Type type, string methodName, params object[] args)
+        {
+            var method = type.GetMethod(methodName, BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+            Assert.That(method, Is.Not.Null, $"Static method {methodName} not found on {type.Name}.");
+            method.Invoke(null, args);
         }
 
         private static T GetField<T>(object instance, string name)

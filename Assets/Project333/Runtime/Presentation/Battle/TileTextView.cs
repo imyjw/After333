@@ -1381,6 +1381,23 @@ namespace Project333.Runtime.Presentation.Battle
             return true;
         }
 
+        public static bool IsAnyCardPreviewVisible =>
+            s_previewOverlayRoot != null && s_previewOverlayRoot.gameObject.activeInHierarchy;
+
+        public static void HideAnyActiveCardPreview()
+        {
+            if (s_previewOwner != null)
+            {
+                s_previewOwner.HideCurrentCardPreview();
+                return;
+            }
+
+            if (s_previewOverlayRoot != null && s_previewOverlayRoot.gameObject.activeSelf)
+            {
+                s_previewOverlayRoot.gameObject.SetActive(false);
+            }
+        }
+
         public void HideCurrentCardPreview()
         {
             // Each tile shares one overlay. Releasing another tile must not close it.
@@ -1776,6 +1793,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (shouldRebind)
             {
+                _isVisualAlreadyCleared = false;
                 _lastVisualCardId = occupantCardId;
                 _lastVisualRuntimeId = occupantRuntimeId;
                 _lastVisualSprite = boardSprite;
@@ -1807,18 +1825,18 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
 
+            var occupant = _tileView == null ? null : _tileView.CurrentOccupant;
+            if (!_isOccupied || occupant == null)
+            {
+                SetStatBarActive(false);
+                return;
+            }
+
             EnsureRuntimeVisualObjects();
             EnsureRuntimeStatObjects();
 
             if (_occupantStatRoot == null)
             {
-                return;
-            }
-
-            var occupant = _tileView == null ? null : _tileView.CurrentOccupant;
-            if (!_isOccupied || occupant == null)
-            {
-                SetStatBarActive(false);
                 return;
             }
 
@@ -2172,8 +2190,22 @@ namespace Project333.Runtime.Presentation.Battle
             }
         }
 
+        private bool _isVisualAlreadyCleared;
+        internal int ClearVisualExecutionCount { get; private set; }
+
         private void ClearVisual()
         {
+            if (_isVisualAlreadyCleared && !_isVisualActive && !_isDeathPresentation &&
+                string.IsNullOrEmpty(_lastVisualRuntimeId) &&
+                (_occupantVisualRoot == null || !_occupantVisualRoot.gameObject.activeSelf) &&
+                (_occupantStatRoot == null || !_occupantStatRoot.gameObject.activeSelf) &&
+                (_persistentMarkRoot == null || !_persistentMarkRoot.gameObject.activeSelf))
+            {
+                return;
+            }
+
+            ClearVisualExecutionCount++;
+            _isVisualAlreadyCleared = true;
             ReleaseFrozenBodyPause();
             _isBindingVisual = false;
             _isDeathPresentation = false;
@@ -4103,40 +4135,43 @@ namespace Project333.Runtime.Presentation.Battle
                 yield break;
             }
 
-            var popupText = CreateFloatingValueText(overlayRoot, isHealing);
+            var popupText = AcquireFloatingValueText(overlayRoot, isHealing);
             if (popupText == null)
             {
                 yield break;
             }
 
-            if (numeric) ApplyValuePopupNumberStyle(popupText);
-            var popupRect = popupText.rectTransform;
-            var baseAnchoredPosition = ResolveValuePopupAnchoredPosition(stackIndex);
-            popupText.text = popupValue;
-            popupText.color = popupColor;
-            popupRect.anchoredPosition = baseAnchoredPosition;
-
-            var duration = Mathf.Max(0.05f, _valuePopupDuration);
-            var elapsed = 0f;
-            EvaluateValuePopupMotion(0f, duration, _valuePopupRiseDistance, isHealing, stackIndex,
-                out var startScale, out _, out _, isCritical);
-            popupRect.localScale = Vector3.one * (startScale * sizeMultiplier);
-            while (elapsed < duration)
+            try
             {
-                elapsed += Time.unscaledDeltaTime;
-                EvaluateValuePopupMotion(elapsed, duration, _valuePopupRiseDistance, isHealing, stackIndex,
-                    out var scale, out var offset, out var alpha, isCritical);
-                var currentColor = popupColor;
-                currentColor.a = alpha;
-                popupText.color = currentColor;
-                popupRect.localScale = Vector3.one * (scale * sizeMultiplier);
-                popupRect.anchoredPosition = baseAnchoredPosition + offset;
-                yield return null;
+                if (numeric) ApplyValuePopupNumberStyle(popupText);
+                else ApplyValuePopupKeywordStyle(popupText);
+                var popupRect = popupText.rectTransform;
+                var baseAnchoredPosition = ResolveValuePopupAnchoredPosition(stackIndex);
+                popupText.text = popupValue;
+                popupText.color = popupColor;
+                popupRect.anchoredPosition = baseAnchoredPosition;
+
+                var duration = Mathf.Max(0.05f, _valuePopupDuration);
+                var elapsed = 0f;
+                EvaluateValuePopupMotion(0f, duration, _valuePopupRiseDistance, isHealing, stackIndex,
+                    out var startScale, out _, out _, isCritical);
+                popupRect.localScale = Vector3.one * (startScale * sizeMultiplier);
+                while (elapsed < duration)
+                {
+                    elapsed += Time.unscaledDeltaTime;
+                    EvaluateValuePopupMotion(elapsed, duration, _valuePopupRiseDistance, isHealing, stackIndex,
+                        out var scale, out var offset, out var alpha, isCritical);
+                    var currentColor = popupColor;
+                    currentColor.a = alpha;
+                    popupText.color = currentColor;
+                    popupRect.localScale = Vector3.one * (scale * sizeMultiplier);
+                    popupRect.anchoredPosition = baseAnchoredPosition + offset;
+                    yield return null;
+                }
             }
-
-            if (popupText != null)
+            finally
             {
-                Destroy(popupText.gameObject);
+                ReleaseFloatingValueText(popupText);
             }
         }
 
@@ -4230,6 +4265,82 @@ namespace Project333.Runtime.Presentation.Battle
             s_valuePopupOverlayRoot.localScale = Vector3.one;
             s_valuePopupOverlayRoot.SetAsLastSibling();
             return s_valuePopupOverlayRoot;
+        }
+
+        private const int MaxPooledFloatingPopups = 24;
+        private static readonly Stack<TMP_Text> s_floatingPopupPool = new Stack<TMP_Text>(MaxPooledFloatingPopups);
+        private static Transform s_floatingPopupPoolParent;
+
+        internal static int FloatingPopupCreateCount { get; private set; }
+        internal static int FloatingPopupReuseCount { get; private set; }
+
+        internal static void ResetFloatingPopupPoolStatsForTests()
+        {
+            FloatingPopupCreateCount = 0;
+            FloatingPopupReuseCount = 0;
+            while (s_floatingPopupPool.Count > 0)
+            {
+                var pooled = s_floatingPopupPool.Pop();
+                if (pooled != null)
+                {
+                    if (UnityEngine.Application.isPlaying) Destroy(pooled.gameObject);
+                    else DestroyImmediate(pooled.gameObject);
+                }
+            }
+            s_floatingPopupPoolParent = null;
+        }
+
+        private TMP_Text AcquireFloatingValueText(Transform parent, bool isHealing)
+        {
+            if (s_floatingPopupPoolParent != parent)
+            {
+                s_floatingPopupPool.Clear();
+                s_floatingPopupPoolParent = parent;
+            }
+
+            while (s_floatingPopupPool.Count > 0)
+            {
+                var pooled = s_floatingPopupPool.Pop();
+                if (pooled == null) continue;
+                if (pooled.transform.parent != parent) pooled.transform.SetParent(parent, false);
+                pooled.gameObject.SetActive(true);
+                pooled.transform.SetAsLastSibling();
+                pooled.rectTransform.localScale = Vector3.one;
+                pooled.color = isHealing ? _healingPopupColor : _damagePopupColor;
+                FloatingPopupReuseCount++;
+                return pooled;
+            }
+
+            FloatingPopupCreateCount++;
+            return CreateFloatingValueText(parent, isHealing);
+        }
+
+        private static void ReleaseFloatingValueText(TMP_Text popupText)
+        {
+            if (popupText == null) return;
+            if (s_floatingPopupPoolParent != null &&
+                popupText.transform.parent == s_floatingPopupPoolParent &&
+                s_floatingPopupPool.Count < MaxPooledFloatingPopups)
+            {
+                popupText.gameObject.SetActive(false);
+                s_floatingPopupPool.Push(popupText);
+                return;
+            }
+
+            if (UnityEngine.Application.isPlaying) Destroy(popupText.gameObject);
+            else DestroyImmediate(popupText.gameObject);
+        }
+
+        private void ApplyValuePopupKeywordStyle(TMP_Text popupText)
+        {
+            if (popupText == null) return;
+            if (_text != null && _text.font != null)
+            {
+                popupText.font = _text.font;
+                if (_text.font.material != null) popupText.fontSharedMaterial = _text.font.material;
+            }
+            popupText.fontSize = _valuePopupFontSize;
+            popupText.rectTransform.sizeDelta = new Vector2(120f, 44f);
         }
 
         private TMP_Text CreateFloatingValueText(Transform parent, bool isHealing)

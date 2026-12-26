@@ -176,6 +176,9 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
             if (_outcome == outcome && gameObject.activeSelf) return;
+            // Dismiss any open card detail preview (sortingOrder 31000 / 5000) when the battle ends so it never obscures the outcome banner.
+            Project333.Runtime.Presentation.Draft.DeckCardPreviewOverlay.HideAll();
+            TileTextView.HideAnyActiveCardPreview();
             _outcome = outcome;
             _elapsed = 0f;
             ClearContinueRequest();

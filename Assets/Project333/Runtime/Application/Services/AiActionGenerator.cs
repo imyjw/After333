@@ -1110,6 +1110,15 @@ namespace Project333.Runtime.Application.Services
                 if (useSmartPruning && !HasMagicDamageOpportunity(state, card.Cost, cards)) return;
                 actions.Add(new AiAction(useSmartPruning ? 96 : 80, new CastScriptedSpellCommand(card.CardId, runtimeId)));
             }
+            else if (card.EffectId == FrostStormRules.EffectId ||
+                     card.EffectId == SupereruptionRules.EffectId)
+            {
+                var summonCoords = FrostStormRules.FindSummonCoords(state, PlayerId.AI);
+                if (summonCoords.Count == 0) return;
+                var prio = summonCoords.Count >= 3 ? 92 : (summonCoords.Count == 2 ? 84 : 72);
+                if (useSmartPruning && isTemporaryReplicate) prio += 4;
+                actions.Add(new AiAction(prio, new CastScriptedSpellCommand(card.CardId, runtimeId)));
+            }
             else if (card.EffectId == FlashbangRules.EffectId)
             {
                 var hasHidden = false;

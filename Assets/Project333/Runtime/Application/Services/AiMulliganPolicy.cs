@@ -34,6 +34,8 @@ namespace Project333.Runtime.Application.Services
             BiochemicalBombRules.EffectId,
             FormlessPoisionRules.EffectId,
             MeteorRules.EffectId,
+            FrostStormRules.EffectId,
+            SupereruptionRules.EffectId,
             NuclearRules.EffectId,
             WhitePhosphorusGrenadeRules.EffectId,
             "cheonra_jimang",

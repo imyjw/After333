@@ -46,6 +46,7 @@
 | 건물 강화 | 현재 건물 11종(마나의 샘·로봇 공장·개방 분타·객잔·상단·발전소·기가 팩토리·원자력 발전소·마법 증폭진·랜덤 머신·발전 위성)은 Lv.1 HP +1, Lv.2 HP +2, Lv.3 HP +3, ATK 증가 없음 (Lv.3 총 HP +6) |
 | 피해 마법 강화 | 파이어볼·파이어월·시한폭탄·생화학폭탄·뉴클리어·지진·메테오·파이어스피어 등 강화 가능 마법 19종은 Lv.1 +1, Lv.2 +2, Lv.3 +3 피해·효과 수치(누적 Lv.3 총 +6; 여러 번 발동하는 마법은 회당 수치에 더함. 뉴클리어는 즉시 피해만 증가, 지진 건물 피해는 증가된 기본 피해의 3배) |
 | 무기 마법 강화 | 광선검(`Lightsaber`, 2026-12-21: 25→31, 내구도 2 고정)·마검(`DemonicSword`, 2026-12-22: 44→50, 내구도 1 고정)·성검(`HolySword`, 2026-12-22: 33→39, 내구도 3 고정)·네크로노미콘(`Necronomicon`, 2026-12-23: 24→30, 내구도 2 고정)은 Lv.1 공격력 +1, Lv.2 공격력 +2, Lv.3 공격력 +3(누적 Lv.3 총 +6, 내구도 고정) |
+| 소환 레벨 마법 강화 | 서리폭풍(`FrostStorm`, 2026-12-26: 소환 프로스트 레벨 0→3, 10/40→16/46)·대분화(`Supereruption`, 2026-12-26: 소환 이그니스 레벨 0→3, 45/20→51/26)은 기본 효과 수치 0에서 레벨업마다 +1 증가(Lv.1→1, Lv.2→2, Lv.3→3)하며 소환되는 유닛의 강화 레벨이 마법 카드의 강화 레벨과 연동된다 |
 | 방어 버프 마법 | 플라즈마 쉴드·마나쉴드는 강화 불가. 물리·마법 방어력 부여량은 각각 +10 고정이며 랜덤 카드 보상·카드팩에서 제외 |
 | 레벨 범위 예외 | 유닛/건물 능력치 계산은 3 초과를 3으로 제한. 마법 피해 계산은 0 미만 또는 3 초과 레벨의 보너스를 0으로 처리 |
 | 트랩 | TrapSpell의 설치 비용 0과 별도 trapActivationCost를 구분. 조건·비용 충족 때 1회 소모하며 동일 소유자/CardId 중복 설치 불가 |
@@ -63,6 +64,8 @@
 | 판타지 | [엘프 장로 (ElfElder)](#card-elf-elder) | 유닛 | 레어 | On | 가능 |
 | 판타지 | [마법 증폭진 (MagicAmplificationCircle)](#card-magicamplificationcircle) | 건물 | 커먼 | On | 가능 |
 | 판타지 | [마나포션 (ManaPotion)](#card-manapotion) | 마법 / 개별 효과 | 커먼 | On | 가능 |
+| 판타지 | [서리폭풍 (FrostStorm)](#card-froststorm) | 마법 / 소환 | 레어 | On | 가능 |
+| 판타지 | [대분화 (Supereruption)](#card-supereruption) | 마법 / 소환 | 레어 | On | 가능 |
 | 판타지 | [체력 포션 (HPPotion)](#card-hppotion) | 마법 / 개별 효과 | 커먼 | On | 가능 |
 | 과학 문명 | [제트팩 (Jetpack)](#card-jetpack) | 마법 / 개별 효과 | 커먼 | On | 불가 |
 | 판타지 | [마나쉴드 (ManaShield)](#card-manashield) | 마법 / 방어 버프 | 커먼 | On | 불가 |
@@ -6261,5 +6264,63 @@ CardId는 사용자 변경(2026-10-09)에 따라 공백 없는 `ElfElder`로 통
   "physicalDefense": 0,
   "magicDefense": 0,
   "canMove": true
+}
+```
+
+<a id="card-froststorm"></a>
+### 서리폭풍 (`FrostStorm`)
+- 기본 분류: 판타지 · 마법(`ScriptedSpell`) · 레어 · 덱 빌딩 On · 랜덤 카드 보상 On · 사용자 확정 2026-12-26
+- 비용: 마나 8(부족 시 전투 골드 1:1 대체) / 사용 대상: 대상 없음(위로 드래그 즉시 사용) / 피해 없음 / 효과 수치: 0
+- 효과: `프로스트를 3마리 소환한다.` — 내 전장의 빈 타일(1칸 이상일 때 사용 가능, 0칸 불가)에 전열 우선(`row 0` 0→4열 → `row 1` 0→4열)으로 프로스트(`Frost`)를 최대 3마리 소환한다. 마법 효과 소환이므로 상대의 `트랩-서먼 트랩`은 발동하지 않는다. 처리: `FrostStormRules`, `SpellService.CastFrostStorm`.
+- 강화: 가능(레벨업마다 효과 수치(=소환되는 프로스트들의 강화 레벨) +1 → Lv.0 `0` [10/40], Lv.1 `1` [11/41], Lv.2 `2` [13/43], Lv.3 `3` [16/46]; 소유한 `Frost` 카드 레벨과 무관하게 서리폭풍 강화 레벨을 따름)
+- 자산: `Cards/FrostStorm.asset`, `CardArtwork/FrostStorm.png`
+
+```json
+{
+  "id": "FrostStorm",
+  "displayName": "서리폭풍",
+  "definitionType": "ScriptedSpell",
+  "rarity": "Rare",
+  "affiliation": "Fantasy",
+  "chargeTileFootprint": "None",
+  "includeInDraft": true,
+  "includeInRewards": true,
+  "cost": {
+    "mana": 8
+  },
+  "effectText": "프로스트를 3마리 소환한다.",
+  "effectAmount": 0,
+  "damage": 0,
+  "damageType": "None",
+  "effectId": "frost_storm"
+}
+```
+
+<a id="card-supereruption"></a>
+### 대분화 (`Supereruption`)
+- 기본 분류: 판타지 · 마법(`ScriptedSpell`) · 레어 · 덱 빌딩 On · 랜덤 카드 보상 On · 사용자 확정 2026-12-26
+- 비용: 마나 8(부족 시 전투 골드 1:1 대체) / 사용 대상: 대상 없음(위로 드래그 즉시 사용) / 피해 없음 / 효과 수치: 0
+- 효과: `이그니스를 3마리 소환한다.` — 내 전장의 빈 타일(1칸 이상일 때 사용 가능, 0칸 불가)에 전열 우선(`row 0` 0→4열 → `row 1` 0→4열)으로 이그니스(`Ignis`)를 최대 3마리 소환한다. 마법 효과 소환이므로 상대의 `트랩-서먼 트랩`은 발동하지 않는다. 처리: `SupereruptionRules`, `SpellService.CastFrontRowUnitSummonSpell`.
+- 강화: 가능(레벨업마다 효과 수치(=소환되는 이그니스들의 강화 레벨) +1 → Lv.0 `0` [45/20], Lv.1 `1` [46/21], Lv.2 `2` [48/23], Lv.3 `3` [51/26]; 소유한 `Ignis` 카드 레벨과 무관하게 대분화 강화 레벨을 따름)
+- 자산: `Cards/Supereruption.asset`, `CardArtwork/Supereruption.png`
+
+```json
+{
+  "id": "Supereruption",
+  "displayName": "대분화",
+  "definitionType": "ScriptedSpell",
+  "rarity": "Rare",
+  "affiliation": "Fantasy",
+  "chargeTileFootprint": "None",
+  "includeInDraft": true,
+  "includeInRewards": true,
+  "cost": {
+    "mana": 8
+  },
+  "effectText": "이그니스를 3마리 소환한다.",
+  "effectAmount": 0,
+  "damage": 0,
+  "damageType": "None",
+  "effectId": "supereruption"
 }
 ```

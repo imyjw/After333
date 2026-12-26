@@ -54,7 +54,7 @@ namespace Project333.Tests.EditMode
             Assert.AreEqual("Trap-Illusion Array", After333Localization.ResolveUiCardName("IllusionArray", "트랩-진법"));
 
             var ids = After333Localization.GetRegisteredCardIds();
-            Assert.AreEqual(117, ids.Count);
+            Assert.AreEqual(123, ids.Count);
             foreach (var id in ids)
             {
                 Assert.IsTrue(After333Localization.TryGetLocalizedCardEffectPlainText(id, GameLanguage.English, out var plain), id);

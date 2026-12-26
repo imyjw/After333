@@ -386,6 +386,8 @@ Assets/Project333/Resources/Project333/Data/cards.json
 | ElfElder | 엘프 장로 | Unit | 강화 가능 | 표준(2026-12-11 누적 +1/+2/+3); Lv.3 36/31. 공백 없는 CardId 사용, 마나5·방어0/0·엘프·관통·속공 불변, 드래프트·보상 On |
 | firebolt | 파이어볼 | DamageSpell | 강화 가능 | 강화 가능한 마법으로 예외 허용 |
 | Firewall | 파이어월 | ScriptedSpell | 강화 가능 | 회당 피해 Lv.1/2/3 +1/+2/+3 누적(기본 15, Lv.3 21) |
+| FrostStorm | 서리폭풍 | ScriptedSpell | 강화 가능 | 판타지 레어 마나 8, 대상 없음, 전열 우선 빈 타일(1칸 이상 시 사용 가능·0칸 불가)에 프로스트 최대 3마리 소환(서먼 트랩 미발동). 기본 효과 수치 0·레벨업마다 +1(소환 프로스트 레벨 Lv.0→3 연동), 드래프트·보상 On |
+| Supereruption | 대분화 | ScriptedSpell | 강화 가능 | 판타지 레어 마나 8, 대상 없음, 전열 우선 빈 타일(1칸 이상 시 사용 가능·0칸 불가)에 이그니스 최대 3마리 소환(서먼 트랩 미발동). 기본 효과 수치 0·레벨업마다 +1(소환 이그니스 레벨 Lv.0→3 연동), 드래프트·보상 On |
 | Goblin | 고블린 | Unit | 강화 가능 | 유닛 |
 | GoldMiner | 금광 채굴꾼 | Unit | 강화 가능 | 유닛 |
 | Golem | 골렘 | Unit | 강화 가능 | 유닛 |

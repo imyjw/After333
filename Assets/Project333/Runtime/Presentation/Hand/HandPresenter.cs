@@ -149,6 +149,15 @@ namespace Project333.Runtime.Presentation.Hand
             TickCardDraws();
         }
 
+        internal void CancelActiveDrags()
+        {
+            if (_handCardViews == null) return;
+            for (var i = 0; i < _handCardViews.Length; i++)
+            {
+                GetCachedHandCardTextView(i)?.CancelActiveRuntimeDrag();
+            }
+        }
+
         private void OnDestroy()
         {
             CancelTemporaryReplicateExpiry();
@@ -231,7 +240,7 @@ namespace Project333.Runtime.Presentation.Hand
             BindRuntimeVisualParents();
             PlanCardDraws(handState);
             ApplySpellUseSuppressionToViews();
-            ApplyCurvedLayout();
+            ApplyCurvedLayoutInternal(force: true);
             TickCardDraws();
         }
 
@@ -436,8 +445,30 @@ namespace Project333.Runtime.Presentation.Hand
             return bounds.x <= bounds.y;
         }
 
+        private bool _hasCurvedLayoutCache;
+        private int _cachedCurvedLayoutSignature;
+
+        internal int CurvedLayoutComputeCount { get; private set; }
+
         private void ApplyCurvedLayout()
         {
+            ApplyCurvedLayoutInternal(force: false);
+        }
+
+        private void ApplyCurvedLayoutInternal(bool force)
+        {
+            var availableWidth = ResolveAvailableWidth();
+            var availableHeight = ResolveAvailableHeight();
+            var signature = ComputeCurvedLayoutSignature(availableWidth, availableHeight);
+            if (!force && _hasCurvedLayoutCache && signature == _cachedCurvedLayoutSignature)
+            {
+                return;
+            }
+
+            _hasCurvedLayoutCache = true;
+            _cachedCurvedLayoutSignature = signature;
+            CurvedLayoutComputeCount++;
+
             _visibleHandCards.Clear();
             _visibleHandPivots.Clear();
 
@@ -500,8 +531,8 @@ namespace Project333.Runtime.Presentation.Hand
                 _minimumLargeHandScale,
                 _selectedLift,
                 _selectedScaleMultiplier,
-                ResolveAvailableWidth(),
-                ResolveAvailableHeight(),
+                availableWidth,
+                availableHeight,
                 _bottomPadding);
 
             PopulateSiblingRanks(_layoutScratch, selectedVisibleIndex);
@@ -517,6 +548,49 @@ namespace Project333.Runtime.Presentation.Hand
                     layout.Scale,
                     _siblingRankScratch[i],
                     true);
+            }
+        }
+
+        private int ComputeCurvedLayoutSignature(float availableWidth, float availableHeight)
+        {
+            unchecked
+            {
+                var hash = 17;
+                hash = hash * 31 + (IsExpanded ? 1 : 0);
+                hash = hash * 31 + Mathf.RoundToInt(availableWidth * 2f);
+                hash = hash * 31 + Mathf.RoundToInt(availableHeight * 2f);
+                hash = hash * 31 + Mathf.RoundToInt(_cardSize.x * 2f);
+                hash = hash * 31 + Mathf.RoundToInt(_cardSize.y * 2f);
+                hash = hash * 31 + Mathf.RoundToInt(_bottomPadding * 2f);
+                hash = hash * 31 + Mathf.RoundToInt(_selectedLift * 2f);
+                hash = hash * 31 + Mathf.RoundToInt(_selectedScaleMultiplier * 100f);
+                hash = hash * 31 + (_handCardViews != null ? _handCardViews.Length : 0);
+                if (_handCardViews != null)
+                {
+                    for (var i = 0; i < _handCardViews.Length; i++)
+                    {
+                        var view = _handCardViews[i];
+                        if (view == null || !view.HasCard)
+                        {
+                            hash = hash * 31;
+                            continue;
+                        }
+
+                        hash = hash * 31 + 1;
+                        hash = hash * 31 + (int)view.HighlightState;
+                        hash = hash * 31 + (view.RuntimeId != null ? StringComparer.Ordinal.GetHashCode(view.RuntimeId) : 0);
+                        var tv = GetCachedHandCardTextView(i);
+                        if (tv != null)
+                        {
+                            var p = tv.RuntimeLayoutPivot;
+                            hash = hash * 31 + Mathf.RoundToInt(p.x * 100f);
+                            hash = hash * 31 + Mathf.RoundToInt(p.y * 100f);
+                            hash = hash * 31 + (tv.IsPresentationSuppressed ? 1 : 0);
+                            hash = hash * 31 + (tv.IsRuntimeDragActive ? 1 : 0);
+                        }
+                    }
+                }
+                return hash;
             }
         }
 

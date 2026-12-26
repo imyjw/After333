@@ -68,6 +68,16 @@ namespace Project333.Runtime.Application.Services
                     stats = new CardStatDisplay(
                         ManaPotionRules.GetSpellPowerBonus(spell.EffectAmount, upgradeLevel), 0, false);
                     return true;
+                case ScriptedSpellCardDefinition spell when spell.CardId == FrostStormRules.CardId &&
+                    spell.EffectId == FrostStormRules.EffectId:
+                    stats = new CardStatDisplay(
+                        FrostStormRules.GetSummonedFrostLevel(spell.EffectAmount, upgradeLevel), 0, false);
+                    return true;
+                case ScriptedSpellCardDefinition spell when spell.CardId == SupereruptionRules.CardId &&
+                    spell.EffectId == SupereruptionRules.EffectId:
+                    stats = new CardStatDisplay(
+                        SupereruptionRules.GetSummonedIgnisLevel(spell.EffectAmount, upgradeLevel), 0, false);
+                    return true;
                 case ScriptedSpellCardDefinition spell when spell.CardId == NanoMachineRules.CardId &&
                     spell.EffectId == NanoMachineRules.EffectId:
                     stats = new CardStatDisplay(

@@ -73,6 +73,42 @@
       "effectId": "mana_potion"
     },
     {
+      "id": "FrostStorm",
+      "displayName": "서리폭풍",
+      "definitionType": "ScriptedSpell",
+      "rarity": "Rare",
+      "affiliation": "Fantasy",
+      "chargeTileFootprint": "None",
+      "includeInDraft": true,
+      "includeInRewards": true,
+      "cost": {
+        "mana": 8
+      },
+      "effectText": "프로스트를 3마리 소환한다.",
+      "effectAmount": 0,
+      "damage": 0,
+      "damageType": "None",
+      "effectId": "frost_storm"
+    },
+    {
+      "id": "Supereruption",
+      "displayName": "대분화",
+      "definitionType": "ScriptedSpell",
+      "rarity": "Rare",
+      "affiliation": "Fantasy",
+      "chargeTileFootprint": "None",
+      "includeInDraft": true,
+      "includeInRewards": true,
+      "cost": {
+        "mana": 8
+      },
+      "effectText": "이그니스를 3마리 소환한다.",
+      "effectAmount": 0,
+      "damage": 0,
+      "damageType": "None",
+      "effectId": "supereruption"
+    },
+    {
       "id": "HPPotion",
       "displayName": "체력 포션",
       "definitionType": "ScriptedSpell",

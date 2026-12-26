@@ -1205,7 +1205,10 @@ namespace Project333.Runtime.Presentation.Battle
 
         public bool IsBusy => _tutorialResolving || _isBusy || IsEndTurnInputLocked || IsRedDragonOnlinePresentationPending || IsMeteorOnlinePresentationPending || IsFireSpearOnlinePresentationPending || IsPlasmaShieldOnlinePresentationPending || IsManaShieldOnlinePresentationPending || IsStarAbsorbingOnlinePresentationPending || IsReactiveArmourOnlinePresentationPending || IsIronDomeOnlinePresentationPending || IsSummonTrapOnlinePresentationPending;
 
-        public bool CanPlayerEndTurn => TutorialAllowsEndTurn && !IsBusy && CurrentBattleState != null &&
+        public bool IsLocalConnectionRecovering => _isLocalConnectionRecoveryStatusVisible;
+
+        public bool CanPlayerEndTurn => TutorialAllowsEndTurn && !IsBusy && !_isLocalConnectionRecoveryStatusVisible &&
+            CurrentBattleState != null &&
             !CurrentBattleState.IsEnded && CurrentBattleState.Phase == PhaseType.Main &&
             CurrentBattleState.ActivePlayerId == PlayerId.Player;
 
@@ -1285,6 +1288,7 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             _isLocalConnectionRecoveryStatusVisible = true;
+            ClearActivePlayerInputSelection(dismissPreviews: true);
             _lastInteractionStatus = message;
             ApplyOnlineErrorToastSettings();
             if (_onlineErrorToastPanelImage != null)
@@ -1308,6 +1312,7 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             _isLocalConnectionRecoveryStatusVisible = false;
+            ClearActivePlayerInputSelection(dismissPreviews: false);
             if (TryResumeOpponentReconnectCountdown())
             {
                 return;
@@ -4281,6 +4286,47 @@ namespace Project333.Runtime.Presentation.Battle
             }
         }
 
+        private BattlePlayerInputController _cachedPlayerInputController;
+
+        private void ClearActivePlayerInputSelection(bool dismissPreviews)
+        {
+            if (_cachedPlayerInputController == null)
+            {
+                _cachedPlayerInputController = GetComponent<BattlePlayerInputController>();
+                if (_cachedPlayerInputController == null)
+                {
+                    _cachedPlayerInputController = FindFirstObjectByType<BattlePlayerInputController>();
+                }
+            }
+
+            _cachedPlayerInputController?.ClearSelectionWithoutReexpandingHand();
+            if (dismissPreviews)
+            {
+                Project333.Runtime.Presentation.Draft.DeckCardPreviewOverlay.HideAll();
+                TileTextView.HideAnyActiveCardPreview();
+            }
+        }
+
+        private bool TryRejectEndedOrRecoveringPlayerCommand(out string message)
+        {
+            if (CurrentBattleState != null && CurrentBattleState.IsEnded)
+            {
+                message = After333Localization.T("battle.already_ended");
+                _lastInteractionStatus = message;
+                return true;
+            }
+
+            if (_isLocalConnectionRecoveryStatusVisible)
+            {
+                message = After333Localization.T("battle.reconnecting_toast");
+                _lastInteractionStatus = message;
+                return true;
+            }
+
+            message = string.Empty;
+            return false;
+        }
+
         public void EndTurn()
         {
             if (!CanPlayerEndTurn)
@@ -4288,6 +4334,7 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
 
+            ClearActivePlayerInputSelection(dismissPreviews: false);
             EnsureBattleStarted();
             if (ShouldRoutePlayerActionsOnline())
             {
@@ -4400,6 +4447,7 @@ namespace Project333.Runtime.Presentation.Battle
             if (_tutorialBattleEntry) { message = After333Localization.T("battle.tutorial_no_active"); return false; }
             EnsureBattleStarted();
             if (IsBusy) { message = BusyMessage; return false; }
+            if (TryRejectEndedOrRecoveringPlayerCommand(out message)) return false;
             if (ActiveEffectService.CanOfferActivation(CurrentBattleState, PlayerId.Player, coord))
             {
                 var costFailure = ActiveEffectService.GetCostFailureMessage(CurrentBattleState, PlayerId.Player, coord);
@@ -4453,6 +4501,11 @@ namespace Project333.Runtime.Presentation.Battle
                 return false;
             }
 
+            if (TryRejectEndedOrRecoveringPlayerCommand(out message))
+            {
+                return false;
+            }
+
             if (ShouldRoutePlayerActionsOnline())
             {
                 return TrySendOnlinePlayerCommand(
@@ -4496,6 +4549,11 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 message = BusyMessage;
                 _lastInteractionStatus = message;
+                return false;
+            }
+
+            if (TryRejectEndedOrRecoveringPlayerCommand(out message))
+            {
                 return false;
             }
 
@@ -4657,6 +4715,11 @@ namespace Project333.Runtime.Presentation.Battle
             if (IsBusy)
             {
                 return FailPlayerCardUse(BusyMessage, out message);
+            }
+
+            if (TryRejectEndedOrRecoveringPlayerCommand(out message))
+            {
+                return false;
             }
 
             if (string.IsNullOrWhiteSpace(cardId))
@@ -5017,6 +5080,11 @@ namespace Project333.Runtime.Presentation.Battle
             if (IsBusy)
             {
                 return FailPlayerCardUse(BusyMessage, out message);
+            }
+
+            if (TryRejectEndedOrRecoveringPlayerCommand(out message))
+            {
+                return false;
             }
 
             if (string.IsNullOrWhiteSpace(cardId))

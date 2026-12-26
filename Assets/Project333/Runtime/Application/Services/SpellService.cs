@@ -21,6 +21,7 @@ namespace Project333.Runtime.Application.Services
         private readonly ICardDefinitionProvider _cardDefinitionProvider;
         private readonly ICardUpgradeLevelProvider _cardUpgradeLevelProvider = ZeroCardUpgradeLevelProvider.Instance;
         private readonly Func<int, int, int> _randomRange = DefaultRandomRange;
+        private readonly SummonService _summonService = new SummonService();
 
         public SpellService()
         {
@@ -621,6 +622,34 @@ namespace Project333.Runtime.Application.Services
                     BattleDrawService.DrawCards(drawCaster, battleState, JarOfGreedRules.DrawCount, cardId);
                     return;
 
+                case FrostStormRules.EffectId:
+                    if (hasTarget)
+                        throw new InvalidOperationException("Frost Storm does not use a board target.");
+                    CastFrontRowUnitSummonSpell(
+                        battleState,
+                        casterId,
+                        cardId,
+                        definition,
+                        handCardRuntimeId,
+                        FrostRules.CardId,
+                        FrostStormRules.NoEmptyTileErrorMessage,
+                        FrostStormRules.GetSummonedFrostLevel);
+                    return;
+
+                case SupereruptionRules.EffectId:
+                    if (hasTarget)
+                        throw new InvalidOperationException("Supereruption does not use a board target.");
+                    CastFrontRowUnitSummonSpell(
+                        battleState,
+                        casterId,
+                        cardId,
+                        definition,
+                        handCardRuntimeId,
+                        SupereruptionRules.SummonedUnitCardId,
+                        SupereruptionRules.NoEmptyTileErrorMessage,
+                        SupereruptionRules.GetSummonedIgnisLevel);
+                    return;
+
                 case PowerBankRules.EffectId:
                     if (hasTarget)
                     {
@@ -718,6 +747,72 @@ namespace Project333.Runtime.Application.Services
                 default:
                     throw new InvalidOperationException(
                         $"Unsupported scripted spell effect id '{definition.EffectId}'.");
+            }
+        }
+
+        private void CastFrontRowUnitSummonSpell(
+            BattleState battleState,
+            PlayerId casterId,
+            string cardId,
+            ScriptedSpellCardDefinition definition,
+            string handCardRuntimeId,
+            string summonedUnitCardId,
+            string noEmptyTileErrorMessage,
+            Func<int, int, int> resolveSummonedUnitLevel)
+        {
+            var summonCoords = FrostStormRules.FindSummonCoords(battleState, casterId);
+            if (summonCoords.Count == 0)
+            {
+                throw new InvalidOperationException(noEmptyTileErrorMessage);
+            }
+
+            var unitDefinition = GetRequiredDefinition<UnitCardDefinition>(summonedUnitCardId);
+            var spellUpgradeLevel = _cardUpgradeLevelProvider.GetUpgradeLevel(casterId, definition.CardId);
+            var summonedLevel = resolveSummonedUnitLevel(definition.EffectAmount, spellUpgradeLevel);
+            var unitAttack = CardLevelStatRules.ApplyAttackBonus(unitDefinition.CardId, unitDefinition.Attack, summonedLevel);
+            var unitMaxHp = CardLevelStatRules.ApplyHpBonus(unitDefinition.CardId, unitDefinition.Health, summonedLevel);
+
+            var caster = battleState.GetPlayer(casterId);
+            ConsumeSpellCard(caster, cardId, definition.Cost, handCardRuntimeId);
+
+            // Summon up to 3 units front-row first; spell-summoned units do not trigger hand-play SummonTrap.
+            for (var i = 0; i < summonCoords.Count; i++)
+            {
+                var coord = summonCoords[i];
+                var summonedUnit = new UnitState(
+                    runtimeId: $"{casterId}-{unitDefinition.CardId}-{Guid.NewGuid():N}",
+                    cardId: unitDefinition.CardId,
+                    ownerId: casterId,
+                    position: coord,
+                    attackType: unitDefinition.AttackType,
+                    attack: unitAttack,
+                    maxHp: unitMaxHp,
+                    canMove: unitDefinition.CanMove,
+                    isScience: unitDefinition.IsScience,
+                    sciencePowerUpkeep: unitDefinition.SciencePowerUpkeep,
+                    turnStartResourceGain: unitDefinition.TurnStartResourceGain.Clone(),
+                    maxAttacksPerTurn: unitDefinition.MaxAttacksPerTurn,
+                    hitsPerAttack: unitDefinition.HitsPerAttack,
+                    hasBerserker: unitDefinition.HasBerserker,
+                    hasEndure: unitDefinition.HasEndure,
+                    hasShielder: unitDefinition.HasShielder,
+                    hasLifeSteal: unitDefinition.HasLifeSteal,
+                    damageType: unitDefinition.DamageType,
+                    physicalDefense: unitDefinition.PhysicalDefense,
+                    magicDefense: unitDefinition.MagicDefense,
+                    races: unitDefinition.Races,
+                    hasRush: unitDefinition.HasRush,
+                    hasHiding: unitDefinition.HasHiding,
+                    hasFlying: unitDefinition.HasFlying,
+                    spellPower: unitDefinition.SpellPower,
+                    hasPiercing: unitDefinition.HasPiercing,
+                    hasPurify: unitDefinition.HasPurify);
+
+                _summonService.Summon(battleState, casterId, summonedUnit, coord);
+                if (unitDefinition.HasRush)
+                {
+                    summonedUnit.HasSummoningSickness = false;
+                }
             }
         }
 
