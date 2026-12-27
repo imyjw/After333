@@ -22,17 +22,22 @@ namespace Project333.Runtime.Presentation.Draft
                 case Mark.Loss: art = new[]{"#..................","#..................","#.....##...###..###","#....#..#.#....#...","#....#..#..##...##.","#....#..#....#....#","####..##..###..###."}; break;
                 case Mark.Sword: art = new[]{"..........##",".........###","........###.",".......###..","......###...",".....###....",".#..###.....","..####......","...##.......","..#.##......","##...#......","##.........."}; break;
                 case Mark.Chest: art = new[]{"..##########..",".##.#....#.##.","##..#....#..##","#...#....#...#","##############","#....####....#","#####.##.#####","#.#..####..#.#","#.#........#.#","##############"}; break;
-                case Mark.Scale: art = new[]{"......#......","..#########..","..#...#...#..",".#.#..#..#.#.","#...#.#.#...#","#####.#.#####",".###..#..###.","......#......","....#####...."}; break;
+                case Mark.Scale: art = new[]{"###..###...##..#...#","#..#.#..#.#..#.#...#","#..#.#..#.#..#.#...#","#..#.###..####.#.#.#","#..#.#.#..#..#.#.#.#","#..#.#..#.#..#.#.#.#","###..#..#.#..#..#.#."}; break;
                 case Mark.Coin: art = new[]{"..#####..",".##...##.","##..#..##","#..###..#","#.#####.#","#.......#","##.....##",".##...##.","..#####.."}; break;
                 case Mark.Pack: art = new[]{"########","#......#","#..##..#","#.####.#","########","#.####.#","#..##..#","#......#","########"}; break;
                 case Mark.Shard: art = new[]{"......##.","....####.","..######.","#########",".#######.","..####...","..##.....",".#......."}; break;
                 default: art = new[]{"############","#.......#..#","##..#...#.##",".#.###....#.","##..#...#.##","#.......#..#","############"}; break;
             }
-            bool badge = i < 2;
+            bool badge = mark == Mark.Win || mark == Mark.Loss || mark == Mark.Scale;
             int w = badge ? 27 : art[0].Length, h = badge ? 13 : art.Length;
             var texture = new Texture2D(w,h,TextureFormat.RGBA32,false)
                 {filterMode=FilterMode.Point,hideFlags=HideFlags.HideAndDontSave};
-            var ink = i==0 ? new Color(1,.85f,.41f) : new Color(1,.59f,.51f);
+            var ink = mark == Mark.Win ? new Color(1,.85f,.41f)
+                : mark == Mark.Loss ? new Color(1,.59f,.51f)
+                : new Color(.80f,.83f,.86f);
+            var fill = mark == Mark.Win ? new Color(.26f,.17f,.06f)
+                : mark == Mark.Loss ? new Color(.3f,.075f,.1f)
+                : new Color(.20f,.22f,.25f);
             for(int y=0;y<h;y++)
             for(int x=0;x<w;x++)
             {
@@ -40,8 +45,7 @@ namespace Project333.Runtime.Presentation.Draft
                 int edge=Mathf.Min(x,w-1-x)+Mathf.Min(y,h-1-y);
                 var color=Color.clear;
                 if (badge && edge>=2)
-                    color = x==0 || y==0 || x==w-1 || y==h-1 || edge==2 ? ink :
-                        i==0 ? new Color(.26f,.17f,.06f) : new Color(.3f,.075f,.1f);
+                    color = x==0 || y==0 || x==w-1 || y==h-1 || edge==2 ? ink : fill;
                 if (b>=0 && b<art.Length && a>=0 && a<art[b].Length && art[b][a]=='#')
                     color = badge ? ink : Color.white;
                 texture.SetPixel(x,h-1-y,color);

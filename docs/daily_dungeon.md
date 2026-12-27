@@ -46,7 +46,10 @@
 
 - 시작 화면의 `게임 시작`과 `상점` 사이에 **요일 던전** 버튼. 튜토리얼 완료와 관계없이 항상 열려 있다. 버튼에 오늘 던전 종류와 남은 횟수를 표시한다(예: `요일 던전 · 골드 (3/3)`).
 - 새 씬을 만들지 않는다. 기존 덱 화면(`Draft_VSlice`)·덱 빌딩(`DeckBuilding_VSlice`)·전투(`Battle_VSlice`)를 **요일 던전 모드**로 재사용한다.
-  - 덱 화면: `덱 빌딩` 버튼과 `요일 던전 입장` 버튼, 입장 버튼 아래 `(3/3)`. 오늘의 던전 이름·승리 보상·초기화까지 남은 시간. 덱을 만들기 전에는 빈 덱 목록 자리에 이 안내를 크게 보여 준다. 오늘 덱을 이미 만들었으면 `덱 빌딩`은 비활성.
+  - 준비 화면은 요일 던전 제목 옆에 서버 초기화 시계를 두고 오늘의 던전과 1승 보상, 월~일 아이콘 일정을 표시한다. 일정에는 수량을 넣지 않는다. 헤더에는 티켓·골드·별의 조각·일반 카드팩을 표시한다. 개봉 버튼의 별도 배지는 모든 미개봉 팩의 합이며 0개면 숨긴다.
+  - 빈 덱에는 카드 뒷면과 이용 규칙을 표시한다. 선택한 카드가 있으면 목록과 덱 통계를 유지하고 덱 빌딩 이어하기 버튼에 선택 장수를 표시한다. 완성 후에는 덱 구성 완료 표시와 입장 버튼이 남는다. 안내 창에서 하루 규칙을 확인할 수 있다.
+  - 남은 도전은 입구 세 개로 표시한다. 정산된 도전은 입장 순서에 따라 승리·패배·무승부로 교체한다. 도전이 남아 있으면 오늘 받은 보상의 합을 보여 준다. 소진 후에는 누적량을 숨기고 다음 던전과 시작 화면 복귀 버튼을 보여 준다. 예약 또는 진행 중인 전투가 우선이다.
+  - 직전 결과와 승리당 보상을 구분한다. 정산 대기 중에는 같은 시도 ID로 재조회한다. 새 승리의 지급액과 지갑을 확인하면 해당 아이콘으로 한 번만 이동한다. 전날 입장한 전투는 다음 날 기록과 구분한다.
   - 덱 빌딩: 요일 던전용 카드 선택. 33장을 다 고르면 요일 던전 덱 화면으로 돌아온다. 제목 왼쪽에 `요일 던전`과 초기화까지 남은 시간을 표시한다(2026-12-18).
   - 전투: 지금 보너스 던전과 같은 서버 AI 전투. 끝나면 요일 던전 덱 화면으로 돌아와 보상을 보여 준다.
 
@@ -71,7 +74,7 @@
 | 수·토 | 별의 조각 던전 | 별의 조각 1개 |
 | 일 | 티켓 던전 | 게임 티켓 1개 (2026-12-13 전에는 3개) |
 
-- **2026-12-13 카드팩 보관함 전환 (`AG-20261213-02`, 마이그레이션 `0037`)**: 화·금 카드 던전 승리는 이제 카드를 즉시 추첨하지 않고 미개봉 일반 카드팩(`general_5`) 1개를 서버 보관함(`user_pack_inventory`)에 적립하고 `ai_challenge_attempts.pack_id_awarded`에 기록한다. 요일 던전 화면은 `"요일 던전 승리 · 일반 카드팩 1개 (보관함 지급 · 개봉 화면에서 열기)"` 안내와 `카드팩 개봉 (N)` 바로가기 버튼을 표시하며, 실제 카드 추첨·남는 사본 골드 변환은 `CardPackOpening_VSlice`에서 개봉할 때 확정된다. 이전 즉시 추첨 승리 기록(`RewardCardIds` 보유)은 기존 결과 문구·공개 화면으로 계속 호환된다.
+- **2026-12-13 카드팩 보관함 전환 (`AG-20261213-02`, 마이그레이션 `0037`)**: 화·금 카드 던전 승리는 이제 카드를 즉시 추첨하지 않고 미개봉 일반 카드팩(`general_5`) 1개를 서버 보관함(`user_pack_inventory`)에 적립하고 `ai_challenge_attempts.pack_id_awarded`에 기록한다. 요일 던전 화면은 일반 카드팩의 수량과 개봉 바로가기를 표시하며, 실제 카드 추첨·남는 사본 골드 변환은 `CardPackOpening_VSlice`에서 개봉할 때 확정된다. 이전 즉시 추첨 승리 기록(`RewardCardIds` 보유)은 기존 결과 문구·공개 화면으로 계속 호환된다.
 - 이전 규칙 기록(2026-12-12~13 2단계): 결과 확정 트랜잭션에서 즉시 추첨해 보유 카드에 넣고 남는 사본을 골드로 변환했다.
 - 모든 보상은 서버가 확정한 결과에만, 결과 기록과 한 트랜잭션으로, 한 번만 지급한다.
 
@@ -83,7 +86,8 @@
 - **요일 던전 도전**: `ai_challenge_attempts`에 `challenge_kind`(`bonus`/`daily`)를 추가해 입장·재접속·서버 취소·결과 확정 흐름을 공유한다. `daily`는 `run_id` 대신 `daily_draft_id`, 하루 횟수 기준은 기존 `challenge_day`(입장 때 KST 날짜), 보상 종류·지급 내역 열을 둔다. 전투 연결의 RunId 자리에는 요일 던전 덱(`daily_dungeon_drafts.id`)을 넣고, 결과 확정은 `draft_runs`를 건드리지 않는다.
 - **API**(구현 `CC-20261212-08`, 마이그레이션 `0033_daily_dungeon`): `GET /daily-dungeon/status`(오늘 날짜·요일·보상 종류·양·다음 초기화 시각·서버 시각·남은 횟수·오늘 덱·대기 중 요일 던전 도전), `POST /daily-dungeon/draft/start`(오늘 덱 시작, 이미 있으면 그대로), `POST /daily-dungeon/draft/select`(`DraftId`·`CardId`·`PickIndex`; 같은 선택 재전송은 재생, 33장째에 `decks.deck_type='daily_dungeon'` 덱 생성), `POST /daily-dungeon/draft/reroll`(`RerollsUsed`·`RequestId`; 같은 요청은 재생), `POST /daily-dungeon/start`(`RequestId`·`DraftId`·`DeckId`). 결과 조회는 기존 `GET /ai-challenge/attempts/{id}`(`Kind=daily`, `DailyRewardKind`, `RewardGold`·`RewardTickets`·`RewardStardust`·`RewardCardIds`).
 - **코드 위치**: 서버 `DailyDungeon/DailyDungeonSchedule.cs`(요일표·보상·KST)·`DailyDungeonService.cs`(덱 빌딩·상태·전투 덱), `Challenges/AiChallengeService.Daily.cs`(입장), `BattleResults/BattleResultStore.cs`(`CompleteDailyDungeonAsync`: 골드·티켓·별의 조각은 지갑+원장 1행, 카드팩은 `CardPackService.DrawCardIds` 10장 + 카드별 원장 `daily_dungeon_rewards`), `Program.cs`(엔드포인트, 전투 접속 시 요일 던전 덱 로드, 대기 중 던전 전투가 있으면 일반 매칭 차단). 보너스 던전 상태(`/ai-challenge/status`)는 요일 던전 예약을 보너스 예약으로 보고하지 않는다.
-- **앱**: `Application/Accounts/DailyDungeonClient.cs`(API, 입장 요청 ID를 PlayerPrefs에 보존해 재시도 시 중복 차감 없음, 이미 끝난 입장의 재생이면 새 요청으로 1회 재시도)·`DailyDungeonSessionState.cs`(모드·상태·전투 바인딩·결과 대기). 시작 화면 `GameStartSceneController.DailyDungeon.cs`(상점 버튼을 복제해 `StartGameButton` 바로 다음에 `DailyDungeonButton`, 라벨 `요일 던전 · 골드 (3/3)`, 30초마다 상태 갱신, 시작 화면에 오면 요일 던전 모드 해제). 덱 화면·덱 빌딩 `DraftSceneController.DailyDungeon.cs`(튜토리얼 실습처럼 같은 씬을 빌려 씀: 왼쪽 버튼 `덱 빌딩`, 오른쪽 `요일 던전 입장\n(n/3)`, 기록 줄 `요일 던전 · 월요일 골드 던전`, 다음 줄 승리 보상·초기화까지 남은 시간(1초마다, 자정이 지나면 즉시 다시 조회), 덱 빌딩은 서버 후보를 `DraftOverlayPresenter`로 표시하고 리롤 버튼 재사용, 뒤로 가기는 덱 빌딩→요일 던전 덱 화면→시작 화면). 전투 접속은 `OnlineBattleConnectionTester`가 요일 던전 시도일 때만 런 대신 요일 던전 덱으로 바인딩. 전투 후 덱 화면이 결과를 읽어 문구를 보여 주고 카드 던전 승리면 상점 카드팩 개봉 화면(`ShopCardPackRevealView`)으로 10장을 보여 준다. 자동 복귀(`BattleAutoReturn`): 진행 중인 던전 전투는 시도 기록으로 요일 던전인지 확인해 요일 던전 덱·화면으로 복귀, 입장만 예약된 요일 던전도 `/daily-dungeon/status`로 찾아 이어서 시작(`입장하던 요일 던전 전투를 이어서 시작합니다.`).
+- **2026-12-27 변경** (`CDX-20261227-03`) — 상태 응답에 월요일부터의 `Week`와 한국 날짜 기준 환급을 제외한 확정 기록 `History`를 추가했다. 개별 시도 응답에는 `IsDraw`, `DungeonDay`를 추가했다. 기존 테이블을 사용한다. 이 응답을 지원하지 않는 서버에서는 무승부와 패배를 추측하지 않는다.
+- **앱** — `DailyDungeonClient`가 입장 요청 ID를 보존한다. `DailyDungeonSessionState`에서 계정별 모드·바인딩·결과 대기를 관리한다. `DraftSceneController.DailyDungeon.cs`에서 상태·전투·덱 빌딩을 처리하고 `DailyView.cs`와 `DailyAtmosphere.cs` 부분 클래스가 준비 화면 및 배경을 그린다. 예약 시도는 기존 바인딩, 진행 중인 전투는 재접속 상태로 복귀하며 자동 복귀 경로도 유지한다. 재개 및 개봉 후 복귀 시 던전 상태와 지갑을 다시 읽는다. [후속 검증 인계](daily_dungeon_gemini_qa.md).
 
 ## 5. 작업 순서와 배포
 

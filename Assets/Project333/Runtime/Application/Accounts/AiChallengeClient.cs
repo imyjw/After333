@@ -22,6 +22,8 @@ namespace Project333.Runtime.Application.Accounts
         public bool Replayed;
         public int RewardGold;
         public bool? Won;
+        public bool IsDraw;
+        public string DungeonDay;
         public bool RunWinAwarded;
         // Daily Dungeon receipts (CC-20261212-08): kind "daily", reward kind and paid amounts or opened pack cards.
         public string Kind;
@@ -51,6 +53,13 @@ namespace Project333.Runtime.Application.Accounts
         public bool IsForRun(string runId) => !string.IsNullOrWhiteSpace(runId) &&
             !string.IsNullOrWhiteSpace(RunId) &&
             string.Equals(RunId, runId, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public sealed class AiAttemptUnavailableException : InvalidOperationException
+    {
+        public bool Missing { get; }
+        public AiAttemptUnavailableException(bool missing) : base(After333Localization.T(
+            missing ? "daily.unknown" : "error.server_login_required")) => Missing = missing;
     }
 
     public sealed class AiChallengeClient
@@ -136,6 +145,13 @@ namespace Project333.Runtime.Application.Accounts
                 try { error = JsonUtility.FromJson<ApiErrorEnvelope>(request.downloadHandler.text); }
                 catch { }
                 var code = error?.ResolvedError?.ResolvedCode;
+                if (path.StartsWith("/ai-challenge/attempts/", StringComparison.Ordinal))
+                {
+                    if (request.responseCode == 404 && code == "ai_challenge_not_found")
+                        throw new AiAttemptUnavailableException(true);
+                    if (request.responseCode == 401 || request.responseCode == 403)
+                        throw new AiAttemptUnavailableException(false);
+                }
                 if (request.responseCode >= 400 && request.responseCode < 500 &&
                     (code == "ai_challenge_run_limit" || code == "ai_challenge_daily_limit" ||
                      code == "ai_challenge_limit_reached" ||

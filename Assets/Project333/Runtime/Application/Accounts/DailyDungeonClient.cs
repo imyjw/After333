@@ -32,6 +32,15 @@ namespace Project333.Runtime.Application.Accounts
     }
 
     [Serializable]
+    public sealed class DailyOutcomeDto
+    {
+        public string AttemptId;
+        public string Outcome;
+        public string RewardKind;
+        public long Amount;
+    }
+
+    [Serializable]
     public sealed class DailyDungeonStatusResponse
     {
         public string DungeonDay;
@@ -44,6 +53,8 @@ namespace Project333.Runtime.Application.Accounts
         public int RemainingAttempts;
         public DailyDungeonDraftResponseDto Draft;
         public AiChallengeAttemptResponse PendingAttempt;
+        public DailyOutcomeDto[] History;
+        public string[] Week;
     }
 
     [Serializable]
@@ -69,7 +80,14 @@ namespace Project333.Runtime.Application.Accounts
     public sealed class DailyDungeonClientException : InvalidOperationException
     {
         public string Code { get; }
-        public DailyDungeonClientException(string code, string message) : base(message) => Code = code ?? string.Empty;
+        public bool Retryable { get; }
+        public bool RequiresLogin { get; }
+        public DailyDungeonClientException(string code, string message, bool retryable = false, bool requiresLogin = false) : base(message)
+        {
+            Code = code ?? string.Empty;
+            Retryable = retryable;
+            RequiresLogin = requiresLogin;
+        }
     }
 
     public sealed class DailyDungeonClient
@@ -174,6 +192,12 @@ namespace Project333.Runtime.Application.Accounts
             }
         }
 
+        private static bool IsAdmissionRejection(string code) => code is
+            "daily_dungeon_limit" or "daily_dungeon_deck_invalid" or "daily_dungeon_day_changed" or
+            "daily_dungeon_request_invalid" or "ai_challenge_request_conflict" or "ai_challenge_pending" or
+            "battle_already_active" or "battle_reconnect_required" or "nickname_required" or
+            "invalid_json" or "invalid_request";
+
         private string PendingKey(string accountId)
         {
             using var hash = SHA256.Create();
@@ -204,12 +228,15 @@ namespace Project333.Runtime.Application.Accounts
                 try { error = JsonUtility.FromJson<ApiErrorEnvelope>(request.downloadHandler.text); }
                 catch { }
                 var code = error?.ResolvedError?.ResolvedCode ?? string.Empty;
-                if (request.responseCode >= 400 && request.responseCode < 500 && code.Length > 0)
+                long status = request.responseCode;
+                bool retryable = status == 0 || status >= 500 || status == 408 || status == 429;
+                bool requiresLogin = status == 401 || status == 403;
+                // A timeout, throttle or auth challenge does not settle a saved admission.
+                if ((status == 400 || status == 409) && IsAdmissionRejection(code))
                     definitiveRejection?.Invoke();
-                throw new DailyDungeonClientException(code, DescribeError(code) ??
-                    (request.responseCode >= 400 && request.responseCode < 500 && code.Length > 0
-                        ? After333Localization.T("error.daily_request_failed")
-                        : After333Localization.T("error.server_connect_failed")));
+                var message = requiresLogin ? After333Localization.T("error.server_login_required") :
+                    DescribeError(code) ?? After333Localization.T(retryable ? "error.server_connect_failed" : "error.daily_request_failed");
+                throw new DailyDungeonClientException(code, message, retryable, requiresLogin);
             }
             return JsonConvert.DeserializeObject<T>(request.downloadHandler.text);
         }

@@ -2350,6 +2350,98 @@
       "value": "매칭을 취소했습니다."
     },
     {
+      "key": "daily.empty",
+      "value": "오늘의 덱을 만들어주세요."
+    },
+    {
+      "key": "daily.empty_detail",
+      "value": "카드 33장을 선택해 요일 던전에 도전할 수 있습니다."
+    },
+    {
+      "key": "daily.free",
+      "value": "게임 티켓 소모 없음"
+    },
+    {
+      "key": "daily.once",
+      "value": "하루에 덱 1개 구성"
+    },
+    {
+      "key": "daily.tries",
+      "value": "하루 3회 무료 도전"
+    },
+    {
+      "key": "daily.week",
+      "value": "월 화 수 목 금 토 일"
+    },
+    {
+      "key": "daily.per_win",
+      "value": "승리 보상"
+    },
+    {
+      "key": "daily.earned",
+      "value": "오늘 획득"
+    },
+    {
+      "key": "daily.tomorrow",
+      "value": "내일은 {0}"
+    },
+    {
+      "key": "daily.ready",
+      "value": "덱 구성 완료"
+    },
+    {
+      "key": "daily.continue_build",
+      "value": "덱 빌딩 이어하기 ({0}/33)"
+    },
+    {
+      "key": "daily.enter_now",
+      "value": "요일 던전 입장"
+    },
+    {
+      "key": "daily.resume",
+      "value": "전투 이어하기"
+    },
+    {
+      "key": "daily.refreshing",
+      "value": "던전 갱신 중…"
+    },
+    {
+      "key": "daily.home",
+      "value": "시작 화면으로"
+    },
+    {
+      "key": "daily.checking",
+      "value": "전투 결과 확인 중…"
+    },
+    {
+      "key": "daily.previous",
+      "value": "전날 전투"
+    },
+    {
+      "key": "daily.info_title",
+      "value": "요일 던전 안내"
+    },
+    {
+      "key": "daily.rules",
+      "value": "게임 티켓 없이 하루 3회 도전할 수 있습니다.\n입장할 때마다 도전 기회가 1회 차감됩니다.\n\n하루에 한 번 카드 33장으로 덱을 구성합니다.\n그날의 모든 도전에 같은 덱을 사용합니다.\n\n승리할 때마다 오늘의 보상을 받습니다.\n일반 게임의 덱과 전적에는 영향을 주지 않습니다.\n\n매일 한국 시간 0시에 덱과 도전 횟수가 초기화됩니다."
+    },
+    {
+      "key": "daily.left",
+      "value": "남은 도전"
+    },
+    {
+      "key": "daily.unknown",
+      "value": "결과 미확인"
+    },
+    {
+      "key": "daily.receipt_error",
+      "value": "전투 결과를 불러오지 못했습니다."
+    },
+    {
+      "key": "daily.wallet_error",
+      "value": "보유 재화를 불러오지 못했습니다."
+    },
+    {
       "key": "daily.day_monday",
       "value": "월요일"
     },
@@ -3388,6 +3480,14 @@
     {
       "key": "battle.deck_hand_full_body",
       "value": "다음에 뽑는 카드는 버려집니다."
+    },
+    {
+      "key": "battle.opponent_hand_count",
+      "value": "상대 손패 {0}장"
+    },
+    {
+      "key": "battle.opponent_hand_count_singular",
+      "value": "상대 손패 {0}장"
     },
     {
       "key": "battle.trap",
@@ -4436,6 +4536,46 @@
     {
       "key": "battle.turn_timed_out",
       "value": "시간이 다 되어 턴이 자동으로 끝났습니다."
+    },
+    {
+      "key": "battle.status_with_turns_left",
+      "value": "{0} (남은 {1}턴)"
+    },
+    {
+      "key": "battle.status_with_turns_left_singular",
+      "value": "{0} (남은 {1}턴)"
+    },
+    {
+      "key": "battle.status_stun_title",
+      "value": "스턴"
+    },
+    {
+      "key": "battle.status_stun_desc",
+      "value": "공격·반격·이동·액티브 불가"
+    },
+    {
+      "key": "battle.status_freeze_title",
+      "value": "빙결"
+    },
+    {
+      "key": "battle.status_freeze_desc",
+      "value": "공격·반격·액티브 발동·이동·전열 차단 불가"
+    },
+    {
+      "key": "battle.status_seal_title",
+      "value": "봉인"
+    },
+    {
+      "key": "battle.status_seal_desc",
+      "value": "봉인 중 행동·대상 지정·효과 발동이 불가능하고 피해를 받지 않는다."
+    },
+    {
+      "key": "battle.status_closed_door_title",
+      "value": "폐관수련"
+    },
+    {
+      "key": "battle.status_closed_door_desc",
+      "value": "공격·반격·이동 불가, 내 턴 시작 시 기+{0}"
     }
   ]
 }

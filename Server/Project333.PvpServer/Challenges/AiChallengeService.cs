@@ -233,7 +233,10 @@ public sealed partial class AiChallengeService(DbConnectionFactory connectionFac
         CancellationToken cancellationToken = default, string? kind = null)
     {
         await using var command = new NpgsqlCommand($"""
-            select {AttemptColumns} from ai_challenge_attempts a
+            select {AttemptColumns},
+                (select r.payload->>'IsDraw' from battle_result_receipts r where r.result_id=a.result_id)='true',
+                to_char(a.challenge_day,'YYYY-MM-DD')
+            from ai_challenge_attempts a
             where account_id=@account
               and (@kind is null or challenge_kind=@kind)
               and (@request is null or exists(select 1 from ai_challenge_requests q
@@ -248,7 +251,13 @@ public sealed partial class AiChallengeService(DbConnectionFactory connectionFac
         command.Parameters.AddWithValue("kind", NpgsqlDbType.Text, (object?)kind ?? DBNull.Value);
         command.Parameters.AddWithValue("pending", pendingOnly);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        return await reader.ReadAsync(cancellationToken) ? ReadAttempt(reader) : null;
+        if (!await reader.ReadAsync(cancellationToken)) return null;
+        var result = ReadAttempt(reader);
+        return result.Kind == "daily" ? result with
+        {
+            IsDraw = !reader.IsDBNull(17) && reader.GetBoolean(17),
+            DungeonDay = reader.GetString(18)
+        } : result;
     }
 
     // Run id column 2 is the paid run (Bonus) or the daily draft (Daily, CC-20261212-08): the battle join binds either.

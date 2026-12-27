@@ -38,11 +38,13 @@ public sealed class DailyDungeonService
             draft = await LoadDraftAsync(db, null, accountId, DailyDungeonSchedule.KoreanDay(now), forUpdate: false, ct);
         }
         var today = DailyDungeonSchedule.KoreanDay(now);
-        var (remaining, pending) = await _challenges.GetDailyUsageAsync(accountId, today, ct);
+        var (remaining, pending, history) = await _challenges.GetDailyUsageAsync(accountId, today, ct);
         var reward = DailyDungeonSchedule.RewardKind(today);
         return new DailyDungeonStatusResponse(today.ToString("yyyy-MM-dd"), today.DayOfWeek.ToString(), reward,
             DailyDungeonSchedule.RewardAmount(reward), DailyDungeonSchedule.NextResetUtc(today), now.ToUniversalTime(),
-            DailyDungeonSchedule.DailyAttemptLimit, remaining, draft, pending);
+            DailyDungeonSchedule.DailyAttemptLimit, remaining, draft, pending, history,
+            Enumerable.Range(0, 7).Select(i => DailyDungeonSchedule.RewardKind(
+                today.AddDays(i - ((int)today.DayOfWeek + 6) % 7))).ToArray());
     }
 
     public async Task<DailyDungeonDraftResponse> StartDraftAsync(Guid accountId, CancellationToken ct)

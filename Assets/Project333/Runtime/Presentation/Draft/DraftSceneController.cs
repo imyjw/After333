@@ -496,6 +496,7 @@ namespace Project333.Runtime.Presentation.Draft
 
         private void OnDestroy()
         {
+            ReleaseDailyArt();
             if (_mapLight!=null)
             {
                 if (UnityEngine.Application.isPlaying) Destroy(_mapLight);
@@ -3470,8 +3471,10 @@ namespace Project333.Runtime.Presentation.Draft
             }
             ApplyServerWalletDisplaySettings();
             // Stardust only on the Daily Dungeon deck screen (user 2026-12-12), not the run deck or deck building.
-            AccountWalletView.ShowSession(_serverWalletText, vertical: false,
+            var wallet = AccountWalletView.ShowSession(_serverWalletText, vertical: false,
                 showStardust: IsDailyDungeonMode && !IsDeckBuildingScene());
+            if (IsDailyDungeonMode && IsPreparation)
+                wallet?.ShowGeneralPacks(DailySprite("card_pack"), AccountSessionState.GetUnopenedPackCount("general_5"));
         }
 
         private void ApplyServerWalletDisplaySettings()

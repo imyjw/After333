@@ -34,6 +34,7 @@ namespace Project333.Runtime.Presentation.Draft
 
         public bool HandleLobbyBack()
         {
+            if (CloseDailyHelp()) return true;
             if (IsBonusDungeonInfoOpen) { CloseBonusDungeonInfo(); return true; }
             if (_isPvpMatchmakingActive) { CancelPvpMatchmakingFromUi(); return true; }
             return IsPreparation && (_isDailyBusy || _isPreparingBattle || _isLoadingBattleScene ||
@@ -58,12 +59,19 @@ namespace Project333.Runtime.Presentation.Draft
 
         private async void RetryLobby()
         {
-            if (_retrying || _isLoadingDailyStatus || _accountRefreshCancellation != null) return;
+            if (_retrying || _isLoadingDailyStatus || _readingReceipt || _accountRefreshCancellation != null) return;
             _retrying=true;
             _retryStatus.interactable=false;
             try
             {
-                if (IsDailyDungeonMode) await RefreshDailyStatusAsync();
+                if (IsDailyDungeonMode)
+                {
+                    ResetDailyReceiptRetry();
+                    _nextDayBoundaryCheckAt = 0;
+                    if (AwaitingDailyReceipt && !_checkingDay && AccountSessionState.IsAuthenticated)
+                        await ShowPendingDailyResultAsync();
+                    else await RefreshDailyStatusAsync();
+                }
                 else await RefreshServerAccountStateAsync();
             }
             finally
@@ -81,11 +89,13 @@ namespace Project333.Runtime.Presentation.Draft
             var controls=(RectTransform)transform.Find("ControlPanel");
             var header=(RectTransform)transform.Find("HeaderPanel");
             var bg=Style.Decoration(root,"DraftMap",Vector2.zero,Vector2.zero,Vector2.one,
-                Resources.Load<Sprite>("Project333/UI/DraftMap"),new Color(.59f,.63f,.7f));
+                Resources.Load<Sprite>(IsDailyDungeonMode ? "Project333/UI/DailyGate" : "Project333/UI/DraftMap"),
+                IsDailyDungeonMode ? Color.white : new Color(.59f,.63f,.7f));
             bg.preserveAspect=false;
             Place(bg.rectTransform,0,0,1,.953f);
             var light=Resources.Load<Shader>("Project333/UI/DeckCandlelight");
-            if (bg.sprite!=null && light!=null && light.isSupported)
+            if (IsDailyDungeonMode) SetupDailyAtmosphere(bg.rectTransform);
+            else if (bg.sprite!=null && light!=null && light.isSupported)
             {
                 _mapLight=new Material(light){ hideFlags=HideFlags.HideAndDontSave };
                 _mapLight.EnableKeyword("DRAFT_TACTICAL_MAP");
@@ -190,11 +200,12 @@ namespace Project333.Runtime.Presentation.Draft
             if (_runtimeDeckPanelText==null || _runtimeDeckPanelScrollRect==null || _recordText==null) return;
             if (_recordRoot==null) SetupLobby();
             bool daily=IsDailyDungeonMode;
-            bool changed=_deckLanguage!=After333Localization.CurrentLanguage || daily!=_inDaily;
+            bool modeChanged=daily!=_inDaily;
+            bool changed=_deckLanguage!=After333Localization.CurrentLanguage || modeChanged;
             _inDaily=daily;
             if(changed)
             {
-                if (daily != _recordText.gameObject.activeSelf) SetStatus(null);
+                if (modeChanged) SetStatus(null);
                 _heading.text=daily?Lobby("daily"):After333Localization.T("draft.scene_this_run");
                 _mode.text=daily?Lobby("challenge"):After333Localization.T("draft.scene_next_battle");
                 _retryStatus.GetComponentInChildren<Text>(true).text=Lobby("retry");

@@ -128,6 +128,11 @@ static class DailyDungeonChecks
         Require(await Scalar(db, "select count(*) from battle_run_results where account_id=@account", ct, ("account", account)) == 0
             && await Scalar(db, "select count(*) from reward_grants where account_id=@account", ct, ("account", account)) == 0,
             "Daily wins never write run results or run rewards.");
+        var ledger = await daily.GetStatusAsync(account, ct);
+        Require(ledger.History.Select(row => row.Amount).SequenceEqual(new long[] { 33, 1, 1 }) &&
+            ledger.History.All(row => row.Outcome == "win") && ledger.Week.SequenceEqual(
+                new[] { "gold", "card_pack", "stardust", "gold", "card_pack", "stardust", "tickets" }),
+            "History must contain only settled grants in admission order and the Monday-first schedule.");
         pass("daily wins pay gold 33 / a 5-card pack / Stardust 1 exactly once; three admissions exhaust the day");
 
         // Midnight: yesterday's deck and attempts no longer count; a reservation keeps its own day.
@@ -136,7 +141,7 @@ static class DailyDungeonChecks
             update daily_dungeon_drafts set dungeon_day=dungeon_day-1 where account_id=@account;
             """, ct, ("account", account));
         var nextDay = await daily.GetStatusAsync(account, ct);
-        Require(nextDay.Draft == null && nextDay.RemainingAttempts == 3, "After midnight the deck is reset and three attempts return.");
+        Require(nextDay.Draft == null && nextDay.RemainingAttempts == 3 && nextDay.History.Count == 0, "After midnight the deck is reset and three attempts return.");
         await Reject(() => challenges.StartDailyAsync(account,
             new DailyDungeonStartRequest(Guid.NewGuid(), draftId.ToString(), deckId.ToString()), ct), "daily_dungeon_deck_invalid");
         var secondDraft = (await daily.StartDraftAsync(account, ct)).Draft;
@@ -188,6 +193,16 @@ static class DailyDungeonChecks
         Require(await challenges.CancelAsync(account, yesterdayPending.AttemptId, true, "server_cancel", ct)
             && (await daily.GetStatusAsync(account, ct)).RemainingAttempts == 2,
             "Refunding a previous-day attempt never adds an attempt to today.");
+        var tie = await challenges.StartDailyAsync(account, new DailyDungeonStartRequest(Guid.NewGuid(),
+            secondDraft.DraftId.ToString(), deck2.ToString()), ct);
+        var opponent = await challenges.FindAttemptAsync(account, tie.AttemptId, ct);
+        await challenges.MarkBattleJoinedAsync(account, tie.AttemptId, opponent!.MatchId, ct);
+        await store.ApplyAsync(Result(account, opponent, secondDraft.DraftId, deck2, false) with
+            { IsDraw = true, WinnerSeat = OnlineBattleSeatId.None }, ct);
+        var history = (await daily.GetStatusAsync(account, ct)).History;
+        Require(history.Select(x => x.Outcome).SequenceEqual(new[] { "loss", "draw" }) &&
+            history.All(x => x.Amount == 0) && (await challenges.FindAttemptAsync(account, tie.AttemptId, ct))!.IsDraw,
+            "Draws, losses and refunds must remain distinct.");
         pass("ticket 1 for a battle that ends after midnight; loss pays nothing; server-cancel refunds only the attempt's own day");
     }
 

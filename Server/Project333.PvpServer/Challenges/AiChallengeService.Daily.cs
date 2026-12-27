@@ -95,16 +95,35 @@ public sealed partial class AiChallengeService
     }
 
     /// <summary>Remaining attempts for the Korean day and the reserved/active Daily Dungeon attempt, if any.</summary>
-    public async Task<(int Remaining, AiChallengeAttemptDto? Pending)> GetDailyUsageAsync(
+    public async Task<(int Remaining, AiChallengeAttemptDto? Pending, List<DailyOutcome> History)> GetDailyUsageAsync(
         Guid accountId, DateOnly koreanDay, CancellationToken cancellationToken)
     {
         await using var db = await connectionFactory.OpenConnectionAsync(cancellationToken);
-        await using var tx = await db.BeginTransactionAsync(cancellationToken);
+        await using var tx = await db.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, cancellationToken);
         var remaining = await DailyRemainingAsync(db, tx, accountId, koreanDay, cancellationToken);
         var pending = await ReadAttemptAsync(db, tx, accountId, pendingOnly: true,
             cancellationToken: cancellationToken, kind: DailyKind);
+        // A draw and a defeat both have won=false. Read the authoritative match receipt.
+        var history = new List<DailyOutcome>();
+        await using var query = new NpgsqlCommand("""
+            select a.id, case when a.won then 'win' when r.payload->>'IsDraw'='true' then 'draw' else 'loss' end,
+                   a.daily_reward_kind,
+                   case when not a.won then 0 when daily_reward_kind='gold' then resource_gold_awarded
+                        when daily_reward_kind='stardust' then stardust_awarded
+                        when daily_reward_kind='tickets' then tickets_awarded
+                        when pack_id_awarded is not null or pack_card_ids is not null then 1 else 0 end::bigint
+            from ai_challenge_attempts a left join battle_result_receipts r on r.result_id=a.result_id
+            where a.account_id=@account and challenge_kind='daily' and challenge_day=@day
+              and status='completed' and refunded_at is null
+            order by a.created_at,a.id
+            """, db, tx);
+        query.Parameters.AddWithValue("account", accountId);
+        query.Parameters.AddWithValue("day", koreanDay);
+        await using (var rows = await query.ExecuteReaderAsync(cancellationToken))
+            while (await rows.ReadAsync(cancellationToken))
+                history.Add(new DailyOutcome(rows.GetGuid(0), rows.GetString(1), rows.GetString(2), rows.GetInt64(3)));
         await tx.CommitAsync(cancellationToken);
-        return (remaining, pending);
+        return (remaining, pending, history);
     }
 
     private async Task<DailyDungeonStartResponse> DailyResponseAsync(NpgsqlConnection db, NpgsqlTransaction tx,

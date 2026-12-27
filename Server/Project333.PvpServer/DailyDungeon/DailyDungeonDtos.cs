@@ -28,7 +28,11 @@ public sealed record DailyDungeonStatusResponse(
     int AttemptLimit,
     int RemainingAttempts,
     DailyDungeonDraftDto? Draft,
-    Project333.PvpServer.Challenges.AiChallengeAttemptDto? PendingAttempt);
+    Project333.PvpServer.Challenges.AiChallengeAttemptDto? PendingAttempt,
+    IReadOnlyList<DailyOutcome> History,
+    string[] Week);
+
+public sealed record DailyOutcome(Guid AttemptId, string Outcome, string RewardKind, long Amount);
 
 public sealed record DailyDungeonDraftResponse(
     DailyDungeonDraftDto Draft,

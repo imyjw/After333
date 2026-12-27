@@ -15,20 +15,20 @@ using UnityEngine.UI;
 
 namespace Project333.Runtime.Presentation.Draft
 {
-    // Daily Dungeon mode (요일 던전, CC-20261212-08, docs/daily_dungeon.md). The deck screen and the deck-building
-    // screen are borrowed like the tutorial practice: the left battle button becomes "덱 빌딩", the right one
-    // "요일 던전 입장 (n/3)", the deck list shows today's Daily Dungeon deck, and every pick, reroll, admission and
-    // reward comes from the server. The paid run's state is never changed here.
+    // Daily preparation and deck building share the draft scenes. The server owns the deck,
+    // admissions and receipts. DailyView renders these without changing the paid run.
     public sealed partial class DraftSceneController
     {
         private const float DailyStatusRefreshSeconds = 20f;
 
         private DailyDungeonStatusResponse _dailyStatus;
+        private string _dailyAccountId = string.Empty;
         private float _dailyStatusReceivedAt;
         private bool _isDailyBusy;
         private bool _isLoadingDailyStatus;
         private float _nextDailyStatusRefresh;
         private float _nextDailyUiTick;
+        private float _nextDayBoundaryCheckAt;
         private string _dailyMessage = string.Empty;
         private CancellationTokenSource _dailyCancellation;
         private RectTransform _dailyRevealHost;
@@ -49,11 +49,28 @@ namespace Project333.Runtime.Presentation.Draft
             }
         }
 
+        private void SyncDailyAccountScope()
+        {
+            var currentAccount = AccountSessionState.AccountId ?? string.Empty;
+            if (string.Equals(_dailyAccountId, currentAccount, StringComparison.OrdinalIgnoreCase)) return;
+            _dailyAccountId = currentAccount;
+            CancelDailyDungeonRequests();
+            _dailyStatus = null;
+            _lastDailyReceipt = null;
+            _dailyMessage = string.Empty;
+            _checkingDay = false;
+            _walletDue = false;
+            _expiredDeck = false;
+            ResetDailyReceiptRetry();
+            _nextDayBoundaryCheckAt = 0f;
+            DailyDungeonSessionState.EnsureAccountScope(currentAccount);
+        }
+
         private async void StartDailyDungeonMode()
         {
-            DailyDungeonSessionState.EnsureAccountScope(AccountSessionState.AccountId);
+            SyncDailyAccountScope();
             _dailyStatus = DailyDungeonSessionState.LastStatus;
-            _dailyStatusReceivedAt = Time.unscaledTime;
+            _dailyStatusReceivedAt = Time.realtimeSinceStartup;
             if (IsDeckBuildingScene())
             {
                 _draftOverlayPresenter?.ShowLoading();
@@ -64,9 +81,10 @@ namespace Project333.Runtime.Presentation.Draft
             }
 
             _draftOverlayPresenter?.Hide();
+            _checkingDay = _walletDue = true;
             RefreshDailyDungeonUi();
             await RefreshDailyStatusAsync();
-            if (this != null) await ShowPendingDailyResultAsync();
+            if (this != null && IsDailyDungeonMode && isActiveAndEnabled) await ShowPendingDailyResultAsync();
         }
 
         private bool _expiredDeck;
@@ -104,6 +122,7 @@ namespace Project333.Runtime.Presentation.Draft
                     if (status.NextResetUtc <= previousReset)
                     {
                         _expiredDeck = false;
+                        _nextDayBoundaryCheckAt = Time.unscaledTime + 5f;
                         return;
                     }
                 }
@@ -121,24 +140,98 @@ namespace Project333.Runtime.Presentation.Draft
 
         private void UpdateDailyDungeonMode()
         {
+            SyncDailyAccountScope();
+            if (!IsDailyDungeonMode) return;
             if (IsDeckBuildingScene())
             {
                 if (Time.unscaledTime < _nextDailyUiTick) return;
                 _nextDailyUiTick = Time.unscaledTime + 1f;
-                if (!_isDailyBusy && DailyDeckExpired && _draftOverlayPresenter != null && !_draftOverlayPresenter.HasDeckError) ExpireDailyDeck();
+                if (!_isDailyBusy && DailyDeckExpired && Time.unscaledTime >= _nextDayBoundaryCheckAt &&
+                    _draftOverlayPresenter != null && !_draftOverlayPresenter.HasDeckError) ExpireDailyDeck();
                 if (!_expiredDeck) RefreshDailyDeckBuildingBadge();
                 return;
             }
-            if (!_isLoadingDailyStatus && !_isDailyBusy && Time.unscaledTime >= _nextDailyStatusRefresh)
-                _ = RefreshDailyStatusAsync();
+            AnimateDailyRoom();
+            if (_dailyStatus != null && DailyDeckExpired && !_checkingDay && Time.unscaledTime >= _nextDayBoundaryCheckAt)
+            {
+                _checkingDay = true;
+                _dailyMessage = string.Empty;
+                _lastDailyReceipt = null;
+                _nextDayBoundaryCheckAt = Time.unscaledTime + 5f;
+                _nextDailyStatusRefresh = 0;
+                RefreshDailyDungeonUi();
+            }
             if (Time.unscaledTime >= _nextDailyUiTick)
             {
                 _nextDailyUiTick = Time.unscaledTime + 1f;
-                // Midnight passed while the screen was open: ask the server for the new day at once.
-                if (_dailyStatus != null && DailyServerNow() >= _dailyStatus.NextResetUtc && !_isLoadingDailyStatus)
-                    _nextDailyStatusRefresh = 0f;
                 UpdateResetClock();
             }
+            if (_isDailyBusy || _isLoadingBattleScene || _isLoadingDailyStatus || _readingReceipt) return;
+            if (_dailyAuthWaitSession != null && AccountSessionState.IsAuthenticated &&
+                _dailyAuthWaitSession != AccountSessionState.SessionToken)
+            {
+                ResetDailyReceiptRetry();
+                _nextDailyStatusRefresh = 0;
+            }
+            if (Time.unscaledTime >= _nextDailyStatusRefresh) _ = RefreshDailyStatusAsync();
+            else if (!_checkingDay && Time.unscaledTime >= _nextReceipt && AwaitingDailyReceipt) _ = ShowPendingDailyResultAsync();
+        }
+
+        // Pause the receipt poll on rejected credentials, keeping the original attempt bound.
+        private string _dailyAuthWaitSession;
+
+        private void ResetDailyReceiptRetry()
+        {
+            _dailyAuthWaitSession = null;
+            _receiptDelay = 2f;
+            _nextReceipt = 0f;
+        }
+
+        private void ShowDailyLoginRetry(string rejectedSession = null)
+        {
+            _dailyAuthWaitSession = rejectedSession ?? AccountSessionState.SessionToken;
+            if (AwaitingDailyReceipt) _receiptDelay = _nextReceipt = float.PositiveInfinity;
+            _dailyMessage = string.Empty;
+            SetStatus(After333Localization.T("error.server_login_required"));
+            _retryStatus?.gameObject.SetActive(true);
+        }
+
+        private bool _checkingDay, _readingReceipt, _dailyPaused, _walletDue;
+        private float _nextReceipt, _receiptDelay = 2f;
+        private AiChallengeAttemptResponse _lastDailyReceipt;
+        private bool AwaitingDailyReceipt => !string.IsNullOrEmpty(DailyDungeonSessionState.PendingResultAttemptId);
+        private bool DailyLocked => _dailyStatus == null || _checkingDay || DailyDeckExpired ||
+            _isDailyBusy || _isLoadingBattleScene || (AwaitingDailyReceipt && !string.Equals(_dailyStatus.PendingAttempt?.AttemptId,
+                DailyDungeonSessionState.PendingResultAttemptId, StringComparison.OrdinalIgnoreCase));
+
+        private void OnApplicationPause(bool paused)
+        {
+            if (!IsDailyDungeonMode) return;
+            if (paused) { _dailyPaused = true; return; }
+            if (!_dailyPaused) return;
+            _dailyPaused = false;
+            if (IsDeckBuildingScene())
+            {
+                if (!_isDailyBusy && _dailyStatus != null) ExpireDailyDeck();
+                return;
+            }
+            _checkingDay = _walletDue = true;
+            ResetDailyReceiptRetry();
+            _nextDayBoundaryCheckAt = 0f;
+            _nextDailyStatusRefresh = 0;
+            RefreshDailyDungeonUi();
+        }
+
+        private void ShowDailyError(Exception error)
+        {
+            _dailyMessage = string.Empty;
+            if (error is DailyDungeonClientException daily && !daily.Retryable)
+            {
+                if (daily.RequiresLogin) ShowDailyLoginRetry();
+                else SetStatus(DailyDungeonClient.DescribeError(daily.Code) ?? After333Localization.T("error.daily_request_failed"));
+                return;
+            }
+            ShowLobbyError(error);
         }
 
         private void CancelDailyDungeonRequests()
@@ -154,26 +247,55 @@ namespace Project333.Runtime.Presentation.Draft
         private DateTimeOffset DailyServerNow() =>
             _dailyStatus == null
                 ? DateTimeOffset.UtcNow
-                : _dailyStatus.ServerNowUtc + TimeSpan.FromSeconds(Math.Max(0f, Time.unscaledTime - _dailyStatusReceivedAt));
+                : _dailyStatus.ServerNowUtc + TimeSpan.FromSeconds(Math.Max(0f, Time.realtimeSinceStartup - _dailyStatusReceivedAt));
 
         private async Task RefreshDailyStatusAsync()
         {
-            if (_isLoadingDailyStatus || !AccountSessionState.IsAuthenticated) return;
+            if (_isLoadingDailyStatus) return;
+            if (!AccountSessionState.IsAuthenticated)
+            {
+                _nextDailyStatusRefresh = Time.unscaledTime + 5f;
+                _checkingDay = true;
+                ShowDailyLoginRetry();
+                return;
+            }
             _isLoadingDailyStatus = true;
             _nextDailyStatusRefresh = Time.unscaledTime + DailyStatusRefreshSeconds;
             var accountId = AccountSessionState.AccountId;
+            var token = DailyToken;
+            bool refreshingWallet = false;
             try
             {
                 var status = await new DailyDungeonClient(AccountServerUrl)
                     .GetStatusAsync(AccountSessionState.SessionToken, DailyToken);
                 if (this == null || !string.Equals(accountId, AccountSessionState.AccountId, StringComparison.OrdinalIgnoreCase)) return;
+                if (token.IsCancellationRequested || _isLoadingBattleScene || status == null) return;
                 ApplyDailyStatus(status);
+                if (_walletDue)
+                {
+                    refreshingWallet = true;
+                    await RefreshDailyWalletAsync();
+                    if (this == null || token.IsCancellationRequested || accountId != AccountSessionState.AccountId) return;
+                    _walletDue = false;
+                }
+                // A successful authenticated status check can also recover a temporary 401.
+                if (_dailyAuthWaitSession != null) ResetDailyReceiptRetry();
                 if (_retryStatus != null && _retryStatus.gameObject.activeSelf) SetStatus(null);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
-                if (this != null) ShowLobbyError(ex);
+                if (this == null || token.IsCancellationRequested) return;
+                if (ex is DailyDungeonClientException problem && !problem.Retryable)
+                    _nextDailyStatusRefresh = float.PositiveInfinity;
+                else if (_checkingDay || _walletDue) _nextDailyStatusRefresh = Time.unscaledTime + 5f;
+                if (refreshingWallet)
+                {
+                    _dailyMessage = string.Empty;
+                    SetStatus(DailyString("wallet_error"));
+                    _retryStatus?.gameObject.SetActive(true);
+                }
+                else ShowDailyError(ex);
             }
             finally
             {
@@ -184,8 +306,27 @@ namespace Project333.Runtime.Presentation.Draft
 
         private void ApplyDailyStatus(DailyDungeonStatusResponse status)
         {
+            var currentAccount = AccountSessionState.AccountId ?? string.Empty;
+            var accountChanged = !string.Equals(_dailyAccountId, currentAccount, StringComparison.OrdinalIgnoreCase);
+            if (accountChanged || _dailyStatus?.DungeonDay != status.DungeonDay)
+            {
+                _lastDailyReceipt = null;
+                _dailyMessage = string.Empty;
+            }
+            _dailyAccountId = currentAccount;
+            _checkingDay = false;
             _dailyStatus = status;
-            _dailyStatusReceivedAt = Time.unscaledTime;
+            _dailyStatusReceivedAt = Time.realtimeSinceStartup;
+            if (DailyDeckExpired)
+            {
+                var backoffUntil = Time.unscaledTime + 5f;
+                _nextDayBoundaryCheckAt = Mathf.Max(_nextDayBoundaryCheckAt, backoffUntil);
+                _nextDailyStatusRefresh = Mathf.Max(_nextDailyStatusRefresh, backoffUntil);
+            }
+            else
+            {
+                _nextDayBoundaryCheckAt = 0f;
+            }
             DailyDungeonSessionState.ApplyStatus(status);
         }
 
@@ -202,46 +343,21 @@ namespace Project333.Runtime.Presentation.Draft
 
             var status = _dailyStatus;
             var draft = status?.Draft;
-            var cards = draft?.Picks ?? Array.Empty<string>();
-            var ready = draft != null && draft.IsReady;
-            if (_recordText != null)
+            var cards = DailyDeckExpired ? Array.Empty<string>() : draft?.Picks ?? Array.Empty<string>();
+            if (!IsPreparation)
             {
-                _recordText.text = status == null
-                    ? After333Localization.T("start.daily_dungeon")
-                    : After333Localization.Tf("daily.header",
-                        DailyDungeonSessionState.DayName(status.DayOfWeek), DailyDungeonSessionState.DungeonName(status.RewardKind));
+                foreach (var button in new[] { _startDraftButton,_startPveBattleButton,_startPvpBattleButton,_claimRewardsButton })
+                    if (button != null) button.gameObject.SetActive(false);
+                return;
             }
-            if (_lastResultText != null)
-            {
-                _lastResultText.text = !string.IsNullOrEmpty(_dailyMessage)
-                    ? _dailyMessage
-                    : status == null
-                        ? After333Localization.T("daily.status_loading")
-                        : After333Localization.Tf("draft.lobby_reward",
-                            DailyDungeonSessionState.RewardText(status.RewardKind, status.RewardAmount));
-            }
-
-            if (IsPreparation) RefreshLobby(cards, false);
-
+            RefreshLobby(cards, false);
             var busy = _isDailyBusy || _isLoadingBattleScene;
-            var canBuild = status != null && !ready && !busy;
-            RefreshBattleModeButton(_startPveBattleButton,
-                cards.Count > 0 ? After333Localization.Tf("daily.build_deck_count", cards.Count) : After333Localization.T("daily.build_deck"),
-                After333Localization.T(ready ? "daily.deck_ready" : "daily.build_deck"), _startPveBattleButtonLabel, canBuild);
-            var limit = Math.Max(0, status?.AttemptLimit ?? 3);
-            var remaining = Math.Min(limit, Math.Max(0, status?.RemainingAttempts ?? 0));
-            var pending = status?.PendingAttempt;
-            var canEnter = status != null && ready && !busy && (remaining > 0 || pending != null);
-            var enterLabel = After333Localization.Tf("daily.enter", remaining, limit);
-            RefreshBattleModeButton(_startPvpBattleButton, enterLabel, enterLabel, _startPvpBattleButtonLabel, canEnter);
-            var isDeckBuilding = IsDeckBuildingScene();
-            if (_startPveBattleButton != null) _startPveBattleButton.gameObject.SetActive(!isDeckBuilding);
-            if (_startPvpBattleButton != null) _startPvpBattleButton.gameObject.SetActive(!isDeckBuilding);
             if (_startDraftButton != null) _startDraftButton.gameObject.SetActive(false);
             if (_claimRewardsButton != null) _claimRewardsButton.gameObject.SetActive(false);
             if (_returnToStartButton != null) _returnToStartButton.interactable = !busy;
             EnsureDailyOpenPacksButton();
-            RefreshDailyOpenPacksButton(busy, isDeckBuilding);
+            RefreshDailyOpenPacksButton(busy, false);
+            if (_recordRoot != null) RenderDailyRoom(cards.Count);
         }
 
         private void EnsureDailyOpenPacksButton()
@@ -297,12 +413,13 @@ namespace Project333.Runtime.Presentation.Draft
         {
             if (_dailyOpenPacksButton == null) return;
             var count = AccountSessionState.IsAuthenticated ? AccountSessionState.TotalUnopenedPackCount : 0;
-            var show = !isDeckBuilding && IsDailyDungeonMode && count > 0;
+            var show = !isDeckBuilding && IsDailyDungeonMode && AccountSessionState.IsAuthenticated;
             _dailyOpenPacksButton.gameObject.SetActive(show);
             _dailyOpenPacksButton.interactable = show && !busy;
             if (_dailyOpenPacksButtonLabel != null && show)
             {
-                _dailyOpenPacksButtonLabel.text = After333Localization.Tf("shop.open_packs_count", count);
+                _dailyOpenPacksButtonLabel.text = After333Localization.T("shop.open_packs");
+                UpdateDailyPackBadge(count);
                 _dailyOpenPacksButtonLabel.supportRichText = false;
             }
         }
@@ -328,7 +445,7 @@ namespace Project333.Runtime.Presentation.Draft
         // Left button on the deck screen.
         private void OpenDailyDeckBuildingFromUi()
         {
-            if (_isDailyBusy || _isLoadingBattleScene) return;
+            if (DailyLocked || _dailyStatus.PendingAttempt != null || _dailyStatus.RemainingAttempts <= 0) return;
             if (DailyDraft != null && DailyDraft.IsReady)
             {
                 _dailyMessage = After333Localization.T("daily.deck_already_ready");
@@ -345,15 +462,16 @@ namespace Project333.Runtime.Presentation.Draft
         // Right button on the deck screen.
         private async void StartDailyDungeonBattleFromUi()
         {
-            if (_isDailyBusy || _isLoadingBattleScene) return;
+            if (DailyLocked) return;
             var draft = DailyDraft;
-            if (draft == null || !draft.IsReady)
+            var pending = _dailyStatus.PendingAttempt;
+            if (pending == null && (_dailyStatus.RemainingAttempts <= 0 || draft == null || !draft.IsReady))
             {
                 _dailyMessage = DailyDungeonClient.DescribeError("daily_dungeon_deck_invalid");
                 RefreshDailyDungeonUi();
                 return;
             }
-            if (_hasReconnectableBattle)
+            if (_hasReconnectableBattle && pending == null)
             {
                 _dailyMessage = After333Localization.T("draft.status_auto_return");
                 RefreshDailyDungeonUi();
@@ -361,16 +479,33 @@ namespace Project333.Runtime.Presentation.Draft
             }
 
             _isDailyBusy = true;
-            _dailyMessage = After333Localization.T("daily.entering");
+            _dailyMessage = string.Empty;
+            SetStatus(null);
             RefreshDailyDungeonUi();
             var accountId = AccountSessionState.AccountId;
             try
             {
                 string attemptId, matchId, draftId, deckId;
-                var pending = _dailyStatus?.PendingAttempt;
-                if (pending != null && string.Equals(pending.Status, "reserved", StringComparison.OrdinalIgnoreCase))
+                PvpReconnectStatusResponse reconnect = null;
+                if (pending != null)
                 {
                     attemptId = pending.AttemptId; matchId = pending.MatchId; draftId = pending.RunId; deckId = pending.DeckId;
+                    if (string.Equals(pending.Status, "active", StringComparison.OrdinalIgnoreCase))
+                    {
+                        // An existing match has a server deadline and seat. Never start a new attempt on a stale tap.
+                        reconnect = await new GuestAuthClient(AccountServerUrl)
+                            .GetBattleReconnectStatusAsync(AccountSessionState.SessionToken, DailyToken);
+                        if (this == null || accountId != AccountSessionState.AccountId) return;
+                        if (reconnect == null || !reconnect.ResolvedHasReconnectableBattle || !reconnect.ResolvedIsAiChallenge ||
+                            reconnect.ResolvedRemainingSeconds <= 0 || reconnect.ResolvedMatchId != matchId ||
+                            !string.Equals(reconnect.ResolvedAiChallengeAttemptId, attemptId, StringComparison.OrdinalIgnoreCase))
+                        {
+                            _walletDue = true;
+                            await RefreshDailyStatusAsync();
+                            return;
+                        }
+                    }
+                    new DailyDungeonClient(AccountServerUrl).AcknowledgePendingAttempt();
                 }
                 else
                 {
@@ -381,9 +516,9 @@ namespace Project333.Runtime.Presentation.Draft
                 if (this == null || !string.Equals(accountId, AccountSessionState.AccountId, StringComparison.OrdinalIgnoreCase)) return;
                 DailyDungeonSessionState.SetBattleBinding(attemptId, draftId, deckId);
                 DraftRunSessionState.ConfigureSceneNames(_draftSceneName, _battleSceneName);
-                DraftRunSessionState.QueueAiChallengeBattleStart(matchId, attemptId);
+                if (reconnect != null) DraftRunSessionState.QueueBattleReconnect(reconnect);
+                else DraftRunSessionState.QueueAiChallengeBattleStart(matchId, attemptId);
                 _isLoadingBattleScene = true;
-                _dailyMessage = After333Localization.T("daily.starting");
                 RefreshDailyDungeonUi();
                 SceneManager.LoadScene(_battleSceneName);
             }
@@ -393,7 +528,7 @@ namespace Project333.Runtime.Presentation.Draft
                 if (this == null) return;
                 _dailyMessage = string.Empty;
                 await RefreshDailyStatusAsync();
-                if (this != null) ShowLobbyError(ex);
+                if (this != null) ShowDailyError(ex);
             }
             finally
             {
@@ -405,45 +540,89 @@ namespace Project333.Runtime.Presentation.Draft
             }
         }
 
-        // After a Daily Dungeon battle: read the server receipt and show the reward (the card pack opens on screen).
+        // Keep the attempt ID until both the receipt and the authoritative balance have arrived.
         private async Task ShowPendingDailyResultAsync()
         {
             var attemptId = DailyDungeonSessionState.PendingResultAttemptId;
-            if (string.IsNullOrWhiteSpace(attemptId) || !AccountSessionState.IsAuthenticated) return;
+            if (_readingReceipt || !AwaitingDailyReceipt || !AccountSessionState.IsAuthenticated ||
+                _isLoadingBattleScene || _checkingDay) return;
+            var token = DailyToken;
+            var owner = AccountSessionState.AccountId;
+            var session = AccountSessionState.SessionToken;
+            _readingReceipt = true;
             try
             {
-                AiChallengeAttemptResponse receipt = null;
-                // The result may still be in delivery right after the battle; ask a few times.
-                for (var i = 0; i < 4 && this != null; i++)
+                var receipt = await new AiChallengeClient(AccountServerUrl)
+                    .GetAttemptAsync(session, attemptId, token);
+                if (this == null || token.IsCancellationRequested || owner != AccountSessionState.AccountId ||
+                    attemptId != DailyDungeonSessionState.PendingResultAttemptId || receipt == null ||
+                    !string.Equals(attemptId, receipt.AttemptId, StringComparison.OrdinalIgnoreCase) ||
+                    !receipt.IsFinished) return;
+                if (!receipt.IsDaily)
                 {
-                    receipt = await new AiChallengeClient(AccountServerUrl)
-                        .GetAttemptAsync(AccountSessionState.SessionToken, attemptId, DailyToken);
-                    if (receipt != null && receipt.IsFinished) break;
-                    await Task.Delay(1500, DailyToken);
+                    DailyDungeonSessionState.ClearPendingResult(attemptId);
+                    DailyDungeonSessionState.ClearBattleBinding();
+                    RefreshDailyDungeonUi();
+                    return;
                 }
-                if (this == null || receipt == null || !receipt.IsFinished) return;
+
+                _walletDue = true;
+                await RefreshDailyStatusAsync();
+                if (this == null || token.IsCancellationRequested || owner != AccountSessionState.AccountId ||
+                    attemptId != DailyDungeonSessionState.PendingResultAttemptId || _walletDue || _checkingDay) return;
                 DailyDungeonSessionState.ClearPendingResult(attemptId);
                 DailyDungeonSessionState.ClearBattleBinding();
-                _dailyMessage = BuildDailyResultText(receipt);
+                _lastDailyReceipt = receipt;
+                _receiptDelay = 2f;
                 RefreshDailyDungeonUi();
-                if (receipt.Won == true && receipt.RewardCardIds != null && receipt.RewardCardIds.Length > 0)
+                if (receipt.Won != true || !string.Equals(receipt.Status, "completed", StringComparison.OrdinalIgnoreCase)) return;
+                if (receipt.RewardCardIds != null && receipt.RewardCardIds.Length > 0)
                     ShowDailyCardPack(receipt.RewardCardIds, CardCopyConversionDto.Describe(receipt.SurplusConversions, receipt.SurplusGold));
-                await RefreshDailyStatusAsync();
-                // Wallet changes (gold, tickets, Stardust) come from the account refresh.
-                await RefreshDailyWalletAsync();
+                else if (DailyAward(receipt) > 0) StartDailyFlight(receipt.DailyRewardKind);
             }
             catch (OperationCanceledException) { }
-            catch (Exception ex) { Debug.LogWarning("After333 Daily Dungeon result read failed: " + ex.Message); }
+            catch (AiAttemptUnavailableException ex)
+            {
+                if (this == null || token.IsCancellationRequested || owner != AccountSessionState.AccountId ||
+                    attemptId != DailyDungeonSessionState.PendingResultAttemptId) return;
+                if (!ex.Missing)
+                {
+                    ShowDailyLoginRetry(session);
+                    RefreshDailyDungeonUi();
+                    return;
+                }
+                // A definitive account-scoped not-found is not a delayed settlement.
+                DailyDungeonSessionState.ClearPendingResult(attemptId);
+                DailyDungeonSessionState.ClearBattleBinding();
+                _dailyMessage = string.Empty;
+                RefreshDailyDungeonUi();
+                SetStatus(DailyString("unknown"));
+            }
+            catch (Exception)
+            {
+                if (this != null && !token.IsCancellationRequested && owner == AccountSessionState.AccountId)
+                {
+                    _dailyMessage = string.Empty;
+                    SetStatus(DailyString("receipt_error"));
+                    _retryStatus?.gameObject.SetActive(true);
+                }
+            }
+            finally
+            {
+                _readingReceipt = false;
+                _nextReceipt = Time.unscaledTime + _receiptDelay;
+                if (AwaitingDailyReceipt && !float.IsInfinity(_receiptDelay)) _receiptDelay = Mathf.Min(10f, _receiptDelay * 2);
+            }
         }
 
         private async Task RefreshDailyWalletAsync()
         {
             var accountId = AccountSessionState.AccountId;
-            var me = await new GuestAuthClient(AccountServerUrl).GetMeAsync(AccountSessionState.SessionToken, DailyToken);
-            if (this == null || !string.Equals(accountId, AccountSessionState.AccountId, StringComparison.OrdinalIgnoreCase)) return;
+            var token = DailyToken;
+            var me = await new GuestAuthClient(AccountServerUrl).GetMeAsync(AccountSessionState.SessionToken, token);
+            if (this == null || token.IsCancellationRequested || !string.Equals(accountId, AccountSessionState.AccountId, StringComparison.OrdinalIgnoreCase)) return;
             AccountSessionState.ApplyMeResponse(me);
             RefreshServerWalletDisplay();
-            if (IsDailyDungeonMode && !IsDeckBuildingScene()) RefreshDailyDungeonUi();
         }
 
         public static string BuildDailyResultText(AiChallengeAttemptResponse receipt)
@@ -521,8 +700,10 @@ namespace Project333.Runtime.Presentation.Draft
                 var client = new DailyDungeonClient(AccountServerUrl);
                 var status = await client.GetStatusAsync(AccountSessionState.SessionToken, DailyToken);
                 if (this == null || !string.Equals(accountId, AccountSessionState.AccountId, StringComparison.OrdinalIgnoreCase)) return;
-                if (_expiredDeck && _dailyStatus != null && status.NextResetUtc > _dailyStatus.NextResetUtc)
+                if (_dailyStatus != null && status.NextResetUtc > _dailyStatus.NextResetUtc &&
+                    (_expiredDeck || (_dailyStatus.Draft != null && !_dailyStatus.Draft.IsReady)))
                 {
+                    _expiredDeck = true;
                     ApplyDailyStatus(status);
                     _draftOverlayPresenter?.ShowDayReset();
                     return;
@@ -669,7 +850,7 @@ namespace Project333.Runtime.Presentation.Draft
         // from the deck screen to the start screen (leaving the Daily Dungeon).
         private void ReturnFromDailyDungeon()
         {
-            if (_isLoadingBattleScene) return;
+            if (_isLoadingBattleScene || CloseDailyHelp()) return;
             if (IsDeckBuildingScene())
             {
                 if (_isDailyBusy) { _returnAfterDailyPick = true; return; }

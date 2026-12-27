@@ -2350,6 +2350,98 @@
       "value": "Matchmaking canceled."
     },
     {
+      "key": "daily.empty",
+      "value": "Build today’s deck."
+    },
+    {
+      "key": "daily.empty_detail",
+      "value": "Choose 33 cards to enter the Daily Dungeon."
+    },
+    {
+      "key": "daily.free",
+      "value": "No game tickets required"
+    },
+    {
+      "key": "daily.once",
+      "value": "Build one deck each day"
+    },
+    {
+      "key": "daily.tries",
+      "value": "3 free attempts per day"
+    },
+    {
+      "key": "daily.week",
+      "value": "Mon Tue Wed Thu Fri Sat Sun"
+    },
+    {
+      "key": "daily.per_win",
+      "value": "Per win"
+    },
+    {
+      "key": "daily.earned",
+      "value": "Earned today"
+    },
+    {
+      "key": "daily.tomorrow",
+      "value": "Tomorrow · {0}"
+    },
+    {
+      "key": "daily.ready",
+      "value": "Deck complete"
+    },
+    {
+      "key": "daily.continue_build",
+      "value": "Continue building ({0}/33)"
+    },
+    {
+      "key": "daily.enter_now",
+      "value": "Enter Daily Dungeon"
+    },
+    {
+      "key": "daily.resume",
+      "value": "Resume battle"
+    },
+    {
+      "key": "daily.refreshing",
+      "value": "Refreshing…"
+    },
+    {
+      "key": "daily.home",
+      "value": "Return to start"
+    },
+    {
+      "key": "daily.checking",
+      "value": "Confirming battle result…"
+    },
+    {
+      "key": "daily.previous",
+      "value": "Previous day"
+    },
+    {
+      "key": "daily.info_title",
+      "value": "Daily Dungeon guide"
+    },
+    {
+      "key": "daily.rules",
+      "value": "You get 3 free attempts each day. No tickets needed.\nEntering the dungeon uses one attempt.\n\nBuild one 33-card deck each day.\nUse that deck for all of the day’s attempts.\n\nEach win grants the featured reward.\nYour regular deck and record are unaffected.\n\nThe deck and attempts reset at midnight in Korea (KST)."
+    },
+    {
+      "key": "daily.left",
+      "value": "Attempts left"
+    },
+    {
+      "key": "daily.unknown",
+      "value": "Result unavailable"
+    },
+    {
+      "key": "daily.receipt_error",
+      "value": "Could not load the battle result."
+    },
+    {
+      "key": "daily.wallet_error",
+      "value": "Could not refresh your balance."
+    },
+    {
       "key": "daily.day_monday",
       "value": "Monday"
     },
@@ -3388,6 +3480,14 @@
     {
       "key": "battle.deck_hand_full_body",
       "value": "The next card you draw will be discarded."
+    },
+    {
+      "key": "battle.opponent_hand_count",
+      "value": "Opponent's Hand: {0} Cards"
+    },
+    {
+      "key": "battle.opponent_hand_count_singular",
+      "value": "Opponent's Hand: {0} Card"
     },
     {
       "key": "battle.trap",
@@ -4436,6 +4536,46 @@
     {
       "key": "battle.turn_timed_out",
       "value": "Time ran out, so your turn ended."
+    },
+    {
+      "key": "battle.status_with_turns_left",
+      "value": "{0} ({1} turns left)"
+    },
+    {
+      "key": "battle.status_with_turns_left_singular",
+      "value": "{0} ({1} turn left)"
+    },
+    {
+      "key": "battle.status_stun_title",
+      "value": "Stun"
+    },
+    {
+      "key": "battle.status_stun_desc",
+      "value": "Cannot attack, counterattack, move, or use Active"
+    },
+    {
+      "key": "battle.status_freeze_title",
+      "value": "Frozen"
+    },
+    {
+      "key": "battle.status_freeze_desc",
+      "value": "Cannot attack, counterattack, use Active, move, or block"
+    },
+    {
+      "key": "battle.status_seal_title",
+      "value": "Sealed"
+    },
+    {
+      "key": "battle.status_seal_desc",
+      "value": "While sealed, cannot act, be targeted, trigger effects, or take damage."
+    },
+    {
+      "key": "battle.status_closed_door_title",
+      "value": "Closed-Door Training"
+    },
+    {
+      "key": "battle.status_closed_door_desc",
+      "value": "Cannot attack, counterattack, or move; gain Qi +{0} at start of your turn"
     }
   ]
 }

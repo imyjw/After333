@@ -176,6 +176,111 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
+        public void DailyRoom_UsesOrderedHistory_AndAllowsCarryOverEvenWithZeroAttempts()
+        {
+            var scene = EditorSceneManager.OpenScene("Assets/Draft_VSlice.unity", OpenSceneMode.Additive);
+            try
+            {
+                var view = scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<DraftSceneController>(true)).Single();
+                DailyDungeonSessionState.Enter(Account);
+                const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+                T Get<T>(string key) => (T)typeof(DraftSceneController).GetField(key,flags).GetValue(view);
+                void Refresh() => typeof(DraftSceneController).GetMethod("RefreshStaticUi",flags).Invoke(view,null);
+                var status = new DailyDungeonStatusResponse
+                {
+                    DayOfWeek = "Sunday", RewardKind = "tickets", RewardAmount = 1, RemainingAttempts = 1,
+                    ServerNowUtc = DateTimeOffset.UtcNow, NextResetUtc = DateTimeOffset.UtcNow.AddHours(1),
+                    Draft = new DailyDungeonDraftResponseDto { DeckId = "ready", Status = "ready" },
+                    History = new[] {
+                        new DailyOutcomeDto { Outcome = "win", RewardKind = "tickets", Amount = 1 },
+                        new DailyOutcomeDto { Outcome = "draw", RewardKind = "tickets" }
+                    }
+                };
+                typeof(DraftSceneController).GetField("_dailyStatus",flags).SetValue(view,status);
+                Refresh();
+                var slots = Get<Image[]>("_gates");
+                Assert.That(slots.Length, Is.EqualTo(3));
+                Assert.That(slots.Select(slot=>slot.sprite).Distinct().Count(), Is.EqualTo(3));
+                Assert.That((slots[0].sprite.texture.width, slots[0].sprite.texture.height), Is.EqualTo((27, 13)));
+                Assert.That((slots[1].sprite.texture.width, slots[1].sprite.texture.height), Is.EqualTo((27, 13)),
+                    "Draw uses a 27x13 gray DRAW badge matching Win and Loss.");
+                Assert.That(Get<Text>("_todayTotal").text, Does.EndWith("+1"));
+                Assert.That(Get<Text>("_lastBattle").text, Is.Empty, "Today's outcomes are already shown in the 3 attempt slots.");
+                Assert.That(Get<Text>("_lastAmount").text, Is.Empty);
+                Assert.That(Get<Image>("_lastMark").enabled, Is.False);
+                Assert.That(Get<Button>("_startPveBattleButton").gameObject.activeSelf, Is.False);
+
+                status.RemainingAttempts = 0;
+                status.History = status.History.Concat(new[]{new DailyOutcomeDto { Outcome = "loss" }}).ToArray();
+                Refresh();
+                Assert.That(Get<Text>("_todayTotal").text, Is.Empty);
+                Assert.That(Get<Text>("_lastBattle").text, Is.Empty);
+                Assert.That(Get<Image>("_lastMark").enabled, Is.False);
+                Assert.That(Get<Text>("_tomorrow").text, Does.Contain("골드 던전"));
+                Assert.That(Get<Button>("_dailyHome").gameObject.activeSelf, Is.True);
+
+                status.PendingAttempt = new AiChallengeAttemptResponse { Kind = "daily", Status = "active",
+                    AttemptId = "old", MatchId = "match", RunId = "draft", DeckId = "previous" };
+                status.Draft = null;
+                Refresh();
+                Assert.That(Get<Button>("_dailyHome").gameObject.activeSelf, Is.False);
+                Assert.That(Get<Button>("_startPvpBattleButton").interactable, Is.True);
+                Assert.That(Get<Text>("_startPvpBattleButtonLabel").text, Is.EqualTo("전투 이어하기"));
+                status.NextResetUtc = status.ServerNowUtc.AddSeconds(-1);
+                Refresh();
+                Assert.That(Get<Button>("_startPvpBattleButton").interactable, Is.False);
+                Assert.That(Get<Button>("_startPveBattleButton").interactable, Is.False);
+            }
+            finally { EditorSceneManager.CloseScene(scene,true); }
+        }
+
+        [Test]
+        public void YesterdayReceipt_ShowsActualGrantWithoutChangingTodaysScheduleOrAttempts()
+        {
+            var scene = EditorSceneManager.OpenScene("Assets/Draft_VSlice.unity", OpenSceneMode.Additive);
+            try
+            {
+                var view = scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<DraftSceneController>(true)).Single();
+                DailyDungeonSessionState.Enter(Account);
+                const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+                T Get<T>(string key) => (T)typeof(DraftSceneController).GetField(key,flags).GetValue(view);
+                void Refresh() => typeof(DraftSceneController).GetMethod("RefreshStaticUi",flags).Invoke(view,null);
+                var status = new DailyDungeonStatusResponse
+                {
+                    DayOfWeek = "Tuesday", DungeonDay = "2026-12-22", RewardKind = "card_pack", RewardAmount = 1,
+                    RemainingAttempts = 3, History = Array.Empty<DailyOutcomeDto>(),
+                    ServerNowUtc = DateTimeOffset.UtcNow, NextResetUtc = DateTimeOffset.UtcNow.AddHours(8)
+                };
+                typeof(DraftSceneController).GetField("_dailyStatus",flags).SetValue(view,status);
+                var receipt = new AiChallengeAttemptResponse
+                {
+                    AttemptId = "yesterday", Status = "completed", Kind = "daily", Won = true,
+                    DungeonDay = "2026-12-21", DailyRewardKind = "gold", RewardGold = 33
+                };
+                typeof(DraftSceneController).GetField("_lastDailyReceipt",flags).SetValue(view,receipt);
+                Refresh();
+                Assert.That(Get<Text>("_perWin").text, Does.EndWith("+1"));
+                Assert.That(Get<Text>("_lastBattle").text, Does.Contain("전날"));
+                Assert.That(Get<Text>("_lastAmount").text, Is.EqualTo("+33"));
+                Assert.That(Get<Text>("_todayTotal").text, Is.Empty);
+                Assert.That(Get<Text>("_challengeCount").text, Does.EndWith("3/3"));
+                Assert.That(Get<Image[]>("_gates").Select(x=>x.sprite).Distinct().Count(), Is.EqualTo(1));
+                Assert.That(Get<Image>("_flight"), Is.Null, "Rendering history must not play the award again.");
+                DailyDungeonSessionState.SetBattleBinding("awaiting","draft","deck");
+                Refresh();
+                Assert.That(Get<Text>("_lastAmount").text, Is.Empty);
+                Assert.That(Get<Button>("_startPveBattleButton").interactable, Is.False);
+                DailyDungeonSessionState.ClearPendingResult("awaiting");
+                DailyDungeonSessionState.ClearBattleBinding();
+                Refresh();
+                Assert.That(Get<Button>("_startPveBattleButton").interactable, Is.True);
+                Assert.That(Get<Button>("_startPvpBattleButton").interactable, Is.False);
+                Assert.That(Get<Button>("_dailyHome").gameObject.activeSelf, Is.False);
+            }
+            finally { EditorSceneManager.CloseScene(scene,true); }
+        }
+
+        [Test]
         public void ActualStartScene_AddsOneDailyDungeonButtonRightAfterStart()
         {
             var scene = EditorSceneManager.OpenScene("Assets/GameStart_VSlice.unity", OpenSceneMode.Additive);

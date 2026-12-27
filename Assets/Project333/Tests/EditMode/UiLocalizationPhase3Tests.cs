@@ -211,31 +211,41 @@ namespace Project333.Tests.EditMode
                     ServerNowUtc = DateTimeOffset.UtcNow, NextResetUtc = DateTimeOffset.UtcNow.AddHours(5),
                 });
                 Invoke(controller, "RefreshStaticUi");
-                var record = Field<Text>(controller, "_recordText");
-                var last = Field<Text>(controller, "_lastResultText");
+                var dungeon = Field<Text>(controller, "_dungeon");
+                var day = Field<Text>(controller, "_dayName");
+                var reward = Field<Text>(controller, "_perWin");
+                var count = Field<Text>(controller, "_challengeCount");
                 var build = Field<Text>(controller, "_startPveBattleButtonLabel");
                 var enter = Field<Text>(controller, "_startPvpBattleButtonLabel");
-                Assert.That(record.text, Is.EqualTo("요일 던전 · 수요일 별의 조각 던전"));
-                Assert.That(last.text, Is.EqualTo("승리 보상 별의 조각 1개"));
+                var title = LabelAt(controller, "HeaderPanel/SceneTitle");
                 var reset = LabelAt(controller, "HeaderPanel/Reset");
+                Assert.That(title.text, Is.EqualTo("요일 던전"));
+                Assert.That(day.text, Is.EqualTo("수요일"));
+                Assert.That(dungeon.text, Is.EqualTo("별의 조각 던전"));
+                Assert.That(reward.text, Is.EqualTo("승리 보상   +1"));
                 Assert.That(reset.text, Does.StartWith("초기화까지 "));
                 Assert.That(build.text, Is.EqualTo("덱 빌딩"));
-                Assert.That(enter.text, Is.EqualTo("요일 던전 입장\n(2/3)"));
+                Assert.That(enter.text, Is.EqualTo("요일 던전 입장"));
+                Assert.That(count.text, Does.EndWith("2/3"));
+                Assert.That(Field<Image[]>(controller, "_weekIcons").Length, Is.EqualTo(7));
 
                 After333Localization.SetLanguage(GameLanguage.English, persist: false);
-                Assert.That(record.text, Is.EqualTo("Daily · Wednesday Stardust Dungeon"));
-                Assert.That(last.text, Is.EqualTo("Win: 1 Stardust"));
+                Assert.That(title.text, Is.EqualTo("Daily Dungeon"));
+                Assert.That(day.text, Is.EqualTo("Wednesday"));
+                Assert.That(dungeon.text, Is.EqualTo("Stardust Dungeon"));
+                Assert.That(reward.text, Is.EqualTo("Per win   +1"));
                 Assert.That(reset.text, Does.StartWith("Resets in "));
                 Assert.That(build.text, Is.EqualTo("Build Deck"));
-                Assert.That(enter.text, Is.EqualTo("Enter Daily Dungeon\n(2/3)"));
-                Assert.That(Field<Text>(controller, "_runtimeDeckPanelText").text, Does.Contain("Build Deck"));
-                foreach (var label in new[] { record, last, build, enter })
+                Assert.That(enter.text, Is.EqualTo("Enter Daily Dungeon"));
+                Assert.That(count.text, Does.EndWith("2/3"));
+                Assert.That(Field<Text>(controller, "_emptyDetail").text, Does.Contain("33 cards"));
+                foreach (var label in new[] { dungeon, day, reward, count, build, enter })
                     UiLocalizationSourceScan.AssertFits(label);
 
-                typeof(DraftSceneController).GetField("_dailyMessage", Hidden)
-                    .SetValue(controller, After333Localization.T("daily.entering"));
+                typeof(DraftSceneController).GetField("_isDailyBusy", Hidden).SetValue(controller, true);
                 After333Localization.SetLanguage(GameLanguage.Korean, persist: false);
-                Assert.That(last.text, Is.EqualTo("요일 던전에 입장하는 중입니다..."));
+                Assert.That(enter.text, Is.EqualTo("요일 던전 입장"));
+                Assert.That(Field<Button>(controller, "_startPvpBattleButton").interactable, Is.False);
             });
         }
 
