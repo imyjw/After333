@@ -16,9 +16,10 @@ public sealed class CardPackService
     // cost and cards so earlier 10-card purchases still replay.
     public const long ResourceGoldCost = Economy.EconomyRules.CardPackGoldCost;
     public const int CardsPerPack = Economy.EconomyRules.CardPackCardCount;
+    public const int MaxPurchaseCount = 100;
     public const int MaxReceiptCards = 10;
     public const string OperationType = "card_pack_purchase";
-    // AG-20261213-02: Shop purchases now credit user_pack_inventory (general_5 +1) instead of drawing immediately.
+    // AG-20261213-02: Shop purchases now credit user_pack_inventory (general_5 + quantity) instead of drawing immediately.
     // Earlier CardPack5/CardPack10 immediate-draw receipts remain readable and replayable.
     private const string Fingerprint = "{\"ProductId\":\"CardPackInventory5\"}";
     private static readonly string[] ReceiptFingerprints = { Fingerprint, "{\"ProductId\":\"CardPack5\"}", "{\"ProductId\":\"CardPack10\"}" };
@@ -43,6 +44,10 @@ public sealed class CardPackService
     {
         ArgumentNullException.ThrowIfNull(account);
         var requestId = AccountOperationReceipt.ParseRequestId(request?.RequestId);
+        var count = request?.PackCount ?? 1;
+        if (count < 1 || count > MaxPurchaseCount)
+            throw new CardPackServiceException("invalid_pack_count", $"카드팩 구매 수량은 1~{MaxPurchaseCount}개입니다.", 400);
+        var totalCost = checked(ResourceGoldCost * count);
         await using var connection = await _connectionFactory.OpenConnectionAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, ct);
         // Same lock/order as purchase, upgrade and durable operation resolution.
@@ -50,6 +55,9 @@ public sealed class CardPackService
         var original = await LoadReceiptAsync(connection, transaction, account.Account.Id, requestId, ct);
         if (original != null)
         {
+            // Pre-inventory draws also represented exactly one paid pack.
+            if ((original.PackCount > 0 ? original.PackCount : 1) != count)
+                throw new AccountOperationException("request_id_conflict", "RequestId already used for a different pack quantity.");
             var currentInventory = await PackInventoryService.LoadInventoryAsync(connection, transaction, account.Account.Id, ct);
             await transaction.CommitAsync(ct);
             return original with { Replayed = true, Account = account.Account, Wallet = wallet, PackInventory = currentInventory };
@@ -59,8 +67,8 @@ public sealed class CardPackService
             throw new CardPackServiceException(priceProblem, "앱을 최신 버전으로 업데이트한 뒤 다시 시도해 주세요.");
         if (priceProblem != null)
             throw new CardPackServiceException(priceProblem, $"카드팩 가격이 골드 {ResourceGoldCost}(으)로 바뀌었습니다. 가격을 확인한 뒤 다시 시도해 주세요.");
-        if (wallet.ResourceGold < ResourceGoldCost)
-            throw new CardPackServiceException("insufficient_resource_gold", $"카드팩 구매에는 골드 {ResourceGoldCost}개가 필요합니다.");
+        if (wallet.ResourceGold < totalCost)
+            throw new CardPackServiceException("insufficient_resource_gold", $"카드팩 구매에는 골드 {totalCost}개가 필요합니다.");
         // Validate pack pool health before charging so the player can never buy an unopenable pack.
         _ = CalculateCardProbabilities(_database, Economy.EconomyRules.GeneralCardPackKind);
 
@@ -70,27 +78,27 @@ public sealed class CardPackService
             """, connection, transaction))
         {
             spend.Parameters.AddWithValue("id", account.Account.Id);
-            spend.Parameters.AddWithValue("cost", ResourceGoldCost);
+            spend.Parameters.AddWithValue("cost", totalCost);
             await using var reader = await spend.ExecuteReaderAsync(ct);
             if (!await reader.ReadAsync(ct))
-                throw new CardPackServiceException("insufficient_resource_gold", $"카드팩 구매에는 골드 {ResourceGoldCost}개가 필요합니다.");
+                throw new CardPackServiceException("insufficient_resource_gold", $"카드팩 구매에는 골드 {totalCost}개가 필요합니다.");
             wallet = new WalletDto(reader.GetInt64(0), reader.GetInt32(1), reader.GetInt64(2));
         }
         const string packId = Economy.EconomyRules.GeneralCardPackKind;
-        await PackInventoryService.GrantPacksAsync(connection, transaction, account.Account.Id, packId, 1, ct);
-        await WritePackPurchaseLedgerAsync(connection, transaction, account.Account.Id, requestId, packId, 1, -ResourceGoldCost, ct);
+        await PackInventoryService.GrantPacksAsync(connection, transaction, account.Account.Id, packId, count, ct);
+        await WritePackPurchaseLedgerAsync(connection, transaction, account.Account.Id, requestId, packId, count, -totalCost, ct);
         var inventory = await PackInventoryService.LoadInventoryAsync(connection, transaction, account.Account.Id, ct);
         var response = new PurchaseCardPackResponse(
             requestId.ToString("D"),
             false,
-            ResourceGoldCost,
+            totalCost,
             account.Account,
             wallet,
             Array.Empty<string>(),
             0,
             Array.Empty<Economy.CardCopyConversionDto>(),
             packId,
-            1,
+            count,
             inventory);
         // Charge, pack inventory increment, ledger and receipt commit together.
         await AccountOperationReceipt.SaveAsync(connection, transaction, account.Account.Id, requestId,

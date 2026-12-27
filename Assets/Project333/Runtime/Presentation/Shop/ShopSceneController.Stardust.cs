@@ -31,62 +31,37 @@ namespace Project333.Runtime.Presentation.Shop
                 _stardustTitleText = existing.Find("StardustTitle")?.GetComponent<Text>();
                 _stardustDescriptionText = existing.Find("StardustDescription")?.GetComponent<Text>();
                 _purchaseStardustButton = existing.Find("PurchaseStardustButton")?.GetComponent<Button>();
-                _stardustButtonLabel = _purchaseStardustButton?.GetComponentInChildren<Text>();
-                _stardustPriceText = existing.Find("StardustPrice")?.GetComponent<Text>();
+                _stardustButtonLabel = _purchaseStardustButton?.GetComponentInChildren<Text>(true);
+                _stardustPriceText = FindPriceText(existing, "StardustPrice");
                 return false;
             }
 
             panel = Rect(StardustPanelName, root, Vector2.zero, Vector2.one);
-            NoticeTheme.Panel(panel.gameObject.AddComponent<Image>(), false);
-            _stardustTitleText = ProductText("StardustTitle", panel, After333Localization.T("shop.product_stardust_title"), 42, new Vector2(.08f, .84f), new Vector2(.92f, .97f), new Color(1f, .86f, .54f));
-            var art = Rect("StardustArtwork", panel, new Vector2(.25f, .5f), new Vector2(.75f, .82f)).gameObject.AddComponent<Image>();
-            art.sprite = Resources.Load<Sprite>(AccountWalletView.StardustResourcePath);
+            ApplyFlatPanelStyle(panel);
+            _stardustTitleText = ProductText("StardustTitle", panel, After333Localization.T("shop.product_stardust_title"), 34, new Vector2(.06f, .855f), new Vector2(.94f, .955f), ShopTitleColor);
+            var art = Rect("StardustArtwork", panel, new Vector2(.14f, .515f), new Vector2(.86f, .815f)).gameObject.AddComponent<Image>();
+            art.sprite = LoadShopSprite(StardustProductArtResourcePath) ?? Resources.Load<Sprite>(AccountWalletView.StardustResourcePath);
             art.preserveAspect = true;
             art.raycastTarget = false;
-            _stardustDescriptionText = ProductText("StardustDescription", panel, After333Localization.T("shop.product_stardust_desc"), 24,
-                new Vector2(.04f, .33f), new Vector2(.96f, .48f), Color.white);
-            _stardustPriceText = ProductText("StardustPrice", panel, After333Localization.Tf("common.gold_amount", StardustPurchaseGoldCost), 36,
-                new Vector2(.08f, .23f), new Vector2(.92f, .32f), new Color(1f, .86f, .54f));
-            var buttonRect = Rect("PurchaseStardustButton", panel, new Vector2(.08f, .075f), new Vector2(.92f, .21f));
+            _stardustDescriptionText = ProductText("StardustDescription", panel, After333Localization.T("shop.product_stardust_desc"), 21,
+                new Vector2(.05f, .415f), new Vector2(.95f, .495f), ShopBodyColor);
+            _stardustPriceText = EnsurePriceRow(panel, "StardustPrice", null, StardustPurchaseGoldCost);
+            var buttonRect = Rect("PurchaseStardustButton", panel, new Vector2(.09f, .085f), new Vector2(.91f, .195f));
             buttonRect.gameObject.AddComponent<Image>();
             _purchaseStardustButton = buttonRect.gameObject.AddComponent<Button>();
-            _stardustButtonLabel = ProductText("Label", buttonRect, After333Localization.T("shop.buy_stardust"), 26, Vector2.zero, Vector2.one, Color.white);
-            NoticeTheme.Button(_purchaseStardustButton);
-            if (_purchaseCardPackButton != null) _purchaseStardustButton.colors = _purchaseCardPackButton.colors;
-            foreach (var text in panel.GetComponentsInChildren<Text>(true))
-            {
-                text.resizeTextForBestFit = true;
-                text.resizeTextMinSize = 16;
-                text.resizeTextMaxSize = text.fontSize;
-                text.verticalOverflow = VerticalWrapMode.Truncate;
-            }
+            _stardustButtonLabel = ProductText("Label", buttonRect, After333Localization.T("shop.buy_stardust"), 25, Vector2.zero, Vector2.one, ShopButtonLabelEnabledColor);
+            ApplyFlatButtonStyle(_purchaseStardustButton, ShopPaidButtonNormalColor, ShopPaidButtonHighlightedColor, ShopPaidButtonPressedColor);
             return true;
         }
 
-        // Four products side by side: ticket, card pack, Stardust, rewarded ad.
-        private static void FitFourProducts(RectTransform ticket, RectTransform cardPack, RectTransform stardust, RectTransform rewarded)
-        {
-            SetProductColumn(ticket, .03f, .25f);
-            SetProductColumn(cardPack, .27f, .49f);
-            SetProductColumn(stardust, .51f, .73f);
-            SetProductColumn(rewarded, .75f, .97f);
-        }
+        public void PurchaseStardustFromUi() => OpenOrder(Product.Stardust);
 
-        private static void SetProductColumn(RectTransform panel, float left, float right)
-        {
-            if (panel == null) return;
-            panel.anchorMin = new Vector2(left, panel.anchorMin.y);
-            panel.anchorMax = new Vector2(right, panel.anchorMax.y);
-            panel.offsetMin = new Vector2(0f, panel.offsetMin.y);
-            panel.offsetMax = new Vector2(0f, panel.offsetMax.y);
-        }
-
-        public async void PurchaseStardustFromUi()
+        private async void PurchaseStardust(int quantity)
         {
             if (IsTutorialShopMode) return;
             if (IsInteractionLocked || RewardedAdIsActive) return;
             if (!AccountSessionState.IsAuthenticated) { ReturnToStartSceneFromUi(); return; }
-            if (AccountSessionState.ResourceGold < StardustPurchaseGoldCost)
+            if (AccountSessionState.ResourceGold < checked(StardustPurchaseGoldCost * quantity))
             {
                 SetStatus(After333Localization.Tf("shop.stardust_no_gold", StardustPurchaseGoldCost));
                 RefreshUi();
@@ -99,14 +74,18 @@ namespace Project333.Runtime.Presentation.Shop
             var url = AccountServerUrl;
             SetStatus(After333Localization.T("shop.stardust_buying"));
             RefreshUi();
+            string confirmedRequestId = null;
+            var confirmedStardustCount = 0;
             try
             {
-                var response = await new ServerRunClient(url).PurchaseStardustAsync(token, StardustPurchaseGoldCost, request.Token);
+                var response = await new ServerRunClient(url).PurchaseStardustAsync(token, StardustPurchaseGoldCost, request.Token, quantity);
                 if (!IsCurrentRequest(request, owner, token, url)) return;
                 AccountSessionState.ApplyPurchaseStardustResponse(response);
                 var goldCost = response.ResolvedResourceGoldCost > 0 ? response.ResolvedResourceGoldCost : StardustPurchaseGoldCost;
                 var count = response.ResolvedStardustCount > 0 ? response.ResolvedStardustCount : 1;
                 SetStatus(After333Localization.Tf("shop.stardust_bought", goldCost, count));
+                confirmedRequestId = response.ResolvedRequestId;
+                confirmedStardustCount = response.ResolvedStardustCount;
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
@@ -115,7 +94,13 @@ namespace Project333.Runtime.Presentation.Shop
                     SetStatus(PendingAccountOperation.HasPending(url, StardustPurchaseOperation) ? string.Empty : ex.Message);
                 _refreshAfterPurchaseError = true;
             }
-            finally { EndRequest(request); RefreshPricesAfterPurchaseError(); }
+            finally
+            {
+                EndRequest(request);
+                if (confirmedStardustCount > 0)
+                    TryPlayShopRewardGrantAnimation(ShopRewardGrantKind.Stardust, confirmedRequestId, confirmedStardustCount, owner, token, url);
+                RefreshPricesAfterPurchaseError();
+            }
         }
 
         private void BindStardustButton()
@@ -130,7 +115,8 @@ namespace Project333.Runtime.Presentation.Shop
             if (_purchaseStardustButton != null)
                 _purchaseStardustButton.interactable = canBuy && AccountSessionState.ResourceGold >= StardustPurchaseGoldCost;
             if (_stardustButtonLabel != null) _stardustButtonLabel.text = After333Localization.T("shop.buy_stardust");
-            if (_stardustPriceText != null) _stardustPriceText.text = After333Localization.Tf("common.gold_amount", StardustPurchaseGoldCost);
+            SyncButtonLabelColor(_purchaseStardustButton, _stardustButtonLabel);
+            SetNumericPriceText(_stardustPriceText, StardustPurchaseGoldCost);
         }
     }
 }

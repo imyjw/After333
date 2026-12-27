@@ -11,5 +11,6 @@
     <Compile Include="../../Assets/Project333/Runtime/Application/Ads/IRewardedAdService.cs" Link="IRewardedAdService.cs" />
     <Compile Include="../../Assets/Project333/Runtime/Presentation/Tutorial/TutorialRuntimeIsolation.cs" Link="TutorialRuntimeIsolation.cs" />
     <Compile Include="../Project333.AccountOperationClientChecks/TutorialSceneBoundaries.cs" Link="TutorialSceneBoundaries.cs" />
+    <Compile Include="../Project333.AccountOperationClientChecks/TransportBoundaries.cs" Link="TransportBoundaries.cs" />
   </ItemGroup>
 </Project>

@@ -12,8 +12,8 @@ public sealed class RewardedAdService
     public const string ProviderName = "levelplay";
     public const string DefaultPlacementName = "start_ticket_reward";
     public const int DefaultDailyLimit = 10;
-    // CC-20261213-02 (docs/economy_design.md §7-4): 5 seconds (was 30); the 10-per-day limit stays.
-    public const int DefaultCooldownSeconds = 5;
+    // No extra waiting once verification and SDK loading finish.
+    public const int DefaultCooldownSeconds = 0;
     public const int DefaultRewardTicketCount = 1;
     public const int DefaultAttemptTtlMinutes = 30;
 
@@ -114,7 +114,7 @@ public sealed class RewardedAdService
                 cooldownSeconds: 0);
         }
 
-        var lastRewardedAt = await LoadLastRewardedAtAsync(
+        var lastRewardedAt = CooldownSeconds == 0 ? null : await LoadLastRewardedAtAsync(
             connection,
             transaction,
             account.Account.Id,
@@ -207,7 +207,7 @@ public sealed class RewardedAdService
             transaction,
             account.Account.Id,
             cancellationToken);
-        var lastRewardedAt = await LoadLastRewardedAtAsync(
+        var lastRewardedAt = CooldownSeconds == 0 ? null : await LoadLastRewardedAtAsync(
             connection,
             transaction,
             account.Account.Id,
@@ -644,6 +644,24 @@ public sealed class RewardedAdService
         }
 
         return new WalletDto(reader.GetInt64(0), reader.GetInt32(1), reader.GetInt64(2));
+    }
+
+    // Read-only shop snapshot. Use the same KST day and grant filter as eligibility.
+    public async Task<ShopStatusDto> GetShopStatusAsync(Guid accountId, CancellationToken ct)
+    {
+        await using var connection = await _connectionFactory.OpenConnectionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        var granted = await CountTodayRewardsAsync(connection, transaction, accountId, ct);
+        await using var cmd = new NpgsqlCommand("""
+            select ceil(extract(epoch from
+                (date_trunc('day', now() at time zone 'Asia/Seoul') + interval '1 day'
+                - (now() at time zone 'Asia/Seoul'))))::int
+            """, connection, transaction);
+        var resetSeconds = (int)(await cmd.ExecuteScalarAsync(ct))!;
+        await transaction.CommitAsync(ct);
+        var limit = DailyLimit;
+        return new ShopStatusDto(limit, Math.Max(0, limit - granted), resetSeconds,
+            Project333.PvpServer.Shop.CardPackService.MaxPurchaseCount);
     }
 
     private static async Task<int> CountTodayRewardsAsync(

@@ -17,6 +17,37 @@ internal static class ShopCardPackClientChecks
 
     internal static async Task RunAsync()
     {
+        await Check("Five packs use one request at the shown unit price and update unopened inventory",async()=>
+        {
+            Reset();
+            int sends=0;
+            UnityWebRequest.OnSend=r=>
+            {
+                sends++;
+                using var json=JsonDocument.Parse(Encoding.UTF8.GetString(r.uploadHandler.Bytes));
+                Require(json.RootElement.GetProperty("PackCount").GetInt32()==5 && ExpectedPrice(r)==33,"Wrong quantity or unit price.");
+                Success(r,JsonSerializer.Serialize(new{requestId=RequestId(r),resourceGoldCost=165,account=new{id=Owner},
+                    wallet=new{resourceGold=35},packId="general_5",packCount=5,
+                    packInventory=new[]{new{packId="general_5",quantity=7}},cardIds=Array.Empty<string>()}));
+            };
+            var receipt=await new ServerShopClient(Url).PurchaseCardPackAsync(Token,default,5);
+            Require(sends==1 && receipt.ResolvedPackCount==5 && AccountSessionState.Inventory.Single().quantity==7 &&
+                !PendingAccountOperation.HasPending(Url,ServerShopClient.OperationType) &&
+                string.IsNullOrEmpty(PendingCardPackPresentation.GetRequestId(Url,Owner)),"Incorrect bulk purchase state.");
+        });
+        await Check("Mismatched bulk receipt retains the operation for recovery",async()=>
+        {
+            foreach(var defect in new[]{"legacy","quantity","total","pack"})
+            {
+                Reset();
+                UnityWebRequest.OnSend=r=>Success(r,defect=="legacy"?Receipt(RequestId(r)):JsonSerializer.Serialize(new{
+                    requestId=RequestId(r), resourceGoldCost=defect=="total"?33:165,account=new{id=Owner},wallet=new{resourceGold=35},
+                    packId=defect=="pack"?"rarity_rare_5":"general_5",packCount=defect=="quantity"?1:5}));
+                await Expect<InvalidOperationException>(()=>new ServerShopClient(Url).PurchaseCardPackAsync(Token,default,5));
+                Require(PendingAccountOperation.HasPending(Url,ServerShopClient.OperationType) &&
+                    AccountSessionState.Applied==0 && AccountSessionState.Inventory==null,"Invalid receipt marked complete or applied.");
+            }
+        });
         await Check("Intent and unopened presentation marker are durable before purchase HTTP",async()=>
         {
             Reset();string id=null;
@@ -259,7 +290,7 @@ internal static class ShopCardPackClientChecks
             Reset();UnityWebRequest.OnSend=r=>
             {
                 var id=RequestId(r);Require(r.Headers["Authorization"]=="Bearer "+Token&&r.Headers["Content-Type"]=="application/json","Purchase authentication headers wrong.");
-                using var json=JsonDocument.Parse(Encoding.UTF8.GetString(r.uploadHandler.Bytes));Require(json.RootElement.EnumerateObject().Count()==1,"Client supplied purchase authority rather than request identity.");
+                using var json=JsonDocument.Parse(Encoding.UTF8.GetString(r.uploadHandler.Bytes));Require(json.RootElement.EnumerateObject().Count()==3 && ExpectedPrice(r)==33 && json.RootElement.GetProperty("PackCount").GetInt32()==1,"Expected only identity, unit price and requested count.");
                 Require(PlayerPrefs.Values.All(p=>!p.Key.Contains(Token)&&!p.Value.Contains(Token)&&!Cards.Any(c=>p.Value.Contains('"'+c+'"'))),"Presentation storage captured secret or card rewards.");
                 Success(r,Receipt(id));
             };
@@ -270,7 +301,7 @@ internal static class ShopCardPackClientChecks
 
     private static void Reset()
     {
-        PlayerPrefs.Values.Clear();PlayerPrefs.Saves=0;RestoreContext();AccountSessionState.Applied=0;AccountSessionState.LastApplied=null;
+        PlayerPrefs.Values.Clear();PlayerPrefs.Saves=0;RestoreContext();AccountSessionState.Applied=0;AccountSessionState.LastApplied=null;AccountSessionState.Inventory=null;
         GuestAuthClient.GetMeCount=0;GuestAuthClient.OnGetMeWithContext=null;GuestAuthClient.OnGetMe=()=>Task.FromResult(Me());UnityWebRequest.OnSend=_=>throw new Exception("Unexpected synthetic HTTP.");
     }
     private static void RestoreContext(){AccountSessionState.AccountId=Owner;AccountSessionState.SessionToken=Token;AccountSessionState.Authenticated=true;Project333ServerEndpointSettings.Url=Url;}

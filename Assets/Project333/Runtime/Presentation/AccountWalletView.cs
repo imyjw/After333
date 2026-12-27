@@ -36,6 +36,23 @@ namespace Project333.Runtime.Presentation
         private Vector2 _lastIconSettings;
         private bool _lastVertical;
         private bool _lastShowAccountName;
+        private Image _packIcon;
+        private Text _packValue;
+        public Image TicketIcon => _ticketIcon;
+        public Image StardustIcon => _stardustIcon;
+        public Image GeneralPackIcon => _packIcon;
+
+        public void ShowGeneralPacks(Sprite sprite, int count)
+        {
+            if (!_showStardust || _vertical) return;
+            if (_packIcon == null) _packIcon = CreateIcon("GeneralPackIcon", sprite);
+            if (_packValue == null) _packValue = CreateText("GeneralPackValue");
+            _packIcon.sprite = sprite;
+            _packIcon.enabled = sprite != null;
+            _packValue.text = count.ToString("N0", CultureInfo.InvariantCulture);
+            ApplyLayout();
+        }
+
         private bool _showStardust;
         private bool _lastShowStardust;
         public bool ShowsStardust => _showStardust;
@@ -203,9 +220,22 @@ namespace Project333.Runtime.Presentation
                     Place(_accountNameText.rectTransform, new Vector2(0f, currencyTop), Vector2.one,
                         Vector2.zero, Vector2.zero);
                 }
+                bool four = _packIcon != null && _showStardust && !_vertical;
+                if (_packIcon != null)
+                {
+                    _packIcon.gameObject.SetActive(four);
+                    _packValue.gameObject.SetActive(four);
+                }
                 _stardustIcon.gameObject.SetActive(_showStardust);
                 _stardustValue.gameObject.SetActive(_showStardust);
-                if (!_showStardust)
+                if (four)
+                {
+                    LayoutCurrency(_ticketIcon, _ticketValue, 0f, 0f, .215f, currencyTop, width, height);
+                    LayoutCurrency(_goldIcon, _goldValue, .225f, 0f, .55f, currencyTop, width, height);
+                    LayoutCurrency(_stardustIcon, _stardustValue, .565f, 0f, .765f, currencyTop, width, height);
+                    LayoutCurrency(_packIcon, _packValue, .78f, 0f, 1f, currencyTop, width, height);
+                }
+                else if (!_showStardust)
                 {
                     if (_vertical)
                     {

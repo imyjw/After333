@@ -230,6 +230,7 @@ namespace Project333.Runtime.Application.Accounts
             var account = response.ResolvedAccount;
             var wallet = response.ResolvedWallet;
 
+            var previousAccountId = AccountId;
             SessionToken = response.ResolvedSessionToken ?? string.Empty;
             RefreshToken = response.ResolvedRefreshToken ?? string.Empty;
             AccountId = account?.ResolvedId ?? string.Empty;
@@ -238,6 +239,11 @@ namespace Project333.Runtime.Application.Accounts
             ResourceGold = wallet?.ResolvedResourceGold ?? 0;
             Tickets = wallet?.ResolvedTickets ?? 0;
             Stardust = wallet?.ResolvedStardust ?? 0;
+            if (!string.Equals(previousAccountId, AccountId, StringComparison.OrdinalIgnoreCase))
+            {
+                OwnedCardUpgradeLevels.Clear();
+                UnopenedPackInventory.Clear();
+            }
             ClearActiveRunState();
             ClearLatestRunState();
 
@@ -895,7 +901,6 @@ namespace Project333.Runtime.Application.Accounts
             if (replaceExisting)
             {
                 OwnedCardUpgradeLevels.Clear();
-            UnopenedPackInventory.Clear();
             }
 
             if (collection == null)

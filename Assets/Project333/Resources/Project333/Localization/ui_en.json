@@ -742,8 +742,12 @@
       "value": "Expires  {0}"
     },
     {
+      "key": "ad.button_day_done",
+      "value": "Daily limit reached"
+    },
+    {
       "key": "ad.button_watch",
-      "value": "Watch Ad: +1 Ticket"
+      "value": "Watch Ad"
     },
     {
       "key": "ad.button_config_needed",
@@ -1266,6 +1270,30 @@
       "value": "Back to Start"
     },
     {
+      "key": "shop.order_unit",
+      "value": "{0} Gold each"
+    },
+    {
+      "key": "shop.order_cost",
+      "value": "Total   {0} Gold"
+    },
+    {
+      "key": "shop.order_balance",
+      "value": "Gold   {0}  →  {1}"
+    },
+    {
+      "key": "shop.order_max",
+      "value": "Max"
+    },
+    {
+      "key": "shop.order_confirm",
+      "value": "Buy"
+    },
+    {
+      "key": "shop.order_changed",
+      "value": "Purchase details changed. Please check again."
+    },
+    {
       "key": "shop.buy_ticket",
       "value": "Buy Ticket"
     },
@@ -1307,23 +1335,39 @@
     },
     {
       "key": "shop.product_ad_desc",
-      "value": "Watch an ad to receive 1 Game Ticket."
+      "value": "Get +1 Game Ticket free"
     },
     {
       "key": "shop.product_ad_desc_server",
-      "value": "Watch an ad to receive 1 Ticket after verification."
+      "value": "Get +1 Game Ticket free"
+    },
+    {
+      "key": "shop.product_ad_remaining",
+      "value": "Remaining today: {0}/{1}"
+    },
+    {
+      "key": "shop.product_ad_remaining_unknown",
+      "value": "Remaining today: –/–"
     },
     {
       "key": "shop.product_ticket_desc",
-      "value": "Use Gold to buy a Game Ticket immediately."
+      "value": "3 tickets needed to start"
     },
     {
       "key": "shop.product_pack_desc",
-      "value": "{0} random cards · Added to Pack Box\nCommon 40% · Uncommon 30% · Rare 18%\nUnique 9% · Legendary 3%"
+      "value": "{0} random cards · Pack Box"
+    },
+    {
+      "key": "shop.product_pack_odds_line1",
+      "value": "<color=#FFFFFF>Common 40%</color><color=#8D96A0> · </color><color=#66DA66>Uncommon 30%</color><color=#8D96A0> · </color><color=#5EB6FF>Rare 18%</color>"
+    },
+    {
+      "key": "shop.product_pack_odds_line2",
+      "value": "<color=#FF6B6B>Unique 9%</color><color=#8D96A0> · </color><color=#FFD257>Legendary 3%</color>"
     },
     {
       "key": "shop.product_stardust_desc",
-      "value": "1 card upgrade material\nAlso earned from Daily Dungeon (Wed/Sat)\nand Run Rewards (1 per 3 wins)"
+      "value": "Material used to upgrade cards"
     },
     {
       "key": "shop.loading",

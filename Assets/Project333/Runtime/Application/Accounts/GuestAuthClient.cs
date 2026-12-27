@@ -217,7 +217,8 @@ namespace Project333.Runtime.Application.Accounts
 
         public async Task<MeResponse> GetMeAsync(
             string sessionToken,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            bool includeShop = false)
         {
             if (string.IsNullOrWhiteSpace(sessionToken))
             {
@@ -225,7 +226,7 @@ namespace Project333.Runtime.Application.Accounts
             }
 
             return await GetJsonAsync<MeResponse>(
-                "/me",
+                includeShop ? "/me?shop=1" : "/me",
                 sessionToken,
                 cancellationToken);
         }
@@ -861,8 +862,21 @@ namespace Project333.Runtime.Application.Accounts
     }
 
     [Serializable]
+    public sealed class ShopStatusDto
+    {
+        public int DailyLimit, RemainingDailyRewards, SecondsUntilReset, MaxPackPurchaseCount;
+        public int dailyLimit, remainingDailyRewards, secondsUntilReset, maxPackPurchaseCount;
+        public int Limit => DailyLimit > 0 ? DailyLimit : dailyLimit;
+        public int Remaining => DailyLimit > 0 ? RemainingDailyRewards : remainingDailyRewards;
+        public int ResetSeconds => DailyLimit > 0 ? SecondsUntilReset : secondsUntilReset;
+        public int PackLimit => DailyLimit > 0 ? MaxPackPurchaseCount : maxPackPurchaseCount;
+    }
+
+    [Serializable]
     public sealed class MeResponse
     {
+        public ShopStatusDto ShopStatus, shopStatus;
+        public ShopStatusDto ResolvedShopStatus => ShopStatus != null && ShopStatus.Limit > 0 ? ShopStatus : shopStatus;
         public AuthAccountDto Account;
         public WalletDto Wallet;
         public CollectionSummaryDto CollectionSummary;

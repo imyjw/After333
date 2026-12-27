@@ -279,8 +279,12 @@ namespace Project333.Tests.EditMode
                             Assert.That(title, Is.Not.Null);
                             layout.ApplyLayout();
                             var parent = (RectTransform)view.transform.parent;
+                            var backBounds = BoundsIn(parent, back);
+                            var expectedRight = backBounds.center.x > parent.rect.center.x
+                                ? backBounds.xMin - 24f
+                                : parent.rect.xMax - 130f;
                             Assert.That(BoundsIn(parent, (RectTransform)view.transform).xMax,
-                                Is.EqualTo(BoundsIn(parent, back).xMin - 24f).Within(0.01f));
+                                Is.EqualTo(expectedRight).Within(0.01f));
                         }
                     }
                 }

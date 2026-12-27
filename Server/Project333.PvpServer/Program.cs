@@ -1014,6 +1014,7 @@ app.MapGet("/me", async (
     GuestAuthService guestAuthService,
     RunStartService runStartService,
     Project333.PvpServer.Economy.EconomyConfigService economyConfig,
+    RewardedAdService rewardedAds,
     PackInventoryService packInventoryService) =>
 {
     if (!guestAuthService.IsDatabaseConfigured || !runStartService.IsDatabaseConfigured)
@@ -1050,7 +1051,10 @@ app.MapGet("/me", async (
             activeRunState.LatestDraftPickCardIds,
             activeRunState.LatestDraftOfferCardIds,
             await economyConfig.GetConfigAsync(context.RequestAborted),
-            packInventory), jsonOptions);
+            packInventory,
+            context.Request.Query["shop"] == "1"
+                ? await rewardedAds.GetShopStatusAsync(account.Account.Id, context.RequestAborted)
+                : null), jsonOptions);
     }
     catch (AuthServiceException ex)
     {

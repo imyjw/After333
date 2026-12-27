@@ -16,8 +16,23 @@ namespace Project333.Editor
     {
         private const string ScenePath = "Assets/Shop_VSlice.unity";
         private const string SpritePath = "Assets/Project333/Resources/Project333/StartScene/PixelMenuButton.png";
-        private const string GoldSpritePath = "Assets/Project333/Resources/Project333/UI/ServerGold.png";
+        private const string GoldSpritePath = "Assets/Project333/Resources/Project333/UI/ServerGoldIcon128.png";
+        private const string ShopArtDir = "Assets/Project333/Resources/Project333/UI/Shop";
         private const string FontPath = "Assets/TextMesh Pro/Fonts/Noto_Sans_KR/static/NotoSansKR-Bold.ttf";
+        private static readonly string[] ShopSimpleSpriteNames =
+        {
+            "ShopBackground.png",
+            "ShopBackgroundLights.png",
+            "ShopProduct_Ticket.png",
+            "ShopProduct_CardPack.png",
+            "ShopProduct_Stardust.png",
+            "ShopProduct_RewardedAd.png"
+        };
+        private static readonly string[] ShopNineSliceSpriteNames =
+        {
+            "ShopPanelFlat.png",
+            "ShopButtonFlat.png"
+        };
         private static readonly Color Ink = new Color(0.026f, 0.063f, 0.073f, 1f);
         private static readonly Color Panel = new Color(0.045f, 0.105f, 0.115f, 1f);
         private static readonly Color Gold = new Color(0.78f, 0.59f, 0.29f, 1f);
@@ -61,10 +76,84 @@ namespace Project333.Editor
             UpdateCurrentShopLayout();
         }
 
+        [MenuItem("Tools/Project333/Shop/Import Shop Pixel Art")]
+        public static void ImportShopSprites()
+        {
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            foreach (var name in ShopSimpleSpriteNames)
+            {
+                ConfigurePixelSprite(Path.Combine(ShopArtDir, name).Replace('\\', '/'), Vector4.zero);
+            }
+
+            foreach (var name in ShopNineSliceSpriteNames)
+            {
+                ConfigurePixelSprite(Path.Combine(ShopArtDir, name).Replace('\\', '/'), new Vector4(4f, 4f, 4f, 4f));
+            }
+            ConfigurePixelSprite(ShopArtDir + "/MerchantPanel.png", new Vector4(32, 32, 32, 32));
+            ConfigurePixelSprite(ShopArtDir + "/MerchantBuy.png", new Vector4(36, 20, 36, 20));
+            ConfigurePixelSprite(ShopArtDir + "/MerchantAd.png", new Vector4(36, 20, 36, 20));
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+        }
+
+        private static void ConfigurePixelSprite(string assetPath, Vector4 border)
+        {
+            if (!File.Exists(assetPath)) return;
+            AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceSynchronousImport);
+            var importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+            if (importer == null) return;
+            var settings = new TextureImporterSettings();
+            importer.ReadTextureSettings(settings);
+            var needsReimport =
+                importer.textureType != TextureImporterType.Sprite ||
+                importer.spriteImportMode != SpriteImportMode.Single ||
+                importer.filterMode != FilterMode.Point ||
+                importer.wrapMode != TextureWrapMode.Clamp ||
+                importer.mipmapEnabled ||
+                !importer.alphaIsTransparency ||
+                importer.npotScale != TextureImporterNPOTScale.None ||
+                importer.textureCompression != TextureImporterCompression.Uncompressed ||
+                importer.maxTextureSize != 2048 ||
+                importer.spriteBorder != border ||
+                settings.spriteMeshType != SpriteMeshType.FullRect;
+            if (needsReimport)
+            {
+                // Apply TextureImporterSettings first so it never overwrites textureType/spriteMode.
+                settings.ApplyTextureType(TextureImporterType.Sprite);
+                settings.spriteMode = (int)SpriteImportMode.Single;
+                settings.spritePixelsPerUnit = 100f;
+                settings.spriteBorder = border;
+                settings.spriteMeshType = SpriteMeshType.FullRect;
+                settings.filterMode = FilterMode.Point;
+                settings.wrapMode = TextureWrapMode.Clamp;
+                settings.mipmapEnabled = false;
+                settings.alphaIsTransparency = true;
+                settings.npotScale = TextureImporterNPOTScale.None;
+                importer.SetTextureSettings(settings);
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.spriteBorder = border;
+                importer.filterMode = FilterMode.Point;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.mipmapEnabled = false;
+                importer.alphaIsTransparency = true;
+                importer.npotScale = TextureImporterNPOTScale.None;
+                importer.textureCompression = TextureImporterCompression.Uncompressed;
+                importer.maxTextureSize = 2048;
+                importer.SaveAndReimport();
+            }
+
+            if (AssetDatabase.LoadAssetAtPath<Sprite>(assetPath) == null)
+            {
+                throw new System.InvalidOperationException("Shop sprite failed to import as Sprite: " + assetPath);
+            }
+        }
+
         [MenuItem("Tools/Project333/Shop/Update Current Shop Layout")]
         public static void UpdateCurrentShopLayout()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+            ImportShopSprites();
             var scene = SceneManager.GetSceneByPath(ScenePath);
             var closeAfter = !scene.IsValid() || !scene.isLoaded;
             if (closeAfter) scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Additive);
@@ -113,13 +202,22 @@ namespace Project333.Editor
                     // Upgrade only the icon; keep the user's panel, font and layout edits.
                     var serialized = new SerializedObject(controller);
                     var purchase = Ref<Button>(serialized, "_purchaseTicketButton");
-                    var icon = purchase.transform.parent.Find("PriceGoldIcon")?.GetComponent<Image>();
+                    var ticketPanel = purchase.transform.parent;
+                    var icon = ticketPanel.Find("PriceRow/PriceGoldIcon")?.GetComponent<Image>()
+                        ?? ticketPanel.Find("PriceGoldIcon")?.GetComponent<Image>();
                     if (icon == null) throw new System.InvalidOperationException("Shop price gold icon was not found.");
-                    icon.sprite = sprite;
-                    icon.color = Color.white;
-                    icon.preserveAspect = true;
-                    icon.raycastTarget = false;
-                    EditorUtility.SetDirty(icon);
+                    foreach (var panelName in new[] { "TicketProductPanel", "CardPackProductPanel", "StardustProductPanel" })
+                    {
+                        var panel = controller.transform.Find(panelName);
+                        var panelIcon = panel?.Find("PriceRow/PriceGoldIcon")?.GetComponent<Image>()
+                            ?? panel?.Find("PriceGoldIcon")?.GetComponent<Image>();
+                        if (panelIcon == null) continue;
+                        panelIcon.sprite = sprite;
+                        panelIcon.color = Color.white;
+                        panelIcon.preserveAspect = true;
+                        panelIcon.raycastTarget = false;
+                        EditorUtility.SetDirty(panelIcon);
+                    }
                     serialized.FindProperty("_shopVisualVersion").intValue = Mathf.Max(controller.ShopVisualVersion, 2);
                     serialized.ApplyModifiedPropertiesWithoutUndo();
                 }
@@ -202,8 +300,6 @@ namespace Project333.Editor
                 backRect.pivot = new Vector2(1f, 0.5f);
                 backRect.sizeDelta = new Vector2(235f, 65f);
                 backRect.anchoredPosition = new Vector2(-130f, 0f);
-                Label(root, "ShopHeading", "다음 모험을 준비하세요", font, 30, Cream,
-                    0.09f, 0.79f, 0.91f, 0.855f);
 
                 var purchase = Ref<Button>(serialized, "_purchaseTicketButton");
                 var ticketPanel = (RectTransform)purchase.transform.parent;
@@ -239,9 +335,8 @@ namespace Project333.Editor
                 var adStatus = Ref<Text>(adSerialized, "_rewardedAdStatusText");
                 Region(adStatus.rectTransform, 0.045f, 0.025f, 0.955f, 0.13f);
                 Style(adStatus, font, 21, Muted);
-                Label(root, "ShopFooter", "구매와 광고 보상 결과는 서버 계정에 저장됩니다.", font, 19, Muted,
-                    0.09f, 0.035f, 0.91f, 0.09f);
 
+                ImportShopSprites();
                 serialized.FindProperty("_shopVisualVersion").intValue = 2;
                 serialized.ApplyModifiedPropertiesWithoutUndo();
                 controller.EnsureEditableHierarchy();

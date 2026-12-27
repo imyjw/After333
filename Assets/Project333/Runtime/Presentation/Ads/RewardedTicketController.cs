@@ -57,7 +57,13 @@ namespace Project333.Runtime.Presentation.Ads
         private bool _isRequestingAttempt;
         private float _nextUiRefresh;
         private string _displayOwner;
+        private string _displaySession;
+        private string _displayServer;
         private string _lastDiagnostic;
+        private string _shopShownAdAttemptId = string.Empty;
+        private string _shopShownAdUrl = string.Empty;
+        private string _shopShownAdOwner = string.Empty;
+        private string _shopShownAdSessionToken = string.Empty;
         private bool _buttonNeedsDefaultLayout;
         private bool _buttonLabelNeedsDefaultLayout;
         private bool _statusNeedsDefaultLayout;
@@ -66,7 +72,15 @@ namespace Project333.Runtime.Presentation.Ads
         private bool _editorRefreshQueued;
 #endif
 
+        private bool DailyLimitReached => _shopSceneController != null && _shopSceneController.RemainingDailyRewards == 0;
+
+        internal void ClearDailyLimitNotice()
+        {
+            if (DailyLimitReached) _lastStatusMessage = string.Empty;
+        }
+
         public bool IsRewardInteractionActive => _isRequestingAttempt || (_adService?.IsShowing ?? false);
+        public Button WatchAdButton => _watchAdButton;
 
         public bool IsConfigured =>
             !string.IsNullOrWhiteSpace(_levelPlayAppKey) &&
@@ -126,6 +140,7 @@ namespace Project333.Runtime.Presentation.Ads
             EnsureEditableHierarchy();
             CancelOperations();
             _cancellation = new CancellationTokenSource();
+            SyncAdContext();
             _providerUserId = LoadOrCreateProviderUserId();
             _adService = RewardedAdServiceRegistry.Shared;
             _adService.StateChanged += HandleAdStateChanged;
@@ -136,6 +151,7 @@ namespace Project333.Runtime.Presentation.Ads
 
         private void OnDisable()
         {
+            ClearTrackedShopAdAttempt(null);
             UnsubscribeLanguageChanged();
             UnsubscribeAdService();
             CancelOperations();
@@ -143,6 +159,7 @@ namespace Project333.Runtime.Presentation.Ads
 
         private void OnDestroy()
         {
+            ClearTrackedShopAdAttempt(null);
             UnsubscribeLanguageChanged();
             UnsubscribeAdService();
             CancelOperations();
@@ -162,7 +179,11 @@ namespace Project333.Runtime.Presentation.Ads
             _subscribedLanguageChanged = false;
         }
 
-        private void HandleLanguageChanged(GameLanguage _) => RefreshUi();
+        private void HandleLanguageChanged(GameLanguage _)
+        {
+            _lastStatusMessage = After333Localization.Relocalize(_lastStatusMessage, "ad.");
+            RefreshUi();
+        }
 
         private void OnValidate()
         {
@@ -268,6 +289,7 @@ namespace Project333.Runtime.Presentation.Ads
             {
                 _watchAdButton.interactable = false;
                 _watchAdButtonLabel.text = After333Localization.T("ad.button_watch");
+                if (_shopSceneController != null) ShopSceneController.SyncButtonLabelColor(_watchAdButton, _watchAdButtonLabel);
                 if (_rewardedAdStatusText != null)
                 {
                     _rewardedAdStatusText.text = After333Localization.T("ad.tutorial_disabled");
@@ -278,8 +300,9 @@ namespace Project333.Runtime.Presentation.Ads
             var authenticated = AccountSessionState.IsAuthenticated;
             var busy = IsRewardInteractionActive || PendingRewardedAd.IsBlocking(AccountServerUrl, AccountSessionState.AccountId) || (_shopSceneController?.IsInteractionLocked ?? false);
             _watchAdButton.gameObject.SetActive(true);
-            _watchAdButton.interactable = IsConfigured && authenticated && !busy && (_adService?.IsReady ?? false);
+            _watchAdButton.interactable = IsConfigured && authenticated && !DailyLimitReached && !busy && (_adService?.IsReady ?? false);
             _watchAdButtonLabel.text = BuildButtonLabel(authenticated);
+            if (_shopSceneController != null) ShopSceneController.SyncButtonLabelColor(_watchAdButton, _watchAdButtonLabel);
             var diagnostic = $"configured={IsConfigured}, authenticated={authenticated}, requesting={_isRequestingAttempt}, pending={PendingRewardedAd.HasPending(AccountServerUrl, AccountSessionState.AccountId)}, blocked={PendingRewardedAd.IsBlocking(AccountServerUrl, AccountSessionState.AccountId)}, showing={_adService?.IsShowing ?? false}, ready={_adService?.IsReady ?? false}, enabled={_watchAdButton.interactable}";
             if (_lastDiagnostic != diagnostic)
             {
@@ -332,18 +355,28 @@ namespace Project333.Runtime.Presentation.Ads
             if (IsTutorialAdMode) return;
             if (Time.unscaledTime < _nextUiRefresh) return;
             _nextUiRefresh = Time.unscaledTime + 0.5f;
-            if (_displayOwner != AccountSessionState.AccountId)
-            {
-                _displayOwner = AccountSessionState.AccountId;
-                _lastStatusMessage = string.Empty;
-            }
+            SyncAdContext();
             RefreshUi();
+        }
+
+        // A tap or recovery callback can precede the first periodic display update.
+        private void SyncAdContext()
+        {
+            var url = AccountServerUrl;
+            if (_displayOwner == AccountSessionState.AccountId && _displaySession == AccountSessionState.SessionToken &&
+                _displayServer == url) return;
+            _displayOwner = AccountSessionState.AccountId;
+            _displaySession = AccountSessionState.SessionToken;
+            _displayServer = url;
+            _lastStatusMessage = string.Empty;
+            ClearTrackedShopAdAttempt(null);
         }
 
         public async void WatchRewardedAdFromUi()
         {
             if (IsTutorialAdMode) return;
-            if ((_shopSceneController?.IsInteractionLocked ?? false) || _isRequestingAttempt || (_adService?.IsShowing ?? false) ||
+            SyncAdContext();
+            if (DailyLimitReached || (_shopSceneController?.IsInteractionLocked ?? false) || _isRequestingAttempt || (_adService?.IsShowing ?? false) ||
                 PendingRewardedAd.IsBlocking(AccountServerUrl, AccountSessionState.AccountId)) return;
             if (!AccountSessionState.IsAuthenticated)
             {
@@ -362,6 +395,7 @@ namespace Project333.Runtime.Presentation.Ads
             var token = AccountSessionState.SessionToken;
             var url = AccountServerUrl;
             _isRequestingAttempt = true;
+            RefreshHostWalletUi();
             SetStatus(string.Empty);
             try
             {
@@ -382,6 +416,9 @@ namespace Project333.Runtime.Presentation.Ads
                 }
                 var attempt = await client.CreateAttemptAsync(token, _providerUserId, ct);
                 if (!IsCurrentRequest()) return;
+                if (attempt.ResolvedCanShow || attempt.ResolvedReasonCode == "daily_limit_reached" ||
+                    attempt.ResolvedReasonCode == "reward_cooldown")
+                    _shopSceneController?.ApplyAdRemaining(attempt.ResolvedRemainingDailyRewards);
                 if (attempt.ResolvedWallet != null)
                 {
                     AccountSessionState.ApplyRewardedAdWallet(attempt.ResolvedWallet);
@@ -395,10 +432,18 @@ namespace Project333.Runtime.Presentation.Ads
                 // Save before entering the SDK: process death or a scene change must not lose this attempt.
                 PendingRewardedAd.Remember(url, owner, attempt.ResolvedAttemptId);
                 var id = PendingRewardedAd.Load(url, owner).AttemptId;
+                if (_shopSceneController != null)
+                {
+                    _shopShownAdAttemptId = id;
+                    _shopShownAdUrl = url;
+                    _shopShownAdOwner = owner;
+                    _shopShownAdSessionToken = token;
+                }
                 RewardedAdRecovery.ObserveShow(_adService, url, owner, id);
                 var placement = string.IsNullOrWhiteSpace(attempt.ResolvedPlacement) ? _placementName : attempt.ResolvedPlacement;
                 if (!_adService.TryShow(placement, attempt.ResolvedDynamicUserId, out var errorMessage))
                 {
+                    ClearTrackedShopAdAttempt(id);
                     PendingRewardedAd.Clear(url, owner, id); // SDK confirmed that display never began.
                     SetStatus(After333Localization.LocalizeKoreanMessage(errorMessage, "ad."));
                     return;
@@ -415,22 +460,66 @@ namespace Project333.Runtime.Presentation.Ads
             }
             finally
             {
-                if (_cancellation == cancellation) { _isRequestingAttempt = false; RefreshUi(); }
+                if (_cancellation == cancellation) FinishAdRequest();
             }
 
             bool IsCurrentRequest() => !ct.IsCancellationRequested && _cancellation == cancellation &&
                 AccountSessionState.AccountId == owner && AccountSessionState.SessionToken == token && AccountServerUrl == url;
         }
 
-        private void HandleAdStateChanged() => RefreshUi();
+        private void FinishAdRequest()
+        {
+            _isRequestingAttempt = false;
+            RefreshHostWalletUi();
+            RefreshUi();
+        }
+
+        private void HandleAdStateChanged()
+        {
+            // A rejected, skipped or failed ad may never produce a reward event.
+            RefreshHostWalletUi();
+            RefreshUi();
+        }
 
         private void HandleAdResolved(string url, string owner, RewardedAdAttemptDto attempt)
         {
             if (url != AccountServerUrl || owner != AccountSessionState.AccountId) return;
+            SyncAdContext();
+            _shopSceneController?.ApplyAdRemaining(attempt.ResolvedRemainingDailyRewards);
             RefreshHostWalletUi();
-            SetStatus(attempt.ResolvedStatus == "granted"
-                ? After333Localization.Tf("ad.reward_granted", Mathf.Max(1, attempt.ResolvedRewardTicketCount))
+            var granted = string.Equals(attempt.ResolvedStatus, "granted", StringComparison.OrdinalIgnoreCase);
+            var grantedTickets = attempt.ResolvedRewardTicketCount;
+            var attemptId = attempt.ResolvedAttemptId;
+            if (_shopSceneController != null && !IsTutorialAdMode &&
+                !string.IsNullOrWhiteSpace(attemptId) &&
+                string.Equals(_shopShownAdAttemptId, attemptId, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(_shopShownAdUrl, url, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(_shopShownAdOwner, owner, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(_shopShownAdSessionToken, AccountSessionState.SessionToken, StringComparison.Ordinal))
+            {
+                ClearTrackedShopAdAttempt(attemptId);
+                if (granted && grantedTickets > 0)
+                {
+                    _shopSceneController.PlayConfirmedRewardedAdAnimation(
+                        attemptId, grantedTickets, owner, AccountSessionState.SessionToken, url);
+                }
+            }
+            SetStatus(granted && grantedTickets > 0
+                ? After333Localization.Tf("ad.reward_granted", grantedTickets)
                 : After333Localization.T("ad.reward_not_granted"));
+        }
+
+        private void ClearTrackedShopAdAttempt(string expectedAttemptId)
+        {
+            if (!string.IsNullOrWhiteSpace(expectedAttemptId) &&
+                !string.Equals(_shopShownAdAttemptId, expectedAttemptId, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+            _shopShownAdAttemptId = string.Empty;
+            _shopShownAdUrl = string.Empty;
+            _shopShownAdOwner = string.Empty;
+            _shopShownAdSessionToken = string.Empty;
         }
         private string BuildButtonLabel(bool authenticated)
         {
@@ -449,7 +538,7 @@ namespace Project333.Runtime.Presentation.Ads
                 return After333Localization.T("ad.button_playing");
             }
 
-            return After333Localization.T("ad.button_watch");
+            return After333Localization.T(DailyLimitReached ? "ad.button_day_done" : "ad.button_watch");
         }
 
         private string BuildStatusText(bool authenticated)

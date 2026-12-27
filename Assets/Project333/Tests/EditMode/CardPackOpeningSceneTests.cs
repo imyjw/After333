@@ -659,6 +659,8 @@ namespace Project333.Tests.EditMode
                 Assert.That(openPacksButton, Is.Not.Null);
                 Assert.That(backButton, Is.Not.Null);
                 openPacksButton.gameObject.SetActive(true);
+                typeof(ShopSceneController).GetMethod("RefreshPackBadge", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Invoke(shop, new object[] { 999 });
 
                 // Simulate AccountWalletHeaderLayout.Update() running every frame in Play Mode.
                 var headerLayout = accountText.GetComponent<AccountWalletHeaderLayout>();
@@ -678,6 +680,9 @@ namespace Project333.Tests.EditMode
 
                 var walletBounds = BoundsInHeader(accountText.rectTransform);
                 var packBtnBounds = BoundsInHeader((RectTransform)openPacksButton.transform);
+                var badgeBounds = BoundsInHeader((RectTransform)openPacksButton.transform.Find("PackCountBadge"));
+                Assert.That(badgeBounds.xMax, Is.LessThanOrEqualTo(packBtnBounds.xMax),
+                    "The pack count must not protrude into the fixed-size settings area on narrower screens.");
                 var backBtnBounds = BoundsInHeader((RectTransform)backButton.transform);
 
                 // BackButton moved to unified top-left (24, -24, 86x86); OpenCardPacksButton sits on top-right next to GearButton.

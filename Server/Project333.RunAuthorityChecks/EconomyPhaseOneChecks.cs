@@ -40,7 +40,7 @@ static class EconomyPhaseOneChecks
             && Long(daily, "stardustReward") == 1 && Int(daily, "ticketReward") == 1,
             "Economy config must match the server's shop prices and rewards: " + config.Body.GetRawText());
         if (string.IsNullOrWhiteSpace(configuration["PROJECT333_REWARDED_AD_COOLDOWN_SECONDS"]))
-            Require(Int(config.Body, "rewardedAdCooldownSeconds") == 5, "Default rewarded-ad cooldown is 5 seconds.");
+            Require(Int(config.Body, "rewardedAdCooldownSeconds") == 0, "Default rewarded-ad cooldown is disabled.");
         pass("economy config reports upgrade costs 3/10/30 · 10/100/333 · 1/5/20, a 5-card 33-gold pack, 50-gold Stardust and daily rewards");
 
         var account = await Register(http, "economy-gift", ct);
@@ -133,6 +133,92 @@ static class EconomyPhaseOneChecks
             && Long(legacy.Body, "resourceGoldCost") == 33,
             "An earlier 10-card receipt must still restore with its own 10 cards.");
         pass("a card pack receipt committed before the change (10 cards, earlier product key) still restores its original 10 cards");
+        var status = Field((await Send(http, token, HttpMethod.Get, "/me?shop=1", null, ct)).Body, "shopStatus");
+        var limit = Int(status, "dailyLimit");
+        Require(limit > 0 && Int(status, "remainingDailyRewards") == limit
+            && Int(status, "secondsUntilReset") is > 0 and <= 86400
+            && Int(status, "maxPackPurchaseCount") == 100, "Initial shop snapshot.");
+        // One grant just before midnight KST, all but one of today's grants at midnight.
+        await using (var seed = new NpgsqlCommand("""
+            insert into rewarded_ad_attempts (account_id, provider, placement, provider_user_id,
+                opaque_user_token, attempt_status, expires_at, rewarded_at)
+            select @id, 'fixture', 'fixture', 'fixture', gen_random_uuid()::text, 'granted', now(),
+                (date_trunc('day', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul')
+                    - case when i = 0 then interval '1 second' else interval '0 seconds' end
+            from generate_series(0, @lim - 1) i
+            """, db))
+        {
+            seed.Parameters.AddWithValue("id", id);
+            seed.Parameters.AddWithValue("lim", limit);
+            await seed.ExecuteNonQueryAsync(ct);
+        }
+        var last = Field((await Send(http, token, HttpMethod.Get, "/me?shop=1", null, ct)).Body, "shopStatus");
+        Require(Int(last, "remainingDailyRewards") == 1 &&
+            await Scalar(db, "select count(*) from rewarded_ad_attempts where account_id=@id", ct, ("id", id)) == limit,
+            "Yesterday's reward must be excluded and a status read must not create attempts.");
+        await using (var finish = new NpgsqlCommand("""
+            update rewarded_ad_attempts set rewarded_at=now() where account_id=@id and provider='fixture'
+              and rewarded_at < (date_trunc('day', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul')
+            """, db))
+        {
+            finish.Parameters.AddWithValue("id", id);
+            Require(await finish.ExecuteNonQueryAsync(ct) == 1, "Expected exactly one pre-midnight grant.");
+        }
+        var exhausted = Field((await Send(http, token, HttpMethod.Get, "/me?shop=1", null, ct)).Body, "shopStatus");
+        Require(Int(exhausted, "remainingDailyRewards") == 0, "Exhausted account must show zero.");
+        pass("shop status reads daily rewards without starting an ad, including exhausted accounts");
+
+        var bulkKey = Guid.NewGuid();
+        var bulk = new { requestId = bulkKey, packCount = 5, expectedUnitGoldCost = 33 };
+        var bulkResponses = await Task.WhenAll(
+            Send(http, token, HttpMethod.Post, "/shop/purchase-card-pack", bulk, ct),
+            Send(http, token, HttpMethod.Post, "/shop/purchase-card-pack", bulk, ct));
+        var restored = await Send(http, token, HttpMethod.Get, "/shop/card-pack-purchases/" + bulkKey, null, ct);
+        Require(bulkResponses.All(x => x.Status == HttpStatusCode.OK && Int(x.Body, "packCount") == 5)
+            && bulkResponses.Count(x => Field(x.Body, "replayed").GetBoolean()) == 1
+            && Long(restored.Body, "resourceGoldCost") == 165 && Int(restored.Body, "packCount") == 5
+            && await Scalar(db, "select quantity from user_pack_inventory where account_id=@id and pack_id=@pack", ct,
+                ("id", id), ("pack", EconomyRules.GeneralCardPackKind)) == 6
+            && await Scalar(db, "select count(*) from account_transactions where account_id=@id and source_id=@r and pack_count_delta=5 and resource_gold_delta=-165", ct,
+                ("id", id), ("r", bulkKey)) == 1, "Parallel requests must commit one bulk purchase.");
+        var conflict = await Send(http, token, HttpMethod.Post, "/shop/purchase-card-pack",
+            new { requestId = bulkKey, packCount = 1, expectedUnitGoldCost = 33 }, ct);
+        Require(ErrorCode(conflict.Body) == "request_id_conflict", "Changed quantities cannot replay.");
+        foreach (var n in new[] { 0, -1, 101, 100 })
+        {
+            var bad = await Send(http, token, HttpMethod.Post, "/shop/purchase-card-pack",
+                new { requestId = Guid.NewGuid(), packCount = n, expectedUnitGoldCost = 33 }, ct);
+            Require(ErrorCode(bad.Body) == (n == 100 ? "insufficient_resource_gold" : "invalid_pack_count"), "Batch limit or balance.");
+        }
+        var unit = EconomyRules.TicketPurchaseGoldCost(configuration);
+        var preBulk = await Wallet(db, id, ct);
+        Require(preBulk.Gold == walletBeforePacks.Gold - 198, "Refused batches must leave gold intact.");
+        // Give this isolated test account exactly enough for a maximum order plus both other batches,
+        // even with the launch ticket price configured.
+        await using (var fund = new NpgsqlCommand("update user_wallets set resource_gold=@amount where account_id=@id", db))
+        {
+            fund.Parameters.AddWithValue("amount", 3300L + 100L + 3L * unit);
+            fund.Parameters.AddWithValue("id", id);
+            Require(await fund.ExecuteNonQueryAsync(ct) == 1, "Test wallet missing.");
+        }
+        var maximum = await Send(http, token, HttpMethod.Post, "/shop/purchase-card-pack",
+            new { requestId = Guid.NewGuid(), packCount = 100, expectedUnitGoldCost = 33 }, ct);
+        preBulk = await Wallet(db, id, ct);
+        Require(maximum.Status == HttpStatusCode.OK && Long(maximum.Body, "resourceGoldCost") == 3300 &&
+            Int(maximum.Body, "packCount") == 100 && preBulk.Gold == 100 + 3 * unit &&
+            await Scalar(db, "select quantity from user_pack_inventory where account_id=@id and pack_id=@pack", ct,
+                ("id", id), ("pack", EconomyRules.GeneralCardPackKind)) == 106, "Maximum pack purchase.");
+        var dust = new { requestId = Guid.NewGuid(), stardustCount = 2, expectedUnitGoldCost = 50 };
+        var tickets = new { requestId = Guid.NewGuid(), ticketCount = 3, expectedUnitGoldCost = unit };
+        for (var i = 0; i < 2; i++)
+        {
+            var ds = await Send(http, token, HttpMethod.Post, "/wallet/purchase-stardust", dust, ct);
+            var ts = await Send(http, token, HttpMethod.Post, "/wallet/purchase-ticket", tickets, ct);
+            Require(Int(ds.Body, "stardustCount") == 2 && Int(ts.Body, "ticketCount") == 3, "Quantity receipt.");
+        }
+        Require(await Wallet(db, id, ct) == preBulk with { Gold = preBulk.Gold - 100 - 3 * unit,
+            Tickets = preBulk.Tickets + 3, Stardust = preBulk.Stardust + 2 }, "One charge and grant per request.");
+        pass("shop batch purchase, duplicate, conflict, receipt recovery, balance and quantity limits");
     }
 
     private sealed record WalletRow(long Gold, int Tickets, long Stardust);

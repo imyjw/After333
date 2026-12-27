@@ -148,7 +148,7 @@ namespace Project333.Editor
             purchaseButton.GetComponent<Image>().color = new Color(0.06f, 0.42f, 0.38f, 1f);
 
             var statusText = CreateText("StatusText", productPanel.rectTransform, 25, FontStyle.Normal, TextAnchor.MiddleCenter);
-            statusText.text = "구매할 상품을 선택해주세요.";
+            statusText.text = string.Empty;
             statusText.rectTransform.anchorMin = new Vector2(0.08f, 0.07f);
             statusText.rectTransform.anchorMax = new Vector2(0.92f, 0.22f);
             statusText.rectTransform.offsetMin = Vector2.zero;

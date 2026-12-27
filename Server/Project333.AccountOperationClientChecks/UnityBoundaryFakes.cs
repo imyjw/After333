@@ -38,7 +38,7 @@ namespace UnityEngine
 }
 namespace UnityEngine.Networking
 {
-    public class UploadHandlerRaw(byte[] bytes){public byte[] Bytes=bytes;}
+    public class UploadHandlerRaw(byte[] bytes){public byte[] data => Bytes; public byte[] Bytes=bytes;}
     public class DownloadHandlerBuffer{public string text;}
     public class UnityWebRequest : IDisposable
     {
@@ -54,6 +54,8 @@ namespace UnityEngine.Networking
         public readonly Dictionary<string,string> Headers=new();
         public UnityWebRequest(string url,string verb){Url=url;Method=verb;}
         public static UnityWebRequest Get(string url)=>new(url,"GET"){downloadHandler=new DownloadHandlerBuffer()};
+        public string url => Url;
+        public string GetRequestHeader(string name) => Headers.GetValueOrDefault(name);
         public void SetRequestHeader(string name,string value)=>Headers[name]=value;
         public bool CompleteOnSend = true; public int SendCount, AbortCount; private Operation operation;
         public Operation SendWebRequest(){SendCount++;operation=new Operation();OnSend(this);operation.isDone=CompleteOnSend;return operation;}
@@ -69,7 +71,7 @@ namespace Project333.Runtime.Application.Accounts
     {
         public static long CardPackGoldCost = 33;
     }
-    static class AccountSessionState
+    static partial class AccountSessionState
     {
         public static string AccountId, SessionToken="test";
         public static bool Authenticated=true;
@@ -77,6 +79,8 @@ namespace Project333.Runtime.Application.Accounts
         public static IEnumerable<string> OwnedCardIds=>new[]{"firebolt","Firewall"};
         public static int Applied;
         public static MeResponse LastApplied;
+        public static IReadOnlyList<PackInventoryItemDto> Inventory;
+        public static void ApplyPackInventory(IReadOnlyList<PackInventoryItemDto> items) => Inventory=items;
         public static void ApplyMeResponse(MeResponse me){Applied++;LastApplied=me;}
     }
     public class MeResponse
@@ -90,8 +94,13 @@ namespace Project333.Runtime.Application.Accounts
         public string Id,id;
         public string ResolvedId=>Id??id;
     }
+    static class ServerPackOpeningClient { public const string OperationType = "pack_open"; }
+    public class CardCopyConversionDto { }
+    public class PackInventoryItemDto { public string PackId,packId; public int Quantity,quantity; }
     public class WalletDto
     {
+        public long ResolvedStardust;
+        public int ResolvedTickets;
         public long ResourceGold,resourceGold;
         public long ResolvedResourceGold=>ResourceGold!=0?ResourceGold:resourceGold;
     }
@@ -106,6 +115,6 @@ namespace Project333.Runtime.Application.Accounts
             return OnGetMeWithContext!=null?OnGetMeWithContext(url,token,ct):OnGetMe();
         }
     }
-    class ApiErrorEnvelope{public ApiError error;public ApiError ResolvedError=>error;}
+    class ApiErrorEnvelope{public ApiError Error, error;public ApiError ResolvedError=>error;}
     class ApiError{public string code;public string ResolvedCode=>code;}
 }

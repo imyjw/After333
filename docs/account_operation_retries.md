@@ -1,5 +1,11 @@
 # Purchase and upgrade completion recovery
 
+## 2026-12-26 shop quantities (`CDX-20261226-03`, source only)
+
+Ticket, Stardust and general pack batches use one request ID per purchase. Clients send the displayed unit price and the requested quantity, then check the returned total and quantity. A mismatched success response retains the pending intent for resolution. `invalid_pack_count` is a definitive rejection before debit. Resolve uncertain operations using the existing resolver and account refresh. Never repeat the purchase to recover the result. See [shop card packs](shop_card_packs.md) for inventory and compatibility.
+
+## Earlier release notes
+
 Actual release status (2026-10-02): a separate approved deployment applied DB0020/0021/0022 and the card-pack purchase/receipt server, and built Android APK(versionCode5). [Actual release evidence](shop_card_packs.md) records backup, verified preservation exceptions and endpoint checks. No real-account purchase or physical-device runtime test was performed; the earlier source-review statements retain their dated scope.
 
 Source documentation reviewed 2026-10-02 for shop card-pack purchases. Ticket prices are unchanged. Card upgrade costs follow the [current target-level schedule](meta_rules.md#card-upgrade-costs): max Lv.3, target Lv.1/2/3 at 3/33/333 since 2026-12-01. Card packs cost 33 Resource Gold and immediately grant ten copies. The common completion/cancellation protocol retains its original implementation and validation dated 2026-09-10.

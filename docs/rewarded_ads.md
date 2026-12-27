@@ -13,7 +13,8 @@ The Unity client never grants the ticket directly. PostgreSQL wallet data change
 - Placement: `start_ticket_reward`
 - Reward: `1` ticket
 - Daily limit: `10` rewarded tickets per account, reset at Korean midnight (`00:00 KST`, since 2026-12-13 CC-20261213-02; before that `00:00 UTC` = 09:00 KST)
-- Reward cooldown: `5` seconds per account (was `30` until 2026-12-13; docs/economy_design.md §7-4)
+- The server and launch scripts default to zero seconds between rewards (`CDX-20261226-03`, source only). SDK readiness and server verification still apply.
+- Authenticated `GET /me?shop=1` returns `ShopStatus` with `DailyLimit`, `RemainingDailyRewards`, `SecondsUntilReset` and `MaxPackPurchaseCount`. Reading this snapshot creates no ad attempt. Refresh on shop entry, session changes, app resume and KST midnight. Unknown quota and zero remaining are distinct. A confirmed zero disables only the ad action.
 - Authenticated registered accounts are eligible.
 - Closing or skipping an ad does not grant a ticket.
 - A LevelPlay event ID can grant a reward only once.
@@ -78,7 +79,7 @@ Optional defaults:
 - `PROJECT333_LEVELPLAY_REWARDED_PLACEMENT=start_ticket_reward`
 - `PROJECT333_REWARDED_AD_REWARD_TICKETS=1`
 - `PROJECT333_REWARDED_AD_DAILY_LIMIT=10`
-- `PROJECT333_REWARDED_AD_COOLDOWN_SECONDS=5` (the run scripts default to 5 since 2026-12-13; check that the Lightsail service does not still set 30)
+- `PROJECT333_REWARDED_AD_COOLDOWN_SECONDS=0` (check any existing service override at deployment)
 - `PROJECT333_REWARDED_AD_ATTEMPT_TTL_MINUTES=30`
 
 Local launcher example:

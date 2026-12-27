@@ -397,6 +397,12 @@ namespace Project333.Runtime.Presentation.Settings
                     return;
 
                 case "Shop_VSlice":
+                    var shop = FindSceneComponent<Project333.Runtime.Presentation.Shop.ShopSceneController>(gameObject.scene);
+                    if (shop != null && shop.IsPurchaseDialogOpen)
+                    {
+                        shop.ClosePurchaseDialog();
+                        return;
+                    }
                     _isHandlingSceneBackNavigation = true;
                     SceneManager.LoadScene("GameStart_VSlice");
                     return;
@@ -434,6 +440,8 @@ namespace Project333.Runtime.Presentation.Settings
         public void OpenMenu()
         {
             if (IsTutorialPracticeMode) return;
+            if (gameObject.scene.name == "Shop_VSlice")
+                FindSceneComponent<Project333.Runtime.Presentation.Shop.ShopSceneController>(gameObject.scene)?.ClosePurchaseDialog();
             ClearBattleSelection();
             RefreshLocalizedLabels();
             RefreshContextButtons();

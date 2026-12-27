@@ -193,6 +193,7 @@ namespace Project333.Runtime.Application.Accounts
                 case "card_not_purchasable":
                 case "invalid_copy_quantity":
                 // AG-20261213-02: card-pack open rejections.
+                case "invalid_pack_count":
                 case "invalid_pack_id":
                 case "invalid_pack_open_count":
                 case "insufficient_card_packs":

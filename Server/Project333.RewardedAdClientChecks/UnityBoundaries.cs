@@ -36,7 +36,7 @@ namespace UnityEngine
 }
 namespace UnityEngine.Networking
 {
-    public class UploadHandlerRaw { public byte[] Bytes; public UploadHandlerRaw(byte[] bytes){Bytes=bytes;} }
+    public class UploadHandlerRaw { public byte[] data => Bytes; public byte[] Bytes; public UploadHandlerRaw(byte[] bytes){Bytes=bytes;} }
     public class DownloadHandlerBuffer { public string text; }
     public class UnityWebRequest : IDisposable
     {
@@ -48,7 +48,10 @@ namespace UnityEngine.Networking
         public string Url, Verb; public Operation operation = new();
         public UnityWebRequest(string url,string verb){Url=url;Verb=verb;}
         public static string EscapeURL(string value)=>Uri.EscapeDataString(value);
-        public void SetRequestHeader(string name,string value){}
+        public string url => Url;
+        public string GetRequestHeader(string name) => Headers.GetValueOrDefault(name);
+        private readonly Dictionary<string,string> Headers = new();
+        public void SetRequestHeader(string name,string value)=>Headers[name]=value;
         public Operation SendWebRequest(){Sends++;OnSend(this);return operation;}
         public void Abort(){operation.isDone=true;}
         public void Dispose(){}
@@ -57,7 +60,7 @@ namespace UnityEngine.Networking
 }
 namespace Project333.Runtime.Application.Accounts
 {
-    public static class AccountSessionState
+    public static partial class AccountSessionState
     {
         public static string AccountId,SessionToken="session";
         public static bool IsAuthenticated=>!string.IsNullOrWhiteSpace(SessionToken);
@@ -65,6 +68,6 @@ namespace Project333.Runtime.Application.Accounts
         public static void ApplyRewardedAdWallet(WalletDto wallet){Applied++;Wallet=wallet;}
     }
     public class WalletDto { public int tickets; }
-    public class ApiErrorEnvelope { public ApiError error; public ApiError ResolvedError=>error; }
+    public class ApiErrorEnvelope { public ApiError Error, error; public ApiError ResolvedError=>error; }
     public class ApiError { public string code,message; public string ResolvedCode=>code; public string ResolvedMessage=>message; }
 }

@@ -31,8 +31,11 @@ namespace Project333.Runtime.Application.Accounts
                 Project333.Runtime.Presentation.Project333ServerEndpointSettings.LocalHttpUrl).TrimEnd('/');
         }
 
-        public async Task<CardPackPurchaseResponse> PurchaseCardPackAsync(string sessionToken, CancellationToken ct)
+        public async Task<CardPackPurchaseResponse> PurchaseCardPackAsync(string sessionToken, CancellationToken ct, int quantity = 1)
         {
+            if (quantity < 1 || quantity > 100) throw new ArgumentOutOfRangeException(nameof(quantity));
+            var unitCost = EconomyConfigState.CardPackGoldCost;
+            var totalCost = checked(unitCost * quantity);
             var owner = AccountSessionState.AccountId;
             EnsureContext(owner, sessionToken, ct);
             using var operation = PendingAccountOperation.Begin(_baseUrl, OperationType);
@@ -42,8 +45,12 @@ namespace Project333.Runtime.Application.Accounts
             {
                 var response = await operation.PostAsync<CardPackPurchaseRequest, CardPackPurchaseResponse>(
                     _baseUrl, "/shop/purchase-card-pack", sessionToken,
-                    new CardPackPurchaseRequest { RequestId = operation.RequestId, ExpectedUnitGoldCost = EconomyConfigState.CardPackGoldCost }, DescribeError, ct);
+                    new CardPackPurchaseRequest { RequestId = operation.RequestId, ExpectedUnitGoldCost = unitCost, PackCount = quantity }, DescribeError, ct);
                 ValidateReceipt(response, operation.RequestId, owner);
+                if (response.ResolvedResourceGoldCost != totalCost ||
+                    (response.IsInventoryPurchase ? response.ResolvedPackCount : 1) != quantity ||
+                    (response.IsInventoryPurchase && response.ResolvedPackId != "general_5"))
+                    throw new InvalidOperationException(After333Localization.T("error.shop_receipt_unverified"));
                 if (response.IsInventoryPurchase)
                 {
                     PendingCardPackPresentation.Clear(_baseUrl, owner, operation.RequestId);
@@ -147,7 +154,7 @@ namespace Project333.Runtime.Application.Accounts
         };
     }
 
-    [Serializable] public sealed class CardPackPurchaseRequest { public string RequestId; public long ExpectedUnitGoldCost; }
+    [Serializable] public sealed class CardPackPurchaseRequest { public int PackCount = 1; public string RequestId; public long ExpectedUnitGoldCost; }
     [Serializable] public sealed class CardPackPurchaseResponse
     {
         public string RequestId, requestId;

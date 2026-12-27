@@ -7,6 +7,7 @@ using Project333.Runtime.Application.Accounts;
 using Project333.Runtime.Application.Ads;
 using Project333.Runtime.Presentation;
 using Project333.Runtime.Presentation.Ads;
+using Project333.Runtime.Presentation.Localization;
 using Project333.Runtime.Presentation.Shop;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -84,8 +85,11 @@ namespace Project333.Tests.EditMode
             }
         }
 
-        [Test]
-        public void MaterializedShop_ProductButtonsStayInsidePanels_AndAdSectionsNeverOverlap()
+        [TestCase(1280, 720)]
+        [TestCase(1920, 1080)]
+        [TestCase(2400, 1080)]
+        [TestCase(1440, 1080)]
+        public void MaterializedShop_ProductButtonsStayInsidePanels_AndAdSectionsNeverOverlap(int width, int height)
         {
             // PreviewScene does not render ScreenSpaceOverlay canvases; give them real layout bounds.
             foreach (var canvas in _scene.GetRootGameObjects().SelectMany(x => x.GetComponentsInChildren<Canvas>(true)).Where(x => x.isRootCanvas))
@@ -95,11 +99,11 @@ namespace Project333.Tests.EditMode
                 canvas.renderMode = RenderMode.WorldSpace;
                 canvas.scaleFactor = 1;
                 var canvasRect = (RectTransform)canvas.transform;
-                canvasRect.sizeDelta = new Vector2(1920, 1080);
+                canvasRect.sizeDelta = new Vector2(width, height);
                 canvasRect.ForceUpdateRectTransforms();
             }
             Canvas.ForceUpdateCanvases();
-            // Validate the actual scene after product materialization, including serialized ads text.
+            // Validate the actual scene after product materialization across aspect ratios.
             var root = (RectTransform)_shop.transform;
             var products = new[]
             {
@@ -108,15 +112,35 @@ namespace Project333.Tests.EditMode
                 (Panel: "StardustProductPanel", Button: "PurchaseStardustButton"),
                 (Panel: "RewardedTicketProductPanel", Button: "WatchRewardedAdButton")
             };
+            Rect? firstButtonRect = null;
             foreach (var product in products)
             {
                 var panel = (RectTransform)root.Find(product.Panel);
                 var button = (RectTransform)panel.Find(product.Button);
-                AssertInside(WorldRect(panel), WorldRect(button), product.Button);
+                var buttonBounds = WorldRect(button);
+                AssertInside(WorldRect(panel), buttonBounds, product.Button);
+                if (firstButtonRect.HasValue)
+                {
+                    Assert.That(buttonBounds.yMin, Is.EqualTo(firstButtonRect.Value.yMin).Within(1f), product.Button + " baseline");
+                    Assert.That(buttonBounds.yMax, Is.EqualTo(firstButtonRect.Value.yMax).Within(1f), product.Button + " baseline");
+                }
+                else
+                {
+                    firstButtonRect = buttonBounds;
+                }
             }
 
             var adPanel = (RectTransform)root.Find("RewardedTicketProductPanel");
-            var sections = new[] { "RewardedProductDescriptionText", "AdPriceText", "WatchRewardedAdButton", "RewardedAdStatusText" };
+            Assert.That(adPanel.Find("AdPriceText"), Is.Null, "Ad reward must not show a price row.");
+            var sections = new[]
+            {
+                "RewardedProductTitleText",
+                "TicketIllustration",
+                "RewardedProductDescriptionText",
+                "RewardedRemainingText",
+                "WatchRewardedAdButton",
+                "RewardedAdStatusText"
+            };
             var bounds = sections.Select(x => WorldRect((RectTransform)adPanel.Find(x))).ToArray();
             for (var i = 0; i < bounds.Length; i++)
             {
@@ -126,8 +150,83 @@ namespace Project333.Tests.EditMode
                     var overlapWidth = Mathf.Min(bounds[i].xMax, bounds[j].xMax) - Mathf.Max(bounds[i].xMin, bounds[j].xMin);
                     var overlapHeight = Mathf.Min(bounds[i].yMax, bounds[j].yMax) - Mathf.Max(bounds[i].yMin, bounds[j].yMin);
                     Assert.That(overlapWidth > .01f && overlapHeight > .01f, Is.False,
-                        $"{sections[i]} {bounds[i]} overlaps {sections[j]} {bounds[j]}");
+                        $"{sections[i]} {bounds[i]} overlaps {sections[j]} {bounds[j]} at {width}x{height}");
                 }
+            }
+        }
+
+        [Test]
+        public void Step4ProductInfo_ShowsDynamicServerPricesOddsAdRemainingAndNeverResurrectsRemovedTexts()
+        {
+            var previousLanguage = After333Localization.CurrentLanguage;
+            try
+            {
+                After333Localization.SetLanguage(GameLanguage.Korean, persist: false);
+                Call("ResetShopStatus");
+                Call("RefreshUi");
+
+                var remaining = Field<Text>("_rewardedRemainingText");
+                Assert.That(remaining, Is.Not.Null);
+                Assert.That(remaining.text, Is.EqualTo("오늘 남은 횟수 –/–"));
+                Assert.That(Field<Text>("_ticketDescriptionText").text, Is.EqualTo("게임 시작에 3장 필요"));
+                Assert.That(Field<Text>("_cardPackDescriptionText").text, Is.EqualTo("랜덤 카드 5장 · 보관함 지급"));
+                Assert.That(Field<Text>("_cardPackOddsLine1Text").text, Does.Contain("커먼 40%").And.Contain("언커먼 30%").And.Contain("레어 18%"));
+                Assert.That(Field<Text>("_cardPackOddsLine2Text").text, Does.Contain("유니크 9%").And.Contain("레전더리 3%"));
+                Assert.That(Field<Text>("_stardustDescriptionText").text, Is.EqualTo("카드 강화에 사용되는 재료"));
+                Assert.That(Field<Text>("_rewardedDescriptionText").text, Is.EqualTo("게임 티켓 +1 무료 획득"));
+                Assert.That(Field<Text>("_statusText").text, Is.Empty);
+                Assert.That(_shop.transform.Find("ShopHeading"), Is.Null);
+                Assert.That(_shop.transform.Find("ShopStatusBar").gameObject.activeSelf, Is.False);
+
+                // Server status: 7/10 remaining.
+                Call("ApplyShopStatus", new ShopStatusDto { DailyLimit = 10, RemainingDailyRewards = 7, SecondsUntilReset = 600 });
+                Call("RefreshUi");
+                Assert.That(remaining.text, Is.EqualTo("오늘 남은 횟수 7/10"));
+
+                // Language switch KO -> EN must not resurrect removed texts.
+                After333Localization.SetLanguage(GameLanguage.English, persist: false);
+                Assert.That(remaining.text, Is.EqualTo("Remaining today: 7/10"));
+                Assert.That(Field<Text>("_ticketDescriptionText").text, Is.EqualTo("3 tickets needed to start"));
+                Assert.That(Field<Text>("_stardustDescriptionText").text, Is.EqualTo("Material used to upgrade cards"));
+                Assert.That(Field<Text>("_rewardedDescriptionText").text, Is.EqualTo("Get +1 Game Ticket free"));
+                Assert.That(Field<Text>("_statusText").text, Is.Empty);
+                Assert.That(_shop.transform.Find("ShopHeading"), Is.Null);
+
+                // 0/10 remaining keeps done button label and disables ad button.
+                var ads = Field<RewardedTicketController>("_rewardedTicketController");
+                AdField(ads, "_shopSceneController", _shop);
+                AdField(ads, "_levelPlayAppKey", "IntegrationApp");
+                AdField(ads, "_rewardedAdUnitId", "IntegrationUnit");
+                AdField(ads, "_adService", new ReadyAd());
+                Call("ApplyShopStatus", new ShopStatusDto { DailyLimit = 10, RemainingDailyRewards = 0, SecondsUntilReset = 600 });
+                Call("RefreshUi");
+                Assert.That(remaining.text, Is.EqualTo("Remaining today: 0/10"));
+                Assert.That(AdField<Button>(ads, "_watchAdButton").interactable, Is.False);
+                Assert.That(AdField<Text>(ads, "_watchAdButtonLabel").text, Is.EqualTo("Daily limit reached"));
+
+                After333Localization.SetLanguage(GameLanguage.Korean, persist: false);
+                Assert.That(remaining.text, Is.EqualTo("오늘 남은 횟수 0/10"));
+                Assert.That(AdField<Text>(ads, "_watchAdButtonLabel").text, Is.EqualTo("오늘 보상 완료"));
+
+                // Dynamic server economy config changes must update displayed unit prices and pack count.
+                EconomyConfigState.Apply(new EconomyConfigDto
+                {
+                    Version = 1,
+                    TicketGoldCost = 7,
+                    CardPackGoldCost = 44,
+                    CardPackCardCount = 6,
+                    StardustGoldCost = 88
+                });
+                Call("RefreshUi");
+                Assert.That(Field<Text>("_ticketPriceText").text, Is.EqualTo("7"));
+                Assert.That(Field<Text>("_cardPackPriceText").text, Is.EqualTo("44"));
+                Assert.That(Field<Text>("_stardustPriceText").text, Is.EqualTo("88"));
+                Assert.That(Field<Text>("_cardPackDescriptionText").text, Is.EqualTo("랜덤 카드 6장 · 보관함 지급"));
+            }
+            finally
+            {
+                EconomyConfigState.Reset();
+                After333Localization.SetLanguage(previousLanguage, persist: false);
             }
         }
 
@@ -137,6 +236,9 @@ namespace Project333.Tests.EditMode
             using var operation = PendingAccountOperation.Begin(_url, ServerShopClient.OperationType);
             Call("RefreshUi");
             Assert.That(PendingAccountOperation.HasAnyPending(_url), Is.True);
+            Assert.That(Field<Button>("_openCardPacksButton").interactable, Is.False,
+                "The header control must reflect the same recovery lock as its click handler.");
+            Assert.That(Field<Button>("_purchaseStardustButton").interactable, Is.False);
             Assert.That(PendingAccountOperation.PendingWork(_url).Any(x => x.Operation == ServerShopClient.OperationType && x.CardId == null), Is.True);
             Assert.That(Field<Button>("_purchaseCardPackButton").interactable, Is.False);
             Assert.That(Field<Button>("_purchaseTicketButton").interactable, Is.False);
@@ -144,6 +246,25 @@ namespace Project333.Tests.EditMode
             Assert.That(PendingCardPackPresentation.GetRequestId(_url, _owner), Is.Empty);
             Assert.That(AccountSessionState.ResourceGold, Is.EqualTo(66));
             operation.Complete(operation.RequestId, _owner);
+            Call("RefreshUi");
+            Assert.That(Field<Button>("_openCardPacksButton").interactable, Is.True);
+        }
+
+        [Test]
+        public void PurchaseNotice_SwitchesLanguageWithoutLosingAmounts()
+        {
+            var saved = After333Localization.CurrentLanguage;
+            try
+            {
+                After333Localization.SetLanguage(GameLanguage.Korean, false);
+                Call("SetStatus", After333Localization.Tf("shop.ticket_bought", 12, 4));
+                After333Localization.SetLanguage(GameLanguage.English, false);
+                var status = Field<Text>("_statusText");
+                Assert.That(status.text, Is.EqualTo(After333Localization.Tf("shop.ticket_bought", 12, 4)));
+                After333Localization.SetLanguage(GameLanguage.Korean, false);
+                Assert.That(status.text, Is.EqualTo(After333Localization.Tf("shop.ticket_bought", 12, 4)));
+            }
+            finally { After333Localization.SetLanguage(saved, false); }
         }
 
         [Test]
@@ -290,6 +411,131 @@ namespace Project333.Tests.EditMode
             Assert.That(host == null, Is.True);
             Assert.That(PendingCardPackPresentation.GetRequestId(_url, _owner), Is.EqualTo(_requestId));
             Assert.That(AccountSessionState.ResourceGold, Is.EqualTo(66));
+        }
+
+        [Test]
+        public void OrderDialog_NoChargeBeforeConfirmation_CapsAndRechecksBalance()
+        {
+            Call("ApplyShopStatus", new ShopStatusDto { DailyLimit=10, RemainingDailyRewards=7, SecondsUntilReset=60, MaxPackPurchaseCount=100 });
+            _shop.PurchaseCardPackFromUi();
+            Assert.That(_shop.IsPurchaseDialogOpen && _shop.IsInteractionLocked, Is.True);
+            Assert.That(Field<Button>("_less").interactable, Is.False);
+            Field<Button>("_maximum").onClick.Invoke();
+            Assert.That(Field<int>("_quantity"), Is.EqualTo(2));
+            Assert.That(Field<Text>("_orderCost").text, Does.Contain("66"));
+            Assert.That(Field<Button>("_more").interactable, Is.False);
+            Session("ResourceGold", 33L);
+            Field<Button>("_confirm").onClick.Invoke();
+            Assert.That(_shop.IsPurchaseDialogOpen, Is.False);
+            Assert.That(Field<Text>("_statusText").text, Is.EqualTo(After333Localization.T("shop.order_changed")));
+            _shop.PurchaseTicketFromUi();
+            Assert.That(Field<int>("_quantity"), Is.EqualTo(1));
+            Field<Button>("_cancel").onClick.Invoke();
+            Session("ResourceGold", 100L);
+            _shop.PurchaseStardustFromUi();
+            Field<Button>("_more").onClick.Invoke();
+            Assert.That(Field<Text>("_orderCost").text, Does.Contain("100"));
+            _shop.ClosePurchaseDialog();
+            Assert.That(PendingAccountOperation.HasAnyPending(_url), Is.False);
+            Assert.That(AccountSessionState.ResourceGold, Is.EqualTo(100));
+            Assert.That(_shop.transform.Cast<Transform>().Count(x=>x.name=="PurchaseDialog"), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void GeneralPackWalletExcludesRarityPacksButBadgeIncludesThem()
+        {
+            var original = AccountSessionState.GetUnopenedPackInventorySnapshot()
+                .Select(x=>new PackInventoryItemDto {PackId=x.Key,Quantity=x.Value}).ToArray();
+            try
+            {
+                AccountSessionState.ApplyPackInventory(new[] {
+                    new PackInventoryItemDto { PackId="general_5", Quantity=7 },
+                    new PackInventoryItemDto { PackId="rarity_rare_5", Quantity=2 } });
+                Call("RefreshUi");
+                var wallet = Field<Text>("_accountText").transform;
+                Assert.That(wallet.Find("GeneralPackValue").GetComponent<Text>().text, Is.EqualTo("7"));
+                Assert.That(wallet.Find("GeneralPackIcon").GetComponent<Image>().sprite, Is.Not.Null);
+                Assert.That(Field<Text>("_packBadge").text, Is.EqualTo("9"));
+                AccountSessionState.ApplyPackInventory(Array.Empty<PackInventoryItemDto>());
+                Call("RefreshUi");
+                Assert.That(Field<Text>("_packBadge").transform.parent.gameObject.activeSelf, Is.False);
+                Assert.That(wallet.Find("GeneralPackValue").GetComponent<Text>().text, Is.EqualTo("0"));
+            }
+            finally { AccountSessionState.ApplyPackInventory(original); }
+        }
+
+        [Test]
+        public void QuantityQuotes_CapBalanceAndRejectStaleOrdersAndUnsupportedBatchPacks()
+        {
+            Session("ResourceGold", 165L);
+            var pack = ShopSceneController.Product.CardPack;
+            Assert.That(_shop.GetPurchaseQuote(pack).Maximum, Is.EqualTo(1), "Old server ignores PackCount");
+            var me = JsonUtility.FromJson<MeResponse>(
+                "{\"ShopStatus\":{\"DailyLimit\":10,\"RemainingDailyRewards\":7,\"SecondsUntilReset\":35,\"MaxPackPurchaseCount\":100}}");
+            Call("ApplyShopStatus", me.ResolvedShopStatus);
+            var quote = _shop.GetPurchaseQuote(pack);
+            Assert.That(_shop.RemainingDailyRewards, Is.EqualTo(7));
+            Assert.That(quote.Maximum, Is.EqualTo(5));
+            Assert.That(quote.TryCalculate(5, out var cost, out var left), Is.True);
+            Assert.That((cost, left), Is.EqualTo((165L, 0L)));
+            Assert.That(quote.TryCalculate(0, out _, out _), Is.False);
+            Assert.That(quote.TryCalculate(6, out _, out _), Is.False);
+            Assert.That(_shop.GetPurchaseQuote(ShopSceneController.Product.Stardust).Maximum, Is.EqualTo(3));
+            Session("ResourceGold", long.MaxValue);
+            Assert.That(_shop.TryPurchase(quote, 2), Is.False);
+            foreach (ShopSceneController.Product product in Enum.GetValues(typeof(ShopSceneController.Product)))
+            {
+                var large = _shop.GetPurchaseQuote(product);
+                Assert.That(large.Maximum, Is.EqualTo(100));
+                Assert.That(large.TryCalculate(101, out _, out _), Is.False);
+                Assert.That(large.TryCalculate(100, out cost, out left), Is.True);
+                Assert.That(left, Is.EqualTo(long.MaxValue - large.UnitGold * 100));
+            }
+            Call("ResetShopStatus");
+            Assert.That(_shop.RemainingDailyRewards, Is.Null);
+            Assert.That(_shop.GetPurchaseQuote(pack).Maximum, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Resume_QueuesServerRefreshWithoutGrantingOrResettingLocally()
+        {
+            Call("ApplyShopStatus", new ShopStatusDto { DailyLimit = 10, RemainingDailyRewards = 0, SecondsUntilReset = 60 });
+            Call("OnApplicationPause", false);
+            Assert.That(Field<double>("_nextQuotaRefresh"), Is.GreaterThan(0));
+            Call("OnApplicationPause", true);
+            Call("OnApplicationPause", false);
+            Assert.That(Field<double>("_nextQuotaRefresh"), Is.Zero);
+            Assert.That(_shop.RemainingDailyRewards, Is.Zero);
+        }
+
+        [Test]
+        public void RefusedAd_UnlocksAllProductsAndPacks_QuotaZeroBlocksOnlyAds()
+        {
+            Session("ResourceGold", 150L);
+            var ads = Field<RewardedTicketController>("_rewardedTicketController");
+            AdField(ads, "_shopSceneController", _shop);
+            AdField(ads, "_levelPlayAppKey", "IntegrationApp");
+            AdField(ads, "_rewardedAdUnitId", "IntegrationUnit");
+            AdField(ads, "_adService", new ReadyAd());
+            AdField(ads, "_isRequestingAttempt", true);
+            var products = new[] { "_purchaseTicketButton", "_purchaseCardPackButton",
+                "_purchaseStardustButton", "_openCardPacksButton" }.Select(Field<Button>).ToArray();
+            var me = JsonUtility.FromJson<MeResponse>(
+                "{\"shopStatus\":{\"dailyLimit\":10,\"remainingDailyRewards\":0,\"secondsUntilReset\":5}}");
+            Call("ApplyShopStatus", me.ResolvedShopStatus);
+            Call("RefreshUi");
+            Assert.That(products.All(b => !b.interactable), Is.True);
+            typeof(RewardedTicketController).GetMethod("FinishAdRequest", Hidden).Invoke(ads, null);
+            Assert.That(products.All(b => b.interactable), Is.True);
+            var watch = AdField<Button>(ads, "_watchAdButton");
+            Assert.That(watch.interactable, Is.False);
+            ads.WatchRewardedAdFromUi();
+            Assert.That(ads.IsRewardInteractionActive, Is.False);
+            Call("ApplyShopStatus", new ShopStatusDto { DailyLimit = 10, RemainingDailyRewards = 10, SecondsUntilReset = 86400 });
+            Call("RefreshUi");
+            Assert.That(watch.interactable, Is.True);
+            Call("ApplyAdRemaining", 9);
+            Assert.That(_shop.RemainingDailyRewards, Is.EqualTo(9));
         }
 
         private CardPackPurchaseResponse PaidReceipt() => new CardPackPurchaseResponse

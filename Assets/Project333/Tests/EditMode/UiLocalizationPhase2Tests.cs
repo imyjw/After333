@@ -86,16 +86,28 @@ namespace Project333.Tests.EditMode
                 var cardPackButtonLabel = GetField<Text>(controller, "_cardPackButtonLabel");
                 var ticketTitle = GetField<Text>(controller, "_ticketTitleText");
                 var stardustTitle = GetField<Text>(controller, "_stardustTitleText");
+                var ticketDesc = GetField<Text>(controller, "_ticketDescriptionText");
+                var stardustDesc = GetField<Text>(controller, "_stardustDescriptionText");
+                var adRemaining = GetField<Text>(controller, "_rewardedRemainingText");
+                var status = GetField<Text>(controller, "_statusText");
                 Assert.That(title.text, Is.EqualTo("상점"));
                 Assert.That(cardPackButtonLabel.text, Is.EqualTo("카드팩 구매"));
                 Assert.That(ticketTitle.text, Is.EqualTo("게임 티켓"));
                 Assert.That(stardustTitle.text, Is.EqualTo("별의 조각"));
+                Assert.That(ticketDesc.text, Is.EqualTo("게임 시작에 3장 필요"));
+                Assert.That(stardustDesc.text, Is.EqualTo("카드 강화에 사용되는 재료"));
+                Assert.That(adRemaining.text, Is.EqualTo("오늘 남은 횟수 –/–"));
+                Assert.That(status.text, Is.Empty);
 
                 After333Localization.SetLanguage(GameLanguage.English, persist: false);
                 Assert.That(title.text, Is.EqualTo("Shop"));
                 Assert.That(cardPackButtonLabel.text, Is.EqualTo("Buy Pack"));
                 Assert.That(ticketTitle.text, Is.EqualTo("Game Ticket"));
                 Assert.That(stardustTitle.text, Is.EqualTo("Stardust"));
+                Assert.That(ticketDesc.text, Is.EqualTo("3 tickets needed to start"));
+                Assert.That(stardustDesc.text, Is.EqualTo("Material used to upgrade cards"));
+                Assert.That(adRemaining.text, Is.EqualTo("Remaining today: –/–"));
+                Assert.That(status.text, Is.Empty);
 
                 var revealHost = CreateChildRect(controller.transform, "RevealHostLocTest");
                 var reveal = ShopCardPackRevealView.Create(revealHost, () => { });

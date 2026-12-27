@@ -50,21 +50,23 @@ namespace Project333.Runtime.Application.Accounts
         public async Task<PurchaseTicketResponse> PurchaseTicketAsync(
             string sessionToken,
             long expectedUnitGoldCost,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            int quantity = 1)
         {
+            if (quantity < 1 || quantity > 100) throw new ArgumentOutOfRangeException(nameof(quantity));
+            var totalCost = checked(expectedUnitGoldCost * quantity);
             if (string.IsNullOrWhiteSpace(sessionToken))
             {
                 throw new InvalidOperationException("Server session token is missing.");
             }
 
             using var operation = PendingAccountOperation.Begin(_baseUrl, "ticket_purchase");
-            var request = new PurchaseTicketRequest { TicketCount = 1, RequestId = operation.RequestId, ExpectedUnitGoldCost = expectedUnitGoldCost };
+            var request = new PurchaseTicketRequest { TicketCount = quantity, RequestId = operation.RequestId, ExpectedUnitGoldCost = expectedUnitGoldCost };
             var response = await operation.PostAsync<PurchaseTicketRequest, PurchaseTicketResponse>(
                 _baseUrl, "/wallet/purchase-ticket", sessionToken, request, BuildErrorMessage, cancellationToken);
-            if (response == null || response.ResolvedWallet == null)
-            {
-                throw new InvalidOperationException("Server did not return an updated wallet.");
-            }
+            if (response?.ResolvedWallet == null || response.ResolvedTicketCount != quantity ||
+                response.ResolvedResourceGoldCost != totalCost)
+                throw new InvalidOperationException(After333Localization.T("error.op_result_unverified"));
             operation.Complete(response.ResolvedRequestId, response.ResolvedAccount?.ResolvedId);
             return response;
         }
@@ -72,21 +74,23 @@ namespace Project333.Runtime.Application.Accounts
         public async Task<PurchaseStardustResponse> PurchaseStardustAsync(
             string sessionToken,
             long expectedUnitGoldCost,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            int quantity = 1)
         {
+            if (quantity < 1 || quantity > 100) throw new ArgumentOutOfRangeException(nameof(quantity));
+            var totalCost = checked(expectedUnitGoldCost * quantity);
             if (string.IsNullOrWhiteSpace(sessionToken))
             {
                 throw new InvalidOperationException("Server session token is missing.");
             }
 
             using var operation = PendingAccountOperation.Begin(_baseUrl, "stardust_purchase");
-            var request = new PurchaseStardustRequest { StardustCount = 1, RequestId = operation.RequestId, ExpectedUnitGoldCost = expectedUnitGoldCost };
+            var request = new PurchaseStardustRequest { StardustCount = quantity, RequestId = operation.RequestId, ExpectedUnitGoldCost = expectedUnitGoldCost };
             var response = await operation.PostAsync<PurchaseStardustRequest, PurchaseStardustResponse>(
                 _baseUrl, "/wallet/purchase-stardust", sessionToken, request, BuildErrorMessage, cancellationToken);
-            if (response == null || response.ResolvedWallet == null)
-            {
-                throw new InvalidOperationException("Server did not return an updated wallet.");
-            }
+            if (response?.ResolvedWallet == null || response.ResolvedStardustCount != quantity ||
+                response.ResolvedResourceGoldCost != totalCost)
+                throw new InvalidOperationException(After333Localization.T("error.op_result_unverified"));
             operation.Complete(response.ResolvedRequestId, response.ResolvedAccount?.ResolvedId);
             return response;
         }
@@ -596,7 +600,7 @@ namespace Project333.Runtime.Application.Accounts
         public string requestId;
         public bool Replayed;
         public bool replayed;
-        public string ResolvedRequestId => RequestId ?? requestId;
+        public string ResolvedRequestId => !string.IsNullOrWhiteSpace(RequestId) ? RequestId : requestId;
         public bool ResolvedReplayed => Replayed || replayed;
         public AuthAccountDto Account;
         public WalletDto Wallet;
@@ -638,7 +642,7 @@ namespace Project333.Runtime.Application.Accounts
         public int stardustCount;
         public long ResourceGoldCost;
         public long resourceGoldCost;
-        public string ResolvedRequestId => RequestId ?? requestId;
+        public string ResolvedRequestId => !string.IsNullOrWhiteSpace(RequestId) ? RequestId : requestId;
         public bool ResolvedReplayed => Replayed || replayed;
         public AuthAccountDto ResolvedAccount => Account ?? account;
         public WalletDto ResolvedWallet => Wallet ?? wallet;
@@ -779,7 +783,7 @@ namespace Project333.Runtime.Application.Accounts
         public IReadOnlyList<string> ResolvedCurrentOfferCardIds => CurrentOfferCardIds ?? currentOfferCardIds ?? Array.Empty<string>();
         public int ResolvedDraftRerollsUsed => DraftRerollsUsed != 0 ? DraftRerollsUsed : draftRerollsUsed;
         public int ResolvedDraftRerollLimit => DraftRerollLimit != 0 ? DraftRerollLimit : draftRerollLimit;
-        public string ResolvedRequestId => RequestId ?? requestId;
+        public string ResolvedRequestId => !string.IsNullOrWhiteSpace(RequestId) ? RequestId : requestId;
         public bool ResolvedReplayed => Replayed || replayed;
     }
 
@@ -950,7 +954,10 @@ namespace Project333.Runtime.Application.Accounts
         public ApiErrorDto Error;
         public ApiErrorDto error;
 
-        public ApiErrorDto ResolvedError => Error ?? error;
+        public ApiErrorDto ResolvedError =>
+            Error != null && (!string.IsNullOrWhiteSpace(Error.ResolvedCode) || !string.IsNullOrWhiteSpace(Error.ResolvedMessage))
+                ? Error
+                : error;
     }
 
     [Serializable]

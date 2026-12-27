@@ -152,6 +152,9 @@ public sealed record PurchaseStardustResponse(
     int StardustCount,
     long ResourceGoldCost, string RequestId, bool Replayed = false);
 
+public sealed record ShopStatusDto(
+    int DailyLimit, int RemainingDailyRewards, int SecondsUntilReset, int MaxPackPurchaseCount);
+
 public sealed record MeResponse(
     AuthAccountDto Account,
     WalletDto Wallet,
@@ -167,7 +170,8 @@ public sealed record MeResponse(
     IReadOnlyList<string> LatestDraftPickCardIds,
     IReadOnlyList<string> LatestDraftOfferCardIds,
     Project333.PvpServer.Economy.EconomyConfigDto? Economy = null,
-    IReadOnlyList<Project333.PvpServer.Shop.PackInventoryItemDto>? PackInventory = null);
+    IReadOnlyList<Project333.PvpServer.Shop.PackInventoryItemDto>? PackInventory = null,
+    ShopStatusDto? ShopStatus = null);
 
 public sealed record AuthenticatedAccount(
     AuthAccountDto Account,

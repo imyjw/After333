@@ -22,9 +22,9 @@ public sealed record PackInventoryResponse(
     int TotalPackCount);
 
 // ExpectedUnitGoldCost: the price the app showed (required since CC-20261213-02; old apps send none).
-public sealed record PurchaseCardPackRequest(string? RequestId, long? ExpectedUnitGoldCost = null);
+public sealed record PurchaseCardPackRequest(string? RequestId, long? ExpectedUnitGoldCost = null, int PackCount = 1);
 
-// AG-20261213-02: new shop purchases credit user_pack_inventory (PackId="general_5", PackCount=1, CardIds=[]).
+// AG-20261213-02: new shop purchases credit user_pack_inventory (PackId="general_5", PackCount=1..100, CardIds=[]).
 // Earlier receipts (CardPack5/CardPack10) keep their stored CardIds/SurplusGold/SurplusConversions and replay cleanly.
 public sealed record PurchaseCardPackResponse(
     string RequestId,

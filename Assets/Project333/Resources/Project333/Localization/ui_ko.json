@@ -742,8 +742,12 @@
       "value": "수령 기한  {0}"
     },
     {
+      "key": "ad.button_day_done",
+      "value": "오늘 보상 완료"
+    },
+    {
       "key": "ad.button_watch",
-      "value": "광고 보고 티켓 +1"
+      "value": "광고 시청"
     },
     {
       "key": "ad.button_config_needed",
@@ -1266,6 +1270,30 @@
       "value": "시작 화면으로"
     },
     {
+      "key": "shop.order_unit",
+      "value": "개당 {0} 골드"
+    },
+    {
+      "key": "shop.order_cost",
+      "value": "총 {0} 골드"
+    },
+    {
+      "key": "shop.order_balance",
+      "value": "보유 골드   {0}  →  {1}"
+    },
+    {
+      "key": "shop.order_max",
+      "value": "최대"
+    },
+    {
+      "key": "shop.order_confirm",
+      "value": "구매"
+    },
+    {
+      "key": "shop.order_changed",
+      "value": "구매 조건이 변경되었습니다. 다시 확인해주세요."
+    },
+    {
       "key": "shop.buy_ticket",
       "value": "티켓 구매"
     },
@@ -1307,23 +1335,39 @@
     },
     {
       "key": "shop.product_ad_desc",
-      "value": "광고를 끝까지 시청하면 게임 티켓 1개를 받습니다."
+      "value": "게임 티켓 +1 무료 획득"
     },
     {
       "key": "shop.product_ad_desc_server",
-      "value": "광고 시청 완료 후 서버 확인을 거쳐 지급됩니다."
+      "value": "게임 티켓 +1 무료 획득"
+    },
+    {
+      "key": "shop.product_ad_remaining",
+      "value": "오늘 남은 횟수 {0}/{1}"
+    },
+    {
+      "key": "shop.product_ad_remaining_unknown",
+      "value": "오늘 남은 횟수 –/–"
     },
     {
       "key": "shop.product_ticket_desc",
-      "value": "골드를 사용해 티켓을 바로 구매합니다."
+      "value": "게임 시작에 3장 필요"
     },
     {
       "key": "shop.product_pack_desc",
-      "value": "랜덤 카드 {0}장 · 보관함 지급\n커먼 40% · 언커먼 30% · 레어 18%\n유니크 9% · 레전더리 3%"
+      "value": "랜덤 카드 {0}장 · 보관함 지급"
+    },
+    {
+      "key": "shop.product_pack_odds_line1",
+      "value": "<color=#FFFFFF>커먼 40%</color><color=#8D96A0> · </color><color=#66DA66>언커먼 30%</color><color=#8D96A0> · </color><color=#5EB6FF>레어 18%</color>"
+    },
+    {
+      "key": "shop.product_pack_odds_line2",
+      "value": "<color=#FF6B6B>유니크 9%</color><color=#8D96A0> · </color><color=#FFD257>레전더리 3%</color>"
     },
     {
       "key": "shop.product_stardust_desc",
-      "value": "카드 강화 재료 1개\n요일 던전(수·토)과\n런 보상(3승마다 1개)으로도 얻습니다"
+      "value": "카드 강화에 사용되는 재료"
     },
     {
       "key": "shop.loading",
