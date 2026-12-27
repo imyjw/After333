@@ -1963,6 +1963,306 @@ MonoBehaviour:
       y: 0.03125
       width: 0.53125
       height: 0.421875
+  - VisualKey: AcidSlime
+    TextureName: Attack
+    SpriteName: Attack_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.25
+      y: 0.03125
+      width: 0.46875
+      height: 0.28125
+  - VisualKey: AcidSlime
+    TextureName: Attack
+    SpriteName: Attack_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.234375
+      y: 0.03125
+      width: 0.421875
+      height: 0.328125
+  - VisualKey: AcidSlime
+    TextureName: Attack
+    SpriteName: Attack_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.28125
+      y: 0.03125
+      width: 0.578125
+      height: 0.25
+  - VisualKey: AcidSlime
+    TextureName: Attack
+    SpriteName: Attack_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3125
+      y: 0.03125
+      width: 0.609375
+      height: 0.265625
+  - VisualKey: AcidSlime
+    TextureName: Attack
+    SpriteName: Attack_4
+    SpriteRect:
+      serializedVersion: 2
+      x: 2048
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.296875
+      y: 0.03125
+      width: 0.46875
+      height: 0.25
+  - VisualKey: AcidSlime
+    TextureName: BeAttacked
+    SpriteName: BeAttacked_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.15625
+      y: 0.03125
+      width: 0.453125
+      height: 0.234375
+  - VisualKey: AcidSlime
+    TextureName: BeAttacked
+    SpriteName: BeAttacked_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.25
+      y: 0.03125
+      width: 0.4375
+      height: 0.25
+  - VisualKey: AcidSlime
+    TextureName: Death
+    SpriteName: Death_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.25
+      y: 0.03125
+      width: 0.46875
+      height: 0.265625
+  - VisualKey: AcidSlime
+    TextureName: Death
+    SpriteName: Death_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.234375
+      y: 0.03125
+      width: 0.53125
+      height: 0.21875
+  - VisualKey: AcidSlime
+    TextureName: Death
+    SpriteName: Death_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.484375
+      height: 0.1875
+  - VisualKey: AcidSlime
+    TextureName: Death
+    SpriteName: Death_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.484375
+      height: 0.1875
+  - VisualKey: AcidSlime
+    TextureName: Death
+    SpriteName: Death_4
+    SpriteRect:
+      serializedVersion: 2
+      x: 2048
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.484375
+      height: 0.1875
+  - VisualKey: AcidSlime
+    TextureName: Idle
+    SpriteName: Idle_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.28125
+      y: 0.03125
+      width: 0.421875
+      height: 0.265625
+  - VisualKey: AcidSlime
+    TextureName: Idle
+    SpriteName: Idle_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.46875
+      height: 0.296875
+  - VisualKey: AcidSlime
+    TextureName: Idle
+    SpriteName: Idle_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.28125
+      y: 0.03125
+      width: 0.421875
+      height: 0.328125
+  - VisualKey: AcidSlime
+    TextureName: Idle
+    SpriteName: Idle_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.28125
+      y: 0.03125
+      width: 0.421875
+      height: 0.25
+  - VisualKey: AcidSlime
+    TextureName: Run
+    SpriteName: Run_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.234375
+      y: 0.03125
+      width: 0.484375
+      height: 0.21875
+  - VisualKey: AcidSlime
+    TextureName: Run
+    SpriteName: Run_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3125
+      y: 0.046875
+      width: 0.390625
+      height: 0.34375
+  - VisualKey: AcidSlime
+    TextureName: Run
+    SpriteName: Run_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.328125
+      y: 0.09375
+      width: 0.421875
+      height: 0.328125
+  - VisualKey: AcidSlime
+    TextureName: Run
+    SpriteName: Run_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.28125
+      y: 0.03125
+      width: 0.46875
+      height: 0.203125
   - VisualKey: AntiAircraftGun
     TextureName: Attack
     SpriteName: Attack_0
@@ -4226,7 +4526,7 @@ MonoBehaviour:
       serializedVersion: 2
       x: 0.35351562
       y: 0.03125
-      width: 0.296875
+      width: 0.29296875
       height: 0.43945312
   - VisualKey: Emei_1st_Disciple
     TextureName: Attack
@@ -15986,7 +16286,7 @@ MonoBehaviour:
       serializedVersion: 2
       x: 0.35351562
       y: 0.03125
-      width: 0.296875
+      width: 0.29296875
       height: 0.43945312
   - VisualKey: ShaolinElder
     TextureName: Attack
@@ -16241,7 +16541,7 @@ MonoBehaviour:
       serializedVersion: 2
       x: 0.35351562
       y: 0.03125
-      width: 0.296875
+      width: 0.29296875
       height: 0.43945312
   - VisualKey: Shaolin_1st_Disciple
     TextureName: Attack
@@ -22333,6 +22633,306 @@ MonoBehaviour:
       y: 0.03125
       width: 0.53125
       height: 0.421875
+  - VisualKey: unit:Assets/Unit/AcidSlime
+    TextureName: Attack
+    SpriteName: Attack_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.25
+      y: 0.03125
+      width: 0.46875
+      height: 0.28125
+  - VisualKey: unit:Assets/Unit/AcidSlime
+    TextureName: Attack
+    SpriteName: Attack_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.234375
+      y: 0.03125
+      width: 0.421875
+      height: 0.328125
+  - VisualKey: unit:Assets/Unit/AcidSlime
+    TextureName: Attack
+    SpriteName: Attack_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.28125
+      y: 0.03125
+      width: 0.578125
+      height: 0.25
+  - VisualKey: unit:Assets/Unit/AcidSlime
+    TextureName: Attack
+    SpriteName: Attack_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3125
+      y: 0.03125
+      width: 0.609375
+      height: 0.265625
+  - VisualKey: unit:Assets/Unit/AcidSlime
+    TextureName: Attack
+    SpriteName: Attack_4
+    SpriteRect:
+      serializedVersion: 2
+      x: 2048
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.296875
+      y: 0.03125
+      width: 0.46875
+      height: 0.25
+  - VisualKey: unit:Assets/Unit/AcidSlime
+    TextureName: BeAttacked
+    SpriteName: BeAttacked_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.15625
+      y: 0.03125
+      width: 0.453125
+      height: 0.234375
+  - VisualKey: unit:Assets/Unit/AcidSlime
+    TextureName: BeAttacked
+    SpriteName: BeAttacked_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.25
+      y: 0.03125
+      width: 0.4375
+      height: 0.25
+  - VisualKey: unit:Assets/Unit/AcidSlime
+    TextureName: Death
+    SpriteName: Death_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.25
+      y: 0.03125
+      width: 0.46875
+      height: 0.265625
+  - VisualKey: unit:Assets/Unit/AcidSlime
+    TextureName: Death
+    SpriteName: Death_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.234375
+      y: 0.03125
+      width: 0.53125
+      height: 0.21875
+  - VisualKey: unit:Assets/Unit/AcidSlime
+    TextureName: Death
+    SpriteName: Death_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.484375
+      height: 0.1875
+  - VisualKey: unit:Assets/Unit/AcidSlime
+    TextureName: Death
+    SpriteName: Death_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.484375
+      height: 0.1875
+  - VisualKey: unit:Assets/Unit/AcidSlime
+    TextureName: Death
+    SpriteName: Death_4
+    SpriteRect:
+      serializedVersion: 2
+      x: 2048
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.484375
+      height: 0.1875
+  - VisualKey: unit:Assets/Unit/AcidSlime
+    TextureName: Idle
+    SpriteName: Idle_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.28125
+      y: 0.03125
+      width: 0.421875
+      height: 0.265625
+  - VisualKey: unit:Assets/Unit/AcidSlime
+    TextureName: Idle
+    SpriteName: Idle_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.46875
+      height: 0.296875
+  - VisualKey: unit:Assets/Unit/AcidSlime
+    TextureName: Idle
+    SpriteName: Idle_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.28125
+      y: 0.03125
+      width: 0.421875
+      height: 0.328125
+  - VisualKey: unit:Assets/Unit/AcidSlime
+    TextureName: Idle
+    SpriteName: Idle_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.28125
+      y: 0.03125
+      width: 0.421875
+      height: 0.25
+  - VisualKey: unit:Assets/Unit/AcidSlime
+    TextureName: Run
+    SpriteName: Run_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.234375
+      y: 0.03125
+      width: 0.484375
+      height: 0.21875
+  - VisualKey: unit:Assets/Unit/AcidSlime
+    TextureName: Run
+    SpriteName: Run_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3125
+      y: 0.046875
+      width: 0.390625
+      height: 0.34375
+  - VisualKey: unit:Assets/Unit/AcidSlime
+    TextureName: Run
+    SpriteName: Run_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.328125
+      y: 0.09375
+      width: 0.421875
+      height: 0.328125
+  - VisualKey: unit:Assets/Unit/AcidSlime
+    TextureName: Run
+    SpriteName: Run_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.28125
+      y: 0.03125
+      width: 0.46875
+      height: 0.203125
   - VisualKey: unit:Assets/Unit/AntiAircraftGun
     TextureName: Attack
     SpriteName: Attack_0
@@ -26336,7 +26936,7 @@ MonoBehaviour:
       serializedVersion: 2
       x: 0.35351562
       y: 0.03125
-      width: 0.296875
+      width: 0.29296875
       height: 0.43945312
   - VisualKey: unit:Assets/Unit/Emei_1st_Disciple
     TextureName: Attack
@@ -34378,6 +34978,1026 @@ MonoBehaviour:
       y: 0
       width: 0.375
       height: 0.46875
+  - VisualKey: unit:Assets/Unit/Master/Weapons/DemonicSword
+    TextureName: Attack
+    SpriteName: Attack_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3125
+      y: 0.03125
+      width: 0.3515625
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/DemonicSword
+    TextureName: Attack
+    SpriteName: Attack_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3125
+      y: 0.03125
+      width: 0.3515625
+      height: 0.46875
+  - VisualKey: unit:Assets/Unit/Master/Weapons/DemonicSword
+    TextureName: Attack
+    SpriteName: Attack_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.6328125
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/DemonicSword
+    TextureName: Attack
+    SpriteName: Attack_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.609375
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/DemonicSword
+    TextureName: BeAttacked
+    SpriteName: BeAttacked_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.1875
+      y: 0.03125
+      width: 0.3515625
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/DemonicSword
+    TextureName: BeAttacked
+    SpriteName: BeAttacked_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3125
+      y: 0.03125
+      width: 0.3515625
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/DemonicSword
+    TextureName: Death
+    SpriteName: Death_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3125
+      y: 0.037109375
+      width: 0.3515625
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/DemonicSword
+    TextureName: Death
+    SpriteName: Death_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.0390625
+      width: 0.3515625
+      height: 0.421875
+  - VisualKey: unit:Assets/Unit/Master/Weapons/DemonicSword
+    TextureName: Death
+    SpriteName: Death_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0
+      width: 0.421875
+      height: 0.328125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/DemonicSword
+    TextureName: Death
+    SpriteName: Death_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0
+      width: 0.421875
+      height: 0.328125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/DemonicSword
+    TextureName: Death
+    SpriteName: Death_4
+    SpriteRect:
+      serializedVersion: 2
+      x: 2048
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0
+      width: 0.421875
+      height: 0.328125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/DemonicSword
+    TextureName: Idle
+    SpriteName: Idle_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3125
+      y: 0.03125
+      width: 0.3515625
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/DemonicSword
+    TextureName: Idle
+    SpriteName: Idle_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3125
+      y: 0.03125
+      width: 0.3515625
+      height: 0.421875
+  - VisualKey: unit:Assets/Unit/Master/Weapons/DemonicSword
+    TextureName: Run
+    SpriteName: Run_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3125
+      y: 0.03125
+      width: 0.3515625
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/DemonicSword
+    TextureName: Run
+    SpriteName: Run_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.2890625
+      y: 0.03125
+      width: 0.375
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/DemonicSword
+    TextureName: Run
+    SpriteName: Run_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3125
+      y: 0.03125
+      width: 0.3515625
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/DemonicSword
+    TextureName: Run
+    SpriteName: Run_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.328125
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/HolySword
+    TextureName: Attack
+    SpriteName: Attack_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.328125
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/HolySword
+    TextureName: Attack
+    SpriteName: Attack_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.328125
+      height: 0.5625
+  - VisualKey: unit:Assets/Unit/Master/Weapons/HolySword
+    TextureName: Attack
+    SpriteName: Attack_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.5625
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/HolySword
+    TextureName: Attack
+    SpriteName: Attack_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.5625
+      height: 0.421875
+  - VisualKey: unit:Assets/Unit/Master/Weapons/HolySword
+    TextureName: BeAttacked
+    SpriteName: BeAttacked_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.2109375
+      y: 0.03125
+      width: 0.328125
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/HolySword
+    TextureName: BeAttacked
+    SpriteName: BeAttacked_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.328125
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/HolySword
+    TextureName: Death
+    SpriteName: Death_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.037109375
+      width: 0.328125
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/HolySword
+    TextureName: Death
+    SpriteName: Death_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.359375
+      y: 0.0390625
+      width: 0.328125
+      height: 0.3984375
+  - VisualKey: unit:Assets/Unit/Master/Weapons/HolySword
+    TextureName: Death
+    SpriteName: Death_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0.046875
+      width: 0.375
+      height: 0.28125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/HolySword
+    TextureName: Death
+    SpriteName: Death_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0.046875
+      width: 0.375
+      height: 0.28125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/HolySword
+    TextureName: Death
+    SpriteName: Death_4
+    SpriteRect:
+      serializedVersion: 2
+      x: 2048
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0.046875
+      width: 0.375
+      height: 0.28125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/HolySword
+    TextureName: Idle
+    SpriteName: Idle_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.328125
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/HolySword
+    TextureName: Idle
+    SpriteName: Idle_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.328125
+      height: 0.421875
+  - VisualKey: unit:Assets/Unit/Master/Weapons/HolySword
+    TextureName: Run
+    SpriteName: Run_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.328125
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/HolySword
+    TextureName: Run
+    SpriteName: Run_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3125
+      y: 0.03125
+      width: 0.3515625
+      height: 0.421875
+  - VisualKey: unit:Assets/Unit/Master/Weapons/HolySword
+    TextureName: Run
+    SpriteName: Run_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.328125
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/HolySword
+    TextureName: Run
+    SpriteName: Run_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.328125
+      height: 0.421875
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Lightsaber
+    TextureName: Attack
+    SpriteName: Attack_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.328125
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Lightsaber
+    TextureName: Attack
+    SpriteName: Attack_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.328125
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Lightsaber
+    TextureName: Attack
+    SpriteName: Attack_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.609375
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Lightsaber
+    TextureName: Attack
+    SpriteName: Attack_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.5859375
+      height: 0.421875
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Lightsaber
+    TextureName: BeAttacked
+    SpriteName: BeAttacked_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.2109375
+      y: 0.03125
+      width: 0.328125
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Lightsaber
+    TextureName: BeAttacked
+    SpriteName: BeAttacked_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.328125
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Lightsaber
+    TextureName: Death
+    SpriteName: Death_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.037109375
+      width: 0.328125
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Lightsaber
+    TextureName: Death
+    SpriteName: Death_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.359375
+      y: 0.0390625
+      width: 0.328125
+      height: 0.3984375
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Lightsaber
+    TextureName: Death
+    SpriteName: Death_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0.046875
+      width: 0.3984375
+      height: 0.28125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Lightsaber
+    TextureName: Death
+    SpriteName: Death_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0.046875
+      width: 0.3984375
+      height: 0.28125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Lightsaber
+    TextureName: Death
+    SpriteName: Death_4
+    SpriteRect:
+      serializedVersion: 2
+      x: 2048
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0.046875
+      width: 0.3984375
+      height: 0.28125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Lightsaber
+    TextureName: Idle
+    SpriteName: Idle_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.328125
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Lightsaber
+    TextureName: Idle
+    SpriteName: Idle_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.328125
+      height: 0.421875
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Lightsaber
+    TextureName: Run
+    SpriteName: Run_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.328125
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Lightsaber
+    TextureName: Run
+    SpriteName: Run_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.328125
+      height: 0.421875
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Lightsaber
+    TextureName: Run
+    SpriteName: Run_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.328125
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Lightsaber
+    TextureName: Run
+    SpriteName: Run_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.328125
+      height: 0.421875
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Necronomicon
+    TextureName: Attack
+    SpriteName: Attack_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.65625
+      height: 0.46875
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Necronomicon
+    TextureName: Attack
+    SpriteName: Attack_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.65625
+      height: 0.4921875
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Necronomicon
+    TextureName: Attack
+    SpriteName: Attack_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.65625
+      height: 0.4921875
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Necronomicon
+    TextureName: Attack
+    SpriteName: Attack_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.65625
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Necronomicon
+    TextureName: BeAttacked
+    SpriteName: BeAttacked_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.2109375
+      y: 0.03125
+      width: 0.65625
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Necronomicon
+    TextureName: BeAttacked
+    SpriteName: BeAttacked_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.65625
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Necronomicon
+    TextureName: Death
+    SpriteName: Death_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.037109375
+      width: 0.65625
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Necronomicon
+    TextureName: Death
+    SpriteName: Death_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.359375
+      y: 0.0390625
+      width: 0.609375
+      height: 0.3515625
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Necronomicon
+    TextureName: Death
+    SpriteName: Death_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0.046875
+      width: 0.5625
+      height: 0.28125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Necronomicon
+    TextureName: Death
+    SpriteName: Death_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0.046875
+      width: 0.5625
+      height: 0.28125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Necronomicon
+    TextureName: Death
+    SpriteName: Death_4
+    SpriteRect:
+      serializedVersion: 2
+      x: 2048
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0.046875
+      width: 0.5625
+      height: 0.28125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Necronomicon
+    TextureName: Idle
+    SpriteName: Idle_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.65625
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Necronomicon
+    TextureName: Idle
+    SpriteName: Idle_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.65625
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Necronomicon
+    TextureName: Run
+    SpriteName: Run_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.65625
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Necronomicon
+    TextureName: Run
+    SpriteName: Run_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.65625
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Necronomicon
+    TextureName: Run
+    SpriteName: Run_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.65625
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/Master/Weapons/Necronomicon
+    TextureName: Run
+    SpriteName: Run_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3359375
+      y: 0.03125
+      width: 0.65625
+      height: 0.421875
   - VisualKey: unit:Assets/Unit/MasterAssassin
     TextureName: Attack
     SpriteName: Attack_0
@@ -40991,7 +42611,7 @@ MonoBehaviour:
       serializedVersion: 2
       x: 0.35351562
       y: 0.03125
-      width: 0.296875
+      width: 0.29296875
       height: 0.43945312
   - VisualKey: unit:Assets/Unit/Shaolin_1st_Disciple
     TextureName: Attack
@@ -46573,3 +48193,513 @@ MonoBehaviour:
       y: 0.03125
       width: 0.234375
       height: 0.3515625
+  - VisualKey: RelicCollector
+    TextureName: Idle
+    SpriteName: Idle_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.3984375
+      height: 0.4453125
+  - VisualKey: RelicCollector
+    TextureName: Idle
+    SpriteName: Idle_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.3984375
+      height: 0.421875
+  - VisualKey: RelicCollector
+    TextureName: Run
+    SpriteName: Run_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.3984375
+      height: 0.4453125
+  - VisualKey: RelicCollector
+    TextureName: Run
+    SpriteName: Run_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.2421875
+      y: 0.03125
+      width: 0.421875
+      height: 0.421875
+  - VisualKey: RelicCollector
+    TextureName: Run
+    SpriteName: Run_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.3984375
+      height: 0.4453125
+  - VisualKey: RelicCollector
+    TextureName: Run
+    SpriteName: Run_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3125
+      y: 0.03125
+      width: 0.3515625
+      height: 0.421875
+  - VisualKey: RelicCollector
+    TextureName: Attack
+    SpriteName: Attack_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.3984375
+      height: 0.4453125
+  - VisualKey: RelicCollector
+    TextureName: Attack
+    SpriteName: Attack_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.3984375
+      height: 0.4453125
+  - VisualKey: RelicCollector
+    TextureName: Attack
+    SpriteName: Attack_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.359375
+      y: 0.03125
+      width: 0.609375
+      height: 0.4921875
+  - VisualKey: RelicCollector
+    TextureName: Attack
+    SpriteName: Attack_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.359375
+      y: 0.03125
+      width: 0.5390625
+      height: 0.421875
+  - VisualKey: RelicCollector
+    TextureName: BeAttacked
+    SpriteName: BeAttacked_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.2421875
+      y: 0.03125
+      width: 0.3984375
+      height: 0.4453125
+  - VisualKey: RelicCollector
+    TextureName: BeAttacked
+    SpriteName: BeAttacked_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.3984375
+      height: 0.4453125
+  - VisualKey: RelicCollector
+    TextureName: Death
+    SpriteName: Death_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.3984375
+      height: 0.4453125
+  - VisualKey: RelicCollector
+    TextureName: Death
+    SpriteName: Death_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.2890625
+      y: 0.03125
+      width: 0.3984375
+      height: 0.3515625
+  - VisualKey: RelicCollector
+    TextureName: Death
+    SpriteName: Death_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0.03125
+      width: 0.4921875
+      height: 0.3046875
+  - VisualKey: RelicCollector
+    TextureName: Death
+    SpriteName: Death_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0.03125
+      width: 0.4921875
+      height: 0.3046875
+  - VisualKey: RelicCollector
+    TextureName: Death
+    SpriteName: Death_4
+    SpriteRect:
+      serializedVersion: 2
+      x: 2048
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0.03125
+      width: 0.4921875
+      height: 0.3046875
+  - VisualKey: unit:Assets/Unit/RelicCollector
+    TextureName: Idle
+    SpriteName: Idle_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.3984375
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/RelicCollector
+    TextureName: Idle
+    SpriteName: Idle_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.3984375
+      height: 0.421875
+  - VisualKey: unit:Assets/Unit/RelicCollector
+    TextureName: Run
+    SpriteName: Run_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.3984375
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/RelicCollector
+    TextureName: Run
+    SpriteName: Run_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.2421875
+      y: 0.03125
+      width: 0.421875
+      height: 0.421875
+  - VisualKey: unit:Assets/Unit/RelicCollector
+    TextureName: Run
+    SpriteName: Run_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.3984375
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/RelicCollector
+    TextureName: Run
+    SpriteName: Run_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.3125
+      y: 0.03125
+      width: 0.3515625
+      height: 0.421875
+  - VisualKey: unit:Assets/Unit/RelicCollector
+    TextureName: Attack
+    SpriteName: Attack_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.3984375
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/RelicCollector
+    TextureName: Attack
+    SpriteName: Attack_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.3984375
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/RelicCollector
+    TextureName: Attack
+    SpriteName: Attack_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.359375
+      y: 0.03125
+      width: 0.609375
+      height: 0.4921875
+  - VisualKey: unit:Assets/Unit/RelicCollector
+    TextureName: Attack
+    SpriteName: Attack_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.359375
+      y: 0.03125
+      width: 0.5390625
+      height: 0.421875
+  - VisualKey: unit:Assets/Unit/RelicCollector
+    TextureName: BeAttacked
+    SpriteName: BeAttacked_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.2421875
+      y: 0.03125
+      width: 0.3984375
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/RelicCollector
+    TextureName: BeAttacked
+    SpriteName: BeAttacked_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.3984375
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/RelicCollector
+    TextureName: Death
+    SpriteName: Death_0
+    SpriteRect:
+      serializedVersion: 2
+      x: 0
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.265625
+      y: 0.03125
+      width: 0.3984375
+      height: 0.4453125
+  - VisualKey: unit:Assets/Unit/RelicCollector
+    TextureName: Death
+    SpriteName: Death_1
+    SpriteRect:
+      serializedVersion: 2
+      x: 512
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.2890625
+      y: 0.03125
+      width: 0.3984375
+      height: 0.3515625
+  - VisualKey: unit:Assets/Unit/RelicCollector
+    TextureName: Death
+    SpriteName: Death_2
+    SpriteRect:
+      serializedVersion: 2
+      x: 1024
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0.03125
+      width: 0.4921875
+      height: 0.3046875
+  - VisualKey: unit:Assets/Unit/RelicCollector
+    TextureName: Death
+    SpriteName: Death_3
+    SpriteRect:
+      serializedVersion: 2
+      x: 1536
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0.03125
+      width: 0.4921875
+      height: 0.3046875
+  - VisualKey: unit:Assets/Unit/RelicCollector
+    TextureName: Death
+    SpriteName: Death_4
+    SpriteRect:
+      serializedVersion: 2
+      x: 2048
+      y: 0
+      width: 512
+      height: 512
+    NormalizedBounds:
+      serializedVersion: 2
+      x: 0.40625
+      y: 0.03125
+      width: 0.4921875
+      height: 0.3046875

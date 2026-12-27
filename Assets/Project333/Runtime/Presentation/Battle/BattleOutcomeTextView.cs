@@ -1,4 +1,6 @@
 using System;
+using Project333.Runtime.Domain.Battle;
+using Project333.Runtime.Presentation.Localization;
 using TMPro;
 using UnityEngine;
 
@@ -13,6 +15,8 @@ namespace Project333.Runtime.Presentation.Battle
         private BattleOutcomeBannerView _banner;
         private bool _isBannerShowing;
         private string _shownOutcome;
+        private BattleState _shownOutcomeState;
+        private GameLanguage _shownLanguage;
 
         internal int FormatCount { get; private set; }
 
@@ -38,6 +42,7 @@ namespace Project333.Runtime.Presentation.Battle
                     _banner?.Hide();
                     _isBannerShowing = false;
                     _shownOutcome = null;
+                    _shownOutcomeState = null;
                 }
 
                 return;
@@ -45,6 +50,14 @@ namespace Project333.Runtime.Presentation.Battle
 
             // Finish lethal reactions and every already accepted card reveal before covering the center.
             if (_battleBootstrapper.IsBusy || _battleBootstrapper.IsOpponentPlayedCardRevealPending) return;
+
+            var currentLanguage = After333Localization.CurrentLanguage;
+            if (_isBannerShowing &&
+                ReferenceEquals(_shownOutcomeState, state) &&
+                _shownLanguage == currentLanguage)
+            {
+                return;
+            }
 
             FormatCount++;
             var outcome = BattleOutcomeFormatter.Format(state);
@@ -55,6 +68,7 @@ namespace Project333.Runtime.Presentation.Battle
                     _banner?.Hide();
                     _isBannerShowing = false;
                     _shownOutcome = null;
+                    _shownOutcomeState = null;
                 }
 
                 return;
@@ -73,6 +87,9 @@ namespace Project333.Runtime.Presentation.Battle
                 _isBannerShowing = true;
                 _shownOutcome = outcome;
             }
+
+            _shownOutcomeState = state;
+            _shownLanguage = currentLanguage;
         }
 
         private void ClearLegacyText()
@@ -89,6 +106,7 @@ namespace Project333.Runtime.Presentation.Battle
                 _banner?.Hide();
                 _isBannerShowing = false;
                 _shownOutcome = null;
+                _shownOutcomeState = null;
             }
 
             ClearLegacyText();

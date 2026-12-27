@@ -9,6 +9,8 @@ namespace Project333.Runtime.Domain.Cards
         None = 0,
         TargetedUnitOrMasterPhysicalDamage = 1,
         TargetedUnitGrantRevive = 2,
+        DestroyOpponentWeapon = 3,
+        StealOpponentWeapon = 4,
     }
 
     public enum DeployTargetScope
@@ -39,6 +41,10 @@ namespace Project333.Runtime.Domain.Cards
                     return DeployEffectKind.TargetedUnitOrMasterPhysicalDamage;
                 case NecronomiconRules.CardId:
                     return DeployEffectKind.TargetedUnitGrantRevive;
+                case AcidSlimeRules.CardId:
+                    return DeployEffectKind.DestroyOpponentWeapon;
+                case RelicCollectorRules.CardId:
+                    return DeployEffectKind.StealOpponentWeapon;
                 default:
                     return DeployEffectKind.None;
             }

@@ -9,6 +9,107 @@ using UnityEngine.UI;
 
 namespace Project333.Runtime.Presentation.Battle
 {
+    public readonly struct CombatLogRowVisualKey : IEquatable<CombatLogRowVisualKey>
+    {
+        public readonly string StableKey;
+        public readonly CombatLogRowKind Kind;
+        public readonly CombatLogRowOwner Owner;
+        public readonly CombatLogRowTone Tone;
+        public readonly CombatLogRowIcon Icon;
+        public readonly string PrimaryText;
+        public readonly string SecondaryText;
+        public readonly string SourceBadgeText;
+        public readonly Color32 SourceBadgeColor;
+        public readonly CombatLogRowIcon SourceBadgeIcon;
+        public readonly string BadgeText;
+        public readonly Color32 BadgeColor;
+        public readonly CombatLogRowIcon BadgeIcon;
+        public readonly int ExtraBadgeCount;
+        public readonly int ExtraBadgeHash;
+        public readonly bool IsSubRow;
+        public readonly bool IsKeyEvent;
+        public readonly bool IsTurnCollapsed;
+        public readonly string CollapsedSummaryText;
+        public readonly bool HasHoldPreview;
+        public readonly int WidthKey;
+        public readonly int ScaleKey;
+        public readonly int OpacityKey;
+
+        public CombatLogRowVisualKey(CombatLogCompactRowModel model, int widthKey, int scaleKey, int opacityKey)
+        {
+            StableKey = model.StableKey ?? string.Empty;
+            Kind = model.Kind;
+            Owner = model.Owner;
+            Tone = model.Tone;
+            Icon = model.Icon;
+            PrimaryText = model.PrimaryText ?? string.Empty;
+            SecondaryText = model.SecondaryText ?? string.Empty;
+            SourceBadgeText = model.SourceBadgeText ?? string.Empty;
+            SourceBadgeColor = model.SourceBadgeColor;
+            SourceBadgeIcon = model.SourceBadgeIcon;
+            BadgeText = model.BadgeText ?? string.Empty;
+            BadgeColor = model.BadgeColor;
+            BadgeIcon = model.BadgeIcon;
+            IsSubRow = model.IsSubRow;
+            IsKeyEvent = model.IsKeyEvent;
+            IsTurnCollapsed = model.IsTurnCollapsed;
+            CollapsedSummaryText = model.CollapsedSummaryText ?? string.Empty;
+            HasHoldPreview = model.HasHoldPreview;
+            WidthKey = widthKey;
+            ScaleKey = scaleKey;
+            OpacityKey = opacityKey;
+
+            var extras = model.ExtraBadgeSegments;
+            ExtraBadgeCount = extras != null ? extras.Count : 0;
+            unchecked
+            {
+                var h = 17;
+                if (extras != null)
+                {
+                    for (var i = 0; i < extras.Count; i++)
+                    {
+                        var seg = extras[i];
+                        h = h * 31 + (int)seg.Icon;
+                        h = h * 31 + (seg.Text != null ? StringComparer.Ordinal.GetHashCode(seg.Text) : 0);
+                        Color32 c = seg.Color;
+                        h = h * 31 + ((c.r << 24) | (c.g << 16) | (c.b << 8) | c.a);
+                    }
+                }
+                ExtraBadgeHash = h;
+            }
+        }
+
+        public bool Equals(CombatLogRowVisualKey other)
+        {
+            return Kind == other.Kind &&
+                   Owner == other.Owner &&
+                   Tone == other.Tone &&
+                   Icon == other.Icon &&
+                   SourceBadgeIcon == other.SourceBadgeIcon &&
+                   BadgeIcon == other.BadgeIcon &&
+                   ExtraBadgeCount == other.ExtraBadgeCount &&
+                   ExtraBadgeHash == other.ExtraBadgeHash &&
+                   IsSubRow == other.IsSubRow &&
+                   IsKeyEvent == other.IsKeyEvent &&
+                   IsTurnCollapsed == other.IsTurnCollapsed &&
+                   HasHoldPreview == other.HasHoldPreview &&
+                   WidthKey == other.WidthKey &&
+                   ScaleKey == other.ScaleKey &&
+                   OpacityKey == other.OpacityKey &&
+                   ColorsEqual(SourceBadgeColor, other.SourceBadgeColor) &&
+                   ColorsEqual(BadgeColor, other.BadgeColor) &&
+                   string.Equals(StableKey, other.StableKey, StringComparison.Ordinal) &&
+                   string.Equals(PrimaryText, other.PrimaryText, StringComparison.Ordinal) &&
+                   string.Equals(SecondaryText, other.SecondaryText, StringComparison.Ordinal) &&
+                   string.Equals(SourceBadgeText, other.SourceBadgeText, StringComparison.Ordinal) &&
+                   string.Equals(BadgeText, other.BadgeText, StringComparison.Ordinal) &&
+                   string.Equals(CollapsedSummaryText, other.CollapsedSummaryText, StringComparison.Ordinal);
+        }
+
+        private static bool ColorsEqual(Color32 a, Color32 b) =>
+            a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+    }
+
     /// <summary>
     /// Single compact card-style row in the battle combat log (user 2026-12-03, Option 2).
     /// Places badges directly beside their corresponding names/text (e.g. "고블린 [-3] → 마스터 [-20]"),
@@ -29,14 +130,14 @@ namespace Project333.Runtime.Presentation.Battle
         private const float NewEntryHighlightDuration = 0.45f;
         private const float NonPreviewBgAlphaMultiplier = 0.62f;
 
-        private static readonly Color DefaultBgColor = new Color(.06f, .09f, .14f, .80f);
-        private static readonly Color SubtleBgColor = new Color(.06f, .08f, .12f, .58f);
-        private static readonly Color HighlightBgColor = new Color(.12f, .10f, .16f, .88f);
+        private static readonly Color DefaultBgColor = new Color(.035f, .065f, .12f, .34f);
+        private static readonly Color SubtleBgColor = new Color(.04f, .06f, .10f, .20f);
+        private static readonly Color HighlightBgColor = new Color(.065f, .13f, .22f, .68f);
         private static readonly Color PressedBgColor = new Color(.22f, .28f, .38f, .95f);
-        private static readonly Color NewEntryFlashColor = new Color(.24f, .36f, .54f, .94f);
+        private static readonly Color NewEntryFlashColor = new Color(.10f, .26f, .44f, .94f);
         private static readonly Color BannerBgColor = new Color(.14f, .12f, .07f, .86f);
-        private static readonly Color PlayerDividerBgColor = new Color(.09f, .18f, .31f, .56f);
-        private static readonly Color OpponentDividerBgColor = new Color(.28f, .10f, .12f, .56f);
+        private static readonly Color PlayerDividerBgColor = new Color(.04f, .17f, .33f, .90f);
+        private static readonly Color OpponentDividerBgColor = new Color(.27f, .07f, .12f, .85f);
         private static readonly Color NeutralDividerBgColor = new Color(.16f, .14f, .09f, .52f);
         private static readonly Color BadgeBgColor = new Color(0f, 0f, 0f, .46f);
         private static readonly Color DividerLineColor = new Color(1f, 1f, 1f, .36f);
@@ -47,6 +148,7 @@ namespace Project333.Runtime.Presentation.Battle
         private RectTransform _rect;
         private Image _background;
         private Image _accentBar;
+        private Image _separator;
         private RectTransform _subRowConnectorV;
         private RectTransform _subRowConnectorH;
         private RectTransform _contentRow;
@@ -77,6 +179,8 @@ namespace Project333.Runtime.Presentation.Battle
         private float _pointerDownAt;
         private bool _trackingTap;
         private string _lastBindSignature = string.Empty;
+        private bool _hasVisualKey;
+        private CombatLogRowVisualKey _lastVisualKey;
         private Color _baseBgColor = DefaultBgColor;
         private bool _isHeld;
         private float _newEntryHighlightRemaining;
@@ -90,11 +194,71 @@ namespace Project333.Runtime.Presentation.Battle
         public bool IsHighlightActive => _newEntryHighlightRemaining > 0f;
         public bool IsMultiLine { get; private set; }
         public int BindCount { get; private set; }
+        public string BoundStableKey => _hasVisualKey ? _lastVisualKey.StableKey : string.Empty;
 
         public bool MatchesBindSignature(string signature) =>
             !string.IsNullOrEmpty(signature) && string.Equals(_lastBindSignature, signature, StringComparison.Ordinal);
 
-        public void ResetBindSignature() => _lastBindSignature = string.Empty;
+        public bool MatchesVisualKey(in CombatLogRowVisualKey key) =>
+            _hasVisualKey && _lastVisualKey.Equals(key);
+
+        public void SetVisualKey(in CombatLogRowVisualKey key)
+        {
+            _lastVisualKey = key;
+            _hasVisualKey = true;
+        }
+
+        public void UpdateDynamicBindings(
+            int sourceIndex,
+            BattleCombatLogEntryDto customHoldPreviewEntry,
+            IReadOnlyList<string> locateRuntimeIds,
+            BattleBootstrapper historySource,
+            CombatLogHoldTarget holdTarget,
+            Action<string> onTurnDividerTapped,
+            Action<IReadOnlyList<string>> onRowTapped,
+            string turnGroupKey)
+        {
+            _sourceIndex = sourceIndex;
+            _customHoldPreviewEntry = customHoldPreviewEntry;
+            _historySource = historySource;
+            _holdTarget = holdTarget;
+            _onTurnDividerTapped = onTurnDividerTapped;
+            _onRowTapped = onRowTapped;
+            _turnGroupKey = turnGroupKey ?? string.Empty;
+
+            _locateRuntimeIds.Clear();
+            if (locateRuntimeIds != null)
+            {
+                for (var i = 0; i < locateRuntimeIds.Count; i++)
+                {
+                    if (!string.IsNullOrWhiteSpace(locateRuntimeIds[i]))
+                        _locateRuntimeIds.Add(locateRuntimeIds[i]);
+                }
+            }
+
+            if (_background != null)
+            {
+                if (_rowKind == CombatLogRowKind.Normal)
+                {
+                    var wantsRaycast = _hasHoldPreview || (_onRowTapped != null && _locateRuntimeIds.Count > 0);
+                    if (_background.raycastTarget != wantsRaycast) _background.raycastTarget = wantsRaycast;
+                }
+                else
+                {
+                    var wantsRaycast = _rowKind == CombatLogRowKind.TurnDivider &&
+                                       !string.IsNullOrEmpty(_turnGroupKey) &&
+                                       _onTurnDividerTapped != null;
+                    if (_background.raycastTarget != wantsRaycast) _background.raycastTarget = wantsRaycast;
+                }
+            }
+        }
+
+        public void ResetBindSignature()
+        {
+            _lastBindSignature = string.Empty;
+            _hasVisualKey = false;
+            _lastVisualKey = default;
+        }
 
         public static CombatLogRowItemView Create(Transform parent, TMP_FontAsset font, int layer)
         {
@@ -116,7 +280,13 @@ namespace Project333.Runtime.Presentation.Battle
         {
             _rect = (RectTransform)transform;
             _background = GetComponent<Image>();
-            OwnedCardRoundedSprites.ApplySliced(_background, OwnedCardRoundedSprites.Filled(8));
+            _separator = MakeChild("Separator", _rect, layer, typeof(Image)).GetComponent<Image>();
+            _separator.raycastTarget = false;
+            _separator.color = new Color(.45f, .68f, .90f, .17f);
+            _separator.rectTransform.anchorMin = Vector2.zero;
+            _separator.rectTransform.anchorMax = Vector2.right;
+            _separator.rectTransform.offsetMin = new Vector2(5f, -1f);
+            _separator.rectTransform.offsetMax = new Vector2(-5f, 0f);
             _background.color = DefaultBgColor;
             _background.raycastTarget = true;
 
@@ -129,7 +299,6 @@ namespace Project333.Runtime.Presentation.Battle
             accentRect.offsetMin = new Vector2(2f, 3f);
             accentRect.offsetMax = new Vector2(6f, -3f);
             _accentBar = accentGo.GetComponent<Image>();
-            OwnedCardRoundedSprites.ApplySliced(_accentBar, OwnedCardRoundedSprites.Filled(2));
             _accentBar.raycastTarget = false;
 
             // Subtle L-connector for indented sub-rows (area-spell / attack follow-up outcomes)
@@ -198,8 +367,8 @@ namespace Project333.Runtime.Presentation.Battle
             ConfigureFlowChild(_resultBadge.Root);
 
             // Turn divider / Banner visuals
-            _dividerLeftLine = CreateDividerLine("DividerLeft", layer, 0f, .24f);
-            _dividerRightLine = CreateDividerLine("DividerRight", layer, .76f, 1f);
+            _dividerLeftLine = CreateDividerLine("DividerLeft", layer, 0f, .5f);
+            _dividerRightLine = CreateDividerLine("DividerRight", layer, .5f, 1f);
             var dividerTextGo = MakeChild("DividerText", _rect, layer, typeof(TextMeshProUGUI));
             var dividerRect = (RectTransform)dividerTextGo.transform;
             dividerRect.anchorMin = Vector2.zero;
@@ -215,8 +384,8 @@ namespace Project333.Runtime.Presentation.Battle
             _turnCollapseChevronRect.anchorMin = new Vector2(1f, .5f);
             _turnCollapseChevronRect.anchorMax = new Vector2(1f, .5f);
             _turnCollapseChevronRect.pivot = new Vector2(.5f, .5f);
-            _turnCollapseChevronRect.anchoredPosition = new Vector2(-12f, 0f);
-            _turnCollapseChevronRect.sizeDelta = new Vector2(11f, 6f);
+            _turnCollapseChevronRect.anchoredPosition = new Vector2(-15f, 0f);
+            _turnCollapseChevronRect.sizeDelta = new Vector2(13f, 8f);
             _turnCollapseChevron = chevronGo.GetComponent<Image>();
             _turnCollapseChevron.sprite = OwnedCardRoundedSprites.DownChevron();
             _turnCollapseChevron.preserveAspect = true;
@@ -275,6 +444,7 @@ namespace Project333.Runtime.Presentation.Battle
                 _resultBadge.SetFont(font);
             }
 
+            _separator.gameObject.SetActive(model.Kind == CombatLogRowKind.Normal);
             if (model.Kind == CombatLogRowKind.TurnDivider || model.Kind == CombatLogRowKind.BattleBanner)
             {
                 BindHeaderOrBanner(model, availableRowWidth, clampedScale, backgroundOpacityScale);
@@ -321,7 +491,7 @@ namespace Project333.Runtime.Presentation.Battle
             var baseAccent = ResolveAccentColor(model.Owner);
             _accentBar.color = model.IsKeyEvent
                 ? Color.Lerp(baseAccent, Color.white, 0.22f)
-                : new Color(baseAccent.r, baseAccent.g, baseAccent.b, 0.50f);
+                : new Color(baseAccent.r, baseAccent.g, baseAccent.b, 0.88f);
 
             var textColor = model.Tone == CombatLogRowTone.Subtle
                 ? new Color(.78f, .82f, .88f, .88f)
@@ -445,7 +615,10 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (hasSecondary)
             {
-                if (cursorX > wrapIndentX + 0.5f && cursorX + secondaryPref > rowInnerWidth)
+                // Move the target and its result together when the pair fits on a fresh line.
+                var pairWidth = secondaryPref + (resultBadgeW > 0f ? ContentSpacing + resultBadgeW : 0f);
+                var requiredWidth = pairWidth <= rowInnerWidth - wrapIndentX ? pairWidth : secondaryPref;
+                if (cursorX > wrapIndentX + 0.5f && cursorX + requiredWidth > rowInnerWidth)
                 {
                     BreakLine();
                 }
@@ -543,13 +716,12 @@ namespace Project333.Runtime.Presentation.Battle
             _baseBgColor = new Color(rawBg.r, rawBg.g, rawBg.b, Mathf.Clamp(rawBg.a * opacityMul, 0.18f, 0.96f));
             _background.color = _baseBgColor;
 
-            _dividerLeftLine.gameObject.SetActive(!isBanner && !model.IsTurnCollapsed);
-            _dividerRightLine.gameObject.SetActive(!isBanner && !model.IsTurnCollapsed);
             _dividerLabel.gameObject.SetActive(true);
             var dividerText = !isBanner && model.IsTurnCollapsed && !string.IsNullOrEmpty(model.CollapsedSummaryText)
                 ? model.CollapsedSummaryText
                 : model.PrimaryText;
             _dividerLabel.text = dividerText;
+            _dividerLabel.fontStyle = FontStyles.Bold;
             var maxDividerW = Mathf.Max(120f, availableRowWidth - 42f);
             var dividerPrefW = MeasureLabelWidth(_dividerLabel, dividerText);
             if (dividerPrefW > maxDividerW)
@@ -571,11 +743,25 @@ namespace Project333.Runtime.Presentation.Battle
             var labelColor = isBanner
                 ? CombatLogCompactRowModel.NeutralAccentColor
                 : (model.Owner == CombatLogRowOwner.Player
-                    ? new Color(.76f, .91f, 1f, 1f)
+                    ? new Color(.45f, .84f, 1f, 1f)
                     : (model.Owner == CombatLogRowOwner.Opponent
-                        ? new Color(1f, .76f, .72f, 1f)
+                        ? new Color(1f, .61f, .57f, 1f)
                         : CombatLogCompactRowModel.NeutralAccentColor));
             _dividerLabel.color = labelColor;
+            var ruleColor = new Color(labelColor.r, labelColor.g, labelColor.b, .8f);
+            // Reserve room for the chevron and long localized turn titles.
+            float gap = Mathf.Ceil(dividerPrefW / 2f) + 9f;
+            bool showRules = !isBanner && !model.IsTurnCollapsed && availableRowWidth / 2f - gap > 34f;
+            _dividerLeftLine.gameObject.SetActive(showRules);
+            _dividerRightLine.gameObject.SetActive(showRules);
+            if (showRules)
+            {
+                _dividerLeftLine.offsetMax = new Vector2(-gap - 3f, 1f);
+                _dividerRightLine.offsetMin = new Vector2(gap - 3f, -1f);
+                _dividerRightLine.offsetMax = new Vector2(-28f, 1f);
+                _dividerLeftLine.GetComponent<Image>().color = ruleColor;
+                _dividerRightLine.GetComponent<Image>().color = ruleColor;
+            }
 
             if (_turnCollapseChevron != null)
             {
@@ -583,7 +769,7 @@ namespace Project333.Runtime.Presentation.Battle
                 _turnCollapseChevron.gameObject.SetActive(showChevron);
                 if (showChevron)
                 {
-                    _turnCollapseChevron.color = new Color(labelColor.r, labelColor.g, labelColor.b, 0.80f);
+                    _turnCollapseChevron.color = new Color(labelColor.r, labelColor.g, labelColor.b, 1f);
                     // 0° = pointing down (expanded ▾), +90° CCW = pointing right (collapsed ▸)
                     _turnCollapseChevronRect.localRotation = Quaternion.Euler(0f, 0f, model.IsTurnCollapsed ? 90f : 0f);
                 }
@@ -653,7 +839,7 @@ namespace Project333.Runtime.Presentation.Battle
             var root = (RectTransform)badgeGo.transform;
             root.sizeDelta = new Vector2(36f, 22f);
             var bg = badgeGo.GetComponent<Image>();
-            OwnedCardRoundedSprites.ApplySliced(bg, OwnedCardRoundedSprites.Filled(6));
+            OwnedCardRoundedSprites.ApplySliced(bg, CombatLogPixels.Badge);
             bg.color = BadgeBgColor;
             bg.raycastTarget = false;
             var layout = badgeGo.GetComponent<HorizontalLayoutGroup>();
@@ -681,6 +867,7 @@ namespace Project333.Runtime.Presentation.Battle
             var textGo = MakeChild("BadgeText", root, layer, typeof(TextMeshProUGUI), typeof(LayoutElement));
             var label = textGo.GetComponent<TMP_Text>();
             ConfigureLabel(label, font, 14.5f, TextAlignmentOptions.Midline, false);
+            label.fontStyle = FontStyles.Bold;
             label.overflowMode = TextOverflowModes.Overflow;
             var labelLayout = textGo.GetComponent<LayoutElement>();
             labelLayout.preferredHeight = 20f;
@@ -792,17 +979,12 @@ namespace Project333.Runtime.Presentation.Battle
             if (icon == CombatLogRowIcon.None) return null;
             if (s_iconCache.TryGetValue(icon, out var cached) && cached != null) return cached;
 
+            var pixelIcon = CombatLogPixels.CreateIcon(icon);
+            if (pixelIcon != null) return s_iconCache[icon] = pixelIcon;
+
             var path = icon switch
             {
-                CombatLogRowIcon.Attack => "Project333/UI/CombatLog/CrossedSwords",
                 CombatLogRowIcon.Damage => "Project333/UI/CombatLog/DamageBurst",
-                CombatLogRowIcon.Heal => "Project333/UI/CombatLog/HealIcon",
-                CombatLogRowIcon.Skull => "Project333/UI/CombatLog/Skull",
-                CombatLogRowIcon.Spell => "Project333/UI/CombatLog/IconSpell",
-                CombatLogRowIcon.Summon => "Project333/UI/CombatLog/IconSummon",
-                CombatLogRowIcon.Build => "Project333/UI/CombatLog/IconBuild",
-                CombatLogRowIcon.Move => "Project333/UI/CombatLog/IconMove",
-                CombatLogRowIcon.Trap => "Project333/UI/CombatLog/IconTrap",
                 CombatLogRowIcon.Status => "Project333/UI/CombatLog/IconStatus",
                 CombatLogRowIcon.Draw => "Project333/UI/CombatLog/IconDraw",
                 CombatLogRowIcon.Buff => "Project333/UI/CombatLog/IconBuff",
@@ -844,6 +1026,7 @@ namespace Project333.Runtime.Presentation.Battle
             private readonly RectTransform _root;
             private readonly LayoutElement _rootLayout;
             private readonly Image _skullIcon;
+            private readonly Image _badgeBackground;
             private readonly TMP_Text _label;
             private readonly LayoutElement _labelLayout;
             private readonly int _layer;
@@ -861,6 +1044,7 @@ namespace Project333.Runtime.Presentation.Battle
                 int layer)
             {
                 _root = root;
+                _badgeBackground = root.GetComponent<Image>();
                 _rootLayout = rootLayout;
                 _skullIcon = skullIcon;
                 _label = label;
@@ -894,6 +1078,28 @@ namespace Project333.Runtime.Presentation.Battle
                 }
             }
 
+            private static Color BadgeStyle(string text, CombatLogRowIcon icon, ref Color ink)
+            {
+                if (icon is CombatLogRowIcon.ResourceMana or CombatLogRowIcon.ResourceQi or
+                    CombatLogRowIcon.ResourcePower or CombatLogRowIcon.ResourceGold)
+                {
+                    if (string.IsNullOrEmpty(text) || text[0] != '+') return BadgeBgColor;
+                    ink = new Color(1f, .87f, .43f);
+                    return new Color(.32f, .21f, .04f, .94f);
+                }
+                if (ink == CombatLogCompactRowModel.DefenseBadgeColor)
+                    return new Color(.05f, .22f, .42f, .94f);
+                if (ink == CombatLogCompactRowModel.HealBadgeColor)
+                    return new Color(.035f, .26f, .16f, .94f);
+                if (icon == CombatLogRowIcon.Skull || ink == CombatLogCompactRowModel.DamageSummaryColor ||
+                    (!string.IsNullOrEmpty(text) && text[0] == '-'))
+                {
+                    ink = CombatLogCompactRowModel.DamageSummaryColor;
+                    return new Color(.35f, .055f, .09f, .94f);
+                }
+                return BadgeBgColor;
+            }
+
             public float Bind(string text, Color color, CombatLogRowIcon icon, IReadOnlyList<CombatLogBadgeSegment> extraSegments = null, float badgeHeight = 22f)
             {
                 var hasText = !string.IsNullOrEmpty(text);
@@ -908,6 +1114,7 @@ namespace Project333.Runtime.Presentation.Battle
                     return 0f;
                 }
 
+                _badgeBackground.color = BadgeStyle(text, icon, ref color);
                 _skullIcon.gameObject.SetActive(showIcon);
                 if (showIcon)
                 {
@@ -955,7 +1162,9 @@ namespace Project333.Runtime.Presentation.Battle
                     if (segHasText)
                     {
                         segView.Label.text = seg.Text;
-                        segView.Label.color = seg.Color;
+                        var ink = seg.Color;
+                        BadgeStyle(seg.Text, seg.Icon, ref ink);
+                        segView.Label.color = ink;
                         segView.Label.alignment = segHasIcon ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.Midline;
                         var measured = segView.Label.GetPreferredValues(seg.Text).x;
                         segTextW = measured > 1f

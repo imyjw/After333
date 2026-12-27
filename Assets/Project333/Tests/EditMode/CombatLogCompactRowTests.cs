@@ -659,6 +659,61 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
+        public void ReusedRow_UpdatesBadgesSeparatorAndTurnRules()
+        {
+            var canvas = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas));
+            try
+            {
+                var row = CombatLogRowItemView.Create(canvas.transform, Font(), 0);
+                var model = new CombatLogCompactRowModel
+                {
+                    Icon = CombatLogRowIcon.Attack, PrimaryText = "고블린", SecondaryText = "→ 마스터",
+                    SourceBadgeText = "-3", BadgeText = "-20",
+                };
+                row.Bind(model, Font(), null, null, 300f);
+                var source = row.transform.Find("ContentRow/SourceBadge").GetComponent<Image>();
+                var badge = row.transform.Find("ContentRow/ResultBadge").GetComponent<Image>();
+                Assert.That(source.color, Is.EqualTo(badge.color));
+                Assert.That(badge.color.r, Is.GreaterThan(badge.color.b));
+                row.Bind(model, Font(), null, null, 220f);
+                var target = (RectTransform)row.transform.Find("ContentRow/SecondaryText");
+                Assert.That(row.IsMultiLine, Is.True);
+                Assert.That(badge.rectTransform.anchoredPosition.y,
+                    Is.EqualTo(target.anchoredPosition.y).Within(2f), "Damage should wrap with the target.");
+                var separator = row.transform.Find("Separator").GetComponent<Image>();
+                Assert.That(separator.raycastTarget, Is.False);
+                Assert.That(separator.gameObject.activeSelf, Is.True);
+                model.SourceBadgeText = "";
+                model.BadgeText = "+4";
+                model.BadgeColor = CombatLogCompactRowModel.HealBadgeColor;
+                row.Bind(model, Font(), null, null);
+                Assert.That(badge.color.g, Is.GreaterThan(badge.color.r));
+                Assert.That(source.gameObject.activeSelf, Is.False);
+                model.BadgeColor = CombatLogCompactRowModel.DefenseBadgeColor;
+                model.BadgeText = "방어";
+                row.Bind(model, Font(), null, null);
+                Assert.That(badge.color.b, Is.GreaterThan(badge.color.r));
+                model.BadgeIcon = CombatLogRowIcon.ResourceMana;
+                model.BadgeText = "+1";
+                model.BadgeColor = CombatLogCompactRowModel.ManaColor;
+                row.Bind(model, Font(), null, null);
+                Assert.That(badge.color.r, Is.GreaterThan(badge.color.g));
+                model.BadgeText = "-1";
+                row.Bind(model, Font(), null, null);
+                Assert.That(badge.color.r, Is.EqualTo(badge.color.g));
+                model.Kind = CombatLogRowKind.TurnDivider;
+                model.PrimaryText = "6턴 · 내 턴";
+                row.Bind(model, Font(), null, null, 300f);
+                Assert.That(separator.gameObject.activeSelf, Is.False);
+                Assert.That(row.transform.Find("DividerRight").gameObject.activeSelf, Is.True);
+                model.PrimaryText = "A very long localized turn title with a summary";
+                row.Bind(model, Font(), null, null, 220f, 1.35f);
+                Assert.That(row.transform.Find("DividerRight").gameObject.activeSelf, Is.False);
+            }
+            finally { Object.DestroyImmediate(canvas); }
+        }
+
+        [Test]
         public void IncrementalBindDiffing_SkipsUnchangedRowsWhenAppendingNewEntry()
         {
             var host = new GameObject("Host");
@@ -1371,6 +1426,9 @@ namespace Project333.Tests.EditMode
                     view.SetLog(bootstrapper.CombatLogText);
                     Assert.That(view.OuterFrameBackdrop, Is.Not.Null);
                     Assert.That(view.OuterFrameBorder, Is.Not.Null);
+                    Assert.That(view.OuterFrameBorder.sprite.texture.filterMode, Is.EqualTo(FilterMode.Point));
+                    Assert.That(view.OuterFrameBackdrop.color.a,
+                        Is.EqualTo(Mathf.Min(.98f, .88f * After333CombatLogSettings.BackgroundOpacityScale)).Within(.001f));
                     Assert.That(view.OuterFrameBackdrop.gameObject.activeSelf, Is.True);
                     Assert.That(canvas.transform.Find("CombatLogCollapseToggleButton"), Is.Null, "Hide toggle belongs in Settings, not floating on the battle HUD.");
                     Assert.That(view.IsLogHidden, Is.False);

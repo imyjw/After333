@@ -67,6 +67,12 @@ namespace Project333.Runtime.Application.Services
                         deployTargetCoord,
                         DeployRules.GetDamageAmount(summoned.CardId));
                     break;
+                case DeployEffectKind.DestroyOpponentWeapon:
+                    ResolveDestroyOpponentWeapon(battleState, summoned);
+                    break;
+                case DeployEffectKind.StealOpponentWeapon:
+                    ResolveStealOpponentWeapon(battleState, summoned);
+                    break;
             }
         }
 
@@ -172,6 +178,100 @@ namespace Project333.Runtime.Application.Services
             {
                 summoned.ReenterHiding();
             }
+        }
+
+        private static void ResolveDestroyOpponentWeapon(
+            BattleState battleState,
+            OccupantState summoned)
+        {
+            var opponentId = summoned.OwnerId == PlayerId.Player ? PlayerId.AI : PlayerId.Player;
+            var opponentMaster = battleState.GetPlayer(opponentId)?.Master;
+            if (opponentMaster == null || !opponentMaster.IsAlive || !opponentMaster.HasEquippedWeapon)
+            {
+                return;
+            }
+
+            var brokenWeapon = opponentMaster.BreakEquippedWeapon();
+            if (brokenWeapon == null)
+            {
+                return;
+            }
+
+            battleState.RecordWeaponEvent(new BattleWeaponEvent(
+                BattleWeaponEventKind.Broken,
+                opponentId,
+                brokenWeapon.CardId,
+                opponentMaster.Position,
+                brokenWeapon.AttackBonus,
+                0,
+                brokenWeapon.MaxDurability,
+                brokenWeapon.AttackType,
+                brokenWeapon.DamageType,
+                wasReplaced: false));
+        }
+
+        private static void ResolveStealOpponentWeapon(
+            BattleState battleState,
+            OccupantState summoned)
+        {
+            var ownerId = summoned.OwnerId;
+            var opponentId = ownerId == PlayerId.Player ? PlayerId.AI : PlayerId.Player;
+            var ownMaster = battleState.GetPlayer(ownerId)?.Master;
+            var opponentMaster = battleState.GetPlayer(opponentId)?.Master;
+            if (ownMaster == null || !ownMaster.IsAlive || ownMaster.IsSealbound ||
+                opponentMaster == null || !opponentMaster.IsAlive || !opponentMaster.HasEquippedWeapon)
+            {
+                return;
+            }
+
+            var stolenWeapon = opponentMaster.BreakEquippedWeapon();
+            if (stolenWeapon == null)
+            {
+                return;
+            }
+
+            var replacedWeapon = ownMaster.EquipWeapon(stolenWeapon);
+
+            // Stolen (not broken) on opponent Master: suppresses WeaponBreakVfx on opponent and triggers WeaponStealVfx.
+            battleState.RecordWeaponEvent(new BattleWeaponEvent(
+                BattleWeaponEventKind.Stolen,
+                opponentId,
+                stolenWeapon.CardId,
+                opponentMaster.Position,
+                stolenWeapon.AttackBonus,
+                stolenWeapon.Durability,
+                stolenWeapon.MaxDurability,
+                stolenWeapon.AttackType,
+                stolenWeapon.DamageType,
+                wasReplaced: false));
+
+            if (replacedWeapon != null)
+            {
+                battleState.RecordWeaponEvent(new BattleWeaponEvent(
+                    BattleWeaponEventKind.Broken,
+                    ownerId,
+                    replacedWeapon.CardId,
+                    ownMaster.Position,
+                    replacedWeapon.AttackBonus,
+                    0,
+                    replacedWeapon.MaxDurability,
+                    replacedWeapon.AttackType,
+                    replacedWeapon.DamageType,
+                    wasReplaced: true));
+            }
+
+            // Weapon's own Deploy effect (e.g. Necronomicon) intentionally does NOT re-trigger on steal.
+            battleState.RecordWeaponEvent(new BattleWeaponEvent(
+                BattleWeaponEventKind.Equipped,
+                ownerId,
+                stolenWeapon.CardId,
+                ownMaster.Position,
+                stolenWeapon.AttackBonus,
+                stolenWeapon.Durability,
+                stolenWeapon.MaxDurability,
+                stolenWeapon.AttackType,
+                stolenWeapon.DamageType,
+                wasReplaced: replacedWeapon != null));
         }
     }
 }

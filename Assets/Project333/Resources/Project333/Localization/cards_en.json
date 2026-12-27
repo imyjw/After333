@@ -38,6 +38,12 @@
       "effect": "<b>Triple Strike, Power Upkeep: 1</b>"
     },
     {
+      "id": "AcidSlime",
+      "name": "Acid Slime",
+      "race": "",
+      "effect": "<b>Deploy</b>: Destroy the opponent's weapon."
+    },
+    {
       "id": "AcupointSeal",
       "name": "Acupoint Seal",
       "race": "",
@@ -114,6 +120,12 @@
       "name": "Demonic Sword",
       "race": "",
       "effect": "<b>Weapon, Lifesteal</b>"
+    },
+    {
+      "id": "Disarm",
+      "name": "Disarm",
+      "race": "",
+      "effect": "Destroy your opponent's weapon."
     },
     {
       "id": "EMP",
@@ -545,7 +557,7 @@
       "id": "PowerSatellite",
       "name": "Power Satellite",
       "race": "",
-      "effect": "Adjacent summons have their <b>Power Upkeep</b> waived."
+      "effect": "<b>Flying</b>. Adjacent summons have their <b>Power Upkeep</b> waived."
     },
     {
       "id": "R-320",
@@ -582,6 +594,12 @@
       "name": "Red Dragon",
       "race": "Dragon",
       "effect": "<b>Flying</b>. At the end of your turn, deal 20 magic damage to the entire enemy board."
+    },
+    {
+      "id": "RelicCollector",
+      "name": "Relic Collector",
+      "race": "Human",
+      "effect": "<b>Rush</b>.\n<b>Deploy</b>: Steal the opponent Master's equipped weapon and equip it to your Master."
     },
     {
       "id": "Salamander",

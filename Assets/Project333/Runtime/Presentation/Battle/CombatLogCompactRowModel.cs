@@ -81,10 +81,12 @@ namespace Project333.Runtime.Presentation.Battle
         public static readonly Color OpponentAccentColor = new Color(1f, .37f, .37f, 1f);
         public static readonly Color NeutralAccentColor = new Color(.92f, .78f, .36f, 1f);
 
+        public static readonly Color DefenseBadgeColor = new Color(.51f, .84f, 1f, 1f);
         public static readonly Color PhysicalBadgeColor = new Color(1f, .71f, .29f, 1f);
         public static readonly Color MagicBadgeColor = new Color(.48f, .79f, 1f, 1f);
         public static readonly Color FixedBadgeColor = new Color(.97f, .97f, .99f, 1f);
         public static readonly Color HealBadgeColor = new Color(.45f, .95f, .55f, 1f);
+        public static readonly Color DamageSummaryColor = new Color(1f, .55f, .51f);
         public static readonly Color KillBadgeColor = new Color(1f, .44f, .44f, 1f);
         public static readonly Color StatusBadgeColor = new Color(.80f, .66f, 1f, 1f);
         public static readonly Color SubtleBadgeColor = new Color(.74f, .79f, .86f, 1f);
@@ -152,11 +154,32 @@ namespace Project333.Runtime.Presentation.Battle
         {
             var rows = new List<CombatLogCompactRowModel>();
             var count = Math.Max(entries != null ? entries.Count : 0, fallbackLines != null ? fallbackLines.Count : 0);
+            BuildRangeRows(entries, fallbackLines, 0, count, cardNameResolver, isPowerUpkeepCard, rows);
+            return ApplyTurnFoldingAndSummaries(rows, entries, collapsedTurnKeys);
+        }
+
+        internal static bool IsSegmentBoundary(BattleCombatLogEntryDto entry)
+        {
+            if (entry == null) return false;
+            return entry.EntryType == BattleCombatLogEntryType.BattleStarted ||
+                   entry.EntryType == BattleCombatLogEntryType.TurnStarted ||
+                   entry.EntryType == BattleCombatLogEntryType.BattleEnded;
+        }
+
+        internal static void BuildRangeRows(
+            IReadOnlyList<BattleCombatLogEntryDto> entries,
+            IReadOnlyList<string> fallbackLines,
+            int rangeStart,
+            int rangeEndExclusive,
+            Func<string, string> cardNameResolver,
+            Func<string, bool> isPowerUpkeepCard,
+            List<CombatLogCompactRowModel> rows)
+        {
             BattleCombatLogEntryDto previousStructured = null;
             BattleCombatLogEntryDto activeAreaSpell = null;
             var inAttackFollowUp = false;
 
-            for (var i = 0; i < count; i++)
+            for (var i = rangeStart; i < rangeEndExclusive; i++)
             {
                 var entry = entries != null && i < entries.Count ? entries[i] : null;
                 var fallback = fallbackLines != null && i < fallbackLines.Count ? fallbackLines[i] : string.Empty;
@@ -227,8 +250,6 @@ namespace Project333.Runtime.Presentation.Battle
                     rows.Add(row);
                 }
             }
-
-            return ApplyTurnFoldingAndSummaries(rows, entries, collapsedTurnKeys);
         }
 
         // User 2026-12-04 (#8): compress 2+ consecutive CardDrawn entries of the same owner into 1 row
@@ -637,7 +658,7 @@ namespace Project333.Runtime.Presentation.Battle
                 BadgeText = totalDamage > 0
                     ? After333Localization.Tf("battle.row_hits_damage", hitCount, totalDamage)
                     : After333Localization.Tf("battle.row_hits", hitCount),
-                BadgeColor = FixedBadgeColor,
+                BadgeColor = totalDamage > 0 ? DamageSummaryColor : FixedBadgeColor,
                 SourceIndex = index,
                 HasHoldPreview = headerPreview != null && headerPreview.HasHoldPreview,
                 CustomHoldPreviewEntry = headerPreview,
@@ -775,6 +796,57 @@ namespace Project333.Runtime.Presentation.Battle
             }
         }
 
+        internal static void PopulateTurnDividerSummary(
+            CombatLogCompactRowModel divider,
+            IReadOnlyList<CombatLogCompactRowModel> turnRows,
+            int turnRowsStartIndex,
+            IReadOnlyList<BattleCombatLogEntryDto> entries)
+        {
+            if (divider == null) return;
+            var actionCount = 0;
+            var totalDamage = 0;
+            var killCount = 0;
+            for (var r = turnRowsStartIndex; r < turnRows.Count; r++)
+            {
+                var item = turnRows[r];
+                if (item.Kind != CombatLogRowKind.Normal) continue;
+                item.TurnGroupKey = divider.TurnGroupKey;
+                if (!item.IsSubRow) actionCount++;
+                if (entries != null && item.SourceIndex >= 0 && item.SourceIndex < entries.Count)
+                {
+                    var src = entries[item.SourceIndex];
+                    if (src != null)
+                    {
+                        if (src.EntryType == BattleCombatLogEntryType.Attack)
+                        {
+                            totalDamage += ComputeDamageDelta(src.TargetHpHistory, src.TargetPreview);
+                            totalDamage += ComputeDamageDelta(src.SourceHpHistory, src.SourcePreview);
+                            if (src.TargetRemoved) killCount++;
+                            if (src.SourceRemoved) killCount++;
+                        }
+                        else if (src.EntryType == BattleCombatLogEntryType.Damage)
+                        {
+                            totalDamage += src.Amount > 0 ? src.Amount : ComputeDamageDelta(src.TargetHpHistory, src.TargetPreview);
+                            if (src.TargetRemoved) killCount++;
+                        }
+                        else if (src.EntryType == BattleCombatLogEntryType.DestroyedByMark ||
+                                 src.EntryType == BattleCombatLogEntryType.OccupantRemoved)
+                        {
+                            killCount++;
+                        }
+                    }
+                }
+            }
+
+            var parts = new List<string>(3);
+            if (actionCount > 0) parts.Add(After333Localization.Tf("battle.row_actions", actionCount));
+            if (totalDamage > 0) parts.Add(After333Localization.Tf("battle.row_damage", totalDamage));
+            if (killCount > 0) parts.Add(After333Localization.Tf("battle.row_kills", killCount));
+            divider.CollapsedSummaryText = parts.Count > 0
+                ? $"{divider.PrimaryText} — {string.Join(" · ", parts)}"
+                : After333Localization.Tf("battle.row_collapsed", divider.PrimaryText);
+        }
+
         private static List<CombatLogCompactRowModel> ApplyTurnFoldingAndSummaries(
             List<CombatLogCompactRowModel> rows,
             IReadOnlyList<BattleCombatLogEntryDto> entries,
@@ -789,47 +861,7 @@ namespace Project333.Runtime.Presentation.Battle
             void FlushTurn()
             {
                 if (currentDivider == null) return;
-                var actionCount = 0;
-                var totalDamage = 0;
-                var killCount = 0;
-                for (var r = 0; r < currentTurnRows.Count; r++)
-                {
-                    var item = currentTurnRows[r];
-                    if (item.Kind != CombatLogRowKind.Normal) continue;
-                    if (!item.IsSubRow) actionCount++;
-                    if (entries != null && item.SourceIndex >= 0 && item.SourceIndex < entries.Count)
-                    {
-                        var src = entries[item.SourceIndex];
-                        if (src != null)
-                        {
-                            if (src.EntryType == BattleCombatLogEntryType.Attack)
-                            {
-                                totalDamage += ComputeDamageDelta(src.TargetHpHistory, src.TargetPreview);
-                                totalDamage += ComputeDamageDelta(src.SourceHpHistory, src.SourcePreview);
-                                if (src.TargetRemoved) killCount++;
-                                if (src.SourceRemoved) killCount++;
-                            }
-                            else if (src.EntryType == BattleCombatLogEntryType.Damage)
-                            {
-                                totalDamage += src.Amount > 0 ? src.Amount : ComputeDamageDelta(src.TargetHpHistory, src.TargetPreview);
-                                if (src.TargetRemoved) killCount++;
-                            }
-                            else if (src.EntryType == BattleCombatLogEntryType.DestroyedByMark ||
-                                     src.EntryType == BattleCombatLogEntryType.OccupantRemoved)
-                            {
-                                killCount++;
-                            }
-                        }
-                    }
-                }
-
-                var parts = new List<string>(3);
-                if (actionCount > 0) parts.Add(After333Localization.Tf("battle.row_actions", actionCount));
-                if (totalDamage > 0) parts.Add(After333Localization.Tf("battle.row_damage", totalDamage));
-                if (killCount > 0) parts.Add(After333Localization.Tf("battle.row_kills", killCount));
-                currentDivider.CollapsedSummaryText = parts.Count > 0
-                    ? $"{currentDivider.PrimaryText} — {string.Join(" · ", parts)}"
-                    : After333Localization.Tf("battle.row_collapsed", currentDivider.PrimaryText);
+                PopulateTurnDividerSummary(currentDivider, currentTurnRows, 0, entries);
 
                 var isCollapsed = collapsedTurnKeys != null &&
                                   !string.IsNullOrEmpty(currentDivider.TurnGroupKey) &&
@@ -1518,7 +1550,7 @@ namespace Project333.Runtime.Presentation.Battle
                     row.Icon = CombatLogRowIcon.Shield;
                     row.PrimaryText = coloredTarget;
                     row.BadgeText = After333Localization.T("battle.keyword_endure");
-                    row.BadgeColor = GoldColor;
+                    row.BadgeColor = DefenseBadgeColor;
                     return row;
 
                 case BattleCombatLogEntryType.TimedBombCountdown:
@@ -1703,7 +1735,7 @@ namespace Project333.Runtime.Presentation.Battle
                 else if (entry.SourceDamagePrevented)
                 {
                     row.SourceBadgeText = After333Localization.T("battle.row_blocked");
-                    row.SourceBadgeColor = SubtleBadgeColor;
+                    row.SourceBadgeColor = DefenseBadgeColor;
                 }
                 else
                 {
@@ -1790,7 +1822,7 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 // User decision 2026-12-08: an Invincible stop shows "무적" (like its popup); others keep "방어".
                 row.BadgeText = After333Localization.T(invinciblePrevented ? "battle.keyword_invincible" : "battle.row_blocked") + triggerSuffix;
-                row.BadgeColor = SubtleBadgeColor;
+                row.BadgeColor = DefenseBadgeColor;
                 return;
             }
 
@@ -1951,6 +1983,379 @@ namespace Project333.Runtime.Presentation.Battle
         {
             if (entry.Sequence > 0) return "seq:" + entry.Sequence;
             return $"{(int)entry.EntryType}:{entry.TurnNumber}:{(int)entry.SourceOwnerId}:{entry.SourceCardId}:{(int)entry.TargetOwnerId}:{entry.TargetCardId}:{entry.Amount}:{entry.TriggerIndex}:{fallbackLine}";
+        }
+    }
+
+    /// <summary>
+    /// Turn-segment incremental builder for <see cref="CombatLogCompactRowModel"/>.
+    /// Partitions entries strictly along TurnStarted / BattleStarted / BattleEnded boundaries
+    /// (which never merge or group across boundaries) and reuses unchanged historical segments
+    /// across appends, leading trims, and turn-collapse toggles while producing identical models.
+    /// </summary>
+    public sealed class CombatLogCompactRowIncrementalBuilder
+    {
+        private readonly struct EntryFingerprint : IEquatable<EntryFingerprint>
+        {
+            public readonly BattleCombatLogEntryDto Reference;
+            public readonly long Sequence;
+            public readonly BattleCombatLogEntryType EntryType;
+            public readonly int TurnNumber;
+            public readonly PlayerId SourceOwnerId;
+            public readonly PlayerId TargetOwnerId;
+            public readonly string SourceCardId;
+            public readonly string TargetCardId;
+            public readonly int Amount;
+            public readonly int TriggerIndex;
+            public readonly int TriggerCount;
+            public readonly bool SourceRemoved;
+            public readonly bool TargetRemoved;
+            public readonly bool TargetDamagePrevented;
+            public readonly bool IsDraw;
+            public readonly bool HasCounterattack;
+            public readonly BattleValueChangeCause ValueCause;
+            public readonly int SourceHpCount;
+            public readonly int TargetHpCount;
+            public readonly int SourceHpLast;
+            public readonly int TargetHpLast;
+            public readonly int SourcePreviewHp;
+            public readonly int TargetPreviewHp;
+            public readonly int TargetPreviewsCount;
+            public readonly string FallbackLine;
+
+            public EntryFingerprint(BattleCombatLogEntryDto entry, string fallbackLine)
+            {
+                Reference = entry;
+                FallbackLine = fallbackLine ?? string.Empty;
+                if (entry == null)
+                {
+                    Sequence = 0;
+                    EntryType = default;
+                    TurnNumber = 0;
+                    SourceOwnerId = default;
+                    TargetOwnerId = default;
+                    SourceCardId = string.Empty;
+                    TargetCardId = string.Empty;
+                    Amount = 0;
+                    TriggerIndex = 0;
+                    TriggerCount = 0;
+                    SourceRemoved = false;
+                    TargetRemoved = false;
+                    TargetDamagePrevented = false;
+                    IsDraw = false;
+                    HasCounterattack = false;
+                    ValueCause = default;
+                    SourceHpCount = 0;
+                    TargetHpCount = 0;
+                    SourceHpLast = 0;
+                    TargetHpLast = 0;
+                    SourcePreviewHp = int.MinValue;
+                    TargetPreviewHp = int.MinValue;
+                    TargetPreviewsCount = 0;
+                    return;
+                }
+
+                Sequence = entry.Sequence;
+                EntryType = entry.EntryType;
+                TurnNumber = entry.TurnNumber;
+                SourceOwnerId = entry.SourceOwnerId;
+                TargetOwnerId = entry.TargetOwnerId;
+                SourceCardId = entry.SourceCardId ?? string.Empty;
+                TargetCardId = entry.TargetCardId ?? string.Empty;
+                Amount = entry.Amount;
+                TriggerIndex = entry.TriggerIndex;
+                TriggerCount = entry.TriggerCount;
+                SourceRemoved = entry.SourceRemoved;
+                TargetRemoved = entry.TargetRemoved;
+                TargetDamagePrevented = entry.TargetDamagePrevented;
+                IsDraw = entry.IsDraw;
+                HasCounterattack = entry.HasCounterattack;
+                ValueCause = entry.ValueCause;
+                SourceHpCount = entry.SourceHpHistory != null ? entry.SourceHpHistory.Count : 0;
+                TargetHpCount = entry.TargetHpHistory != null ? entry.TargetHpHistory.Count : 0;
+                SourceHpLast = SourceHpCount > 0 ? entry.SourceHpHistory[SourceHpCount - 1] : 0;
+                TargetHpLast = TargetHpCount > 0 ? entry.TargetHpHistory[TargetHpCount - 1] : 0;
+                SourcePreviewHp = entry.SourcePreview != null ? entry.SourcePreview.Hp : int.MinValue;
+                TargetPreviewHp = entry.TargetPreview != null ? entry.TargetPreview.Hp : int.MinValue;
+                TargetPreviewsCount = entry.TargetPreviews != null ? entry.TargetPreviews.Count : 0;
+            }
+
+            public bool Matches(BattleCombatLogEntryDto entry, string fallbackLine)
+            {
+                if (!ReferenceEquals(Reference, entry)) return false;
+                if (!string.Equals(FallbackLine, fallbackLine ?? string.Empty, StringComparison.Ordinal)) return false;
+                if (entry == null) return true;
+
+                var srcHpCount = entry.SourceHpHistory != null ? entry.SourceHpHistory.Count : 0;
+                var tgtHpCount = entry.TargetHpHistory != null ? entry.TargetHpHistory.Count : 0;
+                var srcHpLast = srcHpCount > 0 ? entry.SourceHpHistory[srcHpCount - 1] : 0;
+                var tgtHpLast = tgtHpCount > 0 ? entry.TargetHpHistory[tgtHpCount - 1] : 0;
+                var srcPrevHp = entry.SourcePreview != null ? entry.SourcePreview.Hp : int.MinValue;
+                var tgtPrevHp = entry.TargetPreview != null ? entry.TargetPreview.Hp : int.MinValue;
+                var tgtPrevsCount = entry.TargetPreviews != null ? entry.TargetPreviews.Count : 0;
+
+                return Sequence == entry.Sequence &&
+                       EntryType == entry.EntryType &&
+                       TurnNumber == entry.TurnNumber &&
+                       SourceOwnerId == entry.SourceOwnerId &&
+                       TargetOwnerId == entry.TargetOwnerId &&
+                       Amount == entry.Amount &&
+                       TriggerIndex == entry.TriggerIndex &&
+                       TriggerCount == entry.TriggerCount &&
+                       SourceRemoved == entry.SourceRemoved &&
+                       TargetRemoved == entry.TargetRemoved &&
+                       TargetDamagePrevented == entry.TargetDamagePrevented &&
+                       IsDraw == entry.IsDraw &&
+                       HasCounterattack == entry.HasCounterattack &&
+                       ValueCause == entry.ValueCause &&
+                       SourceHpCount == srcHpCount &&
+                       TargetHpCount == tgtHpCount &&
+                       SourceHpLast == srcHpLast &&
+                       TargetHpLast == tgtHpLast &&
+                       SourcePreviewHp == srcPrevHp &&
+                       TargetPreviewHp == tgtPrevHp &&
+                       TargetPreviewsCount == tgtPrevsCount &&
+                       string.Equals(SourceCardId, entry.SourceCardId ?? string.Empty, StringComparison.Ordinal) &&
+                       string.Equals(TargetCardId, entry.TargetCardId ?? string.Empty, StringComparison.Ordinal);
+            }
+
+            public bool Equals(EntryFingerprint other) =>
+                ReferenceEquals(Reference, other.Reference) &&
+                Sequence == other.Sequence &&
+                EntryType == other.EntryType &&
+                string.Equals(FallbackLine, other.FallbackLine, StringComparison.Ordinal);
+        }
+
+        private sealed class CachedSegment
+        {
+            public int StartIndex;
+            public EntryFingerprint[] Fingerprints;
+            public List<CombatLogCompactRowModel> UnfoldedRows;
+            public bool HasDivider;
+            public string DividerTurnGroupKey;
+            public bool Claimed;
+        }
+
+        private readonly List<(int start, int endExclusive)> _segmentRanges = new List<(int, int)>(24);
+        private List<CachedSegment> _cachedSegments = new List<CachedSegment>(24);
+        private List<CachedSegment> _nextSegments = new List<CachedSegment>(24);
+        private readonly Dictionary<BattleCombatLogEntryDto, CachedSegment> _lookupByFirstRef =
+            new Dictionary<BattleCombatLogEntryDto, CachedSegment>(24);
+        private readonly List<CombatLogCompactRowModel> _outputRows = new List<CombatLogCompactRowModel>(128);
+        private GameLanguage _cachedLanguage = (GameLanguage)(-1);
+
+        internal int SegmentsReusedCount { get; private set; }
+        internal int SegmentsBuiltCount { get; private set; }
+
+        public void Clear()
+        {
+            _cachedSegments.Clear();
+            _nextSegments.Clear();
+            _lookupByFirstRef.Clear();
+            _segmentRanges.Clear();
+            _outputRows.Clear();
+            _cachedLanguage = (GameLanguage)(-1);
+        }
+
+        public List<CombatLogCompactRowModel> BuildRows(
+            IReadOnlyList<BattleCombatLogEntryDto> entries,
+            IReadOnlyList<string> fallbackLines,
+            Func<string, string> cardNameResolver,
+            Func<string, bool> isPowerUpkeepCard = null,
+            ISet<string> collapsedTurnKeys = null)
+        {
+            var count = Math.Max(entries != null ? entries.Count : 0, fallbackLines != null ? fallbackLines.Count : 0);
+            _outputRows.Clear();
+            if (count == 0)
+            {
+                _cachedSegments.Clear();
+                return _outputRows;
+            }
+
+            var currentLanguage = After333Localization.CurrentLanguage;
+            if (_cachedLanguage != currentLanguage)
+            {
+                _cachedSegments.Clear();
+                _cachedLanguage = currentLanguage;
+            }
+
+            _segmentRanges.Clear();
+            var segStart = 0;
+            for (var i = 1; i < count; i++)
+            {
+                var entry = entries != null && i < entries.Count ? entries[i] : null;
+                if (CombatLogCompactRowModel.IsSegmentBoundary(entry))
+                {
+                    _segmentRanges.Add((segStart, i));
+                    segStart = i;
+                }
+            }
+            _segmentRanges.Add((segStart, count));
+
+            _lookupByFirstRef.Clear();
+            for (var i = 0; i < _cachedSegments.Count; i++)
+            {
+                var seg = _cachedSegments[i];
+                seg.Claimed = false;
+                if (seg.Fingerprints.Length > 0 && seg.Fingerprints[0].Reference != null &&
+                    !_lookupByFirstRef.ContainsKey(seg.Fingerprints[0].Reference))
+                {
+                    _lookupByFirstRef.Add(seg.Fingerprints[0].Reference, seg);
+                }
+            }
+
+            _nextSegments.Clear();
+            for (var s = 0; s < _segmentRanges.Count; s++)
+            {
+                var (start, endExclusive) = _segmentRanges[s];
+                var len = endExclusive - start;
+                var firstEntry = entries != null && start < entries.Count ? entries[start] : null;
+                CachedSegment matched = null;
+
+                if (firstEntry != null &&
+                    _lookupByFirstRef.TryGetValue(firstEntry, out var candidate) &&
+                    !candidate.Claimed &&
+                    SegmentMatches(candidate, entries, fallbackLines, start, len))
+                {
+                    matched = candidate;
+                }
+                else if (firstEntry == null)
+                {
+                    for (var c = 0; c < _cachedSegments.Count; c++)
+                    {
+                        var fallbackCandidate = _cachedSegments[c];
+                        if (!fallbackCandidate.Claimed &&
+                            SegmentMatches(fallbackCandidate, entries, fallbackLines, start, len))
+                        {
+                            matched = fallbackCandidate;
+                            break;
+                        }
+                    }
+                }
+
+                if (matched != null)
+                {
+                    matched.Claimed = true;
+                    var delta = start - matched.StartIndex;
+                    if (delta != 0)
+                    {
+                        var rows = matched.UnfoldedRows;
+                        for (var r = 0; r < rows.Count; r++)
+                        {
+                            if (rows[r].SourceIndex >= 0)
+                            {
+                                rows[r].SourceIndex += delta;
+                            }
+                        }
+                        matched.StartIndex = start;
+                    }
+                    SegmentsReusedCount++;
+                    _nextSegments.Add(matched);
+                }
+                else
+                {
+                    SegmentsBuiltCount++;
+                    _nextSegments.Add(BuildSegment(entries, fallbackLines, start, endExclusive, cardNameResolver, isPowerUpkeepCard));
+                }
+            }
+
+            // Swap cached segment buffers cleanly without allocation.
+            var swap = _cachedSegments;
+            _cachedSegments = _nextSegments;
+            _nextSegments = swap;
+            _nextSegments.Clear();
+            _lookupByFirstRef.Clear();
+
+            for (var s = 0; s < _cachedSegments.Count; s++)
+            {
+                var seg = _cachedSegments[s];
+                var rows = seg.UnfoldedRows;
+                if (rows.Count == 0) continue;
+
+                if (seg.HasDivider)
+                {
+                    var divider = rows[0];
+                    var isCollapsed = collapsedTurnKeys != null &&
+                                      !string.IsNullOrEmpty(seg.DividerTurnGroupKey) &&
+                                      collapsedTurnKeys.Contains(seg.DividerTurnGroupKey);
+                    divider.IsTurnCollapsed = isCollapsed;
+                    _outputRows.Add(divider);
+                    if (!isCollapsed)
+                    {
+                        for (var r = 1; r < rows.Count; r++)
+                        {
+                            _outputRows.Add(rows[r]);
+                        }
+                    }
+                }
+                else
+                {
+                    for (var r = 0; r < rows.Count; r++)
+                    {
+                        _outputRows.Add(rows[r]);
+                    }
+                }
+            }
+
+            return _outputRows;
+        }
+
+        private static bool SegmentMatches(
+            CachedSegment segment,
+            IReadOnlyList<BattleCombatLogEntryDto> entries,
+            IReadOnlyList<string> fallbackLines,
+            int start,
+            int length)
+        {
+            if (segment.Fingerprints == null || segment.Fingerprints.Length != length) return false;
+            for (var i = 0; i < length; i++)
+            {
+                var idx = start + i;
+                var entry = entries != null && idx < entries.Count ? entries[idx] : null;
+                var fallback = fallbackLines != null && idx < fallbackLines.Count ? fallbackLines[idx] : string.Empty;
+                if (!segment.Fingerprints[i].Matches(entry, fallback)) return false;
+            }
+
+            return true;
+        }
+
+        private static CachedSegment BuildSegment(
+            IReadOnlyList<BattleCombatLogEntryDto> entries,
+            IReadOnlyList<string> fallbackLines,
+            int start,
+            int endExclusive,
+            Func<string, string> cardNameResolver,
+            Func<string, bool> isPowerUpkeepCard)
+        {
+            var length = endExclusive - start;
+            var fingerprints = new EntryFingerprint[length];
+            for (var i = 0; i < length; i++)
+            {
+                var idx = start + i;
+                var entry = entries != null && idx < entries.Count ? entries[idx] : null;
+                var fallback = fallbackLines != null && idx < fallbackLines.Count ? fallbackLines[idx] : string.Empty;
+                fingerprints[i] = new EntryFingerprint(entry, fallback);
+            }
+
+            var rows = new List<CombatLogCompactRowModel>(Math.Min(length, 16));
+            CombatLogCompactRowModel.BuildRangeRows(
+                entries, fallbackLines, start, endExclusive, cardNameResolver, isPowerUpkeepCard, rows);
+
+            var hasDivider = rows.Count > 0 && rows[0].Kind == CombatLogRowKind.TurnDivider;
+            var dividerKey = string.Empty;
+            if (hasDivider)
+            {
+                dividerKey = rows[0].TurnGroupKey ?? string.Empty;
+                CombatLogCompactRowModel.PopulateTurnDividerSummary(rows[0], rows, 1, entries);
+            }
+
+            return new CachedSegment
+            {
+                StartIndex = start,
+                Fingerprints = fingerprints,
+                UnfoldedRows = rows,
+                HasDivider = hasDivider,
+                DividerTurnGroupKey = dividerKey,
+            };
         }
     }
 }

@@ -44,10 +44,14 @@ namespace Project333.Runtime.Presentation.Battle
         private const float CheonraJimangNetFramesPerSecond = 6f;
         private static readonly Vector2 DefaultOccupantVisualLiftOffset = new Vector2(0f, 60f);
         private static readonly Vector2 DefaultOccupantVisualReferenceTileSize = new Vector2(80f, 80f);
-        private static readonly Color PhysicalMeleeAttackIconColor = new Color(0.96f, 0.22f, 0.18f, 1f);
+        private static readonly Color PhysicalAttackIconColor = new Color(0.96f, 0.22f, 0.18f, 1f);
         private static readonly Color MagicAttackIconColor = new Color(0.22f, 0.62f, 1f, 1f);
         public static readonly Color SpellPowerStatTextColor = MagicAttackIconColor;
-        private static readonly Color PhysicalRangedAttackIconColor = new Color(0.96f, 0.83f, 0.46f, 1f);
+        public static readonly Color StatAttackBuffedTextColor = new Color(0.56f, 0.98f, 0.42f, 1f);
+        public static readonly Color StatAttackDebuffedTextColor = new Color(1f, 0.36f, 0.34f, 1f);
+        public static readonly Color StatHpDamagedTextColor = new Color(1f, 0.68f, 0.24f, 1f);
+        public static readonly Color StatHpCriticalTextColor = new Color(1f, 0.34f, 0.32f, 1f);
+        private static readonly Color FixedAttackIconColor = new Color(1f, 0.84f, 0.16f, 1f);
         private static readonly Color NeutralAttackIconColor = new Color(0.9f, 0.9f, 0.96f, 1f);
 
         private static RectTransform s_previewOverlayRoot;
@@ -238,6 +242,7 @@ namespace Project333.Runtime.Presentation.Battle
         private Vector3 _baseScale = Vector3.one;
         private string _lastVisualCardId = string.Empty;
         private string _lastVisualRuntimeId = string.Empty;
+        private string _lastVisualWeaponKey = string.Empty;
         private Sprite _lastVisualSprite;
         private RuntimeAnimatorController _lastVisualController;
         private string _lastVisualControllerName = string.Empty;
@@ -249,6 +254,7 @@ namespace Project333.Runtime.Presentation.Battle
         private HidingStatusVfx _hidingStatusVfx;
         private ClosedDoorTrainingVfx _closedDoorTrainingVfx;
         private ActionDebuffStatusVfx _actionDebuffStatusVfx;
+        private OccupantGroundShadow _groundShadow;
         private Animator _frozenBodyAnimator;
         private RuntimeAnimatorController _frozenBodyController;
         private string _frozenBodyRuntimeId;
@@ -294,6 +300,12 @@ namespace Project333.Runtime.Presentation.Battle
         private TileLongPressRelay _longPressRelay;
         private RectTransform _interactionSurfaceRoot;
         private Image _interactionSurfaceImage;
+        private RectTransform _cachedSurfaceRefRect;
+        private Vector2 _cachedSurfaceRefPos;
+        private Vector2 _cachedSurfaceRefSize;
+        private int _cachedSurfaceParentChildCount = -1;
+        private bool _cachedSurfaceUseClick;
+        private bool _interactionSurfaceCacheValid;
         private RectTransform _cachedTileBackgroundRect;
         private Image _cachedTileBackgroundImage;
         private bool _textCacheValid;
@@ -304,9 +316,13 @@ namespace Project333.Runtime.Presentation.Battle
         private GameLanguage _cachedTextLanguage;
         private bool _statBarCacheValid;
         private int _cachedStatBarHp;
+        private int _cachedStatBarMaxHp;
         private int _cachedStatBarAttack;
+        private int _cachedStatBarBaselineAttack;
         private bool _cachedStatBarSpellPowerAmplified;
         private bool _cachedStatBarSuppressed;
+        private Color _cachedStatBarHpTextColor;
+        private Color _cachedStatBarAttackTextColor;
         private AttackType _cachedStatBarAttackType;
         private DamageType _cachedStatBarDamageType;
         private bool _cachedStatBarHasPhysDef;
@@ -340,6 +356,7 @@ namespace Project333.Runtime.Presentation.Battle
             Array.Empty<OccupantSpecialEffectTooltip>();
         private OccupantState _previewBoundOccupant;
         private BattleState _previewBoundBattle;
+        private GameLanguage _previewBoundLanguage;
         private float _nextPreviewTooltipRefreshTime;
 
         public float LongPressPreviewHoldSeconds => Mathf.Max(0.05f, _longPressPreviewHoldSeconds);
@@ -492,7 +509,7 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void LateUpdate()
         {
-            RefreshCore(refreshStatusVfx: false);
+            RefreshCore(refreshStatusVfx: false, useFrameSpellPowerCache: UnityEngine.Application.isPlaying);
             RecoverStuckTransientCombatAnimation();
             EnsureInteractionSurface();
             AdvanceSampledAnimation();
@@ -503,6 +520,7 @@ namespace Project333.Runtime.Presentation.Battle
             RefreshHidingStatusVfx();
             RefreshClosedDoorTrainingVfx();
             RefreshActionDebuffStatusVfx();
+            RefreshGroundShadow();
         }
 
         private void OnDestroy()
@@ -542,6 +560,13 @@ namespace Project333.Runtime.Presentation.Battle
                 if (UnityEngine.Application.isPlaying) Destroy(_defenseGuardVfx);
                 else DestroyImmediate(_defenseGuardVfx);
                 _defenseGuardVfx = null;
+            }
+            if (_groundShadow != null)
+            {
+                _groundShadow.Hide();
+                if (UnityEngine.Application.isPlaying) Destroy(_groundShadow);
+                else DestroyImmediate(_groundShadow);
+                _groundShadow = null;
             }
 
             if (_spellEffectCoroutine != null)
@@ -583,6 +608,7 @@ namespace Project333.Runtime.Presentation.Battle
                 if (UnityEngine.Application.isPlaying) Destroy(_piercingPreviewOverlay.gameObject);
                 else DestroyImmediate(_piercingPreviewOverlay.gameObject);
             }
+            DestroyStatusDurationObjects();
             HideCurrentCardPreview();
         }
 
@@ -765,6 +791,7 @@ namespace Project333.Runtime.Presentation.Battle
         }
 
         public string VisualRuntimeId => _lastVisualRuntimeId;
+        public OccupantGroundShadow GroundShadow => _groundShadow;
         internal Image OccupantVisualImage => _occupantVisualImage;
         internal RectTransform OccupantVisualRoot => _occupantVisualRoot;
         internal string VisualControllerName => _lastVisualControllerName;
@@ -836,6 +863,7 @@ namespace Project333.Runtime.Presentation.Battle
             _closedDoorTrainingVfx?.Cancel();
             _actionDebuffStatusVfx?.Cancel();
             _defenseGuardVfx?.Cancel();
+            _groundShadow?.Hide();
             ReleaseFrozenBodyPause();
             if (_cardTargetPulse != null) _cardTargetPulse.GetComponent<Image>().enabled = false;
             if (_piercingPreviewOverlay != null) _piercingPreviewOverlay.Hide();
@@ -1437,15 +1465,15 @@ namespace Project333.Runtime.Presentation.Battle
         [ContextMenu("Refresh")]
         public void Refresh()
         {
-            RefreshCore(refreshStatusVfx: true);
+            RefreshCore(refreshStatusVfx: true, useFrameSpellPowerCache: false);
         }
 
-        private void RefreshCore(bool refreshStatusVfx)
+        private void RefreshCore(bool refreshStatusVfx, bool useFrameSpellPowerCache = false)
         {
             RefreshOccupantVisual();
             RefreshFrozenBodyPause();
             RefreshPersistentMark();
-            RefreshOccupantStats();
+            RefreshOccupantStats(useFrameSpellPowerCache);
             RefreshTrapStatusMarker();
             RefreshText();
             RefreshTileBackgroundHighlight();
@@ -1456,7 +1484,53 @@ namespace Project333.Runtime.Presentation.Battle
                 RefreshClosedDoorTrainingVfx();
                 RefreshActionDebuffStatusVfx();
             }
+            RefreshGroundShadow();
             TryPlayPendingSummonPulse();
+        }
+
+        private void RefreshGroundShadow()
+        {
+            var occupant = _tileView == null ? null : _tileView.CurrentOccupant;
+            if (!isActiveAndEnabled || !UnityEngine.Application.isPlaying)
+            {
+                _groundShadow?.Hide();
+                return;
+            }
+
+            if (_groundShadow == null)
+            {
+                if (!OccupantGroundShadow.Enabled || !_isVisualActive || occupant == null ||
+                    _occupantVisualRoot == null || !_occupantVisualRoot.gameObject.activeInHierarchy)
+                {
+                    return;
+                }
+
+                _groundShadow = GetComponent<OccupantGroundShadow>();
+                if (_groundShadow == null)
+                {
+                    _groundShadow = gameObject.AddComponent<OccupantGroundShadow>();
+                }
+            }
+
+            var deathFade = 1f;
+            if (_isDeathPresentation)
+            {
+                var deathDuration = Mathf.Max(0.25f, GetDeathAnimationDurationSeconds());
+                var progress = Mathf.Clamp01((Time.realtimeSinceStartup - _deathPresentationStartedAt) / deathDuration);
+                deathFade = progress <= 0.60f ? 1f : Mathf.Clamp01(1f - (progress - 0.60f) / 0.35f);
+            }
+
+            var visualKey = string.IsNullOrEmpty(_lastVisualControllerName) ? _lastVisualCardId : _lastVisualControllerName;
+            _groundShadow.Refresh(
+                occupant,
+                _occupantVisualRoot,
+                _occupantVisualCanvas,
+                _occupantVisualImage,
+                _isVisualActive,
+                _isDeathPresentation,
+                deathFade,
+                visualKey,
+                _responsiveTileWidth);
         }
 
         private void RefreshDrainedStatusVfx()
@@ -1538,7 +1612,8 @@ namespace Project333.Runtime.Presentation.Battle
                     _actionDebuffStatusVfx = gameObject.AddComponent<ActionDebuffStatusVfx>();
             }
             _actionDebuffStatusVfx.Refresh(occupant, _occupantVisualRoot, _occupantVisualImage,
-                _isVisualActive, _isDeathPresentation, _lastVisualControllerName, _lastVisualCardId);
+                _isVisualActive, _isDeathPresentation, _lastVisualControllerName, _lastVisualCardId,
+                FindTileBackgroundRect(), _occupantStatRoot);
         }
 
         private bool ShouldPauseFrozenBody()
@@ -1708,6 +1783,41 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
 
+            var occupantCardId = _tileView == null ? string.Empty : _tileView.CurrentOccupantCardId;
+            var occupantRuntimeId = _tileView == null ? string.Empty : _tileView.CurrentOccupantRuntimeId;
+
+            if (!_isOccupied || string.IsNullOrWhiteSpace(occupantCardId) || string.IsNullOrWhiteSpace(occupantRuntimeId))
+            {
+                ClearVisual();
+                UpdateTextVisibility(false);
+                return;
+            }
+
+            var occupant = _tileView == null ? null : _tileView.CurrentOccupant;
+            var weaponVisualKey = ResolveMasterWeaponVisualKey(occupant);
+
+            // Fast path for steady-state occupied tiles during Play Mode: avoids per-frame
+            // asset/weapon/Canvas/SpriteRenderer re-checks across all 20 board tiles.
+            if (UnityEngine.Application.isPlaying &&
+                _isVisualActive &&
+                !_isDeathPresentation &&
+                occupant != null &&
+                _occupantVisualRoot != null &&
+                _occupantVisualRoot.gameObject.activeSelf &&
+                _occupantVisualImage != null &&
+                _occupantVisualAnimator != null &&
+                string.IsNullOrEmpty(_pendingBoardVisualCardId) &&
+                string.IsNullOrEmpty(_pendingMasterWeaponVisualKey) &&
+                _lastVisualWasDrained == occupant.IsDrained &&
+                string.Equals(_lastVisualCardId, occupantCardId, StringComparison.Ordinal) &&
+                string.Equals(_lastVisualRuntimeId, occupantRuntimeId, StringComparison.Ordinal) &&
+                string.Equals(_lastVisualWeaponKey, weaponVisualKey, StringComparison.Ordinal))
+            {
+                ApplyDrainedVisualBrightness(occupant.IsDrained);
+                UpdateTextVisibility(true);
+                return;
+            }
+
             AutoAssignBootstrapper();
             EnsureRuntimeVisualObjects();
             AutoAssignVisualReferences();
@@ -1720,20 +1830,9 @@ namespace Project333.Runtime.Presentation.Battle
 
             EnsureOccupantVisualCanvas();
 
-            var occupantCardId = _tileView == null ? string.Empty : _tileView.CurrentOccupantCardId;
-            var occupantRuntimeId = _tileView == null ? string.Empty : _tileView.CurrentOccupantRuntimeId;
-
-            if (!_isOccupied || string.IsNullOrWhiteSpace(occupantCardId) || string.IsNullOrWhiteSpace(occupantRuntimeId))
-            {
-                ClearVisual();
-                UpdateTextVisibility(false);
-                return;
-            }
-
             CardDefinitionAsset cardAsset = null;
             var hasCardAsset = _battleBootstrapper != null &&
                                _battleBootstrapper.TryGetCardDefinitionAsset(occupantCardId, out cardAsset);
-            var occupant = _tileView == null ? null : _tileView.CurrentOccupant;
 
             // 2026-12-11 (CC-20261211-03/04): in Play the unit's sheets load in the background. User decision:
             // a unit is not drawn at all (no stand-in card picture) until they are ready; the tile then redraws.
@@ -1796,20 +1895,25 @@ namespace Project333.Runtime.Presentation.Battle
                 _isVisualAlreadyCleared = false;
                 _lastVisualCardId = occupantCardId;
                 _lastVisualRuntimeId = occupantRuntimeId;
+                _lastVisualWeaponKey = weaponVisualKey;
                 _lastVisualSprite = boardSprite;
                 _lastVisualController = boardAnimatorController;
                 _lastVisualControllerName = boardAnimatorController == null ? string.Empty : boardAnimatorController.name;
                 BindVisual(boardSprite, boardAnimatorController, occupant);
                 _isVisualActive = true;
             }
-            else if (_isDeathPresentation && occupant.IsAlive && HasRevivedInPlace(occupant) && IsDeathPresentationFinished())
+            else
             {
-                // A render that arrives after the Death clip finishes restores a revived (소생) unit.
-                TryReviveFromDeathPresentation(occupantRuntimeId);
-            }
-            else if (!_isDeathPresentation && _lastVisualWasDrained != occupant.IsDrained && !ShouldPauseFrozenBody())
-            {
-                ApplyPassiveAnimationState(occupant);
+                _lastVisualWeaponKey = weaponVisualKey;
+                if (_isDeathPresentation && occupant.IsAlive && HasRevivedInPlace(occupant) && IsDeathPresentationFinished())
+                {
+                    // A render that arrives after the Death clip finishes restores a revived (소생) unit.
+                    TryReviveFromDeathPresentation(occupantRuntimeId);
+                }
+                else if (!_isDeathPresentation && _lastVisualWasDrained != occupant.IsDrained && !ShouldPauseFrozenBody())
+                {
+                    ApplyPassiveAnimationState(occupant);
+                }
             }
 
             ApplyDrainedVisualBrightness(occupant.IsDrained);
@@ -1817,7 +1921,7 @@ namespace Project333.Runtime.Presentation.Battle
             UpdateTextVisibility(true);
         }
 
-        private void RefreshOccupantStats()
+        private void RefreshOccupantStats(bool useFrameSpellPowerCache = false)
         {
             if (!_showOccupantStats || _isHiddenUntilBoardVisualLoads)
             {
@@ -1832,7 +1936,10 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
 
-            EnsureRuntimeVisualObjects();
+            if (_occupantVisualRoot == null)
+            {
+                EnsureRuntimeVisualObjects();
+            }
             EnsureRuntimeStatObjects();
 
             if (_occupantStatRoot == null)
@@ -1840,7 +1947,7 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
 
-            BindStatBar(occupant);
+            BindStatBar(occupant, useFrameSpellPowerCache);
             SetStatBarActive(true);
         }
 
@@ -1969,7 +2076,7 @@ namespace Project333.Runtime.Presentation.Battle
             PlayIdleAnimation();
         }
 
-        private void BindStatBar(OccupantState occupant)
+        private void BindStatBar(OccupantState occupant, bool useFrameSpellPowerCache = false)
         {
             if (_occupantStatHeartImage == null || _occupantStatHpText == null || _occupantStatAttackTypeImage == null || _occupantStatAttackText == null)
             {
@@ -1988,7 +2095,7 @@ namespace Project333.Runtime.Presentation.Battle
                 : _occupantStatIconColor;
             var attackIconColor = shouldUseSuppressedStatColors
                 ? _occupantStatErasureIconColor
-                : GetAttackIconColor(occupant.AttackType, occupant.DamageType);
+                : GetAttackIconColor(occupant.DamageType);
 
             var hp = _presentedHpRuntimeId != null &&
                 string.Equals(_presentedHpRuntimeId, occupant.RuntimeId, StringComparison.Ordinal) &&
@@ -1996,6 +2103,8 @@ namespace Project333.Runtime.Presentation.Battle
                 string.Equals(_presentedHpRuntimeId, _tileView?.CurrentOccupantRuntimeId, StringComparison.Ordinal)
                 ? _presentedHp : occupant.CurrentHp;
             var clampedHp = Mathf.Max(0, hp);
+            var effectiveMaxHp = Mathf.Max(1, occupant.MaxHp);
+            var baselineAttack = Mathf.Max(0, occupant.OriginalAttack);
 
             var battleState = _attackIndicatorBattleState;
             if (battleState == null)
@@ -2007,22 +2116,50 @@ namespace Project333.Runtime.Presentation.Battle
             var attackValue = ResolveOccupantAttackStatValue(
                 occupant,
                 battleState,
-                out var isSpellPowerAmplified);
+                out var isSpellPowerAmplified,
+                useFrameSpellPowerCache || s_boardPresentSpellPowerScopeDepth > 0);
+            var resolvedHpTextColor = ResolveOccupantHpStatColor(
+                clampedHp,
+                effectiveMaxHp,
+                shouldUseSuppressedStatColors,
+                _occupantStatTextColor,
+                _occupantStatErasureTextColor);
+            var resolvedAttackTextColor = ResolveOccupantAttackStatColor(
+                attackValue,
+                baselineAttack,
+                isSpellPowerAmplified,
+                shouldUseSuppressedStatColors,
+                _occupantStatTextColor,
+                _occupantStatErasureTextColor);
 
             var hasPhysicalDefense = _showDefenseIcons && occupant.EffectivePhysicalDefense > 0;
             var hasMagicDefense = _showDefenseIcons && occupant.EffectiveMagicDefense > 0;
             var weaponDurability = occupant.Kind == OccupantKind.Master && occupant.HasEquippedWeapon
                 ? occupant.EquippedWeaponDurability
                 : 0;
+            ResolveDisplayedStatusDurations(
+                occupant,
+                out var stunTurns,
+                out var freezeTurns,
+                out var sealTurns,
+                out var closedDoorTurns);
+            var isAttackReadyVisible = _showAttackReadyIndicator &&
+                OccupantAttackReadiness.ShouldShow(_attackIndicatorBattleState, occupant);
+            var hasAnyTimedStatus = stunTurns > 0 || freezeTurns > 0 || sealTurns > 0 || closedDoorTurns > 0;
+            var attackReadyForLayout = hasAnyTimedStatus && isAttackReadyVisible;
             var facingScaleX = GetOccupantFacingScaleX();
             var responsiveTileScale = GetResponsiveTileScale();
 
             var statBarChanged =
                 !_statBarCacheValid ||
                 _cachedStatBarHp != clampedHp ||
+                _cachedStatBarMaxHp != effectiveMaxHp ||
                 _cachedStatBarAttack != attackValue ||
+                _cachedStatBarBaselineAttack != baselineAttack ||
                 _cachedStatBarSpellPowerAmplified != isSpellPowerAmplified ||
                 _cachedStatBarSuppressed != shouldUseSuppressedStatColors ||
+                _cachedStatBarHpTextColor != resolvedHpTextColor ||
+                _cachedStatBarAttackTextColor != resolvedAttackTextColor ||
                 _cachedStatBarAttackType != occupant.AttackType ||
                 _cachedStatBarDamageType != occupant.DamageType ||
                 _cachedStatBarWeaponDurability != weaponDurability ||
@@ -2031,6 +2168,11 @@ namespace Project333.Runtime.Presentation.Battle
                 _cachedStatBarHasMagDef != hasMagicDefense ||
                 _cachedStatBarPhysIconObj != _physicalDefenseIcon ||
                 _cachedStatBarMagIconObj != _magicDefenseIcon ||
+                _cachedStatBarStunTurns != stunTurns ||
+                _cachedStatBarFreezeTurns != freezeTurns ||
+                _cachedStatBarSealTurns != sealTurns ||
+                _cachedStatBarClosedDoorTurns != closedDoorTurns ||
+                _cachedStatBarAttackReadyForLayout != attackReadyForLayout ||
                 !Mathf.Approximately(_cachedStatBarFacingScaleX, facingScaleX) ||
                 !Mathf.Approximately(_cachedStatBarResponsiveTileScale, responsiveTileScale) ||
                 !Mathf.Approximately(_cachedStatBarVisualScaleMultiplier, _occupantVisualScaleMultiplier) ||
@@ -2074,7 +2216,8 @@ namespace Project333.Runtime.Presentation.Battle
 
                 RefreshDefenseIconState(occupant);
                 RefreshWeaponDurabilityState(occupant);
-                ApplyStatBarLayout(barColor);
+                RefreshStatusDurationState(stunTurns, freezeTurns, sealTurns, closedDoorTurns);
+                ApplyStatBarLayout(barColor, isAttackReadyVisible);
 
                 if (_occupantStatHeartImage.color != iconColor)
                 {
@@ -2089,12 +2232,11 @@ namespace Project333.Runtime.Presentation.Battle
                     _occupantStatAttackTypeImage.color = attackIconColor;
                 }
 
-                if (_occupantStatHpText.color != textColor)
+                if (_occupantStatHpText.color != resolvedHpTextColor)
                 {
-                    _occupantStatHpText.color = textColor;
+                    _occupantStatHpText.color = resolvedHpTextColor;
                 }
 
-                var resolvedAttackTextColor = isSpellPowerAmplified ? SpellPowerStatTextColor : textColor;
                 if (_occupantStatAttackText.color != resolvedAttackTextColor)
                 {
                     _occupantStatAttackText.color = resolvedAttackTextColor;
@@ -2102,9 +2244,13 @@ namespace Project333.Runtime.Presentation.Battle
 
                 _statBarCacheValid = true;
                 _cachedStatBarHp = clampedHp;
+                _cachedStatBarMaxHp = effectiveMaxHp;
                 _cachedStatBarAttack = attackValue;
+                _cachedStatBarBaselineAttack = baselineAttack;
                 _cachedStatBarSpellPowerAmplified = isSpellPowerAmplified;
                 _cachedStatBarSuppressed = shouldUseSuppressedStatColors;
+                _cachedStatBarHpTextColor = resolvedHpTextColor;
+                _cachedStatBarAttackTextColor = resolvedAttackTextColor;
                 _cachedStatBarAttackType = occupant.AttackType;
                 _cachedStatBarDamageType = occupant.DamageType;
                 _cachedStatBarWeaponDurability = weaponDurability;
@@ -2113,6 +2259,11 @@ namespace Project333.Runtime.Presentation.Battle
                 _cachedStatBarHasMagDef = hasMagicDefense;
                 _cachedStatBarPhysIconObj = _physicalDefenseIcon;
                 _cachedStatBarMagIconObj = _magicDefenseIcon;
+                _cachedStatBarStunTurns = stunTurns;
+                _cachedStatBarFreezeTurns = freezeTurns;
+                _cachedStatBarSealTurns = sealTurns;
+                _cachedStatBarClosedDoorTurns = closedDoorTurns;
+                _cachedStatBarAttackReadyForLayout = attackReadyForLayout;
                 _cachedStatBarFacingScaleX = facingScaleX;
                 _cachedStatBarResponsiveTileScale = responsiveTileScale;
                 _cachedStatBarVisualScaleMultiplier = _occupantVisualScaleMultiplier;
@@ -2129,16 +2280,95 @@ namespace Project333.Runtime.Presentation.Battle
                 _cachedStatBarColor = barColor;
             }
 
-            SetAttackReadyIndicatorActive(_showAttackReadyIndicator &&
-                OccupantAttackReadiness.ShouldShow(_attackIndicatorBattleState, occupant));
+            SetAttackReadyIndicatorActive(isAttackReadyVisible);
             SetHuanShuStatusIconActive(
                 _showHuanShuStatusIcon && occupant.IsUnderHuanShu);
+        }
+
+        private static BattleState s_cachedSpellPowerBattleState;
+        private static int s_cachedSpellPowerFrame = -1;
+        private static bool s_hasCachedPlayerSpellPower;
+        private static int s_cachedPlayerSpellPower;
+        private static bool s_hasCachedAiSpellPower;
+        private static int s_cachedAiSpellPower;
+        private static int s_boardPresentSpellPowerScopeDepth;
+
+        internal static int SpellPowerScanCount { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        internal static void ResetSpellPowerCacheForTests()
+        {
+            s_cachedSpellPowerBattleState = null;
+            s_cachedSpellPowerFrame = -1;
+            s_hasCachedPlayerSpellPower = false;
+            s_cachedPlayerSpellPower = 0;
+            s_hasCachedAiSpellPower = false;
+            s_cachedAiSpellPower = 0;
+            s_boardPresentSpellPowerScopeDepth = 0;
+            SpellPowerScanCount = 0;
+        }
+
+        internal static void BeginBoardPresentSpellPowerScope(BattleState battleState)
+        {
+            s_boardPresentSpellPowerScopeDepth++;
+            s_cachedSpellPowerBattleState = battleState;
+            s_cachedSpellPowerFrame = Time.frameCount;
+            s_hasCachedPlayerSpellPower = false;
+            s_hasCachedAiSpellPower = false;
+        }
+
+        internal static void EndBoardPresentSpellPowerScope()
+        {
+            if (s_boardPresentSpellPowerScopeDepth > 0)
+            {
+                s_boardPresentSpellPowerScopeDepth--;
+            }
+        }
+
+        private static int ResolveSpellPowerTotal(BattleState battleState, PlayerId ownerId, bool useFrameCache)
+        {
+            if (!useFrameCache)
+            {
+                SpellPowerScanCount++;
+                return Project333.Runtime.Application.Services.SpellPowerRules.GetTotal(battleState, ownerId);
+            }
+
+            var frame = Time.frameCount;
+            if (!ReferenceEquals(s_cachedSpellPowerBattleState, battleState) || s_cachedSpellPowerFrame != frame)
+            {
+                s_cachedSpellPowerBattleState = battleState;
+                s_cachedSpellPowerFrame = frame;
+                s_hasCachedPlayerSpellPower = false;
+                s_hasCachedAiSpellPower = false;
+            }
+
+            if (ownerId == PlayerId.Player)
+            {
+                if (!s_hasCachedPlayerSpellPower)
+                {
+                    SpellPowerScanCount++;
+                    s_cachedPlayerSpellPower = Project333.Runtime.Application.Services.SpellPowerRules.GetTotal(battleState, PlayerId.Player);
+                    s_hasCachedPlayerSpellPower = true;
+                }
+
+                return s_cachedPlayerSpellPower;
+            }
+
+            if (!s_hasCachedAiSpellPower)
+            {
+                SpellPowerScanCount++;
+                s_cachedAiSpellPower = Project333.Runtime.Application.Services.SpellPowerRules.GetTotal(battleState, PlayerId.AI);
+                s_hasCachedAiSpellPower = true;
+            }
+
+            return s_cachedAiSpellPower;
         }
 
         private static int ResolveOccupantAttackStatValue(
             OccupantState occupant,
             BattleState battleState,
-            out bool isSpellPowerAmplified)
+            out bool isSpellPowerAmplified,
+            bool useFrameSpellPowerCache = false)
         {
             isSpellPowerAmplified = false;
             if (occupant == null)
@@ -2156,7 +2386,7 @@ namespace Project333.Runtime.Presentation.Battle
                 !occupant.IsDrained &&
                 !occupant.IsSealbound)
             {
-                var spellPower = Project333.Runtime.Application.Services.SpellPowerRules.GetTotal(battleState, occupant.OwnerId);
+                var spellPower = ResolveSpellPowerTotal(battleState, occupant.OwnerId, useFrameSpellPowerCache);
                 if (spellPower > 0)
                 {
                     isSpellPowerAmplified = true;
@@ -2165,6 +2395,63 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             return baseAttack;
+        }
+
+        public static Color ResolveOccupantAttackStatColor(
+            int displayedAttack,
+            int baselineAttack,
+            bool isSpellPowerAmplified,
+            bool isSuppressed,
+            Color normalColor,
+            Color suppressedColor)
+        {
+            if (isSuppressed)
+            {
+                return suppressedColor;
+            }
+
+            if (isSpellPowerAmplified)
+            {
+                return SpellPowerStatTextColor;
+            }
+
+            if (displayedAttack > baselineAttack)
+            {
+                return StatAttackBuffedTextColor;
+            }
+
+            if (displayedAttack < baselineAttack)
+            {
+                return StatAttackDebuffedTextColor;
+            }
+
+            return normalColor;
+        }
+
+        public static Color ResolveOccupantHpStatColor(
+            int displayedHp,
+            int effectiveMaxHp,
+            bool isSuppressed,
+            Color normalColor,
+            Color suppressedColor)
+        {
+            if (isSuppressed)
+            {
+                return suppressedColor;
+            }
+
+            var safeMaxHp = Mathf.Max(1, effectiveMaxHp);
+            if (displayedHp >= safeMaxHp)
+            {
+                return normalColor;
+            }
+
+            if ((long)displayedHp * 4L <= safeMaxHp)
+            {
+                return StatHpCriticalTextColor;
+            }
+
+            return StatHpDamagedTextColor;
         }
 
         public static string FormatOccupantAttackStatText(
@@ -2214,10 +2501,12 @@ namespace Project333.Runtime.Presentation.Battle
             _closedDoorTrainingVfx?.Cancel();
             _actionDebuffStatusVfx?.Cancel();
             _defenseGuardVfx?.Cancel();
+            _groundShadow?.Hide();
             ClearPresentedHp();
             StopCharacterSound();
             _lastVisualCardId = string.Empty;
             _lastVisualRuntimeId = string.Empty;
+            _lastVisualWeaponKey = string.Empty;
             _lastVisualSprite = null;
             _lastVisualController = null;
             _lastVisualControllerName = string.Empty;
@@ -2269,6 +2558,7 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 _statBarCacheValid = false;
                 SetAttackReadyIndicatorActive(false);
+                HideStatusDurationBadges();
             }
             if (_occupantStatRoot == null)
             {
@@ -2322,6 +2612,7 @@ namespace Project333.Runtime.Presentation.Battle
             // Preserve the ground line and any current combat travel offset.
             _occupantVisualRoot.anchoredPosition += Vector2.up *
                 (_occupantVisualRoot.sizeDelta.y - previousHeight) * 0.5f;
+            RefreshGroundShadow();
         }
 
         private void PlayAnimationState(string stateName)
@@ -2544,7 +2835,10 @@ namespace Project333.Runtime.Presentation.Battle
                 _occupantVisualImage.sprite = sprite;
             }
 
-            _occupantVisualImage.enabled = true;
+            if (!_occupantVisualImage.enabled)
+            {
+                _occupantVisualImage.enabled = true;
+            }
         }
 
         private SpriteAnimationSequence CreateSpriteSequence(AnimationClip matchingClip, string stateName)
@@ -2649,8 +2943,16 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
 
-            _occupantVisualSpriteRenderer.enabled = true;
-            _occupantVisualSpriteRenderer.color = new Color(1f, 1f, 1f, 0f);
+            if (!_occupantVisualSpriteRenderer.enabled)
+            {
+                _occupantVisualSpriteRenderer.enabled = true;
+            }
+
+            var invisibleWhite = new Color(1f, 1f, 1f, 0f);
+            if (_occupantVisualSpriteRenderer.color != invisibleWhite)
+            {
+                _occupantVisualSpriteRenderer.color = invisibleWhite;
+            }
         }
 
         private void EnsureInteractionSurface()
@@ -2658,6 +2960,28 @@ namespace Project333.Runtime.Presentation.Battle
             if (_text == null)
             {
                 return;
+            }
+
+            if (UnityEngine.Application.isPlaying &&
+                _interactionSurfaceCacheValid &&
+                _interactionSurfaceRoot != null &&
+                _interactionSurfaceImage != null &&
+                _longPressRelay != null &&
+                _cachedSurfaceUseClick == _useTileImageClickSurface)
+            {
+                var refRect = FindTileBackgroundRect();
+                var parent = _interactionSurfaceRoot.parent;
+                var childCount = parent != null ? parent.childCount : -1;
+                if (refRect == _cachedSurfaceRefRect &&
+                    childCount == _cachedSurfaceParentChildCount &&
+                    (refRect == null
+                        ? (_text.rectTransform.anchoredPosition == _cachedSurfaceRefPos &&
+                           _fallbackClickSurfaceSize == _cachedSurfaceRefSize)
+                        : (refRect.anchoredPosition == _cachedSurfaceRefPos &&
+                           refRect.sizeDelta == _cachedSurfaceRefSize)))
+                {
+                    return;
+                }
             }
 
             AutoAssignVisualReferences();
@@ -2732,6 +3056,14 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 _text.raycastTarget = false;
             }
+
+            var currentRefRect = FindTileBackgroundRect();
+            _cachedSurfaceRefRect = currentRefRect;
+            _cachedSurfaceRefPos = currentRefRect != null ? currentRefRect.anchoredPosition : _text.rectTransform.anchoredPosition;
+            _cachedSurfaceRefSize = currentRefRect != null ? currentRefRect.sizeDelta : _fallbackClickSurfaceSize;
+            _cachedSurfaceParentChildCount = _interactionSurfaceRoot.parent != null ? _interactionSurfaceRoot.parent.childCount : -1;
+            _cachedSurfaceUseClick = _useTileImageClickSurface;
+            _interactionSurfaceCacheValid = true;
         }
 
         private void ApplyInteractionSurfaceLayout()
@@ -3265,6 +3597,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             var battle = _battleBootstrapper == null ? null : _battleBootstrapper.CurrentBattleState;
             if (_previewBoundOccupant != _tileView.CurrentOccupant || _previewBoundBattle != battle ||
+                _previewBoundLanguage != After333Localization.CurrentLanguage ||
                 !UnityEngine.Application.isPlaying || Time.unscaledTime >= _nextPreviewTooltipRefreshTime)
             {
                 ShowCurrentSpecialEffectTooltips(false);
@@ -3358,6 +3691,7 @@ namespace Project333.Runtime.Presentation.Battle
             var influences = OccupantStatusTooltipCatalog.BuildInfluences(definition, occupant, battle);
             _previewBoundOccupant = occupant;
             _previewBoundBattle = battle;
+            _previewBoundLanguage = After333Localization.CurrentLanguage;
             _nextPreviewTooltipRefreshTime = Time.unscaledTime + 0.15f;
             if (!force && SameTooltipEntries(_previewAbilityEntries, abilities) &&
                 SameTooltipEntries(_previewAttachedEntries, attached) &&
@@ -3679,8 +4013,16 @@ namespace Project333.Runtime.Presentation.Battle
                 return false;
             }
 
-            foreach (var persistentEffect in battleState.PersistentEffects)
+            var persistentEffects = battleState.PersistentEffects;
+            var count = persistentEffects.Count;
+            if (count == 0)
             {
+                return false;
+            }
+
+            for (var i = 0; i < count; i++)
+            {
+                var persistentEffect = persistentEffects[i];
                 if (persistentEffect == null || persistentEffect.IsExpired)
                 {
                     continue;
@@ -3957,12 +4299,23 @@ namespace Project333.Runtime.Presentation.Battle
                 }
             }
 
-            _occupantStatCanvas.overrideSorting = true;
-            _occupantStatCanvas.sortingLayerID =
-                _occupantVisualCanvas != null
-                    ? _occupantVisualCanvas.sortingLayerID
-                    : 0;
-            _occupantStatCanvas.sortingOrder = OccupantStatSortingOrder;
+            if (!_occupantStatCanvas.overrideSorting)
+            {
+                _occupantStatCanvas.overrideSorting = true;
+            }
+
+            var targetSortingLayerId = _occupantVisualCanvas != null
+                ? _occupantVisualCanvas.sortingLayerID
+                : 0;
+            if (_occupantStatCanvas.sortingLayerID != targetSortingLayerId)
+            {
+                _occupantStatCanvas.sortingLayerID = targetSortingLayerId;
+            }
+
+            if (_occupantStatCanvas.sortingOrder != OccupantStatSortingOrder)
+            {
+                _occupantStatCanvas.sortingOrder = OccupantStatSortingOrder;
+            }
 
             EnsureRuntimeAttackReadyIndicator();
             EnsureRuntimeHuanShuStatusIcon();
@@ -4736,10 +5089,12 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void ApplyStatBarLayout()
         {
-            ApplyStatBarLayout(_statBarCacheValid ? _cachedStatBarColor : _occupantStatBarColor);
+            ApplyStatBarLayout(
+                _statBarCacheValid ? _cachedStatBarColor : _occupantStatBarColor,
+                _cachedStatBarAttackReadyForLayout);
         }
 
-        private void ApplyStatBarLayout(Color backgroundColor)
+        private void ApplyStatBarLayout(Color backgroundColor, bool isAttackReadyVisible = false)
         {
             if (_occupantStatRoot == null)
             {
@@ -4774,32 +5129,80 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             var dotSize = Mathf.Clamp(_attackReadyIndicatorSize, 2f, Mathf.Max(2f, _occupantStatBarSize.y - 4f));
-            // The dot keeps its own right-hand lane. Center the icon/value pairs in the rest.
-            // Reserve the lane while the dot is hidden too, so attacking never shifts the stats.
-            var indicatorLane = _showAttackReadyIndicator ? dotSize + 6f : 0f;
+            var hasStatusDurations = _activeStatusDurationCount > 0;
+            // The dot keeps its own right-hand lane. Normal occupants reserve it even while hidden so attacking
+            // never shifts stats; occupants with timed status badges reclaim that lane unless the dot is also shown.
+            var reserveIndicatorLane = hasStatusDurations ? isAttackReadyVisible : _showAttackReadyIndicator;
+            var indicatorLane = reserveIndicatorLane ? dotSize + 6f : 0f;
             var hpWidth = MeasureStatTextWidth(_occupantStatHpText);
             var attackWidth = MeasureStatTextWidth(_occupantStatAttackText);
             const float iconTextGap = 3f;
             const float pairGap = 8f;
             var defenseLane = DefenseIconLaneWidth;
             var weaponDurabilityLane = WeaponDurabilityLaneWidth;
-            var groupWidth = weaponDurabilityLane + _occupantStatIconSize.x * 2f + hpWidth + attackWidth + iconTextGap * 2f + pairGap + defenseLane;
-            // CC-20261218-15 + 2026-12-21 weapon durability: extra lanes widen the bar a little before the
-            // stat text has to shrink. Without extra lanes the bar keeps its authored width exactly.
-            var extraLane = defenseLane + weaponDurabilityLane;
-            var barWidth = extraLane > 0f
-                ? Mathf.Clamp(groupWidth + indicatorLane + 8f, _occupantStatBarSize.x,
-                    _occupantStatBarSize.x + _defenseIconMaxBarGrowth + (weaponDurabilityLane > 0f ? 20f : 0f))
-                : _occupantStatBarSize.x;
-            // Adjacent occupied tiles must not draw over each other's stats on small screens.
-            if (_responsiveTileWidth > 0f) barWidth = Mathf.Min(barWidth, _responsiveTileWidth);
+            var baseGroupWidth = weaponDurabilityLane + _occupantStatIconSize.x * 2f + hpWidth + attackWidth + iconTextGap * 2f + pairGap + defenseLane;
+            // CC-20261218-15 + 2026-12-21 weapon durability + 2026-12-26 status duration badges:
+            // extra lanes widen the bar up to the tile cap before scaling text down.
+            var useTwoRowStatus = false;
+            float groupWidth;
+            float barWidth;
+            float fitScale;
+            if (!hasStatusDurations)
+            {
+                groupWidth = baseGroupWidth;
+                var extraLane = defenseLane + weaponDurabilityLane;
+                barWidth = extraLane > 0f
+                    ? Mathf.Clamp(groupWidth + indicatorLane + 8f, _occupantStatBarSize.x,
+                        _occupantStatBarSize.x + _defenseIconMaxBarGrowth + (weaponDurabilityLane > 0f ? 20f : 0f))
+                    : _occupantStatBarSize.x;
+                if (_responsiveTileWidth > 0f) barWidth = Mathf.Min(barWidth, _responsiveTileWidth);
+                var availableWidth = Mathf.Max(1f, barWidth - indicatorLane - 8f);
+                fitScale = Mathf.Min(1f, availableWidth / Mathf.Max(1f, groupWidth));
+            }
+            else
+            {
+                var maxStatusBarWidth = _occupantStatBarSize.x + _defenseIconMaxBarGrowth +
+                    (weaponDurabilityLane > 0f ? 20f : 0f) + StatusDurationMaxBarGrowth;
+                if (_responsiveTileWidth > 0f)
+                {
+                    maxStatusBarWidth = Mathf.Min(maxStatusBarWidth, _responsiveTileWidth);
+                }
+
+                var singleRowStatusLane = MeasureSingleRowStatusDurationLaneWidth();
+                var singleRowGroupWidth = baseGroupWidth + singleRowStatusLane;
+                var singleRowBarWidth = Mathf.Clamp(
+                    singleRowGroupWidth + indicatorLane + 8f,
+                    Mathf.Min(_occupantStatBarSize.x, maxStatusBarWidth),
+                    maxStatusBarWidth);
+                var singleRowAvailableWidth = Mathf.Max(1f, singleRowBarWidth - indicatorLane - 8f);
+                var singleRowFitScale = Mathf.Min(1f, singleRowAvailableWidth / Mathf.Max(1f, singleRowGroupWidth));
+
+                if (_activeStatusDurationCount >= 2 && singleRowFitScale < StatusDurationTwoRowScaleThreshold)
+                {
+                    useTwoRowStatus = true;
+                    var twoRowStatusLane = MeasureTwoRowStatusDurationLaneWidth();
+                    groupWidth = baseGroupWidth + twoRowStatusLane;
+                    barWidth = Mathf.Clamp(
+                        groupWidth + indicatorLane + 8f,
+                        Mathf.Min(_occupantStatBarSize.x, maxStatusBarWidth),
+                        maxStatusBarWidth);
+                    var availableWidth = Mathf.Max(1f, barWidth - indicatorLane - 8f);
+                    fitScale = Mathf.Min(1f, availableWidth / Mathf.Max(1f, groupWidth));
+                }
+                else
+                {
+                    groupWidth = singleRowGroupWidth;
+                    barWidth = singleRowBarWidth;
+                    fitScale = singleRowFitScale;
+                }
+            }
+
             _occupantStatRoot.sizeDelta = new Vector2(barWidth, _occupantStatBarSize.y);
-            var availableWidth = Mathf.Max(1f, barWidth - indicatorLane - 8f);
-            var fitScale = Mathf.Min(1f, availableWidth / Mathf.Max(1f, groupWidth));
             var cursor = -indicatorLane * 0.5f - groupWidth * fitScale * 0.5f;
             var iconWidth = _occupantStatIconSize.x * fitScale;
             var textHeight = Mathf.Max(22f, _occupantStatBarSize.y - 4f);
-            // User request 2026-12-08 & 2026-12-21: [yellow weapon durability] attack icon/value on the left, heart/HP on the right.
+            // User request 2026-12-08 & 2026-12-21 & 2026-12-26:
+            // [yellow weapon durability] attack icon/value on the left, shields, heart/HP, [status duration badges] on the right.
             cursor = PlaceWeaponDurability(cursor, fitScale, textHeight);
             ApplyStatIconLayout(_occupantStatAttackTypeImage, new Vector2(cursor + iconWidth * 0.5f, 0f), fitScale);
             cursor += iconWidth + iconTextGap * fitScale;
@@ -4811,6 +5214,8 @@ namespace Project333.Runtime.Presentation.Battle
             cursor += iconWidth + iconTextGap * fitScale;
             ApplyStatTextLayout(_occupantStatHpText, new Vector2(cursor + hpWidth * fitScale * 0.5f, 0f),
                 new Vector2(hpWidth, textHeight), fitScale);
+            cursor += hpWidth * fitScale;
+            PlaceStatusDurationBadges(cursor, fitScale, useTwoRowStatus);
             if (_attackReadyIndicator != null)
             {
                 var dot = _attackReadyIndicator.rectTransform;
@@ -5073,20 +5478,22 @@ namespace Project333.Runtime.Presentation.Battle
                     "TileSwordIcon",
                     new[]
                     {
-                        "...X.....",
-                        "...X.....",
-                        "...XX....",
-                        "...XX....",
-                        "...XXX...",
-                        "...XXX...",
-                        "...XXX...",
-                        "...XXX...",
-                        "...XXX...",
-                        ".XXXXXXX.",
-                        ".XXXXXXX.",
-                        "...XXX...",
-                        "...XXX...",
-                        "...XXX...",
+                        ".............XXX",
+                        "............XXXs",
+                        "...........XXXss",
+                        "..........XXXss.",
+                        ".........XXXss..",
+                        "........XXXss...",
+                        ".......XXXss....",
+                        "..XX..XXXss.....",
+                        "..XXsXXXss......",
+                        "...XXXXss.......",
+                        "....XXXs........",
+                        "...XXsXXs.......",
+                        "..XXs..XXs......",
+                        "XXXs....ss......",
+                        "XXs.............",
+                        "ss..............",
                     },
                     Color.white);
             }
@@ -5102,19 +5509,22 @@ namespace Project333.Runtime.Presentation.Battle
                     "TileBowIcon",
                     new[]
                     {
-                        "..X......",
-                        "..XX.....",
-                        "..X.X....",
-                        "..X..X...",
-                        "..X...X..",
-                        "..X....X.",
-                        "XXXXXXXXX",
-                        "..X....X.",
-                        "..X...X..",
-                        "..X..X...",
-                        "..X.X....",
-                        "..XX.....",
-                        "..X......",
+                        "...XXX..........",
+                        "...XXsXX........",
+                        "...X..XXX.......",
+                        "...X...sXX......",
+                        "...X....XXs.....",
+                        "...X.....XX..X..",
+                        "XX.X.....XX..XX.",
+                        ".XXXXXXXXXXXXXXX",
+                        ".XXXXXXXXXXXXXXX",
+                        "XX.X.....XX..XX.",
+                        "...X.....XX..X..",
+                        "...X....XXs.....",
+                        "...X...sXX......",
+                        "...X..XXX.......",
+                        "...XXsXX........",
+                        "...XXX..........",
                     },
                     Color.white);
             }
@@ -5130,16 +5540,22 @@ namespace Project333.Runtime.Presentation.Battle
                     "TileMagicStaffIcon",
                     new[]
                     {
-                        "...XXX...",
-                        "..XXXXX..",
-                        "...XXX...",
-                        "....X....",
-                        "...XXX...",
-                        "....X....",
-                        "....X....",
-                        "....X....",
-                        "....X....",
-                        "...XXX...",
+                        "..........XXXX..",
+                        ".........XXXXXX.",
+                        ".........XXXXss.",
+                        ".......X.XXXsss.",
+                        ".......Xs.ssss.X",
+                        ".......XXs....XX",
+                        "........XXXXXXXs",
+                        ".......XXsXXsss.",
+                        "......XXs.......",
+                        ".....XXs........",
+                        "....XXs.........",
+                        "...XXs..........",
+                        "..XXs...........",
+                        ".XXs............",
+                        "XXs.............",
+                        "Xs..............",
                     },
                     Color.white);
             }
@@ -5159,7 +5575,7 @@ namespace Project333.Runtime.Presentation.Battle
                 : GetBowIconSprite();
         }
 
-        private static Color GetAttackIconColor(AttackType attackType, DamageType damageType)
+        private static Color GetAttackIconColor(DamageType damageType)
         {
             if (damageType == DamageType.Magic)
             {
@@ -5168,12 +5584,10 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (damageType == DamageType.Physical)
             {
-                return attackType == AttackType.Melee
-                    ? PhysicalMeleeAttackIconColor
-                    : PhysicalRangedAttackIconColor;
+                return PhysicalAttackIconColor;
             }
 
-            return NeutralAttackIconColor;
+            return damageType == DamageType.Fixed ? FixedAttackIconColor : NeutralAttackIconColor;
         }
 
         private static Sprite GetFallbackOccupantSprite(OccupantState occupant)
@@ -5243,7 +5657,12 @@ namespace Project333.Runtime.Presentation.Battle
                 for (var x = 0; x < width; x++)
                 {
                     var row = rows[y];
-                    var pixelColor = row[x] == 'X' ? color : clear;
+                    var pixelColor = row[x] switch
+                    {
+                        'X' => color,
+                        's' => new Color(color.r * .62f, color.g * .62f, color.b * .62f, color.a),
+                        _ => clear,
+                    };
                     texture.SetPixel(x, height - y - 1, pixelColor);
                 }
             }

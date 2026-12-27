@@ -226,6 +226,34 @@ namespace Project333.Tests.EditMode
             var bounds = (Rect)method.Invoke(null, new object[] { sprite, "Master", false });
             Assert.That(bounds.width, Is.LessThan(0.5f));
             Assert.That(bounds.height, Is.LessThan(0.5f));
+
+            var lowerMasterBounds = (Rect)method.Invoke(null, new object[] { sprite, "master", false });
+            Assert.That(lowerMasterBounds, Is.EqualTo(bounds), "Lowercase 'master' cardId must also hit baked Master bounds.");
+        }
+
+        [TestCase("HolySword")]
+        [TestCase("DemonicSword")]
+        [TestCase("Lightsaber")]
+        [TestCase("Necronomicon")]
+        public void MasterWeaponOpaqueBounds_ResolvesBakedManifestBoundsInsteadOfFullFrame(string weaponId)
+        {
+            var sprite = AssetDatabase.LoadAllAssetsAtPath($"Assets/Unit/Master/Weapons/{weaponId}/Idle.png")
+                .OfType<Sprite>()
+                .FirstOrDefault();
+            Assert.That(sprite, Is.Not.Null, $"Missing Idle sprite for Master weapon {weaponId}");
+            var effectType = typeof(TileTextView).Assembly.GetType(
+                "Project333.Runtime.Presentation.Battle.ActionDebuffStatusVfx", true);
+            var method = effectType.GetMethod(
+                "OpaqueBounds",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            Assert.That(method, Is.Not.Null);
+
+            var byController = (Rect)method.Invoke(null, new object[] { sprite, weaponId, false });
+            Assert.That(byController.width, Is.LessThan(0.75f), $"{weaponId} controller key should hit baked bounds.");
+            Assert.That(byController.height, Is.LessThan(0.75f), $"{weaponId} controller key should hit baked bounds.");
+
+            var byVisualKey = (Rect)method.Invoke(null, new object[] { sprite, "MasterWeapon_" + weaponId, false });
+            Assert.That(byVisualKey, Is.EqualTo(byController), $"{weaponId} MasterWeapon_ key should hit identical baked bounds.");
         }
     }
 }

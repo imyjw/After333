@@ -40,6 +40,7 @@ namespace Project333.Runtime.Application.Services
                 case JetpackRules.EffectId:
                 case StarAbsorbingTomeRules.EffectId:
                 case FormlessPoisionRules.EffectId:
+                case DisarmRules.EffectId:
                     return true;
                 default:
                     return false;

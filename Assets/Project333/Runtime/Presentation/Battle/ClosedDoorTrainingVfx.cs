@@ -20,6 +20,13 @@ namespace Project333.Runtime.Presentation.Battle
         private Image _meditate, _aura, _dimmedImage;
         private string _runtimeId;
         private float _startedAt;
+        private bool _layoutCacheValid;
+        private Sprite _cachedLayoutSprite;
+        private Vector2 _cachedVisualRectSize;
+        private Vector2 _cachedVisualPivot;
+        private bool _cachedPreserveAspect;
+
+        internal int VisualWriteCount { get; private set; }
 
         internal static IReadOnlyList<Sprite> MeditateFrames => Load(ref s_meditate, "Meditate");
         internal static IReadOnlyList<Sprite> AuraFrames => Load(ref s_aura, "Aura");
@@ -59,54 +66,71 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 _runtimeId = occupant.RuntimeId;
                 _startedAt = Time.unscaledTime;
+                _layoutCacheValid = false;
             }
             EnsureImages(visualRoot);
-            ApplyCellLayout(_meditate.rectTransform, visualImage);
-            ApplyCellLayout(_aura.rectTransform, visualImage);
+            UpdateCellLayoutIfNeeded(visualImage);
 
             if (_dimmedImage != null && _dimmedImage != visualImage) RestoreBase();
             _dimmedImage = visualImage;
             var frame = MeditateFrameFor(visualImage.sprite);
+            var wrote = false;
             if (frame >= 0)
             {
                 // Idle: show the seated meditation pose instead of the standing idle body.
-                visualImage.color = new Color(Dim.r, Dim.g, Dim.b, 0f);
-                _meditate.sprite = meditate[Mathf.Min(frame, meditate.Count - 1)];
-                _meditate.color = Dim;
-                _meditate.enabled = true;
+                var hiddenDim = new Color(Dim.r, Dim.g, Dim.b, 0f);
+                if (visualImage.color != hiddenDim) { visualImage.color = hiddenDim; wrote = true; }
+                var medSprite = meditate[Mathf.Min(frame, meditate.Count - 1)];
+                if (_meditate.sprite != medSprite) { _meditate.sprite = medSprite; wrote = true; }
+                if (_meditate.color != Dim) { _meditate.color = Dim; wrote = true; }
+                if (!_meditate.enabled) { _meditate.enabled = true; wrote = true; }
             }
             else
             {
-                visualImage.color = Dim;
-                _meditate.enabled = false;
+                if (visualImage.color != Dim) { visualImage.color = Dim; wrote = true; }
+                if (_meditate.enabled) { _meditate.enabled = false; wrote = true; }
             }
-            _aura.sprite = aura[Mathf.FloorToInt((Time.unscaledTime - _startedAt) * AuraFramesPerSecond) % aura.Count];
-            _aura.color = Color.white;
-            _aura.enabled = true;
+            var auraSprite = aura[Mathf.FloorToInt((Time.unscaledTime - _startedAt) * AuraFramesPerSecond) % aura.Count];
+            if (_aura.sprite != auraSprite) { _aura.sprite = auraSprite; wrote = true; }
+            if (_aura.color != Color.white) { _aura.color = Color.white; wrote = true; }
+            if (!_aura.enabled) { _aura.enabled = true; wrote = true; }
+            if (wrote) VisualWriteCount++;
         }
 
         internal void Cancel()
         {
             _runtimeId = null;
+            _layoutCacheValid = false;
             RestoreBase();
-            if (_meditate != null) _meditate.enabled = false;
-            if (_aura != null) _aura.enabled = false;
+            if (_meditate != null && _meditate.enabled) _meditate.enabled = false;
+            if (_aura != null && _aura.enabled) _aura.enabled = false;
         }
 
         private void RestoreBase()
         {
-            if (_dimmedImage != null) _dimmedImage.color = Color.white;
+            if (_dimmedImage != null && _dimmedImage.color != Color.white) _dimmedImage.color = Color.white;
             _dimmedImage = null;
         }
 
         private void EnsureImages(RectTransform visualRoot)
         {
-            if (_meditate == null) _meditate = CreateImage("ClosedDoorTrainingMeditate");
-            if (_aura == null) _aura = CreateImage("ClosedDoorTrainingAura");
-            foreach (var image in new[] { _aura, _meditate })      // meditate ends up first (drawn right over the body)
+            if (_meditate == null) { _meditate = CreateImage("ClosedDoorTrainingMeditate"); _layoutCacheValid = false; }
+            if (_aura == null) { _aura = CreateImage("ClosedDoorTrainingAura"); _layoutCacheValid = false; }
+            if (_aura.rectTransform.parent != visualRoot)
             {
-                if (image.rectTransform.parent != visualRoot) image.rectTransform.SetParent(visualRoot, false);
-                image.rectTransform.SetAsFirstSibling();
+                _aura.rectTransform.SetParent(visualRoot, false);
+                _layoutCacheValid = false;
+            }
+            if (_meditate.rectTransform.parent != visualRoot)
+            {
+                _meditate.rectTransform.SetParent(visualRoot, false);
+                _layoutCacheValid = false;
+            }
+            // meditate ends up at sibling index 0, aura at index 1 (drawn right over the body).
+            if (_meditate.rectTransform.GetSiblingIndex() != 0 || _aura.rectTransform.GetSiblingIndex() != 1)
+            {
+                _aura.rectTransform.SetAsFirstSibling();
+                _meditate.rectTransform.SetAsFirstSibling();
             }
         }
 
@@ -117,6 +141,31 @@ namespace Project333.Runtime.Presentation.Battle
             image.preserveAspect = false;
             image.enabled = false;
             return image;
+        }
+
+        private void UpdateCellLayoutIfNeeded(Image visualImage)
+        {
+            var sprite = visualImage.sprite;
+            var rectSize = visualImage.rectTransform.rect.size;
+            var pivot = visualImage.rectTransform.pivot;
+            var preserveAspect = visualImage.preserveAspect;
+            if (_layoutCacheValid &&
+                _cachedLayoutSprite == sprite &&
+                _cachedVisualRectSize == rectSize &&
+                _cachedVisualPivot == pivot &&
+                _cachedPreserveAspect == preserveAspect)
+            {
+                return;
+            }
+
+            _layoutCacheValid = true;
+            _cachedLayoutSprite = sprite;
+            _cachedVisualRectSize = rectSize;
+            _cachedVisualPivot = pivot;
+            _cachedPreserveAspect = preserveAspect;
+            ApplyCellLayout(_meditate.rectTransform, visualImage);
+            ApplyCellLayout(_aura.rectTransform, visualImage);
+            VisualWriteCount++;
         }
 
         // Both sheets share the Master's 512px cell, so the overlays cover the drawn sprite cell exactly.
@@ -131,12 +180,15 @@ namespace Project333.Runtime.Presentation.Battle
                 var drawSize = spriteSize * scale;
                 drawRect = new Rect(drawRect.center - drawSize * .5f, drawSize);
             }
-            rect.anchorMin = rect.anchorMax = visualImage.rectTransform.pivot;
-            rect.pivot = new Vector2(.5f, .5f);
-            rect.anchoredPosition = drawRect.center;
-            rect.sizeDelta = drawRect.size;
-            rect.localScale = Vector3.one;
-            rect.localRotation = Quaternion.identity;
+            var anchor = visualImage.rectTransform.pivot;
+            var centerPivot = new Vector2(.5f, .5f);
+            if (rect.anchorMin != anchor) rect.anchorMin = anchor;
+            if (rect.anchorMax != anchor) rect.anchorMax = anchor;
+            if (rect.pivot != centerPivot) rect.pivot = centerPivot;
+            if (rect.anchoredPosition != drawRect.center) rect.anchoredPosition = drawRect.center;
+            if (rect.sizeDelta != drawRect.size) rect.sizeDelta = drawRect.size;
+            if (rect.localScale != Vector3.one) rect.localScale = Vector3.one;
+            if (rect.localRotation != Quaternion.identity) rect.localRotation = Quaternion.identity;
         }
 
         private void OnDisable() => Cancel();
@@ -144,13 +196,16 @@ namespace Project333.Runtime.Presentation.Battle
         private void OnDestroy()
         {
             Cancel();
-            foreach (var image in new[] { _meditate, _aura })
-            {
-                if (image == null) continue;
-                if (UnityEngine.Application.isPlaying) Destroy(image.gameObject);
-                else DestroyImmediate(image.gameObject);
-            }
-            _meditate = _aura = null;
+            DestroyOverlayImage(ref _meditate);
+            DestroyOverlayImage(ref _aura);
+        }
+
+        private static void DestroyOverlayImage(ref Image image)
+        {
+            if (image == null) return;
+            if (UnityEngine.Application.isPlaying) Destroy(image.gameObject);
+            else DestroyImmediate(image.gameObject);
+            image = null;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

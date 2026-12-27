@@ -1,3 +1,4 @@
+using System;
 using Project333.Runtime.Presentation.Localization;
 using Project333.Runtime.Presentation.Settings;
 using Project333.Runtime.Presentation.Tutorial;
@@ -92,6 +93,19 @@ namespace Project333.Runtime.Presentation.Battle
         private static bool s_pixelButtonUsesSliced;
         private static BattleOutcomeBannerView s_reviewingInstance;
         private static BattleOutcomeBannerView s_continueRequestedInstance;
+        private static bool s_notifiedAnyReviewing;
+
+        public static event Action<bool> CombatLogReviewStateChanged;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            s_pixelButtonSprite = null;
+            s_pixelButtonUsesSliced = false;
+            s_reviewingInstance = null;
+            s_continueRequestedInstance = null;
+            s_notifiedAnyReviewing = false;
+        }
 
         public static bool IsAnyReviewingCombatLog =>
             s_reviewingInstance != null &&
@@ -179,6 +193,7 @@ namespace Project333.Runtime.Presentation.Battle
             // Dismiss any open card detail preview (sortingOrder 31000 / 5000) when the battle ends so it never obscures the outcome banner.
             Project333.Runtime.Presentation.Draft.DeckCardPreviewOverlay.HideAll();
             TileTextView.HideAnyActiveCardPreview();
+            Project333.Runtime.Presentation.Hand.OpponentHandPresenter.HideAnyCountInfo();
             _outcome = outcome;
             _elapsed = 0f;
             ClearContinueRequest();
@@ -237,21 +252,62 @@ namespace Project333.Runtime.Presentation.Battle
 
         public void SetReviewingCombatLog(bool reviewing)
         {
-            _isReviewingCombatLog = reviewing;
-            if (reviewing)
+            var effectiveReviewing = reviewing && isActiveAndEnabled;
+            if (effectiveReviewing)
             {
+                if (s_reviewingInstance != null && !ReferenceEquals(s_reviewingInstance, this))
+                {
+                    s_reviewingInstance._isReviewingCombatLog = false;
+                }
+
+                _isReviewingCombatLog = true;
                 s_reviewingInstance = this;
             }
-            else if (ReferenceEquals(s_reviewingInstance, this))
+            else
             {
-                s_reviewingInstance = null;
+                _isReviewingCombatLog = false;
+                if (ReferenceEquals(s_reviewingInstance, this))
+                {
+                    s_reviewingInstance = null;
+                }
             }
 
+            SyncAndNotifyReviewState();
             SyncReviewControlsVisual();
             if (_group != null && gameObject.activeSelf && !string.IsNullOrEmpty(_outcome))
             {
                 ApplyAnimation(_elapsed);
             }
+        }
+
+        private void ReleaseReviewOwnership()
+        {
+            _isReviewingCombatLog = false;
+            if (ReferenceEquals(s_reviewingInstance, this))
+            {
+                s_reviewingInstance = null;
+            }
+
+            SyncAndNotifyReviewState();
+        }
+
+        private static void SyncAndNotifyReviewState()
+        {
+            if (s_reviewingInstance != null &&
+                (!s_reviewingInstance._isReviewingCombatLog || !s_reviewingInstance.isActiveAndEnabled))
+            {
+                s_reviewingInstance._isReviewingCombatLog = false;
+                s_reviewingInstance = null;
+            }
+
+            var isAnyReviewing = s_reviewingInstance != null;
+            if (s_notifiedAnyReviewing == isAnyReviewing)
+            {
+                return;
+            }
+
+            s_notifiedAnyReviewing = isAnyReviewing;
+            CombatLogReviewStateChanged?.Invoke(isAnyReviewing);
         }
 
         private void EnsureReviewControls()
@@ -487,17 +543,16 @@ namespace Project333.Runtime.Presentation.Battle
             if (_soundSource != null) _soundSource.Stop();
             _outcome = null;
             _elapsed = 0f;
-            _isReviewingCombatLog = false;
             ClearContinueRequest();
-            if (ReferenceEquals(s_reviewingInstance, this)) s_reviewingInstance = null;
+            ReleaseReviewOwnership();
             if (_reviewControlsRoot != null) _reviewControlsRoot.SetActive(false);
         }
 
         private void OnDestroy()
         {
             After333Localization.LanguageChanged -= HandleLanguageChanged;
-            if (ReferenceEquals(s_reviewingInstance, this)) s_reviewingInstance = null;
             ClearContinueRequest();
+            ReleaseReviewOwnership();
             if (_reviewControlsRoot != null)
             {
                 Release(_reviewControlsRoot);
@@ -509,7 +564,7 @@ namespace Project333.Runtime.Presentation.Battle
             Release(_font);
         }
 
-        private static void Release(Object value)
+        private static void Release(UnityEngine.Object value)
         {
             if (value == null) return;
             if (UnityEngine.Application.isPlaying) Destroy(value);

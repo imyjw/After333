@@ -1370,3 +1370,13 @@ These unresolved rules do not make the implemented Nuclear/Fallout or Magic Ampl
 - **강화 연동**: 강화 가능(최대 Lv.3). 기본 효과 수치는 `0`이며 레벨업마다 효과 수치가 `+1` 증가한다(`Lv.0→0`, `Lv.1→1`, `Lv.2→2`, `Lv.3→3`). 소환되는 이그니스들의 강화 레벨은 소유한 `Ignis` 카드 레벨이 아니라 **대분화 카드의 강화 레벨**과 연동된다(`Lv.0` 45/20, `Lv.1` 46/21, `Lv.2` 48/23, `Lv.3` 51/26). 주문력 보너스 없음.
 - **전투 상호작용**: 소환된 이그니스는 일반 `Ignis` 규칙(근접 마법, 정령 종족, 이동 가능, 소환 턴 공격 불가)을 따른다. 마법 효과로 소환되는 유닛이므로 손패 직접 소환 전용인 상대의 `트랩-서먼 트랩(SummonTrap)`은 발동하지 않는다.
 - **연출 및 구현**: 공통 대상 없는 마법 사용 연출(푸른 조각)과 이그니스 소환 연출을 사용한다. `SupereruptionRules`, `SpellService.CastFrontRowUnitSummonSpell`, `CardStatDisplay`, `OwnedCardsUpgradeTableData`, `BattlePlayerInputController`, `AiActionGenerator`/`AiMulliganPolicy`.
+
+### 유물 수집가 (RelicCollector, 2026-12-28)
+
+- **기본 정보**: 중립 레어 유닛(`Unit`), 종족 인간(`Human`), 비용 골드 6, 기본 ATK/HP `25/40`, 근거리 물리, 방어 `0/0`, 이동 가능, 특수효과 `속공` · `출정`, 표준 누적 강화 Lv.1/2/3 `+1/+2/+3`(Lv.3 `31/46`), 드래프트 On · 랜덤 보상 On. 문구: `출정: 상대 마스터가 장착한 무기를 가져와 내 마스터에게 장착한다.`
+- **무기 강탈 규칙**: 손패에서 직접 소환할 때 대상 선택 없이 즉시 발동한다(`DeployEffectKind.StealOpponentWeapon`, 기존 출정 공통 순서에 따라 소환 취소·침묵 트랩 이후·`트랩-서먼 트랩` 이전에 발동).
+  - 상대 마스터가 무기를 장착 중이면 해당 무기의 **남은 내구도(예: `2/3`)·상대 카드 강화가 반영된 공격력·공격 유형·피해 유형·전력 소모·흡혈·정화** 속성을 그대로 내 마스터에게 이전 장착하고 상대 마스터는 원래 공격 유형/피해 유형으로 복구한다.
+  - 네크로노미콘처럼 출정 효과가 있는 무기를 빼앗더라도 손패에서 사용한 것이 아니므로 **장착만 되고 무기 자체의 출정 효과는 재발동하지 않는다.**
+  - 내 마스터가 이미 무기를 장착 중이면 기존 무기 교체 규칙과 동일하게 내 기존 무기를 파괴(`BattleWeaponEventKind.Broken`, `wasReplaced: true`)하고 빼앗아 온 무기로 교체한다.
+  - 상대 마스터가 무기를 장착하지 않은 상태라면 유물 수집가 소환 자체는 정상 진행되고 출정 효과만 발동 없이 넘어간다.
+- **연출 및 구현**: 상대 마스터의 무기는 파괴가 아니라 강탈(`BattleWeaponEventKind.Stolen`)이므로 상대 마스터에는 `WeaponBreakVfx`를 재생하지 않고, 상대 마스터에서 내 마스터로 황금·청록 빛줄기가 호를 그리며 이동하는 전용 **`WeaponStealVfx`**를 재생한다(단, 내 마스터의 기존 무기가 교체로 파괴될 때는 내 마스터 쪽에서 `WeaponBreakVfx`가 정상 재생). 구현: `RelicCollectorRules`, `DeployRules`, `OccupantState.EquipWeapon(EquippedWeaponState)`, `DeployEffectService.ResolveStealOpponentWeapon`, `WeaponStealVfx`, `WeaponBreakVfx`, `BattleScreenPresenter`, `BattleSession`.

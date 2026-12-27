@@ -665,6 +665,445 @@ namespace Project333.Tests.EditMode
                 "Adding a new combat log entry must immediately trigger a compact row rebuild.");
         }
 
+        [Test]
+        public void CombatLogTextView_Trimmed99RowAppend_ReusesSurvivingRowsByStableKeyWithoutRebindingAll()
+        {
+            _root = new GameObject("CombatLogTrimReuseRoot", typeof(RectTransform), typeof(Canvas));
+            var bootstrapper = _root.AddComponent<BattleBootstrapper>();
+            bootstrapper.enabled = false;
+            var textGo = new GameObject("LogText", typeof(RectTransform), typeof(TextMeshProUGUI));
+            textGo.transform.SetParent(_root.transform, false);
+            var tmp = textGo.GetComponent<TextMeshProUGUI>();
+            tmp.font = CardFaceTmpResources.CardFontAsset;
+            ((RectTransform)textGo.transform).sizeDelta = new Vector2(360f, 160f);
+
+            var view = _root.AddComponent<CombatLogTextView>();
+            SetField(view, "_text", tmp);
+            view.BindHistorySource(bootstrapper);
+
+            var entries = new System.Collections.Generic.List<BattleCombatLogEntryDto>();
+            for (var i = 1; i <= 99; i++)
+            {
+                entries.Add(new BattleCombatLogEntryDto
+                {
+                    Sequence = i,
+                    EntryType = BattleCombatLogEntryType.UnitSummoned,
+                    SourceOwnerId = i % 2 == 0 ? PlayerId.AI : PlayerId.Player,
+                    SourceCardId = i % 2 == 0 ? "OrcWarrior" : "Goblin"
+                });
+            }
+
+            var replaceMethod = typeof(BattleBootstrapper).GetMethod("ReplaceCombatLogEntries", BindingFlags.Instance | BindingFlags.NonPublic);
+            replaceMethod.Invoke(bootstrapper, new object[] { entries });
+            view.SetLog(bootstrapper.CombatLogText);
+
+            var pool = GetField<System.Collections.Generic.List<CombatLogRowItemView>>(view, "_rowPool");
+            var bindsBefore = 0;
+            for (var i = 0; i < pool.Count; i++) bindsBefore += pool[i].BindCount;
+
+            // Append entry #100 and drop entry #1 (simulating a full 99-entry combat log).
+            entries.RemoveAt(0);
+            entries.Add(new BattleCombatLogEntryDto
+            {
+                Sequence = 100,
+                EntryType = BattleCombatLogEntryType.UnitSummoned,
+                SourceOwnerId = PlayerId.Player,
+                SourceCardId = "ManaPond"
+            });
+            replaceMethod.Invoke(bootstrapper, new object[] { entries });
+            view.SetLog(bootstrapper.CombatLogText);
+
+            var bindsAfter = 0;
+            for (var i = 0; i < pool.Count; i++) bindsAfter += pool[i].BindCount;
+            Assert.That(bindsAfter - bindsBefore, Is.EqualTo(1),
+                "Appending to a 99-row combat log must reuse all 98 surviving rows by StableKey and only Bind the 1 new row.");
+        }
+
+        [Test]
+        public void TileTargetPulse_SharesSingleMaterialAcrossMultipleTiles()
+        {
+            _root = new GameObject("PulseShareRoot", typeof(RectTransform), typeof(Canvas));
+            var tileA = new GameObject("TileA", typeof(RectTransform), typeof(Image));
+            tileA.transform.SetParent(_root.transform, false);
+            var tileB = new GameObject("TileB", typeof(RectTransform), typeof(Image));
+            tileB.transform.SetParent(_root.transform, false);
+
+            var pulseA = TileTargetPulse.Create(tileA.GetComponent<Image>());
+            var pulseB = TileTargetPulse.Create(tileB.GetComponent<Image>());
+            var matProp = typeof(TileTargetPulse).GetProperty("ActiveMaterial", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+            var matA = matProp.GetValue(pulseA) as Material;
+            var matB = matProp.GetValue(pulseB) as Material;
+
+            Assert.That(matA, Is.Not.Null);
+            Assert.That(ReferenceEquals(matA, matB), Is.True,
+                "All TileTargetPulse instances must share one Material instead of allocating per-tile materials.");
+        }
+
+        [UnityTest]
+        public IEnumerator BoardPresenterAndOpponentHand_CacheEdgeQueriesAndIdleLayout()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            yield return new EnterPlayMode();
+
+            _root = new GameObject("BoardEdgeCacheRoot", typeof(RectTransform), typeof(Canvas));
+            _root.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var pRoot = new GameObject("PlayerBoard", typeof(RectTransform));
+            pRoot.transform.SetParent(_root.transform, false);
+            var aRoot = new GameObject("AiBoard", typeof(RectTransform));
+            aRoot.transform.SetParent(_root.transform, false);
+
+            TileTextView CreateTile(Transform parent, string name, float x)
+            {
+                var go = new GameObject(name, typeof(RectTransform));
+                go.transform.SetParent(parent, false);
+                var tv = go.AddComponent<TileView>();
+                var ttv = go.AddComponent<TileTextView>();
+                var bg = new GameObject("TileBackground", typeof(RectTransform), typeof(Image));
+                bg.transform.SetParent(go.transform, false);
+                ((RectTransform)bg.transform).anchoredPosition = new Vector2(x, 0f);
+                ((RectTransform)bg.transform).sizeDelta = new Vector2(100f, 100f);
+                var txt = CreateTmp("TileText", go.transform);
+                SetField(ttv, "_tileView", tv);
+                SetField(ttv, "_text", txt);
+                return ttv;
+            }
+
+            CreateTile(pRoot.transform, "PTile0", -300f);
+            CreateTile(aRoot.transform, "ATile0", 300f);
+
+            var board = _root.AddComponent<BoardPresenter>();
+            SetField(board, "_playerBoardRoot", pRoot.transform);
+            SetField(board, "_aiBoardRoot", aRoot.transform);
+            SetField(board, "_useResponsiveLayout", true);
+            board.ApplyResponsiveLayoutNow();
+
+            var oppHand = _root.AddComponent<OpponentHandPresenter>();
+            oppHand.PresentCount(5);
+
+            yield return PlayerLoopFrames.Next(3);
+            var scansAtRest = GetIntProperty(board, "TileEdgeScanCount");
+            var oppLayoutsAtRest = GetIntProperty(oppHand, "ApplyLayoutFullCount");
+
+            yield return PlayerLoopFrames.Next(10);
+            Assert.That(GetIntProperty(board, "TileEdgeScanCount"), Is.EqualTo(scansAtRest),
+                "Responsive board edge queries must reuse cached world positions across idle frames.");
+            Assert.That(GetIntProperty(oppHand, "ApplyLayoutFullCount"), Is.EqualTo(oppLayoutsAtRest),
+                "Idle OpponentHandPresenter must skip full fan layout recalculations.");
+        }
+
+        [Test]
+        public void TrapStatusMarker_SkipsRedundantWritesWhenCountAndFontUnchanged()
+        {
+            _root = new GameObject("TrapMarkerPerfRoot", typeof(RectTransform), typeof(Canvas));
+            var markerObj = new GameObject("Marker", typeof(RectTransform));
+            markerObj.transform.SetParent(_root.transform, false);
+            var markerType = typeof(TileTextView).Assembly.GetType("Project333.Runtime.Presentation.Battle.TrapStatusMarker");
+            Assert.That(markerType, Is.Not.Null);
+            var marker = markerObj.AddComponent(markerType);
+            var presentMethod = markerType.GetMethod("Present", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+            var font = CardFaceTmpResources.CardFontAsset;
+
+            presentMethod.Invoke(marker, new object[] { 2, font });
+            Assert.That(GetIntProperty(marker, "PresentWriteCount"), Is.EqualTo(1));
+
+            for (var i = 0; i < 10; i++)
+            {
+                presentMethod.Invoke(marker, new object[] { 2, font });
+            }
+
+            Assert.That(GetIntProperty(marker, "PresentWriteCount"), Is.EqualTo(1),
+                "Unchanged trap count and font must not rewrite RectTransform or allocate strings every frame.");
+
+            presentMethod.Invoke(marker, new object[] { 3, font });
+            Assert.That(GetIntProperty(marker, "PresentWriteCount"), Is.EqualTo(2));
+        }
+
+        [UnityTest]
+        public IEnumerator TileTextView_CachesSpellPowerPerOwnerPerFrame_AndRefreshesImmediatelyOnBoardPresent()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            yield return new EnterPlayMode();
+
+            InvokeStatic(typeof(TileTextView), "ResetSpellPowerCacheForTests");
+
+            var deck = Enumerable.Repeat("Goblin", 33).ToArray();
+            var state = new BattleSetupService().CreateInitialState(new BattleSetupRequest(deck, deck, PlayerId.Player));
+            state.RestoreRuntimeState(4, PlayerId.Player, PhaseType.Main);
+
+            var circle = new BuildingState("sp-circle", "MagicAmplificationCircle", PlayerId.Player, new TileCoord(0, 1),
+                canAttack: false, attack: 0, maxHp: 10, spellPower: 10);
+            state.PlayerBoard.Place(circle.Position, circle);
+
+            var magicUnits = new UnitState[4];
+            for (var col = 0; col < 4; col++)
+            {
+                magicUnits[col] = new UnitState("p-mag-" + col, "BlueDragon", PlayerId.Player, new TileCoord(col, 0),
+                    AttackType.Ranged, attack: 20, maxHp: 50, canMove: true, isScience: false, sciencePowerUpkeep: 0,
+                    damageType: DamageType.Magic);
+                state.PlayerBoard.Place(magicUnits[col].Position, magicUnits[col]);
+            }
+
+            var aiMagicUnits = new UnitState[3];
+            for (var col = 0; col < 3; col++)
+            {
+                aiMagicUnits[col] = new UnitState("a-mag-" + col, "Ignis", PlayerId.AI, new TileCoord(col, 0),
+                    AttackType.Ranged, attack: 15, maxHp: 30, canMove: true, isScience: false, sciencePowerUpkeep: 0,
+                    damageType: DamageType.Magic);
+                state.AIBoard.Place(aiMagicUnits[col].Position, aiMagicUnits[col]);
+            }
+
+            _root = new GameObject("SpellPowerCacheRoot", typeof(RectTransform), typeof(Canvas));
+            _root.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var pRoot = new GameObject("PlayerBoard", typeof(RectTransform));
+            pRoot.transform.SetParent(_root.transform, false);
+            var aRoot = new GameObject("AiBoard", typeof(RectTransform));
+            aRoot.transform.SetParent(_root.transform, false);
+
+            var pTiles = new TileTextView[10];
+            var aTiles = new TileTextView[10];
+            for (var i = 0; i < 10; i++)
+            {
+                pTiles[i] = CreateBoundStatTile(pRoot.transform, "PT_" + i);
+                aTiles[i] = CreateBoundStatTile(aRoot.transform, "AT_" + i);
+            }
+
+            var board = _root.AddComponent<BoardPresenter>();
+            SetField(board, "_playerBoardRoot", pRoot.transform);
+            SetField(board, "_aiBoardRoot", aRoot.transform);
+            SetField(board, "_useResponsiveLayout", false);
+            board.RebuildTileRegistry();
+
+            InvokeStatic(typeof(TileTextView), "ResetSpellPowerCacheForTests");
+            board.Present(state);
+            var scansAfterPresent = GetStaticIntProperty(typeof(TileTextView), "SpellPowerScanCount");
+            Assert.That(scansAfterPresent, Is.EqualTo(2),
+                "BoardPresenter.Present with 4 Player + 3 AI magic units must scan SpellPower only once per owner (2 total, not 7).");
+
+            for (var i = 0; i < 4; i++)
+            {
+                var tv = FindTileAtCoord(pTiles, magicUnits[i].Position);
+                var atkTmp = GetField<TMP_Text>(tv, "_occupantStatAttackText");
+                Assert.That(atkTmp.text, Is.EqualTo("30"));
+                Assert.That(atkTmp.color, Is.EqualTo(TileTextView.SpellPowerStatTextColor));
+            }
+
+            // Advance 3 PlayMode frames: each frame must scan at most 1x per owner (<= 2/frame across 7 magic units).
+            yield return PlayerLoopFrames.Next();
+            var scansBeforeIdle = GetStaticIntProperty(typeof(TileTextView), "SpellPowerScanCount");
+            yield return PlayerLoopFrames.Next(3);
+            var scansDeltaIdle = GetStaticIntProperty(typeof(TileTextView), "SpellPowerScanCount") - scansBeforeIdle;
+            Assert.That(scansDeltaIdle, Is.LessThanOrEqualTo(6),
+                "3 idle frames across 7 magic units must run at most 2 SpellPower scans/frame (<=6 total, vs 21 uncached).");
+
+            // Draining MagicAmplificationCircle followed by BoardPresenter.Present in the SAME frame must immediately update all 4 units.
+            circle.IsDrained = true;
+            var scansBeforeDrain = GetStaticIntProperty(typeof(TileTextView), "SpellPowerScanCount");
+            board.Present(state);
+            Assert.That(GetStaticIntProperty(typeof(TileTextView), "SpellPowerScanCount") - scansBeforeDrain, Is.EqualTo(2));
+            for (var i = 0; i < 4; i++)
+            {
+                var tv = FindTileAtCoord(pTiles, magicUnits[i].Position);
+                var atkTmp = GetField<TMP_Text>(tv, "_occupantStatAttackText");
+                Assert.That(atkTmp.text, Is.EqualTo("20"));
+                Assert.That(atkTmp.color, Is.EqualTo(Color.white));
+            }
+        }
+
+        private static TileTextView FindTileAtCoord(TileTextView[] tiles, TileCoord coord)
+        {
+            for (var i = 0; i < tiles.Length; i++)
+            {
+                if (tiles[i] != null && tiles[i].GetComponent<TileView>().Coord.Equals(coord))
+                {
+                    return tiles[i];
+                }
+            }
+
+            return null;
+        }
+
+        [Test]
+        public void CombatLogCompactRowIncrementalBuilder_MatchesFullBuildExactly_AndReusesUnchangedTurnSegments()
+        {
+            var builder = new CombatLogCompactRowIncrementalBuilder();
+            var entries = new System.Collections.Generic.List<BattleCombatLogEntryDto>();
+            var seq = 1L;
+            entries.Add(new BattleCombatLogEntryDto
+            {
+                Sequence = seq++,
+                EntryType = BattleCombatLogEntryType.BattleStarted,
+                SourceOwnerId = PlayerId.Player
+            });
+
+            for (var turn = 1; turn <= 12; turn++)
+            {
+                var owner = turn % 2 == 1 ? PlayerId.Player : PlayerId.AI;
+                var opp = owner == PlayerId.Player ? PlayerId.AI : PlayerId.Player;
+                entries.Add(new BattleCombatLogEntryDto
+                {
+                    Sequence = seq++,
+                    TurnNumber = turn,
+                    EntryType = BattleCombatLogEntryType.TurnStarted,
+                    SourceOwnerId = owner
+                });
+                entries.Add(new BattleCombatLogEntryDto
+                {
+                    Sequence = seq++,
+                    TurnNumber = turn,
+                    EntryType = BattleCombatLogEntryType.CardDrawn,
+                    SourceOwnerId = owner,
+                    Amount = 1
+                });
+                entries.Add(new BattleCombatLogEntryDto
+                {
+                    Sequence = seq++,
+                    TurnNumber = turn,
+                    EntryType = BattleCombatLogEntryType.CardDrawn,
+                    SourceOwnerId = owner,
+                    Amount = 1
+                });
+                entries.Add(new BattleCombatLogEntryDto
+                {
+                    Sequence = seq++,
+                    TurnNumber = turn,
+                    EntryType = BattleCombatLogEntryType.UnitSummoned,
+                    SourceOwnerId = owner,
+                    SourceCardId = "Goblin"
+                });
+                entries.Add(new BattleCombatLogEntryDto
+                {
+                    Sequence = seq++,
+                    TurnNumber = turn,
+                    EntryType = BattleCombatLogEntryType.Attack,
+                    SourceOwnerId = owner,
+                    SourceCardId = "Goblin",
+                    TargetOwnerId = opp,
+                    TargetCardId = "Master",
+                    AttackType = AttackType.Melee,
+                    DamageType = DamageType.Physical,
+                    HasCounterattack = true,
+                    SourceHpHistory = new System.Collections.Generic.List<int> { 20, 17 },
+                    TargetHpHistory = new System.Collections.Generic.List<int> { 300, 280 }
+                });
+            }
+
+            string ResolveName(string id) => id;
+            bool IsPower(string id) => id == "PowerPlant";
+            var collapsed = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+
+            // 1) Initial build matches full BuildRows exactly.
+            var inc1 = builder.BuildRows(entries, Array.Empty<string>(), ResolveName, IsPower, collapsed);
+            var full1 = CombatLogCompactRowModel.BuildRows(entries, Array.Empty<string>(), ResolveName, IsPower, collapsed);
+            AssertCompactRowsEqual(full1, inc1);
+            var builtAfterInit = GetIntProperty(builder, "SegmentsBuiltCount");
+            Assert.That(builtAfterInit, Is.EqualTo(13)); // BattleStarted + 12 turns
+
+            // 2) Append 1 new action to latest turn: 12 prior segments reused, only 1 segment rebuilt!
+            var reusedBeforeAppend = GetIntProperty(builder, "SegmentsReusedCount");
+            var builtBeforeAppend = GetIntProperty(builder, "SegmentsBuiltCount");
+            entries.Add(new BattleCombatLogEntryDto
+            {
+                Sequence = seq++,
+                TurnNumber = 12,
+                EntryType = BattleCombatLogEntryType.UnitSummoned,
+                SourceOwnerId = PlayerId.AI,
+                SourceCardId = "OrcWarrior"
+            });
+            var inc2 = builder.BuildRows(entries, Array.Empty<string>(), ResolveName, IsPower, collapsed);
+            var full2 = CombatLogCompactRowModel.BuildRows(entries, Array.Empty<string>(), ResolveName, IsPower, collapsed);
+            AssertCompactRowsEqual(full2, inc2);
+            Assert.That(GetIntProperty(builder, "SegmentsReusedCount") - reusedBeforeAppend, Is.EqualTo(12));
+            Assert.That(GetIntProperty(builder, "SegmentsBuiltCount") - builtBeforeAppend, Is.EqualTo(1));
+
+            // 3) Trim oldest entry & append new entry (rolling 99-cap window): middle turns reused with exact shifted SourceIndex!
+            var reusedBeforeTrim = GetIntProperty(builder, "SegmentsReusedCount");
+            var builtBeforeTrim = GetIntProperty(builder, "SegmentsBuiltCount");
+            entries.RemoveAt(0); // drops BattleStarted
+            entries.RemoveAt(0); // drops Turn 1 TurnStarted -> Turn 1 becomes partial leading segment
+            entries.Add(new BattleCombatLogEntryDto
+            {
+                Sequence = seq++,
+                TurnNumber = 13,
+                EntryType = BattleCombatLogEntryType.TurnStarted,
+                SourceOwnerId = PlayerId.Player
+            });
+            var inc3 = builder.BuildRows(entries, Array.Empty<string>(), ResolveName, IsPower, collapsed);
+            var full3 = CombatLogCompactRowModel.BuildRows(entries, Array.Empty<string>(), ResolveName, IsPower, collapsed);
+            AssertCompactRowsEqual(full3, inc3);
+            Assert.That(GetIntProperty(builder, "SegmentsReusedCount") - reusedBeforeTrim, Is.EqualTo(11),
+                "Turns 2..12 must all be reused with shifted SourceIndex when oldest entries are trimmed.");
+            Assert.That(GetIntProperty(builder, "SegmentsBuiltCount") - builtBeforeTrim, Is.EqualTo(2),
+                "Only the trimmed leading segment and new Turn 13 segment should rebuild.");
+
+            // 4) Toggling collapse on Turn 4 must rebuild ZERO segments!
+            var builtBeforeCollapse = GetIntProperty(builder, "SegmentsBuiltCount");
+            collapsed.Add("turn:4:1");
+            var inc4 = builder.BuildRows(entries, Array.Empty<string>(), ResolveName, IsPower, collapsed);
+            var full4 = CombatLogCompactRowModel.BuildRows(entries, Array.Empty<string>(), ResolveName, IsPower, collapsed);
+            AssertCompactRowsEqual(full4, inc4);
+            Assert.That(GetIntProperty(builder, "SegmentsBuiltCount"), Is.EqualTo(builtBeforeCollapse),
+                "Toggling turn collapse must reuse all cached segments without rebuilding.");
+
+            // 5) Language change invalidates cache cleanly and matches English full build.
+            After333Localization.ResetForTests(GameLanguage.English);
+            var inc5 = builder.BuildRows(entries, Array.Empty<string>(), ResolveName, IsPower, collapsed);
+            var full5 = CombatLogCompactRowModel.BuildRows(entries, Array.Empty<string>(), ResolveName, IsPower, collapsed);
+            AssertCompactRowsEqual(full5, inc5);
+
+            // 6) In-place mutation of an entry is detected by fingerprint and rebuilt accurately.
+            entries[entries.Count - 2].SourceCardId = "BlueDragon";
+            var inc6 = builder.BuildRows(entries, Array.Empty<string>(), ResolveName, IsPower, collapsed);
+            var full6 = CombatLogCompactRowModel.BuildRows(entries, Array.Empty<string>(), ResolveName, IsPower, collapsed);
+            AssertCompactRowsEqual(full6, inc6);
+        }
+
+        private static TileTextView CreateBoundStatTile(Transform parent, string name)
+        {
+            var tileObj = new GameObject(name, typeof(RectTransform));
+            tileObj.transform.SetParent(parent, false);
+            var tv = tileObj.AddComponent<TileView>();
+            var ttv = tileObj.AddComponent<TileTextView>();
+            var bg = new GameObject("TileBackground", typeof(RectTransform), typeof(Image));
+            bg.transform.SetParent(tileObj.transform, false);
+            ((RectTransform)bg.transform).sizeDelta = new Vector2(120f, 120f);
+            var txt = CreateTmp("TileText", tileObj.transform);
+            SetField(ttv, "_tileView", tv);
+            SetField(ttv, "_text", txt);
+            SetField(ttv, "_showHuanShuStatusIcon", false);
+            var onTileChanged = GetField<TileView.TileChangedEvent>(tv, "_onTileChanged");
+            onTileChanged.AddListener(ttv.SetTile);
+            return ttv;
+        }
+
+        private static void AssertCompactRowsEqual(
+            System.Collections.Generic.IReadOnlyList<CombatLogCompactRowModel> expected,
+            System.Collections.Generic.IReadOnlyList<CombatLogCompactRowModel> actual)
+        {
+            Assert.That(actual.Count, Is.EqualTo(expected.Count), "Compact row count mismatch.");
+            for (var i = 0; i < expected.Count; i++)
+            {
+                var e = expected[i];
+                var a = actual[i];
+                Assert.That(a.Kind, Is.EqualTo(e.Kind), $"Row {i} Kind");
+                Assert.That(a.Owner, Is.EqualTo(e.Owner), $"Row {i} Owner");
+                Assert.That(a.Tone, Is.EqualTo(e.Tone), $"Row {i} Tone");
+                Assert.That(a.Icon, Is.EqualTo(e.Icon), $"Row {i} Icon");
+                Assert.That(a.PrimaryText, Is.EqualTo(e.PrimaryText), $"Row {i} PrimaryText");
+                Assert.That(a.SecondaryText, Is.EqualTo(e.SecondaryText), $"Row {i} SecondaryText");
+                Assert.That(a.SourceBadgeText, Is.EqualTo(e.SourceBadgeText), $"Row {i} SourceBadgeText");
+                Assert.That(a.BadgeText, Is.EqualTo(e.BadgeText), $"Row {i} BadgeText");
+                Assert.That(a.IsSubRow, Is.EqualTo(e.IsSubRow), $"Row {i} IsSubRow");
+                Assert.That(a.IsKeyEvent, Is.EqualTo(e.IsKeyEvent), $"Row {i} IsKeyEvent");
+                Assert.That(a.IsTurnCollapsed, Is.EqualTo(e.IsTurnCollapsed), $"Row {i} IsTurnCollapsed");
+                Assert.That(a.CollapsedSummaryText, Is.EqualTo(e.CollapsedSummaryText), $"Row {i} CollapsedSummaryText");
+                Assert.That(a.SourceIndex, Is.EqualTo(e.SourceIndex), $"Row {i} SourceIndex");
+                Assert.That(a.StableKey, Is.EqualTo(e.StableKey), $"Row {i} StableKey");
+                Assert.That(a.TurnGroupKey, Is.EqualTo(e.TurnGroupKey), $"Row {i} TurnGroupKey");
+                Assert.That(a.HasHoldPreview, Is.EqualTo(e.HasHoldPreview), $"Row {i} HasHoldPreview");
+                Assert.That(a.LocateRuntimeIds, Is.EqualTo(e.LocateRuntimeIds), $"Row {i} LocateRuntimeIds");
+            }
+        }
+
         private static TMP_Text CreateTmp(string name, Transform parent)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));

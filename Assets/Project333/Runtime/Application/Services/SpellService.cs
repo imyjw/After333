@@ -538,6 +538,32 @@ namespace Project333.Runtime.Application.Services
                     return;
                 }
 
+                case DisarmRules.EffectId:
+                {
+                    if (!hasTarget) throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+                    ValidateSpellCastPhase(battleState, casterId);
+                    if (!DisarmRules.IsLegalTarget(battleState, casterId, targetOwnerId, targetCoord))
+                        throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+                    var disarmTarget = battleState.GetBoard(targetOwnerId).GetOccupant(targetCoord);
+                    ConsumeSpellCard(battleState.GetPlayer(casterId), cardId, definition.Cost, handCardRuntimeId);
+                    var brokenWeapon = disarmTarget.BreakEquippedWeapon();
+                    if (brokenWeapon != null)
+                    {
+                        battleState.RecordWeaponEvent(new BattleWeaponEvent(
+                            BattleWeaponEventKind.Broken,
+                            targetOwnerId,
+                            brokenWeapon.CardId,
+                            disarmTarget.Position,
+                            brokenWeapon.AttackBonus,
+                            0,
+                            brokenWeapon.MaxDurability,
+                            brokenWeapon.AttackType,
+                            brokenWeapon.DamageType,
+                            wasReplaced: false));
+                    }
+                    return;
+                }
+
                 case HPPotionRules.EffectId:
                 case FastingPillRules.EffectId:
                     if (!hasTarget) throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");

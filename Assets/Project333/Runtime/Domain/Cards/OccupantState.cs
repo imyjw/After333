@@ -353,6 +353,31 @@ namespace Project333.Runtime.Domain.Cards
             return true;
         }
 
+        /// <summary>Equips an existing weapon instance (preserving its current durability and max durability) on a Master, returning any replaced weapon.</summary>
+        public EquippedWeaponState EquipWeapon(EquippedWeaponState weapon)
+        {
+            if (weapon == null)
+            {
+                throw new ArgumentNullException(nameof(weapon));
+            }
+
+            if (Kind != OccupantKind.Master)
+            {
+                throw new InvalidOperationException("무기는 마스터에게만 장착할 수 있습니다.");
+            }
+
+            if (!IsAlive || IsSealbound)
+            {
+                throw new InvalidOperationException("현재 상태에서는 무기를 장착할 수 없습니다.");
+            }
+
+            var replaced = _equippedWeapon;
+            _equippedWeapon = weapon.Clone();
+            AttackType = _equippedWeapon.AttackType;
+            DamageType = _equippedWeapon.DamageType;
+            return replaced;
+        }
+
         /// <summary>Immediately destroys and unequips the current weapon (e.g. unpaid Power Upkeep), restoring Master attack/damage type.</summary>
         public EquippedWeaponState BreakEquippedWeapon()
         {

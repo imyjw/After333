@@ -4304,6 +4304,7 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 Project333.Runtime.Presentation.Draft.DeckCardPreviewOverlay.HideAll();
                 TileTextView.HideAnyActiveCardPreview();
+                _battleScreenPresenter?.OpponentHand?.HideCountInfo();
             }
         }
 

@@ -33,6 +33,7 @@ namespace Project333.Runtime.Application.Services
             FlashbangRules.EffectId,
             BiochemicalBombRules.EffectId,
             FormlessPoisionRules.EffectId,
+            DisarmRules.EffectId,
             MeteorRules.EffectId,
             FrostStormRules.EffectId,
             SupereruptionRules.EffectId,

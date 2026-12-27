@@ -66,6 +66,7 @@ namespace Project333.Tests.EditMode
         [TestCase("MasterAssassin", UnitRace.Human)]
         [TestCase("GaebangBeggar", UnitRace.Human)]
         [TestCase("MurimGrandStrategist", UnitRace.Human)]
+        [TestCase("RelicCollector", UnitRace.Human)]
         [TestCase("Phoenix", UnitRace.Beast)]
         [TestCase("Unicorn", UnitRace.Beast)]
         [TestCase("Salamander", UnitRace.Beast)]
@@ -85,6 +86,7 @@ namespace Project333.Tests.EditMode
         [TestCase("Mimic")]
         [TestCase("Orge")]
         [TestCase("Troll")]
+        [TestCase("AcidSlime")]
         public void ConfirmedRacelessCard_HasEmptyRaceCollection(string id)
         {
             var definition = (UnitCardDefinition)JsonCardDefinitionDatabase.FromJson(File.ReadAllText(DataPath))
@@ -109,7 +111,7 @@ namespace Project333.Tests.EditMode
                 }
                 else Assert.That(card.Property("races"), Is.Null);
             }
-            Assert.That(units, Is.EqualTo(61)); // +플라잉 아이·플라잉 아이즈 (2026-12-02)
+            Assert.That(units, Is.EqualTo(63)); // +플라잉 아이·플라잉 아이즈 (2026-12-02), +산성 슬라임 (2026-12-27), +유물 수집가 (2026-12-28)
             var verified = 0;
             foreach (var guid in AssetDatabase.FindAssets("t:UnitCardDefinitionAsset"))
             {
@@ -120,7 +122,7 @@ namespace Project333.Tests.EditMode
                 Assert.That(asset.SpecialEffectText, Does.Not.Contain("로봇"), asset.CardId);
                 verified++;
             }
-            Assert.That(verified, Is.EqualTo(60)); // DemonKing is JSON-only unreleased card.
+            Assert.That(verified, Is.EqualTo(62)); // DemonKing is JSON-only unreleased card.
         }
 
         [Test]

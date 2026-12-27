@@ -8,7 +8,7 @@ using UnityEngine.UI;
 namespace Project333.Runtime.Presentation.Hand
 {
     [DisallowMultipleComponent]
-    public sealed class OpponentHandPresenter : MonoBehaviour
+    public sealed partial class OpponentHandPresenter : MonoBehaviour
     {
         private const string DefaultCardBackResourcePath = "Project333/CardArtwork/OpponentCardBack";
         private const string SafeAreaRootName = "OpponentHandSafeArea";
@@ -59,7 +59,17 @@ namespace Project333.Runtime.Presentation.Hand
         private int _liftedSlot = -1;
         private int _liftAnimatingSlot = -1;
         private float _liftProgress;
+        private bool _hasIdleLayoutCache;
+        private int _cachedLayoutCardCount = -1;
+        private int _cachedLayoutLiftSlot = int.MinValue;
+        private float _cachedLayoutLiftProgress = -1f;
+        private Vector2Int _cachedLayoutScreenSize;
+        private Vector2 _cachedLayoutHandRootSize;
+        private bool _cachedLayoutHasDocked;
+        private float _cachedLayoutLeftBound;
+        private float _cachedLayoutRightBound;
         internal int LayoutMutationCount { get; private set; }
+        internal int ApplyLayoutFullCount { get; private set; }
 
         public int LiftedSlot => _liftedSlot;
         public float LiftProgress => _liftProgress;
@@ -177,7 +187,7 @@ namespace Project333.Runtime.Presentation.Hand
             ResolveCardBackSprite();
             ApplyCardBackVisuals();
             ApplyVisibleCardCount();
-            ApplyLayout();
+            ApplyLayout(force: true);
         }
 
         private void LateUpdate()
@@ -187,8 +197,12 @@ namespace Project333.Runtime.Presentation.Hand
                 return;
             }
 
-            AdvanceIntentLift(Time.unscaledDeltaTime);
-            ApplyLayout();
+            if (_liftedSlot >= 0 || _liftAnimatingSlot >= 0 || _liftProgress > 0f)
+            {
+                AdvanceIntentLift(Time.unscaledDeltaTime);
+            }
+
+            ApplyLayout(force: false);
         }
 
         private void OnValidate()
@@ -212,11 +226,12 @@ namespace Project333.Runtime.Presentation.Hand
             ResolveCardBackSprite();
             ApplyCardBackVisuals();
             ApplyVisibleCardCount();
-            ApplyLayout();
+            ApplyLayout(force: true);
         }
 
         private void OnDestroy()
         {
+            CleanupCountOverlayOnDestroy();
             if (_generatedCardBackSprite == null)
             {
                 return;
@@ -251,7 +266,8 @@ namespace Project333.Runtime.Presentation.Hand
             ResolveCardBackSprite();
             ApplyCardBackVisuals();
             ApplyVisibleCardCount();
-            ApplyLayout();
+            ApplyLayout(force: true);
+            NotifyCountChangedForBadge();
         }
 
         [ContextMenu("Ensure Editable Opponent Hand Slots")]
@@ -261,7 +277,7 @@ namespace Project333.Runtime.Presentation.Hand
             ResolveCardBackSprite();
             ApplyCardBackVisuals();
             ApplyVisibleCardCount();
-            ApplyLayout();
+            ApplyLayout(force: true);
         }
 
         private void EnsureVisualHierarchy()
@@ -513,6 +529,13 @@ namespace Project333.Runtime.Presentation.Hand
 
         private bool TryComputeDockedZone(out float zoneCenterX, out float zoneWidth)
         {
+            return TryComputeDockedBounds(out _, out _, out zoneCenterX, out zoneWidth);
+        }
+
+        private bool TryComputeDockedBounds(out float leftBound, out float rightBound, out float zoneCenterX, out float zoneWidth)
+        {
+            leftBound = 0f;
+            rightBound = 0f;
             zoneCenterX = 0f;
             zoneWidth = 0f;
             if (_handRoot == null)
@@ -537,9 +560,8 @@ namespace Project333.Runtime.Presentation.Hand
             }
 
             var hasPlayerRight = _boardPresenter.TryGetPlayerTilesRightEdgeWorldPosition(out var playerRightWorld);
-            var rightBound = _handRoot.InverseTransformPoint(opponentLeftWorld).x - _dockedRightGap;
+            rightBound = _handRoot.InverseTransformPoint(opponentLeftWorld).x - _dockedRightGap;
 
-            float leftBound;
             if (_combatLogTextView != null && _combatLogTextView.TryGetRightEdgeWorldPosition(out var combatLogRightWorld))
             {
                 leftBound = _handRoot.InverseTransformPoint(combatLogRightWorld).x + _dockedLeftGap;
@@ -564,19 +586,80 @@ namespace Project333.Runtime.Presentation.Hand
             return true;
         }
 
-        private void ApplyLayout()
+        private void ApplyLayout(bool force = false)
         {
-            if (_handRoot == null || _cardBackImages == null || _visibleCardCount <= 0)
+            if (_handRoot == null || _cardBackImages == null)
             {
+                return;
+            }
+
+            var hasDocked = TryComputeDockedBounds(out var leftBound, out var rightBound, out var zoneCenterX, out var zoneWidth);
+            var screenSize = new Vector2Int(Screen.width, Screen.height);
+            var handRootSize = _handRoot.rect.size;
+            var activeLiftKey = _liftAnimatingSlot >= 0 && _liftProgress > 0f ? _liftAnimatingSlot : -1;
+
+            if (!force &&
+                UnityEngine.Application.isPlaying &&
+                _hasIdleLayoutCache &&
+                _cachedLayoutCardCount == _visibleCardCount &&
+                _cachedLayoutLiftSlot == activeLiftKey &&
+                Mathf.Approximately(_cachedLayoutLiftProgress, _liftProgress) &&
+                _cachedLayoutScreenSize == screenSize &&
+                (_cachedLayoutHandRootSize - handRootSize).sqrMagnitude < 0.25f &&
+                _cachedLayoutHasDocked == hasDocked &&
+                (!hasDocked ||
+                 (Mathf.Abs(_cachedLayoutLeftBound - leftBound) < 0.25f &&
+                  Mathf.Abs(_cachedLayoutRightBound - rightBound) < 0.25f)))
+            {
+                return;
+            }
+
+            _hasIdleLayoutCache = true;
+            _cachedLayoutCardCount = _visibleCardCount;
+            _cachedLayoutLiftSlot = activeLiftKey;
+            _cachedLayoutLiftProgress = _liftProgress;
+            _cachedLayoutScreenSize = screenSize;
+            _cachedLayoutHandRootSize = handRootSize;
+            _cachedLayoutHasDocked = hasDocked;
+            _cachedLayoutLeftBound = leftBound;
+            _cachedLayoutRightBound = rightBound;
+            ApplyLayoutFullCount++;
+
+            if (_visibleCardCount <= 0)
+            {
+                if (hasDocked)
+                {
+                    IsDockedTopRight = true;
+                    _hasComputedZoneBounds = true;
+                    _lastZoneLeftBound = leftBound;
+                    _lastZoneRightBound = rightBound;
+                    _lastZoneCenterX = zoneCenterX;
+                    _lastZoneWidth = zoneWidth;
+                }
+                else
+                {
+                    IsDockedTopRight = false;
+                    _hasComputedZoneBounds = false;
+                }
+
+                _lastFanMinX = 0f;
+                _lastFanMaxX = 0f;
+                _lastFanBottomY = 0f;
+                SyncCountOverlayLayout(force: false);
                 return;
             }
 
             // User 2026-12-04: when the battle board is present, dock the opponent hand into the top-right
             // portion of the center space (to the right of the combat log, left of opponent tiles) and scale
             // down smoothly whenever the remaining space is tight.
-            if (TryComputeDockedZone(out var zoneCenterX, out var zoneWidth))
+            if (hasDocked)
             {
                 IsDockedTopRight = true;
+                _hasComputedZoneBounds = true;
+                _lastZoneLeftBound = leftBound;
+                _lastZoneRightBound = rightBound;
+                _lastZoneCenterX = zoneCenterX;
+                _lastZoneWidth = zoneWidth;
                 // Scale dynamically with the available top-right zone width (wider when combat log is narrower).
                 var cardScale = Mathf.Clamp(zoneWidth / 520f, _minDockedHandScale, _dockedHandScale);
                 var cardFootprintFactor = 1.10f;
@@ -611,6 +694,10 @@ namespace Project333.Runtime.Presentation.Hand
                     ? _liftAnimatingSlot
                     : -1;
                 var liftedEased = activeLiftSlot >= 0 ? Mathf.SmoothStep(0f, 1f, _liftProgress) : 0f;
+                var fanMinX = float.PositiveInfinity;
+                var fanMaxX = float.NegativeInfinity;
+                var fanBottomY = float.PositiveInfinity;
+                var scaledHalfWidth = _cardSize.x * 0.5f * cardScale;
 
                 for (var i = 0; i < activeCount; i++)
                 {
@@ -639,6 +726,10 @@ namespace Project333.Runtime.Presentation.Hand
                         scale *= Mathf.Lerp(1f, _intentLiftScale, liftedEased);
                     }
 
+                    fanMinX = Mathf.Min(fanMinX, pos.x - scaledHalfWidth);
+                    fanMaxX = Mathf.Max(fanMaxX, pos.x + scaledHalfWidth);
+                    fanBottomY = Mathf.Min(fanBottomY, pos.y - scaledHalfHeight);
+
                     var rot = Quaternion.Euler(0f, 0f, -layout.RotationDegrees);
                     if (ApplyCardBackTransform(image.rectTransform, _cardSize, pos, rot, scale))
                     {
@@ -646,11 +737,20 @@ namespace Project333.Runtime.Presentation.Hand
                     }
                 }
 
+                if (fanMaxX >= fanMinX)
+                {
+                    _lastFanMinX = fanMinX;
+                    _lastFanMaxX = fanMaxX;
+                    _lastFanBottomY = fanBottomY;
+                }
+
                 ApplyCardBackSiblings(activeCount, activeLiftSlot);
+                SyncCountOverlayLayout(force: false);
                 return;
             }
 
             IsDockedTopRight = false;
+            _hasComputedZoneBounds = false;
             _currentAppliedScale = 1f;
             var availableWidth = _handRoot.rect.width > 0.1f
                 ? _handRoot.rect.width * _handWidthFactor
@@ -661,6 +761,9 @@ namespace Project333.Runtime.Presentation.Hand
                 ? _liftAnimatingSlot
                 : -1;
             var undockedEased = undockedLiftSlot >= 0 ? Mathf.SmoothStep(0f, 1f, _liftProgress) : 0f;
+            var undockedMinX = float.PositiveInfinity;
+            var undockedMaxX = float.NegativeInfinity;
+            var undockedBottomY = float.PositiveInfinity;
 
             for (var i = 0; i < undockedActiveCount; i++)
             {
@@ -691,6 +794,10 @@ namespace Project333.Runtime.Presentation.Hand
                     scale *= Mathf.Lerp(1f, _intentLiftScale, undockedEased);
                 }
 
+                undockedMinX = Mathf.Min(undockedMinX, pos.x - _cardSize.x * 0.5f * layout.Scale);
+                undockedMaxX = Mathf.Max(undockedMaxX, pos.x + _cardSize.x * 0.5f * layout.Scale);
+                undockedBottomY = Mathf.Min(undockedBottomY, pos.y - _cardSize.y * 0.5f * layout.Scale);
+
                 var rot = Quaternion.Euler(0f, 0f, -layout.RotationDegrees);
                 if (ApplyCardBackTransform(image.rectTransform, _cardSize, pos, rot, scale))
                 {
@@ -698,7 +805,15 @@ namespace Project333.Runtime.Presentation.Hand
                 }
             }
 
+            if (undockedMaxX >= undockedMinX)
+            {
+                _lastFanMinX = undockedMinX;
+                _lastFanMaxX = undockedMaxX;
+                _lastFanBottomY = undockedBottomY;
+            }
+
             ApplyCardBackSiblings(undockedActiveCount, undockedLiftSlot);
+            SyncCountOverlayLayout(force: false);
         }
     }
 }

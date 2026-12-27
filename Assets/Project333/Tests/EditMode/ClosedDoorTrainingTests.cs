@@ -129,8 +129,9 @@ namespace Project333.Tests.EditMode
             Assert.That(AiBattleStateCopy.Create(state).Player.Master.ClosedDoorTurnEndsRemaining, Is.EqualTo(7));
 
             var tooltip = OccupantStatusTooltipCatalog.BuildAttached(null, state.Player.Master, state)
-                .Single(entry => entry.Title == ClosedDoorTrainingRules.StatusTitle);
-            Assert.That(tooltip.Description, Does.Contain("남은 턴 7"));
+                .Single(entry => entry.Title == "폐관수련 (남은 7턴)");
+            Assert.That(tooltip.Description, Is.EqualTo("공격·반격·이동 불가, 내 턴 시작 시 기+2"));
+            Assert.That(tooltip.Description, Does.Not.Contain("남은"));
         }
 
         private static BattleFlowController Flow(out BattleState state)

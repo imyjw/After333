@@ -145,13 +145,14 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void Attached_SealboundShowsOnlyName()
+        public void Attached_SealboundShowsRemainingTurnsAndDescription()
         {
             var state = State(); var unit = Unit(state, PlayerId.AI);
             unit.EnterSealbound(2);
             var entry = OccupantStatusTooltipCatalog.BuildAttached(null, unit, state).Single();
-            Assert.That(entry.Title, Is.EqualTo("봉인"));
-            Assert.That(entry.Description, Is.Empty);
+            Assert.That(entry.Title, Is.EqualTo("봉인 (남은 2턴)"));
+            Assert.That(entry.Description, Is.EqualTo("봉인 중 행동·대상 지정·효과 발동이 불가능하고 피해를 받지 않는다."));
+            Assert.That(entry.Kind, Is.EqualTo(OccupantTooltipKind.State));
         }
 
         [Test]

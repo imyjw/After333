@@ -10,24 +10,64 @@ namespace Project333.Runtime.Presentation.Battle
         private RectTransform _root;
         private TextMeshProUGUI _questionGlyph;
         private TextMeshProUGUI _countText;
+        private int _lastPresentedCount = -1;
+        private TMP_FontAsset _lastPresentedFont;
+
+        internal int PresentWriteCount { get; private set; }
 
         internal void Present(int count, TMP_FontAsset font)
         {
             if (count <= 0)
             {
+                if (_lastPresentedCount == 0 && !gameObject.activeSelf)
+                {
+                    return;
+                }
+
+                _lastPresentedCount = 0;
+                _lastPresentedFont = null;
+                PresentWriteCount++;
                 gameObject.SetActive(false);
                 return;
             }
+
+            if (_root != null &&
+                _lastPresentedCount == count &&
+                _lastPresentedFont == font &&
+                gameObject.activeSelf)
+            {
+                return;
+            }
+
             EnsureUi();
-            _root.anchorMin = _root.anchorMax = _root.pivot = new Vector2(.5f, .5f);
-            _root.anchoredPosition = new Vector2(-42f, 24f);
-            _root.sizeDelta = new Vector2(count > 1 ? 58f : 24f, 24f);
-            _root.localScale = Vector3.one;
-            _root.localRotation = Quaternion.identity;
-            _countText.gameObject.SetActive(count > 1);
-            _countText.text = count > 1 ? "X" + count.ToString(CultureInfo.InvariantCulture) : string.Empty;
-            if (font != null) { _questionGlyph.font = font; _countText.font = font; }
-            gameObject.SetActive(true);
+            var targetAnchor = new Vector2(.5f, .5f);
+            var targetPos = new Vector2(-42f, 24f);
+            var targetSize = new Vector2(count > 1 ? 58f : 24f, 24f);
+            if (_root.anchorMin != targetAnchor) _root.anchorMin = targetAnchor;
+            if (_root.anchorMax != targetAnchor) _root.anchorMax = targetAnchor;
+            if (_root.pivot != targetAnchor) _root.pivot = targetAnchor;
+            if (_root.anchoredPosition != targetPos) _root.anchoredPosition = targetPos;
+            if (_root.sizeDelta != targetSize) _root.sizeDelta = targetSize;
+            if (_root.localScale != Vector3.one) _root.localScale = Vector3.one;
+            if (_root.localRotation != Quaternion.identity) _root.localRotation = Quaternion.identity;
+
+            var showCount = count > 1;
+            if (_countText.gameObject.activeSelf != showCount) _countText.gameObject.SetActive(showCount);
+            if (_lastPresentedCount != count)
+            {
+                _countText.text = showCount ? "X" + count.ToString(CultureInfo.InvariantCulture) : string.Empty;
+            }
+
+            if (font != null)
+            {
+                if (_questionGlyph.font != font) _questionGlyph.font = font;
+                if (_countText.font != font) _countText.font = font;
+            }
+
+            if (!gameObject.activeSelf) gameObject.SetActive(true);
+            _lastPresentedCount = count;
+            _lastPresentedFont = font;
+            PresentWriteCount++;
         }
 
         private void EnsureUi()

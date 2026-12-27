@@ -2976,6 +2976,9 @@ namespace Project333.Runtime.Presentation.Battle
                     case FormlessPoisionRules.EffectId:
                         isLegal = FormlessPoisionRules.IsLegalTarget(battleState, PlayerId.Player, targetOwnerId, targetCoord);
                         return true;
+                    case DisarmRules.EffectId:
+                        isLegal = DisarmRules.IsLegalTarget(battleState, PlayerId.Player, targetOwnerId, targetCoord);
+                        return true;
                 }
             }
 

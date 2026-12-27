@@ -22,6 +22,13 @@ namespace Project333.Runtime.Presentation.Battle
         private OccupantState _boundOccupant;
         private RectTransform _visualRoot;
         private float _startedAt;
+        private bool _layoutCacheValid;
+        private Sprite _cachedLayoutSprite;
+        private Vector2 _cachedVisualRectSize;
+        private Vector2 _cachedVisualPivot;
+        private bool _cachedPreserveAspect;
+
+        internal int VisualWriteCount { get; private set; }
 
         internal static IReadOnlyList<Sprite> Frames
         {
@@ -58,33 +65,47 @@ namespace Project333.Runtime.Presentation.Battle
                 _visualRoot != visualRoot)
             {
                 _startedAt = Time.unscaledTime;
+                _layoutCacheValid = false;
             }
             // Online snapshots may replace every state object. Keep the visual clock
             // for the same occupant while always reading the freshly supplied state.
             _boundOccupant = occupant;
             _visualRoot = visualRoot;
 
-            ApplyBodyLayout(visualImage);
             var burstDuration = frames.Count / FramesPerSecond;
             var elapsed = Mathf.Repeat(Time.unscaledTime - _startedAt, burstDuration + RestDuration);
             if (elapsed >= burstDuration)
             {
-                _image.enabled = false;
+                if (_image.enabled)
+                {
+                    _image.enabled = false;
+                    VisualWriteCount++;
+                }
                 return;
             }
 
+            UpdateBodyLayoutIfNeeded(visualImage);
             var frame = Mathf.Min(frames.Count - 1, Mathf.FloorToInt(elapsed * FramesPerSecond));
-            if (_image.sprite != frames[frame]) _image.sprite = frames[frame];
+            var wrote = false;
+            if (_image.sprite != frames[frame]) { _image.sprite = frames[frame]; wrote = true; }
             var fade = Mathf.SmoothStep(0f, 1f, Mathf.Min(elapsed / FadeDuration,
                 (burstDuration - elapsed) / FadeDuration));
-            _image.color = new Color(1f, 1f, 1f, MaximumAlpha * fade);
-            _image.enabled = true;
+            var targetAlpha = MaximumAlpha * fade;
+            if (Mathf.Abs(_image.color.a - targetAlpha) > 0.001f ||
+                _image.color.r != 1f || _image.color.g != 1f || _image.color.b != 1f)
+            {
+                _image.color = new Color(1f, 1f, 1f, targetAlpha);
+                wrote = true;
+            }
+            if (!_image.enabled) { _image.enabled = true; wrote = true; }
+            if (wrote) VisualWriteCount++;
         }
 
         internal void Cancel()
         {
             _boundOccupant = null;
-            if (_image != null) _image.enabled = false;
+            _layoutCacheValid = false;
+            if (_image != null && _image.enabled) _image.enabled = false;
         }
 
         private void EnsureImage(RectTransform visualRoot)
@@ -95,12 +116,40 @@ namespace Project333.Runtime.Presentation.Battle
                 _image = overlay.GetComponent<Image>();
                 _image.raycastTarget = false;
                 _image.preserveAspect = false;
+                _layoutCacheValid = false;
             }
             if (_image.rectTransform.parent != visualRoot)
+            {
                 _image.rectTransform.SetParent(visualRoot, false);
+                _layoutCacheValid = false;
+            }
             // The electric fragments sit above the sprite, below the tile's stat children.
             if (_image.rectTransform.GetSiblingIndex() != 0)
                 _image.rectTransform.SetAsFirstSibling();
+        }
+
+        private void UpdateBodyLayoutIfNeeded(Image visualImage)
+        {
+            var sprite = visualImage.sprite;
+            var rectSize = visualImage.rectTransform.rect.size;
+            var pivot = visualImage.rectTransform.pivot;
+            var preserveAspect = visualImage.preserveAspect;
+            if (_layoutCacheValid &&
+                _cachedLayoutSprite == sprite &&
+                _cachedVisualRectSize == rectSize &&
+                _cachedVisualPivot == pivot &&
+                _cachedPreserveAspect == preserveAspect)
+            {
+                return;
+            }
+
+            _layoutCacheValid = true;
+            _cachedLayoutSprite = sprite;
+            _cachedVisualRectSize = rectSize;
+            _cachedVisualPivot = pivot;
+            _cachedPreserveAspect = preserveAspect;
+            ApplyBodyLayout(visualImage);
+            VisualWriteCount++;
         }
 
         private void ApplyBodyLayout(Image visualImage)
@@ -130,12 +179,16 @@ namespace Project333.Runtime.Presentation.Battle
                 Vector2.Scale(bodySize, new Vector2(.5f, .35f));
 
             var rect = _image.rectTransform;
-            rect.anchorMin = rect.anchorMax = visualImage.rectTransform.pivot;
-            rect.pivot = new Vector2(.5f, .5f);
-            rect.anchoredPosition = bodyCenter;
-            rect.sizeDelta = Vector2.Scale(bodySize, new Vector2(.74f, .5f));
-            rect.localScale = Vector3.one;
-            rect.localRotation = Quaternion.identity;
+            var anchor = visualImage.rectTransform.pivot;
+            var centerPivot = new Vector2(.5f, .5f);
+            var targetSize = Vector2.Scale(bodySize, new Vector2(.74f, .5f));
+            if (rect.anchorMin != anchor) rect.anchorMin = anchor;
+            if (rect.anchorMax != anchor) rect.anchorMax = anchor;
+            if (rect.pivot != centerPivot) rect.pivot = centerPivot;
+            if (rect.anchoredPosition != bodyCenter) rect.anchoredPosition = bodyCenter;
+            if (rect.sizeDelta != targetSize) rect.sizeDelta = targetSize;
+            if (rect.localScale != Vector3.one) rect.localScale = Vector3.one;
+            if (rect.localRotation != Quaternion.identity) rect.localRotation = Quaternion.identity;
         }
 
         private void OnDisable() => Cancel();

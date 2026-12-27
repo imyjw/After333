@@ -7,7 +7,8 @@ namespace Project333.Runtime.Domain.Battle
     public enum BattleWeaponEventKind
     {
         Equipped = 0,
-        Broken = 1
+        Broken = 1,
+        Stolen = 2
     }
 
     public sealed class BattleWeaponEvent

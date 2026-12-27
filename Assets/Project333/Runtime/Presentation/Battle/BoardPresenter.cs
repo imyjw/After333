@@ -35,19 +35,81 @@ namespace Project333.Runtime.Presentation.Battle
         private BiochemicalGasVfx _biochemicalGasVfx;
         private WhitePhosphorusTileFlameVfx _whitePhosphorusTileFlameVfx;
         private FirewallRowEmberVfx _firewallRowEmberVfx;
+        private TileTextView[] _playerTileTextViews = Array.Empty<TileTextView>();
+        private TileTextView[] _aiTileTextViews = Array.Empty<TileTextView>();
         private int _lastScreenWidth = -1;
         private int _lastScreenHeight = -1;
         private Rect _lastSafeArea;
         private bool _hasAppliedResponsiveLayout;
         private readonly Vector3[] _tileEdgeCorners = new Vector3[4];
+        private bool _playerRightEdgeCacheValid;
+        private bool _playerRightEdgeCacheResult;
+        private Vector3 _playerRightEdgeCacheWorld;
+        private int _playerRightEdgeCacheFrame = -1;
+        private Vector3 _playerRightEdgeCacheRootScale;
+        private Vector3 _playerRightEdgeCacheRootPos;
+        private bool _opponentLeftEdgeCacheValid;
+        private bool _opponentLeftEdgeCacheResult;
+        private Vector3 _opponentLeftEdgeCacheWorld;
+        private int _opponentLeftEdgeCacheFrame = -1;
+        private Vector3 _opponentLeftEdgeCacheRootScale;
+        private Vector3 _opponentLeftEdgeCacheRootPos;
+
+        internal int TileEdgeScanCount { get; private set; }
 
         public TileView[] PlayerTileViews => _playerTileViews;
 
         public TileView[] AITileViews => _aiTileViews;
 
+        private void InvalidateTileEdgeCaches()
+        {
+            _playerRightEdgeCacheValid = false;
+            _opponentLeftEdgeCacheValid = false;
+        }
+
+        private bool CanReuseEdgeCache(
+            bool cacheValid,
+            int cacheFrame,
+            Transform boardRoot,
+            Vector3 cachedScale,
+            Vector3 cachedPos)
+        {
+            if (!cacheValid || !UnityEngine.Application.isPlaying)
+            {
+                return false;
+            }
+
+            if (boardRoot != null)
+            {
+                if (boardRoot.lossyScale != cachedScale || boardRoot.position != cachedPos)
+                {
+                    return false;
+                }
+            }
+
+            if (_useResponsiveLayout && _hasAppliedResponsiveLayout)
+            {
+                return _lastScreenWidth == Screen.width && _lastScreenHeight == Screen.height;
+            }
+
+            return cacheFrame == Time.frameCount;
+        }
+
         public bool TryGetPlayerTilesRightEdgeWorldPosition(out Vector3 rightEdgeWorldPosition)
         {
             EnsureTileRegistry();
+            if (CanReuseEdgeCache(
+                    _playerRightEdgeCacheValid,
+                    _playerRightEdgeCacheFrame,
+                    _playerBoardRoot,
+                    _playerRightEdgeCacheRootScale,
+                    _playerRightEdgeCacheRootPos))
+            {
+                rightEdgeWorldPosition = _playerRightEdgeCacheWorld;
+                return _playerRightEdgeCacheResult;
+            }
+
+            TileEdgeScanCount++;
             rightEdgeWorldPosition = default;
             if (_playerTileViews == null || _playerTileViews.Length == 0)
             {
@@ -58,13 +120,7 @@ namespace Project333.Runtime.Presentation.Battle
             var maxRightX = float.NegativeInfinity;
             for (var i = 0; i < _playerTileViews.Length; i++)
             {
-                var tileView = _playerTileViews[i];
-                if (tileView == null)
-                {
-                    continue;
-                }
-
-                var tileTextView = tileView.GetComponent<TileTextView>();
+                var tileTextView = GetCachedTileTextView(_playerTileViews, ref _playerTileTextViews, i);
                 var tileImageRect = tileTextView != null ? tileTextView.GetTileImageRectTransform() : null;
                 if (tileImageRect == null)
                 {
@@ -83,12 +139,37 @@ namespace Project333.Runtime.Presentation.Battle
                 }
             }
 
+            if (UnityEngine.Application.isPlaying)
+            {
+                _playerRightEdgeCacheValid = true;
+                _playerRightEdgeCacheResult = found;
+                _playerRightEdgeCacheWorld = rightEdgeWorldPosition;
+                _playerRightEdgeCacheFrame = Time.frameCount;
+                if (_playerBoardRoot != null)
+                {
+                    _playerRightEdgeCacheRootScale = _playerBoardRoot.lossyScale;
+                    _playerRightEdgeCacheRootPos = _playerBoardRoot.position;
+                }
+            }
+
             return found;
         }
 
         public bool TryGetOpponentTilesLeftEdgeWorldPosition(out Vector3 leftEdgeWorldPosition)
         {
             EnsureTileRegistry();
+            if (CanReuseEdgeCache(
+                    _opponentLeftEdgeCacheValid,
+                    _opponentLeftEdgeCacheFrame,
+                    _aiBoardRoot,
+                    _opponentLeftEdgeCacheRootScale,
+                    _opponentLeftEdgeCacheRootPos))
+            {
+                leftEdgeWorldPosition = _opponentLeftEdgeCacheWorld;
+                return _opponentLeftEdgeCacheResult;
+            }
+
+            TileEdgeScanCount++;
             leftEdgeWorldPosition = default;
             if (_aiTileViews == null || _aiTileViews.Length == 0)
             {
@@ -99,13 +180,7 @@ namespace Project333.Runtime.Presentation.Battle
             var minLeftX = float.PositiveInfinity;
             for (var i = 0; i < _aiTileViews.Length; i++)
             {
-                var tileView = _aiTileViews[i];
-                if (tileView == null)
-                {
-                    continue;
-                }
-
-                var tileTextView = tileView.GetComponent<TileTextView>();
+                var tileTextView = GetCachedTileTextView(_aiTileViews, ref _aiTileTextViews, i);
                 var tileImageRect = tileTextView != null ? tileTextView.GetTileImageRectTransform() : null;
                 if (tileImageRect == null)
                 {
@@ -121,6 +196,19 @@ namespace Project333.Runtime.Presentation.Battle
                         leftEdgeWorldPosition = _tileEdgeCorners[c];
                         found = true;
                     }
+                }
+            }
+
+            if (UnityEngine.Application.isPlaying)
+            {
+                _opponentLeftEdgeCacheValid = true;
+                _opponentLeftEdgeCacheResult = found;
+                _opponentLeftEdgeCacheWorld = leftEdgeWorldPosition;
+                _opponentLeftEdgeCacheFrame = Time.frameCount;
+                if (_aiBoardRoot != null)
+                {
+                    _opponentLeftEdgeCacheRootScale = _aiBoardRoot.lossyScale;
+                    _opponentLeftEdgeCacheRootPos = _aiBoardRoot.position;
                 }
             }
 
@@ -206,9 +294,12 @@ namespace Project333.Runtime.Presentation.Battle
         {
             _playerTileViews = CollectDirectChildTileViews(_playerBoardRoot);
             _aiTileViews = CollectDirectChildTileViews(_aiBoardRoot);
+            _playerTileTextViews = CollectTileTextViews(_playerTileViews);
+            _aiTileTextViews = CollectTileTextViews(_aiTileViews);
+            InvalidateTileEdgeCaches();
 
-            ConfigureTileViews(_playerTileViews, PlayerId.Player, _occupantStatFont);
-            ConfigureTileViews(_aiTileViews, PlayerId.AI, _occupantStatFont);
+            ConfigureTileViews(_playerTileViews, _playerTileTextViews, PlayerId.Player, _occupantStatFont);
+            ConfigureTileViews(_aiTileViews, _aiTileTextViews, PlayerId.AI, _occupantStatFont);
         }
 
         [ContextMenu("Apply Responsive Board Layout")]
@@ -222,13 +313,25 @@ namespace Project333.Runtime.Presentation.Battle
         {
             EnsureTileRegistry();
 
-            PresentBoard(
-                battleState == null ? null : battleState.PlayerBoard,
-                _playerTileViews, battleState);
+            TileTextView.BeginBoardPresentSpellPowerScope(battleState);
+            try
+            {
+                PresentBoard(
+                    battleState == null ? null : battleState.PlayerBoard,
+                    _playerTileViews,
+                    ref _playerTileTextViews,
+                    battleState);
 
-            PresentBoard(
-                battleState == null ? null : battleState.AIBoard,
-                _aiTileViews, battleState);
+                PresentBoard(
+                    battleState == null ? null : battleState.AIBoard,
+                    _aiTileViews,
+                    ref _aiTileTextViews,
+                    battleState);
+            }
+            finally
+            {
+                TileTextView.EndBoardPresentSpellPowerScope();
+            }
 
             if (_biochemicalGasVfx == null && battleState != null && battleState.PersistentEffects.Count > 0)
                 _biochemicalGasVfx = gameObject.GetComponent<BiochemicalGasVfx>() ?? gameObject.AddComponent<BiochemicalGasVfx>();
@@ -291,17 +394,19 @@ namespace Project333.Runtime.Presentation.Battle
                 _tileAspectRatio,
                 _boardOutwardOffset);
 
-            ApplyResponsiveLayout(_playerTileViews, PlayerId.Player, layout);
-            ApplyResponsiveLayout(_aiTileViews, PlayerId.AI, layout);
+            ApplyResponsiveLayout(_playerTileViews, ref _playerTileTextViews, PlayerId.Player, layout);
+            ApplyResponsiveLayout(_aiTileViews, ref _aiTileTextViews, PlayerId.AI, layout);
 
             _lastScreenWidth = Screen.width;
             _lastScreenHeight = Screen.height;
             _lastSafeArea = safeArea;
             _hasAppliedResponsiveLayout = true;
+            InvalidateTileEdgeCaches();
         }
 
         private static void ApplyResponsiveLayout(
             TileView[] tileViews,
+            ref TileTextView[] tileTextViews,
             PlayerId ownerId,
             BoardResponsiveLayout layout)
         {
@@ -320,7 +425,7 @@ namespace Project333.Runtime.Presentation.Battle
 
                 var coord = tileView.Coord;
                 var tileCenter = layout.GetTileCenter(ownerId, coord);
-                var tileTextView = tileView.GetComponent<TileTextView>();
+                var tileTextView = GetCachedTileTextView(tileViews, ref tileTextViews, i);
                 tileTextView?.ApplyResponsiveTileLayout(tileCenter, layout.TileSize);
             }
         }
@@ -341,8 +446,56 @@ namespace Project333.Runtime.Presentation.Battle
             return tileViews;
         }
 
+        private static TileTextView[] CollectTileTextViews(TileView[] tileViews)
+        {
+            if (tileViews == null || tileViews.Length == 0)
+            {
+                return Array.Empty<TileTextView>();
+            }
+
+            var textViews = new TileTextView[tileViews.Length];
+            for (var i = 0; i < tileViews.Length; i++)
+            {
+                textViews[i] = tileViews[i] != null ? tileViews[i].GetComponent<TileTextView>() : null;
+            }
+
+            return textViews;
+        }
+
+        private static TileTextView GetCachedTileTextView(
+            TileView[] tileViews,
+            ref TileTextView[] tileTextViews,
+            int index)
+        {
+            if (tileViews == null || index < 0 || index >= tileViews.Length)
+            {
+                return null;
+            }
+
+            var tileView = tileViews[index];
+            if (tileView == null)
+            {
+                return null;
+            }
+
+            if (tileTextViews == null || tileTextViews.Length != tileViews.Length)
+            {
+                tileTextViews = CollectTileTextViews(tileViews);
+            }
+
+            var cached = tileTextViews[index];
+            if (cached == null)
+            {
+                cached = tileView.GetComponent<TileTextView>();
+                tileTextViews[index] = cached;
+            }
+
+            return cached;
+        }
+
         private static void ConfigureTileViews(
             TileView[] tileViews,
+            TileTextView[] tileTextViews,
             PlayerId ownerId,
             TMP_FontAsset occupantStatFont)
         {
@@ -358,14 +511,22 @@ namespace Project333.Runtime.Presentation.Battle
 
                 var coord = BoardPresenterLayout.GetCoordForIndex(i);
                 tileView.Configure(ownerId, coord.Column, coord.Row);
-                tileView.GetComponent<TileTextView>()?.ConfigureOccupantStatFont(occupantStatFont);
+                var textView = tileTextViews != null && i < tileTextViews.Length
+                    ? tileTextViews[i]
+                    : tileView.GetComponent<TileTextView>();
+                textView?.ConfigureOccupantStatFont(occupantStatFont);
             }
         }
 
-        private static void PresentBoard(BoardState boardState, TileView[] tileViews, BattleState battleState)
+        private static void PresentBoard(
+            BoardState boardState,
+            TileView[] tileViews,
+            ref TileTextView[] tileTextViews,
+            BattleState battleState)
         {
-            foreach (var tileView in tileViews)
+            for (var i = 0; i < tileViews.Length; i++)
             {
+                var tileView = tileViews[i];
                 if (tileView == null)
                 {
                     continue;
@@ -375,7 +536,7 @@ namespace Project333.Runtime.Presentation.Battle
                     ? null
                     : boardState.GetOccupant(tileView.Coord);
 
-                tileView.GetComponent<TileTextView>()?.SetAttackIndicatorBattle(battleState);
+                GetCachedTileTextView(tileViews, ref tileTextViews, i)?.SetAttackIndicatorBattle(battleState);
                 tileView.Present(occupant);
             }
         }

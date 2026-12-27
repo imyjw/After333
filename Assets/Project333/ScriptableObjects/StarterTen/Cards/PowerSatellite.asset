@@ -23,7 +23,7 @@ MonoBehaviour:
   _affiliation: 2
   _chargeTileFootprint: 1
   _effectText: 
-  _specialEffectText: "\uC778\uC811\uD55C \uD0C0\uC77C\uC758 \uC18C\uD658\uBB3C\uB4E4\uC758 \uC804\uB825 \uC18C\uBAA8\uB97C \uBA74\uC81C\uD55C\uB2E4."
+  _specialEffectText: "\uC778\uC811\uD55C \uD0C0\uC77C\uC758 \uC18C\uD658\uBB3C\uB4E4\uC758 \uC804\uB825 \uC18C\uBAA8\uB97C \uBA74\uC81C\uD55C\uB2E4.\n\uBE44\uD589"
   _hasReplicate: 0
   _boardSprite: {fileID: 0}
   _boardAnimatorController: {fileID: 0}
@@ -41,7 +41,7 @@ MonoBehaviour:
   _sciencePowerUpkeep: 0
   _canAttackOnSummon: 0
   _sealboundOwnerTurnStarts: 0
-  _hasFlying: 0
+  _hasFlying: 1
   _hasPiercing: 0
   _spellPower: 0
   _invincibleDuration: 0

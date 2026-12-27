@@ -252,15 +252,32 @@ namespace Project333.Runtime.Presentation.Battle
         }
 
         private OccupantStatIncreaseVfx _statIncreaseVfx;
+        private WeaponBreakVfx _weaponBreakVfx;
+        private WeaponStealVfx _weaponStealVfx;
 
-        public void CancelStatIncreasePresentation() => _statIncreaseVfx?.Cancel();
+        public void CancelStatIncreasePresentation()
+        {
+            _statIncreaseVfx?.Cancel();
+            _weaponBreakVfx?.Cancel();
+            _weaponStealVfx?.Cancel();
+        }
 
         private readonly SummonLocatePulseObserver _summonLocatePulses = new SummonLocatePulseObserver();
 
         // The next presented state restores the board (first online view, reconnect): no summon rings for it.
-        public void SuppressSummonLocatePulsesForNextState() => _summonLocatePulses.SuppressNextState();
+        public void SuppressSummonLocatePulsesForNextState()
+        {
+            _summonLocatePulses.SuppressNextState();
+            _weaponBreakVfx?.SuppressNextState();
+            _weaponStealVfx?.SuppressNextState();
+        }
 
-        public void ResetSummonLocatePulses() => _summonLocatePulses.Reset();
+        public void ResetSummonLocatePulses()
+        {
+            _summonLocatePulses.Reset();
+            _weaponBreakVfx?.ResetObserver();
+            _weaponStealVfx?.ResetObserver();
+        }
 
         // CC-20261211-03: own hand cards start loading their unit sheets as soon as they are drawn, so a
         // summon from hand normally finds them ready. Already loaded/missing ids return at once.
@@ -282,6 +299,10 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 if (_statIncreaseVfx == null) _statIncreaseVfx = gameObject.AddComponent<OccupantStatIncreaseVfx>();
                 if (_statIncreaseVfx.Observe(battleState, _boardPresenter)) PlayAttackIncreaseSound();
+                if (_weaponBreakVfx == null) _weaponBreakVfx = gameObject.AddComponent<WeaponBreakVfx>();
+                _weaponBreakVfx.Observe(battleState, _boardPresenter);
+                if (_weaponStealVfx == null) _weaponStealVfx = gameObject.AddComponent<WeaponStealVfx>();
+                _weaponStealVfx.Observe(battleState, _boardPresenter);
                 _summonLocatePulses.Observe(battleState, _boardPresenter);
             }
             if (_handPresenter != null) _handPresenter.PreviewBattleState = battleState;
@@ -289,6 +310,8 @@ namespace Project333.Runtime.Presentation.Battle
             _handPresenter?.Present(battleState?.Player.Hand,
                 battleState == null ? 0 : Project333.Runtime.Application.Services.SpellPowerRules.GetTotal(battleState, PlayerId.Player));
             _opponentHandPresenter?.Present(battleState?.AI.Hand);
+            _opponentHandPresenter?.SetCountInfoSuppressed(
+                battleState == null || battleState.Phase == PhaseType.Mulligan || battleState.IsEnded);
             _opponentDeckPresenter?.Present(battleState?.AI.Deck);
             _playerDeckPresenter?.Present(battleState?.Player.Deck);
             _playerDeckPresenter?.SetHandFullWarning(IsPlayerHandFull(battleState));

@@ -44,6 +44,7 @@ namespace Project333.Runtime.Infrastructure.Data
             EmpRules.EffectId,
             BioEnhancerRules.EffectId,
             FormlessPoisionRules.EffectId,
+            DisarmRules.EffectId,
             LifeInjectorRules.EffectId,
             NanoMachineRules.EffectId,
             ManaPotionRules.EffectId,
@@ -583,6 +584,16 @@ namespace Project333.Runtime.Infrastructure.Data
                 ValidateMasterAssassin(card, result);
             }
 
+            if (string.Equals(card.Id, AcidSlimeRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateAcidSlime(card, result);
+            }
+
+            if (string.Equals(card.Id, RelicCollectorRules.CardId, StringComparison.Ordinal))
+            {
+                ValidateRelicCollector(card, result);
+            }
+
             if (string.Equals(card.Id, PhoenixRules.CardId, StringComparison.Ordinal))
             {
                 ValidatePhoenix(card, result);
@@ -878,6 +889,35 @@ namespace Project333.Runtime.Infrastructure.Data
                     card.Cost.Gold != 0 || card.Cost.Mana != 0 || card.Cost.Power != 0 ||
                     !card.IncludeInDraft || card.IncludeInRewards || card.HasReplicate)
                     result.AddError("FormlessPoision must be a released Murim Unique spell costing 7 qi, destroying one Unit (excluding Master), no damage, draft enabled and rewards disabled.");
+            }
+
+            if (string.Equals(card.Id, DisarmRules.CardId, StringComparison.Ordinal) ||
+                string.Equals(card.EffectId, DisarmRules.EffectId, StringComparison.Ordinal))
+            {
+                if (card.Id != DisarmRules.CardId ||
+                    card.DisplayName != DisarmRules.DisplayName ||
+                    card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
+                    card.Rarity != CardRarity.Common ||
+                    card.Affiliation != CardAffiliation.Neutral ||
+                    card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                    card.EffectId != DisarmRules.EffectId ||
+                    card.EffectText != DisarmRules.EffectDescription ||
+                    !string.IsNullOrWhiteSpace(card.SpecialEffectText) ||
+                    card.TriggerCount != 0 ||
+                    card.EffectAmount != 0 ||
+                    card.Damage != 0 ||
+                    card.DamageType != DamageType.None ||
+                    card.Cost == null ||
+                    card.Cost.Gold != DisarmRules.GoldCost ||
+                    card.Cost.Mana != 0 ||
+                    card.Cost.Qi != 0 ||
+                    card.Cost.Power != 0 ||
+                    !card.IncludeInDraft ||
+                    card.IncludeInRewards ||
+                    card.HasReplicate)
+                {
+                    result.AddError("Disarm must be a released Neutral Common spell costing 2 gold, destroying the opponent Master's equipped weapon, no damage, draft enabled and rewards disabled.");
+                }
             }
 
             if (string.Equals(card.Id, LifeInjectorRules.CardId, StringComparison.Ordinal))
@@ -1541,10 +1581,10 @@ namespace Project333.Runtime.Infrastructure.Data
                 card.DamageType != DamageType.None || card.PhysicalDefense != 0 || card.MagicDefense != 0)
                 result.AddError("PowerSatellite must use ATK 0, HP 20, DEF 0/0, no attack, and DamageType None.");
             if (!string.IsNullOrWhiteSpace(card.EffectText) || !string.IsNullOrWhiteSpace(card.EffectId) ||
-                card.SpecialEffectText != PowerSatelliteRules.SpecialEffectText)
-                result.AddError("PowerSatellite must have no effectText/effectId and exact upkeep exemption specialEffectText.");
+                card.SpecialEffectText != PowerSatelliteRules.SpecialEffectText || !card.HasFlying)
+                result.AddError("PowerSatellite must have no effectText/effectId, exact upkeep exemption + 비행 specialEffectText, and Flying.");
             var gain = card.TurnStartResourceGain;
-            if (card.SciencePowerUpkeep != 0 || card.HasPiercing || card.HasFlying || card.CanAttackOnSummon ||
+            if (card.SciencePowerUpkeep != 0 || card.HasPiercing || card.CanAttackOnSummon ||
                 card.HasReplicate || card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 ||
                 card.InvincibleDuration != InvincibleDurationType.None || card.InvincibleOwnerTurns != 0 ||
                 (gain != null && (gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)))
@@ -2005,6 +2045,60 @@ namespace Project333.Runtime.Infrastructure.Data
                 card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
                 card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
                 result.AddError("MasterAssassin must have one ordinary attack, Deploy only, and no resource production or upkeep.");
+        }
+
+        private static void ValidateAcidSlime(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != AcidSlimeRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Common || card.Affiliation != CardAffiliation.Fantasy ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("AcidSlime must be the released Common 1x1 Fantasy Unit 산성 슬라임, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Mana != AcidSlimeRules.ManaCost || card.Cost.Qi != 0 ||
+                card.Cost.Power != 0 || card.Cost.Gold != 0)
+                result.AddError("AcidSlime must cost exactly 3 mana.");
+            if (card.Attack != AcidSlimeRules.BaseAttack || card.Health != AcidSlimeRules.BaseHealth ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != AcidSlimeRules.PhysicalDefense || card.MagicDefense != AcidSlimeRules.MagicDefense || !card.CanMove)
+                result.AddError("AcidSlime must use melee Physical ATK 10, HP 10, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 0)
+                result.AddError("AcidSlime must have no unit race.");
+            if (card.EffectText != AcidSlimeRules.EffectText || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != AcidSlimeRules.SpecialEffectText)
+                result.AddError("AcidSlime must have its Deploy weapon-destruction effect text and Deploy (출정) special effect.");
+            var gain = card.TurnStartResourceGain;
+            if (card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal || card.HasRush ||
+                card.CanAttackOnSummon || card.HasReplicate || card.HasHiding || card.HasFlying || card.HasPiercing ||
+                card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
+                card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
+                card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("AcidSlime must have one ordinary attack, Deploy only, and no resource production or upkeep.");
+        }
+
+        private static void ValidateRelicCollector(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)
+        {
+            if (card.DisplayName != RelicCollectorRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.Unit ||
+                card.Rarity != CardRarity.Rare || card.Affiliation != CardAffiliation.Neutral ||
+                card.ChargeTileFootprint != ChargeTileFootprint.OneByOne || !card.IncludeInDraft || !card.IncludeInRewards)
+                result.AddError("RelicCollector must be the released Rare 1x1 Neutral Unit 유물 수집가, enabled in draft and rewards.");
+            if (card.Cost == null || card.Cost.Mana != 0 || card.Cost.Qi != 0 ||
+                card.Cost.Power != 0 || card.Cost.Gold != RelicCollectorRules.GoldCost)
+                result.AddError("RelicCollector must cost exactly 6 gold.");
+            if (card.Attack != RelicCollectorRules.BaseAttack || card.Health != RelicCollectorRules.BaseHealth ||
+                card.AttackType != AttackType.Melee || card.DamageType != DamageType.Physical ||
+                card.PhysicalDefense != RelicCollectorRules.PhysicalDefense || card.MagicDefense != RelicCollectorRules.MagicDefense || !card.CanMove)
+                result.AddError("RelicCollector must use melee Physical ATK 25, HP 40, DEF 0/0 and be movable.");
+            if (card.Races == null || card.Races.Length != 1 || card.Races[0] != UnitRace.Human)
+                result.AddError("RelicCollector must have exactly the Human race.");
+            if (card.EffectText != RelicCollectorRules.EffectText || !string.IsNullOrWhiteSpace(card.EffectId) ||
+                card.SpecialEffectText != RelicCollectorRules.SpecialEffectText)
+                result.AddError("RelicCollector must have its Deploy weapon-steal effect text and Rush/Deploy (속공\\n출정) special effects.");
+            var gain = card.TurnStartResourceGain;
+            if (!card.HasRush || card.HasBerserker || card.HasEndure || card.HasShielder || card.HasLifeSteal ||
+                card.HasReplicate || card.HasHiding || card.HasFlying || card.HasPiercing ||
+                card.IsScience || card.SciencePowerUpkeep != 0 || card.MaxAttacksPerTurn != 1 || card.HitsPerAttack != 1 ||
+                card.SealboundOwnerTurnStarts != 0 || card.SpellPower != 0 || card.InvincibleDuration != InvincibleDurationType.None ||
+                card.InvincibleOwnerTurns != 0 || gain == null || gain.Mana != 0 || gain.Qi != 0 || gain.Power != 0 || gain.Gold != 0)
+                result.AddError("RelicCollector must have Rush, Deploy only, one ordinary attack, and no resource production or upkeep.");
         }
 
         private static void ValidateGaebangBeggar(JsonCardDefinitionRecord card, CardDatabaseValidationResult result)

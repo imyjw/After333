@@ -21,6 +21,7 @@ namespace Project333.Tests.EditMode
             "A-212",
             "A-301",
             "A-413",
+            "AcidSlime",
             "AntiAircraftGun",
             "ArmoredVehicle",
             "Assassin",
@@ -87,6 +88,7 @@ namespace Project333.Tests.EditMode
             "WhitePhosphorusGrenade",
             "FastingPill",
             "RedDragon",
+            "RelicCollector",
             "RobotFactory",
             "Salamander",
             "Sangun",
@@ -143,6 +145,7 @@ namespace Project333.Tests.EditMode
             "CryoGrenade",
             "FormlessPoision",
             "IllusionArray",
+            "Disarm",
         };
 
         // User 2026-12-12 (CC-20261212-07): target Lv.1/2/3 cost copies 3/13/33, gold 10/100/333, Stardust 3/33/333.

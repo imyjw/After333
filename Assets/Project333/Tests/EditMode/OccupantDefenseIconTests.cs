@@ -21,6 +21,37 @@ namespace Project333.Tests.EditMode
     // inside the stat bar, just left of the heart. Icons only; Drained hides them.
     public sealed class OccupantDefenseIconTests
     {
+        [UnityTest]
+        public IEnumerator AttackIcons_ShowRangeAndDamageTypeOnTheStatBar()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            yield return new EnterPlayMode();
+            var red = new Color(.96f, .22f, .18f);
+            var blue = new Color(.22f, .62f, 1f);
+            var yellow = new Color(1f, .84f, .16f);
+            var cases = new[]
+            {
+                (AttackType.Melee, DamageType.Physical, "TileSwordIcon", red),
+                (AttackType.Melee, DamageType.Magic, "TileSwordIcon", blue),
+                (AttackType.Melee, DamageType.Fixed, "TileSwordIcon", yellow),
+                (AttackType.Ranged, DamageType.Physical, "TileBowIcon", red),
+                (AttackType.Ranged, DamageType.Magic, "TileMagicStaffIcon", blue),
+                (AttackType.Ranged, DamageType.Fixed, "TileBowIcon", yellow),
+            };
+            foreach (var (range, damage, sprite, color) in cases)
+            {
+                using (var f = new Fixture(0, 0, 0, range: range, damage: damage))
+                {
+                    f.Present();
+                    yield return PlayerLoopFrames.Next();
+                    var icon = Get<Image>(f.View, "_occupantStatAttackTypeImage");
+                    Assert.That(icon.sprite.name, Is.EqualTo(sprite), $"{range} {damage}");
+                    Assert.That(icon.color, Is.EqualTo(color), $"{range} {damage}");
+                    Assert.That(icon.sprite.texture.filterMode, Is.EqualTo(FilterMode.Point));
+                }
+            }
+        }
+
         [UnityTearDown]
         public IEnumerator ExitPlay()
         {
@@ -133,13 +164,14 @@ namespace Project333.Tests.EditMode
             internal readonly TileTextView View, EnemyView;
             private readonly GameObject _root;
 
-            internal Fixture(int physical, int magic, int enemyPhysical, int attack = 3, int health = 50)
+            internal Fixture(int physical, int magic, int enemyPhysical, int attack = 3, int health = 50,
+                AttackType range = AttackType.Melee, DamageType damage = DamageType.Physical)
             {
                 var cards = Enumerable.Range(0, 33).Select(i => "test-" + i).ToArray();
                 State = new BattleSetupService().CreateInitialState(new BattleSetupRequest(cards, cards, PlayerId.Player));
                 State.RestoreRuntimeState(5, PlayerId.Player, PhaseType.Main);
-                Unit = new UnitState("guard", "Archer", PlayerId.Player, new TileCoord(0, 0), AttackType.Melee, attack, health,
-                    true, false, 0, physicalDefense: physical, magicDefense: magic) { HasSummoningSickness = false };
+                Unit = new UnitState("guard", "Archer", PlayerId.Player, new TileCoord(0, 0), range, attack, health,
+                    true, false, 0, damageType: damage, physicalDefense: physical, magicDefense: magic) { HasSummoningSickness = false };
                 State.PlayerBoard.Place(Unit.Position, Unit);
                 var enemy = new UnitState("enemy", "Archer", PlayerId.AI, new TileCoord(0, 0), AttackType.Melee, 3, 50,
                     true, false, 0, physicalDefense: enemyPhysical) { HasSummoningSickness = false };

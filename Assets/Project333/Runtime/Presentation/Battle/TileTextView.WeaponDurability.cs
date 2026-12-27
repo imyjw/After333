@@ -186,6 +186,7 @@ namespace Project333.Runtime.Presentation.Battle
             if (_isRequestingMasterWeaponVisual) return;
             var current = _tileView == null ? null : _tileView.CurrentOccupant;
             if (!string.Equals(ResolveMasterWeaponVisualKey(current), visualKey, StringComparison.Ordinal)) return;
+            _lastVisualWeaponKey = string.Empty;
             RefreshOccupantVisual();
         }
     }

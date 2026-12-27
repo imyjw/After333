@@ -19,11 +19,19 @@ namespace Project333.Runtime.Presentation.Battle
 
         private enum Phase { None, Enter, Loop, Reveal }
 
+        private static readonly Color SmokeColor = new Color(1f, 1f, 1f, MaximumAlpha);
         private static Sprite[] s_enter, s_loop, s_reveal;
         private Image _image;
         private string _runtimeId;
         private Phase _phase;
         private float _phaseStartedAt;
+        private bool _layoutCacheValid;
+        private Sprite _cachedLayoutSprite;
+        private Vector2 _cachedVisualRectSize;
+        private Vector2 _cachedVisualPivot;
+        private bool _cachedPreserveAspect;
+
+        internal int VisualWriteCount { get; private set; }
 
         internal static IReadOnlyList<Sprite> EnterFrames => Load(ref s_enter, "Enter");
         internal static IReadOnlyList<Sprite> LoopFrames => Load(ref s_loop, "Loop");
@@ -66,6 +74,7 @@ namespace Project333.Runtime.Presentation.Battle
                 Cancel();
                 return;
             }
+            if (!sameOccupant) _layoutCacheValid = false;
             _runtimeId = occupant.RuntimeId;
 
             var frames = _phase == Phase.Enter ? EnterFrames : _phase == Phase.Loop ? LoopFrames : RevealFrames;
@@ -80,17 +89,20 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             EnsureImage(visualRoot);
-            ApplyCellLayout(visualImage);
-            if (_image.sprite != frames[index]) _image.sprite = frames[index];
-            _image.color = new Color(1f, 1f, 1f, MaximumAlpha);
-            _image.enabled = true;
+            UpdateCellLayoutIfNeeded(visualImage);
+            var wrote = false;
+            if (_image.sprite != frames[index]) { _image.sprite = frames[index]; wrote = true; }
+            if (_image.color != SmokeColor) { _image.color = SmokeColor; wrote = true; }
+            if (!_image.enabled) { _image.enabled = true; wrote = true; }
+            if (wrote) VisualWriteCount++;
         }
 
         internal void Cancel()
         {
             _runtimeId = null;
             _phase = Phase.None;
-            if (_image != null) _image.enabled = false;
+            _layoutCacheValid = false;
+            if (_image != null && _image.enabled) _image.enabled = false;
         }
 
         private void StartPhase(Phase phase, float now)
@@ -107,12 +119,40 @@ namespace Project333.Runtime.Presentation.Battle
                 _image = overlay.GetComponent<Image>();
                 _image.raycastTarget = false;
                 _image.preserveAspect = false;
+                _layoutCacheValid = false;
             }
             if (_image.rectTransform.parent != visualRoot)
+            {
                 _image.rectTransform.SetParent(visualRoot, false);
+                _layoutCacheValid = false;
+            }
             // Like the other status overlays: above the sprite, below the tile's stat children.
             if (_image.rectTransform.GetSiblingIndex() != 0)
                 _image.rectTransform.SetAsFirstSibling();
+        }
+
+        private void UpdateCellLayoutIfNeeded(Image visualImage)
+        {
+            var sprite = visualImage.sprite;
+            var rectSize = visualImage.rectTransform.rect.size;
+            var pivot = visualImage.rectTransform.pivot;
+            var preserveAspect = visualImage.preserveAspect;
+            if (_layoutCacheValid &&
+                _cachedLayoutSprite == sprite &&
+                _cachedVisualRectSize == rectSize &&
+                _cachedVisualPivot == pivot &&
+                _cachedPreserveAspect == preserveAspect)
+            {
+                return;
+            }
+
+            _layoutCacheValid = true;
+            _cachedLayoutSprite = sprite;
+            _cachedVisualRectSize = rectSize;
+            _cachedVisualPivot = pivot;
+            _cachedPreserveAspect = preserveAspect;
+            ApplyCellLayout(visualImage);
+            VisualWriteCount++;
         }
 
         // The sheets are authored on the unit's own 512px cell (same ground line and centre),
@@ -129,12 +169,15 @@ namespace Project333.Runtime.Presentation.Battle
                 drawRect = new Rect(drawRect.center - drawSize * .5f, drawSize);
             }
             var rect = _image.rectTransform;
-            rect.anchorMin = rect.anchorMax = visualImage.rectTransform.pivot;
-            rect.pivot = new Vector2(.5f, .5f);
-            rect.anchoredPosition = drawRect.center;
-            rect.sizeDelta = drawRect.size;
-            rect.localScale = Vector3.one;
-            rect.localRotation = Quaternion.identity;
+            var anchor = visualImage.rectTransform.pivot;
+            var centerPivot = new Vector2(.5f, .5f);
+            if (rect.anchorMin != anchor) rect.anchorMin = anchor;
+            if (rect.anchorMax != anchor) rect.anchorMax = anchor;
+            if (rect.pivot != centerPivot) rect.pivot = centerPivot;
+            if (rect.anchoredPosition != drawRect.center) rect.anchoredPosition = drawRect.center;
+            if (rect.sizeDelta != drawRect.size) rect.sizeDelta = drawRect.size;
+            if (rect.localScale != Vector3.one) rect.localScale = Vector3.one;
+            if (rect.localRotation != Quaternion.identity) rect.localRotation = Quaternion.identity;
         }
 
         private void OnDisable() => Cancel();

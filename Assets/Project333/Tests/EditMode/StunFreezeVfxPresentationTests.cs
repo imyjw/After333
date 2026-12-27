@@ -781,6 +781,204 @@ namespace Project333.Tests.EditMode
             Assert.That(Mathf.Abs(ice.center.y - visibleBody.center.y), Is.LessThan(visibleBody.height * .1f));
             Assert.That(ice.yMin, Is.GreaterThan(visibleBody.yMin - visibleBody.height * .15f), "Ice encloses the body without a large effect below the feet.");
         }
+
+        [UnityTest]
+        public IEnumerator StunOrbitStars_ClampInsideOwnTileAndScreenAcrossResolutions_PreserveSmallUnitsAndDoNotJitterOnIdle()
+        {
+            var scene = EditorSceneManager.OpenScene("Assets/Battle_VSlice.unity", OpenSceneMode.Single);
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                foreach (var bb in root.GetComponentsInChildren<BattleBootstrapper>(true))
+                {
+                    bb.enabled = false;
+                    Set(bb, "_startOnAwake", false);
+                    Set(bb, "_startWithDraftBeforeBattle", false);
+                    Set(bb, "_autoRunAiTurns", false);
+                    bb.gameObject.SetActive(false);
+                }
+
+                foreach (var conn in root.GetComponentsInChildren<Project333.Runtime.Presentation.Online.OnlineBattleConnectionTester>(true))
+                {
+                    Object.DestroyImmediate(conn);
+                }
+            }
+
+            yield return new EnterPlayMode();
+            yield return PlayerLoopFrames.Next();
+            yield return PlayerLoopFrames.Next();
+
+            var board = Object.FindFirstObjectByType<BoardPresenter>(FindObjectsInactive.Include);
+            var screen = Object.FindFirstObjectByType<BattleScreenPresenter>(FindObjectsInactive.Include);
+            Assert.That(board, Is.Not.Null);
+            var mulligan = Object.FindFirstObjectByType<BattleMulliganOverlayPresenter>();
+            if (mulligan != null) mulligan.gameObject.SetActive(false);
+
+            var deck = Enumerable.Repeat("Goblin", 33).ToArray();
+            var state = new BattleSetupService().CreateInitialState(new BattleSetupRequest(deck, deck, PlayerId.Player));
+            state.RestoreRuntimeState(6, PlayerId.Player, PhaseType.Main);
+            state.Player.MarkMulliganUsed();
+            state.AI.MarkMulliganUsed();
+
+            // Place diverse summons on both sides matching Codex repro + Master + large units + building.
+            foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
+            {
+                var side = state.GetBoard(owner);
+                var blueDragon = Unit(owner, "BlueDragon", owner + "-bd");
+                blueDragon.Position = new TileCoord(0, 0); blueDragon.ApplyStun(2);
+                side.Place(blueDragon.Position, blueDragon);
+
+                var goblin = Unit(owner, "Goblin", owner + "-gob");
+                goblin.Position = new TileCoord(1, 0); goblin.ApplyStun(1);
+                side.Place(goblin.Position, goblin);
+
+                var orc = Unit(owner, "OrcWarrior", owner + "-orc");
+                orc.Position = new TileCoord(2, 0); orc.ApplyStun(1);
+                side.Place(orc.Position, orc);
+
+                var ignis = Unit(owner, "Ignis", owner + "-ign");
+                ignis.Position = new TileCoord(3, 0); ignis.ApplyStun(2); ignis.ApplyFreeze(1);
+                side.Place(ignis.Position, ignis);
+
+                var redDragon = Unit(owner, "RedDragon", owner + "-rd");
+                redDragon.Position = new TileCoord(4, 0); redDragon.ApplyStun(2);
+                side.Place(redDragon.Position, redDragon);
+
+                var orge = Unit(owner, "Orge", owner + "-orge");
+                orge.Position = new TileCoord(0, 1); orge.ApplyStun(1);
+                side.Place(orge.Position, orge);
+
+                var cannon = Unit(owner, "ManaCannon", owner + "-mc");
+                cannon.Position = new TileCoord(1, 1); cannon.ApplyStun(1);
+                side.Place(cannon.Position, cannon);
+
+                var building = new BuildingState(owner + "-pp", "PowerPlant", owner, new TileCoord(3, 1), false, 0, 40);
+                building.ApplyStun(1);
+                side.Place(building.Position, building);
+
+                // Master at (2,1) also stunned
+                var master = owner == PlayerId.Player ? state.Player.Master : state.AI.Master;
+                master.ApplyStun(2);
+            }
+
+            foreach (var id in new[] { "master", "BlueDragon", "Goblin", "OrcWarrior", "Ignis", "RedDragon", "Orge", "ManaCannon", "PowerPlant" })
+            {
+                Project333.Runtime.Infrastructure.Data.CardBoardVisualLibrary.LoadNow(id);
+            }
+
+            if (screen != null) screen.Present(state);
+            else board.Present(state);
+            yield return PlayerLoopFrames.Next();
+            yield return PlayerLoopFrames.Next();
+            yield return PlayerLoopFrames.Next();
+
+            var resolutions = new[] { (1440, 1080), (1920, 1080), (2340, 1080), (2400, 1080), (2560, 1080) };
+            var corners = new Vector3[4];
+
+            foreach (var (w, h) in resolutions)
+            {
+                PlayModeWindow.SetCustomRenderingResolution((uint)w, (uint)h, "AG14 Stun " + w);
+                yield return PlayerLoopFrames.Next();
+                yield return PlayerLoopFrames.Next();
+                yield return PlayerLoopFrames.Next();
+                board.ApplyResponsiveLayoutNow();
+                board.Present(state);
+                yield return PlayerLoopFrames.Next();
+                yield return PlayerLoopFrames.Next();
+                Canvas.ForceUpdateCanvases();
+
+                var allViews = board.PlayerTileViews.Concat(board.AITileViews)
+                    .Select(v => v?.GetComponent<TileTextView>())
+                    .Where(v => v != null && v.GetComponent<TileView>()?.CurrentOccupant?.IsStunned == true)
+                    .ToArray();
+                Assert.That(allViews.Length, Is.EqualTo(18), $"Expected all 18 stunned occupants at {w}x{h}");
+
+                float? commonVisibleWidth = null;
+                foreach (var view in allViews)
+                {
+                    var occ = view.GetComponent<TileView>().CurrentOccupant;
+                    var star = Overlay(view, StarName);
+                    Assert.That(Visible(star), Is.True, $"{w}x{h} {occ.OwnerId} {occ.CardId} stun star visible");
+
+                    var tileRectTransform = view.GetTileImageRectTransform();
+                    Assert.That(tileRectTransform, Is.Not.Null);
+                    tileRectTransform.GetWorldCorners(corners);
+                    var tileMinX = corners.Min(p => p.x);
+                    var tileMaxX = corners.Max(p => p.x);
+                    var tileMinY = corners.Min(p => p.y);
+                    var tileMaxY = corners.Max(p => p.y);
+
+                    // Compute exact world-space visible star bounds using actual opaque pixels of the star sprite.
+                    var visibleLocal = VisibleDrawRect(star);
+                    var visWorld = new[]
+                    {
+                        star.rectTransform.TransformPoint(new Vector3(visibleLocal.xMin, visibleLocal.yMin, 0f)),
+                        star.rectTransform.TransformPoint(new Vector3(visibleLocal.xMax, visibleLocal.yMax, 0f)),
+                        star.rectTransform.TransformPoint(new Vector3(visibleLocal.xMin, visibleLocal.yMax, 0f)),
+                        star.rectTransform.TransformPoint(new Vector3(visibleLocal.xMax, visibleLocal.yMin, 0f)),
+                    };
+                    var starMinX = visWorld.Min(p => p.x);
+                    var starMaxX = visWorld.Max(p => p.x);
+                    var starMinY = visWorld.Min(p => p.y);
+                    var starMaxY = visWorld.Max(p => p.y);
+                    var starW = starMaxX - starMinX;
+
+                    if (!commonVisibleWidth.HasValue) commonVisibleWidth = starW;
+                    else Assert.That(starW, Is.EqualTo(commonVisibleWidth.Value).Within(1.5f),
+                        $"{w}x{h} {occ.CardId}: stun star width must remain uniform across all summons.");
+
+                    Assert.That(starMaxY, Is.LessThanOrEqualTo(tileMaxY - 2f),
+                        $"{w}x{h} {occ.OwnerId} {occ.CardId} visible stun top ({starMaxY:F1}) must stay inside own tile top ({tileMaxY:F1}).");
+                    Assert.That(starMaxY, Is.LessThanOrEqualTo(h - 4f),
+                        $"{w}x{h} {occ.OwnerId} {occ.CardId} visible stun top ({starMaxY:F1}) must stay inside screen height ({h}).");
+                    Assert.That(starMinY, Is.GreaterThanOrEqualTo(tileMinY),
+                        $"{w}x{h} {occ.OwnerId} {occ.CardId} visible stun bottom ({starMinY:F1}) must stay above tile bottom ({tileMinY:F1}).");
+                    Assert.That(starMinX, Is.GreaterThanOrEqualTo(tileMinX - 1f),
+                        $"{w}x{h} {occ.OwnerId} {occ.CardId} visible stun left must stay within own tile.");
+                    Assert.That(starMaxX, Is.LessThanOrEqualTo(tileMaxX + 1f),
+                        $"{w}x{h} {occ.OwnerId} {occ.CardId} visible stun right must stay within own tile.");
+
+                    if (occ.IsFrozen)
+                    {
+                        var ice = Overlay(view, IceName);
+                        Assert.That(Visible(ice), Is.True);
+                        Assert.That(star.rectTransform.GetSiblingIndex(), Is.GreaterThan(ice.rectTransform.GetSiblingIndex()),
+                            $"{occ.CardId}: StunOrbitStars should render in front of FreezeIceCrystal.");
+                    }
+                }
+            }
+
+            // Idle stability check on a non-frozen stunned unit (Player Goblin & Player BlueDragon):
+            // anchoredPosition must remain strictly constant across multiple Idle animation frames.
+            var playerGoblinView = board.PlayerTileViews.Single(v => v.Coord == new TileCoord(1, 0)).GetComponent<TileTextView>();
+            var playerDragonView = board.PlayerTileViews.Single(v => v.Coord == new TileCoord(0, 0)).GetComponent<TileTextView>();
+            var gobStar = Overlay(playerGoblinView, StarName);
+            var drgStar = Overlay(playerDragonView, StarName);
+            var gobPos0 = gobStar.rectTransform.anchoredPosition;
+            var drgPos0 = drgStar.rectTransform.anchoredPosition;
+            for (var i = 0; i < 12; i++)
+            {
+                yield return PlayerLoopFrames.Next();
+                Assert.That(gobStar.rectTransform.anchoredPosition, Is.EqualTo(gobPos0), "Goblin stun stars must not bob during Idle.");
+                Assert.That(drgStar.rectTransform.anchoredPosition, Is.EqualTo(drgPos0), "BlueDragon stun stars must not bob during Idle.");
+            }
+
+            // Clearing Stun immediately hides the overlay with zero residue.
+            state.PlayerBoard.GetOccupant(new TileCoord(0, 0)).ClearActionDebuffs();
+            state.PlayerBoard.GetOccupant(new TileCoord(3, 0)).ClearActionDebuffs();
+            board.Present(state);
+            yield return PlayerLoopFrames.Next();
+            var playerIgnisView = board.PlayerTileViews.Single(v => v.Coord == new TileCoord(3, 0)).GetComponent<TileTextView>();
+            Assert.That(Visible(Overlay(playerDragonView, StarName)), Is.False, "Cleared stun leaves no residual stars.");
+            Assert.That(Visible(Overlay(playerIgnisView, StarName)), Is.False, "Cleared stun+freeze leaves no residual stars.");
+            Assert.That(Visible(Overlay(playerIgnisView, IceName)), Is.False, "Cleared stun+freeze leaves no residual ice.");
+
+            // Online wire restoration preserves clamped position cleanly.
+            var wire = new BattleStateViewFactory().CreateForPlayer(state, "ag14-stun-clamp", PlayerId.Player);
+            var restored = BattleStateViewProjector.CreateLocalPerspectiveState(wire);
+            board.Present(restored);
+            yield return PlayerLoopFrames.Next();
+            Assert.That(Visible(Overlay(playerGoblinView, StarName)), Is.True, "Reconnected stunned Goblin keeps stars.");
+        }
     }
 }
 

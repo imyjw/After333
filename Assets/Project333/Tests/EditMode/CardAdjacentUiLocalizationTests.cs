@@ -54,7 +54,7 @@ namespace Project333.Tests.EditMode
             Assert.AreEqual("Trap-Illusion Array", After333Localization.ResolveUiCardName("IllusionArray", "트랩-진법"));
 
             var ids = After333Localization.GetRegisteredCardIds();
-            Assert.AreEqual(123, ids.Count);
+            Assert.AreEqual(126, ids.Count);
             foreach (var id in ids)
             {
                 Assert.IsTrue(After333Localization.TryGetLocalizedCardEffectPlainText(id, GameLanguage.English, out var plain), id);
@@ -202,7 +202,7 @@ namespace Project333.Tests.EditMode
 
             var attachedEn = OccupantStatusTooltipCatalog.BuildAttached(null, master, battle, id => defs.TryGetValue(id, out var d) ? d : null);
             Assert.IsTrue(attachedEn.Any(t => t.Title.Contains("Hero: ATK +33")));
-            Assert.IsTrue(attachedEn.Any(t => t.Title.StartsWith("Stun:")));
+            Assert.IsTrue(attachedEn.Any(t => t.Title == "Stun (1 turn left)" && t.Description.Contains("Cannot attack")));
             Assert.IsTrue(attachedEn.Any(t => t.Title == "Armed: Trap-Return" && t.Description.Contains("Activation Cost: Gold 4")));
 
             var influencesEn = OccupantStatusTooltipCatalog.BuildInfluences(null, master, battle);

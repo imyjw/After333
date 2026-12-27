@@ -1012,6 +1012,17 @@ namespace Project333.Runtime.Application.Services
                         actions.Add(new AiAction(prio, new CastScriptedSpellCommand(card.CardId, PlayerId.Player, coord, runtimeId)));
                     }
             }
+            else if (card.EffectId == DisarmRules.EffectId)
+            {
+                var enemyMaster = state.Player?.Master;
+                if (enemyMaster != null && DisarmRules.IsLegalTarget(state, PlayerId.AI, PlayerId.Player, enemyMaster.Position))
+                {
+                    var weaponBonus = useSmartPruning
+                        ? Math.Min(12, enemyMaster.EquippedWeaponAttackBonus / 4 + enemyMaster.EquippedWeaponDurability * 2)
+                        : 0;
+                    actions.Add(new AiAction(88 + weaponBonus, new CastScriptedSpellCommand(card.CardId, PlayerId.Player, enemyMaster.Position, runtimeId)));
+                }
+            }
             else if (card.EffectId == KillingStarRules.EffectId)
             {
                 // Granting is ATK-neutral at cast time; prioritize high-HP / lifesteal / multi-hit Units.

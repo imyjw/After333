@@ -57,10 +57,10 @@ namespace Project333.Runtime.Presentation.Battle
                     OccupantTooltipKind.Buff);
             if (occupant.IsInClosedDoorTraining)
                 entries.Add(new OccupantSpecialEffectTooltip(
-                    isEn ? "Closed-Door Training" : ClosedDoorTrainingRules.StatusTitle,
-                    isEn
-                        ? $"Cannot attack, counterattack, or move; gain Qi +{ClosedDoorTrainingRules.TurnStartQiGain} at start of your turn ({occupant.ClosedDoorTurnEndsRemaining} turns left)"
-                        : ClosedDoorTrainingRules.DescribeStatus(occupant.ClosedDoorTurnEndsRemaining),
+                    FormatTimedStatusTitle(
+                        After333Localization.T("battle.status_closed_door_title", isEn ? "Closed-Door Training" : ClosedDoorTrainingRules.StatusTitle),
+                        occupant.ClosedDoorTurnEndsRemaining),
+                    After333Localization.Tf("battle.status_closed_door_desc", ClosedDoorTrainingRules.TurnStartQiGain),
                     OccupantTooltipKind.State));
 
             var berserkerBonus = occupant.BerserkerAttackBonus;
@@ -78,9 +78,19 @@ namespace Project333.Runtime.Presentation.Battle
             if (occupant.IsErasure)
                 Add(entries, isEn ? "Silence" : "침묵", OccupantTooltipKind.Debuff);
             if (occupant.IsStunned)
-                Add(entries, isEn ? "Stun: Cannot attack, counterattack, move, or use Active" : "스턴:공격·반격·이동·액티브 불가", OccupantTooltipKind.Debuff);
+                entries.Add(new OccupantSpecialEffectTooltip(
+                    FormatTimedStatusTitle(
+                        After333Localization.T("battle.status_stun_title", isEn ? "Stun" : "스턴"),
+                        occupant.StunTurnEndsRemaining),
+                    After333Localization.T("battle.status_stun_desc", isEn ? "Cannot attack, counterattack, move, or use Active" : "공격·반격·이동·액티브 불가"),
+                    OccupantTooltipKind.Debuff));
             if (occupant.IsFrozen)
-                Add(entries, isEn ? "Frozen: Cannot attack, counterattack, use Active, move, or block" : "빙결:공격·반격·액티브 발동·이동·전열 차단 불가", OccupantTooltipKind.Debuff);
+                entries.Add(new OccupantSpecialEffectTooltip(
+                    FormatTimedStatusTitle(
+                        After333Localization.T("battle.status_freeze_title", isEn ? "Frozen" : "빙결"),
+                        occupant.FreezeTurnEndsRemaining),
+                    After333Localization.T("battle.status_freeze_desc", isEn ? "Cannot attack, counterattack, use Active, move, or block" : "공격·반격·액티브 발동·이동·전열 차단 불가"),
+                    OccupantTooltipKind.Debuff));
             if (occupant.IsUnderHuanShu)
                 Add(entries, isEn ? "Huan Shu: Normal attacks hit a random target." : "환술:공격 시 무작위 대상을 공격한다.", OccupantTooltipKind.Debuff);
             if (occupant.IsFalloutTarget && occupant.FalloutStacks > 0)
@@ -90,7 +100,12 @@ namespace Project333.Runtime.Presentation.Battle
             if (occupant.IsDemonKingRevivalPending)
                 Add(entries, isEn ? "Demon King Revival Pending" : "마왕 부활 대기", OccupantTooltipKind.State);
             else if (occupant.IsSealbound)
-                Add(entries, isEn ? "Sealed" : "봉인", OccupantTooltipKind.State);
+                entries.Add(new OccupantSpecialEffectTooltip(
+                    FormatTimedStatusTitle(
+                        After333Localization.T("battle.status_seal_title", isEn ? "Sealed" : "봉인"),
+                        occupant.SealboundOwnerTurnStartsRemaining),
+                    After333Localization.T("battle.status_seal_desc", isEn ? "While sealed, cannot act, be targeted, trigger effects, or take damage." : "봉인 중 행동·대상 지정·효과 발동이 불가능하고 피해를 받지 않는다."),
+                    OccupantTooltipKind.State));
             // Current Hiding state (not merely the trait): cleared once revealed by attacking or damage.
             if (occupant.IsHiding)
                 Add(entries, isEn ? "Stealth" : "은신", OccupantTooltipKind.Buff);
@@ -301,7 +316,7 @@ namespace Project333.Runtime.Presentation.Battle
                 OrcShamanRules.CardId => OrcShamanRules.DisplayName,
                 "Sangun" => "영물:산군",
                 "MurimGrandStrategist" => "무림맹 총군사",
-                _ => sourceCardId,
+                _ => After333Localization.ResolveUiCardName(sourceCardId, null),
             };
         }
 
@@ -352,7 +367,7 @@ namespace Project333.Runtime.Presentation.Battle
                 ExplosiveReactiveArmourCardRules.CardId => ExplosiveReactiveArmourCardRules.DisplayName,
                 IronDomeCardRules.CardId => IronDomeCardRules.DisplayName,
                 SummonTrapCardRules.CardId => SummonTrapCardRules.DisplayName,
-                _ => string.IsNullOrWhiteSpace(cardId) ? "트랩" : cardId,
+                _ => string.IsNullOrWhiteSpace(cardId) ? "트랩" : After333Localization.ResolveUiCardName(cardId, null),
             };
         }
 
@@ -493,17 +508,30 @@ namespace Project333.Runtime.Presentation.Battle
                 return isEn ? "Weapon" : "무기";
             }
 
-            var fallback = cardId;
+            string koreanFallback = null;
             if (cardDefinitionResolver != null)
             {
                 var def = cardDefinitionResolver(cardId);
                 if (def != null && !string.IsNullOrWhiteSpace(def.DisplayName))
                 {
-                    fallback = def.DisplayName;
+                    koreanFallback = def.DisplayName;
                 }
             }
 
-            return After333Localization.ResolveUiCardName(cardId, fallback);
+            return After333Localization.ResolveUiCardName(cardId, koreanFallback);
+        }
+
+        private static string FormatTimedStatusTitle(string statusName, int remainingTurns)
+        {
+            if (remainingTurns <= 0)
+            {
+                return statusName;
+            }
+
+            var key = remainingTurns == 1
+                ? "battle.status_with_turns_left_singular"
+                : "battle.status_with_turns_left";
+            return After333Localization.Tf(key, statusName, remainingTurns);
         }
 
         private static void Add(List<OccupantSpecialEffectTooltip> entries, string title, OccupantTooltipKind kind)

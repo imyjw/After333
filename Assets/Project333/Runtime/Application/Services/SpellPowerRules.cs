@@ -1,5 +1,6 @@
 using System;
 using Project333.Runtime.Domain.Battle;
+using Project333.Runtime.Domain.Board;
 using Project333.Runtime.Domain.Cards;
 
 namespace Project333.Runtime.Application.Services
@@ -14,14 +15,24 @@ namespace Project333.Runtime.Application.Services
             }
 
             var total = 0;
-            foreach (var occupant in battleState.GetBoard(ownerId).EnumerateOccupants())
+            var board = battleState.GetBoard(ownerId);
+            for (var column = 0; column < BoardState.ColumnCount; column++)
             {
-                total = checked(total + occupant.EffectiveSpellPower);
+                for (var row = 0; row < BoardState.RowCount; row++)
+                {
+                    var occupant = board.GetOccupant(new TileCoord(column, row));
+                    if (occupant != null)
+                    {
+                        total = checked(total + occupant.EffectiveSpellPower);
+                    }
+                }
             }
 
             // Player-owned turn buffs are independent of occupant suppression and survival.
-            foreach (var effect in battleState.PersistentEffects)
+            var persistentEffects = battleState.PersistentEffects;
+            for (var i = 0; i < persistentEffects.Count; i++)
             {
+                var effect = persistentEffects[i];
                 if (!effect.IsExpired && effect.OwnerId == ownerId &&
                     string.Equals(effect.EffectId, MagicAmplificationCircleRules.EffectId, StringComparison.Ordinal))
                     total = checked(total + MagicAmplificationCircleRules.SpellPowerBonus);

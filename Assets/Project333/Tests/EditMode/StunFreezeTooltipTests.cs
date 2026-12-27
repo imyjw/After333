@@ -28,28 +28,28 @@ namespace Project333.Tests.EditMode
             PlayerId.Player, new TileCoord(0, 0), AttackType.Melee, 10, 100,
             true, false, 0, hasBerserker: true, hasShielder: true, spellPower: 20);
 
-        [TestCase(true, "스턴:공격·반격·이동·액티브 불가")]
-        [TestCase(false, "빙결:공격·반격·액티브 발동·이동·전열 차단 불가")]
-        public void Attached_UsesDebuffNameWithoutDurationOrDescription(bool stun, string title)
+        [TestCase(true, "스턴 (남은 3턴)", "공격·반격·이동·액티브 불가")]
+        [TestCase(false, "빙결 (남은 3턴)", "공격·반격·액티브 발동·이동·전열 차단 불가")]
+        public void Attached_UsesDebuffNameWithRemainingTurnsAndDescription(bool stun, string title, string description)
         {
             var unit = Unit();
             if (stun) unit.ApplyStun(3); else unit.ApplyFreeze(3);
             var entries = OccupantStatusTooltipCatalog.BuildAttached(null, unit, null);
             Assert.That(entries.Count, Is.EqualTo(1));
             Assert.That(entries[0].Title, Is.EqualTo(title));
-            Assert.That(entries[0].Description, Is.Empty);
+            Assert.That(entries[0].Description, Is.EqualTo(description));
             Assert.That(entries[0].Kind, Is.EqualTo(OccupantTooltipKind.Debuff));
         }
 
         [Test]
-        public void Attached_ListsBothStatesAndRemovesOnlyExpiredOne()
+        public void Attached_ListsBothStatesWithCountdownsAndRemovesOnlyExpiredOne()
         {
             var unit = Unit(); unit.ApplyStun(1); unit.ApplyFreeze(2);
             Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null, unit, null)
-                .Select(e => e.Title), Is.EquivalentTo(new[] { "스턴:공격·반격·이동·액티브 불가", "빙결:공격·반격·액티브 발동·이동·전열 차단 불가" }));
+                .Select(e => e.Title), Is.EquivalentTo(new[] { "스턴 (남은 1턴)", "빙결 (남은 2턴)" }));
             unit.ResolveActionDebuffsTurnEnd();
             Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null, unit, null)
-                .Select(e => e.Title), Is.EqualTo(new[] { "빙결:공격·반격·액티브 발동·이동·전열 차단 불가" }));
+                .Select(e => e.Title), Is.EqualTo(new[] { "빙결 (남은 1턴)" }));
             unit.ResolveActionDebuffsTurnEnd();
             Assert.That(OccupantStatusTooltipCatalog.BuildAttached(null, unit, null), Is.Empty);
         }

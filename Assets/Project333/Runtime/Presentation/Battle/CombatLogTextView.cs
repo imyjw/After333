@@ -18,7 +18,7 @@ namespace Project333.Runtime.Presentation.Battle
         private const float DefaultSpacingRightOfPlayerTiles = 20f;
         private const float TopCenterWidthShareForCombatLog = 0.38f;
         private const float MinTopLeftCombatLogWidth = 240f;
-        private const float CompactRowSpacing = 4f;
+        private const float CompactRowSpacing = 2f;
         private const float CompactRowTopPadding = 4f;
         private const float MaxCompactRowWidth = 392f;
         private const float MinCompactRowWidth = 220f;
@@ -48,11 +48,11 @@ namespace Project333.Runtime.Presentation.Battle
         private static readonly Color JumpButtonArrowColor = new Color(.56f, .82f, 1f, .82f);
         private static readonly Color JumpButtonUnreadArrowColor = new Color(.70f, .93f, 1f, .96f);
         private static readonly Color ScrollFadeColor = new Color(.03f, .05f, .09f, .72f);
-        private static readonly Color MiniScrollbarThumbColor = new Color(.68f, .84f, 1f, .64f);
-        private static readonly Color FrameBackdropColor = new Color(.03f, .055f, .095f, .36f);
-        private static readonly Color FrameBorderColor = new Color(.54f, .76f, .96f, .32f);
+        private static readonly Color MiniScrollbarThumbColor = new Color(.53f, .77f, .96f, .88f);
+        private static readonly Color FrameBackdropColor = new Color(.018f, .043f, .087f, .88f);
+        private static readonly Color FrameBorderColor = new Color(.45f, .65f, .84f, .84f);
         private const float JumpButtonArrowBaseY = 2.5f;
-        private const float ScrollFadeHeight = 16f;
+        private const float ScrollFadeHeight = 8f;
         private const float MiniScrollbarWidth = 3f;
         private const float MiniScrollbarFadeHoldSeconds = 1.1f;
         private const float MiniScrollbarFadeOutSeconds = 0.45f;
@@ -66,7 +66,11 @@ namespace Project333.Runtime.Presentation.Battle
         [SerializeField] private ScrollRect _scrollRect;
         [SerializeField] private OpponentHandPresenter _opponentHandPresenter;
         [SerializeField] private BoardPresenter _boardPresenter;
+        // Retained for Battle_VSlice.unity serialization and legacy layout test reflection compatibility
+        // after combat log moved beside the opponent hand (2026-12-04).
+#pragma warning disable CS0414
         [SerializeField] private float _spacingBelowOpponentHand = DefaultSpacingBelowOpponentHand;
+#pragma warning restore CS0414
         [SerializeField] private float _spacingRightOfPlayerTiles = DefaultSpacingRightOfPlayerTiles;
         [SerializeField] private float _topEdgeMargin = DefaultTopEdgeMargin;
         [SerializeField, Min(0f)] private float _contentBottomPadding = 12f;
@@ -79,6 +83,10 @@ namespace Project333.Runtime.Presentation.Battle
         private CombatLogHoldTarget _holdTarget;
         private RectTransform _rowContainer;
         private readonly List<CombatLogRowItemView> _rowPool = new List<CombatLogRowItemView>();
+        private readonly CombatLogCompactRowIncrementalBuilder _compactRowBuilder = new CombatLogCompactRowIncrementalBuilder();
+        private readonly Dictionary<string, CombatLogRowItemView> _activeRowsByStableKey = new Dictionary<string, CombatLogRowItemView>(System.StringComparer.Ordinal);
+        private readonly List<CombatLogRowItemView> _orderedRowWorkList = new List<CombatLogRowItemView>();
+        private readonly List<CombatLogRowItemView> _unclaimedRowWorkList = new List<CombatLogRowItemView>();
         private readonly List<string> _lastRowKeys = new List<string>();
         private readonly List<float> _lastRowHeights = new List<float>();
         private readonly HashSet<string> _seenRowKeys = new HashSet<string>();
@@ -130,17 +138,24 @@ namespace Project333.Runtime.Presentation.Battle
         private Vector3 _lastOpponentLeftWorld;
         private bool _lastHadOpponentLeft;
         private bool _lastAppliedExpanded;
+        private bool _isOutcomeReviewOverrideActive;
+
+        private bool EffectiveIsHidden => !_isOutcomeReviewOverrideActive && After333CombatLogSettings.IsHidden;
+        private bool EffectiveIsExpanded => _isOutcomeReviewOverrideActive || After333CombatLogSettings.IsExpanded;
 
         public RectTransform CompactRowContainer => _rowContainer;
-        public bool IsExpanded => After333CombatLogSettings.IsExpanded;
+        public bool IsExpanded => EffectiveIsExpanded;
         public Button JumpToLatestButton => _jumpToLatestButton;
         public Image TopScrollFade => _topScrollFade;
         public Image BottomScrollFade => _bottomScrollFade;
         public Image MiniScrollbarThumb => _miniScrollbarThumb;
         public Image OuterFrameBackdrop => _frameBackdrop;
         public Image OuterFrameBorder => _frameBorder;
-        public bool IsLogHidden => After333CombatLogSettings.IsHidden;
+        public bool IsLogHidden => EffectiveIsHidden;
+        public bool IsOutcomeReviewOverrideActive => _isOutcomeReviewOverrideActive;
         public int UnreadRowsWhileScrolledUp => _unreadRowsWhileScrolledUp;
+        internal int CompactRowSegmentsReusedCount => _compactRowBuilder.SegmentsReusedCount;
+        internal int CompactRowSegmentsBuiltCount => _compactRowBuilder.SegmentsBuiltCount;
         public int ActiveCompactRowCount
         {
             get
@@ -173,6 +188,8 @@ namespace Project333.Runtime.Presentation.Battle
         {
             After333CombatLogSettings.Changed -= HandleCombatLogSettingsChanged;
             After333Localization.LanguageChanged -= HandleLanguageChanged;
+            BattleOutcomeBannerView.CombatLogReviewStateChanged -= HandleOutcomeReviewStateChanged;
+            _isOutcomeReviewOverrideActive = false;
             if (_holdTarget != null) _holdTarget.CancelHold();
             SetOverlayButtonsVisible(false);
         }
@@ -181,7 +198,10 @@ namespace Project333.Runtime.Presentation.Battle
         {
             After333CombatLogSettings.Changed -= HandleCombatLogSettingsChanged;
             After333Localization.LanguageChanged -= HandleLanguageChanged;
+            BattleOutcomeBannerView.CombatLogReviewStateChanged -= HandleOutcomeReviewStateChanged;
+            _isOutcomeReviewOverrideActive = false;
             if (_holdTarget != null) _holdTarget.CancelHold();
+            _compactRowBuilder.Clear();
             UnbindScrollListener();
             if (_jumpToLatestButton != null) Destroy(_jumpToLatestButton.gameObject);
             if (_topScrollFade != null) Destroy(_topScrollFade.gameObject);
@@ -204,14 +224,99 @@ namespace Project333.Runtime.Presentation.Battle
             After333CombatLogSettings.Changed += HandleCombatLogSettingsChanged;
             After333Localization.LanguageChanged -= HandleLanguageChanged;
             After333Localization.LanguageChanged += HandleLanguageChanged;
+            BattleOutcomeBannerView.CombatLogReviewStateChanged -= HandleOutcomeReviewStateChanged;
+            BattleOutcomeBannerView.CombatLogReviewStateChanged += HandleOutcomeReviewStateChanged;
+            _isOutcomeReviewOverrideActive = BattleOutcomeBannerView.IsAnyReviewingCombatLog;
             EnsureScrollArea();
+            ApplyHiddenVisibilityState();
             ApplyRightOfPlayerTilesBelowOpponentHandLayout(force: true);
             ApplyKoreanFont();
         }
 
+        private void HandleOutcomeReviewStateChanged(bool reviewing)
+        {
+            SetOutcomeReviewOverride(reviewing);
+        }
+
+        public void SetOutcomeReviewOverride(bool active)
+        {
+            if (this == null)
+            {
+                return;
+            }
+
+            if (_isOutcomeReviewOverrideActive == active)
+            {
+                return;
+            }
+
+            var wasHidden = EffectiveIsHidden;
+            var wasExpanded = EffectiveIsExpanded;
+            _isOutcomeReviewOverrideActive = active;
+            var nowHidden = EffectiveIsHidden;
+            var nowExpanded = EffectiveIsExpanded;
+
+            // If leaving outcome review changes neither visibility nor expanded height (user already had
+            // visible+expanded enabled), avoid redundant layout/row rebuilds.
+            if (!active && wasHidden == nowHidden && wasExpanded == nowExpanded)
+            {
+                return;
+            }
+
+            _compactRenderCacheValid = false;
+            _hasLayoutSignature = false;
+
+            if (_text == null)
+            {
+                return;
+            }
+
+            EnsureScrollArea();
+            ApplyHiddenVisibilityState();
+            if (EffectiveIsHidden)
+            {
+                return;
+            }
+
+            ApplyRightOfPlayerTilesBelowOpponentHandLayout(force: true);
+            if (_battleBootstrapper != null && !string.IsNullOrEmpty(_battleBootstrapper.CombatLogText))
+            {
+                if (!_showingCompactRows)
+                {
+                    SetLog(_battleBootstrapper.CombatLogText);
+                }
+                else
+                {
+                    RenderCompactCardRows();
+                }
+
+                if (active && _scrollRect != null)
+                {
+                    var viewportRect = _scrollRect.viewport != null
+                        ? _scrollRect.viewport
+                        : (RectTransform)_scrollRect.transform;
+                    if (_showingCompactRows && _rowContainer != null)
+                    {
+                        SnapCompactRowsToBottom(viewportRect);
+                        if (UnityEngine.Application.isPlaying) QueueScrollToBottom();
+                    }
+                }
+            }
+            else
+            {
+                SyncOverlayControlPositions();
+                RefreshJumpToLatestButton();
+            }
+        }
+
         private void HandleLanguageChanged(GameLanguage _)
         {
-            if (!After333CombatLogSettings.IsHidden && _showingCompactRows && _battleBootstrapper != null)
+            if (this == null || _text == null)
+            {
+                return;
+            }
+
+            if (!EffectiveIsHidden && _showingCompactRows && _battleBootstrapper != null)
             {
                 RenderCompactCardRows();
             }
@@ -223,8 +328,13 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void HandleCombatLogSettingsChanged()
         {
+            if (this == null || _text == null)
+            {
+                return;
+            }
+
             ApplyHiddenVisibilityState();
-            if (After333CombatLogSettings.IsHidden)
+            if (EffectiveIsHidden)
             {
                 return;
             }
@@ -248,6 +358,11 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
 
+            if (_isOutcomeReviewOverrideActive && !BattleOutcomeBannerView.IsAnyReviewingCombatLog)
+            {
+                SetOutcomeReviewOverride(false);
+            }
+
             ApplyRightOfPlayerTilesBelowOpponentHandLayout(force: false);
             UpdateJumpButtonArrowFloat();
             UpdateMiniScrollbarFade();
@@ -260,7 +375,10 @@ namespace Project333.Runtime.Presentation.Battle
             var remaining = _miniScrollbarVisibleUntil - now;
             if (remaining >= 0f)
             {
-                _miniScrollbarThumb.color = MiniScrollbarThumbColor;
+                if (_miniScrollbarThumb.color != MiniScrollbarThumbColor)
+                {
+                    _miniScrollbarThumb.color = MiniScrollbarThumbColor;
+                }
                 return;
             }
 
@@ -310,9 +428,23 @@ namespace Project333.Runtime.Presentation.Battle
                     return;
                 }
 
-                _text.text = FormatInteractiveLog(logText);
+                // In Play Mode compact rows replace the hidden legacy TMP text completely; skip
+                // splitting & styling all 99 lines into an invisible TMP mesh on every append.
+                if (!UnityEngine.Application.isPlaying)
+                {
+                    _text.text = FormatInteractiveLog(logText);
+                }
+                else if (!string.IsNullOrEmpty(_text.text))
+                {
+                    _text.text = string.Empty;
+                }
+
                 _lastRawLog = logText;
                 RenderCompactCardRows();
+                if (!_showingCompactRows && UnityEngine.Application.isPlaying)
+                {
+                    _text.text = FormatInteractiveLog(logText);
+                }
                 return;
             }
 
@@ -392,8 +524,13 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void RenderCompactCardRows()
         {
+            if (_battleBootstrapper == null || _scrollRect == null)
+            {
+                return;
+            }
+
             CompactRowRebuildCount++;
-            var rows = CombatLogCompactRowModel.BuildRows(
+            var rows = _compactRowBuilder.BuildRows(
                 _battleBootstrapper.CombatLogEntries,
                 _battleBootstrapper.CombatLogLines,
                 _battleBootstrapper.ResolveCombatLogCardName,
@@ -407,6 +544,11 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             EnsureRowContainer();
+            if (_rowContainer == null)
+            {
+                return;
+            }
+
             EnsureOverlayControls();
             SetLegacyTextVisible(false);
             var wasCompact = _showingCompactRows;
@@ -434,32 +576,107 @@ namespace Project333.Runtime.Presentation.Battle
             _lastRowKeys.Clear();
             _lastRowHeights.Clear();
 
+            // Reuse existing active rows by StableKey so trimming row 0 on a 99-row log does not shift
+            // every pooled slot and trigger 99 full TMP/LayoutRebuilder rebinds per append.
+            _activeRowsByStableKey.Clear();
+            _orderedRowWorkList.Clear();
+            _unclaimedRowWorkList.Clear();
+
+            for (var i = 0; i < _rowPool.Count; i++)
+            {
+                var pooled = _rowPool[i];
+                if (pooled == null) continue;
+                var stableKey = pooled.gameObject.activeSelf ? pooled.BoundStableKey : string.Empty;
+                if (!string.IsNullOrEmpty(stableKey) && !_activeRowsByStableKey.ContainsKey(stableKey))
+                {
+                    _activeRowsByStableKey.Add(stableKey, pooled);
+                }
+                else
+                {
+                    _unclaimedRowWorkList.Add(pooled);
+                }
+            }
+
             for (var i = 0; i < rows.Count; i++)
             {
-                if (i >= _rowPool.Count)
+                var stableKey = rows[i].StableKey;
+                if (!string.IsNullOrEmpty(stableKey) && _activeRowsByStableKey.TryGetValue(stableKey, out var existing))
                 {
-                    _rowPool.Add(CombatLogRowItemView.Create(_rowContainer, font, _rowContainer.gameObject.layer));
+                    _activeRowsByStableKey.Remove(stableKey);
+                    _orderedRowWorkList.Add(existing);
+                }
+                else
+                {
+                    _orderedRowWorkList.Add(null);
+                }
+            }
+
+            if (_activeRowsByStableKey.Count > 0)
+            {
+                foreach (var leftover in _activeRowsByStableKey.Values)
+                {
+                    _unclaimedRowWorkList.Add(leftover);
+                }
+                _activeRowsByStableKey.Clear();
+            }
+
+            var unclaimedCursor = 0;
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var item = _orderedRowWorkList[i];
+                if (item == null)
+                {
+                    if (unclaimedCursor < _unclaimedRowWorkList.Count)
+                    {
+                        item = _unclaimedRowWorkList[unclaimedCursor++];
+                    }
+                    else
+                    {
+                        item = CombatLogRowItemView.Create(_rowContainer, font, _rowContainer.gameObject.layer);
+                    }
+                    _orderedRowWorkList[i] = item;
                 }
 
                 var model = rows[i];
-                var item = _rowPool[i];
                 var wasInactive = !item.gameObject.activeSelf;
-                item.gameObject.SetActive(true);
+                if (wasInactive) item.gameObject.SetActive(true);
 
-                // User 2026-12-04 (#1): skip full Bind & LayoutRebuilder for rows whose content/layout did not change.
-                var bindSig = BuildRowBindSignature(model, widthKey, scaleKey, opacityKey);
-                if (wasInactive || !item.MatchesBindSignature(bindSig))
+                var visualKey = new CombatLogRowVisualKey(model, widthKey, scaleKey, opacityKey);
+                if (!wasInactive && item.MatchesVisualKey(in visualKey))
+                {
+                    item.UpdateDynamicBindings(
+                        model.SourceIndex,
+                        model.CustomHoldPreviewEntry,
+                        model.LocateRuntimeIds,
+                        _battleBootstrapper,
+                        _holdTarget,
+                        ToggleTurnCollapsed,
+                        HandleRowTapped,
+                        model.TurnGroupKey);
+                }
+                else
                 {
                     item.Bind(model, font, _battleBootstrapper, _holdTarget, width, textScale,
-                        ToggleTurnCollapsed, HandleRowTapped, bindSig, opacityScale);
+                        ToggleTurnCollapsed, HandleRowTapped, null, opacityScale);
+                    item.SetVisualKey(in visualKey);
                 }
 
                 var itemRect = (RectTransform)item.transform;
-                itemRect.anchorMin = new Vector2(0f, 1f);
-                itemRect.anchorMax = new Vector2(1f, 1f);
-                itemRect.pivot = new Vector2(.5f, 1f);
-                itemRect.anchoredPosition = new Vector2(0f, -y);
-                itemRect.sizeDelta = new Vector2(0f, item.RowHeight);
+                if (itemRect.GetSiblingIndex() != i)
+                {
+                    itemRect.SetSiblingIndex(i);
+                }
+
+                var targetAnchorMin = new Vector2(0f, 1f);
+                var targetAnchorMax = new Vector2(1f, 1f);
+                var targetPivot = new Vector2(.5f, 1f);
+                var targetPos = new Vector2(0f, -y);
+                var targetSize = new Vector2(0f, item.RowHeight);
+                if (itemRect.anchorMin != targetAnchorMin) itemRect.anchorMin = targetAnchorMin;
+                if (itemRect.anchorMax != targetAnchorMax) itemRect.anchorMax = targetAnchorMax;
+                if (itemRect.pivot != targetPivot) itemRect.pivot = targetPivot;
+                if (itemRect.anchoredPosition != targetPos) itemRect.anchoredPosition = targetPos;
+                if (itemRect.sizeDelta != targetSize) itemRect.sizeDelta = targetSize;
 
                 var isNewRow = !string.IsNullOrEmpty(model.StableKey) && _seenRowKeys.Add(model.StableKey);
                 if (allowHighlights && isNewRow && model.Kind == CombatLogRowKind.Normal)
@@ -475,16 +692,24 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             _hasInitialCompactRender = true;
-            for (var i = rows.Count; i < _rowPool.Count; i++)
+            _rowPool.Clear();
+            for (var i = 0; i < _orderedRowWorkList.Count; i++)
             {
-                if (_rowPool[i] != null)
-                {
-                    _rowPool[i].ResetBindSignature();
-                    _rowPool[i].gameObject.SetActive(false);
-                }
+                _rowPool.Add(_orderedRowWorkList[i]);
             }
 
-            var totalHeight = y + _contentBottomPadding;
+            for (var i = unclaimedCursor; i < _unclaimedRowWorkList.Count; i++)
+            {
+                var unused = _unclaimedRowWorkList[i];
+                if (unused == null) continue;
+                unused.ResetBindSignature();
+                if (unused.gameObject.activeSelf) unused.gameObject.SetActive(false);
+                _rowPool.Add(unused);
+            }
+            _orderedRowWorkList.Clear();
+            _unclaimedRowWorkList.Clear();
+
+            var totalHeight = y + Mathf.Min(_contentBottomPadding, CompactRowTopPadding);
             _lastCompactContentHeight = totalHeight;
             var contentHeight = Mathf.Max(viewportRect.rect.height, totalHeight);
             _rowContainer.sizeDelta = new Vector2(width, contentHeight);
@@ -492,7 +717,7 @@ namespace Project333.Runtime.Presentation.Battle
             SyncOverlayControlPositions();
             ApplyHiddenVisibilityState();
 
-            if (After333CombatLogSettings.IsHidden)
+            if (EffectiveIsHidden)
             {
                 return;
             }
@@ -515,15 +740,6 @@ namespace Project333.Runtime.Presentation.Battle
             pos.y = Mathf.Clamp(previousTopOffset - removedHeight, 0f, Mathf.Max(0f, contentHeight - viewportRect.rect.height));
             _rowContainer.anchoredPosition = pos;
             RefreshJumpToLatestButton();
-        }
-
-        private static string BuildRowBindSignature(CombatLogCompactRowModel model, int widthKey, int scaleKey, int opacityKey)
-        {
-            // Include SourceIndex and LocateRuntimeIds so index shifts never leave a stale tap/hold binding.
-            var locateKey = model.LocateRuntimeIds != null && model.LocateRuntimeIds.Count > 0
-                ? string.Join(",", model.LocateRuntimeIds)
-                : string.Empty;
-            return $"{model.StableKey}|{model.SourceIndex}|{(int)model.Kind}|{model.PrimaryText}|{model.BadgeText}|{model.ExtraBadgeSegments.Count}|{model.IsSubRow}|{model.IsKeyEvent}|{model.IsTurnCollapsed}|{model.CollapsedSummaryText}|{locateKey}|{widthKey}|{scaleKey}|{opacityKey}";
         }
 
         public void ToggleTurnCollapsed(string turnGroupKey)
@@ -551,7 +767,7 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void ApplyHiddenVisibilityState()
         {
-            var hidden = After333CombatLogSettings.IsHidden;
+            var hidden = EffectiveIsHidden;
             if (_scrollRect != null)
             {
                 _scrollRect.gameObject.SetActive(!hidden);
@@ -591,6 +807,7 @@ namespace Project333.Runtime.Presentation.Battle
             _lastRowHeights.Clear();
             _seenRowKeys.Clear();
             _collapsedTurnKeys.Clear();
+            _compactRowBuilder.Clear();
         }
 
         private void EnsureRowContainer()
@@ -677,7 +894,7 @@ namespace Project333.Runtime.Presentation.Battle
 
             var baseHeight = _collapsedViewportHeight > 1f ? _collapsedViewportHeight : Mathf.Max(140f, targetRect.sizeDelta.y);
             var targetHeight = baseHeight;
-            if (After333CombatLogSettings.IsExpanded)
+            if (EffectiveIsExpanded)
             {
                 var desiredHeight = Mathf.Max(baseHeight * ExpandHeightMultiplier, baseHeight + ExpandMinHeightBoost);
                 if (parentRect != null && parentRect.rect.height > 1f)
@@ -756,7 +973,7 @@ namespace Project333.Runtime.Presentation.Battle
                 _frameBackdropRect = (RectTransform)frameBgGo.transform;
                 _frameBackdropRect.SetParent(overlayParent, false);
                 _frameBackdrop = frameBgGo.GetComponent<Image>();
-                OwnedCardRoundedSprites.ApplySliced(_frameBackdrop, OwnedCardRoundedSprites.Filled(10));
+                OwnedCardRoundedSprites.ApplySliced(_frameBackdrop, CombatLogPixels.Panel);
                 _frameBackdrop.color = FrameBackdropColor;
                 _frameBackdrop.raycastTarget = false;
                 frameBgGo.SetActive(false);
@@ -769,7 +986,7 @@ namespace Project333.Runtime.Presentation.Battle
                 _frameBorderRect = (RectTransform)frameBorderGo.transform;
                 _frameBorderRect.SetParent(overlayParent, false);
                 _frameBorder = frameBorderGo.GetComponent<Image>();
-                OwnedCardRoundedSprites.ApplySliced(_frameBorder, OwnedCardRoundedSprites.Ring(10, 1));
+                OwnedCardRoundedSprites.ApplySliced(_frameBorder, CombatLogPixels.Border);
                 _frameBorder.color = FrameBorderColor;
                 _frameBorder.raycastTarget = false;
                 frameBorderGo.SetActive(false);
@@ -809,7 +1026,6 @@ namespace Project333.Runtime.Presentation.Battle
                 _miniScrollbarThumbRect = (RectTransform)barGo.transform;
                 _miniScrollbarThumbRect.SetParent(overlayParent, false);
                 _miniScrollbarThumb = barGo.GetComponent<Image>();
-                OwnedCardRoundedSprites.ApplySliced(_miniScrollbarThumb, OwnedCardRoundedSprites.Filled(2));
                 _miniScrollbarThumb.color = MiniScrollbarThumbColor;
                 _miniScrollbarThumb.raycastTarget = false;
                 barGo.SetActive(false);
@@ -860,7 +1076,7 @@ namespace Project333.Runtime.Presentation.Battle
                     FrameBackdropColor.r,
                     FrameBackdropColor.g,
                     FrameBackdropColor.b,
-                    Mathf.Clamp(FrameBackdropColor.a * opacityScale, 0.14f, 0.72f));
+                    Mathf.Clamp(FrameBackdropColor.a * opacityScale, 0.14f, 0.98f));
             }
 
             if (_frameBorderRect != null)
@@ -1203,6 +1419,8 @@ namespace Project333.Runtime.Presentation.Battle
         {
             After333CombatLogSettings.Changed -= HandleCombatLogSettingsChanged;
             After333CombatLogSettings.Changed += HandleCombatLogSettingsChanged;
+            BattleOutcomeBannerView.CombatLogReviewStateChanged -= HandleOutcomeReviewStateChanged;
+            BattleOutcomeBannerView.CombatLogReviewStateChanged += HandleOutcomeReviewStateChanged;
             if (_text == null)
             {
                 return;
@@ -1259,7 +1477,7 @@ namespace Project333.Runtime.Presentation.Battle
             var opponentLeftWorld = Vector3.zero;
             var hasOpponentLeft = _boardPresenter != null &&
                 _boardPresenter.TryGetOpponentTilesLeftEdgeWorldPosition(out opponentLeftWorld);
-            var isExpandedSetting = After333CombatLogSettings.IsExpanded;
+            var isExpandedSetting = EffectiveIsExpanded;
 
             // User 2026-12-04 (#8): skip redundant LateUpdate RectTransform writes when nothing changed.
             if (!force && _hasLayoutSignature &&

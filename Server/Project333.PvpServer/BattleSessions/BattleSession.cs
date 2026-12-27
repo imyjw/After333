@@ -3739,6 +3739,10 @@ public sealed partial class BattleSession
             AppendPersistentTriggerCombatLogs(isTurnEnd: false);
             AppendResourceChangeCombatLogs(beforeSnapshot);
         }
+        else if (cardPlayedEvent != null)
+        {
+            AppendWeaponCombatLogs(beforeSnapshot);
+        }
 
         if (moveEvents.Count > 0)
         {
@@ -5412,7 +5416,7 @@ public sealed partial class BattleSession
 
         foreach (var weaponEvent in weaponEvents)
         {
-            if (weaponEvent == null)
+            if (weaponEvent == null || weaponEvent.Kind == BattleWeaponEventKind.Stolen)
             {
                 continue;
             }

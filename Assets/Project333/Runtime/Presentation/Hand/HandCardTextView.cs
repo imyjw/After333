@@ -113,11 +113,16 @@ namespace Project333.Runtime.Presentation.Hand
 
         private Vector2 _targetRuntimeAnchoredPosition;
         private float _targetRuntimeRotationDegrees;
+        private Quaternion _targetRuntimeRotation = Quaternion.identity;
         private Vector2 _targetRuntimeSize = new Vector2(270f, 378f);
         private float _targetRuntimeScale = 1f;
         private int _targetRuntimeSortingOrder;
         private bool _targetRuntimeVisible;
         private bool _runtimeLayoutInitialized;
+        private bool _isRuntimeAnimationSettled;
+        private bool _lastRuntimePresentationSuppressed;
+        private bool _legacyCanvasVisibilityInitialized;
+        private bool _lastLegacyCanvasVisible;
         private bool _isRuntimeDragActive;
         private int _runtimeDragPointerId = int.MinValue;
         private string _interactionCardId = string.Empty;
@@ -306,19 +311,37 @@ namespace Project333.Runtime.Presentation.Hand
                 return;
             }
 
+            var nextSortingOrder = ResolveRuntimeSortingOrder(siblingIndex);
+            var targetChanged =
+                !_runtimeLayoutInitialized ||
+                _targetRuntimeAnchoredPosition != anchoredPosition ||
+                !Mathf.Approximately(_targetRuntimeRotationDegrees, rotationDegrees) ||
+                _targetRuntimeSize != size ||
+                !Mathf.Approximately(_targetRuntimeScale, scale) ||
+                _targetRuntimeVisible != visible ||
+                _targetRuntimeSortingOrder != nextSortingOrder;
+
             _targetRuntimeAnchoredPosition = anchoredPosition;
-            _targetRuntimeRotationDegrees = rotationDegrees;
+            if (!Mathf.Approximately(_targetRuntimeRotationDegrees, rotationDegrees) || !_runtimeLayoutInitialized)
+            {
+                _targetRuntimeRotationDegrees = rotationDegrees;
+                _targetRuntimeRotation = Quaternion.Euler(0f, 0f, rotationDegrees);
+            }
             _targetRuntimeSize = size;
             _targetRuntimeScale = scale;
             _targetRuntimeVisible = visible;
-            _targetRuntimeSortingOrder = ResolveRuntimeSortingOrder(siblingIndex);
+            _targetRuntimeSortingOrder = nextSortingOrder;
+            if (targetChanged)
+            {
+                _isRuntimeAnimationSettled = false;
+            }
 
             if (!_runtimeLayoutInitialized || !UnityEngine.Application.isPlaying)
             {
                 _runtimeLayoutInitialized = true;
                 _runtimeCardRect.anchoredPosition = anchoredPosition;
                 _runtimeCardRect.sizeDelta = size;
-                _runtimeCardRect.localRotation = Quaternion.Euler(0f, 0f, rotationDegrees);
+                _runtimeCardRect.localRotation = _targetRuntimeRotation;
                 _runtimeCardRect.localScale = Vector3.one * scale;
             }
 
@@ -436,6 +459,7 @@ namespace Project333.Runtime.Presentation.Hand
             if (!hasCard)
             {
                 _runtimeVisualCacheValid = false;
+                _isRuntimeAnimationSettled = false;
                 if (_runtimeEmptyCleared &&
                     !_runtimeCardImage.enabled &&
                     (_runtimeCardRect == null || !_runtimeCardRect.gameObject.activeSelf))
@@ -502,6 +526,7 @@ namespace Project333.Runtime.Presentation.Hand
 
             RuntimeVisualRebuildCount++;
             _runtimeVisualCacheValid = true;
+            _isRuntimeAnimationSettled = false;
             _cachedRuntimeVisualCardId = cardId;
             _cachedRuntimeVisualRuntimeId = runtimeId;
             _cachedRuntimeVisualHighlight = highlightState;
@@ -924,27 +949,39 @@ namespace Project333.Runtime.Presentation.Hand
                 return;
             }
 
+            if (_legacyCanvasVisibilityInitialized && _lastLegacyCanvasVisible == visible)
+            {
+                return;
+            }
+
             CacheLegacyCanvas();
 
-            if (_legacyCanvas != null)
+            if (_legacyCanvas != null && _legacyCanvas.enabled != visible)
             {
                 _legacyCanvas.enabled = visible;
             }
 
-            if (_legacyRaycaster != null)
+            if (_legacyRaycaster != null && _legacyRaycaster.enabled != visible)
             {
                 _legacyRaycaster.enabled = visible;
             }
 
-            if (_text != null)
+            if (_text != null && _text.enabled != visible)
             {
                 _text.enabled = visible;
             }
 
             if (_artworkImage != null)
             {
-                _artworkImage.enabled = visible && IsValidArtworkSprite(_artworkImage.sprite);
+                var artworkVisible = visible && IsValidArtworkSprite(_artworkImage.sprite);
+                if (_artworkImage.enabled != artworkVisible)
+                {
+                    _artworkImage.enabled = artworkVisible;
+                }
             }
+
+            _legacyCanvasVisibilityInitialized = true;
+            _lastLegacyCanvasVisible = visible;
         }
 
         private void EnsureRuntimeVisual()
@@ -1289,11 +1326,18 @@ namespace Project333.Runtime.Presentation.Hand
 
         private void ApplyRuntimeAnimation()
         {
-            if (IsHandPresentationSuppressed && _runtimeCanvasGroup != null)
+            var suppressed = IsHandPresentationSuppressed;
+            if (suppressed != _lastRuntimePresentationSuppressed)
             {
-                _runtimeCanvasGroup.alpha = 0f;
-                _runtimeCanvasGroup.blocksRaycasts = false;
-                _runtimeCanvasGroup.interactable = false;
+                _lastRuntimePresentationSuppressed = suppressed;
+                _isRuntimeAnimationSettled = false;
+            }
+
+            if (suppressed && _runtimeCanvasGroup != null)
+            {
+                if (_runtimeCanvasGroup.alpha != 0f) _runtimeCanvasGroup.alpha = 0f;
+                if (_runtimeCanvasGroup.blocksRaycasts) _runtimeCanvasGroup.blocksRaycasts = false;
+                if (_runtimeCanvasGroup.interactable) _runtimeCanvasGroup.interactable = false;
                 return;
             }
             if (!HasRuntimeVisual || !_runtimeCardRect.gameObject.activeSelf)
@@ -1303,25 +1347,34 @@ namespace Project333.Runtime.Presentation.Hand
 
             if (_isRuntimeDragActive)
             {
+                _isRuntimeAnimationSettled = false;
                 _runtimeCardRect.anchoredPosition = _runtimeDragAnchoredPosition;
                 var dragT = 1f - Mathf.Exp(-18f * Time.unscaledDeltaTime);
                 _runtimeCardRect.localRotation = Quaternion.Slerp(_runtimeCardRect.localRotation, Quaternion.identity, dragT);
                 _runtimeCardRect.localScale = Vector3.Lerp(_runtimeCardRect.localScale, Vector3.one * _runtimeDragAbsoluteScale, dragT);
-                _runtimeCanvasGroup.alpha = 1f;
-                _runtimeCanvasGroup.blocksRaycasts = false;
-                _runtimeCanvasGroup.interactable = false;
+                if (_runtimeCanvasGroup.alpha != 1f) _runtimeCanvasGroup.alpha = 1f;
+                if (_runtimeCanvasGroup.blocksRaycasts) _runtimeCanvasGroup.blocksRaycasts = false;
+                if (_runtimeCanvasGroup.interactable) _runtimeCanvasGroup.interactable = false;
                 _targetRuntimeSortingOrder = _runtimeDraggedCardSortingBaseOrder + Mathf.Max(0, _handCardView?.SlotIndex ?? 0);
                 ApplyRuntimeSortingOrder();
                 return;
             }
 
+            if (_isRuntimeAnimationSettled)
+            {
+                return;
+            }
+
             var lerpT = 1f - Mathf.Exp(-Mathf.Max(1f, _layoutLerpSpeed) * Time.unscaledDeltaTime);
+            var settled = true;
 
             var currentSize = _runtimeCardRect.sizeDelta;
             if ((currentSize - _targetRuntimeSize).sqrMagnitude > 0.0025f)
             {
                 var nextSize = Vector2.Lerp(currentSize, _targetRuntimeSize, lerpT);
-                _runtimeCardRect.sizeDelta = (nextSize - _targetRuntimeSize).sqrMagnitude <= 0.0025f ? _targetRuntimeSize : nextSize;
+                var done = (nextSize - _targetRuntimeSize).sqrMagnitude <= 0.0025f;
+                _runtimeCardRect.sizeDelta = done ? _targetRuntimeSize : nextSize;
+                if (!done) settled = false;
             }
             else if (currentSize != _targetRuntimeSize)
             {
@@ -1332,19 +1385,23 @@ namespace Project333.Runtime.Presentation.Hand
             if ((currentPos - _targetRuntimeAnchoredPosition).sqrMagnitude > 0.0025f)
             {
                 var nextPos = Vector2.Lerp(currentPos, _targetRuntimeAnchoredPosition, lerpT);
-                _runtimeCardRect.anchoredPosition = (nextPos - _targetRuntimeAnchoredPosition).sqrMagnitude <= 0.0025f ? _targetRuntimeAnchoredPosition : nextPos;
+                var done = (nextPos - _targetRuntimeAnchoredPosition).sqrMagnitude <= 0.0025f;
+                _runtimeCardRect.anchoredPosition = done ? _targetRuntimeAnchoredPosition : nextPos;
+                if (!done) settled = false;
             }
             else if (currentPos != _targetRuntimeAnchoredPosition)
             {
                 _runtimeCardRect.anchoredPosition = _targetRuntimeAnchoredPosition;
             }
 
-            var targetRotation = Quaternion.Euler(0f, 0f, _targetRuntimeRotationDegrees);
+            var targetRotation = _targetRuntimeRotation;
             var currentRotation = _runtimeCardRect.localRotation;
             if (Quaternion.Angle(currentRotation, targetRotation) > 0.05f)
             {
                 var nextRotation = Quaternion.Slerp(currentRotation, targetRotation, lerpT);
-                _runtimeCardRect.localRotation = Quaternion.Angle(nextRotation, targetRotation) <= 0.05f ? targetRotation : nextRotation;
+                var done = Quaternion.Angle(nextRotation, targetRotation) <= 0.05f;
+                _runtimeCardRect.localRotation = done ? targetRotation : nextRotation;
+                if (!done) settled = false;
             }
             else if (currentRotation != targetRotation)
             {
@@ -1356,7 +1413,9 @@ namespace Project333.Runtime.Presentation.Hand
             if ((currentScale - targetScale).sqrMagnitude > 0.000001f)
             {
                 var nextScale = Vector3.Lerp(currentScale, targetScale, lerpT);
-                _runtimeCardRect.localScale = (nextScale - targetScale).sqrMagnitude <= 0.000001f ? targetScale : nextScale;
+                var done = (nextScale - targetScale).sqrMagnitude <= 0.000001f;
+                _runtimeCardRect.localScale = done ? targetScale : nextScale;
+                if (!done) settled = false;
             }
             else if (currentScale != targetScale)
             {
@@ -1378,6 +1437,8 @@ namespace Project333.Runtime.Presentation.Hand
             {
                 _runtimeCanvasGroup.interactable = interactive;
             }
+
+            _isRuntimeAnimationSettled = settled;
         }
 
         private int ResolveRuntimeSortingOrder(int siblingIndex)
@@ -1557,11 +1618,12 @@ namespace Project333.Runtime.Presentation.Hand
         private void RestoreRuntimeCardAfterDrag(bool snapToLayout)
         {
             if (!HasRuntimeVisual) return;
+            _isRuntimeAnimationSettled = false;
             if (snapToLayout)
             {
                 _runtimeCardRect.anchoredPosition = _targetRuntimeAnchoredPosition;
                 _runtimeCardRect.sizeDelta = _targetRuntimeSize;
-                _runtimeCardRect.localRotation = Quaternion.Euler(0f, 0f, _targetRuntimeRotationDegrees);
+                _runtimeCardRect.localRotation = _targetRuntimeRotation;
                 _runtimeCardRect.localScale = Vector3.one * _targetRuntimeScale;
             }
             _targetRuntimeSortingOrder = ResolveRuntimeSortingOrder(_runtimeCardRect.GetSiblingIndex());

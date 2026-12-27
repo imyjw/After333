@@ -170,5 +170,113 @@ namespace Project333.Tests.EditMode
                 Object.DestroyImmediate(canvasGo);
             }
         }
+
+        [Test]
+        public void CountBadge_TapHoldLiveUpdatesLocalizationAndSuppression_WorkWithoutExposingPrivateInfo()
+        {
+            const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+            var savedLang = Project333.Runtime.Presentation.Localization.After333Localization.CurrentLanguage;
+            var hostGo = new GameObject("OppHandCountTestHost", typeof(RectTransform));
+            var presenterGo = new GameObject(
+                "OpponentHand",
+                typeof(RectTransform),
+                typeof(Canvas),
+                typeof(CanvasScaler),
+                typeof(OpponentHandPresenter));
+            presenterGo.transform.SetParent(hostGo.transform, false);
+            var presenter = presenterGo.GetComponent<OpponentHandPresenter>();
+
+            try
+            {
+                Project333.Runtime.Presentation.Localization.After333Localization.SetLanguage(
+                    Project333.Runtime.Presentation.Localization.GameLanguage.Korean, persist: false);
+
+                presenter.PresentCount(7);
+                presenter.EnsureCountOverlayForInteraction();
+                Assert.That(presenter.IsCountBadgeVisible, Is.False, "Hand count must never be permanently visible by default.");
+
+                // Authored card-back hierarchy remains untouched (overlay lives on sibling runtime GameObject).
+                var childImages = presenterGo.GetComponentsInChildren<Image>(includeInactive: true);
+                Assert.That(childImages.Length, Is.EqualTo(PlayerState.AbsoluteMaxHandSize));
+                foreach (var img in childImages) Assert.That(img.raycastTarget, Is.False);
+
+                // Short tap displays badge with localized count and auto-hides after 1.5s.
+                var down = typeof(OpponentHandPresenter).GetMethod("HandleCountAreaPointerDown", Hidden);
+                var up = typeof(OpponentHandPresenter).GetMethod("HandleCountAreaPointerUp", Hidden);
+                var tick = typeof(OpponentHandPresenter).GetMethod("TickCountBadgeForTests", Hidden);
+
+                down.Invoke(presenter, new object[] { null });
+                Assert.That(presenter.IsCountBadgeVisible, Is.True);
+                Assert.That(presenter.DisplayedCountBadgePlainText, Is.EqualTo("상대 손패 7장"));
+                Assert.That(presenter.DisplayedCountBadgeText, Does.Contain("7"));
+                Assert.That(presenter.DisplayedCountBadgeText, Does.Not.Contain("Goblin"));
+
+                up.Invoke(presenter, new object[] { null });
+                var now = Time.unscaledTime;
+                tick.Invoke(presenter, new object[] { now + 1.0f });
+                Assert.That(presenter.IsCountBadgeVisible, Is.True, "Short tap badge stays visible before 1.5s.");
+
+                // Live count update while visible (draw, play, 0, 1, max hand) + KO/EN singular/plural switch!
+                presenter.PresentCount(1);
+                Assert.That(presenter.DisplayedCountBadgePlainText, Is.EqualTo("상대 손패 1장"));
+                Project333.Runtime.Presentation.Localization.After333Localization.SetLanguage(
+                    Project333.Runtime.Presentation.Localization.GameLanguage.English, persist: false);
+                Assert.That(presenter.DisplayedCountBadgePlainText, Is.EqualTo("Opponent's Hand: 1 Card"),
+                    "English singular must use '1 Card'.");
+
+                presenter.PresentCount(0);
+                Assert.That(presenter.DisplayedCountBadgePlainText, Is.EqualTo("Opponent's Hand: 0 Cards"));
+
+                presenter.PresentCount(PlayerState.AbsoluteMaxHandSize);
+                Assert.That(presenter.DisplayedCountBadgePlainText,
+                    Is.EqualTo($"Opponent's Hand: {PlayerState.AbsoluteMaxHandSize} Cards"));
+
+                // Repeated taps never duplicate overlays or badges.
+                presenter.ShowCountInfoTemporarily();
+                presenter.ShowCountInfoTemporarily();
+                var overlayCount = 0;
+                for (var i = 0; i < hostGo.transform.childCount; i++)
+                {
+                    if (hostGo.transform.GetChild(i).name == OpponentHandPresenter.CountOverlayObjectName)
+                    {
+                        overlayCount++;
+                    }
+                }
+                Assert.That(overlayCount, Is.EqualTo(1));
+
+                // Auto-hide after TapDisplayDurationSeconds + fade.
+                tick.Invoke(presenter, new object[] { Time.unscaledTime + OpponentHandPresenter.TapDisplayDurationSeconds + 0.35f });
+                Assert.That(presenter.IsCountBadgeVisible, Is.False);
+
+                // Long press holds badge open indefinitely while pressed, then hides on release.
+                down.Invoke(presenter, new object[] { null });
+                typeof(OpponentHandPresenter).GetField("_countPointerDownAt", Hidden)
+                    .SetValue(presenter, Time.unscaledTime - 1.0f);
+                tick.Invoke(presenter, new object[] { Time.unscaledTime + 5.0f });
+                Assert.That(presenter.IsCountBadgeVisible, Is.True, "Long press must stay open while held.");
+                up.Invoke(presenter, new object[] { null });
+                Assert.That(presenter.IsCountBadgeVisible, Is.False, "Releasing long press closes the badge.");
+
+                // Suppressed during Mulligan or Battle End -> cannot show and immediately hides.
+                presenter.ShowCountInfoTemporarily();
+                Assert.That(presenter.IsCountBadgeVisible, Is.True);
+                presenter.SetCountInfoSuppressed(true);
+                Assert.That(presenter.IsCountBadgeVisible, Is.False);
+                presenter.ShowCountInfoTemporarily();
+                Assert.That(presenter.IsCountBadgeVisible, Is.False);
+
+                // Unsuppressing restores clean tap behavior; BattleOutcomeBannerView.Show also dismisses it.
+                presenter.SetCountInfoSuppressed(false);
+                presenter.ShowCountInfoTemporarily();
+                Assert.That(presenter.IsCountBadgeVisible, Is.True);
+                OpponentHandPresenter.HideAnyCountInfo();
+                Assert.That(presenter.IsCountBadgeVisible, Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(hostGo);
+                Project333.Runtime.Presentation.Localization.After333Localization.SetLanguage(savedLang, persist: false);
+            }
+        }
     }
 }

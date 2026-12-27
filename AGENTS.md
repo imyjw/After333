@@ -8,6 +8,7 @@
 - 제품 이름은 **33OR3**(숫자 33 + 영문 O·R + 숫자 3), 이전 이름은 After333(2026-12-18 변경). 내부 `Project333`·`After333*` 코드·파일 이름, `after333.com` 도메인·패키지 ID·서비스, namespace/assembly/resource 경로, `PROJECT333_*` 환경변수, DB 이름, CLI 옵션, PlayerPrefs 키는 브랜드 변경을 이유로 바꾸지 않는다.
 - 사용자 최신 결정이 우선한다. 문서 규칙 우선순위: `docs/battle_rules.md` → `docs/game_design.md` → `docs/draft_rules.md` → `docs/meta_rules.md`. 코드와 충돌하면 불일치를 보고하고 확인된 결정을 적용한다. 오래된 숫자를 조용히 복원하지 않는다.
 - 작업 전 이 파일, `PROGRESS.md`, `docs/conversation_decisions.md`의 **작업 선호와 보류 사항**을 읽고 아래의 관련 문서만 선택한다. 새 에이전트는 `docs/antigravity_handoff.md`로 최근 작업을 파악하고, 이전 작업 재개 시 handoff의 최신 관련 항목을 선택해 확인한다. `docs/archive/`와 날짜별 기록은 역사 자료이며 현재 규칙을 덮어쓰지 않는다.
+- 새 대화도 **토큰 절약 모드**가 기본이다. 필수 절차를 지키되 중복 조회·잦은 상태 확인은 피한다. 관련 테스트부터 필요시 범위를 넓힌다. 화면은 필요한 것만 캡처하고 실패 로그와 결과는 짧게 요약한다.
 
 | 작업 | 먼저 읽을 문서 (`docs/` 아래) |
 |---|---|
