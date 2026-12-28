@@ -62,7 +62,7 @@ namespace Project333.Runtime.Presentation.PackOpening
     ///   1-by-1 2.5D flip (or ascending-rarity Flip All) with rarity beams, shockwaves, foil shimmer & SFX.
     /// - Also renders the rarity-sorted visual card grid for Mass Open ("모두 열기").
     /// </summary>
-    public sealed class CardPackTearAltarView : MonoBehaviour
+    public sealed partial class CardPackTearAltarView : MonoBehaviour
     {
         public const float TearCommitThreshold = 0.88f;
         private const int CardsPerSinglePack = 5;
@@ -112,7 +112,8 @@ namespace Project333.Runtime.Presentation.PackOpening
             public RectTransform FrontFace;
             public Image Artwork;
             public Text FallbackText;
-            public Text NameText;
+            public Image Coin, Ribbon, Spark;
+            public float NewAge;
             public Text RarityText;
             public Text StatusText;
             public Image OuterAuraFrame;
@@ -373,6 +374,8 @@ namespace Project333.Runtime.Presentation.PackOpening
             _phaseElapsed = 0f;
             _allRevealedFired = false;
             Phase = CardPackAltarPhase.Staged;
+            _switchTime = playSound ? .2f : 0f;
+            _packOpacity.alpha = playSound ? 0f : 1f;
 
             HideAllStages();
             ResetRevealParticles();
@@ -388,7 +391,7 @@ namespace Project333.Runtime.Presentation.PackOpening
             _packTitleText.color = Color.Lerp(Color.white, _stagedSpec.AccentColor, 0.35f);
             _packSubtitleText.text = _stagedSpec.AltarSubtitle;
             _tearHintText.text = After333Localization.T("pack.tear_hint");
-            _tearHintText.gameObject.SetActive(true);
+            _tearHintText.gameObject.SetActive(_openingEnabled);
             _tearLineRoot.gameObject.SetActive(true);
             _tearDragZone.gameObject.SetActive(true);
 
@@ -442,7 +445,7 @@ namespace Project333.Runtime.Presentation.PackOpening
         public void SimulateTearProgress(float normalizedProgress, bool release = false)
         {
             if (Phase != CardPackAltarPhase.Staged && Phase != CardPackAltarPhase.Tearing) return;
-            if (!_tutorialTearEnabled) return;
+            if (!_tutorialTearEnabled || !_openingEnabled) return;
             Phase = CardPackAltarPhase.Tearing;
             _isDraggingTear = !release;
             SetTearProgressInternal(Mathf.Clamp01(normalizedProgress));
@@ -508,7 +511,7 @@ namespace Project333.Runtime.Presentation.PackOpening
         }
 
         /// <summary>
-        /// Displays the rarity-sorted visual summary grid for Mass Open ("모두 열기").
+        /// Displays the rarity-sorted summary for the confirmed batch.
         /// </summary>
         public void PresentBatchResults(string packId, int openedCount, IReadOnlyList<CardPackOpenedDisplayItem> items,
             long totalSurplusGold, int totalSurplusCopies)
@@ -537,16 +540,11 @@ namespace Project333.Runtime.Presentation.PackOpening
             if (maxRarity >= CardRarity.Unique) _sound?.PlayFlip(maxRarity);
             if (totalSurplusGold > 0) _sound?.PlaySurplusGold();
 
-            _batchHeaderText.text = After333Localization.Tf(
-                "pack.batch_header",
-                _stagedSpec.DisplayName,
-                openedCount,
-                items != null ? items.Count : 0);
-            _batchSurplusText.gameObject.SetActive(totalSurplusGold > 0);
-            if (totalSurplusGold > 0)
-                _batchSurplusText.text = After333Localization.FormatSurplusConversionNote(totalSurplusCopies, totalSurplusGold);
-
+            BuildSummary(items, openedCount, totalSurplusGold);
+            ResizeBatchGrid();
             RebuildBatchGrid(items);
+            _batchScroll.StopMovement();
+            _batchGridContent.anchoredPosition = Vector2.zero;
         }
 
         public void RequestFlipCard(int slotIndex)
@@ -604,6 +602,7 @@ namespace Project333.Runtime.Presentation.PackOpening
             var dt = Mathf.Min(0.05f, Time.unscaledDeltaTime);
             _ambientTime += dt;
             _phaseElapsed += dt;
+            TickWorkshop(dt);
 
             UpdateAltarAmbient(dt);
             UpdateScreenShake(dt);
@@ -661,7 +660,7 @@ namespace Project333.Runtime.Presentation.PackOpening
 
         private void HandleTearBeginDrag(PointerEventData eventData)
         {
-            if (Phase != CardPackAltarPhase.Staged || !_tutorialTearEnabled) return;
+            if (Phase != CardPackAltarPhase.Staged || !_tutorialTearEnabled || !_openingEnabled) return;
             // Require grabbing the left pull-tab / left side of the tear seam so a stray tap on the right cannot instantly open.
             if (TryReadPointerTearNormalized(eventData, out var startNorm) && startNorm > Mathf.Max(0.45f, _tearProgress + 0.35f))
                 return;
@@ -682,6 +681,7 @@ namespace Project333.Runtime.Presentation.PackOpening
             if (Phase != CardPackAltarPhase.Tearing) return;
             _isDraggingTear = false;
             UpdateTearFromPointer(eventData);
+            if (Phase != CardPackAltarPhase.Tearing) return;
             if (_tearProgress >= TearCommitThreshold)
             {
                 CommitTear();
@@ -733,7 +733,8 @@ namespace Project333.Runtime.Presentation.PackOpening
 
         private void CommitTear()
         {
-            if (Phase == CardPackAltarPhase.Committing || string.IsNullOrEmpty(_stagedPackId)) return;
+            if (Phase != CardPackAltarPhase.Tearing || string.IsNullOrEmpty(_stagedPackId)) return;
+            if (!_openingEnabled || !_tutorialTearEnabled) { CancelCommitAndRestoreStaged(); return; }
             _tearProgress = 1f;
             _isDraggingTear = false;
             ApplyTearVisuals(1f);
@@ -1204,7 +1205,6 @@ namespace Project333.Runtime.Presentation.PackOpening
             slot.CardPivot.localScale = new Vector3(1.08f, 1.08f, 1f);
             slot.BackFace.gameObject.SetActive(true);
             slot.FrontFace.gameObject.SetActive(false);
-            slot.NameText.gameObject.SetActive(false);
             slot.RarityText.gameObject.SetActive(false);
             slot.StatusText.gameObject.SetActive(false);
 
@@ -1251,7 +1251,6 @@ namespace Project333.Runtime.Presentation.PackOpening
                 slot.CardPivot.localScale = Vector3.one;
                 slot.BackFace.gameObject.SetActive(true);
                 slot.FrontFace.gameObject.SetActive(false);
-                slot.NameText.gameObject.SetActive(false);
                 slot.RarityText.gameObject.SetActive(false);
                 slot.StatusText.gameObject.SetActive(false);
             }
@@ -1481,7 +1480,7 @@ namespace Project333.Runtime.Presentation.PackOpening
             slot.FaceRevealed = true;
             slot.BackFace.gameObject.SetActive(false);
             slot.FrontFace.gameObject.SetActive(true);
-            slot.NameText.gameObject.SetActive(true);
+            slot.NewAge = 0f;
             slot.RarityText.gameObject.SetActive(true);
             slot.StatusText.gameObject.SetActive(true);
 
@@ -1542,6 +1541,7 @@ namespace Project333.Runtime.Presentation.PackOpening
                 SpawnUpwardGoldSparks(center, 8);
                 _sound?.PlaySurplusGold();
                 SurplusGoldRevealed?.Invoke(slot.Item.ConversionGold);
+                GoldOrigin?.Invoke(slot.StatusText.rectTransform);
             }
         }
 
@@ -1784,7 +1784,10 @@ namespace Project333.Runtime.Presentation.PackOpening
             slot.FallbackText.gameObject.SetActive(!hasArt);
             slot.FallbackText.text = displayName;
 
-            slot.NameText.text = displayName;
+            slot.Coin.gameObject.SetActive(item.ConvertedToGold && item.ConversionGold > 0);
+            slot.Ribbon.gameObject.SetActive(item.IsNew && !item.ConvertedToGold);
+            slot.Ribbon.rectTransform.localScale = Vector3.one;
+            slot.Spark.color = Color.clear;
             slot.RarityText.text = After333Localization.IsEnglish
                 ? After333Localization.GetLocalizedRarity(item.Rarity)
                 : CardPackVisualCatalog.RarityKorean(item.Rarity);
@@ -1797,7 +1800,7 @@ namespace Project333.Runtime.Presentation.PackOpening
             }
             else if (item.IsNew)
             {
-                slot.StatusText.text = "NEW!";
+                slot.StatusText.text = string.Empty;
                 slot.StatusText.color = new Color(1f, 0.90f, 0.36f, 1f);
             }
             else
@@ -1812,6 +1815,7 @@ namespace Project333.Runtime.Presentation.PackOpening
             for (var i = 0; i < _batchRowObjects.Count; i++)
             {
                 if (_batchRowObjects[i] == null) continue;
+                _batchRowObjects[i].SetActive(false);
                 if (UnityEngine.Application.isPlaying) Destroy(_batchRowObjects[i]);
                 else DestroyImmediate(_batchRowObjects[i]);
             }
@@ -1859,7 +1863,7 @@ namespace Project333.Runtime.Presentation.PackOpening
                 CardPackRoundedUiSprites.ApplyRoundedFill(accent, rCol, pill: true);
                 accent.raycastTarget = false;
 
-                var artRt = CreateRect("Artwork", rt, new Vector2(0.08f, 0.29f), new Vector2(0.92f, 0.91f));
+                var artRt = CreateRect("Artwork", rt, new Vector2(0.08f, 0.29f), new Vector2(0.92f, 0.875f));
                 var artImg = artRt.gameObject.AddComponent<Image>();
                 artImg.preserveAspect = true;
                 artImg.raycastTarget = false;
@@ -1874,14 +1878,7 @@ namespace Project333.Runtime.Presentation.PackOpening
                 nameTxt.resizeTextMaxSize = 18;
                 _batchNameBindings.Add((nameTxt, entry.Sample));
 
-                var footer = entry.ConvGold > 0
-                    ? After333Localization.Tf("pack.batch_cell_surplus", entry.Count, entry.ConvGold)
-                    : (entry.AnyNew ? $"NEW! ×{entry.Count}" : $"×{entry.Count}");
-                var footerColor = entry.ConvGold > 0 || entry.AnyNew
-                    ? new Color(1f, 0.88f, 0.34f, 1f)
-                    : rCol;
-                CreateText("Count", rt, footer, 16, TextAnchor.MiddleCenter,
-                    new Vector2(0.04f, 0.02f), new Vector2(0.96f, 0.14f), footerColor);
+                BuildBatchFooter(rt, entry.Sample, entry.AnyNew, entry.Count, entry.ConvGold);
 
                 _batchRowObjects.Add(cell);
             }
@@ -1894,6 +1891,10 @@ namespace Project333.Runtime.Presentation.PackOpening
 
         private void RefreshLocalizedCardLabels()
         {
+            if (_owned != null) SetOwnedCount(_ownedCount);
+            if (_emptyText != null && Phase == CardPackAltarPhase.Empty)
+                _emptyText.text = After333Localization.Relocalize(_emptyText.text, "pack.");
+            if (Phase == CardPackAltarPhase.BatchSummary) RefreshSummary();
             if (_stagedSpec != null)
             {
                 if (_packTitleText != null) _packTitleText.text = _stagedSpec.DisplayName;
@@ -1916,7 +1917,6 @@ namespace Project333.Runtime.Presentation.PackOpening
                 var slot = _slots[i];
                 if (slot == null || slot.Item == null) continue;
                 var displayName = After333Localization.ResolveUiCardName(slot.Item.CardId, slot.Item.CardName);
-                if (slot.NameText != null) slot.NameText.text = displayName;
                 if (slot.FallbackText != null) slot.FallbackText.text = displayName;
                 if (slot.RarityText != null)
                 {
@@ -1929,7 +1929,7 @@ namespace Project333.Runtime.Presentation.PackOpening
                     if (slot.Item.ConvertedToGold && slot.Item.ConversionGold > 0)
                         slot.StatusText.text = After333Localization.Tf("pack.slot_surplus", slot.Item.ConversionGold);
                     else if (slot.Item.IsNew)
-                        slot.StatusText.text = "NEW!";
+                        slot.StatusText.text = string.Empty;
                     else
                         slot.StatusText.text = After333Localization.Tf("pack.slot_owned", slot.Item.CopyCountBefore + 1);
                 }
@@ -1954,7 +1954,7 @@ namespace Project333.Runtime.Presentation.PackOpening
 
             // Fade out the dual spinning altar rings and central spotlight smoothly once the pack opens
             // so card rarity auras read cleanly, and fade them back in once confirmed back to Staged/Empty.
-            var hideRings = Phase == CardPackAltarPhase.Bursting
+            var hideRings = Phase == CardPackAltarPhase.Empty || Phase == CardPackAltarPhase.Bursting
                          || Phase == CardPackAltarPhase.Revealing
                          || Phase == CardPackAltarPhase.BatchSummary;
             var targetVis = hideRings ? 0f : 1f;
@@ -2003,7 +2003,7 @@ namespace Project333.Runtime.Presentation.PackOpening
             var visible = _altarRingsVisibility > 0.002f;
             if (_altarRingOuter != null)
             {
-                _altarRingOuter.color = WithAlpha(_altarRingOuterBaseColor, 0.62f * _altarRingsVisibility);
+                _altarRingOuter.color = WithAlpha(_altarRingOuterBaseColor, (.56f + .09f * Mathf.Sin(_ambientTime * 1.7f)) * _altarRingsVisibility);
                 if (_altarRingOuter.enabled != visible) _altarRingOuter.enabled = visible;
             }
             if (_altarRingInner != null)
@@ -2085,7 +2085,8 @@ namespace Project333.Runtime.Presentation.PackOpening
         private void LayoutRevealSlots()
         {
             var width = _revealStage != null && _revealStage.rect.width > 100f ? _revealStage.rect.width : 1240f;
-            var cardW = Mathf.Clamp((width - 120f) / 5.45f, 150f, 224f);
+            var cardW = Mathf.Clamp((width - 82f) / 5f, 90f, 254f);
+            _revealWidth = width;
             var cardH = cardW * 1.37f;
             var spacing = cardW + Mathf.Clamp((width - cardW * 5f) / 6f, 12f, 28f);
 
@@ -2109,6 +2110,8 @@ namespace Project333.Runtime.Presentation.PackOpening
             _root = GetComponent<RectTransform>();
             _cardBackSprite = Resources.Load<Sprite>(CardBackResourcePath) ?? Resources.Load<Sprite>(CardBackFallbackResourcePath);
             CreateProceduralSprites();
+            _starSprite = Resources.Load<Sprite>("Project333/UI/PackWorkshop/Star");
+            _coinSprite = Resources.Load<Sprite>(AccountWalletView.GoldResourcePath);
 
             _shakeContainer = CreateRect("AltarShakeRoot", _root, Vector2.zero, Vector2.one);
 
@@ -2137,7 +2140,7 @@ namespace Project333.Runtime.Presentation.PackOpening
             // Bright rotating altar magic rings centered behind the pack
             var ringOuterRt = CreateCentered("AltarRingOuter", _shakeContainer, new Vector2(540f, 540f), new Vector2(0f, PackCenterY + 6f));
             _altarRingOuter = ringOuterRt.gameObject.AddComponent<Image>();
-            _altarRingOuter.sprite = _ringSprite;
+            _altarRingOuter.sprite = Resources.Load<Sprite>("Project333/UI/PackWorkshop/Sigil");
             _altarRingOuter.color = new Color(0.95f, 0.81f, 0.55f, 0.58f);
             _altarRingOuter.raycastTarget = false;
 
@@ -2158,13 +2161,18 @@ namespace Project333.Runtime.Presentation.PackOpening
         private void BuildEmptyStage()
         {
             _emptyStage = CreateRect("EmptyStage", _shakeContainer, Vector2.zero, Vector2.one);
+            var emptyPack = CreateImage("EmptyWrapper", _emptyStage, new Vector2(.32f,.57f), new Vector2(.68f,.92f), Color.white);
+            emptyPack.sprite = Resources.Load<Sprite>("Project333/UI/PackWorkshop/Wrapper");
+            emptyPack.preserveAspect = true;
+            emptyPack.raycastTarget = false;
             _emptyText = CreateText("EmptyText", _emptyStage, After333Localization.T("pack.empty_default"), 30, TextAnchor.MiddleCenter,
-                new Vector2(0.10f, 0.48f), new Vector2(0.90f, 0.64f), new Color(0.94f, 0.88f, 0.78f, 1f));
-            var btnRt = CreateCentered("GoToShopButton", _emptyStage, new Vector2(300f, 70f), new Vector2(0f, -68f));
+                new Vector2(0.10f, 0.32f), new Vector2(0.90f, 0.57f), new Color(0.94f, 0.88f, 0.78f, 1f));
+            AddTextShade(_emptyText);
+            var btnRt = CreateCentered("GoToShopButton", _emptyStage, new Vector2(300f, 70f), new Vector2(0f, -200f));
             btnRt.gameObject.AddComponent<Image>();
             _emptyShopButton = btnRt.gameObject.AddComponent<Button>();
             CreateText("Label", btnRt, After333Localization.T("pack.go_to_shop"), 26, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Color.white);
-            CardPackRoundedUiSprites.StyleWarmRoundedButton(_emptyShopButton, 26);
+            CardPackOpeningSceneController.StylePackButton(_emptyShopButton);
             _emptyShopButton.onClick.AddListener(() => EmptyGoToShopClicked?.Invoke());
         }
 
@@ -2173,7 +2181,9 @@ namespace Project333.Runtime.Presentation.PackOpening
             _packStage = CreateRect("PackStage", _shakeContainer, Vector2.zero, Vector2.one);
 
             _packTitleText = CreateText("PackTitle", _packStage, string.Empty, 32, TextAnchor.MiddleCenter,
-                new Vector2(0.06f, 0.87f), new Vector2(0.94f, 0.96f), Color.white);
+                new Vector2(0.06f, 0.918f), new Vector2(0.94f, 0.994f), Color.white);
+            _owned = CreateText("SelectedPackCount", _packStage, "", 23, TextAnchor.MiddleCenter,
+                new Vector2(.15f,.87f), new Vector2(.85f,.922f), new Color(1f,.86f,.46f));
             _packSubtitleText = CreateText("PackSubtitle", _packStage, string.Empty, 21, TextAnchor.MiddleCenter,
                 new Vector2(0.06f, 0.81f), new Vector2(0.94f, 0.87f), new Color(0.82f, 0.88f, 0.96f, 1f));
 
@@ -2181,6 +2191,7 @@ namespace Project333.Runtime.Presentation.PackOpening
             _packVisualRoot = CreateCentered("PackVisualRoot", _packStage, new Vector2(PackWidth, PackHeight), new Vector2(0f, PackCenterY));
 
             // Layer 0: Back radial ambient glow behind pack (wide & bright so pack pops cleanly off the altar)
+            _packOpacity = _packVisualRoot.gameObject.AddComponent<CanvasGroup>();
             var glowRt = CreateCentered("PackAmbientGlow", _packVisualRoot, new Vector2(PackHeight * 1.45f, PackHeight * 1.45f), Vector2.zero);
             _packAmbientGlow = glowRt.gameObject.AddComponent<Image>();
             _packAmbientGlow.sprite = _glowSprite;
@@ -2239,6 +2250,9 @@ namespace Project333.Runtime.Presentation.PackOpening
             _tearHandleImage.sprite = _pullTabSprite;
             _tearHandleImage.color = Color.white;
             _tearHandleImage.raycastTarget = false;
+            _guide = CreateCentered("TearGuide", _tearLineRoot, Vector2.one * 34f, Vector2.zero).gameObject.AddComponent<Image>();
+            _guide.sprite = _starSprite;
+            _guide.raycastTarget = false;
 
             // Layer 6: Active foil tear-tip soft glow + sharp 4-point diamond star flare
             var tipGlowRt = CreateCentered("TearTipGlow", _packVisualRoot, new Vector2(48f, 48f), Vector2.zero);
@@ -2273,8 +2287,12 @@ namespace Project333.Runtime.Presentation.PackOpening
             var handler = _tearDragZone.gameObject.AddComponent<TearDragHandle>();
             handler.Owner = this;
 
-            _tearHintText = CreateText("TearHintText", _packStage, After333Localization.T("pack.tear_hint"), 22,
-                TextAnchor.MiddleCenter, new Vector2(0.06f, 0.09f), new Vector2(0.94f, 0.16f), new Color(1f, 0.93f, 0.66f, 1f));
+            _tearHintText = CreateText("TearHintText", _packStage, After333Localization.T("pack.tear_hint"), 25,
+                TextAnchor.MiddleCenter, new Vector2(0.06f, 0.04f), new Vector2(0.94f, 0.112f), new Color(1f, .94f, .73f));
+            AddTextShade(_tearHintText);
+            AddTextShade(_packSubtitleText);
+            AddTextShade(_packTitleText);
+            AddTextShade(_owned);
         }
 
         private void BuildBurstStage()
@@ -2507,7 +2525,7 @@ namespace Project333.Runtime.Presentation.PackOpening
             slot.Artwork.preserveAspect = true;
             slot.Artwork.raycastTarget = false;
 
-            slot.FallbackText = CreateText("Fallback", slot.FrontFace, string.Empty, 20, TextAnchor.MiddleCenter,
+            slot.FallbackText = CreateText("CardName", slot.FrontFace, string.Empty, 20, TextAnchor.MiddleCenter,
                 new Vector2(0.08f, 0.10f), new Vector2(0.92f, 0.90f), Color.white);
 
             // Clipped diagonal foil shimmer sweep for Unique & Legendary
@@ -2535,17 +2553,13 @@ namespace Project333.Runtime.Presentation.PackOpening
             pointer.SlotIndex = index;
 
             // Footer labels under the card
-            slot.NameText = CreateText("CardName", slot.Root, string.Empty, 18, TextAnchor.MiddleCenter,
-                new Vector2(0f, 0.12f), new Vector2(1f, 0.22f), Color.white);
-            slot.NameText.resizeTextForBestFit = true;
-            slot.NameText.resizeTextMinSize = 13;
-            slot.NameText.resizeTextMaxSize = 19;
 
             slot.RarityText = CreateText("CardRarity", slot.Root, string.Empty, 15, TextAnchor.MiddleCenter,
-                new Vector2(0f, 0.06f), new Vector2(1f, 0.13f), Color.white);
+                new Vector2(0f, .085f), new Vector2(1f, .156f), Color.white);
 
             slot.StatusText = CreateText("CardStatus", slot.Root, string.Empty, 16, TextAnchor.MiddleCenter,
-                new Vector2(0f, 0f), new Vector2(1f, 0.07f), new Color(1f, 0.88f, 0.36f, 1f));
+                new Vector2(0f, 0f), new Vector2(1f, .085f), new Color(1f, 0.88f, 0.36f, 1f));
+            AddResultDetails(slot);
 
             slot.Root.gameObject.SetActive(false);
             return slot;
@@ -2563,7 +2577,7 @@ namespace Project333.Runtime.Presentation.PackOpening
             _batchSurplusText = CreateText("BatchSurplus", _batchStage, string.Empty, 22, TextAnchor.MiddleCenter,
                 new Vector2(0.03f, 0.82f), new Vector2(0.97f, 0.89f), new Color(1f, 0.85f, 0.30f, 1f));
 
-            var scrollRt = CreateRect("BatchScroll", _batchStage, new Vector2(0.02f, 0.02f), new Vector2(0.98f, 0.81f));
+            var scrollRt = CreateRect("BatchScroll", _batchStage, new Vector2(0.02f, 0.02f), new Vector2(0.966f, 0.81f));
             var scroll = scrollRt.gameObject.AddComponent<ScrollRect>();
             scroll.horizontal = false;
             scroll.vertical = true;
@@ -2588,6 +2602,7 @@ namespace Project333.Runtime.Presentation.PackOpening
             var fitter = _batchGridContent.gameObject.AddComponent<ContentSizeFitter>();
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             scroll.content = _batchGridContent;
+            SetupBatchScroll(scroll, grid);
         }
 
         private void CreateProceduralSprites()

@@ -1502,6 +1502,26 @@
       "value": "Purchased 1 practice Standard Pack! Moving to Card Pack Opening."
     },
     {
+      "key": "pack.odds",
+      "value": "Standard pack drop rates"
+    },
+    {
+      "key": "pack.quantity_details",
+      "value": "{0} owned   ·   {1} cards inside"
+    },
+    {
+      "key": "pack.confirm_quantity",
+      "value": "Open ×{0}"
+    },
+    {
+      "key": "pack.selected_count",
+      "value": "Owned ×{0}"
+    },
+    {
+      "key": "pack.summary",
+      "value": "{0} ×{1}   ·   {2} cards   ·   {3} new   ·   +{4} gold"
+    },
+    {
       "key": "pack.title",
       "value": "Open Packs"
     },
@@ -1523,7 +1543,7 @@
     },
     {
       "key": "pack.empty_cta",
-      "value": "You have no card packs.\nGet packs from the Shop, Run Rewards, or Daily Dungeon!"
+      "value": "No card packs yet.\nGet packs from the shop, run rewards,\nor daily dungeons."
     },
     {
       "key": "pack.go_to_shop",
@@ -1531,7 +1551,7 @@
     },
     {
       "key": "pack.mass_open_default",
-      "value": "Open All"
+      "value": "Open packs"
     },
     {
       "key": "pack.mass_open_count",
@@ -1547,7 +1567,7 @@
     },
     {
       "key": "pack.tear_hint",
-      "value": "Drag left → right along the tear line to open"
+      "value": "Drag along the tear line from left to right."
     },
     {
       "key": "pack.opening_status",
@@ -1631,11 +1651,11 @@
     },
     {
       "key": "pack.slot_surplus",
-      "value": "Max → +{0} Gold"
+      "value": "+{0}"
     },
     {
       "key": "pack.slot_owned",
-      "value": "+1 ({0} owned)"
+      "value": "+1 · Owned {0}"
     },
     {
       "key": "pack.batch_cell_surplus",

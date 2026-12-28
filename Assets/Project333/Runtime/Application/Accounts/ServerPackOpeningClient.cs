@@ -168,6 +168,8 @@ namespace Project333.Runtime.Application.Accounts
             var clampedCount = Math.Max(1, Math.Min(MaxBatchOpenCount, count));
             var owner = AccountSessionState.AccountId;
             EnsureContext(owner, sessionToken, ct);
+            if (PendingAccountOperation.HasPending(_baseUrl, OperationType))
+                throw new InvalidOperationException(After333Localization.T("pack.status_pending"));
             using var operation = PendingAccountOperation.Begin(_baseUrl, OperationType);
             var response = await operation.PostAsync<OpenCardPackRequest, OpenCardPackResponse>(
                 _baseUrl,
@@ -181,7 +183,9 @@ namespace Project333.Runtime.Application.Accounts
                 },
                 DescribeError,
                 ct);
+            EnsureContext(owner, sessionToken, ct);
             ValidateOpeningReceipt(response, operation.RequestId, owner);
+            ValidateRequestedPacks(response, packId.Trim(), clampedCount);
             AccountSessionState.ApplyPackInventory(response.ResolvedPackInventory);
             await RefreshAccountAfterOpenAsync(owner, sessionToken, ct);
             operation.Complete(response.ResolvedRequestId, response.ResolvedAccount.ResolvedId);
@@ -229,6 +233,27 @@ namespace Project333.Runtime.Application.Accounts
             ct.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(owner) || string.IsNullOrWhiteSpace(token) || !ContextMatches(owner, token))
                 throw new OperationCanceledException("Account context changed.", ct);
+        }
+
+        internal static void ValidateRequestedPacks(OpenCardPackResponse response, string packId, int count)
+        {
+            int cardsPerPack = EconomyConfigState.CardPackCardCount;
+            if (!string.Equals(response.ResolvedPackId, packId, StringComparison.OrdinalIgnoreCase) ||
+                response.ResolvedOpenedCount != count || response.ResolvedPacks.Count != count ||
+                response.ResolvedCardIds.Count != cardsPerPack * count)
+                throw new InvalidOperationException(After333Localization.T("pack.status_verify_failed"));
+
+            var index = 0;
+            foreach (var pack in response.ResolvedPacks)
+            {
+                if (pack == null || !string.Equals(pack.ResolvedPackId, packId, StringComparison.OrdinalIgnoreCase) ||
+                    pack.ResolvedCards.Count != cardsPerPack)
+                    throw new InvalidOperationException(After333Localization.T("pack.status_verify_failed"));
+                foreach (var card in pack.ResolvedCards)
+                    if (string.IsNullOrWhiteSpace(card?.ResolvedCardId) ||
+                        !string.Equals(card.ResolvedCardId, response.ResolvedCardIds[index++], StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException(After333Localization.T("pack.status_verify_failed"));
+            }
         }
 
         internal static void ValidateOpeningReceipt(OpenCardPackResponse response, string requestId, string owner)

@@ -190,10 +190,10 @@ namespace Project333.Tests.EditMode
                 Assert.That(packArt, Is.Not.Null);
                 Assert.That(badge, Is.Not.Null);
                 Assert.That((packArt.anchorMin.x + packArt.anchorMax.x) * 0.5f, Is.EqualTo(0.5f).Within(0.01f), "PackArt must remain centered.");
-                Assert.That(badge.anchorMin.x, Is.GreaterThanOrEqualTo(0.77f), "CountBadge must sit in the right gutter clear of centered pack art.");
-                Assert.That(badge.anchorMax.x - badge.anchorMin.x, Is.LessThanOrEqualTo(0.22f), "CountBadge pill should be compact.");
+                Assert.That(badge.anchorMax.x, Is.GreaterThan(.95f));
+                Assert.That(badge.anchorMax.x - badge.anchorMin.x, Is.InRange(.30f, .55f));
                 Assert.That(badge.GetComponent<Image>().type, Is.EqualTo(Image.Type.Sliced));
-                Assert.That(badge.GetComponentInChildren<Text>(true).text, Does.StartWith("X"));
+                Assert.That(badge.GetComponentInChildren<Text>(true).text, Does.StartWith("×"));
             }
             // General pack has qty 1 -> Mass Open button must be hidden.
             Assert.That(controller.IsMassOpenButtonVisible, Is.False);
@@ -222,6 +222,113 @@ namespace Project333.Tests.EditMode
             controller.InitializeForTest(new Dictionary<string, int>());
             Assert.That(controller.OwnedPackKindCount, Is.EqualTo(0));
             Assert.That(controller.AltarView.Phase, Is.EqualTo(CardPackAltarPhase.Empty));
+        }
+
+        [Test]
+        public void OpeningController_RefreshAndModalBlockTears_ConfirmOnceAndRestagePreferredPack()
+        {
+            var host = new GameObject("BatchOpeningTest");
+            _created.Add(host);
+            var controller = host.AddComponent<CardPackOpeningSceneController>();
+            var general = CardPackVisualCatalog.GeneralPackId;
+            var rare = CardPackVisualCatalog.RarePackId;
+            int sends = 0, opened = 0;
+            controller.InitializeForTest(new Dictionary<string, int> { [general] = 1, [rare] = 55 },
+                (id, count, _) =>
+                {
+                    sends++;
+                    opened = count;
+                    return Task.FromResult(new OpenCardPackResponse
+                    {
+                        PackId = id, OpenedCount = count, CardIds = Enumerable.Repeat("Goblin", count * 5).ToArray(),
+                        PackInventory = new[] { new PackInventoryItemDto { PackId = general, Quantity = 1 },
+                            new PackInventoryItemDto { PackId = rare, Quantity = 55 - count } }
+                    });
+                });
+            var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var request = controller.GetType().GetMethod("BeginRequest",flags).Invoke(controller,null);
+            controller.AltarView.SimulateTearProgress(.96f,true);
+            Assert.That(controller.AltarView.Phase, Is.EqualTo(CardPackAltarPhase.Staged));
+            controller.GetType().GetMethod("EndRequest",flags).Invoke(controller,new[] { request });
+            controller.SelectPackFromShelf(rare);
+            controller.MassOpenCurrentPackFromUi();
+            controller.AltarView.SimulateTearProgress(.96f,true);
+            controller.SelectPackFromShelf(general);
+            Assert.That(controller.StagedPackId, Is.EqualTo(rare));
+            controller.ReturnFromUi();
+            Assert.That(sends, Is.Zero);
+            Assert.That(controller.IsMassOpenButtonVisible, Is.True);
+            controller.MassOpenCurrentPackFromUi();
+            Button Find(string key) => host.GetComponentsInChildren<Button>(true).Single(b => b.name == key);
+            Assert.That(Find("Plus").interactable, Is.False);
+            Find("Minus").onClick.Invoke();
+            Find("Maximum").onClick.Invoke();
+            Find("Minus").onClick.Invoke();
+            Find("ConfirmBatch").onClick.Invoke();
+            controller.GetType().GetMethod("ConfirmBatch",flags).Invoke(controller,null);
+            Assert.That(sends, Is.EqualTo(1));
+            Assert.That(opened, Is.EqualTo(49));
+            Assert.That(controller.AltarView.Phase, Is.EqualTo(CardPackAltarPhase.BatchSummary));
+            controller.OnConfirmRevealClicked();
+            Assert.That(controller.StagedPackId, Is.EqualTo(rare));
+            Assert.That(controller.CurrentStatusText, Is.Empty);
+            controller.AltarView.SimulateTearProgress(.95f,true);
+            controller.AltarView.CompleteRevealImmediatelyForTests();
+            controller.OnConfirmRevealClicked();
+            Assert.That(controller.StagedPackId, Is.EqualTo(rare));
+            Assert.That(controller.CurrentStatusText, Is.Empty);
+            Assert.That(sends, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void PackRecovery_CancelsOlderInventoryRefreshAndDiscardsItsCompletion()
+        {
+            var host = new GameObject("PackRecoveryTest");
+            _created.Add(host);
+            var controller = host.AddComponent<CardPackOpeningSceneController>();
+            controller.InitializeForTest(new Dictionary<string, int> { [CardPackVisualCatalog.GeneralPackId] = 3 },
+                (id, count, ct) => Task.FromResult<OpenCardPackResponse>(null));
+            var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var type = controller.GetType();
+            var stale = (System.Threading.CancellationTokenSource)type.GetMethod("BeginRequest", flags).Invoke(controller, null);
+            var token = stale.Token;
+            type.GetField("_loadingInventory", flags).SetValue(controller, true);
+            type.GetMethod("OnOperationResolved", flags).Invoke(controller,
+                new object[] { ServerPackOpeningClient.OperationType, null, true, null });
+            Assert.That(token.IsCancellationRequested, Is.True);
+            var next = type.GetMethod("BeginRequest", flags).Invoke(controller, null);
+            type.GetMethod("EndRequest", flags).Invoke(controller, new object[] { stale });
+            Assert.That(type.GetField("_requestCancellation", flags).GetValue(controller), Is.SameAs(next));
+            type.GetMethod("EndRequest", flags).Invoke(controller, new[] { next });
+        }
+
+        [Test]
+        public void PackReceipt_RejectsWrongKindCountAndIncompleteOrReorderedCards()
+        {
+            var validate = typeof(ServerPackOpeningClient).GetMethod("ValidateRequestedPacks", BindingFlags.Static | BindingFlags.NonPublic);
+            const string pack = CardPackVisualCatalog.GeneralPackId;
+            var entry = new OpenedPackBatchEntryDto { PackId = pack,
+                Cards = Enumerable.Range(0,5).Select(i => new OpenedCardResultDto { CardId = "Card" + i }).ToArray() };
+            var response = new OpenCardPackResponse { PackId = pack, OpenedCount = 1, Packs = new[] { entry },
+                CardIds = entry.Cards.Select(c => c.CardId).ToArray() };
+            void Check() => validate.Invoke(null, new object[] { response, pack, 1 });
+            void Reject() => Assert.That(Assert.Throws<TargetInvocationException>(Check).InnerException,
+                Is.TypeOf<InvalidOperationException>());
+            Assert.DoesNotThrow(Check);
+            response.OpenedCount = 2;
+            Reject();
+            response.OpenedCount = 1;
+            response.PackId = CardPackVisualCatalog.RarePackId;
+            Reject();
+            response.PackId = pack;
+            entry.PackId = CardPackVisualCatalog.RarePackId;
+            Reject();
+            entry.PackId = pack;
+            Array.Reverse(response.CardIds);
+            Reject();
+            Array.Reverse(response.CardIds);
+            entry.Cards = entry.Cards.Take(4).ToArray();
+            Reject();
         }
 
         [Test]

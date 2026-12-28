@@ -110,7 +110,7 @@ namespace Project333.Runtime.Presentation.PackOpening
         private GridLayoutGroup _shelfGrid;
         private ScrollRect _shelfScroll;
         private Vector2 _lastShelfViewportSize;
-        private Text _shelfEmptyText;
+        private RectTransform _shelfPanel;
         private CardPackTearAltarView _altarView;
         private CardPackSoundPlayer _sound;
         private Text _statusText;
@@ -130,6 +130,7 @@ namespace Project333.Runtime.Presentation.PackOpening
         private Texture2D _backdropTexture;
         private bool _uiBuilt;
         private bool _isBusy;
+        private bool _loadingInventory;
         private string _displayOwner;
         private string _displayToken;
         private string _displayUrl;
@@ -140,7 +141,7 @@ namespace Project333.Runtime.Presentation.PackOpening
 
         private string AccountServerUrl => Project333ServerEndpointSettings.ResolveHttpUrl(_accountServerUrl);
         private bool CanInteractWithShelf =>
-            !_isBusy && _altarView != null && !_altarView.IsBusy && !_altarView.IsRevealing &&
+            !InputBlocked && _altarView != null && !_altarView.IsBusy && !_altarView.IsRevealing &&
             _altarView.Phase != CardPackAltarPhase.BatchSummary;
 
         public CardPackTearAltarView AltarView => _altarView;
@@ -176,6 +177,7 @@ namespace Project333.Runtime.Presentation.PackOpening
             }
 
             CaptureDisplayContext();
+            ResetResultChrome();
             SyncInventoryFromSession();
             RebuildShelfAndAutoStage(CardPackOpeningNavigation.ConsumePreferredPackId());
             RefreshChromeUi();
@@ -184,6 +186,7 @@ namespace Project333.Runtime.Presentation.PackOpening
 
         private void OnDisable()
         {
+            DismissDialog();
             UnsubscribeLanguageChanged();
             Project333.Runtime.Presentation.Online.BattleAutoReturnCoordinator.Unregister(this);
             AccountOperationRecovery.Resolved -= OnOperationResolved;
@@ -225,7 +228,8 @@ namespace Project333.Runtime.Presentation.PackOpening
 
         private void HandleLanguageChanged(GameLanguage _)
         {
-            RefreshLocalizedStaticLabels();
+            SetStatus(After333Localization.Relocalize(CurrentStatusText, "pack.", "error."));
+            RefreshDialog();
             RefreshChromeUi();
             UpdateSurplusRunningText();
         }
@@ -233,7 +237,6 @@ namespace Project333.Runtime.Presentation.PackOpening
         private void RefreshLocalizedStaticLabels()
         {
             if (_titleText != null) _titleText.text = After333Localization.T("pack.title");
-            if (_shelfEmptyText != null) _shelfEmptyText.text = After333Localization.T("pack.shelf_empty");
             if (_flipAllButtonLabel != null) _flipAllButtonLabel.text = After333Localization.T("pack.flip_all");
             if (_confirmButtonLabel != null) _confirmButtonLabel.text = After333Localization.T("common.ok");
         }
@@ -249,6 +252,9 @@ namespace Project333.Runtime.Presentation.PackOpening
                 _displayUrl != AccountServerUrl)
             {
                 CancelRequest();
+                DismissDialog();
+                ResetResultChrome();
+                HideDragGhost();
                 CaptureDisplayContext();
                 if (AccountSessionState.IsAuthenticated)
                 {
@@ -259,13 +265,17 @@ namespace Project333.Runtime.Presentation.PackOpening
                 }
                 else if (UnityEngine.Application.isPlaying)
                 {
+                    _inventory.Clear();
+                    RebuildShelfAndAutoStage(null);
                     ReturnFromUi();
                 }
                 return;
             }
 
             // Refresh dynamic bottom buttons once burst finishes transitioning into Revealing.
-            RefreshBottomActionButtons();
+            if (_lastPhase != _altarView.Phase || _lastFlipped != _altarView.IsAllFlipped)
+                RefreshBottomActionButtons();
+            if (_dialog != null) return;
 
             if (UnityEngine.Application.isPlaying && Input.GetKeyDown(KeyCode.Space))
             {
@@ -304,6 +314,7 @@ namespace Project333.Runtime.Presentation.PackOpening
 
         public void ReturnFromUi()
         {
+            if (_dialog != null) { DismissDialog(); return; }
             if (IsTutorialPackOpeningMode) return;
             if (_isBusy || (_altarView != null && _altarView.IsBusy)) return;
             var target = CardPackOpeningNavigation.ReturnSceneName;
@@ -326,17 +337,10 @@ namespace Project333.Runtime.Presentation.PackOpening
             OnShelfPackClicked(packId);
         }
 
-        public async void MassOpenCurrentPackFromUi()
+        public void MassOpenCurrentPackFromUi()
         {
-            if (IsTutorialPackOpeningMode) return;
-            if (_isBusy || _altarView == null || _altarView.Phase != CardPackAltarPhase.Staged) return;
-            var packId = _altarView.StagedPackId;
-            if (string.IsNullOrWhiteSpace(packId)) return;
-            var qty = GetOwnedCount(packId);
-            if (qty < 2) return;
-
-            var openCount = Math.Min(ServerPackOpeningClient.MaxBatchOpenCount, qty);
-            await ExecuteAuthoritativeOpenAsync(packId, openCount, isBatch: true);
+            if (CanInteractWithShelf && !IsTutorialPackOpeningMode && GetOwnedCount(StagedPackId) >= 2)
+                ShowDialog(true);
         }
 
         public void OnFlipAllClicked()
@@ -358,8 +362,7 @@ namespace Project333.Runtime.Presentation.PackOpening
             _runningSurplusGold = 0;
             UpdateSurplusRunningText();
             RebuildShelfAndAutoStage(preferred);
-            if (TotalOwnedPacks() > 0)
-                SetStatus(After333Localization.T("pack.status_select_drag"));
+            SetStatus(string.Empty);
             RefreshChromeUi();
         }
 
@@ -376,7 +379,7 @@ namespace Project333.Runtime.Presentation.PackOpening
 
             _altarView.StagePack(packId, playSound: true);
             UpdateShelfSelectionHighlights();
-            SetStatus(After333Localization.Tf("pack.status_selected", CardPackVisualCatalog.Resolve(packId).DisplayName));
+            SetStatus(string.Empty);
             RefreshChromeUi();
         }
 
@@ -454,24 +457,27 @@ namespace Project333.Runtime.Presentation.PackOpening
                 return;
             }
             RefreshBottomActionButtons();
-            if (_runningSurplusGold > 0)
-                SetStatus(After333Localization.Tf("pack.status_all_revealed_surplus", _runningSurplusGold.ToString("N0", CultureInfo.InvariantCulture)));
-            else
-                SetStatus(After333Localization.T("pack.status_all_revealed"));
+            SetStatus(After333Localization.T("pack.status_all_revealed"));
         }
 
         private async Task ExecuteAuthoritativeOpenAsync(string packId, int count, bool isBatch)
         {
-            if (_isBusy) return;
+            if (InputBlocked || HasUnresolvedOpening())
+            {
+                _altarView?.CancelCommitAndRestoreStaged();
+                RefreshChromeUi();
+                return;
+            }
+            var refreshAfterFailure = false;
             var owner = AccountSessionState.AccountId;
             var token = AccountSessionState.SessionToken;
             var url = AccountServerUrl;
             var useTestHook = _customOpenerForTests != null;
 
-            if (!useTestHook && !AccountSessionState.IsAuthenticated)
+            if (!useTestHook && (!AccountSessionState.IsAuthenticated || _displayOwner != owner || _displayToken != token || _displayUrl != url))
             {
                 _altarView?.CancelCommitAndRestoreStaged();
-                if (UnityEngine.Application.isPlaying) ReturnFromUi();
+                if (!AccountSessionState.IsAuthenticated && UnityEngine.Application.isPlaying) ReturnFromUi();
                 return;
             }
 
@@ -508,10 +514,7 @@ namespace Project333.Runtime.Presentation.PackOpening
                 if (isBatch)
                 {
                     _altarView.PresentBatchResults(packId, response.ResolvedOpenedCount, displayItems, surplusGold, surplusCopies);
-                    var spareNote = After333Localization.FormatSurplusConversionNote(surplusCopies, surplusGold);
-                    SetStatus(string.IsNullOrEmpty(spareNote)
-                        ? After333Localization.Tf("pack.status_batch_done", CardPackVisualCatalog.Resolve(packId).DisplayName, response.ResolvedOpenedCount, displayItems.Count)
-                        : After333Localization.Tf("pack.status_batch_done_surplus", CardPackVisualCatalog.Resolve(packId).DisplayName, response.ResolvedOpenedCount, spareNote));
+                    SetStatus(string.Empty);
                 }
                 else
                 {
@@ -521,22 +524,23 @@ namespace Project333.Runtime.Presentation.PackOpening
             }
             catch (OperationCanceledException)
             {
-                if (this != null && _altarView != null && _altarView.Phase == CardPackAltarPhase.Committing)
+                if (this != null && ReferenceEquals(_requestCancellation, request) && _altarView != null && _altarView.Phase == CardPackAltarPhase.Committing)
                     _altarView.CancelCommitAndRestoreStaged();
             }
             catch (Exception ex)
             {
-                if (this != null)
+                if (this != null && ReferenceEquals(_requestCancellation, request) && (useTestHook || IsCurrentRequest(request, owner, token, url)))
                 {
                     var pending = !useTestHook && PendingAccountOperation.HasPending(url, ServerPackOpeningClient.OperationType);
                     SetStatus(pending ? After333Localization.T("pack.status_pending") : ex.Message);
                     _altarView?.CancelCommitAndRestoreStaged();
-                    if (!useTestHook && UnityEngine.Application.isPlaying) RefreshInventoryFromServerAsync(keepStatus: true);
+                    refreshAfterFailure = !pending && !useTestHook && UnityEngine.Application.isPlaying;
                 }
             }
             finally
             {
                 EndRequest(request);
+                if (refreshAfterFailure) RefreshInventoryFromServerAsync(keepStatus: true);
             }
         }
 
@@ -592,6 +596,7 @@ namespace Project333.Runtime.Presentation.PackOpening
             var token = AccountSessionState.SessionToken;
             var url = AccountServerUrl;
             var request = BeginRequest();
+            _loadingInventory = true;
             if (!keepStatus) SetStatus(After333Localization.T("pack.status_loading"));
             RefreshChromeUi();
 
@@ -606,12 +611,7 @@ namespace Project333.Runtime.Presentation.PackOpening
                 else
                     RebuildShelfVisualsOnly();
 
-                if (!keepStatus)
-                {
-                    SetStatus(TotalOwnedPacks() > 0
-                        ? After333Localization.T("pack.status_ready")
-                        : After333Localization.T("pack.status_empty"));
-                }
+                if (!keepStatus) SetStatus(string.Empty);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
@@ -628,6 +628,9 @@ namespace Project333.Runtime.Presentation.PackOpening
         private void OnOperationResolved(string operation, string card, bool completed, MeResponse me)
         {
             if (IsTutorialPackOpeningMode) return;
+            // Recovery has just applied /me. A prior inventory GET must not replace that snapshot.
+            if (operation == ServerPackOpeningClient.OperationType && _loadingInventory) CancelRequest();
+            DismissDialog();
             SyncInventoryFromSession();
             if (_altarView == null || _altarView.Phase == CardPackAltarPhase.Empty || _altarView.Phase == CardPackAltarPhase.Staged)
                 RebuildShelfAndAutoStage(_altarView?.StagedPackId);
@@ -714,13 +717,14 @@ namespace Project333.Runtime.Presentation.PackOpening
             {
                 var go = _shelfRows[i].Root;
                 if (go == null) continue;
+                go.SetActive(false);
                 if (UnityEngine.Application.isPlaying) Destroy(go);
                 else DestroyImmediate(go);
             }
             _shelfRows.Clear();
 
             var owned = GetOrderedOwnedPacks();
-            if (_shelfEmptyText != null) _shelfEmptyText.gameObject.SetActive(owned.Count == 0);
+            _shelfPanel.gameObject.SetActive(owned.Count > 0);
 
             for (var i = 0; i < owned.Count; i++)
             {
@@ -759,8 +763,8 @@ namespace Project333.Runtime.Presentation.PackOpening
 
             // Crisp 9-Slice rounded cell background (warm bronze softly tinted with pack rarity)
             var bg = rowGo.AddComponent<Image>();
-            CardPackRoundedUiSprites.ApplyRoundedFill(bg,
-                Color.Lerp(new Color(0.215f, 0.152f, 0.114f, 0.94f), spec.AccentColor, 0.14f));
+            bg.sprite = Resources.Load<Sprite>("Project333/UI/PackWorkshop/Cubby");
+            bg.type = Image.Type.Sliced;
             bg.raycastTarget = true;
 
             // Subtle resting rounded border
@@ -796,18 +800,18 @@ namespace Project333.Runtime.Presentation.PackOpening
             packImg.raycastTarget = false;
 
             // Bottom-right compact rounded pill count badge icon ('X5' style, tucked in right gutter clear of centered pack art)
-            var badgeRt = CreateRect("CountBadge", rowRt, new Vector2(0.775f, 0.025f), new Vector2(0.985f, 0.180f));
+            var badgeRt = CreateRect("CountBadge", rowRt, new Vector2(quantity >= 1000 ? .46f : quantity >= 100 ? .57f : .66f, .016f), new Vector2(.985f, .19f));
             var badgeBg = badgeRt.gameObject.AddComponent<Image>();
             CardPackRoundedUiSprites.ApplyRoundedFill(badgeBg,
-                Color.Lerp(new Color(0.10f, 0.08f, 0.06f, 0.96f), spec.ShelfBadgeColor, 0.68f),
+                new Color(.055f,.035f,.032f,.96f),
                 pill: true);
             badgeBg.raycastTarget = false;
 
-            var countText = CreateText("CountText", badgeRt, "X" + quantity.ToString("N0", CultureInfo.InvariantCulture),
+            var countText = CreateText("CountText", badgeRt, "×" + quantity.ToString("N0", CultureInfo.InvariantCulture),
                 18, TextAnchor.MiddleCenter, new Vector2(0.06f, 0.06f), new Vector2(0.94f, 0.94f), Color.white);
             countText.resizeTextForBestFit = true;
-            countText.resizeTextMinSize = 11;
-            countText.resizeTextMaxSize = 19;
+            countText.resizeTextMinSize = 14;
+            countText.resizeTextMaxSize = 26;
             var countShadow = countText.gameObject.AddComponent<Shadow>();
             countShadow.effectColor = new Color(0f, 0f, 0f, 0.72f);
             countShadow.effectDistance = new Vector2(1f, -1f);
@@ -864,8 +868,8 @@ namespace Project333.Runtime.Presentation.PackOpening
                     AccountWalletView.ShowSession(_walletHostText, showStardust: false);
             }
 
-            if (_backButton != null)
-                _backButton.interactable = !IsTutorialPackOpeningMode && !_isBusy && (_altarView == null || !_altarView.IsBusy);
+            _pendingOpening = HasUnresolvedOpening();
+            if (_pendingOpening && !_isBusy) SetStatus(After333Localization.T("pack.status_pending"));
 
             RefreshLocalizedStaticLabels();
             RefreshBottomActionButtons();
@@ -874,10 +878,16 @@ namespace Project333.Runtime.Presentation.PackOpening
         private void RefreshBottomActionButtons()
         {
             if (_altarView == null) return;
-            var phase = _altarView.Phase;
+            var phase = _lastPhase = _altarView.Phase;
+            _lastFlipped = _altarView.IsAllFlipped;
+            _backButton.interactable = !IsTutorialPackOpeningMode && !_isBusy && !_altarView.IsBusy;
+            _altarView.SetOpeningInputEnabled(!InputBlocked);
+            _altarView.SetOwnedCount(IsTutorialPackOpeningMode ? 0 : GetOwnedCount(StagedPackId));
+            _oddsButton.gameObject.SetActive(!IsTutorialPackOpeningMode && phase == CardPackAltarPhase.Staged && StagedPackId == CardPackVisualCatalog.GeneralPackId);
+            _oddsButton.interactable = !InputBlocked;
 
             var stagedQty = phase == CardPackAltarPhase.Staged ? GetOwnedCount(_altarView.StagedPackId) : 0;
-            var showMassOpen = !IsTutorialPackOpeningMode && !_isBusy && phase == CardPackAltarPhase.Staged && stagedQty >= 2;
+            var showMassOpen = !IsTutorialPackOpeningMode && !InputBlocked && phase == CardPackAltarPhase.Staged && stagedQty >= 2;
             if (_massOpenButton != null)
             {
                 _massOpenButton.gameObject.SetActive(showMassOpen);
@@ -885,9 +895,7 @@ namespace Project333.Runtime.Presentation.PackOpening
             }
             if (showMassOpen && _massOpenButtonLabel != null)
             {
-                _massOpenButtonLabel.text = stagedQty > ServerPackOpeningClient.MaxBatchOpenCount
-                    ? After333Localization.Tf("pack.mass_open_max", ServerPackOpeningClient.MaxBatchOpenCount)
-                    : After333Localization.Tf("pack.mass_open_count", stagedQty);
+                _massOpenButtonLabel.text = After333Localization.T("pack.mass_open_default");
             }
 
             var showFlipAll = phase == CardPackAltarPhase.Revealing && !_altarView.IsAllFlipped;
@@ -941,9 +949,10 @@ namespace Project333.Runtime.Presentation.PackOpening
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
 
-            // Bright luminous royal-blue studio gradient backdrop (avoids dark/muddy cavern look)
+            // Keep the artwork full bleed. Interactive elements and effects follow the safe area.
             var bg = CreateRect("Backdrop", canvasGo.transform, Vector2.zero, Vector2.one).gameObject.AddComponent<Image>();
-            bg.sprite = CreateStudioBackdropSprite();
+            bg.sprite = Resources.Load<Sprite>("Project333/UI/PackWorkshop/Workshop");
+            if (bg.sprite == null) bg.sprite = CreateStudioBackdropSprite();
             bg.color = Color.white;
             bg.raycastTarget = false;
 
@@ -961,7 +970,7 @@ namespace Project333.Runtime.Presentation.PackOpening
             _backButton.onClick.AddListener(ReturnFromUi);
 
             _titleText = CreateText("Title", topBar, After333Localization.T("pack.title"), 40, TextAnchor.MiddleLeft,
-                new Vector2(0.072f, 0.10f), new Vector2(0.32f, 0.90f), new Color(1f, 0.86f, 0.52f, 1f));
+                new Vector2(0.087f, 0.10f), new Vector2(0.32f, 0.90f), new Color(1f, 0.86f, 0.52f, 1f));
             _totalPackBadgeText = CreateText("TotalPackBadge", topBar, string.Empty, 26, TextAnchor.MiddleLeft,
                 new Vector2(0.325f, 0.15f), new Vector2(0.54f, 0.85f), new Color(0.95f, 0.88f, 0.76f, 1f));
 
@@ -1001,14 +1010,13 @@ namespace Project333.Runtime.Presentation.PackOpening
             csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             _shelfScroll.content = _shelfContent;
 
-            _shelfEmptyText = CreateText("ShelfEmptyText", shelfPanel, After333Localization.T("pack.shelf_empty"), 24, TextAnchor.MiddleCenter,
-                new Vector2(0.08f, 0.30f), new Vector2(0.92f, 0.65f), new Color(0.85f, 0.79f, 0.70f, 0.88f));
-            _shelfEmptyText.gameObject.SetActive(false);
+            _shelfPanel = shelfPanel;
 
             // Right altar panel (67% width) — open luminous stage rather than a dark opaque box
             var altarPanel = CreateRect("PackAltarPanel", _safeRoot, new Vector2(0.318f, 0.112f), new Vector2(0.982f, 0.880f));
-            StyleBrightPanel(altarPanel.gameObject.AddComponent<Image>(), interactive: true, alpha: 0.62f);
+            altarPanel.gameObject.AddComponent<Image>().color = new Color(.08f, .03f, .02f, .08f);
             _altarView = CardPackTearAltarView.Create(altarPanel, _sound);
+            _altarView.BuildAtmosphere(bg.rectTransform);
             _altarView.TearCompleted += HandleAltarTearCompleted;
             _altarView.SurplusGoldRevealed += HandleSurplusGoldRevealed;
             _altarView.AllCardsRevealed += HandleAllCardsRevealed;
@@ -1016,6 +1024,7 @@ namespace Project333.Runtime.Presentation.PackOpening
 
             _surplusRunningText = CreateText("RunningSurplusText", altarPanel, string.Empty, 24, TextAnchor.MiddleRight,
                 new Vector2(0.55f, 0.91f), new Vector2(0.97f, 0.98f), new Color(1f, 0.86f, 0.30f, 1f));
+            _surplusRunningText.gameObject.AddComponent<Outline>().effectColor = Color.black;
             _surplusRunningText.gameObject.SetActive(false);
 
             // Bottom bar
@@ -1051,6 +1060,7 @@ namespace Project333.Runtime.Presentation.PackOpening
             CardPackRoundedUiSprites.StyleWarmRoundedButton(_confirmButton, 30);
             _confirmButton.onClick.AddListener(OnConfirmRevealClicked);
             _confirmButton.gameObject.SetActive(false);
+            BuildWorkshop(altarPanel);
 
             SubscribeLanguageChanged();
 
@@ -1097,6 +1107,7 @@ namespace Project333.Runtime.Presentation.PackOpening
             CancelRequest();
             _requestCancellation = new CancellationTokenSource();
             _isBusy = true;
+            _altarView?.SetOpeningInputEnabled(false);
             return _requestCancellation;
         }
 
@@ -1111,7 +1122,8 @@ namespace Project333.Runtime.Presentation.PackOpening
             _requestCancellation = null;
             request.Dispose();
             _isBusy = false;
-            if (this != null && isActiveAndEnabled) RefreshChromeUi();
+            _loadingInventory = false;
+            if (this != null && (isActiveAndEnabled || _customOpenerForTests != null)) RefreshChromeUi();
         }
 
         private void CancelRequest()
@@ -1119,6 +1131,7 @@ namespace Project333.Runtime.Presentation.PackOpening
             var prev = _requestCancellation;
             _requestCancellation = null;
             _isBusy = false;
+            _loadingInventory = false;
             if (prev == null) return;
             prev.Cancel();
             prev.Dispose();

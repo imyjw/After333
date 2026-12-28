@@ -8,7 +8,7 @@ namespace Project333.Runtime.Presentation.PackOpening
     {
         public bool CanLeaveForBattleAutoReturn =>
             !IsTutorialPackOpeningMode &&
-            !_isBusy &&
+            !_isBusy && _dialog == null &&
             (_altarView == null || (!_altarView.IsBusy && !_altarView.IsRevealing && _altarView.Phase != CardPackAltarPhase.BatchSummary));
 
         public bool ReportsBattleReconnectStatus => false;

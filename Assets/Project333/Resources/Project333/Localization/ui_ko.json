@@ -1502,6 +1502,26 @@
       "value": "연습용 일반 카드팩 1개를 구매했습니다! 이제 카드팩 개봉 화면으로 이동합니다."
     },
     {
+      "key": "pack.odds",
+      "value": "일반 카드팩 획득 확률"
+    },
+    {
+      "key": "pack.quantity_details",
+      "value": "보유 {0}개   ·   획득 카드 {1}장"
+    },
+    {
+      "key": "pack.confirm_quantity",
+      "value": "{0}개 개봉"
+    },
+    {
+      "key": "pack.selected_count",
+      "value": "보유 {0}개"
+    },
+    {
+      "key": "pack.summary",
+      "value": "{0} ×{1}   ·   총 {2}장   ·   신규 {3}종   ·   골드 +{4}"
+    },
+    {
       "key": "pack.title",
       "value": "카드팩 개봉"
     },
@@ -1523,7 +1543,7 @@
     },
     {
       "key": "pack.empty_cta",
-      "value": "보유한 카드팩이 없습니다.\n상점이나 런 보상, 요일 던전에서 카드팩을 얻어보세요!"
+      "value": "보유한 카드팩이 없습니다.\n상점, 런 보상, 요일 던전에서\n카드팩을 획득할 수 있습니다."
     },
     {
       "key": "pack.go_to_shop",
@@ -1531,7 +1551,7 @@
     },
     {
       "key": "pack.mass_open_default",
-      "value": "이 종류 모두 열기"
+      "value": "일괄 개봉"
     },
     {
       "key": "pack.mass_open_count",
@@ -1547,7 +1567,7 @@
     },
     {
       "key": "pack.tear_hint",
-      "value": "절취선을 따라 왼쪽 → 오른쪽으로 드래그하세요"
+      "value": "절취선을 따라 왼쪽에서 오른쪽으로 드래그하세요."
     },
     {
       "key": "pack.opening_status",
@@ -1631,11 +1651,11 @@
     },
     {
       "key": "pack.slot_surplus",
-      "value": "완성 → 골드 +{0}"
+      "value": "+{0}"
     },
     {
       "key": "pack.slot_owned",
-      "value": "+1 (보유 {0}장)"
+      "value": "+1 · 보유 {0}장"
     },
     {
       "key": "pack.batch_cell_surplus",
