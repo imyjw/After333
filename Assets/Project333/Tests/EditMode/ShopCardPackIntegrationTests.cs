@@ -538,6 +538,107 @@ namespace Project333.Tests.EditMode
             Assert.That(_shop.RemainingDailyRewards, Is.EqualTo(9));
         }
 
+        [Test]
+        public void ShopCoinSound_DoesNotPlayOnMainButtonsOrCancelOrStale_AndDialogButtonsHaveExpectedSounds()
+        {
+            // Saved Shop_VSlice.unity must not attach GoldSound to main-screen purchase buttons.
+            var mainButtons = new[]
+            {
+                Field<Button>("_purchaseTicketButton"),
+                Field<Button>("_purchaseCardPackButton"),
+                Field<Button>("_purchaseStardustButton")
+            };
+            foreach (var button in mainButtons)
+            {
+                Assert.That(button, Is.Not.Null);
+                Assert.That(button.GetComponent<GoldSound>(), Is.Null, button.name + " must not have GoldSound in scene.");
+            }
+
+            // Even if a stray GoldSound existed, BindButtons() removes it and ensures ButtonTouchSound on all three.
+            mainButtons[0].gameObject.AddComponent<GoldSound>();
+            mainButtons[1].gameObject.AddComponent<GoldSound>();
+            mainButtons[2].gameObject.AddComponent<GoldSound>();
+            Call("BindButtons");
+            foreach (var button in mainButtons)
+            {
+                Assert.That(button.GetComponent<GoldSound>(), Is.Null, button.name + " stray GoldSound must be stripped.");
+                Assert.That(button.GetComponent<ButtonTouchSound>(), Is.Not.Null, button.name + " should have ButtonTouchSound.");
+            }
+
+            var goldSoundPlays = 0;
+            Action onPlayed = () => goldSoundPlays++;
+            GoldSound.Played += onPlayed;
+            try
+            {
+                Session("ResourceGold", 200L);
+                Call("ApplyShopStatus", new ShopStatusDto { DailyLimit = 10, RemainingDailyRewards = 7, SecondsUntilReset = 60, MaxPackPurchaseCount = 100 });
+                Call("RefreshUi");
+
+                // Clicking each main-screen purchase button opens the order dialog without playing GoldSound.
+                foreach (var button in mainButtons)
+                {
+                    button.onClick.Invoke();
+                    Assert.That(_shop.IsPurchaseDialogOpen, Is.True, button.name);
+                    Assert.That(goldSoundPlays, Is.Zero, button.name + " opening dialog must not play GoldSound.");
+
+                    // Adjusting quantity and cancelling must not play GoldSound.
+                    Field<Button>("_more").onClick.Invoke();
+                    Field<Button>("_less").onClick.Invoke();
+                    Field<Button>("_maximum").onClick.Invoke();
+                    Field<Button>("_cancel").onClick.Invoke();
+                    Assert.That(_shop.IsPurchaseDialogOpen, Is.False);
+                    Assert.That(goldSoundPlays, Is.Zero, button.name + " adjust/cancel must not play GoldSound.");
+                }
+
+                // Dialog auxiliary buttons use ButtonTouchSound; Confirm uses explicit GoldSound.Play() only on accepted TryPurchase.
+                Assert.That(Field<Button>("_less").GetComponent<ButtonTouchSound>(), Is.Not.Null);
+                Assert.That(Field<Button>("_more").GetComponent<ButtonTouchSound>(), Is.Not.Null);
+                Assert.That(Field<Button>("_maximum").GetComponent<ButtonTouchSound>(), Is.Not.Null);
+                Assert.That(Field<Button>("_cancel").GetComponent<ButtonTouchSound>(), Is.Not.Null);
+                Assert.That(Field<Button>("_confirm").GetComponent<GoldSound>(), Is.Null);
+                Assert.That(Field<Button>("_confirm").GetComponent<ButtonTouchSound>(), Is.Null);
+
+                // Stale order rejected on Confirm must NOT play GoldSound.
+                _shop.PurchaseCardPackFromUi();
+                Field<Button>("_maximum").onClick.Invoke();
+                Assert.That(Field<int>("_quantity"), Is.GreaterThan(1));
+                Session("ResourceGold", 33L);
+                Field<Button>("_confirm").onClick.Invoke();
+                Assert.That(_shop.IsPurchaseDialogOpen, Is.False);
+                Assert.That(Field<Text>("_statusText").text, Is.EqualTo(After333Localization.T("shop.order_changed")));
+                Assert.That(goldSoundPlays, Is.Zero, "Rejected stale order must not play GoldSound.");
+            }
+            finally
+            {
+                GoldSound.Played -= onPlayed;
+            }
+        }
+
+        [Test]
+        public void ShopStatus_AppliesPackLimitIndependentlyOfAdQuota_WhileOldServerStillCapsAtOne()
+        {
+            Session("ResourceGold", 165L);
+            var pack = ShopSceneController.Product.CardPack;
+
+            // Even if ad quota fields are 0/missing, MaxPackPurchaseCount still unlocks CardPack batch quantity.
+            var packOnlyPascal = JsonUtility.FromJson<MeResponse>("{\"ShopStatus\":{\"MaxPackPurchaseCount\":100}}");
+            Call("ApplyShopStatus", packOnlyPascal.ResolvedShopStatus);
+            Assert.That(_shop.GetPurchaseQuote(pack).Maximum, Is.EqualTo(5));
+            Assert.That(_shop.RemainingDailyRewards, Is.Null);
+
+            Call("ResetShopStatus");
+            Assert.That(_shop.GetPurchaseQuote(pack).Maximum, Is.EqualTo(1));
+
+            var packOnlyCamel = JsonUtility.FromJson<MeResponse>("{\"shopStatus\":{\"maxPackPurchaseCount\":100}}");
+            Call("ApplyShopStatus", packOnlyCamel.ResolvedShopStatus);
+            Assert.That(_shop.GetPurchaseQuote(pack).Maximum, Is.EqualTo(5));
+
+            // Old server omitting ShopStatus keeps the 1-pack safety cap.
+            var legacyMe = JsonUtility.FromJson<MeResponse>("{\"Wallet\":{\"ResourceGold\":165}}");
+            Call("ApplyShopStatus", legacyMe.ResolvedShopStatus);
+            Assert.That(_shop.GetPurchaseQuote(pack).Maximum, Is.EqualTo(1));
+        }
+
         private CardPackPurchaseResponse PaidReceipt() => new CardPackPurchaseResponse
         {
             RequestId = _requestId,

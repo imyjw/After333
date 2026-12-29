@@ -4325,7 +4325,6 @@ GameObject:
   - component: {fileID: 753765163}
   - component: {fileID: 753765162}
   - component: {fileID: 753765161}
-  - component: {fileID: 753765165}
   m_Layer: 0
   m_Name: PurchaseCardPackButton
   m_TagString: Untagged
@@ -4450,18 +4449,6 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 753765159}
   m_CullTransparentMesh: 1
---- !u!114 &753765165
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 753765159}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 52c71d2ecf5b3794795c9ac03a916042, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Project333.Runtime::Project333.Runtime.Presentation.GoldSound
 --- !u!21 &767996177
 Material:
   serializedVersion: 8
@@ -7243,7 +7230,6 @@ GameObject:
   - component: {fileID: 1257145230}
   - component: {fileID: 1257145233}
   - component: {fileID: 1257145234}
-  - component: {fileID: 1257145235}
   m_Layer: 0
   m_Name: PurchaseTicketButton
   m_TagString: Untagged
@@ -7380,18 +7366,6 @@ MonoBehaviour:
   m_EffectColor: {r: 0.58, g: 0.64, b: 0.72, a: 0.55}
   m_EffectDistance: {x: 1, y: -1}
   m_UseGraphicAlpha: 1
---- !u!114 &1257145235
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1257145228}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 52c71d2ecf5b3794795c9ac03a916042, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Project333.Runtime::Project333.Runtime.Presentation.GoldSound
 --- !u!1 &1260255696
 GameObject:
   m_ObjectHideFlags: 0

@@ -1,3 +1,4 @@
+using System;
 using Project333.Runtime.Presentation.Settings;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -10,6 +11,8 @@ namespace Project333.Runtime.Presentation
         private static AudioSource _source;
         private static AudioClip _clip;
         private UnityEngine.UI.Button _button;
+
+        public static event Action Played;
 
         private void Awake()
         {
@@ -25,6 +28,11 @@ namespace Project333.Runtime.Presentation
                 return;
             }
 
+            Play();
+        }
+
+        public static void Play()
+        {
             if (_clip == null)
             {
                 _clip = Resources.Load<AudioClip>(
@@ -33,17 +41,22 @@ namespace Project333.Runtime.Presentation
 
             if (_clip == null) return;
 
-            if (_source == null)
+            if (UnityEngine.Application.isPlaying)
             {
-                var soundObject = new GameObject("GoldSoundPlayer");
-                DontDestroyOnLoad(soundObject);
+                if (_source == null)
+                {
+                    var soundObject = new GameObject("GoldSoundPlayer");
+                    DontDestroyOnLoad(soundObject);
 
-                _source = soundObject.AddComponent<AudioSource>();
-                _source.playOnAwake = false;
-                _source.spatialBlend = 0f;
+                    _source = soundObject.AddComponent<AudioSource>();
+                    _source.playOnAwake = false;
+                    _source.spatialBlend = 0f;
+                }
+
+                After333SoundEffects.PlayOneShot(_source, _clip, 0.3f);
             }
 
-            After333SoundEffects.PlayOneShot(_source, _clip, 0.3f);
+            Played?.Invoke();
         }
     }
 }

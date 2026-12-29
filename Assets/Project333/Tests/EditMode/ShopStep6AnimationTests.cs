@@ -621,6 +621,113 @@ namespace Project333.Tests.EditMode
             finally { EditorSceneManager.CloseScene(scene, true); }
         }
 
+        [UnityTest]
+        public IEnumerator OrderDialogConfirm_PlaysGoldSoundOncePerConfirmedProduct_AndMeShop1UnlocksCardPackQuantity()
+        {
+            using var server = new MockHttpServer();
+            BindAccount(server.Url, AccountA, TokenA, gold: 500);
+            server.On("/me", _ => MockHttpResponse.Json(200, new
+            {
+                Account = new { Id = AccountA, AccountKind = "registered", DisplayName = AccountA },
+                Wallet = new { ResourceGold = 500, Tickets = 3, Stardust = 1 },
+                CollectionSummary = new { OwnedCardKinds = 1, OwnedCards = Array.Empty<object>() },
+                PackInventory = new[] { new { PackId = "general_5", Quantity = 1 } },
+                ShopStatus = new { DailyLimit = 10, RemainingDailyRewards = 8, SecondsUntilReset = 720, MaxPackPurchaseCount = 100 }
+            }));
+            server.On("/wallet/purchase-ticket", body => MockHttpResponse.Json(200, new
+            {
+                RequestId = ExtractRequestId(body, "req-ticket-2"),
+                Replayed = false,
+                TicketCount = 2,
+                ResourceGoldCost = 6,
+                Account = new { Id = AccountA, AccountKind = "registered", DisplayName = AccountA },
+                Wallet = new { ResourceGold = 494, Tickets = 5, Stardust = 1 }
+            }));
+            server.On("/shop/purchase-card-pack", body => MockHttpResponse.Json(200, new
+            {
+                RequestId = ExtractRequestId(body, "req-pack-2"),
+                Replayed = false,
+                ResourceGoldCost = 66,
+                PackId = "general_5",
+                PackCount = 2,
+                CardIds = Array.Empty<string>(),
+                PackInventory = new[] { new { PackId = "general_5", Quantity = 3 } },
+                Account = new { Id = AccountA, AccountKind = "registered", DisplayName = AccountA },
+                Wallet = new { ResourceGold = 428, Tickets = 5, Stardust = 1 }
+            }));
+            server.On("/wallet/purchase-stardust", body => MockHttpResponse.Json(200, new
+            {
+                RequestId = ExtractRequestId(body, "req-stardust-2"),
+                Replayed = false,
+                StardustCount = 2,
+                ResourceGoldCost = 100,
+                Account = new { Id = AccountA, AccountKind = "registered", DisplayName = AccountA },
+                Wallet = new { ResourceGold = 328, Tickets = 5, Stardust = 3 }
+            }));
+
+            var goldSoundPlays = 0;
+            Action onPlayed = () => goldSoundPlays++;
+            GoldSound.Played += onPlayed;
+            var scene = OpenIsolatedScene("Assets/Shop_VSlice.unity");
+            try
+            {
+                var shop = FindShop(scene);
+                ConfigureShopForServer(shop, server.Url);
+                Invoke(shop, "EnsureShopProducts");
+                Invoke(shop, "BindButtons");
+                Invoke(shop, "CaptureDisplayContext");
+                PrepareWorldSpaceCanvas(scene);
+
+                // Refresh /me?shop=1 from server -> unlocks CardPack batch quantity adjustment.
+                typeof(ShopSceneController).GetMethod("RefreshAccountFromServerAsync",
+                    BindingFlags.Instance | BindingFlags.NonPublic, null, Type.EmptyTypes, null).Invoke(shop, null);
+                yield return WaitUntil(() => !Get<bool>(shop, "_isBusy"));
+
+                // 1) Ticket: main button plays 0, adjust +1 -> Confirm plays 1.
+                shop.PurchaseTicketButton.onClick.Invoke();
+                Assert.That(shop.IsPurchaseDialogOpen, Is.True);
+                Assert.That(goldSoundPlays, Is.EqualTo(0));
+                Get<Button>(shop, "_more").onClick.Invoke();
+                Assert.That(Get<int>(shop, "_quantity"), Is.EqualTo(2));
+                Assert.That(goldSoundPlays, Is.EqualTo(0));
+                Get<Button>(shop, "_confirm").onClick.Invoke();
+                Assert.That(goldSoundPlays, Is.EqualTo(1));
+                yield return WaitUntil(() => !Get<bool>(shop, "_isBusy"));
+
+                // 2) CardPack: /me?shop=1 unlocked quantity adjustment (-, +, Max); main/adjust plays 0 -> Confirm plays 1.
+                shop.PurchaseCardPackButton.onClick.Invoke();
+                Assert.That(shop.IsPurchaseDialogOpen, Is.True);
+                Assert.That(Get<Button>(shop, "_more").interactable, Is.True, "CardPack + button must be enabled after /me?shop=1.");
+                Assert.That(Get<Button>(shop, "_maximum").interactable, Is.True, "CardPack Max button must be enabled after /me?shop=1.");
+                Get<Button>(shop, "_more").onClick.Invoke();
+                Assert.That(Get<int>(shop, "_quantity"), Is.EqualTo(2));
+                Get<Button>(shop, "_more").onClick.Invoke();
+                Assert.That(Get<int>(shop, "_quantity"), Is.EqualTo(3));
+                Get<Button>(shop, "_less").onClick.Invoke();
+                Assert.That(Get<int>(shop, "_quantity"), Is.EqualTo(2));
+                Assert.That(goldSoundPlays, Is.EqualTo(1));
+                Get<Button>(shop, "_confirm").onClick.Invoke();
+                Assert.That(goldSoundPlays, Is.EqualTo(2));
+                yield return WaitUntil(() => !Get<bool>(shop, "_isBusy"));
+
+                // 3) Stardust: main button plays 0, adjust +1 -> Confirm plays 1.
+                shop.PurchaseStardustButton.onClick.Invoke();
+                Assert.That(shop.IsPurchaseDialogOpen, Is.True);
+                Get<Button>(shop, "_more").onClick.Invoke();
+                Assert.That(Get<int>(shop, "_quantity"), Is.EqualTo(2));
+                Assert.That(goldSoundPlays, Is.EqualTo(2));
+                Get<Button>(shop, "_confirm").onClick.Invoke();
+                Assert.That(goldSoundPlays, Is.EqualTo(3));
+                yield return WaitUntil(() => !Get<bool>(shop, "_isBusy"));
+            }
+            finally
+            {
+                GoldSound.Played -= onPlayed;
+                ClearPendingOperations(server.Url, AccountA);
+                EditorSceneManager.CloseScene(scene, true);
+            }
+        }
+
         // ---- 6. Merchant design preserved & steady-state StepShopAnimations allocates 0 managed bytes ----
 
         [Test]

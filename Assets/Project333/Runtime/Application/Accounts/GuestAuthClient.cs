@@ -869,14 +869,15 @@ namespace Project333.Runtime.Application.Accounts
         public int Limit => DailyLimit > 0 ? DailyLimit : dailyLimit;
         public int Remaining => DailyLimit > 0 ? RemainingDailyRewards : remainingDailyRewards;
         public int ResetSeconds => DailyLimit > 0 ? SecondsUntilReset : secondsUntilReset;
-        public int PackLimit => DailyLimit > 0 ? MaxPackPurchaseCount : maxPackPurchaseCount;
+        public int PackLimit => MaxPackPurchaseCount > 0 ? MaxPackPurchaseCount : maxPackPurchaseCount;
     }
 
     [Serializable]
     public sealed class MeResponse
     {
         public ShopStatusDto ShopStatus, shopStatus;
-        public ShopStatusDto ResolvedShopStatus => ShopStatus != null && ShopStatus.Limit > 0 ? ShopStatus : shopStatus;
+        public ShopStatusDto ResolvedShopStatus =>
+            ShopStatus != null && (ShopStatus.Limit > 0 || ShopStatus.PackLimit > 0) ? ShopStatus : shopStatus;
         public AuthAccountDto Account;
         public WalletDto Wallet;
         public CollectionSummaryDto CollectionSummary;

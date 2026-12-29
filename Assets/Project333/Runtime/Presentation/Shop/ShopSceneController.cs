@@ -148,15 +148,24 @@ namespace Project333.Runtime.Presentation.Shop
 
         private void ApplyShopStatus(ShopStatusDto status)
         {
-            if (status == null || status.Limit <= 0 || status.ResetSeconds <= 0)
+            if (status == null)
             {
                 ResetShopStatus();
                 return;
             }
-            _maxPackCount = Mathf.Clamp(status.PackLimit, 1, 100);
-            DailyRewardLimit = status.Limit;
-            RemainingDailyRewards = Mathf.Clamp(status.Remaining, 0, DailyRewardLimit);
-            _nextQuotaRefresh = Time.realtimeSinceStartupAsDouble + status.ResetSeconds;
+            _maxPackCount = status.PackLimit > 0 ? Mathf.Clamp(status.PackLimit, 1, 100) : 1;
+            if (status.Limit > 0 && status.ResetSeconds > 0)
+            {
+                DailyRewardLimit = status.Limit;
+                RemainingDailyRewards = Mathf.Clamp(status.Remaining, 0, DailyRewardLimit);
+                _nextQuotaRefresh = Time.realtimeSinceStartupAsDouble + status.ResetSeconds;
+            }
+            else
+            {
+                RemainingDailyRewards = null;
+                DailyRewardLimit = 0;
+                _nextQuotaRefresh = double.PositiveInfinity;
+            }
         }
 
         internal void ApplyAdRemaining(int remaining)
@@ -558,11 +567,37 @@ namespace Project333.Runtime.Presentation.Shop
 
         private void BindButtons()
         {
-            if (_purchaseTicketButton != null) { _purchaseTicketButton.onClick.RemoveListener(PurchaseTicketFromUi); _purchaseTicketButton.onClick.AddListener(PurchaseTicketFromUi); }
-            if (_purchaseCardPackButton != null) { _purchaseCardPackButton.onClick.RemoveListener(PurchaseCardPackFromUi); _purchaseCardPackButton.onClick.AddListener(PurchaseCardPackFromUi); }
+            if (_purchaseTicketButton != null)
+            {
+                _purchaseTicketButton.onClick.RemoveListener(PurchaseTicketFromUi);
+                _purchaseTicketButton.onClick.AddListener(PurchaseTicketFromUi);
+                ConfigureProductPurchaseButtonSound(_purchaseTicketButton);
+            }
+            if (_purchaseCardPackButton != null)
+            {
+                _purchaseCardPackButton.onClick.RemoveListener(PurchaseCardPackFromUi);
+                _purchaseCardPackButton.onClick.AddListener(PurchaseCardPackFromUi);
+                ConfigureProductPurchaseButtonSound(_purchaseCardPackButton);
+            }
             if (_openCardPacksButton != null) { _openCardPacksButton.onClick.RemoveListener(OpenCardPackOpeningFromUi); _openCardPacksButton.onClick.AddListener(OpenCardPackOpeningFromUi); }
             BindStardustButton();
+            ConfigureProductPurchaseButtonSound(_purchaseStardustButton);
             if (_backButton != null) { _backButton.onClick.RemoveListener(ReturnToStartSceneFromUi); _backButton.onClick.AddListener(ReturnToStartSceneFromUi); }
+        }
+
+        private static void ConfigureProductPurchaseButtonSound(Button button)
+        {
+            if (button == null) return;
+            var goldSounds = button.GetComponents<GoldSound>();
+            for (var i = 0; i < goldSounds.Length; i++)
+            {
+                if (goldSounds[i] == null) continue;
+                goldSounds[i].enabled = false;
+                if (UnityEngine.Application.isPlaying) Destroy(goldSounds[i]);
+                else DestroyImmediate(goldSounds[i]);
+            }
+            if (button.GetComponent<ButtonTouchSound>() == null)
+                button.gameObject.AddComponent<ButtonTouchSound>();
         }
 
         private void RefreshUi()

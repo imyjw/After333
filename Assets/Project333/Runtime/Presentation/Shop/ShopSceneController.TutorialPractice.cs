@@ -57,6 +57,7 @@ namespace Project333.Runtime.Presentation.Shop
             if (_tutorialPackPurchased) return;
             if (_tutorialActionAllowed == null || !_tutorialActionAllowed(TutorialAction.PurchasePracticeCardPack)) return;
             _tutorialPackPurchased = true;
+            GoldSound.Play();
             _tutorialShopGold = Math.Max(0L, _tutorialShopGold - EconomyConfigState.DefaultCardPackGoldCost);
             SetStatus(After333Localization.T("shop.tutorial_pack_bought"));
             RefreshTutorialShopUi();

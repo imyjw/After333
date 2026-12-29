@@ -59,7 +59,9 @@ namespace Project333.Runtime.Presentation.Shop
             if (!IsPurchaseDialogOpen) return;
             var quote = _order;
             HideOrder();
-            if (!TryPurchase(quote, _quantity))
+            if (TryPurchase(quote, _quantity))
+                GoldSound.Play();
+            else
                 SetStatus(After333Localization.T("shop.order_changed"));
             RefreshUi();
         }
@@ -140,6 +142,8 @@ namespace Project333.Runtime.Presentation.Shop
                     ShopPaidButtonHighlightedColor,ShopPaidButtonPressedColor);
                 var text = ProductText("Label",rect,caption,30,Vector2.zero,Vector2.one,Color.white);
                 StyleShopText(text,30,16,Color.white,TextAnchor.MiddleCenter);
+                if (name != "Confirm")
+                    rect.gameObject.AddComponent<ButtonTouchSound>();
                 button.onClick.AddListener(click);
                 return button;
             }
