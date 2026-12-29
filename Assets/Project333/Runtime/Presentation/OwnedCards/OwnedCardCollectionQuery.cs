@@ -17,7 +17,8 @@ namespace Project333.Runtime.Presentation.OwnedCards
     {
         public OwnedCardCollectionItem(string cardId, string displayName, CardAffiliation affiliation, CardRarity rarity,
             OwnedCardDetailKind kind, int mana, int qi, int power, int gold, IReadOnlyList<UnitRace> races,
-            int copyCount, int upgradeLevel, bool isUpgradeable, bool isUpgradeReady)
+            int copyCount, int upgradeLevel, bool isUpgradeable, bool isUpgradeReady,
+            string effectText = null, string specialEffectText = null, bool includeInRewards = true)
         {
             CardId = cardId ?? string.Empty;
             DisplayName = string.IsNullOrWhiteSpace(displayName) ? CardId : displayName;
@@ -33,6 +34,15 @@ namespace Project333.Runtime.Presentation.OwnedCards
             UpgradeLevel = Math.Max(0, upgradeLevel);
             IsUpgradeable = isUpgradeable;
             IsUpgradeReady = isUpgradeReady;
+            IncludeInRewards = includeInRewards;
+            EffectText = effectText ?? string.Empty;
+            SpecialEffectText = specialEffectText ?? string.Empty;
+
+            // Pre-compute compact searchable strings once on catalog rebuild (0-GC per search keystroke).
+            SearchableCombined = string.IsNullOrEmpty(EffectText) && string.IsNullOrEmpty(SpecialEffectText)
+                ? DisplayName
+                : DisplayName + "\n" + EffectText + "\n" + SpecialEffectText;
+            SearchableNoSpace = OwnedCardSearchMatcher.StripWhitespace(SearchableCombined);
         }
 
         public string CardId { get; }
@@ -51,6 +61,12 @@ namespace Project333.Runtime.Presentation.OwnedCards
         public bool IsOwned => CopyCount > 0 || UpgradeLevel > 0;
         public bool IsUpgradeable { get; }
         public bool IsUpgradeReady { get; }
+        public bool IncludeInRewards { get; }
+        public bool IsDraftOnlyNonUpgradeable => !IsUpgradeable && !IncludeInRewards;
+        public string EffectText { get; }
+        public string SpecialEffectText { get; }
+        internal string SearchableCombined { get; }
+        internal string SearchableNoSpace { get; }
 
         public bool UsesResource(OwnedCardCostResource resource)
         {
@@ -65,36 +81,195 @@ namespace Project333.Runtime.Presentation.OwnedCards
     }
 
     /// <summary>
-    /// Civilization tab plus the filter popup's choices (user 2026-12-02). Within a section any chosen value
-    /// matches; sections combine with AND; an empty section does not filter.
+    /// Case-insensitive text + Korean Choseong (초성) search matcher (Stage 3).
+    /// Supports full text, pure choseong ("ㄱㅂㄹ", "ㄹㄷ ㄷㄹㄱ", "ㅅㄱ"), and mixed syllable/choseong queries.
+    /// </summary>
+    public static class OwnedCardSearchMatcher
+    {
+        private static readonly char[] ChoseongTable =
+        {
+            'ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ',
+            'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'
+        };
+
+        public static bool IsChoseongJamo(char ch)
+        {
+            for (var i = 0; i < ChoseongTable.Length; i++)
+                if (ChoseongTable[i] == ch) return true;
+            return false;
+        }
+
+        public static char ToChoseong(char ch)
+        {
+            if (ch >= 0xAC00 && ch <= 0xD7A3)
+                return ChoseongTable[(ch - 0xAC00) / 588];
+            return ch;
+        }
+
+        public static string StripWhitespace(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return string.Empty;
+            var chars = new char[text.Length];
+            var count = 0;
+            for (var i = 0; i < text.Length; i++)
+            {
+                var c = text[i];
+                if (!char.IsWhiteSpace(c)) chars[count++] = c;
+            }
+            return count == text.Length ? text : new string(chars, 0, count);
+        }
+
+        public static bool Matches(OwnedCardCollectionItem item, string rawQuery)
+        {
+            if (item == null) return false;
+            if (string.IsNullOrWhiteSpace(rawQuery)) return true;
+
+            var query = rawQuery.Trim();
+            if (MatchesTarget(item.SearchableCombined, query)) return true;
+
+            var compactQuery = StripWhitespace(query);
+            if (compactQuery.Length > 0 && compactQuery.Length != query.Length)
+            {
+                if (MatchesTarget(item.SearchableNoSpace, compactQuery)) return true;
+            }
+            else if (compactQuery.Length > 0 && MatchesTarget(item.SearchableNoSpace, compactQuery))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        public static bool MatchesTarget(string target, string query)
+        {
+            if (string.IsNullOrEmpty(query)) return true;
+            if (string.IsNullOrEmpty(target) || query.Length > target.Length) return false;
+
+            // Fast path: standard case-insensitive substring match
+            if (target.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+
+            // Check if query contains any Korean compatibility choseong jamo
+            var hasJamo = false;
+            for (var i = 0; i < query.Length; i++)
+            {
+                if (IsChoseongJamo(query[i])) { hasJamo = true; break; }
+            }
+            if (!hasJamo) return false;
+
+            // Character-by-character window match supporting pure choseong & mixed syllable+choseong
+            var limit = target.Length - query.Length;
+            for (var start = 0; start <= limit; start++)
+            {
+                var matched = true;
+                for (var j = 0; j < query.Length; j++)
+                {
+                    var qc = query[j];
+                    var tc = target[start + j];
+                    if (IsChoseongJamo(qc))
+                    {
+                        if (ToChoseong(tc) != qc) { matched = false; break; }
+                    }
+                    else
+                    {
+                        if (char.ToUpperInvariant(tc) != char.ToUpperInvariant(qc)) { matched = false; break; }
+                    }
+                }
+                if (matched) return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Civilization tab, search query, plus the filter popup's choices. Within a section any chosen value
+    /// matches (OR); sections combine with AND; an empty section does not filter.
     /// </summary>
     public sealed class OwnedCardCollectionFilter
     {
+        public const int CostSevenPlusBucket = 7;
+
         public CardAffiliation? Affiliation { get; set; }
+        public string SearchQuery { get; set; } = string.Empty;
         public HashSet<OwnedCardDetailKind> Kinds { get; } = new HashSet<OwnedCardDetailKind>();
         public HashSet<CardRarity> Rarities { get; } = new HashSet<CardRarity>();
         public HashSet<OwnedCardCostResource> CostResources { get; } = new HashSet<OwnedCardCostResource>();
-        // "무료" chip: cards whose cost is entirely zero (traps, some spells). Part of the cost section.
+        public HashSet<int> CostValues { get; } = new HashSet<int>();
+        // "무료" chip: cards whose cost is entirely zero (traps, some spells). Synced with CostValues bucket 0 via UI helpers.
         public bool FreeCost { get; set; }
         public OwnedCardOwnershipFilter Ownership { get; set; }
         public bool UpgradeReadyOnly { get; set; }
         public HashSet<UnitRace> Races { get; } = new HashSet<UnitRace>();
 
-        /// <summary>Number of active popup sections (the tab is not counted).</summary>
+        /// <summary>True when card-kind filter excludes Unit cards, so Race choices must be cleared and disabled.</summary>
+        public bool IsRaceFilterDisabled => Kinds.Count > 0 && !Kinds.Contains(OwnedCardDetailKind.Unit);
+
+        public bool IsCostZeroSelected => FreeCost || CostValues.Contains(0);
+
+        /// <summary>Number of active popup sections (the civilization tab and search query are not counted).</summary>
         public int ActiveSectionCount =>
-            (Kinds.Count > 0 ? 1 : 0) + (Rarities.Count > 0 ? 1 : 0) +
-            (CostResources.Count > 0 || FreeCost ? 1 : 0) + (Ownership != OwnedCardOwnershipFilter.All ? 1 : 0) +
-            (UpgradeReadyOnly ? 1 : 0) + (Races.Count > 0 ? 1 : 0);
+            (Kinds.Count > 0 ? 1 : 0) +
+            (Rarities.Count > 0 ? 1 : 0) +
+            (CostResources.Count > 0 || (FreeCost && CostValues.Count == 0) ? 1 : 0) +
+            (CostValues.Count > 0 ? 1 : 0) +
+            (Ownership != OwnedCardOwnershipFilter.All ? 1 : 0) +
+            (UpgradeReadyOnly ? 1 : 0) +
+            (Races.Count > 0 ? 1 : 0);
+
+        public bool HasAnyActiveConstraint =>
+            Affiliation.HasValue || !string.IsNullOrWhiteSpace(SearchQuery) || ActiveSectionCount > 0;
+
+        public void ToggleKind(OwnedCardDetailKind kind)
+        {
+            if (!Kinds.Remove(kind)) Kinds.Add(kind);
+            if (IsRaceFilterDisabled) Races.Clear();
+        }
+
+        public void ToggleCostBucket(int bucket)
+        {
+            var normalized = bucket >= CostSevenPlusBucket ? CostSevenPlusBucket : Math.Max(0, bucket);
+            if (!CostValues.Remove(normalized)) CostValues.Add(normalized);
+            if (normalized == 0) FreeCost = CostValues.Contains(0);
+        }
+
+        public void ToggleFreeCost()
+        {
+            FreeCost = !FreeCost;
+            if (FreeCost) CostValues.Add(0);
+            else CostValues.Remove(0);
+        }
+
+        public void SetOwnership(OwnedCardOwnershipFilter ownership)
+        {
+            Ownership = ownership;
+            if (ownership == OwnedCardOwnershipFilter.Unowned)
+                UpgradeReadyOnly = false;
+        }
+
+        public void SetUpgradeReadyOnly(bool enabled)
+        {
+            UpgradeReadyOnly = enabled;
+            if (enabled && Ownership == OwnedCardOwnershipFilter.Unowned)
+                Ownership = OwnedCardOwnershipFilter.Owned;
+        }
 
         public void ResetPopupSections()
         {
             Kinds.Clear();
             Rarities.Clear();
             CostResources.Clear();
+            CostValues.Clear();
             FreeCost = false;
             Ownership = OwnedCardOwnershipFilter.All;
             UpgradeReadyOnly = false;
             Races.Clear();
+        }
+
+        public void ResetAll()
+        {
+            Affiliation = null;
+            SearchQuery = string.Empty;
+            ResetPopupSections();
         }
     }
 
@@ -128,15 +303,12 @@ namespace Project333.Runtime.Presentation.OwnedCards
         {
             if (filter == null) return true;
             if (!MatchesTab(item, filter)) return false;
+            if (!string.IsNullOrWhiteSpace(filter.SearchQuery) && !OwnedCardSearchMatcher.Matches(item, filter.SearchQuery))
+                return false;
             if (filter.Kinds.Count > 0 && !filter.Kinds.Contains(item.Kind)) return false;
             if (filter.Rarities.Count > 0 && !filter.Rarities.Contains(item.Rarity)) return false;
-            if (filter.CostResources.Count > 0 || filter.FreeCost)
-            {
-                var costMatch = filter.FreeCost && item.CostTotal == 0;
-                foreach (var resource in filter.CostResources)
-                    costMatch |= item.UsesResource(resource);
-                if (!costMatch) return false;
-            }
+
+            if (!MatchesCostFilters(item, filter)) return false;
 
             if (filter.Ownership == OwnedCardOwnershipFilter.Owned && !item.IsOwned) return false;
             if (filter.Ownership == OwnedCardOwnershipFilter.Unowned && item.IsOwned) return false;
@@ -148,6 +320,67 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 foreach (var race in item.Races)
                     raceMatch |= filter.Races.Contains(race);
                 if (!raceMatch) return false;
+            }
+
+            return true;
+        }
+
+        private static bool MatchesCostFilters(OwnedCardCollectionItem item, OwnedCardCollectionFilter filter)
+        {
+            var hasResources = filter.CostResources.Count > 0;
+            var hasValues = filter.CostValues.Count > 0;
+            var hasFree = filter.FreeCost;
+            if (!hasResources && !hasValues && !hasFree) return true;
+
+            var hasNonZeroValues = false;
+            var hasZeroValue = false;
+            if (hasValues)
+            {
+                foreach (var bucket in filter.CostValues)
+                {
+                    if (bucket == 0) hasZeroValue = true;
+                    else hasNonZeroValues = true;
+                }
+            }
+
+            // Free (cost 0) + Resource(s) without non-zero cost buckets: OR (e.g. Free OR Gold)
+            if (hasResources && hasFree && !hasNonZeroValues)
+            {
+                if (item.CostTotal == 0) return true;
+                foreach (var resource in filter.CostResources)
+                    if (item.UsesResource(resource)) return true;
+                return false;
+            }
+
+            // Free/0 explicitly selected alongside both resource(s) and non-zero cost values:
+            // cost 0 matches immediately; otherwise must satisfy BOTH resource AND non-zero cost bucket.
+            if (item.CostTotal == 0 && (hasFree || hasZeroValue))
+                return true;
+
+            if (hasResources || (hasFree && !hasValues))
+            {
+                var resMatch = hasFree && item.CostTotal == 0;
+                foreach (var resource in filter.CostResources)
+                    resMatch |= item.UsesResource(resource);
+                if (!resMatch) return false;
+            }
+
+            if (hasValues)
+            {
+                var valueMatch = false;
+                foreach (var bucket in filter.CostValues)
+                {
+                    if (bucket >= OwnedCardCollectionFilter.CostSevenPlusBucket)
+                    {
+                        if (item.CostTotal >= OwnedCardCollectionFilter.CostSevenPlusBucket) { valueMatch = true; break; }
+                    }
+                    else if (item.CostTotal == bucket)
+                    {
+                        valueMatch = true;
+                        break;
+                    }
+                }
+                if (!valueMatch) return false;
             }
 
             return true;

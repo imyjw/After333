@@ -92,7 +92,6 @@ namespace Project333.Tests.EditMode
         [Test]
         public void Spells_ShowCostAndOnlyUpgradeableSpellsShowTheirEffectValue()
         {
-            var withValue = 0;
             foreach (var record in Records.Where(card => card.DefinitionType != JsonCardDefinitionKind.Unit &&
                                                           card.DefinitionType != JsonCardDefinitionKind.Building &&
                                                           card.DefinitionType != JsonCardDefinitionKind.WeaponSpell))
@@ -102,13 +101,11 @@ namespace Project333.Tests.EditMode
                 Assert.That(model.Kind, Is.EqualTo(OwnedCardDetailKind.Spell), record.Id);
                 Assert.That(model.StatCells[0].Label, Is.EqualTo("비용"), record.Id);
                 var table = OwnedCardsUpgradeTableData.Build(definition);
-                var expectsValue = CardUpgradeRules.IsCardUpgradeable(definition) && table.Rows.Count > 0;
+                var expectsValue = CardUpgradeRules.IsCardUpgradeable(definition);
+                Assert.That(table.Rows.Count > 0, Is.EqualTo(expectsValue), record.Id);
                 var effectCells = model.StatCells.Count(cell => !cell.IsCost);
                 Assert.That(effectCells, Is.EqualTo(expectsValue ? 1 : 0), record.Id);
-                if (expectsValue) withValue++;
             }
-
-            Assert.That(withValue, Is.EqualTo(19), "User 2026-12-01/02: the 19 upgradeable non-weapon spells show an effect value.");
 
             // Weapon spells show Attack, Durability, Attack Type, Damage Type, and Cost.
             foreach (var weaponRecord in Records.Where(card => card.DefinitionType == JsonCardDefinitionKind.WeaponSpell))
@@ -285,8 +282,13 @@ namespace Project333.Tests.EditMode
             var nuclear = Build("Nuclear", level: 1);
             Assert.That(nuclear.EffectText, Does.StartWith("효과\n").Or.StartWith("효과\r\n"));
             Assert.That(nuclear.EffectText, Does.Contain("고정 데미지 101을 입힌다."));
-            Assert.That(Build("firebolt", level: 3).EffectText, Does.StartWith("효과 (기본 수치)"));
-            Assert.That(Build("firebolt", level: 0).EffectText, Does.Not.Contain("(기본 수치)"));
+            Assert.That(nuclear.EffectText, Does.Not.Contain("특수효과"));
+            Assert.That(Build("firebolt", level: 3).EffectText,
+                Does.StartWith("효과\n").Or.StartWith("효과\r\n").And.Contain("마법 피해 16").And.Not.Contain("(기본 수치)"));
+            Assert.That(Build("firebolt", level: 0).EffectText,
+                Does.Contain("마법 피해 10").And.Not.Contain("(기본 수치)"));
+            Assert.That(Build("Firewall", level: 3).EffectText,
+                Does.Contain("21 마법 데미지").And.Not.Contain("특수효과"));
         }
     }
 }

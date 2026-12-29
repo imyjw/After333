@@ -49,16 +49,37 @@ namespace Project333.Runtime.Presentation.OwnedCards
         public int Amount { get; }
     }
 
+    public enum OwnedCardStatIconKind
+    {
+        None,
+        Attack,
+        Health,
+        PhysicalDefense,
+        MagicDefense,
+        AttackType,
+        DamageType,
+        Move,
+        Durability
+    }
+
     public sealed class OwnedCardStatCell
     {
         private OwnedCardStatCell(string label, string value, IReadOnlyList<OwnedCardCostPart> costParts,
-            int baseValue = 0, int bonus = 0)
+            int baseValue = 0, int bonus = 0,
+            OwnedCardStatIconKind iconKind = OwnedCardStatIconKind.None,
+            AttackType attackTypeHint = AttackType.Melee,
+            DamageType damageTypeHint = DamageType.None,
+            bool canMoveHint = false)
         {
             Label = label;
             Value = value;
             CostParts = costParts;
             BaseValue = baseValue;
             Bonus = bonus;
+            IconKind = iconKind;
+            AttackTypeHint = attackTypeHint;
+            DamageTypeHint = damageTypeHint;
+            CanMoveHint = canMoveHint;
         }
 
         public string Label { get; }
@@ -71,16 +92,27 @@ namespace Project333.Runtime.Presentation.OwnedCards
         public int BaseValue { get; }
         public int Bonus { get; }
         public bool HasBonus => Bonus > 0;
+        public OwnedCardStatIconKind IconKind { get; }
+        public AttackType AttackTypeHint { get; }
+        public DamageType DamageTypeHint { get; }
+        public bool CanMoveHint { get; }
 
-        public static OwnedCardStatCell Text(string label, string value)
+        public static OwnedCardStatCell Text(string label, string value,
+            OwnedCardStatIconKind iconKind = OwnedCardStatIconKind.None,
+            AttackType attackTypeHint = AttackType.Melee,
+            DamageType damageTypeHint = DamageType.None,
+            bool canMoveHint = false)
         {
-            return new OwnedCardStatCell(label, value, null);
+            return new OwnedCardStatCell(label, value, null, 0, 0, iconKind, attackTypeHint, damageTypeHint, canMoveHint);
         }
 
-        public static OwnedCardStatCell Leveled(string label, int baseValue, int currentValue)
+        public static OwnedCardStatCell Leveled(string label, int baseValue, int currentValue,
+            OwnedCardStatIconKind iconKind = OwnedCardStatIconKind.None,
+            AttackType attackTypeHint = AttackType.Melee,
+            DamageType damageTypeHint = DamageType.None)
         {
             return new OwnedCardStatCell(label, currentValue.ToString(CultureInfo.InvariantCulture), null,
-                baseValue, currentValue - baseValue);
+                baseValue, currentValue - baseValue, iconKind, attackTypeHint, damageTypeHint);
         }
 
         public static OwnedCardStatCell Cost(string label, ResourceSet cost)
@@ -144,6 +176,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
         public float CopyProgress { get; private set; }
         public IReadOnlyList<OwnedCardStatCell> StatCells { get; private set; } = Array.Empty<OwnedCardStatCell>();
         public string EffectText { get; private set; } = string.Empty;
+        public bool IsNoEffect { get; private set; }
         public OwnedCardUpgradeButtonState ButtonState { get; private set; } = OwnedCardUpgradeButtonState.NotUpgradeable;
         public string ButtonTitle { get; private set; } = string.Empty;
         public string ButtonIncreaseText { get; private set; } = string.Empty;
@@ -211,6 +244,9 @@ namespace Project333.Runtime.Presentation.OwnedCards
             model.AffiliationLine = BuildAffiliationLine(definition, affiliation);
             model.StatCells = BuildStatCells(definition, level, model.IsUpgradeable).AsReadOnly();
             model.EffectText = BuildEffectText(definition, effectText, specialEffectText, level);
+            model.IsNoEffect = string.IsNullOrWhiteSpace(model.EffectText) ||
+                               string.Equals(model.EffectText, "효과 없음", StringComparison.Ordinal) ||
+                               string.Equals(model.EffectText, "No Effect", StringComparison.Ordinal);
             ApplyUpgradeState(model, definition, availableGold, availableStardust);
             return model;
         }
@@ -280,32 +316,49 @@ namespace Project333.Runtime.Presentation.OwnedCards
             switch (definition)
             {
                 case UnitCardDefinition unit:
-                    cells.Add(OwnedCardStatCell.Leveled(isEn ? "ATK" : "공격력", unit.Attack, CardLevelStatRules.ApplyAttackBonus(unit.CardId, unit.Attack, level)));
-                    cells.Add(OwnedCardStatCell.Leveled(isEn ? "HP" : "체력", unit.Health, CardLevelStatRules.ApplyHpBonus(unit.CardId, unit.Health, level)));
-                    cells.Add(OwnedCardStatCell.Text(isEn ? "Physical Def" : "물리 방어력", FormatInt(unit.PhysicalDefense)));
-                    cells.Add(OwnedCardStatCell.Text(isEn ? "Magic Def" : "마법 방어력", FormatInt(unit.MagicDefense)));
-                    cells.Add(OwnedCardStatCell.Text(isEn ? "Attack Type" : "공격 방식", FormatAttackType(unit.AttackType)));
-                    cells.Add(OwnedCardStatCell.Text(isEn ? "Damage Type" : "피해 종류", FormatDamageType(unit.DamageType)));
+                    cells.Add(OwnedCardStatCell.Leveled(isEn ? "ATK" : "공격력", unit.Attack, CardLevelStatRules.ApplyAttackBonus(unit.CardId, unit.Attack, level),
+                        OwnedCardStatIconKind.Attack, unit.AttackType, unit.DamageType));
+                    cells.Add(OwnedCardStatCell.Leveled(isEn ? "HP" : "체력", unit.Health, CardLevelStatRules.ApplyHpBonus(unit.CardId, unit.Health, level),
+                        OwnedCardStatIconKind.Health));
+                    cells.Add(OwnedCardStatCell.Text(isEn ? "Physical Def" : "물리 방어력", FormatInt(unit.PhysicalDefense),
+                        OwnedCardStatIconKind.PhysicalDefense));
+                    cells.Add(OwnedCardStatCell.Text(isEn ? "Magic Def" : "마법 방어력", FormatInt(unit.MagicDefense),
+                        OwnedCardStatIconKind.MagicDefense));
+                    cells.Add(OwnedCardStatCell.Text(isEn ? "Attack Type" : "공격 방식", FormatAttackType(unit.AttackType),
+                        OwnedCardStatIconKind.AttackType, unit.AttackType, unit.DamageType));
+                    cells.Add(OwnedCardStatCell.Text(isEn ? "Damage Type" : "피해 종류", FormatDamageType(unit.DamageType),
+                        OwnedCardStatIconKind.DamageType, unit.AttackType, unit.DamageType));
                     cells.Add(OwnedCardStatCell.Cost(isEn ? "Cost" : "비용", unit.Cost));
-                    cells.Add(OwnedCardStatCell.Text(isEn ? "Move" : "이동", unit.CanMove ? (isEn ? "Yes" : "가능") : (isEn ? "No" : "불가능")));
+                    cells.Add(OwnedCardStatCell.Text(isEn ? "Move" : "이동", unit.CanMove ? (isEn ? "Yes" : "가능") : (isEn ? "No" : "불가능"),
+                        OwnedCardStatIconKind.Move, canMoveHint: unit.CanMove));
                     break;
                 case BuildingCardDefinition building:
                     // Only non-attacking buildings exist (user 2026-12-02); buildings never move.
-                    cells.Add(OwnedCardStatCell.Leveled(isEn ? "HP" : "체력", building.Health, CardLevelStatRules.ApplyHpBonus(building.CardId, building.Health, level)));
-                    cells.Add(OwnedCardStatCell.Text(isEn ? "Physical Def" : "물리 방어력", FormatInt(building.PhysicalDefense)));
-                    cells.Add(OwnedCardStatCell.Text(isEn ? "Magic Def" : "마법 방어력", FormatInt(building.MagicDefense)));
+                    cells.Add(OwnedCardStatCell.Leveled(isEn ? "HP" : "체력", building.Health, CardLevelStatRules.ApplyHpBonus(building.CardId, building.Health, level),
+                        OwnedCardStatIconKind.Health));
+                    cells.Add(OwnedCardStatCell.Text(isEn ? "Physical Def" : "물리 방어력", FormatInt(building.PhysicalDefense),
+                        OwnedCardStatIconKind.PhysicalDefense));
+                    cells.Add(OwnedCardStatCell.Text(isEn ? "Magic Def" : "마법 방어력", FormatInt(building.MagicDefense),
+                        OwnedCardStatIconKind.MagicDefense));
                     cells.Add(OwnedCardStatCell.Cost(isEn ? "Cost" : "비용", building.Cost));
-                    cells.Add(OwnedCardStatCell.Text(isEn ? "Move" : "이동", isEn ? "No" : "불가능"));
-                    cells.Add(OwnedCardStatCell.Text(isEn ? "Attack" : "공격", building.CanAttack ? (isEn ? "Yes" : "가능") : (isEn ? "No" : "불가능")));
+                    cells.Add(OwnedCardStatCell.Text(isEn ? "Move" : "이동", isEn ? "No" : "불가능",
+                        OwnedCardStatIconKind.Move, canMoveHint: false));
+                    cells.Add(OwnedCardStatCell.Text(isEn ? "Attack" : "공격", building.CanAttack ? (isEn ? "Yes" : "가능") : (isEn ? "No" : "불가능"),
+                        OwnedCardStatIconKind.AttackType, AttackType.Melee, DamageType.None, canMoveHint: building.CanAttack));
                     break;
                 case WeaponSpellCardDefinition weapon:
                     var resolvedWeaponAttack = WeaponRules.ResolveAttack(weapon.CardId, weapon.Attack, level);
                     cells.Add(isUpgradeable
-                        ? OwnedCardStatCell.Leveled(isEn ? "ATK" : "공격력", weapon.Attack, resolvedWeaponAttack)
-                        : OwnedCardStatCell.Text(isEn ? "ATK" : "공격력", FormatInt(weapon.Attack)));
-                    cells.Add(OwnedCardStatCell.Text(isEn ? "Durability" : "내구도", FormatInt(weapon.Durability)));
-                    cells.Add(OwnedCardStatCell.Text(isEn ? "Attack Type" : "공격 방식", FormatAttackType(weapon.AttackType)));
-                    cells.Add(OwnedCardStatCell.Text(isEn ? "Damage Type" : "피해 종류", FormatDamageType(weapon.DamageType)));
+                        ? OwnedCardStatCell.Leveled(isEn ? "ATK" : "공격력", weapon.Attack, resolvedWeaponAttack,
+                            OwnedCardStatIconKind.Attack, weapon.AttackType, weapon.DamageType)
+                        : OwnedCardStatCell.Text(isEn ? "ATK" : "공격력", FormatInt(weapon.Attack),
+                            OwnedCardStatIconKind.Attack, weapon.AttackType, weapon.DamageType));
+                    cells.Add(OwnedCardStatCell.Text(isEn ? "Durability" : "내구도", FormatInt(weapon.Durability),
+                        OwnedCardStatIconKind.Durability));
+                    cells.Add(OwnedCardStatCell.Text(isEn ? "Attack Type" : "공격 방식", FormatAttackType(weapon.AttackType),
+                        OwnedCardStatIconKind.AttackType, weapon.AttackType, weapon.DamageType));
+                    cells.Add(OwnedCardStatCell.Text(isEn ? "Damage Type" : "피해 종류", FormatDamageType(weapon.DamageType),
+                        OwnedCardStatIconKind.DamageType, weapon.AttackType, weapon.DamageType));
                     cells.Add(OwnedCardStatCell.Cost(isEn ? "Cost" : "비용", weapon.Cost));
                     break;
                 default:
@@ -342,46 +395,248 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 : ShortEffectLabel(table.EffectLabel) + FormatSigned(row.EffectIncrease);
         }
 
+        internal static bool TryGetEnglishEffect(CardDefinition definition, string cardId, int level, out string text) =>
+            TryBuildLeveledEnglishEffect(definition, level, out text) ||
+            After333Localization.TryGetLocalizedCardEffectPlainText(cardId, GameLanguage.English, out text);
+
         private static string BuildEffectText(CardDefinition definition, string effectText, string specialEffectText, int level)
         {
             var isEn = After333Localization.IsEnglish;
-            var showsBaseValue = level > 0 &&
-                                 definition.CardId != NuclearRules.CardId &&
-                                 definition.CardId != EarthquakeRules.CardId &&
-                                 definition.CardId != MeteorRules.CardId &&
-                                 CardStatDisplay.TryGetSpellDamage(definition, 0, 0, out _);
 
-            if (isEn && After333Localization.TryGetLocalizedCardEffectPlainText(definition.CardId, GameLanguage.English, out var enEffect))
+            if (isEn && TryGetEnglishEffect(definition, definition.CardId, level, out var enEffect))
             {
-                if (string.IsNullOrWhiteSpace(enEffect))
-                {
-                    return "No Effect";
-                }
+                return string.IsNullOrWhiteSpace(enEffect) ? "No Effect" : "Effect\n" + enEffect.Trim();
+            }
 
-                var enBuilder = new StringBuilder();
-                enBuilder.AppendLine(showsBaseValue ? "Effect (Base)" : "Effect");
-                enBuilder.AppendLine(enEffect.Trim());
-                return enBuilder.ToString().TrimEnd();
+            var effect = CardStatDisplay.GetEffectText(definition, effectText, level)?.Trim() ?? string.Empty;
+            var special = string.IsNullOrWhiteSpace(specialEffectText)
+                ? string.Empty
+                : CardStatDisplay.GetEffectText(definition, specialEffectText, level)?.Trim() ?? string.Empty;
+
+            // Clean up cards whose validator-locked specialEffectText holds "<ability sentence>\n비행" with empty effectText
+            // (e.g. ScoutDrone, PowerSatellite) so they render consistently with FlyingEye / RedDragon.
+            if (string.IsNullOrEmpty(effect) && !string.IsNullOrEmpty(special))
+            {
+                SplitMixedSpecialEffectLines(special, out effect, out special);
+            }
+
+            // Omit exact/substring duplicate (e.g. NuclearPowerPlant's validator-locked Legacy line)
+            // or redundant standalone "출정" tag when 효과 already begins with "출정:".
+            if (!string.IsNullOrEmpty(effect) && !string.IsNullOrEmpty(special))
+            {
+                if (string.Equals(effect, special, StringComparison.Ordinal) ||
+                    effect.IndexOf(special, StringComparison.Ordinal) >= 0)
+                {
+                    special = string.Empty;
+                }
+                else if (effect.StartsWith("출정:", StringComparison.Ordinal) || effect.StartsWith("출정 :", StringComparison.Ordinal))
+                {
+                    special = StripStandaloneLine(special, "출정");
+                }
             }
 
             var builder = new StringBuilder();
-            var effect = CardStatDisplay.GetEffectText(definition, effectText, level);
-            if (!string.IsNullOrWhiteSpace(effect))
+            if (!string.IsNullOrEmpty(effect))
             {
-                builder.AppendLine(isEn
-                    ? (showsBaseValue ? "Effect (Base)" : "Effect")
-                    : (showsBaseValue ? "효과 (기본 수치)" : "효과"));
-                builder.AppendLine(effect.Trim());
+                builder.AppendLine(isEn ? "Effect" : "효과");
+                builder.AppendLine(effect);
             }
 
-            if (!string.IsNullOrWhiteSpace(specialEffectText))
+            if (!string.IsNullOrEmpty(special))
             {
                 if (builder.Length > 0) builder.AppendLine();
                 builder.AppendLine(isEn ? "Special Effect" : "특수효과");
-                builder.AppendLine(CardStatDisplay.GetEffectText(definition, specialEffectText, level).Trim());
+                builder.AppendLine(special);
             }
 
             return builder.Length == 0 ? (isEn ? "No Effect" : "효과 없음") : builder.ToString().TrimEnd();
+        }
+
+        private static void SplitMixedSpecialEffectLines(string rawSpecial, out string extractedEffect, out string remainingSpecial)
+        {
+            extractedEffect = string.Empty;
+            remainingSpecial = rawSpecial;
+            var lines = rawSpecial.Replace("\r\n", "\n").Split('\n');
+            if (lines.Length < 2) return;
+
+            var effectLines = new List<string>(lines.Length);
+            var keywordLines = new List<string>(lines.Length);
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var line = lines[i].Trim();
+                if (string.IsNullOrEmpty(line)) continue;
+                if (IsShortSpecialKeywordLine(line)) keywordLines.Add(line);
+                else effectLines.Add(line);
+            }
+
+            if (effectLines.Count > 0 && keywordLines.Count > 0)
+            {
+                extractedEffect = string.Join("\n", effectLines);
+                remainingSpecial = string.Join("\n", keywordLines);
+            }
+        }
+
+        private static bool IsShortSpecialKeywordLine(string line)
+        {
+            if (line.Length > 18) return false;
+            return line == "비행" || line == "속공" || line == "은신" || line == "관통" || line == "불굴" ||
+                   line == "쉴더" || line == "흡혈" || line == "버서커" || line == "소생" || line == "복제" ||
+                   line == "출정" || line == "정화" || line == "무기" || line == "이동 불가" ||
+                   line.EndsWith("연타", StringComparison.Ordinal) ||
+                   line.StartsWith("전력 소모", StringComparison.Ordinal) ||
+                   line.StartsWith("전력소모", StringComparison.Ordinal) ||
+                   line.StartsWith("주문력", StringComparison.Ordinal);
+        }
+
+        private static string StripStandaloneLine(string text, string targetLine)
+        {
+            var lines = text.Replace("\r\n", "\n").Split('\n');
+            var kept = new List<string>(lines.Length);
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var trimmed = lines[i].Trim();
+                if (string.IsNullOrEmpty(trimmed) || string.Equals(trimmed, targetLine, StringComparison.Ordinal)) continue;
+                kept.Add(trimmed);
+            }
+            return string.Join("\n", kept);
+        }
+
+        private static bool TryBuildLeveledEnglishEffect(CardDefinition definition, int level, out string text)
+        {
+            text = null;
+            if (definition == null || !CardUpgradeRules.IsCardUpgradeable(definition) || definition.CardType != CardType.Spell)
+                return false;
+
+            if (definition is DamageSpellCardDefinition dmgSpell && dmgSpell.DamageType != DamageType.None)
+            {
+                var dmg = CardLevelSpellRules.ApplyDamageBonus(dmgSpell.Damage, level);
+                if (string.Equals(dmgSpell.CardId, "firebolt", StringComparison.OrdinalIgnoreCase))
+                {
+                    text = $"Deal {dmg} magic damage to 1 chosen tile.";
+                    return true;
+                }
+                if (string.Equals(dmgSpell.CardId, "RPG", StringComparison.OrdinalIgnoreCase))
+                {
+                    text = $"Deal {dmg} physical damage to a chosen summon.";
+                    return true;
+                }
+            }
+
+            if (definition is TrapSpellCardDefinition trap)
+            {
+                var dmg = CardLevelSpellRules.ApplyDamageBonus(trap.Damage, level);
+                if (trap.CardId == SummonTrapCardRules.CardId)
+                {
+                    text = $"Gold 1 Trap: When the enemy summons a unit, deal {dmg} physical damage to it.";
+                    return true;
+                }
+                if (trap.CardId == ReboundingQiCardRules.CardId)
+                {
+                    text = $"Qi 2 Trap: When an enemy unit attacks your unit, cancel the attack and deal {dmg} physical damage to it.";
+                    return true;
+                }
+            }
+
+            if (!(definition is ScriptedSpellCardDefinition spell)) return false;
+
+            if (string.Equals(spell.CardId, "Firewall", StringComparison.OrdinalIgnoreCase))
+            {
+                var dmg = CardLevelSpellRules.ApplyDamageBonus(spell.Damage, level);
+                text = $"Choose a 5x1 row. Deal {dmg} magic damage to those tiles now and at the start of the next 2 turns.";
+                return true;
+            }
+            if (spell.CardId == FireSpearRules.CardId)
+            {
+                var dmg = CardLevelSpellRules.ApplyDamageBonus(spell.Damage, level);
+                text = $"Deal {dmg} piercing magic damage to a chosen column.";
+                return true;
+            }
+            if (spell.CardId == MeteorRules.CardId)
+            {
+                var dmg = CardLevelSpellRules.ApplyDamageBonus(spell.Damage, level);
+                text = $"Deal {dmg} magic damage to the entire enemy board.";
+                return true;
+            }
+            if (spell.CardId == EarthquakeRules.CardId)
+            {
+                var dmg = CardLevelSpellRules.ApplyDamageBonus(spell.Damage, level);
+                text = $"Deal {dmg} physical damage to the entire enemy board. Deals 3x damage to buildings.";
+                return true;
+            }
+            if (spell.CardId == NuclearRules.CardId)
+            {
+                var dmg = CardLevelSpellRules.ApplyDamageBonus(spell.Damage, level);
+                text = $"Deal {dmg} fixed damage to the entire enemy board and inflict permanent Fallout (+1 stack, 10 fixed damage per stack at each turn start) on enemy units.";
+                return true;
+            }
+            if (spell.CardId == TimedBombRules.CardId)
+            {
+                var dmg = CardLevelSpellRules.ApplyDamageBonus(spell.Damage, level);
+                text = $"At the start of the 3rd turn from now, deal {dmg} physical damage to all enemy tiles.";
+                return true;
+            }
+            if (spell.CardId == BiochemicalBombRules.CardId)
+            {
+                var dmg = CardLevelSpellRules.ApplyDamageBonus(spell.Damage, level);
+                text = $"Choose a 4x2 area on the enemy board. At the start of the next 4 turns, deal {dmg} fixed damage to those tiles.";
+                return true;
+            }
+            if (spell.CardId == WhitePhosphorusGrenadeRules.CardId)
+            {
+                var dmg = CardLevelSpellRules.ApplyDamageBonus(spell.Damage, level);
+                text = $"Choose a 2x2 area. For 10 turns, deal {dmg} physical damage to those tiles at turn end.";
+                return true;
+            }
+            if (FastingPillRules.IsHealCard(spell.CardId, spell.EffectId))
+            {
+                var heal = HPPotionRules.GetHealAmount(spell.EffectAmount, level);
+                text = $"Restore {heal} HP to a chosen unit.";
+                return true;
+            }
+            if (spell.CardId == DaehwandanCardRules.CardId)
+            {
+                var bonus = DaehwandanCardRules.GetAttackBonus(spell.EffectAmount, level);
+                text = $"Increase your Master's ATK by {bonus}.";
+                return true;
+            }
+            if (spell.CardId == BioEnhancerRules.CardId)
+            {
+                var bonus = BioEnhancerRules.GetAttackBonus(spell.EffectAmount, level);
+                text = $"Increase a chosen non-Master unit's ATK by {bonus}.";
+                return true;
+            }
+            if (spell.CardId == LifeInjectorRules.CardId)
+            {
+                var bonus = LifeInjectorRules.GetHealthBonus(spell.EffectAmount, level);
+                text = $"Increase a chosen unit's Max HP by {bonus}.";
+                return true;
+            }
+            if (spell.CardId == ManaPotionRules.CardId)
+            {
+                var bonus = ManaPotionRules.GetSpellPowerBonus(spell.EffectAmount, level);
+                text = $"Increase Spell Power by {bonus} until end of turn.";
+                return true;
+            }
+            if (spell.CardId == NanoMachineRules.CardId)
+            {
+                var heal = NanoMachineRules.GetHealAmount(spell.EffectAmount, level);
+                text = $"A chosen non-Master unit restores {heal} HP at the end of your turn.";
+                return true;
+            }
+            if (spell.CardId == FrostStormRules.CardId)
+            {
+                var summonLv = FrostStormRules.GetSummonedFrostLevel(spell.EffectAmount, level);
+                text = summonLv > 0 ? $"Summon 3 {new string('★', summonLv)} Frost units." : "Summon 3 Frost units.";
+                return true;
+            }
+            if (spell.CardId == SupereruptionRules.CardId)
+            {
+                var summonLv = SupereruptionRules.GetSummonedIgnisLevel(spell.EffectAmount, level);
+                text = summonLv > 0 ? $"Summon 3 {new string('★', summonLv)} Ignis units." : "Summon 3 Ignis units.";
+                return true;
+            }
+
+            return false;
         }
 
         private static string BuildAffiliationLine(CardDefinition definition, CardAffiliation affiliation)

@@ -6,7 +6,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
     // requests, never while a card upgrade is in progress.
     public sealed partial class OwnedCardsSceneController : IBattleAutoReturnHost
     {
-        public bool CanLeaveForBattleAutoReturn => !IsTutorialCollectionMode && !_isUpgradingCard;
+        public bool CanLeaveForBattleAutoReturn => !IsTutorialCollectionMode && !RequestBusy && !IsCopyPurchasePopupOpen;
 
         public bool ReportsBattleReconnectStatus => false;
     }

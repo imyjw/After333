@@ -33,6 +33,8 @@ namespace Project333.Runtime.Application.Accounts
                 throw new InvalidOperationException(After333Localization.T("error.upgrade_no_card"));
             }
 
+            CheckSession(sessionToken, cancellationToken);
+            if (PendingAccountOperation.HasAnyPending(_baseUrl)) throw new InvalidOperationException(After333Localization.T("collection.pending_result"));
             using var operation = PendingAccountOperation.Begin(_baseUrl, "card_upgrade", cardId,
                 AccountSessionState.GetOwnedCardUpgradeLevel(cardId));
             // CC-20261213-03: send the cost shown for that level; the server refuses a different cost before charging.
@@ -42,7 +44,10 @@ namespace Project333.Runtime.Application.Accounts
                 ExpectedGoldCost = shownCost.RequiredResourceGold, ExpectedStardustCost = shownCost.RequiredStardust };
             var response = await operation.PostAsync<UpgradeCardRequest, UpgradeCardResponse>(
                 _baseUrl, "/cards/upgrade", sessionToken, request, BuildErrorMessage, cancellationToken);
-            if (response == null || response.ResolvedUpgradedCard == null || response.ResolvedWallet == null || response.ResolvedCollectionSummary == null)
+            CheckSession(sessionToken, cancellationToken);
+            if (response?.ResolvedUpgradedCard == null || response.ResolvedWallet == null || response.ResolvedCollectionSummary == null ||
+                !string.Equals(response.ResolvedUpgradedCard.ResolvedCardId, cardId, StringComparison.OrdinalIgnoreCase) ||
+                response.ResolvedUpgradedCard.ResolvedUpgradeLevel != operation.ExpectedUpgradeLevel + 1)
             {
                 throw new InvalidOperationException(After333Localization.T("error.upgrade_no_result"));
             }
@@ -64,15 +69,34 @@ namespace Project333.Runtime.Application.Accounts
             if (string.IsNullOrWhiteSpace(sessionToken)) throw new InvalidOperationException(After333Localization.T("error.account_login_required"));
             if (string.IsNullOrWhiteSpace(cardId)) throw new InvalidOperationException(After333Localization.T("error.buy_no_card"));
             if (quantity <= 0) throw new InvalidOperationException(After333Localization.T("error.buy_no_quantity"));
+            CheckSession(sessionToken, cancellationToken);
+            if (PendingAccountOperation.HasAnyPending(_baseUrl)) throw new InvalidOperationException(After333Localization.T("collection.pending_result"));
             using var operation = PendingAccountOperation.Begin(_baseUrl, CopyPurchaseOperation);
             var request = new PurchaseCardCopiesRequest { CardId = cardId, Quantity = quantity, RequestId = operation.RequestId,
                 ExpectedUnitGoldCost = expectedUnitGoldCost };
             var response = await operation.PostAsync<PurchaseCardCopiesRequest, PurchaseCardCopiesResponse>(
                 _baseUrl, "/cards/purchase-copies", sessionToken, request, BuildErrorMessage, cancellationToken);
-            if (response == null || response.ResolvedCard == null || response.ResolvedWallet == null)
-                throw new InvalidOperationException(After333Localization.T("error.buy_no_result"));
+            CheckSession(sessionToken, cancellationToken);
+            ValidateCopyReceipt(response, cardId, quantity, expectedUnitGoldCost);
             operation.Complete(response.ResolvedRequestId, response.ResolvedAccount?.ResolvedId);
             return response;
+        }
+
+        private static void CheckSession(string token, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!string.Equals(AccountSessionState.SessionToken, token, StringComparison.Ordinal))
+                throw new OperationCanceledException(ct);
+        }
+
+        internal static void ValidateCopyReceipt(PurchaseCardCopiesResponse response, string cardId, int quantity, long unitGold)
+        {
+            if (response?.ResolvedCard == null || response.ResolvedWallet == null ||
+                !string.Equals(response.ResolvedCard.ResolvedCardId, cardId, StringComparison.OrdinalIgnoreCase) ||
+                quantity <= 0 || response.ResolvedQuantity != quantity || unitGold <= 0 ||
+                response.ResolvedUnitGoldCost != unitGold || unitGold > long.MaxValue / quantity ||
+                response.ResolvedResourceGoldCost != unitGold * quantity)
+                throw new InvalidOperationException(After333Localization.T("error.buy_no_result"));
         }
 
         private static string BuildErrorMessage(UnityWebRequest webRequest)
@@ -166,12 +190,13 @@ namespace Project333.Runtime.Application.Accounts
         public long UnitGoldCost, unitGoldCost, ResourceGoldCost, resourceGoldCost;
         public string RequestId, requestId;
         public bool Replayed, replayed;
-        public AuthAccountDto ResolvedAccount => Account ?? account;
-        public WalletDto ResolvedWallet => Wallet ?? wallet;
-        public OwnedCardDto ResolvedCard => Card ?? card;
+        public AuthAccountDto ResolvedAccount => !string.IsNullOrWhiteSpace(Account?.ResolvedId) ? Account : account;
+        public WalletDto ResolvedWallet => !string.IsNullOrWhiteSpace(Account?.ResolvedId) ? Wallet : wallet ?? Wallet;
+        public OwnedCardDto ResolvedCard => !string.IsNullOrWhiteSpace(Card?.ResolvedCardId) ? Card : card;
+        public long ResolvedUnitGoldCost => UnitGoldCost != 0 ? UnitGoldCost : unitGoldCost;
         public int ResolvedQuantity => Quantity != 0 ? Quantity : quantity;
         public long ResolvedResourceGoldCost => ResourceGoldCost != 0 ? ResourceGoldCost : resourceGoldCost;
-        public string ResolvedRequestId => RequestId ?? requestId;
+        public string ResolvedRequestId => string.IsNullOrWhiteSpace(RequestId) ? requestId : RequestId;
     }
 
     [Serializable]
@@ -200,7 +225,7 @@ namespace Project333.Runtime.Application.Accounts
         public string requestId;
         public bool Replayed;
         public bool replayed;
-        public string ResolvedRequestId => RequestId ?? requestId;
+        public string ResolvedRequestId => string.IsNullOrWhiteSpace(RequestId) ? requestId : RequestId;
         public bool ResolvedReplayed => Replayed || replayed;
         public AuthAccountDto Account;
         public WalletDto Wallet;
@@ -214,10 +239,10 @@ namespace Project333.Runtime.Application.Accounts
         public OwnedCardDto upgradedCard;
         public UpgradeCardCostDto upgradeCost;
 
-        public AuthAccountDto ResolvedAccount => Account ?? account;
-        public WalletDto ResolvedWallet => Wallet ?? wallet;
-        public CollectionSummaryDto ResolvedCollectionSummary => CollectionSummary ?? collectionSummary;
-        public OwnedCardDto ResolvedUpgradedCard => UpgradedCard ?? upgradedCard;
+        public AuthAccountDto ResolvedAccount => !string.IsNullOrWhiteSpace(Account?.ResolvedId) ? Account : account;
+        public WalletDto ResolvedWallet => !string.IsNullOrWhiteSpace(Account?.ResolvedId) ? Wallet : wallet ?? Wallet;
+        public CollectionSummaryDto ResolvedCollectionSummary => !string.IsNullOrWhiteSpace(Account?.ResolvedId) ? CollectionSummary : collectionSummary ?? CollectionSummary;
+        public OwnedCardDto ResolvedUpgradedCard => !string.IsNullOrWhiteSpace(UpgradedCard?.ResolvedCardId) ? UpgradedCard : upgradedCard;
         public UpgradeCardCostDto ResolvedUpgradeCost => UpgradeCost ?? upgradeCost;
     }
 }

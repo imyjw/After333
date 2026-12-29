@@ -1870,6 +1870,18 @@
       "value": "Preparing collection..."
     },
     {
+      "key": "collection.retry_message",
+      "value": "Could not load your collection."
+    },
+    {
+      "key": "collection.retry",
+      "value": "Retry"
+    },
+    {
+      "key": "collection.pending_result",
+      "value": "Checking the previous request…"
+    },
+    {
       "key": "collection.loading",
       "value": "Loading your cards..."
     },
@@ -2100,6 +2112,66 @@
     {
       "key": "collection.table_effect_magic_def",
       "value": "Magic Def Bonus"
+    },
+    {
+      "key": "collection.search_placeholder",
+      "value": "Search name, effect, keyword..."
+    },
+    {
+      "key": "collection.quick_upgradeable",
+      "value": "Upgradeable"
+    },
+    {
+      "key": "collection.filter_cost_value",
+      "value": "Cost"
+    },
+    {
+      "key": "collection.empty_filter_message",
+      "value": "No cards match your filters."
+    },
+    {
+      "key": "collection.empty_filter_reset",
+      "value": "Reset Filters"
+    },
+    {
+      "key": "collection.start_game",
+      "value": "Start Game"
+    },
+    {
+      "key": "collection.upgradeable_list_title",
+      "value": "Upgradeable Cards"
+    },
+    {
+      "key": "collection.upgradeable_list_title_count",
+      "value": "Upgradeable Cards ({0})"
+    },
+    {
+      "key": "collection.upgradeable_empty",
+      "value": "No cards are ready to upgrade."
+    },
+    {
+      "key": "collection.detail_max_level_badge",
+      "value": "★★★ Max Upgrade"
+    },
+    {
+      "key": "collection.buy_next",
+      "value": "Next Upgrade"
+    },
+    {
+      "key": "collection.buy_owned_next",
+      "value": "Owned {0} · Need {1} more for next upgrade"
+    },
+    {
+      "key": "collection.buy_owned_ready",
+      "value": "Owned {0} · Ready for next upgrade"
+    },
+    {
+      "key": "collection.buy_balance_after",
+      "value": "Balance after purchase: {0} Gold"
+    },
+    {
+      "key": "collection.buy_insufficient_balance",
+      "value": "Not enough gold (Owned: {0})"
     },
     {
       "key": "draft.retry_state",

@@ -373,6 +373,11 @@ namespace Project333.Runtime.Presentation.Settings
 
                 case "OwnedCards_VSlice":
                     var ownedCardsController = FindSceneComponent<OwnedCardsSceneController>(gameObject.scene);
+                    if (ownedCardsController != null && ownedCardsController.IsCopyPurchasePopupOpen)
+                    {
+                        ownedCardsController.CloseCopyPurchaseFromUi();
+                        return;
+                    }
                     if (ownedCardsController != null && ownedCardsController.IsCardDetailOpen)
                     {
                         ownedCardsController.CloseCardDetailFromUi();
@@ -383,6 +388,12 @@ namespace Project333.Runtime.Presentation.Settings
                     if (ownedCardsController != null && ownedCardsController.IsCollectionFilterPopupOpen)
                     {
                         ownedCardsController.CloseCollectionFilterPopupFromUi();
+                        return;
+                    }
+
+                    if (ownedCardsController != null && ownedCardsController.IsSearchBarOpen)
+                    {
+                        ownedCardsController.CloseSearchBarFromUi();
                         return;
                     }
 

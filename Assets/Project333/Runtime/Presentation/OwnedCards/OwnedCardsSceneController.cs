@@ -116,16 +116,10 @@ namespace Project333.Runtime.Presentation.OwnedCards
             if (TryInitializeTutorialCollection()) return;
             Project333.Runtime.Presentation.Online.BattleAutoReturnCoordinator.Register(this);
             AccountOperationRecovery.Resolved += OnOperationResolved;
-            if (!AccountSessionState.IsAuthenticated)
-            {
-                ReturnToStartSceneFromUi();
-                return;
-            }
-
             AutoAssignSceneReferences();
             EnsureCardGridUi();
             ApplyStaticVisuals();
-            RefreshOwnedCardsFromUi();
+            StartCollectionSession();
         }
 
         private void SubscribeLanguageChanged()
@@ -136,6 +130,12 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
         private void LateUpdate()
         {
+            if (isActiveAndEnabled && !IsTutorialCollectionMode && AccountChanged)
+            {
+                StartCollectionSession();
+                return;
+            }
+            RefreshResponsiveSceneLayout();
             ResizeCardDetailWindow();
             SyncDetailIdleSprite();
             RefreshDetailStatusVisibility();
@@ -145,17 +145,18 @@ namespace Project333.Runtime.Presentation.OwnedCards
         {
             After333Localization.LanguageChanged -= HandleLanguageChanged;
             Project333.Runtime.Presentation.Online.BattleAutoReturnCoordinator.Unregister(this);
+            StopCopyPurchaseSuccessVfx();
+            CloseCopyPurchasePopup();
             CloseCardDetailFromUi();
             AccountOperationRecovery.Resolved -= OnOperationResolved;
-            CancelRefresh();
-            CancelUpgrade();
+            CancelCollectionRequests();
         }
 
         private void OnDestroy()
         {
             After333Localization.LanguageChanged -= HandleLanguageChanged;
-            CancelRefresh();
-            CancelUpgrade();
+            StopCopyPurchaseSuccessVfx();
+            CancelCollectionRequests();
         }
 
         private void HandleLanguageChanged(GameLanguage _)
@@ -166,6 +167,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 return;
             }
 
+            if (_statusText != null) SetStatus(After333Localization.Relocalize(_statusText.text, "collection.", "error."));
             RefreshLocalizedCollectionChrome();
             RefreshCopyPurchaseLocalizedLabels();
             RebuildCardGridEntries();
@@ -180,6 +182,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 RefreshUpgradeButtonState();
             }
 
+            RefreshLoadFailure();
             if (IsTutorialCollectionMode)
             {
                 RefreshTutorialCollectionWallet();
@@ -220,56 +223,45 @@ namespace Project333.Runtime.Presentation.OwnedCards
         public async void RefreshOwnedCardsFromUi()
         {
             if (IsTutorialCollectionMode) { TryInitializeTutorialCollection(); return; }
-            if (_isRefreshing || _isUpgradingCard)
-            {
-                return;
-            }
+            if (!isActiveAndEnabled || RequestBusy || IsCopyPurchasePopupOpen) return;
+            if (!SessionMatches) { StartCollectionSession(); return; }
 
-            CancelRefresh();
-            _refreshCancellation = new CancellationTokenSource();
+            var request = _refreshCancellation = new CancellationTokenSource();
             _isRefreshing = true;
             SetStatus(After333Localization.T("collection.loading"));
-            SetBackButtonInteractable(false);
-
+            RefreshRequestControls();
             try
             {
-                var client = new GuestAuthClient(AccountServerUrl);
-                if (!AccountSessionState.IsAuthenticated)
-                {
-                    SetStatus(After333Localization.T("collection.login_required"));
-                    ReturnToStartSceneFromUi();
-                    return;
-                }
+                var me = await new GuestAuthClient(_collectionUrl).GetMeAsync(_collectionToken, request.Token);
+                if (!IsCurrent(request, _refreshCancellation)) return;
+                if (me?.ResolvedCollectionSummary == null || me.ResolvedWallet == null ||
+                    string.IsNullOrWhiteSpace(me.ResolvedAccount?.ResolvedId) ||
+                    !string.Equals(me.ResolvedAccount.ResolvedId, _collectionOwner, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException(After333Localization.T("error.collection_unverified"));
 
-                var meResponse = await client.GetMeAsync(
-                    AccountSessionState.SessionToken,
-                    _refreshCancellation.Token);
-                if (IsTutorialCollectionMode) return;
-                AccountSessionState.ApplyMeResponse(meResponse);
-                PresentOwnedCards(meResponse);
-                SetStatus(After333Localization.T("collection.loaded"));
+                AccountSessionState.ApplyMeResponse(me);
+                SetLoadFailure(false);
+                PresentOwnedCards(me);
+                SetStatus(PendingAccountOperation.HasAnyPending(_collectionUrl)
+                    ? After333Localization.T("collection.pending_result") : string.Empty);
             }
-            catch (OperationCanceledException)
-            {
-            }
+            catch (OperationCanceledException) when (request.IsCancellationRequested) { }
             catch (Exception ex)
             {
-                Debug.LogWarning($"After333 owned cards refresh failed: {ex.Message}");
-                SetAccountTextFromSession();
-                SetOwnedCardsText(After333Localization.Tf("collection.load_failed_body", ex.Message));
-                SetStatus(After333Localization.T("collection.load_failed"));
+                if (!IsCurrent(request, _refreshCancellation)) return;
+                Debug.LogWarning($"After333 owned cards refresh failed: {ex.GetType().Name}");
+                SetStatus(string.Empty);
+                SetLoadFailure(true);
             }
             finally
             {
-                _isRefreshing = false;
-                CancelRefresh();
-                SetBackButtonInteractable(true);
-                RefreshUpgradeButtonState();
+                EndRequest(request, ref _refreshCancellation, ref _isRefreshing);
             }
         }
 
         public void ReturnToStartSceneFromUi()
         {
+            if (IsCopyPurchasePopupOpen) { CloseCopyPurchaseFromUi(); return; }
             if (IsTutorialCollectionMode) return;
             var sceneName = string.IsNullOrWhiteSpace(_startSceneName)
                 ? "GameStart_VSlice"
@@ -304,6 +296,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
         public void SelectCardFromGrid(string cardId)
         {
+            if (IsCopyPurchasePopupOpen || _loadFailed || _isRefreshing) return;
             if (IsTutorialCollectionMode && (cardId != TutorialUpgradePractice.CardId || !TutorialCollectionActionAllowed(TutorialAction.SelectUpgradeCard))) return;
             // Run-deck rows may open a card the current tab/filter hides.
             if (string.IsNullOrWhiteSpace(cardId) || !HasCardEntry(cardId) && (IsTutorialCollectionMode || !HasCollectionItem(cardId)))
@@ -311,7 +304,11 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 return;
             }
 
-            if (!string.Equals(_selectedCardId, cardId, StringComparison.OrdinalIgnoreCase)) StopUpgradeCelebration();
+            if (!string.Equals(_selectedCardId, cardId, StringComparison.OrdinalIgnoreCase))
+            {
+                StopUpgradeCelebration();
+                StopCopyPurchaseSuccessVfx();
+            }
             CloseCollectionFilterPopupFromUi();
             _selectedCardId = cardId;
             RenderCurrentPage();
@@ -323,15 +320,14 @@ namespace Project333.Runtime.Presentation.OwnedCards
         public async void UpgradeSelectedCardFromUi()
         {
             if (IsTutorialCollectionMode) { UpgradeTutorialCard(); return; }
-            if (_isUpgradingCard || _isRefreshing || PendingAccountOperation.HasAnyPending(AccountServerUrl))
+            if (!_isCardDetailOpen || IsCopyPurchasePopupOpen || RequestBusy || _loadFailed || PendingAccountOperation.HasAnyPending(AccountServerUrl))
             {
                 return;
             }
 
-            if (!AccountSessionState.IsAuthenticated)
+            if (!SessionMatches)
             {
-                SetStatus(After333Localization.T("collection.login_required"));
-                ReturnToStartSceneFromUi();
+                if (isActiveAndEnabled) StartCollectionSession();
                 return;
             }
 
@@ -345,21 +341,19 @@ namespace Project333.Runtime.Presentation.OwnedCards
             var requestedCardId = _selectedCardId;
             var modelBeforeUpgrade = _detailModel;
             PlayLevelUpButtonPress();
-            CancelUpgrade();
-            _upgradeCancellation = new CancellationTokenSource();
+            var request = _upgradeCancellation = new CancellationTokenSource();
             _isUpgradingCard = true;
             SetStatus(After333Localization.T("collection.upgrading"));
-            SetBackButtonInteractable(false);
-            RefreshUpgradeButtonState();
+            RefreshRequestControls();
 
             try
             {
-                var client = new ServerCardCollectionClient(AccountServerUrl);
+                var client = new ServerCardCollectionClient(_collectionUrl);
                 var response = await client.UpgradeCardAsync(
-                    AccountSessionState.SessionToken,
+                    _collectionToken,
                     requestedCardId,
-                    _upgradeCancellation.Token);
-                if (IsTutorialCollectionMode) return;
+                    request.Token);
+                if (!IsCurrent(request, _upgradeCancellation)) return;
                 AccountSessionState.ApplyUpgradeCardResponse(response);
                 ApplyUpgradeResponseToOwnedCards(response);
                 // Celebrate only the server-confirmed level, and only if that card is still on screen.
@@ -371,32 +365,35 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 var upgradedLevel = upgradedCard?.ResolvedUpgradeLevel ?? 0;
                 SetStatus(After333Localization.Tf("collection.upgrade_done", ResolveDisplayName(upgradedCardId), upgradedLevel));
             }
-            catch (OperationCanceledException)
-            {
-            }
+            catch (OperationCanceledException) when (request.IsCancellationRequested) { }
             catch (Exception ex)
             {
-                Debug.LogWarning($"After333 card upgrade failed: {ex.Message}");
+                if (!IsCurrent(request, _upgradeCancellation)) return;
+                Debug.LogWarning($"After333 card upgrade failed: {ex.GetType().Name}");
                 SetStatus(PendingAccountOperation.HasPending(AccountServerUrl, "card_upgrade", requestedCardId)
-                    ? string.Empty : After333Localization.Tf("collection.upgrade_failed", ex.Message));
+                    ? After333Localization.T("collection.pending_result") : After333Localization.Tf("collection.upgrade_failed", ex.Message));
             }
             finally
             {
-                _isUpgradingCard = false;
-                CancelUpgrade();
-                SetBackButtonInteractable(true);
-                RefreshUpgradeButtonState();
+                EndRequest(request, ref _upgradeCancellation, ref _isUpgradingCard);
             }
         }
 
         private void OnOperationResolved(string operation, string card, bool completed, MeResponse me)
         {
+            if (!SessionMatches || !string.Equals(me?.ResolvedAccount?.ResolvedId, _collectionOwner, StringComparison.OrdinalIgnoreCase)) return;
+            CancelRequest(ref _refreshCancellation);
+            _isRefreshing = false;
+            SetLoadFailure(false);
+            if (operation == ServerCardCollectionClient.CopyPurchaseOperation) CloseCopyPurchasePopup();
             PresentOwnedCards(me);
             if (operation == "card_upgrade")
                 SetStatus(After333Localization.Tf(completed ? "collection.op_upgrade_done" : "collection.op_upgrade_cancel", ResolveDisplayName(card)));
             else if (operation == ServerCardCollectionClient.CopyPurchaseOperation)
                 SetStatus(After333Localization.T(completed ? "collection.op_buy_done" : "collection.op_buy_cancel"));
-            RefreshUpgradeButtonState();
+            else
+                SetStatus(string.Empty);
+            RefreshRequestControls();
         }
 
         private void PresentOwnedCards(MeResponse meResponse)
@@ -408,14 +405,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             RebuildOwnedCardLookup(ownedCards);
             SetActiveRunDeck(meResponse);
             RebuildCardGridEntries();
-            if (!HasCardEntry(_selectedCardId))
-            {
-                _selectedCardId = _cardGridEntries.Count > 0 ? _cardGridEntries[0].CardId : string.Empty;
-            }
-
-            _currentPageIndex = Mathf.Clamp(_currentPageIndex, 0, Mathf.Max(0, CalculatePageCount() - 1));
-            RenderCurrentPage();
-            RenderSelectedCardDetail();
+            RefreshSelectionAndPage();
         }
 
         private void ApplyUpgradeResponseToOwnedCards(UpgradeCardResponse response)
@@ -438,14 +428,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             }
 
             RebuildCardGridEntries();
-            if (!HasCardEntry(_selectedCardId))
-            {
-                _selectedCardId = _cardGridEntries.Count > 0 ? _cardGridEntries[0].CardId : string.Empty;
-            }
-
-            _currentPageIndex = Mathf.Clamp(_currentPageIndex, 0, Mathf.Max(0, CalculatePageCount() - 1));
-            RenderCurrentPage();
-            RenderSelectedCardDetail();
+            RefreshSelectionAndPage();
         }
 
         private void RebuildOwnedCardLookup(IReadOnlyList<OwnedCardDto> ownedCards)
@@ -514,11 +497,13 @@ namespace Project333.Runtime.Presentation.OwnedCards
                     _gridSlots[i].SetEmpty(_gridSlotEmptyArtworkColor);
                 }
 
+                RefreshEmptyFilterResultState();
                 RefreshPageControls();
                 return;
             }
 
             SetOwnedCardsText(string.Empty);
+            RefreshEmptyFilterResultState();
             var startIndex = _currentPageIndex * CardsPerPage;
             for (var slotIndex = 0; slotIndex < _gridSlots.Count; slotIndex++)
             {
@@ -534,10 +519,16 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 var copyCount = ownedCard?.ResolvedCopyCount ?? 0;
                 var upgradeLevel = ownedCard?.ResolvedUpgradeLevel ?? 0;
                 var cardAsset = ResolveCardAsset(entry.CardId);
+                CardDefinition cardDefinition = null;
+                try { cardDefinition = ResolveCurrentDefinition(cardAsset); }
+                catch (Exception) { cardDefinition = null; }
+                var statFont = ResolveCardStatOverlayFont();
                 var slotState = BuildGridSlotState(copyCount, upgradeLevel, cardAsset);
                 var isUpgradeReady = IsGridCardUpgradeReady(copyCount, upgradeLevel, cardAsset);
                 _gridSlots[slotIndex].SetCard(
                     entry,
+                    cardDefinition,
+                    statFont,
                     copyCount,
                     upgradeLevel,
                     slotState,
@@ -547,16 +538,22 @@ namespace Project333.Runtime.Presentation.OwnedCards
                     _ownedCountTextColor,
                     _upgradeReadyGlowColor,
                     _upgradeReadyGlowDistance,
-                    string.Equals(entry.CardId, _selectedCardId, StringComparison.OrdinalIgnoreCase),
+                    !string.IsNullOrEmpty(_selectedCardId) &&
+                        string.Equals(entry.CardId, _selectedCardId, StringComparison.OrdinalIgnoreCase),
                     SelectCardFromGrid,
-                    IsTutorialCollectionMode ? null : (Action<Component, string>)ShowGridHoldPreview);
+                    IsTutorialCollectionMode ? null : (Action<Component, string>)ShowGridHoldPreview,
+                    CanSwipeCollectionGrid,
+                    ShowNextPageFromUi,
+                    ShowPreviousPageFromUi);
             }
 
             RefreshPageControls();
         }
 
-        internal const string GridStarFilledHex = "#FFD54A";
-        internal const string GridStarEmptyHex = "#4A5560";
+        internal const string GridStarFilledHex = "#FFD84D";
+        internal const string GridStarEmptyHex = "#627380";
+        public const string GridCopiesReadyHex = "#5CE67A";
+        public const string GridMaxHex = "#FFD84D";
 
         private string ResolveEmptyCollectionText()
         {
@@ -566,20 +563,32 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 : _emptyCollectionText;
         }
 
-        // Slot caption under each card (user 2026-12-02): level stars + copies toward the next level and a bar;
-        // "미보유" (dimmed card) when not owned, "강화 불가 · xN" when the card cannot be upgraded.
+        // Slot caption under each card (Stage 4):
+        // - Draft-only non-obtainable / non-upgradeable cards: NOT dimmed as unowned; labeled "강화 불가" (or "강화 불가 · xN" if owned)
+        // - Obtainable unowned cards: "미보유" + ~70% brightness
+        // - Owned upgradeable: stars + copy count (green when copies >= required, gold MAX at Lv.3) + progress bar.
         private static GridSlotState BuildGridSlotState(int copyCount, int upgradeLevel, CardDefinitionAsset cardAsset)
         {
             var copies = Mathf.Max(0, copyCount);
             var level = Mathf.Max(0, upgradeLevel);
             var owned = copies > 0 || level > 0;
+            if (!IsCardUpgradeable(cardAsset))
+            {
+                var label = copies > 0
+                    ? After333Localization.Tf("collection.slot_not_upgradeable", copies)
+                    : After333Localization.T("collection.not_upgradeable");
+                return new GridSlotState(label, true, false, 0f, false);
+            }
             if (!owned) return new GridSlotState(After333Localization.T("collection.slot_unowned"), false, false, 0f, false);
-            if (!IsCardUpgradeable(cardAsset)) return new GridSlotState(After333Localization.Tf("collection.slot_not_upgradeable", copies), true, false, 0f, false);
             var stars = GridStars(level);
             if (!EconomyConfigState.TryGetNextUpgradeCost(level, out var cost))
-                return new GridSlotState(stars + " MAX", true, true, 1f, true);
+                return new GridSlotState($"{stars} <color={GridMaxHex}>MAX</color>", true, true, 1f, true);
             var fill = cost.RequiredCopyCount <= 0 ? 1f : Mathf.Clamp01(copies / (float)cost.RequiredCopyCount);
-            return new GridSlotState($"{stars}  {copies}/{cost.RequiredCopyCount}", true, true, fill, fill >= 1f);
+            var copiesReady = copies >= cost.RequiredCopyCount;
+            var countPart = copiesReady
+                ? $"<color={GridCopiesReadyHex}>{copies}/{cost.RequiredCopyCount}</color>"
+                : $"{copies}/{cost.RequiredCopyCount}";
+            return new GridSlotState($"{stars}  {countPart}", true, true, fill, copiesReady);
         }
 
         private static string GridStars(int level)
@@ -781,7 +790,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             }
 
             var canUpgrade = TryGetSelectedUpgradeCost(out _, out _);
-            var isInteractable = canUpgrade && (IsTutorialCollectionMode ? TutorialCollectionActionAllowed(TutorialAction.UpgradePracticeCard) : !PendingAccountOperation.HasAnyPending(AccountServerUrl)) && !_isRefreshing && !_isUpgradingCard && !_isPurchasingCopies;
+            var isInteractable = !_loadFailed && !IsCopyPurchasePopupOpen && canUpgrade && (IsTutorialCollectionMode ? TutorialCollectionActionAllowed(TutorialAction.UpgradePracticeCard) : !PendingAccountOperation.HasAnyPending(AccountServerUrl)) && !_isRefreshing && !_isUpgradingCard && !_isPurchasingCopies;
             _upgradeButton.interactable = isInteractable;
             // Red with the arrow only when Level Up is possible; otherwise grey with the reason (user 2026-12-02).
             RefreshLevelUpButtonVisual(isInteractable);
@@ -945,6 +954,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             if (_statusText != null)
             {
                 _statusText.text = status ?? string.Empty;
+                _statusText.gameObject.SetActive(!string.IsNullOrEmpty(status) && !IsTutorialCollectionMode);
             }
         }
 
@@ -954,30 +964,6 @@ namespace Project333.Runtime.Presentation.OwnedCards
             {
                 _backButton.interactable = isInteractable;
             }
-        }
-
-        private void CancelRefresh()
-        {
-            if (_refreshCancellation == null)
-            {
-                return;
-            }
-
-            _refreshCancellation.Cancel();
-            _refreshCancellation.Dispose();
-            _refreshCancellation = null;
-        }
-
-        private void CancelUpgrade()
-        {
-            if (_upgradeCancellation == null)
-            {
-                return;
-            }
-
-            _upgradeCancellation.Cancel();
-            _upgradeCancellation.Dispose();
-            _upgradeCancellation = null;
         }
 
         private void EnsureCardGridUi()
@@ -1832,9 +1818,11 @@ namespace Project333.Runtime.Presentation.OwnedCards
             private readonly Text _fallbackNameText;
             private readonly Text _countLevelText;
             private readonly Project333.Runtime.Presentation.Draft.CardHoldPreview _hold;
+            private readonly OwnedCardsSwipeHandler _swipe;
             private RectTransform _copyBar;
             private RectTransform _copyBarFill;
             private Image _copyBarFillImage;
+            private RectTransform _upgradeArrow;
 
             public CardGridSlot(RectTransform root)
             {
@@ -1842,9 +1830,14 @@ namespace Project333.Runtime.Presentation.OwnedCards
                     ? root.GetComponent<Project333.Runtime.Presentation.Draft.CardHoldPreview>() ??
                       root.gameObject.AddComponent<Project333.Runtime.Presentation.Draft.CardHoldPreview>()
                     : null;
+                _swipe = root != null
+                    ? root.GetComponent<OwnedCardsSwipeHandler>() ??
+                      root.gameObject.AddComponent<OwnedCardsSwipeHandler>()
+                    : null;
                 _copyBar = root != null ? root.Find("CopyBar") as RectTransform : null;
                 _copyBarFill = _copyBar != null ? _copyBar.Find("Fill") as RectTransform : null;
                 _copyBarFillImage = _copyBarFill != null ? _copyBarFill.GetComponent<Image>() : null;
+                _upgradeArrow = root != null ? root.Find("UpgradeReadyArrow") as RectTransform : null;
                 _root = root;
                 _backgroundImage = root != null ? root.GetComponent<Image>() : null;
                 _button = root != null ? root.GetComponent<Button>() ?? root.gameObject.AddComponent<Button>() : null;
@@ -1887,6 +1880,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 if (_artworkImage != null)
                 {
                     CardLocalizedFaceOverlay.Clear(_artworkImage);
+                    OwnedCardFaceStatOverlay.Clear(_artworkImage);
                     _artworkImage.sprite = null;
                     _artworkImage.color = new Color(emptyArtworkColor.r, emptyArtworkColor.g, emptyArtworkColor.b, 0f);
                     _artworkImage.enabled = false;
@@ -1905,11 +1899,13 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 }
 
                 if (_copyBar != null) _copyBar.gameObject.SetActive(false);
+                if (_upgradeArrow != null) _upgradeArrow.gameObject.SetActive(false);
                 if (_hold != null)
                 {
                     _hold.Configure(() => null, null);
                     _hold.CancelHold();
                 }
+                if (_swipe != null) _swipe.Configure(() => false, null, null);
             }
 
             // Created by the gallery layout (Layout.cs); the slot only paints it.
@@ -1920,8 +1916,15 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 _copyBarFillImage = fill != null ? fill.GetComponent<Image>() : null;
             }
 
+            public void BindUpgradeArrow(RectTransform arrow)
+            {
+                _upgradeArrow = arrow;
+            }
+
             public void SetCard(
                 CardGridEntry entry,
+                CardDefinition cardDefinition,
+                Font statFont,
                 int copyCount,
                 int upgradeLevel,
                 GridSlotState slotState,
@@ -1933,7 +1936,10 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 Vector2 upgradeReadyGlowDistance,
                 bool isSelected,
                 Action<string> clickHandler,
-                Action<Component, string> showPreview)
+                Action<Component, string> showPreview,
+                Func<bool> canSwipe,
+                Action onSwipeNext,
+                Action onSwipePrevious)
             {
                 if (_root != null)
                 {
@@ -1943,7 +1949,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 if (_backgroundImage != null)
                 {
                     _backgroundImage.color = isSelected
-                        ? new Color(0.42f, 0.34f, 0.15f, 1f)
+                        ? new Color(0.42f, 0.34f, 0.15f, 0.94f)
                         : slotColor;
                     _backgroundImage.raycastTarget = true;
                 }
@@ -1955,13 +1961,18 @@ namespace Project333.Runtime.Presentation.OwnedCards
                     var selectedCardId = entry.CardId;
                     if (clickHandler != null)
                     {
-                        // A completed long press opens the preview instead of the detail window.
+                        // A completed long press or horizontal page swipe suppresses opening detail.
                         _button.onClick.AddListener(() =>
                         {
-                            if (_hold != null && _hold.SuppressClick) return;
+                            if ((_hold != null && _hold.SuppressClick) || (_swipe != null && _swipe.SuppressClick)) return;
                             clickHandler(selectedCardId);
                         });
                     }
+                }
+
+                if (_swipe != null)
+                {
+                    _swipe.Configure(canSwipe, onSwipeNext, onSwipePrevious, () => _hold?.CancelHold());
                 }
 
                 if (_upgradeReadyOutline != null)
@@ -1970,6 +1981,11 @@ namespace Project333.Runtime.Presentation.OwnedCards
                     _upgradeReadyOutline.effectColor = upgradeReadyGlowColor;
                     _upgradeReadyOutline.effectDistance = upgradeReadyGlowDistance;
                     _upgradeReadyOutline.useGraphicAlpha = false;
+                }
+
+                if (_upgradeArrow != null)
+                {
+                    _upgradeArrow.gameObject.SetActive(isUpgradeReady);
                 }
 
                 var hasArtwork = entry.Artwork != null || After333Localization.IsPilotCard(entry.CardId);
@@ -1983,6 +1999,10 @@ namespace Project333.Runtime.Presentation.OwnedCards
                     _artworkImage.preserveAspect = true;
                     _artworkImage.raycastTarget = false;
                     CardLocalizedFaceOverlay.Apply(_artworkImage, entry.CardId, entry.Artwork);
+                    if (hasArtwork && cardDefinition != null)
+                        OwnedCardFaceStatOverlay.Apply(_artworkImage, cardDefinition, upgradeLevel, statFont);
+                    else
+                        OwnedCardFaceStatOverlay.Clear(_artworkImage);
                 }
 
                 if (_hold != null)
@@ -2021,6 +2041,10 @@ namespace Project333.Runtime.Presentation.OwnedCards
                     _countLevelText.color = slotState.IsOwned
                         ? countTextColor
                         : new Color(0.72f, 0.72f, 0.76f, 0.92f);
+                    // Keep stars and owned/required count strictly centered like non-upgradeable cards.
+                    var rt = _countLevelText.rectTransform;
+                    rt.anchorMin = new Vector2(.02f, .052f);
+                    rt.anchorMax = new Vector2(.98f, .162f);
                 }
             }
         }

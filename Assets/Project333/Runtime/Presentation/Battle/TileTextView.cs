@@ -5563,6 +5563,10 @@ namespace Project333.Runtime.Presentation.Battle
             return s_magicStaffIconSprite;
         }
 
+        public static Sprite GetBattleStatHeartSprite() => GetHeartIconSprite();
+        public static Sprite GetBattleStatAttackIconSprite(AttackType attackType, DamageType damageType) => GetAttackIconSprite(attackType, damageType);
+        public static Color GetBattleStatAttackIconColor(DamageType damageType) => GetAttackIconColor(damageType);
+
         private static Sprite GetAttackIconSprite(AttackType attackType, DamageType damageType)
         {
             if (attackType == AttackType.Ranged && damageType == DamageType.Magic)

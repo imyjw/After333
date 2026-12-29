@@ -159,11 +159,29 @@ namespace Project333.Runtime.Application.Services
                     @"(^|(?<=[,\n]))([ \t]*)전력[ \t]*(?:소모[ \t]*:[ \t]*|-)[ \t]*[0-9]+[ \t]*(?=$|[,\r\n])",
                     "$2전력 소모:" + powerConsumption, RegexOptions.Multiline);
             }
-            if (definition is TrapSpellCardDefinition trap && trap.CardId == SummonTrapCardRules.CardId &&
-                trap.EffectType == Project333.Runtime.Domain.Effects.TrapEffectType.DamageSummonedUnitPhysical && !string.IsNullOrEmpty(baseText))
+            if (definition is DamageSpellCardDefinition damageSpell && damageSpell.DamageType != DamageType.None && !string.IsNullOrEmpty(baseText))
             {
-                var trapDamage = CardLevelSpellRules.ApplyDamageBonus(trap.Damage, upgradeLevel);
-                return baseText.Replace("물리 데미지 " + trap.Damage, "물리 데미지 " + trapDamage);
+                var leveledDamage = CardLevelSpellRules.ApplyDamageBonus(damageSpell.Damage, upgradeLevel);
+                if (string.Equals(damageSpell.CardId, "firebolt", System.StringComparison.OrdinalIgnoreCase))
+                    return $"대상 하나에게 마법 피해 {leveledDamage}";
+                if (string.Equals(damageSpell.CardId, "RPG", System.StringComparison.OrdinalIgnoreCase))
+                    return $"선택한 소환물에게 {leveledDamage} 물리 데미지를 입힌다.";
+                return baseText.Replace(damageSpell.Damage.ToString(), leveledDamage.ToString());
+            }
+            if (definition is TrapSpellCardDefinition trap && !string.IsNullOrEmpty(baseText))
+            {
+                if (trap.CardId == SummonTrapCardRules.CardId &&
+                    trap.EffectType == Project333.Runtime.Domain.Effects.TrapEffectType.DamageSummonedUnitPhysical)
+                {
+                    var trapDamage = CardLevelSpellRules.ApplyDamageBonus(trap.Damage, upgradeLevel);
+                    return baseText.Replace("물리 데미지 " + trap.Damage, "물리 데미지 " + trapDamage);
+                }
+                if (trap.CardId == ReboundingQiCardRules.CardId &&
+                    trap.EffectType == Project333.Runtime.Domain.Effects.TrapEffectType.CancelAttackAndDamageAttackerPhysical)
+                {
+                    var trapDamage = CardLevelSpellRules.ApplyDamageBonus(trap.Damage, upgradeLevel);
+                    return $"트랩(기2): 상대방 유닛이 내 유닛을 공격할 때, 그 공격을 취소하고 {trapDamage} 물리 데미지를 입힌다.";
+                }
             }
             if (definition is ScriptedSpellCardDefinition daehwandan && daehwandan.CardId == DaehwandanCardRules.CardId &&
                 daehwandan.EffectId == DaehwandanCardRules.EffectId && !string.IsNullOrEmpty(baseText))
@@ -212,11 +230,48 @@ namespace Project333.Runtime.Application.Services
                 var bonus = PlasmaShieldRules.GetDefenseBonus(shield.EffectAmount, upgradeLevel);
                 return baseText.Replace("영구적으로 " + shield.EffectAmount + " 증가", "영구적으로 " + bonus + " 증가");
             }
+            if (definition is ScriptedSpellCardDefinition firewall &&
+                string.Equals(firewall.CardId, "Firewall", System.StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(firewall.EffectId, "firewall", System.StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(baseText))
+            {
+                var firewallDamage = CardLevelSpellRules.ApplyDamageBonus(firewall.Damage, upgradeLevel);
+                return $"5×1 타일을 선택한다. 즉시 및 다음 2턴 시작 시, 선택한 타일에 {firewallDamage} 마법 데미지를 입힌다.";
+            }
             if (definition is ScriptedSpellCardDefinition fireSpear && fireSpear.CardId == FireSpearRules.CardId &&
                 fireSpear.EffectId == FireSpearRules.EffectId && !string.IsNullOrEmpty(baseText))
             {
                 var fireSpearDamage = CardLevelSpellRules.ApplyDamageBonus(fireSpear.Damage, upgradeLevel);
-                return baseText.Replace("마법 데미지 " + fireSpear.Damage, "마법 데미지 " + fireSpearDamage);
+                return $"선택한 대상이 속한 전장의 같은 열 소환물 모두에게 {fireSpearDamage} 마법 데미지를 입힌다.";
+            }
+            if (definition is ScriptedSpellCardDefinition timedBomb && timedBomb.CardId == TimedBombRules.CardId &&
+                timedBomb.EffectId == TimedBombRules.EffectId && !string.IsNullOrEmpty(baseText))
+            {
+                var timedBombDamage = CardLevelSpellRules.ApplyDamageBonus(timedBomb.Damage, upgradeLevel);
+                return baseText.Replace(timedBomb.Damage + " 물리 데미지", timedBombDamage + " 물리 데미지");
+            }
+            if (definition is ScriptedSpellCardDefinition bioBomb && bioBomb.CardId == BiochemicalBombRules.CardId &&
+                bioBomb.EffectId == BiochemicalBombRules.EffectId && !string.IsNullOrEmpty(baseText))
+            {
+                var bioBombDamage = CardLevelSpellRules.ApplyDamageBonus(bioBomb.Damage, upgradeLevel);
+                return baseText.Replace(bioBomb.Damage + " 고정 데미지", bioBombDamage + " 고정 데미지");
+            }
+            if (definition is ScriptedSpellCardDefinition wpGrenade && wpGrenade.CardId == WhitePhosphorusGrenadeRules.CardId &&
+                wpGrenade.EffectId == WhitePhosphorusGrenadeRules.EffectId && !string.IsNullOrEmpty(baseText))
+            {
+                var wpDamage = CardLevelSpellRules.ApplyDamageBonus(wpGrenade.Damage, upgradeLevel);
+                return $"2×2 타일을 선택한다. 선택한 타일에 10턴 동안 턴 종료 시 {wpDamage} 물리 데미지를 입힌다.";
+            }
+            if (definition is ScriptedSpellCardDefinition frostStorm && frostStorm.CardId == FrostStormRules.CardId &&
+                frostStorm.EffectId == FrostStormRules.EffectId && !string.IsNullOrEmpty(baseText))
+            {
+                var summonLv = FrostStormRules.GetSummonedFrostLevel(frostStorm.EffectAmount, upgradeLevel);
+                return summonLv > 0 ? $"{new string('★', summonLv)} 프로스트를 3마리 소환한다." : baseText;
+            }
+            if (definition is ScriptedSpellCardDefinition supereruption && supereruption.CardId == SupereruptionRules.CardId &&
+                supereruption.EffectId == SupereruptionRules.EffectId && !string.IsNullOrEmpty(baseText))
+            {
+                var summonLv = SupereruptionRules.GetSummonedIgnisLevel(supereruption.EffectAmount, upgradeLevel);
+                return summonLv > 0 ? $"{new string('★', summonLv)} 이그니스를 3마리 소환한다." : baseText;
             }
             if (definition is ScriptedSpellCardDefinition meteor && meteor.CardId == MeteorRules.CardId &&
                 meteor.EffectId == MeteorRules.EffectId && !string.IsNullOrEmpty(baseText))

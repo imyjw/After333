@@ -310,13 +310,31 @@ namespace Project333.Tests.EditMode
             Assert.That(track.a, Is.EqualTo(1f), "User 2026-12-02: the empty track is a visible dark gray.");
             Assert.That(track.r, Is.InRange(.2f, .4f));
 
-            var unowned = entries.First(id => id != "Goblin" && id != "Kraken" && id != "firebolt");
+            var unowned = entries.First(id =>
+            {
+                if (id == "Goblin" || id == "Kraken" || id == "firebolt") return false;
+                var asset = DetailWindowTestAccess.Asset(_controller, id);
+                return asset != null && CardUpgradeRules.IsCardUpgradeable(asset.ToDefinition());
+            });
             var unownedIndex = entries.IndexOf(unowned);
             GoToPage(unownedIndex / 10);
             var dim = grid.GetChild(unownedIndex % 10);
             Assert.That(dim.Find("CountLevelText").GetComponent<Text>().text, Is.EqualTo("미보유"));
-            Assert.That(dim.Find("Artwork").GetComponent<Image>().color.r, Is.InRange(.6f, .8f), "Unowned card is dimmed, but lighter (user 2026-12-02).");
+            Assert.That(dim.Find("Artwork").GetComponent<Image>().color.r, Is.InRange(.6f, .8f), "Unowned obtainable card is dimmed (~70%).");
             Assert.That(dim.Find("CopyBar").gameObject.activeSelf, Is.False);
+
+            // Stage 4: Draft-only non-upgradeable cards are NOT dimmed as unowned; they display "강화 불가" at full brightness.
+            var draftOnly = entries.First(id =>
+            {
+                var asset = DetailWindowTestAccess.Asset(_controller, id);
+                return asset != null && !CardUpgradeRules.IsCardUpgradeable(asset.ToDefinition());
+            });
+            var draftOnlyIndex = entries.IndexOf(draftOnly);
+            GoToPage(draftOnlyIndex / 10);
+            var draftSlot = grid.GetChild(draftOnlyIndex % 10);
+            Assert.That(draftSlot.Find("CountLevelText").GetComponent<Text>().text, Is.EqualTo("강화 불가"));
+            Assert.That(draftSlot.Find("Artwork").GetComponent<Image>().color.r, Is.GreaterThanOrEqualTo(.99f), "Draft-only card stays full brightness.");
+            Assert.That(draftSlot.Find("CopyBar").gameObject.activeSelf, Is.False);
         }
 
         [Test]

@@ -64,7 +64,10 @@ namespace Project333.Tests.EditMode
             var button = Field<Button>("_copyPurchaseButton");
             Assert.That(button.gameObject.activeSelf, Is.True);
             Assert.That(button.interactable, Is.True);
-            Assert.That(Field<Text>("_copyPurchaseButtonLabel").text, Is.EqualTo("카드 구매 · 장당 골드 20"));
+            Assert.That(button.GetComponent<Image>().sprite?.name, Is.EqualTo("CopyPurchaseButton_Ready"));
+            Assert.That(Field<Image>("_copyPurchaseButtonIcon").sprite?.name, Is.EqualTo("CardCopyIcon"));
+            Assert.That(Field<Text>("_copyPurchaseButtonLabel").text, Is.EqualTo("카드 구매"));
+            Assert.That(Field<Text>("_copyPurchasePriceText").text, Is.EqualTo("20"));
             Assert.That(_controller.IsCopyPurchasePopupOpen, Is.False);
 
             _controller.OpenCopyPurchaseFromUi();
@@ -137,15 +140,28 @@ namespace Project333.Tests.EditMode
             Assert.That(CardArtworkLibrary.TryGetArtwork("firebolt", out var expected), Is.True);
             Assert.That(art.sprite, Is.SameAs(expected), "Card artwork stands in until the dedicated spell image is added.");
 
-            // CC-20261219-03: the text-free card art gets the localized card face (name and effect box) like the grid,
-            // and the spell image is about 30% larger than before (.2-.8 x .05-.68).
+            // CC-20261219-03 + AG-20261229-06: localized card face on text-free spell art, scaled +30% larger
+            // inside the lowered TriangleStage (.252..768) so rendered card height is ~1.30x previous (.3731 -> .4850).
             var face = art.GetComponent<Project333.Runtime.Presentation.Localization.CardLocalizedFaceOverlay>();
             Assert.That(face, Is.Not.Null);
             Assert.That(face.IsActivePilot && face.ActiveCardId == "firebolt", Is.True);
             Assert.That(face.EffectText, Is.Not.Null);
             Assert.That(face.EffectText.text, Is.Not.Empty, "The effect box is filled in.");
-            Assert.That(art.rectTransform.anchorMax.x - art.rectTransform.anchorMin.x, Is.EqualTo(.6f * 1.3f).Within(.001f));
-            Assert.That(art.rectTransform.anchorMax.y - art.rectTransform.anchorMin.y, Is.EqualTo(.63f * 1.3f).Within(.002f));
+            var stage = (RectTransform)Panel.Find("TriangleStage");
+            var effectiveSpellHeightFrac = (art.rectTransform.anchorMax.y - art.rectTransform.anchorMin.y) *
+                                           (stage.anchorMax.y - stage.anchorMin.y);
+            Assert.That(effectiveSpellHeightFrac, Is.EqualTo(0.82f * 0.455f * 1.3f).Within(0.005f),
+                "Spell card artwork height must be ~30% larger than previous .82*.455 panel fraction.");
+            Assert.That(art.rectTransform.anchorMax.x - art.rectTransform.anchorMin.x, Is.GreaterThanOrEqualTo(0.85f));
+            var bar = (RectTransform)Panel.Find("CopyProgressBar");
+            var ownership = Field<Text>("_detailOwnershipText").rectTransform;
+            var aff = (RectTransform)Panel.Find("AffiliationText");
+            var stars = (RectTransform)Panel.Find("LevelStars");
+            Assert.That(bar.anchorMax.y, Is.LessThan(ownership.anchorMin.y));
+            Assert.That(ownership.anchorMax.y, Is.LessThan(aff.anchorMin.y));
+            Assert.That(aff.anchorMax.y, Is.LessThan(stars.anchorMin.y));
+            Assert.That(stars.anchorMax.y, Is.LessThan(stage.anchorMin.y));
+            Assert.That(stage.anchorMin.y, Is.LessThan(0.28f), "TriangleStage moved lower with tightened bottom stack.");
 
             _controller.SelectCardFromGrid("Kraken");
             Assert.That(face.IsActivePilot, Is.False, "A unit shows its Idle visual, not the card face.");
@@ -403,8 +419,9 @@ namespace Project333.Tests.EditMode
             var starsRoot = (RectTransform)Panel.Find("LevelStars");
             Assert.That(starsRoot, Is.Not.Null);
             Assert.That(starsRoot.gameObject.activeSelf, Is.True);
-            var levelRect = Field<Text>("_detailLevelText").rectTransform;
-            Assert.That(starsRoot.anchorMax.y, Is.LessThanOrEqualTo(levelRect.anchorMin.y + .005f), "Stars sit beneath Lv.N.");
+            Assert.That(Field<Text>("_detailLevelText").gameObject.activeSelf, Is.False, "User 2026-12-28: Lv.N label is hidden; show stars only.");
+            var stageRect = (RectTransform)Panel.Find("TriangleStage");
+            Assert.That(starsRoot.anchorMax.y, Is.LessThanOrEqualTo(stageRect.anchorMin.y + .005f), "Stars sit beneath the stage.");
             var stars = Field<Text[]>("_detailLevelStars");
             Assert.That(stars.Length, Is.EqualTo(CardUpgradeRules.MaxLevel));
             Assert.That(stars[0].color.a, Is.EqualTo(1f).Within(.01f));

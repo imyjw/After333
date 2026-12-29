@@ -20,12 +20,12 @@ namespace Project333.Runtime.Presentation.OwnedCards
         private const string ResourceIconFolder = "Project333/BattleUI/ResourceIcons/";
         private const string IdleStateName = "Idle";
         private const int MaxCostParts = 4;
-        private const float StatGridTop = .875f;
-        private const float StatRowHeight = .088f;
-        private const float StatGap = .014f;
+        private const float StatGridTop = .892f;
+        private const float StatRowHeight = .080f;
+        private const float StatGap = .011f;
         private const float RightColumnMin = .49f;
         private const float RightColumnMax = .965f;
-        private const float EffectBoxBottom = .245f;
+        private const float EffectBoxBottom = .272f;
         private const int WindowCornerRadius = 40;
         private const int WindowFrameThickness = 8;
         private const int WindowRimThickness = 3;
@@ -37,12 +37,14 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
         private static readonly Color DetailTextColor = new Color(1f, .98f, .93f, 1f);
         private static readonly Color DetailMutedTextColor = new Color(1f, .98f, .93f, .78f);
-        private static readonly Color DetailCellColor = new Color(0f, 0f, 0f, .22f);
-        private static readonly Color DetailBadgeColor = new Color(0f, 0f, 0f, .38f);
+        private static readonly Color DetailCellColor = new Color(0f, 0f, 0f, .24f);
+        private static readonly Color DetailBadgeColor = new Color(0f, 0f, 0f, .40f);
         private static readonly Color DetailProgressFillColor = new Color(1f, .83f, .3f, 1f);
         private static readonly Color DetailProgressCompleteColor = new Color(.36f, .9f, .48f, 1f);
         private static readonly Color DetailStarFilledColor = new Color(1f, .86f, .34f, 1f);
         private static readonly Color DetailStarEmptyColor = new Color(1f, .98f, .93f, .24f);
+        private static readonly Color DetailShortageRedColor = new Color(1f, .42f, .42f, 1f);
+        private static readonly Color DetailMetGreenColor = new Color(.48f, .98f, .60f, 1f);
         private static readonly Color LevelUpReadyColor = new Color(.72f, .16f, .15f, 1f);
         private static readonly Color LevelUpBlockedColor = new Color(.42f, .42f, .45f, 1f);
         private static readonly Color LevelUpArrowColor = new Color(1f, .83f, .3f, 1f);
@@ -80,6 +82,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
         private Image _upgradeReadyGlow;
         private Text _detailTypeText;
         private Project333.Runtime.Presentation.Draft.CardHoldPreview _detailHoldPreview;
+        private OwnedCardsSwipeHandler _detailStageSwipe;
         private OwnedCardKeywordHoldPreview _detailKeywordHoldPreview;
         private RectTransform _detailLevelStarsRoot;
         private Text[] _detailLevelStars;
@@ -89,6 +92,15 @@ namespace Project333.Runtime.Presentation.OwnedCards
         private Image _detailUpgradeWaveSecondary;
         private Image _detailUpgradeWaveGlow;
         private RectTransform _detailEffectScrollHint;
+        private RectTransform _detailEffectScrollTopHint;
+        private RectTransform _detailNoEffectContainer;
+        private Text _detailNoEffectText;
+        private RectTransform _upgradeReqStrip;
+        private RectTransform _upgradeReqItemsGroup;
+        private Text _upgradeReqCopiesText;
+        private Text _upgradeReqGoldText;
+        private Text _upgradeReqStardustText;
+        private Text _upgradeReqMaxBadgeText;
         private Text _upgradeIncreaseText;
         private RectTransform _upgradeCostSpacer;
         private const int LevelUpDetailFontSize = 30;
@@ -146,7 +158,8 @@ namespace Project333.Runtime.Presentation.OwnedCards
             AddTextShadow(_detailTitleText);
 
             _detailTriangleRoot = GalleryRect(panel, "TriangleStage");
-            Region(_detailTriangleRoot, .07f, .355f, .42f, .81f);
+            // Lowered to give breathing room under the title and allow 30% larger spell card artwork (user 2026-12-29).
+            Region(_detailTriangleRoot, .07f, .252f, .42f, .768f);
             _detailOuterTriangle = Triangle(_detailTriangleRoot, "OuterTriangle", 0f, 0f, 1f, 1f);
             _detailInnerTriangle = Triangle(_detailTriangleRoot, "InnerTriangle", .19f, .04f, .81f, .62f);
 
@@ -174,9 +187,8 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
             if (_detailArtworkImage.transform.parent != _detailTriangleRoot)
                 _detailArtworkImage.transform.SetParent(_detailTriangleRoot, false);
-            // Spell card image about 30% larger than before (.2-.8 x .05-.68; user 2026-12-19, CC-20261219-03),
-            // nudged up so its foot stays on the stage above the level text. Unit Idle keeps its own region.
-            Region(_detailArtworkImage.rectTransform, .11f, 0f, .89f, .82f);
+            // Spell card artwork scaled +30% in rendered size over previous (.82 * .455 = .3731 -> .940 * .516 = .4850 panel height; user 2026-12-29).
+            Region(_detailArtworkImage.rectTransform, .05f, .010f, .95f, .950f);
             _detailArtworkImage.rectTransform.localScale = Vector3.one;
             _detailArtworkImage.preserveAspect = true;
             _detailArtworkImage.raycastTarget = false;
@@ -187,36 +199,38 @@ namespace Project333.Runtime.Presentation.OwnedCards
             _detailUpgradeWaveRoot.SetAsLastSibling();
             EnsureDetailHoldPreview();
 
+            // Level text is kept hidden for legacy test state parity; only the 3-star display is shown (user 2026-12-28).
             _detailLevelText = DetailLabel(panel, "LevelText", 34, TextAnchor.MiddleCenter);
-            Region(_detailLevelText.rectTransform, .05f, .285f, .44f, .35f);
+            Region(_detailLevelText.rectTransform, .05f, .230f, .44f, .244f);
+            _detailLevelText.gameObject.SetActive(false);
 
-            // Max Lv.3 dedicated 3-star indicator directly beneath Lv.N (user 2026-12-02).
+            // Compacted & lowered bottom-left stack directly beneath TriangleStage (user 2026-12-29).
             _detailLevelStarsRoot = GalleryRect(panel, "LevelStars");
-            Region(_detailLevelStarsRoot, .14f, .242f, .35f, .286f);
+            Region(_detailLevelStarsRoot, .11f, .180f, .38f, .230f);
             var starsRow = GalleryComponent<HorizontalLayoutGroup>(_detailLevelStarsRoot);
-            ConfigureIconRow(starsRow, 8f);
+            ConfigureIconRow(starsRow, 10f);
             _detailLevelStars = new Text[CardUpgradeRules.MaxLevel];
             for (var i = 0; i < CardUpgradeRules.MaxLevel; i++)
             {
-                var star = DetailLabel(_detailLevelStarsRoot, "Star_" + i, 24, TextAnchor.MiddleCenter);
+                var star = DetailLabel(_detailLevelStarsRoot, "Star_" + i, 32, TextAnchor.MiddleCenter);
                 star.text = "★";
                 star.raycastTarget = false;
                 var starLayout = GalleryComponent<LayoutElement>(star.rectTransform);
-                starLayout.preferredWidth = 28f;
-                starLayout.preferredHeight = 28f;
+                starLayout.preferredWidth = 36f;
+                starLayout.preferredHeight = 36f;
                 _detailLevelStars[i] = star;
             }
 
             _detailAffiliationText = DetailLabel(panel, "AffiliationText", 24, TextAnchor.MiddleCenter);
-            Region(_detailAffiliationText.rectTransform, .05f, .185f, .44f, .24f);
+            Region(_detailAffiliationText.rectTransform, .05f, .132f, .44f, .176f);
 
-            Region(_detailOwnershipText.rectTransform, .07f, .125f, .42f, .18f);
+            Region(_detailOwnershipText.rectTransform, .07f, .088f, .42f, .130f);
             GalleryText(_detailOwnershipText, 21, DetailTextColor, TextAnchor.MiddleCenter);
             _detailOwnershipText.resizeTextForBestFit = false;
             _detailOwnershipText.supportRichText = false;
             AddTextShadow(_detailOwnershipText);
             _detailCopyProgressRoot = GalleryRect(panel, "CopyProgressBar");
-            Region(_detailCopyProgressRoot, .1f, .09f, .39f, .12f);
+            Region(_detailCopyProgressRoot, .10f, .048f, .39f, .082f);
             // Full-length track (100%) with a light outline, so the fill reads as a share of it.
             PaintCollectionPanel(_detailCopyProgressRoot, new Color(0f, 0f, 0f, .45f), false);
             RoundCorners(_detailCopyProgressRoot, 10);
@@ -245,8 +259,9 @@ namespace Project333.Runtime.Presentation.OwnedCards
             _detailTypeText = DetailLabel(typeChip, "TypeText", 22, TextAnchor.MiddleCenter);
             StretchFull(_detailTypeText.rectTransform, 2f);
             _detailStatGrid = GalleryRect(panel, "StatGrid");
-            Region(_detailStatGrid, RightColumnMin, .3f, RightColumnMax, StatGridTop);
+            Region(_detailStatGrid, RightColumnMin, .54f, RightColumnMax, StatGridTop);
             EnsureDetailEffectBox(panel);
+            BuildUpgradeRequirementsStrip(panel);
             BuildLevelUpButton();
             EnsureCopyPurchaseUi(panel);
 
@@ -289,9 +304,17 @@ namespace Project333.Runtime.Presentation.OwnedCards
             PaintCollectionPanel(area, Color.clear, true);
             _detailHoldPreview = GalleryComponent<Project333.Runtime.Presentation.Draft.CardHoldPreview>(area);
             _detailHoldPreview.Configure(
-                () => _isCardDetailOpen && !IsTutorialCollectionMode ? _selectedCardId : null,
+                () => _isCardDetailOpen && !IsTutorialCollectionMode && !IsCopyPurchasePopupOpen ? _selectedCardId : null,
                 ShowDetailHoldPreview);
-            // A short tap (not a hold) plays the unit's Attack (building: BeAttacked) once (user 2026-12-02).
+            // Stage 5 #27: horizontal swipe on left character stage switches prev/next card, disambiguated from tap & long-press.
+            _detailStageSwipe = GalleryComponent<OwnedCardsSwipeHandler>(area);
+            _detailStageSwipe.Configure(
+                () => _isCardDetailOpen && !IsTutorialCollectionMode && !IsCopyPurchasePopupOpen && !RequestBusy,
+                ShowNextCardDetailFromUi,
+                ShowPreviousCardDetailFromUi,
+                () => _detailHoldPreview?.CancelHold(),
+                thresholdPx: 54f);
+            // A short tap (not a hold or swipe) plays the unit's Attack once (user 2026-12-02).
             var tap = GalleryComponent<Button>(area);
             tap.transition = Selectable.Transition.None;
             tap.navigation = new Navigation { mode = Navigation.Mode.None };
@@ -302,7 +325,9 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
         private void OnDetailStageTapped()
         {
-            if (_detailHoldPreview != null && _detailHoldPreview.SuppressClick) return;
+            if ((_detailHoldPreview != null && _detailHoldPreview.SuppressClick) ||
+                (_detailStageSwipe != null && _detailStageSwipe.SuppressClick) ||
+                IsCopyPurchasePopupOpen) return;
             PlayDetailTapAnimation();
         }
 
@@ -351,10 +376,10 @@ namespace Project333.Runtime.Presentation.OwnedCards
         private void EnsureDetailEffectBox(RectTransform panel)
         {
             _detailEffectBox = GalleryRect(panel, "DetailInfoScroll");
-            PaintCollectionPanel(_detailEffectBox, new Color(0f, 0f, 0f, .3f)); // a little darker for colored keywords
+            PaintCollectionPanel(_detailEffectBox, new Color(0f, 0f, 0f, .32f)); // darker for colored keywords
             RoundCorners(_detailEffectBox, 16);
             var viewport = GalleryRect(_detailEffectBox, "Viewport");
-            StretchFull(viewport, 14f);
+            StretchFull(viewport, 10f);
             PaintCollectionPanel(viewport, Color.clear);
             if (viewport.GetComponent<RectMask2D>() == null) viewport.gameObject.AddComponent<RectMask2D>();
             var initializeScrollContent = _detailScroll == null || _detailMetaText.transform.parent != viewport;
@@ -365,19 +390,22 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 _detailMetaText.rectTransform.pivot = new Vector2(.5f, 1f);
             }
 
-            GalleryText(_detailMetaText, OwnedCardEffectTextFormatter.BodySize, DetailTextColor, TextAnchor.UpperLeft);
-            _detailMetaText.lineSpacing = 1.12f;
+            // Horizontal left-aligned, vertical centered inside the effect box (user 2026-12-28).
+            // Long effects still expand beyond viewport height and scroll smoothly from top to bottom.
+            GalleryText(_detailMetaText, OwnedCardEffectTextFormatter.BodySize, DetailTextColor, TextAnchor.MiddleLeft);
+            _detailMetaText.lineSpacing = 1.06f;
             _detailMetaText.supportRichText = true;
             _detailMetaText.verticalOverflow = VerticalWrapMode.Overflow;
             _detailMetaText.raycastTarget = true;
             _detailKeywordHoldPreview = GalleryComponent<OwnedCardKeywordHoldPreview>(_detailMetaText.rectTransform);
             _detailKeywordHoldPreview.Configure(
-                () => _isCardDetailOpen && !IsTutorialCollectionMode ? _selectedCardId : null,
+                () => _isCardDetailOpen && !IsTutorialCollectionMode && !IsCopyPurchasePopupOpen ? _selectedCardId : null,
                 ShowDetailHoldPreview);
 
-            var fitter = GalleryComponent<ContentSizeFitter>(_detailMetaText.rectTransform);
-            fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
-            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            // Height is sized explicitly to max(viewportHeight, preferredHeight) so short text centers vertically
+            // while tall text scrolls cleanly without ContentSizeFitter collapsing short text to the top edge.
+            var existingFitter = _detailMetaText.GetComponent<ContentSizeFitter>();
+            if (existingFitter != null) existingFitter.enabled = false;
             _detailScroll = GalleryComponent<ScrollRect>(_detailEffectBox);
             _detailScroll.viewport = viewport;
             _detailScroll.content = _detailMetaText.rectTransform;
@@ -388,21 +416,123 @@ namespace Project333.Runtime.Presentation.OwnedCards
             _detailScroll.onValueChanged.RemoveListener(OnDetailEffectScrolled);
             _detailScroll.onValueChanged.AddListener(OnDetailEffectScrolled);
 
-            // Subtle bottom fade + small ▼ arrow when the effect text overflows its viewport (user 2026-12-02).
+            // Stage 5 #26 Option A: centered "효과 없음" / "No Effect" with subtle pixel diamond ornaments inside preserved box height.
+            _detailNoEffectContainer = GalleryRect(_detailEffectBox, "NoEffectEmptyState");
+            StretchFull(_detailNoEffectContainer, 12f);
+            var noEffRow = GalleryComponent<HorizontalLayoutGroup>(_detailNoEffectContainer);
+            ConfigureIconRow(noEffRow, 14f, TextAnchor.MiddleCenter);
+            var leftOrn = GalleryRect(_detailNoEffectContainer, "LeftOrnament");
+            var leftOrnImg = GalleryComponent<Image>(leftOrn);
+            leftOrnImg.sprite = OwnedCardsPixelIcons.DiamondOrnament();
+            leftOrnImg.preserveAspect = true;
+            leftOrnImg.color = new Color(.86f, .76f, .52f, .62f);
+            leftOrnImg.raycastTarget = false;
+            var leftOrnLayout = GalleryComponent<LayoutElement>(leftOrn);
+            leftOrnLayout.preferredWidth = leftOrnLayout.preferredHeight = 16f;
+            _detailNoEffectText = DetailLabel(_detailNoEffectContainer, "Label", 24, TextAnchor.MiddleCenter);
+            _detailNoEffectText.color = new Color(1f, .96f, .88f, .68f);
+            _detailNoEffectText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _detailNoEffectText.verticalOverflow = VerticalWrapMode.Overflow;
+            var rightOrn = GalleryRect(_detailNoEffectContainer, "RightOrnament");
+            var rightOrnImg = GalleryComponent<Image>(rightOrn);
+            rightOrnImg.sprite = OwnedCardsPixelIcons.DiamondOrnament();
+            rightOrnImg.preserveAspect = true;
+            rightOrnImg.color = new Color(.86f, .76f, .52f, .62f);
+            rightOrnImg.raycastTarget = false;
+            var rightOrnLayout = GalleryComponent<LayoutElement>(rightOrn);
+            rightOrnLayout.preferredWidth = rightOrnLayout.preferredHeight = 16f;
+            _detailNoEffectContainer.gameObject.SetActive(false);
+
+            // Top scroll hint (shown ONLY when scrolled down from top)
+            _detailEffectScrollTopHint = GalleryRect(_detailEffectBox, "ScrollHintTopOverlay");
+            Region(_detailEffectScrollTopHint, 0f, .76f, 1f, 1f);
+            _detailEffectScrollTopHint.SetAsLastSibling();
+            var topHintImage = GalleryComponent<Image>(_detailEffectScrollTopHint);
+            topHintImage.sprite = OwnedCardRoundedSprites.BottomFadeGradient();
+            topHintImage.type = Image.Type.Simple;
+            topHintImage.color = new Color(0f, 0f, 0f, .58f);
+            topHintImage.raycastTarget = false;
+            // Flip top fade vertically so opaque edge sits at top of box
+            _detailEffectScrollTopHint.localScale = new Vector3(1f, -1f, 1f);
+            var topArrow = DetailLabel(_detailEffectScrollTopHint, "Arrow", 16, TextAnchor.LowerCenter);
+            topArrow.text = "▼";
+            topArrow.color = DetailMutedTextColor;
+            topArrow.raycastTarget = false;
+            Region(topArrow.rectTransform, 0f, .06f, 1f, .9f);
+            _detailEffectScrollTopHint.gameObject.SetActive(false);
+
+            // Bottom scroll hint (shown ONLY when more text exists below)
             _detailEffectScrollHint = GalleryRect(_detailEffectBox, "ScrollHintOverlay");
-            Region(_detailEffectScrollHint, 0f, 0f, 1f, .28f);
+            Region(_detailEffectScrollHint, 0f, 0f, 1f, .24f);
             _detailEffectScrollHint.SetAsLastSibling();
             var hintImage = GalleryComponent<Image>(_detailEffectScrollHint);
             hintImage.sprite = OwnedCardRoundedSprites.BottomFadeGradient();
             hintImage.type = Image.Type.Simple;
             hintImage.color = new Color(0f, 0f, 0f, .62f);
             hintImage.raycastTarget = false;
-            var hintArrow = DetailLabel(_detailEffectScrollHint, "Arrow", 18, TextAnchor.LowerCenter);
+            var hintArrow = DetailLabel(_detailEffectScrollHint, "Arrow", 16, TextAnchor.LowerCenter);
             hintArrow.text = "▼";
             hintArrow.color = DetailMutedTextColor;
             hintArrow.raycastTarget = false;
             Region(hintArrow.rectTransform, 0f, .06f, 1f, .9f);
             _detailEffectScrollHint.gameObject.SetActive(false);
+        }
+
+        private void BuildUpgradeRequirementsStrip(RectTransform panel)
+        {
+            _upgradeReqStrip = GalleryRect(panel, "UpgradeRequirementsRow");
+            Region(_upgradeReqStrip, RightColumnMin, .212f, RightColumnMax, .262f);
+            PaintCollectionPanel(_upgradeReqStrip, new Color(0f, 0f, 0f, .44f), false);
+            RoundCorners(_upgradeReqStrip, 10);
+
+            _upgradeReqItemsGroup = GalleryRect(_upgradeReqStrip, "MaterialItems");
+            StretchFull(_upgradeReqItemsGroup, 4f);
+            var h = GalleryComponent<HorizontalLayoutGroup>(_upgradeReqItemsGroup);
+            ConfigureIconRow(h, 16f, TextAnchor.MiddleCenter);
+
+            _upgradeReqCopiesText = CreateRequirementItem(_upgradeReqItemsGroup, "CopiesReq",
+                ResolveCardCopyIconSprite(), null, Color.white);
+            _upgradeReqGoldText = CreateRequirementItem(_upgradeReqItemsGroup, "GoldReq",
+                null, Resources.Load<Texture2D>(AccountWalletView.GoldResourcePath), Color.white);
+            _upgradeReqStardustText = CreateRequirementItem(_upgradeReqItemsGroup, "StardustReq",
+                null, Resources.Load<Texture2D>(AccountWalletView.StardustResourcePath), Color.white);
+
+            _upgradeReqMaxBadgeText = DetailLabel(_upgradeReqStrip, "MaxLevelBadge", 21, TextAnchor.MiddleCenter);
+            _upgradeReqMaxBadgeText.color = DetailStarFilledColor;
+            StretchFull(_upgradeReqMaxBadgeText.rectTransform, 4f);
+            _upgradeReqMaxBadgeText.gameObject.SetActive(false);
+            _upgradeReqStrip.gameObject.SetActive(false);
+        }
+
+        private Text CreateRequirementItem(RectTransform parent, string name, Sprite sprite, Texture2D texture, Color iconTint)
+        {
+            var group = GalleryRect(parent, name);
+            var row = GalleryComponent<HorizontalLayoutGroup>(group);
+            ConfigureIconRow(row, 6f, TextAnchor.MiddleCenter);
+            var iconRect = GalleryRect(group, "Icon");
+            var iconLayout = GalleryComponent<LayoutElement>(iconRect);
+            iconLayout.preferredWidth = 24f;
+            iconLayout.preferredHeight = 24f;
+            if (texture != null)
+            {
+                var raw = GalleryComponent<RawImage>(iconRect);
+                raw.texture = texture;
+                raw.color = iconTint;
+                raw.raycastTarget = false;
+            }
+            else
+            {
+                var img = GalleryComponent<Image>(iconRect);
+                img.sprite = sprite;
+                img.preserveAspect = true;
+                img.color = iconTint;
+                img.raycastTarget = false;
+            }
+
+            var value = DetailLabel(group, "Value", 21, TextAnchor.MiddleLeft);
+            value.horizontalOverflow = HorizontalWrapMode.Overflow;
+            value.verticalOverflow = VerticalWrapMode.Overflow;
+            return value;
         }
 
         private void OnDetailEffectScrolled(Vector2 _)
@@ -415,15 +545,50 @@ namespace Project333.Runtime.Presentation.OwnedCards
             return contentHeight > viewportHeight + 6f && verticalNormalizedPosition > .03f;
         }
 
+        public static bool ShouldShowEffectScrollTopHint(float contentHeight, float viewportHeight, float verticalNormalizedPosition)
+        {
+            return contentHeight > viewportHeight + 6f && verticalNormalizedPosition < .97f;
+        }
+
         private void RefreshDetailEffectScrollHint()
         {
-            if (_detailEffectScrollHint == null || _detailScroll == null || _detailScroll.viewport == null || _detailMetaText == null)
+            if (_detailScroll == null || _detailScroll.viewport == null || _detailMetaText == null)
                 return;
+            var isNoEffect = _detailModel != null && _detailModel.IsNoEffect;
             var viewportHeight = _detailScroll.viewport.rect.height;
-            var contentHeight = Mathf.Max(_detailMetaText.rectTransform.rect.height, _detailMetaText.preferredHeight);
-            var show = viewportHeight > 1f &&
-                       ShouldShowEffectScrollHint(contentHeight, viewportHeight, _detailScroll.verticalNormalizedPosition);
-            _detailEffectScrollHint.gameObject.SetActive(show);
+            var textHeight = _detailMetaText.preferredHeight;
+            var targetHeight = viewportHeight > 1f ? Mathf.Max(viewportHeight, textHeight) : textHeight;
+            if (Mathf.Abs(_detailMetaText.rectTransform.rect.height - targetHeight) > 0.5f)
+            {
+                var savedPos = _detailMetaText.rectTransform.anchoredPosition;
+                _detailMetaText.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, targetHeight);
+                _detailMetaText.rectTransform.anchoredPosition = savedPos;
+            }
+            var scrollable = !isNoEffect && viewportHeight > 1f && textHeight > viewportHeight + 6f;
+            _detailScroll.vertical = scrollable;
+            var showBottom = scrollable && ShouldShowEffectScrollHint(textHeight, viewportHeight, _detailScroll.verticalNormalizedPosition);
+            var showTop = scrollable && ShouldShowEffectScrollTopHint(textHeight, viewportHeight, _detailScroll.verticalNormalizedPosition);
+            if (_detailEffectScrollHint != null) _detailEffectScrollHint.gameObject.SetActive(showBottom);
+            if (_detailEffectScrollTopHint != null) _detailEffectScrollTopHint.gameObject.SetActive(showTop);
+        }
+
+        private void LayoutDetailActionButtons()
+        {
+            if (_upgradeButton == null) return;
+            var upgradeRect = (RectTransform)_upgradeButton.transform;
+            var showCopyBuy = _copyPurchaseButton != null && _copyPurchaseButton.gameObject.activeSelf;
+            if (showCopyBuy)
+            {
+                // Reserve space for two stat gains and both currency costs even at 4:3.
+                const float upgradeLeft = .705f;
+                var buyRect = (RectTransform)_copyPurchaseButton.transform;
+                Region(buyRect, RightColumnMin, .042f, upgradeLeft - .004f, .204f);
+                Region(upgradeRect, upgradeLeft, .042f, RightColumnMax, .204f);
+            }
+            else
+            {
+                Region(upgradeRect, .600f, .042f, .855f, .204f);
+            }
         }
 
         private static void EnsureLevelUpButtonSpritesLoaded()
@@ -440,7 +605,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
         {
             EnsureLevelUpButtonSpritesLoaded();
             var button = (RectTransform)_upgradeButton.transform;
-            Region(button, .6f, .045f, .855f, .215f);
+            Region(button, .6f, .042f, .855f, .204f);
             var squareOutline = button.GetComponent<Outline>();
             if (squareOutline != null) squareOutline.enabled = false;
             _upgradeButtonFrame = DetailFrame(button, "ButtonFrame", 0f, 20, 4);
@@ -492,8 +657,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             // Line centers 30% of the button height apart (user 2026-12-02): title .45–.83, gain + cost .17–.51.
             Region(_upgradeGoldRow, .03f, .17f, .97f, .51f);
             var row = GalleryComponent<HorizontalLayoutGroup>(_upgradeGoldRow);
-            ConfigureIconRow(row, 5f);
-            row.spacing = 3f; // Six items on one line since the Stardust cost (2026-12-12).
+            ConfigureIconRow(row, 2f);
             var legacyIncrease = button.Find("IncreaseText");
             if (legacyIncrease != null && legacyIncrease.parent != _upgradeGoldRow) legacyIncrease.SetParent(_upgradeGoldRow, false);
             _upgradeIncreaseText = DetailLabel(_upgradeGoldRow, "IncreaseText", LevelUpDetailFontSize, TextAnchor.MiddleCenter);
@@ -592,7 +756,11 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 _detailTypeText.text = model.TypeLabel;
                 _detailTypeText.transform.parent.gameObject.SetActive(!string.IsNullOrEmpty(model.TypeLabel));
             }
-            if (_detailLevelText != null) _detailLevelText.text = model.LevelText;
+            if (_detailLevelText != null)
+            {
+                _detailLevelText.text = model.LevelText;
+                _detailLevelText.gameObject.SetActive(false);
+            }
             if (_detailLevelStarsRoot != null)
             {
                 _detailLevelStarsRoot.gameObject.SetActive(model.IsUpgradeable);
@@ -635,13 +803,64 @@ namespace Project333.Runtime.Presentation.OwnedCards
                     _detailScroll.verticalNormalizedPosition = 1f;
                 }
                 _detailMetaText.text = effectText;
+                var metaGroup = GalleryComponent<CanvasGroup>(_detailMetaText.rectTransform);
+                metaGroup.alpha = model.IsNoEffect ? 0f : 1f;
+                metaGroup.blocksRaycasts = !model.IsNoEffect;
+            }
+            if (_detailNoEffectContainer != null)
+            {
+                _detailNoEffectContainer.gameObject.SetActive(model.IsNoEffect);
+                if (model.IsNoEffect && _detailNoEffectText != null)
+                    _detailNoEffectText.text = model.EffectText;
             }
 
             RenderDetailVisual(model, cardAsset);
             RenderDetailStatCells(model.StatCells);
+            RefreshUpgradeRequirementsStrip(model);
             if (_detailMetaText != null) LayoutRebuilder.ForceRebuildLayoutImmediate(_detailMetaText.rectTransform);
             RefreshDetailEffectScrollHint();
             RefreshDetailCardArrows();
+        }
+
+        private void RefreshUpgradeRequirementsStrip(OwnedCardDetailModel model)
+        {
+            if (_upgradeReqStrip == null) return;
+            if (model == null || !model.IsUpgradeable)
+            {
+                _upgradeReqStrip.gameObject.SetActive(false);
+                return;
+            }
+
+            _upgradeReqStrip.gameObject.SetActive(true);
+            var isMax = model.ButtonState == OwnedCardUpgradeButtonState.MaxLevel || !model.HasNextLevel;
+            if (_upgradeReqItemsGroup != null) _upgradeReqItemsGroup.gameObject.SetActive(!isMax);
+            if (_upgradeReqMaxBadgeText != null)
+            {
+                _upgradeReqMaxBadgeText.gameObject.SetActive(isMax);
+                if (isMax)
+                    _upgradeReqMaxBadgeText.text = After333Localization.Tf("collection.detail_max_level_badge", CardUpgradeRules.MaxLevel);
+            }
+            if (isMax) return;
+
+            var copiesShort = model.CopyCount < model.RequiredCopies;
+            var goldShort = DisplayedCollectionGold < model.RequiredGold;
+            var stardustShort = DisplayedCollectionStardust < model.RequiredStardust;
+
+            if (_upgradeReqCopiesText != null)
+            {
+                _upgradeReqCopiesText.text = $"{model.CopyCount}/{model.RequiredCopies}";
+                _upgradeReqCopiesText.color = copiesShort ? DetailShortageRedColor : DetailMetGreenColor;
+            }
+            if (_upgradeReqGoldText != null)
+            {
+                _upgradeReqGoldText.text = $"{DisplayedCollectionGold}/{model.RequiredGold}";
+                _upgradeReqGoldText.color = goldShort ? DetailShortageRedColor : LevelUpReadyGoldColor;
+            }
+            if (_upgradeReqStardustText != null)
+            {
+                _upgradeReqStardustText.text = $"{DisplayedCollectionStardust}/{model.RequiredStardust}";
+                _upgradeReqStardustText.color = stardustShort ? DetailShortageRedColor : LevelUpReadyStardustColor;
+            }
         }
 
         private void RenderDetailVisual(OwnedCardDetailModel model, CardDefinitionAsset cardAsset)
@@ -661,9 +880,11 @@ namespace Project333.Runtime.Presentation.OwnedCards
             }
 
             if (_detailArtworkImage == null) return;
+            CardDefinition resolvedSpellDefinition = null;
             if (usesIdle || cardAsset == null)
             {
                 CardLocalizedFaceOverlay.Clear(_detailArtworkImage);
+                OwnedCardFaceStatOverlay.Clear(_detailArtworkImage);
                 _detailArtworkImage.sprite = null;
             }
             else
@@ -672,6 +893,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 if (dedicated != null)
                 {
                     CardLocalizedFaceOverlay.Clear(_detailArtworkImage);
+                    OwnedCardFaceStatOverlay.Clear(_detailArtworkImage);
                     _detailArtworkImage.sprite = dedicated;
                 }
                 else
@@ -679,12 +901,22 @@ namespace Project333.Runtime.Presentation.OwnedCards
                     // The card artwork is text-free since the localization work; draw the card face (name, effect
                     // box) in the current language on top, exactly like the grid slots (CC-20261219-03).
                     CardLocalizedFaceOverlay.Apply(_detailArtworkImage, cardAsset.CardId, ResolveCardArtwork(cardAsset.CardId, cardAsset));
+                    try { resolvedSpellDefinition = ResolveCurrentDefinition(cardAsset); }
+                    catch (Exception) { resolvedSpellDefinition = null; }
                 }
             }
 
             _detailArtworkImage.enabled = _detailArtworkImage.sprite != null;
             _detailArtworkImage.color = Color.white;
             _detailArtworkImage.gameObject.SetActive(!usesIdle);
+            if (!usesIdle && resolvedSpellDefinition != null && _detailArtworkImage.sprite != null)
+            {
+                OwnedCardFaceStatOverlay.Apply(_detailArtworkImage, resolvedSpellDefinition, model.UpgradeLevel, ResolveCardStatOverlayFont());
+            }
+            else
+            {
+                OwnedCardFaceStatOverlay.Clear(_detailArtworkImage);
+            }
         }
 
         private void BindDetailIdle(Sprite boardSprite, RuntimeAnimatorController controller)
@@ -763,7 +995,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
             var gridBottom = StatGridTop - rows * StatRowHeight - (rows - 1) * StatGap;
             Region(_detailStatGrid, RightColumnMin, gridBottom, RightColumnMax, StatGridTop);
             if (_detailEffectBox != null)
-                Region(_detailEffectBox, RightColumnMin, EffectBoxBottom, RightColumnMax, gridBottom - .025f);
+                Region(_detailEffectBox, RightColumnMin, EffectBoxBottom, RightColumnMax, gridBottom - .015f);
 
             var gridHeight = StatGridTop - gridBottom;
             var rowFraction = StatRowHeight / gridHeight;
@@ -792,13 +1024,25 @@ namespace Project333.Runtime.Presentation.OwnedCards
             PaintCollectionPanel(root, DetailCellColor, false);
             RoundCorners(root, 12);
             var label = DetailLabel(root, "Label", 22, TextAnchor.MiddleLeft);
-            Region(label.rectTransform, .05f, .55f, .97f, .97f);
+            Region(label.rectTransform, .05f, .54f, .97f, .97f);
             label.color = DetailMutedTextColor;
-            var value = DetailLabel(root, "Value", 28, TextAnchor.MiddleLeft);
-            Region(value.rectTransform, .05f, .04f, .97f, .6f);
+
+            // Stage 5 #23: Battle scene stat icon placed directly left of the stat value.
+            var iconRect = GalleryRect(root, "StatIcon");
+            iconRect.anchorMin = iconRect.anchorMax = new Vector2(.05f, .29f);
+            iconRect.pivot = new Vector2(0f, .5f);
+            iconRect.sizeDelta = new Vector2(26f, 26f);
+            iconRect.anchoredPosition = Vector2.zero;
+            var statIcon = GalleryComponent<Image>(iconRect);
+            statIcon.preserveAspect = true;
+            statIcon.raycastTarget = false;
+            iconRect.gameObject.SetActive(false);
+
+            var value = DetailLabel(root, "Value", 26, TextAnchor.MiddleLeft);
+            Region(value.rectTransform, .05f, .03f, .97f, .56f);
             value.horizontalOverflow = HorizontalWrapMode.Overflow;
             var costRow = GalleryRect(root, "CostRow");
-            Region(costRow, .05f, .04f, .97f, .6f);
+            Region(costRow, .05f, .03f, .97f, .56f);
             ConfigureIconRow(GalleryComponent<HorizontalLayoutGroup>(costRow), 4f, TextAnchor.MiddleLeft);
             var icons = new RawImage[MaxCostParts];
             var amounts = new Text[MaxCostParts];
@@ -809,51 +1053,51 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 icons[i] = GalleryComponent<RawImage>(icon);
                 icons[i].raycastTarget = false;
                 var layout = GalleryComponent<LayoutElement>(icon);
-                layout.preferredWidth = 30f;
-                layout.preferredHeight = 30f;
-                // The row sizes these to the glyph box; Truncate would hide a line taller than that box.
-                amounts[i] = DetailLabel(costRow, "CostAmount" + i, 28, TextAnchor.MiddleLeft);
+                layout.preferredWidth = 28f;
+                layout.preferredHeight = 28f;
+                amounts[i] = DetailLabel(costRow, "CostAmount" + i, 26, TextAnchor.MiddleLeft);
                 amounts[i].horizontalOverflow = HorizontalWrapMode.Overflow;
                 amounts[i].verticalOverflow = VerticalWrapMode.Overflow;
                 if (i < MaxCostParts - 1)
                 {
-                    pluses[i] = DetailLabel(costRow, "CostPlus" + i, 24, TextAnchor.MiddleCenter);
+                    pluses[i] = DetailLabel(costRow, "CostPlus" + i, 22, TextAnchor.MiddleCenter);
                     pluses[i].text = "+";
                     pluses[i].horizontalOverflow = HorizontalWrapMode.Overflow;
                     pluses[i].verticalOverflow = VerticalWrapMode.Overflow;
                 }
             }
 
-            return new DetailStatCellView(root, label, value, costRow, icons, amounts, pluses);
+            return new DetailStatCellView(root, label, statIcon, value, costRow, icons, amounts, pluses);
         }
 
         private void RefreshLevelUpButtonVisual(bool canUpgradeNow)
         {
             EnsureLevelUpButtonSpritesLoaded();
             var model = _detailModel;
+            RefreshUpgradeRequirementsStrip(model);
             var ready = model != null && model.ButtonState == OwnedCardUpgradeButtonState.Ready;
             if (_upgradeButtonLabel != null) _upgradeButtonLabel.text = model?.ButtonTitle ?? After333Localization.T("collection.not_upgradeable");
             var hasDetailLines = model != null && model.ButtonShowsGoldCost;
             if (_upgradeIncreaseText != null)
             {
                 _upgradeIncreaseText.text = model?.ButtonIncreaseText ?? string.Empty;
-                // Long gains (e.g. "마스터 공격력+3", "공격력+1 체력+1") step down so the merged line stays inside the button.
-                // With the Stardust cost (2026-12-12) the line holds gain + gold + Stardust, so long gains step down to 20.
                 _upgradeIncreaseText.fontSize = _upgradeIncreaseText.text.Length > 7 ? 20 : LevelUpDetailFontSize;
                 _upgradeIncreaseText.color = ready ? LevelUpReadyIncreaseColor : DetailMutedTextColor;
                 _upgradeIncreaseText.gameObject.SetActive(hasDetailLines);
             }
 
+            var goldShort = hasDetailLines && DisplayedCollectionGold < model.RequiredGold;
+            var stardustShort = hasDetailLines && DisplayedCollectionStardust < model.RequiredStardust;
             if (_upgradeGoldRow != null) _upgradeGoldRow.gameObject.SetActive(hasDetailLines);
             if (_upgradeGoldText != null)
             {
                 _upgradeGoldText.text = hasDetailLines ? model.RequiredGold.ToString() : string.Empty;
-                _upgradeGoldText.color = ready ? LevelUpReadyGoldColor : DetailMutedTextColor;
+                _upgradeGoldText.color = goldShort ? DetailShortageRedColor : (ready ? LevelUpReadyGoldColor : DetailMutedTextColor);
             }
             if (_upgradeStardustText != null)
             {
                 _upgradeStardustText.text = hasDetailLines ? model.RequiredStardust.ToString() : string.Empty;
-                _upgradeStardustText.color = ready ? LevelUpReadyStardustColor : DetailMutedTextColor;
+                _upgradeStardustText.color = stardustShort ? DetailShortageRedColor : (ready ? LevelUpReadyStardustColor : DetailMutedTextColor);
             }
             if (_upgradeButtonLabel != null)
                 Region(_upgradeButtonLabel.rectTransform, .03f, hasDetailLines ? LevelUpTitleBottom : .1f, .97f, hasDetailLines ? LevelUpTitleTop : .9f);
@@ -907,11 +1151,12 @@ namespace Project333.Runtime.Presentation.OwnedCards
 
         private void ShowAdjacentCardDetail(int direction)
         {
-            if (!_isCardDetailOpen || IsTutorialCollectionMode) return;
+            if (!_isCardDetailOpen || IsTutorialCollectionMode || IsCopyPurchasePopupOpen || RequestBusy) return;
             var index = FindCardEntryIndex(_selectedCardId);
             var target = index + direction;
             if (index < 0 || target < 0 || target >= _cardGridEntries.Count) return;
             StopUpgradeCelebration();
+            StopCopyPurchaseSuccessVfx();
             _selectedCardId = _cardGridEntries[target].CardId;
             _currentPageIndex = target / CardsPerPage;
             RenderCurrentPage();
@@ -923,6 +1168,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 _detailScroll.StopMovement();
                 _detailScroll.verticalNormalizedPosition = 1f;
             }
+            RefreshDetailEffectScrollHint();
         }
 
         private int FindCardEntryIndex(string cardId)
@@ -939,7 +1185,7 @@ namespace Project333.Runtime.Presentation.OwnedCards
         private void RefreshDetailCardArrows()
         {
             var index = FindCardEntryIndex(_selectedCardId);
-            var allowed = !IsTutorialCollectionMode && index >= 0;
+            var allowed = !IsTutorialCollectionMode && !IsCopyPurchasePopupOpen && !RequestBusy && index >= 0;
             if (_detailPreviousCardButton != null) _detailPreviousCardButton.gameObject.SetActive(allowed && index > 0);
             if (_detailNextCardButton != null) _detailNextCardButton.gameObject.SetActive(allowed && index < _cardGridEntries.Count - 1);
         }
@@ -996,6 +1242,13 @@ namespace Project333.Runtime.Presentation.OwnedCards
             return label;
         }
 
+        private Font ResolveCardStatOverlayFont()
+        {
+            if (_detailTitleText != null && _detailTitleText.font != null) return _detailTitleText.font;
+            if (_titleText != null && _titleText.font != null) return _titleText.font;
+            return NoticeTheme.Font ?? ResolveRuntimeFont();
+        }
+
         // Labels created by the editor materialize step receive Unity's default font; use the window's pixel font.
         private void ApplyDetailFont(Text text)
         {
@@ -1050,20 +1303,46 @@ namespace Project333.Runtime.Presentation.OwnedCards
             return null;
         }
 
+        private static Sprite s_physicalDefIconSprite;
+        private static Sprite s_magicDefIconSprite;
+        private static Sprite s_moveStatIconSprite;
+
+        private static Sprite LoadBattleDefenseIcon(bool isMagic)
+        {
+            if (isMagic)
+            {
+                if (s_magicDefIconSprite == null)
+                    s_magicDefIconSprite = LoadUiSprite(Project333.Runtime.Presentation.Battle.TileTextView.MagicDefenseIconResourcePath);
+                return s_magicDefIconSprite;
+            }
+            if (s_physicalDefIconSprite == null)
+                s_physicalDefIconSprite = LoadUiSprite(Project333.Runtime.Presentation.Battle.TileTextView.PhysicalDefenseIconResourcePath);
+            return s_physicalDefIconSprite;
+        }
+
+        private static Sprite LoadMoveStatIcon()
+        {
+            if (s_moveStatIconSprite == null)
+                s_moveStatIconSprite = LoadUiSprite(CombatLogIconFolder + "IconMove");
+            return s_moveStatIconSprite;
+        }
+
         private sealed class DetailStatCellView
         {
             private readonly Text _label;
+            private readonly Image _statIcon;
             private readonly Text _value;
             private readonly RectTransform _costRow;
             private readonly RawImage[] _icons;
             private readonly Text[] _amounts;
             private readonly Text[] _pluses;
 
-            public DetailStatCellView(RectTransform root, Text label, Text value, RectTransform costRow,
+            public DetailStatCellView(RectTransform root, Text label, Image statIcon, Text value, RectTransform costRow,
                 RawImage[] icons, Text[] amounts, Text[] pluses)
             {
                 Root = root;
                 _label = label;
+                _statIcon = statIcon;
                 _value = value;
                 _costRow = costRow;
                 _icons = icons;
@@ -1079,11 +1358,35 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 var parts = cell.IsCost ? cell.CostParts : null;
                 var showsIcons = parts != null && parts.Count > 0;
                 _value.gameObject.SetActive(!showsIcons);
-                // Upgraded stats read "72(66+6)" with the gain in green (user 2026-12-02).
                 _value.supportRichText = true;
                 _value.text = cell.HasBonus
                     ? cell.Value + "(" + cell.BaseValue + "<color=" + BonusTextColorHex + ">+" + cell.Bonus + "</color>)"
                     : cell.Value;
+
+                Sprite iconSprite = null;
+                var iconColor = Color.white;
+                var valueColor = DetailTextColor;
+                var showStatIcon = !showsIcons && TryResolveStatIcon(cell, out iconSprite, out iconColor, out valueColor);
+                _value.color = valueColor;
+                if (_statIcon != null)
+                {
+                    _statIcon.gameObject.SetActive(showStatIcon);
+                    if (showStatIcon)
+                    {
+                        _statIcon.sprite = iconSprite;
+                        _statIcon.color = iconColor;
+                    }
+                }
+                // Shift value smoothly right of the battle icon when shown; otherwise keep flush left.
+                if (!showsIcons)
+                {
+                    var rt = _value.rectTransform;
+                    rt.anchorMin = new Vector2(.05f, .03f);
+                    rt.anchorMax = new Vector2(.97f, .56f);
+                    rt.offsetMin = new Vector2(showStatIcon ? 32f : 0f, 0f);
+                    rt.offsetMax = Vector2.zero;
+                }
+
                 _costRow.gameObject.SetActive(showsIcons);
                 for (var i = 0; i < _icons.Length; i++)
                 {
@@ -1094,6 +1397,61 @@ namespace Project333.Runtime.Presentation.OwnedCards
                     if (!used) continue;
                     _icons[i].texture = LoadCostIcon(parts[i].Resource);
                     _amounts[i].text = parts[i].Amount.ToString();
+                }
+            }
+
+            private static bool TryResolveStatIcon(OwnedCardStatCell cell, out Sprite sprite, out Color iconColor, out Color valueColor)
+            {
+                sprite = null;
+                iconColor = Color.white;
+                valueColor = DetailTextColor;
+                switch (cell.IconKind)
+                {
+                    case OwnedCardStatIconKind.Attack:
+                        sprite = Project333.Runtime.Presentation.Battle.TileTextView.GetBattleStatAttackIconSprite(cell.AttackTypeHint, cell.DamageTypeHint);
+                        iconColor = Project333.Runtime.Presentation.Battle.TileTextView.GetBattleStatAttackIconColor(cell.DamageTypeHint);
+                        return sprite != null;
+
+                    case OwnedCardStatIconKind.Health:
+                        sprite = Project333.Runtime.Presentation.Battle.TileTextView.GetBattleStatHeartSprite();
+                        iconColor = Color.white; // Heart sprite bakes its battle red pixel color
+                        return sprite != null;
+
+                    case OwnedCardStatIconKind.PhysicalDefense:
+                        sprite = LoadBattleDefenseIcon(isMagic: false);
+                        iconColor = Color.white;
+                        return sprite != null;
+
+                    case OwnedCardStatIconKind.MagicDefense:
+                        sprite = LoadBattleDefenseIcon(isMagic: true);
+                        iconColor = Color.white;
+                        return sprite != null;
+
+                    case OwnedCardStatIconKind.AttackType:
+                        sprite = Project333.Runtime.Presentation.Battle.TileTextView.GetBattleStatAttackIconSprite(cell.AttackTypeHint, cell.DamageTypeHint);
+                        iconColor = cell.DamageTypeHint == DamageType.None
+                            ? new Color(.78f, .82f, .86f, .78f)
+                            : Project333.Runtime.Presentation.Battle.TileTextView.GetBattleStatAttackIconColor(cell.DamageTypeHint);
+                        return sprite != null;
+
+                    case OwnedCardStatIconKind.DamageType:
+                        sprite = OwnedCardsPixelIcons.DamageDot();
+                        iconColor = Project333.Runtime.Presentation.Battle.TileTextView.GetBattleStatAttackIconColor(cell.DamageTypeHint);
+                        valueColor = Color.Lerp(DetailTextColor, iconColor, .35f);
+                        return sprite != null;
+
+                    case OwnedCardStatIconKind.Move:
+                        sprite = LoadMoveStatIcon();
+                        iconColor = cell.CanMoveHint ? DetailMetGreenColor : new Color(.74f, .64f, .64f, .72f);
+                        valueColor = cell.CanMoveHint ? new Color(.84f, 1f, .88f, 1f) : DetailMutedTextColor;
+                        return sprite != null;
+
+                    case OwnedCardStatIconKind.Durability:
+                        valueColor = LevelUpReadyGoldColor;
+                        return false;
+
+                    default:
+                        return false;
                 }
             }
         }

@@ -254,10 +254,14 @@ namespace Project333.Runtime.Presentation.OwnedCards
                 deltas.Add(now - was);
             }
 
-            _upgradeCelebration = StartCoroutine(AnimateUpgradeCelebration(indices, deltas));
+            var fromCopyProgress = before.ShowsCopyProgressBar ? Mathf.Clamp01(before.CopyProgress) : 0f;
+            var toCopyProgress = after.ShowsCopyProgressBar ? Mathf.Clamp01(after.CopyProgress) : 0f;
+            var animateBar = after.ShowsCopyProgressBar && Mathf.Abs(toCopyProgress - fromCopyProgress) > 0.005f;
+            _upgradeCelebration = StartCoroutine(AnimateUpgradeCelebration(indices, deltas, fromCopyProgress, toCopyProgress, animateBar));
         }
 
-        private IEnumerator AnimateUpgradeCelebration(List<int> indices, List<int> deltas)
+        private IEnumerator AnimateUpgradeCelebration(List<int> indices, List<int> deltas,
+            float fromCopyProgress, float toCopyProgress, bool animateCopyBar)
         {
             var floats = new List<Text>(indices.Count);
             for (var k = 0; k < indices.Count; k++)
@@ -270,14 +274,34 @@ namespace Project333.Runtime.Presentation.OwnedCards
             {
                 var t = Mathf.Clamp01((Time.unscaledTime - start) / duration);
                 var pop = t < .25f ? Mathf.Lerp(1f, 1.4f, t / .25f) : Mathf.Lerp(1.4f, 1f, Mathf.Clamp01((t - .25f) / .35f));
+                // Newly earned star pops cleanly from small -> overshoot -> settled (Stage 5 #29).
+                var starPop = t < .22f
+                    ? Mathf.Lerp(.45f, 1.65f, t / .22f)
+                    : Mathf.Lerp(1.65f, 1f, Mathf.Clamp01((t - .22f) / .32f));
                 if (_detailLevelText != null) _detailLevelText.rectTransform.localScale = Vector3.one * pop;
                 if (_detailLevelStars != null && earnedStarIndex >= 0 && earnedStarIndex < _detailLevelStars.Length && _detailLevelStars[earnedStarIndex] != null)
-                    _detailLevelStars[earnedStarIndex].rectTransform.localScale = Vector3.one * pop;
+                    _detailLevelStars[earnedStarIndex].rectTransform.localScale = Vector3.one * starPop;
+
+                // Consumed copy-bar transition after server-confirmed upgrade (Stage 5 #29).
+                if (animateCopyBar && _detailCopyProgressFill != null && _detailCopyProgressRoot != null)
+                {
+                    var barT = Mathf.Clamp01(t / .45f);
+                    var easedBar = 1f - (1f - barT) * (1f - barT);
+                    var p = Mathf.Lerp(fromCopyProgress, toCopyProgress, easedBar);
+                    var trackWidth = _detailCopyProgressRoot.rect.width;
+                    var minSliver = trackWidth > 1f ? Mathf.Min(1f, 14f / trackWidth) : .04f;
+                    _detailCopyProgressFill.anchorMax = new Vector2(p > 0f ? Mathf.Max(p, minSliver) : 0f, 1f);
+                    _detailCopyProgressFill.gameObject.SetActive(p > 0f);
+                }
+
                 UpdateDetailUpgradeWave(t);
                 var flash = Mathf.Sin(Mathf.Clamp01(t / .75f) * Mathf.PI);
+                var cellScale = 1f + flash * .06f;
                 for (var k = 0; k < indices.Count; k++)
                 {
-                    var image = _detailStatCells[indices[k]].Root.GetComponent<Image>();
+                    var cellRoot = _detailStatCells[indices[k]].Root;
+                    cellRoot.localScale = Vector3.one * cellScale;
+                    var image = cellRoot.GetComponent<Image>();
                     if (image != null) image.color = Color.Lerp(DetailCellColor, UpgradeFlashColor, flash);
                     var label = floats[k];
                     label.rectTransform.anchoredPosition = new Vector2(0f, Mathf.Lerp(0f, 46f, t));
@@ -356,8 +380,18 @@ namespace Project333.Runtime.Presentation.OwnedCards
             if (_detailUpgradeWaveRoot != null) _detailUpgradeWaveRoot.gameObject.SetActive(false);
             foreach (var cell in _detailStatCells)
             {
+                if (cell.Root != null) cell.Root.localScale = Vector3.one;
                 var image = cell.Root != null ? cell.Root.GetComponent<Image>() : null;
                 if (image != null) image.color = DetailCellColor;
+            }
+
+            if (_detailModel != null && _detailCopyProgressFill != null && _detailCopyProgressRoot != null && _detailModel.ShowsCopyProgressBar)
+            {
+                var trackWidth = _detailCopyProgressRoot.rect.width;
+                var minSliver = trackWidth > 1f ? Mathf.Min(1f, 14f / trackWidth) : .04f;
+                var p = Mathf.Clamp01(_detailModel.CopyProgress);
+                _detailCopyProgressFill.anchorMax = new Vector2(p > 0f ? Mathf.Max(p, minSliver) : 0f, 1f);
+                _detailCopyProgressFill.gameObject.SetActive(p > 0f);
             }
 
             foreach (var label in _upgradeFloatTexts)

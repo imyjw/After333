@@ -142,6 +142,123 @@ namespace Project333.Tests.EditMode
             Assert.That(scroll.content.anchoredPosition.y, Is.EqualTo(100f).Within(.01f), "A server collection refresh must preserve the current reading position.");
         }
         [Test]
+        public void BuyModal_KeepsQuantityOnLocalizationAndConsumesFirstBack()
+        {
+            var menu = _scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<GlobalSettingsMenuController>(true)).Single();
+            typeof(GlobalSettingsMenuController).GetField("_sceneName", Hidden).SetValue(menu, "OwnedCards_VSlice");
+            _controller.SelectCardFromGrid("Cerberus");
+            Present(new OwnedCardDto { CardId = "Cerberus", CopyCount = 4, UpgradeLevel = 1 });
+            _controller.OpenCopyPurchaseFromUi();
+            _controller.SetCopyPurchaseQuantityToNextFromUi();
+            Assert.That(_controller.CopyPurchaseQuantity, Is.EqualTo(6));
+            Assert.That(_controller.SelectedCardQuote.TotalGold, Is.EqualTo(180));
+            Assert.That(_controller.SelectedCardQuote.BalanceAfter, Is.EqualTo(99820));
+            _controller.ShowNextCardDetailFromUi();
+            _controller.ShowPreviousCardDetailFromUi();
+            _controller.SelectCardFromGrid("Kraken");
+            Invoke("HandleLanguageChanged", Project333.Runtime.Presentation.Localization.After333Localization.CurrentLanguage);
+            Assert.That(Field<string>("_selectedCardId"), Is.EqualTo("Cerberus"));
+            Assert.That(_controller.IsCopyPurchasePopupOpen, Is.True);
+            Assert.That(_controller.CopyPurchaseQuantity, Is.EqualTo(6));
+            Assert.That(Field<Button>("_detailNextCardButton").gameObject.activeSelf, Is.False);
+            typeof(GlobalSettingsMenuController).GetMethod("HandleSceneBackNavigation", Hidden).Invoke(menu, null);
+            Assert.That(_controller.IsCopyPurchasePopupOpen, Is.False);
+            Assert.That(_controller.IsCardDetailOpen, Is.True);
+            typeof(GlobalSettingsMenuController).GetMethod("HandleSceneBackNavigation", Hidden).Invoke(menu, null);
+            Assert.That(_controller.IsCardDetailOpen, Is.False);
+        }
+
+        [Test]
+        public void NoAffordableCopies_DisablesPlusMaxAndConfirm()
+        {
+            SetGold(2);
+            Present(new OwnedCardDto { CardId = "Cerberus", UpgradeLevel = 1, CopyCount = 13 });
+            _controller.SelectCardFromGrid("Cerberus");
+            _controller.OpenCopyPurchaseFromUi();
+            _controller.SetCopyPurchaseQuantityToMaxFromUi();
+            _controller.ChangeCopyPurchaseQuantityFromUi(20);
+            var quote = _controller.SelectedCardQuote;
+            Assert.That(quote.NeededForMax, Is.EqualTo(27));
+            Assert.That(quote.NeededForNext, Is.Zero);
+            Assert.That(quote.Affordable, Is.Zero);
+            Assert.That(quote.GoldShortfall, Is.EqualTo(98));
+            Assert.That(quote.Quantity, Is.EqualTo(1));
+            Assert.That(Field<Button>("_maxCopies").interactable, Is.False);
+            Assert.That(Field<Button>("_plusCopies").interactable, Is.False);
+            Assert.That(Field<Button>("_copyPurchaseConfirmButton").interactable, Is.False);
+        }
+
+        [Test]
+        public void FilteredUpgrade_PreservesJustUpgradedDetailEvenWithNoMatches()
+        {
+            var filter = Field<OwnedCardCollectionFilter>("_collectionFilter");
+            filter.UpgradeReadyOnly = true;
+            _controller.SelectCardFromGrid("Cerberus");
+            Invoke("ApplyUpgradeResponseToOwnedCards", new UpgradeCardResponse
+            {
+                UpgradedCard = new OwnedCardDto { CardId = "Cerberus", UpgradeLevel = 2, CopyCount = 3 }
+            });
+            Assert.That(Field<IList>("_cardGridEntries").Count, Is.Zero);
+            Assert.That(Field<string>("_selectedCardId"), Is.EqualTo("Cerberus"));
+            Assert.That(Field<Text>("_detailLevelText").text, Is.EqualTo("Lv.2"));
+            Assert.That(_controller.IsCardDetailOpen, Is.True);
+        }
+
+        [Test]
+        public void Refresh_BlocksSelectingStaleCardsUntilItFinishes()
+        {
+            var refreshing = typeof(OwnedCardsSceneController).GetField("_isRefreshing", Hidden);
+            refreshing.SetValue(_controller, true);
+            _controller.SelectCardFromGrid("Cerberus");
+            Assert.That(_controller.IsCardDetailOpen, Is.False);
+            refreshing.SetValue(_controller, false);
+            _controller.SelectCardFromGrid("Cerberus");
+            Assert.That(_controller.IsCardDetailOpen, Is.True);
+        }
+
+        [Test]
+        public void LoadFailure_OffersRetryAndReturnOutsideTheHiddenLegacyList()
+        {
+            Invoke("SetLoadFailure", true);
+            Assert.That(Field<Button>("_retryButton").gameObject.activeInHierarchy, Is.True);
+            Assert.That(Field<Text>("_returnLabel").gameObject.activeInHierarchy, Is.True);
+            Assert.That(Field<Text>("_failureMessage").text, Is.Not.Empty);
+            Invoke("SetLoadFailure", false);
+            Assert.That(Field<Button>("_retryButton").gameObject.activeInHierarchy, Is.False);
+        }
+
+        [Test]
+        public void Disable_CancelsEveryRequestAndClosesBothModals()
+        {
+            _controller.SelectCardFromGrid("Cerberus");
+            var sources = new[] { new CancellationTokenSource(), new CancellationTokenSource(), new CancellationTokenSource() };
+            Set("_refreshCancellation", sources[0]);
+            Set("_upgradeCancellation", sources[1]);
+            Set("_copyPurchaseCancellation", sources[2]);
+            Set("_isPurchasingCopies", true);
+            typeof(OwnedCardsSceneController).GetMethod("OnDisable", Hidden).Invoke(_controller, null);
+            Assert.That(sources.All(source => source.IsCancellationRequested), Is.True);
+            Assert.That(Field<bool>("_isPurchasingCopies"), Is.False);
+            Assert.That(_controller.IsCardDetailOpen, Is.False);
+        }
+
+        [Test]
+        public void CopyReceipt_MustMatchRequestedCardQuantityAndPrice()
+        {
+            var method = typeof(ServerCardCollectionClient).GetMethod("ValidateCopyReceipt", BindingFlags.Static | BindingFlags.NonPublic);
+            var response = JsonUtility.FromJson<PurchaseCardCopiesResponse>(
+                "{\"card\":{\"cardId\":\"Kraken\"},\"quantity\":2,\"account\":{\"id\":\"owner\"},\"wallet\":{\"resourceGold\":50},\"unitGoldCost\":20,\"resourceGoldCost\":40}");
+            void Check(string id, int n, long unit) => method.Invoke(null, new object[] { response, id, n, unit });
+            Assert.That(response.ResolvedWallet.ResolvedResourceGold, Is.EqualTo(50));
+            Assert.DoesNotThrow(() => Check("Kraken", 2, 20));
+            Assert.Throws<TargetInvocationException>(() => Check("Goblin", 2, 20));
+            Assert.Throws<TargetInvocationException>(() => Check("Kraken", 1, 20));
+            Assert.Throws<TargetInvocationException>(() => Check("Kraken", 2, 10));
+            response.resourceGoldCost = 39;
+            Assert.Throws<TargetInvocationException>(() => Check("Kraken", 2, 20));
+        }
+
+        [Test]
         public void SceneBackHandler_ClosesDetailWithoutBeginningSceneNavigation()
         {
             var menu = _scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<GlobalSettingsMenuController>(true)).Single();
@@ -216,16 +333,21 @@ namespace Project333.Tests.EditMode
 
         [TestCase("firebolt")]
         [TestCase("RPG")]
+        [TestCase("Firewall")]
+        [TestCase("FireSpear")]
         [TestCase("WhitePhosphorusGrenade")]
         [TestCase("TimedBomb")]
         [TestCase("BiochemicalBomb")]
+        [TestCase("ReboundingQi")]
         public void CurrentDetail_ShowsUpgradedSpellDamage(string cardId)
         {
             var record = JsonCardDefinitionDatabase.FromJson(Resources.Load<TextAsset>("Project333/Data/cards").text).Cards.Single(c => c.Id == cardId);
             var model = Model(cardId, 3);
+            var expectedDamage = (record.Damage + 6).ToString();
             var damage = model.StatCells.Single(cell => cell.Label.StartsWith("피해량", StringComparison.Ordinal));
-            Assert.That(damage.Value, Is.EqualTo((record.Damage + 6).ToString()), "User 2026-12-11: +1/+2/+3 damage, summed; Lv.3 total +6.");
-            Assert.That(model.EffectText, Does.Contain("효과 (기본 수치)"));
+            Assert.That(damage.Value, Is.EqualTo(expectedDamage), "User 2026-12-11: +1/+2/+3 damage, summed; Lv.3 total +6.");
+            Assert.That(model.EffectText, Does.Contain(expectedDamage).And.Not.Contain("효과 (기본 수치)"),
+                "User 2026-12-28: spell effect text reflects the upgraded damage directly without '(기본 수치)'.");
             Assert.That(model.AffiliationLine, Does.Not.Contain("·"));
         }
 
