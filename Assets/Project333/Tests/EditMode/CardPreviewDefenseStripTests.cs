@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using Project333.Runtime.Presentation.Battle;
+using UnityEditor;
 using UnityEngine;
 
 namespace Project333.Tests.EditMode
@@ -13,7 +14,15 @@ namespace Project333.Tests.EditMode
         {
             var sprite = Resources.Load<Sprite>(resourcePath);
             Assert.That(sprite, Is.Not.Null, resourcePath);
-            Assert.That(sprite.texture.filterMode, Is.EqualTo(FilterMode.Point), "Pixel-art icon should stay crisp.");
+            Assert.That(sprite.texture.width, Is.EqualTo(128), resourcePath);
+            Assert.That(sprite.texture.height, Is.EqualTo(128), resourcePath);
+            Assert.That(sprite.texture.filterMode, Is.EqualTo(FilterMode.Trilinear),
+                "Power-of-two defense icons use Trilinear + MipMaps so 18-21px downscales stay clean.");
+            var importer = AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(sprite.texture)) as TextureImporter;
+            Assert.That(importer, Is.Not.Null, resourcePath);
+            Assert.That(importer.mipmapEnabled, Is.True, resourcePath);
+            Assert.That(importer.alphaIsTransparency, Is.True, resourcePath);
+            Assert.That(importer.textureCompression, Is.EqualTo(TextureImporterCompression.Uncompressed), resourcePath);
         }
 
         [Test]

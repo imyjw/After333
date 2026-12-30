@@ -220,17 +220,42 @@ namespace Project333.Tests.EditMode
             return Rect.MinMaxRect(bottomLeft.x, bottomLeft.y, topRight.x, topRight.y);
         }
 
-        [TestCase(AccountWalletView.TicketResourcePath)]
-        [TestCase(AccountWalletView.GoldResourcePath)]
-        public void WalletSprite_IsFullRectUncompressedPixelSprite(string resourcePath)
+        [TestCase(AccountWalletView.TicketResourcePath, FilterMode.Point, false)]
+        [TestCase(AccountWalletView.GoldResourcePath, FilterMode.Trilinear, true)]
+        public void WalletSprite_IsFullRectUncompressedPixelSprite(string resourcePath, FilterMode expectedFilter, bool expectedMipmaps)
         {
             var sprite = Resources.Load<Sprite>(resourcePath);
             Assert.That(sprite, Is.Not.Null);
             Assert.That(sprite.rect.size, Is.EqualTo(new Vector2(128f, 128f)));
             var path = AssetDatabase.GetAssetPath(sprite);
             var importer = (TextureImporter)AssetImporter.GetAtPath(path);
-            Assert.That(importer.filterMode, Is.EqualTo(FilterMode.Point));
-            Assert.That(importer.mipmapEnabled, Is.False);
+            Assert.That(importer.filterMode, Is.EqualTo(expectedFilter));
+            Assert.That(importer.mipmapEnabled, Is.EqualTo(expectedMipmaps));
+            Assert.That(importer.alphaIsTransparency, Is.True);
+            Assert.That(importer.textureCompression, Is.EqualTo(TextureImporterCompression.Uncompressed));
+        }
+
+        [TestCase("Project333/BattleUI/ResourceIcons/Mana", 128, 128)]
+        [TestCase("Project333/BattleUI/ResourceIcons/Qi", 128, 128)]
+        [TestCase("Project333/BattleUI/ResourceIcons/Power", 128, 128)]
+        [TestCase("Project333/BattleUI/ResourceIcons/ServerGoldIcon128", 128, 128)]
+        [TestCase("Project333/BattleUI/ResourceIcons/ServerGoldIcon256", 256, 256)]
+        [TestCase("Project333/BattleUI/StatIcons/PhysicalDefense", 128, 128)]
+        [TestCase("Project333/BattleUI/StatIcons/MagicDefense", 128, 128)]
+        [TestCase("Project333/Localization/CardResourceIconsAtlas", 768, 128)]
+        public void ResourceIconTextures_UseCleanUncompressedTrilinearMipmaps(string resourcePath, int expectedWidth, int expectedHeight)
+        {
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            Assert.That(tex, Is.Not.Null, "Missing resource icon texture: " + resourcePath);
+            Assert.That(tex.width, Is.EqualTo(expectedWidth));
+            Assert.That(tex.height, Is.EqualTo(expectedHeight));
+            var path = AssetDatabase.GetAssetPath(tex);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            Assert.That(importer, Is.Not.Null);
+            Assert.That(importer.filterMode, Is.EqualTo(FilterMode.Trilinear));
+            Assert.That(importer.mipmapEnabled, Is.True);
+            Assert.That(importer.alphaIsTransparency, Is.True);
+            Assert.That(importer.npotScale, Is.EqualTo(TextureImporterNPOTScale.None));
             Assert.That(importer.textureCompression, Is.EqualTo(TextureImporterCompression.Uncompressed));
         }
 

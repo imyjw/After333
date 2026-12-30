@@ -96,9 +96,10 @@ namespace Project333.Editor
                 importer.ReadTextureSettings(settings);
                 settings.spriteMeshType = SpriteMeshType.FullRect;
                 importer.SetTextureSettings(settings);
-                importer.filterMode = FilterMode.Point;
+                var isGold = name.StartsWith("ServerGoldIcon", StringComparison.Ordinal);
+                importer.filterMode = isGold ? FilterMode.Trilinear : FilterMode.Point;
                 importer.wrapMode = TextureWrapMode.Clamp;
-                importer.mipmapEnabled = false;
+                importer.mipmapEnabled = isGold;
                 importer.alphaIsTransparency = true;
                 importer.npotScale = TextureImporterNPOTScale.None;
                 importer.textureCompression = TextureImporterCompression.Uncompressed;
