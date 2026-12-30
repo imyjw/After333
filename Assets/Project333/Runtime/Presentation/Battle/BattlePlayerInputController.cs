@@ -2903,6 +2903,11 @@ namespace Project333.Runtime.Presentation.Battle
                 return SupereruptionRules.CanCast(battleState, PlayerId.Player);
             }
 
+            if (IsMayhemDefinition(definition))
+            {
+                return MayhemRules.CanCast(battleState);
+            }
+
             return !IsHuanShuDefinition(definition) ||
                    HuanShuRules.CanCast(battleState, PlayerId.Player);
         }
@@ -2931,6 +2936,12 @@ namespace Project333.Runtime.Presentation.Battle
         {
             return definition is ScriptedSpellCardDefinition scriptedSpell &&
                    string.Equals(scriptedSpell.EffectId, SupereruptionRules.EffectId, StringComparison.Ordinal);
+        }
+
+        private static bool IsMayhemDefinition(CardDefinition definition)
+        {
+            return definition is ScriptedSpellCardDefinition scriptedSpell &&
+                   string.Equals(scriptedSpell.EffectId, MayhemRules.EffectId, StringComparison.Ordinal);
         }
 
         private static bool IsHuanShuDefinition(CardDefinition definition)
@@ -2993,6 +3004,9 @@ namespace Project333.Runtime.Presentation.Battle
                         return true;
                     case DisarmRules.EffectId:
                         isLegal = DisarmRules.IsLegalTarget(battleState, PlayerId.Player, targetOwnerId, targetCoord);
+                        return true;
+                    case PrimordialQiRules.EffectId:
+                        isLegal = PrimordialQiRules.IsLegalTarget(battleState, PlayerId.Player, targetOwnerId, targetCoord);
                         return true;
                 }
             }

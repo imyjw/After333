@@ -138,6 +138,7 @@ namespace Project333.Runtime.Presentation.Startup
             _statusText = ResolveOrCreateText(_statusText, "StatusText", _panel, new Vector2(0f, -346f), new Vector2(780f, 64f), 22, After333Localization.T("login.default_status", DefaultStatus));
             ApplyConsentLayoutOnce();
             ApplyStyle();
+            NoticeTheme.Frame(_panel, _titleText);
             ApplyMode();
             SubscribeLanguageChanged();
             RefreshLocalizedLabels();
@@ -339,6 +340,14 @@ namespace Project333.Runtime.Presentation.Startup
         // The action button looks dimmed until both required boxes are ticked.
         private void ApplyActionReadiness()
         {
+            void Highlight(Toggle toggle)
+            {
+                if (toggle == null) return;
+                toggle.transform.parent.GetComponent<Image>().color = toggle.isOn
+                    ? new Color(.06f, .45f, .41f, .32f) : new Color(.14f, .21f, .3f, .32f);
+            }
+            Highlight(_termsToggle);
+            Highlight(_ageToggle);
             var ready = HasRequiredConsent;
             SetGroupAlpha(_googleButton, ready ? 1f : 0.55f);
             SetGroupAlpha(_continueButton, ready ? 1f : 0.55f);
@@ -402,6 +411,8 @@ namespace Project333.Runtime.Presentation.Startup
                 row.sizeDelta = new Vector2(780f, 56f);
             }
 
+            row.sizeDelta = new Vector2(780, 61);
+            row.anchoredPosition = new Vector2(0, y);
             // The whole row toggles its box (larger touch target); link words sit above it.
             var image = row.GetComponent<Image>();
             image.color = new Color(1f, 1f, 1f, 0f);
@@ -420,9 +431,12 @@ namespace Project333.Runtime.Presentation.Startup
         private static void BindRowToggle(RectTransform row, Toggle toggle)
         {
             var button = row.GetComponent<Button>();
+            var box = (RectTransform)toggle.transform.Find("Box");
+            box.sizeDelta = new Vector2(44, 44);
+            toggle.graphic.rectTransform.sizeDelta = new Vector2(28, 28);
             button.transition = Selectable.Transition.None;
             button.onClick.RemoveAllListeners();
-            button.onClick.AddListener(() => { if (toggle != null) toggle.isOn = !toggle.isOn; });
+            button.onClick.AddListener(() => { if (toggle != null && toggle.IsInteractable()) toggle.isOn = !toggle.isOn; });
         }
 
         private Toggle ResolveOrCreateToggle(Toggle current, RectTransform row)

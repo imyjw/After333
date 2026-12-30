@@ -1095,6 +1095,24 @@ namespace Project333.Runtime.Domain.Cards
         }
 
         /// <summary>
+        /// Directly reduces both MaxHp and CurrentHp to 1 (bypassing damage, defense, and Invincible)
+        /// and permanently increases BaseAttack by the HP lost.
+        /// </summary>
+        public int ApplyPrimordialQi(string sourceCardId)
+        {
+            if (IsSealbound || !IsAlive || CurrentHp <= 1)
+            {
+                return 0;
+            }
+
+            var hpReduced = CurrentHp - 1;
+            MaxHp = 1;
+            CurrentHp = 1;
+            ApplyCombatStatBuff(sourceCardId, attackBonus: hpReduced);
+            return hpReduced;
+        }
+
+        /// <summary>
         /// Restores attribution only; serialized combat stats have already been restored.
         /// Old snapshots without records retain an unattributed stat difference for the UI.
         /// </summary>

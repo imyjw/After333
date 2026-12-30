@@ -1,4 +1,7 @@
 using System.Reflection;
+using System.Collections;
+using UnityEditor.SceneManagement;
+using UnityEngine.TestTools;
 using NUnit.Framework;
 using Project333.Runtime.Presentation;
 using Project333.Runtime.Presentation.Settings;
@@ -7,6 +10,43 @@ using UnityEngine.UI;
 
 namespace Project333.Tests.EditMode
 {
+    public sealed class SettingsGearPlayModeTests
+    {
+        [UnityTearDown]
+        public IEnumerator TearDown()
+        {
+            if (Application.isPlaying) yield return new ExitPlayMode();
+        }
+
+        [UnityTest]
+        public IEnumerator GearOpensAfterRepeatedSetupAndDeferredDestruction()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            yield return new EnterPlayMode();
+            var root = new GameObject("Settings", typeof(RectTransform));
+            var menu = root.AddComponent<GlobalSettingsMenuController>();
+            var modal = root.transform.Find("SafeAreaRoot/ModalRoot");
+            var account = typeof(GlobalSettingsMenuController).GetField("_accountButton",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            var original = (Button)account.GetValue(menu);
+            // Awake creates the controls. Scene setup may request the same hierarchy again.
+            menu.EnsureEditableHierarchy();
+            yield return PlayerLoopFrames.Next(2);
+            var gear = (Button)typeof(GlobalSettingsMenuController).GetField("_gearButton",
+                BindingFlags.Instance | BindingFlags.NonPublic).GetValue(menu);
+            gear.onClick.Invoke();
+            Assert.That(modal.gameObject.activeSelf, Is.True);
+            Assert.That(original != null, Is.True);
+            Assert.That(account.GetValue(menu), Is.SameAs(original));
+            modal.Find("MainPanel/MainButtonStack/SettingsButton").GetComponent<Button>().onClick.Invoke();
+            Assert.That(modal.Find("AudioPanel").gameObject.activeSelf, Is.True);
+            menu.CloseMenu();
+            gear.onClick.Invoke();
+            Assert.That(modal.Find("MainPanel").gameObject.activeSelf, Is.True);
+            yield return new ExitPlayMode();
+        }
+    }
+
     public sealed class ClientBuildSettingsLabelTests
     {
         private GameObject _root;
@@ -63,8 +103,7 @@ namespace Project333.Tests.EditMode
             _panel.gameObject.SetActive(true);
             var stack = (RectTransform)_panel.Find("MainButtonStack");
             var buttons = stack.GetComponentsInChildren<Button>(true);
-            // 포기·게임 항복·설정·닉네임 변경·로그아웃·계정 삭제·게임 종료 (CC-20261209-02 / CC-20261210-01).
-            Assert.That(buttons.Length, Is.EqualTo(7));
+            Assert.That(buttons.Length, Is.EqualTo(9));
 
             Assert.That(label.text.Split('\n').Length, Is.EqualTo(3));
             Assert.That(label.preferredHeight, Is.GreaterThan(0f));
@@ -82,7 +121,9 @@ namespace Project333.Tests.EditMode
             AssertButtonsAboveLabel(stack, buttons, labelBounds, "Battle", "SurrenderButton", "SettingsButton", "QuitButton");
             AssertButtonsAboveLabel(stack, buttons, labelBounds, "Draft", "AbandonRunButton", "SettingsButton", "QuitButton");
             AssertButtonsAboveLabel(stack, buttons, labelBounds, "GameStart",
-                "SettingsButton", "NicknameButton", "LogoutButton", "DeleteAccountButton", "QuitButton");
+                "SettingsButton", "AccountManagementButton", "QuitButton");
+            AssertButtonsAboveLabel(stack, buttons, labelBounds, "Account",
+                "NicknameButton", "LogoutButton", "DeleteAccountButton", "AccountBack");
         }
 
         private void AssertButtonsAboveLabel(RectTransform stack, Button[] buttons, Rect labelBounds, string sceneName, params string[] visibleNames)
@@ -97,6 +138,7 @@ namespace Project333.Tests.EditMode
                 .Invoke(_controller, null);
             Canvas.ForceUpdateCanvases();
             LayoutRebuilder.ForceRebuildLayoutImmediate(stack);
+            labelBounds = BoundsIn(_panel, EnsureLabel().rectTransform);
             foreach (var button in buttons)
             {
                 if (!button.gameObject.activeSelf) continue;
@@ -128,27 +170,78 @@ namespace Project333.Tests.EditMode
         public void MainPanel_UsesNoticeThemeDialogStyleForPanelAndButtons()
         {
             var panelImage = _panel.GetComponent<Image>();
-            Assert.That(panelImage.color, Is.EqualTo(NoticeTheme.PanelColor));
-            Assert.That(panelImage.GetComponent<Outline>()?.enabled, Is.True);
+            Assert.That(panelImage.sprite, Is.SameAs(SettingsGrimoireTheme.WoodFrame));
+            Assert.That(panelImage.type, Is.EqualTo(Image.Type.Sliced));
+            Assert.That(panelImage.color, Is.EqualTo(Color.white));
+            Assert.That(_panel.Find("ParchmentPage")?.GetComponent<Image>()?.sprite, Is.SameAs(SettingsGrimoireTheme.ParchmentPage));
+            Assert.That(_panel.Find("HeaderPlaque")?.GetComponent<Image>()?.sprite, Is.SameAs(SettingsGrimoireTheme.HeaderPlaque));
+            Assert.That(_panel.Find("HeaderCrest")?.GetComponent<Image>()?.sprite, Is.SameAs(SettingsGrimoireTheme.HeaderCrest));
 
             var title = _panel.Find("TitleText").GetComponent<Text>();
             Assert.That(title.fontSize, Is.EqualTo(36));
-            Assert.That(title.color, Is.EqualTo(new Color(.96f, .97f, .99f, 1)));
+            Assert.That(title.color, Is.EqualTo(SettingsGrimoireTheme.InkDark));
 
-            foreach (var buttonName in new[] { "CloseButton", "MainButtonStack/SurrenderButton", "MainButtonStack/SettingsButton", "MainButtonStack/LogoutButton", "MainButtonStack/QuitButton" })
+            var expectedButtons = new[]
+            {
+                ("CloseButton", SettingsGrimoireTheme.CloseButtonSprite, SettingsGrimoireTheme.IvoryText),
+                ("MainButtonStack/SurrenderButton", SettingsGrimoireTheme.ButtonCrimson, SettingsGrimoireTheme.IvoryText),
+                ("MainButtonStack/SettingsButton", SettingsGrimoireTheme.ButtonEmerald, SettingsGrimoireTheme.IvoryText),
+                ("MainButtonStack/LogoutButton", SettingsGrimoireTheme.ButtonParchment, SettingsGrimoireTheme.InkDark),
+                ("MainButtonStack/QuitButton", SettingsGrimoireTheme.ButtonParchment, SettingsGrimoireTheme.InkDark),
+            };
+            foreach (var (buttonName, expectedSprite, expectedLabelColor) in expectedButtons)
             {
                 var button = _panel.Find(buttonName).GetComponent<Button>();
                 var image = button.GetComponent<Image>();
-                Assert.That(image.color, Is.EqualTo(NoticeTheme.PanelColor), buttonName);
-                Assert.That(image.GetComponent<Outline>()?.enabled, Is.True, buttonName);
+                Assert.That(image.sprite, Is.SameAs(expectedSprite), buttonName);
+                Assert.That(image.color, Is.EqualTo(Color.white), buttonName);
                 var label = button.GetComponentInChildren<Text>(true);
-                Assert.That(label.color, Is.EqualTo(new Color(.96f, .97f, .99f, 1)), buttonName);
+                Assert.That(label.color, Is.EqualTo(expectedLabelColor), buttonName);
             }
 
             var abandonButton = _panel.Find("MainButtonStack/AbandonRunButton").GetComponent<Button>();
             Assert.That(abandonButton.transform.GetSiblingIndex(), Is.EqualTo(0));
-            Assert.That(abandonButton.GetComponent<Image>().color, Is.EqualTo(new Color(0.65f, 0.055f, 0.045f, 1f)));
-            Assert.That(abandonButton.GetComponentInChildren<Text>(true).text, Is.EqualTo("포기"));
+            Assert.That(abandonButton.GetComponent<Image>().sprite, Is.SameAs(SettingsGrimoireTheme.ButtonCrimson));
+            Assert.That(abandonButton.GetComponentInChildren<Text>(true).text, Is.EqualTo("런 포기"));
+        }
+
+        [Test]
+        public void AudioPanel_UsesGothicParchmentHeader_PlainBrassBarSliders_AndRowIcons()
+        {
+            var audioPanel = (RectTransform)_root.transform.Find("SafeAreaRoot/ModalRoot/AudioPanel");
+            Assert.That(audioPanel, Is.Not.Null);
+            Assert.That(audioPanel.GetComponent<Image>().sprite, Is.SameAs(SettingsGrimoireTheme.WoodFrame));
+            Assert.That(audioPanel.Find("ParchmentPage")?.GetComponent<Image>()?.sprite, Is.SameAs(SettingsGrimoireTheme.ParchmentPage));
+            Assert.That(audioPanel.Find("HeaderPlaque")?.GetComponent<Image>()?.sprite, Is.SameAs(SettingsGrimoireTheme.HeaderPlaque));
+            Assert.That(audioPanel.Find("SectionDivider")?.GetComponent<Image>()?.sprite, Is.SameAs(SettingsGrimoireTheme.ParchmentDivider));
+
+            var generalTab = audioPanel.Find("GeneralTab").GetComponent<Button>();
+            var logTab = audioPanel.Find("LogTab").GetComponent<Button>();
+            Assert.That(generalTab.GetComponent<Image>().sprite, Is.SameAs(SettingsGrimoireTheme.TabActive));
+            Assert.That(logTab.GetComponent<Image>().sprite, Is.SameAs(SettingsGrimoireTheme.TabInactive));
+
+            foreach (var sliderName in new[] { "MasterVolumeSlider", "MusicVolumeSlider", "EffectsVolumeSlider" })
+            {
+                var slider = audioPanel.Find(sliderName).GetComponent<Slider>();
+                Assert.That(slider.transform.Find("Background").GetComponent<Image>().sprite, Is.SameAs(SettingsGrimoireTheme.SliderTrack), sliderName);
+                Assert.That(slider.fillRect.GetComponent<Image>().sprite, Is.SameAs(SettingsGrimoireTheme.SliderFill), sliderName);
+                Assert.That(slider.handleRect.GetComponent<Image>().sprite, Is.SameAs(SettingsGrimoireTheme.SliderHandle), sliderName);
+            }
+
+            foreach (var iconName in new[]
+            {
+                "RowIcon_MasterVolume", "RowIcon_MusicVolume", "RowIcon_EffectsVolume",
+                "RowIcon_Language", "RowIcon_Vibration", "RowIcon_FrameRate",
+                "RowIcon_CombatLogWindow", "RowIcon_CombatLogFont", "RowIcon_CombatLogOpacity"
+            })
+            {
+                var icon = audioPanel.Find(iconName)?.GetComponent<Image>();
+                Assert.That(icon, Is.Not.Null, iconName);
+                Assert.That(icon.sprite, Is.Not.Null, iconName);
+                Assert.That(icon.raycastTarget, Is.False, iconName);
+            }
+
+            Assert.That(audioPanel.Find("BackButton").GetComponent<Image>().sprite, Is.SameAs(SettingsGrimoireTheme.ButtonCrimson));
         }
     }
 }

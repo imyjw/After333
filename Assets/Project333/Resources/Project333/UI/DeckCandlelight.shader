@@ -3,6 +3,7 @@ Shader "Project333/UI/DeckCandlelight"
     Properties
     {
         [PerRendererData] _MainTex ("Deck background", 2D) = "white" {}
+        _PhaseOffset ("Phase Offset", Float) = 0
     }
     SubShader
     {
@@ -15,10 +16,11 @@ Shader "Project333/UI/DeckCandlelight"
             #pragma vertex vert
             #pragma fragment frag
             #pragma target 3.0
-            #pragma multi_compile_local __ DRAFT_TACTICAL_MAP
+            #pragma multi_compile_local __ DRAFT_TACTICAL_MAP DECK_BOTTOM_CANDLE
             #include "UnityCG.cginc"
 
             sampler2D _MainTex;
+            float _PhaseOffset;
             struct Output
             {
                 float4 position : SV_POSITION;
@@ -35,11 +37,11 @@ Shader "Project333/UI/DeckCandlelight"
                 return o;
             }
 
-            // Wick x/y and flame height in 1672 x 941 artwork pixels, origin top left.
+            // Wick x/y and flame height in artwork pixels, origin top left.
             void flame(float2 p, float3 wick, inout float2 shift, inout float light)
             {
                 float2 d = p - wick.xy;
-                float phase = wick.x * 0.23;
+                float phase = wick.x * 0.23 + _PhaseOffset;
                 float t = _Time.y;
                 float pulse = 0.65 * sin(t * 4.1 + phase) + 0.35 * sin(t * 9.7 - phase);
                 float sway = 1.35 * sin(t * 3.2 - phase) + 0.65 * sin(t * 7.3 + phase);
@@ -54,13 +56,21 @@ Shader "Project333/UI/DeckCandlelight"
 
             half4 frag(Output i) : SV_Target
             {
+                #if defined(DECK_BOTTOM_CANDLE)
+                const float2 size = float2(176, 163);
+                #else
                 const float2 size = float2(1672, 941);
+                #endif
                 float2 p = float2(i.uv.x, 1.0 - i.uv.y) * size;
                 float2 shift = 0;
                 float light = 0;
                 #if defined(DRAFT_TACTICAL_MAP)
                 UNITY_BRANCH if (p.y > 65 && p.y < 172 && (p.x < 120 || p.x > 1550))
                     flame(p, p.x < 120 ? float3(76,141,36) : float3(1596,141,40), shift, light);
+                #elif defined(DECK_BOTTOM_CANDLE)
+                flame(p, float3(53,47,23), shift, light);
+                flame(p, float3(92,76,21), shift, light);
+                flame(p, float3(122,100,16), shift, light);
                 #else
                 UNITY_BRANCH if (p.y > 130 && p.y < 260 && (p.x < 160 || p.x > 1520))
                 {
@@ -68,16 +78,9 @@ Shader "Project333/UI/DeckCandlelight"
                     flame(p, left ? float3(73,188,22) : float3(1603,182,19), shift, light);
                     flame(p, left ? float3(111,222,17) : float3(1565,217,16), shift, light);
                 }
-                UNITY_BRANCH if (p.y > 770 && ((p.x > 155 && p.x < 315) || (p.x > 1080 && p.x < 1240)))
-                {
-                    bool left = p.x < 315;
-                    flame(p, left ? float3(201,825,23) : float3(1126,832,25), shift, light);
-                    flame(p, left ? float3(240,854,21) : float3(1167,859,20), shift, light);
-                    flame(p, left ? float3(270,878,16) : float3(1196,882,16), shift, light);
-                }
                 #endif
                 half4 c = tex2D(_MainTex, i.uv + float2(shift.x, -shift.y) / size);
-                c.rgb = saturate(c.rgb * (1.0 + 0.12 * light) + float3(0.026, 0.010, 0.002) * light);
+                c.rgb = saturate(c.rgb * (1.0 + 0.12 * light) + float3(0.026, 0.010, 0.002) * light * c.a);
                 return c * i.color;
             }
             ENDCG

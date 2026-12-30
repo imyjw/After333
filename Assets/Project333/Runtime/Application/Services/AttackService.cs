@@ -191,6 +191,220 @@ namespace Project333.Runtime.Application.Services
             }
         }
 
+        /// <summary>
+        /// Executes a single forced normal attack for cards like Mayhem (아수라장):
+        /// reuses full normal combat resolution (counterattack, defense, shielder, piercing, multi-hit,
+        /// lifesteal, purify, hiding crit & reveal, kill passives, weapon durability, deaths/revivals/end)
+        /// while skipping trap triggers, attack resource costs (ManaCannon), and RemainingAttacksThisTurn consumption.
+        /// </summary>
+        internal static BattleForcedAttackStep ExecuteForcedAttack(
+            BattleState battleState,
+            string sourceEffectId,
+            OccupantState attacker,
+            PlayerId defenderOwnerId,
+            TileCoord targetCoord,
+            Func<int, int> randomIndexSelector)
+        {
+            if (battleState == null || attacker == null)
+            {
+                return null;
+            }
+
+            var defenderBoard = battleState.GetBoard(defenderOwnerId);
+            var defender = defenderBoard?.GetOccupant(targetCoord);
+            if (defender == null || !defender.IsAlive)
+            {
+                return null;
+            }
+
+            var attackerOwnerId = attacker.OwnerId;
+            var attackerCoord = attacker.Position;
+            var attackerRuntimeId = attacker.RuntimeId;
+            var attackerCardId = attacker.CardId;
+            var attackerWeaponCardId = attacker.EquippedWeaponCardId;
+            var attackerAttackType = attacker.AttackType;
+            var attackerDamageType = attacker.DamageType;
+
+            var declaredTargetRuntimeId = defender.RuntimeId;
+            var declaredTargetCardId = defender.CardId;
+            var shielderInfo = ShielderService.ResolveForNormalAttack(defenderBoard, targetCoord, attacker);
+            var travelTarget = shielderInfo.IsProtected ? shielderInfo.Shielder : defender;
+            var travelTargetCoord = travelTarget.Position;
+            var travelTargetRuntimeId = travelTarget.RuntimeId;
+            var travelTargetCardId = travelTarget.CardId;
+            var travelTargetWeaponCardId = travelTarget.EquippedWeaponCardId;
+
+            // Snapshot living occupants before this single forced attack to identify exact deaths from this step.
+            var beforeOccupants = new Dictionary<string, (PlayerId OwnerId, TileCoord Coord, string CardId)>(StringComparer.Ordinal);
+            foreach (var owner in new[] { PlayerId.Player, PlayerId.AI })
+            {
+                var board = battleState.GetBoard(owner);
+                if (board == null) continue;
+                foreach (var occ in board.EnumerateOccupants())
+                {
+                    if (occ != null && occ.IsAlive && !string.IsNullOrEmpty(occ.RuntimeId))
+                    {
+                        beforeOccupants[occ.RuntimeId] = (owner, occ.Position, occ.CardId);
+                    }
+                }
+            }
+
+            var popupStartIndex = battleState.ValuePopupEvents.Count;
+
+            // Capture Hiding once for this entire forced attack, then reveal before resolving combat
+            // so subsequent Mayhem attackers can immediately target this newly revealed unit.
+            var isCritical = attacker.IsHiding;
+            attacker.RevealHiding();
+
+            var combatResult = ResolveCombat(
+                battleState,
+                defenderBoard,
+                targetCoord,
+                attacker,
+                defender,
+                isCritical);
+
+            var killedOtherUnitCount = CountDefeatedOtherUnits(attacker, combatResult.AffectedDefenders);
+            var shouldReenterAssassinHiding = ShouldReenterKillHiding(attacker, killedOtherUnitCount);
+            ResolveMasterAssassinKillGold(battleState, attacker, killedOtherUnitCount);
+
+            var counterattacker = combatResult.Counterattacker;
+            var counterKilledOtherUnitCount = CountCounterattackDefeatedOtherUnits(counterattacker, attacker);
+            var shouldCounterattackerReenterHiding = ShouldReenterKillHiding(
+                counterattacker,
+                counterKilledOtherUnitCount);
+            ResolveMasterAssassinKillGold(battleState, counterattacker, counterKilledOtherUnitCount);
+
+            ResolveHeroAttackKillBonus(attacker, combatResult.AffectedDefenders, randomIndexSelector);
+            ZombieInfectionService.ResolveAttackInfections(
+                battleState, attacker, combatResult.AffectedDefenders, combatResult.Counterattacker);
+
+            ConsumeEquippedWeaponDurability(battleState, attacker);
+            if (combatResult.Counterattacker != null)
+            {
+                ConsumeEquippedWeaponDurability(battleState, combatResult.Counterattacker);
+            }
+
+            OccupantDestructionService.ResolveDefeatedOccupants(battleState);
+
+            if (shouldReenterAssassinHiding && attacker.IsAlive && !attacker.EffectsSuppressed)
+            {
+                attacker.ReenterHiding();
+            }
+
+            if (shouldCounterattackerReenterHiding &&
+                counterattacker != null &&
+                counterattacker.IsAlive &&
+                !counterattacker.EffectsSuppressed)
+            {
+                counterattacker.ReenterHiding();
+            }
+
+            if (StealthBomberRules.ShouldReenterHidingAfterAttack(attacker, defender))
+            {
+                attacker.ReenterHiding();
+            }
+
+            // Extract exact popups and per-target outcomes produced by this forced attack step.
+            var stepPopups = new List<BattleValuePopupEvent>();
+            var attackerTookDamage = false;
+            var attackerRevivalDeath = false;
+            var defenderImpacts = new Dictionary<string, (PlayerId OwnerId, TileCoord Coord, string CardId, bool TookDamage, bool Died)>(StringComparer.Ordinal);
+
+            for (var i = popupStartIndex; i < battleState.ValuePopupEvents.Count; i++)
+            {
+                var popup = battleState.ValuePopupEvents[i];
+                if (popup == null) continue;
+                stepPopups.Add(popup);
+
+                if (!popup.IsHealing && !popup.IsBlocked && !popup.IsInvinciblePrevented)
+                {
+                    var isRevivalLethal = popup.HpBefore > 0 && popup.HpAfter <= 0;
+                    if (string.Equals(popup.RuntimeId, attackerRuntimeId, StringComparison.Ordinal))
+                    {
+                        attackerTookDamage = true;
+                        if (isRevivalLethal) attackerRevivalDeath = true;
+                    }
+                    else if (!string.IsNullOrEmpty(popup.RuntimeId))
+                    {
+                        if (defenderImpacts.TryGetValue(popup.RuntimeId, out var existing))
+                        {
+                            defenderImpacts[popup.RuntimeId] = (
+                                existing.OwnerId, existing.Coord, existing.CardId,
+                                true, existing.Died || isRevivalLethal);
+                        }
+                        else
+                        {
+                            var cardId = beforeOccupants.TryGetValue(popup.RuntimeId, out var info)
+                                ? info.CardId : string.Empty;
+                            defenderImpacts[popup.RuntimeId] = (
+                                popup.OwnerId, popup.Coord, cardId,
+                                true, isRevivalLethal);
+                        }
+                    }
+                }
+            }
+
+            // Detect removals / deaths (occupant no longer at tile or dead Master).
+            var attackerBoard = battleState.GetBoard(attackerOwnerId);
+            var attackerAfter = attackerBoard?.GetOccupant(attackerCoord);
+            var attackerDied = attackerRevivalDeath ||
+                               attackerAfter == null ||
+                               !ReferenceEquals(attackerAfter, attacker) ||
+                               !attacker.IsAlive;
+
+            foreach (var kv in beforeOccupants)
+            {
+                var rtId = kv.Key;
+                if (string.Equals(rtId, attackerRuntimeId, StringComparison.Ordinal)) continue;
+                var info = kv.Value;
+                var occAfter = battleState.GetBoard(info.OwnerId)?.GetOccupant(info.Coord);
+                var died = occAfter == null ||
+                           !string.Equals(occAfter.RuntimeId, rtId, StringComparison.Ordinal) ||
+                           !occAfter.IsAlive;
+                if (!died) continue;
+
+                if (defenderImpacts.TryGetValue(rtId, out var existing))
+                {
+                    defenderImpacts[rtId] = (existing.OwnerId, existing.Coord, existing.CardId, existing.TookDamage, true);
+                }
+                else
+                {
+                    defenderImpacts[rtId] = (info.OwnerId, info.Coord, info.CardId, false, true);
+                }
+            }
+
+            var outcomes = new List<BattleForcedAttackTargetOutcome>(defenderImpacts.Count);
+            foreach (var kv in defenderImpacts)
+            {
+                var v = kv.Value;
+                outcomes.Add(new BattleForcedAttackTargetOutcome(v.OwnerId, v.Coord, kv.Key, v.CardId, v.TookDamage, v.Died));
+            }
+
+            return new BattleForcedAttackStep(
+                sourceEffectId,
+                attackerOwnerId,
+                attackerCoord,
+                attackerRuntimeId,
+                attackerCardId,
+                attackerWeaponCardId,
+                attackerAttackType,
+                attackerDamageType,
+                defenderOwnerId,
+                targetCoord,
+                declaredTargetRuntimeId,
+                declaredTargetCardId,
+                travelTargetCoord,
+                travelTargetRuntimeId,
+                travelTargetCardId,
+                travelTargetWeaponCardId,
+                combatResult.Counterattacker != null,
+                attackerTookDamage,
+                attackerDied,
+                stepPopups,
+                outcomes);
+        }
+
         private static void ConsumeEquippedWeaponDurability(BattleState battleState, OccupantState occupant)
         {
             if (occupant == null || !occupant.TryConsumeWeaponDurability(out var brokenWeapon) || brokenWeapon == null)
@@ -272,14 +486,20 @@ namespace Project333.Runtime.Application.Services
                 gained));
         }
 
-        private void ResolveHeroAttackKillBonus(OccupantState attacker, IReadOnlyCollection<OccupantState> affectedDefenders)
+        private void ResolveHeroAttackKillBonus(OccupantState attacker, IReadOnlyCollection<OccupantState> affectedDefenders) =>
+            ResolveHeroAttackKillBonus(attacker, affectedDefenders, _randomIndexSelector);
+
+        private static void ResolveHeroAttackKillBonus(
+            OccupantState attacker,
+            IReadOnlyCollection<OccupantState> affectedDefenders,
+            Func<int, int> randomIndexSelector)
         {
             if (!HeroRules.IsHero(attacker) || !attacker.IsAlive || attacker.EffectsSuppressed) return;
             // Resolve before destruction effects: only direct attack victims qualify, once per occupant.
             foreach (var defeated in affectedDefenders)
             {
                 if (defeated.IsAlive || defeated.Kind == OccupantKind.Master || defeated.OwnerId == attacker.OwnerId) continue;
-                var roll = _randomIndexSelector(2);
+                var roll = randomIndexSelector(2);
                 if (roll < 0 || roll > 1) throw new InvalidOperationException("Hero stat selector returned an invalid index.");
                 if (roll == 0) attacker.ApplyCombatStatBuff(HeroRules.CardId, attackBonus: HeroRules.GrowthAmount);
                 else attacker.ApplyCombatStatBuff(HeroRules.CardId, maxHpBonus: HeroRules.GrowthAmount);

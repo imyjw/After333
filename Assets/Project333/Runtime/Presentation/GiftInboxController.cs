@@ -1,4 +1,5 @@
 using System;
+using Project333.Runtime.Presentation.Draft;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -113,6 +114,7 @@ namespace Project333.Runtime.Presentation.Startup
             var modalExists = transform.Find("SafeAreaRoot/GiftModal") != null;
             _modalRoot = Rect("GiftModal", _safeAreaRoot);
             Stretch(_modalRoot);
+            if (IsOpen) canvas.sortingOrder = NoticeTheme.StartPopupOrder;
             var backdrop = Button("Backdrop", _modalRoot, string.Empty, new Color(0, 0, 0, 0.72f));
             Stretch((RectTransform)backdrop.transform);
             backdrop.onClick.RemoveListener(Close);
@@ -124,6 +126,7 @@ namespace Project333.Runtime.Presentation.Startup
             Image(_panel, PanelColor);
             Outline(_panel.gameObject);
             _titleLabel = Label("Title", _panel, After333Localization.T("gift.title"), 38, Gold);
+            NoticeTheme.Frame(_panel, _titleLabel);
             Place(_titleLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(600f, 55f), new Vector2(32f, -22f));
             _summary = Label("Summary", _panel, "", 22, new Color(0.65f, 0.78f, 0.79f));
             Place(_summary.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(750f, 36f), new Vector2(34f, -80f));
@@ -294,7 +297,7 @@ namespace Project333.Runtime.Presentation.Startup
         {
             if (IsTutorialPracticeMode) return;
             EnsureAccountScope();
-            _modalRoot.gameObject.SetActive(true);
+            ShowModal();
             if (!_scope.IsAuthenticated)
             {
                 _status.text = After333Localization.T("gift.login_required");
@@ -303,7 +306,19 @@ namespace Project333.Runtime.Presentation.Startup
             }
             if (_claimingId == null) _ = RefreshAsync(false);
         }
-        public void Close() { if (_modalRoot != null) _modalRoot.gameObject.SetActive(false); }
+        private void ShowModal()
+        {
+            _modalRoot.gameObject.SetActive(true);
+            _modalRoot.SetAsLastSibling();
+            GetComponent<Canvas>().sortingOrder = NoticeTheme.StartPopupOrder;
+        }
+
+        public void Close()
+        {
+            if (_modalRoot == null) return;
+            _modalRoot.gameObject.SetActive(false);
+            GetComponent<Canvas>().sortingOrder = 29990;
+        }
         public bool IsOpen => _modalRoot != null && _modalRoot.gameObject.activeSelf;
         private void LoadMore() { if (!string.IsNullOrEmpty(_nextCursor)) _ = RefreshAsync(true); }
         private void Refresh() => _ = RefreshAsync(false);
@@ -463,7 +478,10 @@ namespace Project333.Runtime.Presentation.Startup
         private void BuildRows()
         {
             if (_content == null) return;
+            float offset = _content.anchoredPosition.y;
             ClearRows();
+            if (!_loading && !_items.Any(gift => !gift.IsClaimed) && string.IsNullOrEmpty(_status.text))
+                _status.text = After333Localization.T("gift.empty");
             foreach (var gift in _items.Where(x => !x.IsClaimed))
             {
                 var row = Rect("Gift_" + gift.ResolvedGiftId, _content);
@@ -476,7 +494,12 @@ namespace Project333.Runtime.Presentation.Startup
                 layout.childForceExpandHeight = false;
                 Label("Title", row, gift.ResolvedTitle, 28, Gold);
                 if (!string.IsNullOrWhiteSpace(gift.ResolvedMessage)) Label("Message", row, gift.ResolvedMessage, 23, new Color(0.88f, 0.92f, 0.91f));
-                Label("Dates", row, BuildDateText(gift), 19, new Color(0.59f, 0.74f, 0.75f));
+                bool soon = gift.CanClaim && DateTimeOffset.TryParse(gift.ResolvedExpiresAtUtc,
+                    CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var expiry)
+                    && expiry > DateTimeOffset.UtcNow && expiry <= DateTimeOffset.UtcNow.AddHours(24);
+                var date = BuildDateText(gift);
+                Label("Dates", row, soon ? After333Localization.T("gift.soon") + "   " + date : date,
+                    20, soon ? new Color(1, .65f, .34f) : new Color(.68f, .79f, .82f));
                 var footer = Rect("Footer", row);
                 var horizontal = footer.gameObject.AddComponent<HorizontalLayoutGroup>();
                 horizontal.spacing = 20f;
@@ -484,9 +507,7 @@ namespace Project333.Runtime.Presentation.Startup
                 horizontal.childForceExpandWidth = false;
                 horizontal.childForceExpandHeight = false;
                 horizontal.childAlignment = TextAnchor.MiddleLeft;
-                var attachments = Label("Attachments", footer, BuildAttachmentText(gift), 25, Gold);
-                var attachmentLayout = attachments.gameObject.AddComponent<LayoutElement>();
-                attachmentLayout.flexibleWidth = 1f;
+                BuildRewards(footer, gift);
                 var label = _claimingId == gift.ResolvedGiftId
                     ? After333Localization.T("gift.claiming")
                     : gift.IsClaimed
@@ -505,6 +526,54 @@ namespace Project333.Runtime.Presentation.Startup
                 claim.onClick.AddListener(() => Claim(id));
             }
             LayoutRebuilder.ForceRebuildLayoutImmediate(_content);
+            var viewport = (RectTransform)_content.parent;
+            var scroll = viewport.GetComponentInParent<ScrollRect>();
+            if (scroll != null) scroll.StopMovement();
+            _content.anchoredPosition = new Vector2(0, Mathf.Clamp(offset, 0, Mathf.Max(0, _content.rect.height - viewport.rect.height)));
+        }
+
+        private void BuildRewards(RectTransform footer, GiftInboxItemDto gift)
+        {
+            var rewards = Rect("Attachments", footer);
+            var group = rewards.gameObject.AddComponent<VerticalLayoutGroup>();
+            group.childControlHeight = group.childControlWidth = true;
+            group.childForceExpandHeight = false;
+            group.spacing = 6;
+            rewards.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+            RectTransform Row(string name)
+            {
+                var row = Rect(name, rewards);
+                var flow = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+                flow.childAlignment = TextAnchor.MiddleLeft;
+                flow.childForceExpandWidth = false;
+                flow.childControlWidth = flow.childControlHeight = true;
+                flow.spacing = 12;
+                return row;
+            }
+            void Reward(RectTransform row, LobbyArt.Mark mark, string text, Color tint)
+            {
+                var icon = Rect(mark.ToString(), row);
+                var image = Image(icon, tint);
+                image.sprite = LobbyArt.Icon(mark);
+                image.preserveAspect = true;
+                var size = icon.gameObject.AddComponent<LayoutElement>();
+                size.minHeight = size.preferredHeight = size.minWidth = size.preferredWidth = 40;
+                Label("Amount" + mark, row, text, 24, Gold);
+            }
+            if (gift.ResolvedTickets > 0 || gift.ResolvedResourceGold > 0 || gift.ResolvedStardust > 0)
+            {
+                var currency = Row("Currency");
+                if (gift.ResolvedTickets > 0) Reward(currency, LobbyArt.Mark.Ticket, gift.ResolvedTickets.ToString("N0"), Color.white);
+                if (gift.ResolvedResourceGold > 0) Reward(currency, LobbyArt.Mark.Coin, gift.ResolvedResourceGold.ToString("N0"), Gold);
+                if (gift.ResolvedStardust > 0) Reward(currency, LobbyArt.Mark.Shard, gift.ResolvedStardust.ToString("N0"), Color.yellow);
+            }
+            int index = 0;
+            foreach (var pack in gift.ResolvedCardPacks)
+            {
+                if (pack == null || pack.ResolvedQuantity <= 0 || string.IsNullOrWhiteSpace(pack.ResolvedPackId)) continue;
+                Reward(Row("Pack" + index++), LobbyArt.Mark.Pack, After333Localization.Tf("gift.reward_pack",
+                    FormatGiftPackLabel(pack.ResolvedPackId), pack.ResolvedQuantity.ToString("N0")), Color.white);
+            }
         }
 
         public static string BuildAttachmentText(GiftInboxItemDto gift)
@@ -651,7 +720,7 @@ namespace Project333.Runtime.Presentation.Startup
             _items.Clear();
             _items.AddRange(gifts ?? Array.Empty<GiftInboxItemDto>());
             _unclaimedCount = unclaimedCount;
-            _modalRoot.gameObject.SetActive(true);
+            ShowModal();
             _status.text = string.Empty;
             BuildRows();
             RefreshHeader();

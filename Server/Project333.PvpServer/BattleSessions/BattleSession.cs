@@ -645,9 +645,17 @@ public sealed partial class BattleSession
                             ResolveUntargetedSpellEffectToken(command.CardId, actorRuntimeId, resourceEventCountBefore)));
                     AppendMovedOccupantEvents(battleEvents, beforeSnapshot, afterSnapshot);
 
-                    AppendValuePopupEvents(battleEvents, command.ActorId);
-                    AppendRemovedOccupantEvents(battleEvents, beforeSnapshot, afterSnapshot,
-                        suppressPendingRevival: command.CardId == EarthquakeRules.CardId || command.CardId == MeteorRules.CardId || command.CardId == FireSpearRules.CardId);
+                    if (command.CardId == MayhemRules.CardId &&
+                        _battleFlowController.CurrentBattleState?.ForcedAttackSteps.Count > 0)
+                    {
+                        AppendForcedAttackStepEvents(battleEvents, command.ActorId, afterSnapshot);
+                    }
+                    else
+                    {
+                        AppendValuePopupEvents(battleEvents, command.ActorId);
+                        AppendRemovedOccupantEvents(battleEvents, beforeSnapshot, afterSnapshot,
+                            suppressPendingRevival: command.CardId == EarthquakeRules.CardId || command.CardId == MeteorRules.CardId || command.CardId == FireSpearRules.CardId);
+                    }
 
                     AppendBattleEndedEventIfNeeded(battleEvents);
                     break;
@@ -1917,12 +1925,20 @@ public sealed partial class BattleSession
 
                 AppendMovedOccupantEvents(battleEvents, beforeSnapshot, afterSnapshot);
 
-                AppendValuePopupEvents(battleEvents, actorDto);
-                AppendRemovedOccupantEvents(
-                    battleEvents,
-                    beforeSnapshot,
-                    afterSnapshot,
-                    suppressPendingRevival: castScriptedSpellCommand.CardId == EarthquakeRules.CardId || castScriptedSpellCommand.CardId == MeteorRules.CardId || castScriptedSpellCommand.CardId == FireSpearRules.CardId);
+                if (castScriptedSpellCommand.CardId == MayhemRules.CardId &&
+                    _battleFlowController.CurrentBattleState?.ForcedAttackSteps.Count > 0)
+                {
+                    AppendForcedAttackStepEvents(battleEvents, actorDto, afterSnapshot);
+                }
+                else
+                {
+                    AppendValuePopupEvents(battleEvents, actorDto);
+                    AppendRemovedOccupantEvents(
+                        battleEvents,
+                        beforeSnapshot,
+                        afterSnapshot,
+                        suppressPendingRevival: castScriptedSpellCommand.CardId == EarthquakeRules.CardId || castScriptedSpellCommand.CardId == MeteorRules.CardId || castScriptedSpellCommand.CardId == FireSpearRules.CardId);
+                }
 
                 AppendBattleEndedEventIfNeeded(battleEvents);
                 break;
@@ -2572,6 +2588,127 @@ public sealed partial class BattleSession
         AppendAreaSpellEffectEvents(battleEvents, battleState, battleState.ValuePopupEvents.Count, ref areaEventIndex, redDragonTurnEndOnly: true);
         AppendTimedBombCountdownEvents(battleEvents, battleState, battleState.ValuePopupEvents.Count, ref countdownEventIndex);
         AppendAreaSpellEffectEvents(battleEvents, battleState, battleState.ValuePopupEvents.Count, ref areaEventIndex);
+        battleState.ClearTimedBombCountdownEvents();
+        battleState.ClearAreaSpellEffectEvents();
+        battleState.ClearValuePopupEvents();
+    }
+
+    private void AppendForcedAttackStepEvents(
+        List<BattleEventDto> battleEvents,
+        PlayerIdDto fallbackSourceOwnerId,
+        ServerBattleSnapshot afterSnapshot)
+    {
+        var battleState = _battleFlowController?.CurrentBattleState;
+        if (battleEvents == null || battleState == null)
+        {
+            return;
+        }
+
+        var emittedRemovals = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var step in battleState.ForcedAttackSteps)
+        {
+            if (step == null) continue;
+
+            battleEvents.Add(new BattleEventDto
+            {
+                EventType = BattleEventType.AttackStarted,
+                EffectId = step.SourceEffectId,
+                SourceOwnerId = ToDtoPlayerId(step.AttackerOwnerId),
+                SourceCoord = ToServerTileCoord(step.AttackerCoord),
+                TargetOwnerId = ToDtoPlayerId(step.DefenderOwnerId),
+                TargetCoord = ToServerTileCoord(step.DeclaredTargetCoord),
+                TargetCoords = step.TravelTargetCoord != step.DeclaredTargetCoord
+                    ? new[] { ToServerTileCoord(step.TravelTargetCoord) }.ToList()
+                    : new(),
+                RuntimeId = step.AttackerRuntimeId,
+                CardId = step.AttackerCardId,
+                SourceRuntimeId = step.AttackerRuntimeId,
+                SourceCardId = step.AttackerCardId,
+                TargetRuntimeId = step.DeclaredTargetRuntimeId,
+                TargetCardId = step.DeclaredTargetCardId,
+                AttackType = step.AttackerAttackType,
+                DamageType = step.AttackerDamageType,
+                Message = "MayhemAttackStarted"
+            });
+
+            foreach (var valuePopupEvent in step.ValuePopupEvents)
+            {
+                if (valuePopupEvent == null || !valuePopupEvent.HasPresentationValue) continue;
+                battleEvents.Add(new BattleEventDto
+                {
+                    EventType = valuePopupEvent.IsInvinciblePrevented
+                        ? BattleEventType.InvinciblePrevented
+                        : valuePopupEvent.IsHealing
+                            ? BattleEventType.HealingApplied
+                            : BattleEventType.DamageApplied,
+                    SourceOwnerId = valuePopupEvent.Cause == BattleValueChangeCause.Unknown
+                        ? fallbackSourceOwnerId
+                        : ToDtoPlayerId(valuePopupEvent.SourceOwnerId),
+                    TargetOwnerId = ToDtoPlayerId(valuePopupEvent.OwnerId),
+                    TargetCoord = ToServerTileCoord(valuePopupEvent.Coord),
+                    RuntimeId = valuePopupEvent.RuntimeId ?? string.Empty,
+                    SourceRuntimeId = valuePopupEvent.SourceRuntimeId ?? string.Empty,
+                    SourceCardId = valuePopupEvent.SourceCardId ?? string.Empty,
+                    TargetRuntimeId = valuePopupEvent.RuntimeId ?? string.Empty,
+                    TargetCardId = string.Empty,
+                    Amount = valuePopupEvent.Amount,
+                    HpBefore = valuePopupEvent.HpBefore,
+                    HpAfter = valuePopupEvent.HpAfter,
+                    IsCritical = valuePopupEvent.IsCritical,
+                    IsEndureTriggered = valuePopupEvent.IsEndureTriggered,
+                    IsBlocked = valuePopupEvent.IsBlocked,
+                    TriggerIndex = valuePopupEvent.TriggerIndex,
+                    TriggerCount = valuePopupEvent.TriggerCount,
+                    DamageType = valuePopupEvent.DamageType,
+                    ValueCause = valuePopupEvent.Cause,
+                    Message = valuePopupEvent.IsInvinciblePrevented
+                        ? "InvinciblePrevented"
+                        : valuePopupEvent.IsHealing
+                            ? $"HealingApplied {valuePopupEvent.Amount}"
+                            : $"DamageApplied {valuePopupEvent.Amount}"
+                });
+            }
+
+            if (step.AttackerDied &&
+                !string.IsNullOrEmpty(step.AttackerRuntimeId) &&
+                afterSnapshot?.FindByRuntimeId(step.AttackerRuntimeId) == null &&
+                emittedRemovals.Add(step.AttackerRuntimeId))
+            {
+                battleEvents.Add(new BattleEventDto
+                {
+                    EventType = BattleEventType.OccupantRemoved,
+                    SourceOwnerId = ToDtoPlayerId(step.AttackerOwnerId),
+                    TargetOwnerId = ToDtoPlayerId(step.AttackerOwnerId),
+                    TargetCoord = ToServerTileCoord(step.AttackerCoord),
+                    RuntimeId = step.AttackerRuntimeId,
+                    CardId = step.AttackerCardId,
+                    TargetRuntimeId = step.AttackerRuntimeId,
+                    TargetCardId = step.AttackerCardId,
+                    Message = $"OccupantRemoved {step.AttackerCardId}"
+                });
+            }
+
+            foreach (var outcome in step.DefenderOutcomes)
+            {
+                if (outcome == null || !outcome.Died || string.IsNullOrEmpty(outcome.RuntimeId)) continue;
+                if (afterSnapshot?.FindByRuntimeId(outcome.RuntimeId) != null) continue;
+                if (!emittedRemovals.Add(outcome.RuntimeId)) continue;
+
+                battleEvents.Add(new BattleEventDto
+                {
+                    EventType = BattleEventType.OccupantRemoved,
+                    SourceOwnerId = ToDtoPlayerId(step.AttackerOwnerId),
+                    TargetOwnerId = ToDtoPlayerId(outcome.OwnerId),
+                    TargetCoord = ToServerTileCoord(outcome.Coord),
+                    RuntimeId = outcome.RuntimeId,
+                    CardId = outcome.CardId,
+                    TargetRuntimeId = outcome.RuntimeId,
+                    TargetCardId = outcome.CardId,
+                    Message = $"OccupantRemoved {outcome.CardId}"
+                });
+            }
+        }
+
         battleState.ClearTimedBombCountdownEvents();
         battleState.ClearAreaSpellEffectEvents();
         battleState.ClearValuePopupEvents();
@@ -3726,7 +3863,43 @@ public sealed partial class BattleSession
             candidate?.EventType == BattleEventType.TurnStarted);
         var timerExpiredEvent = battleEvents.FirstOrDefault(candidate =>
             candidate?.EventType == BattleEventType.TurnTimerExpired);
-        if (attackEvent != null)
+        if (spellEvent != null && spellEvent.CardId == MayhemRules.CardId)
+        {
+            AppendSpellCombatLogs(spellEvent, battleEvents, beforeSnapshot);
+            var stepEvents = new List<BattleEventDto>();
+            BattleEventDto? currentStepAttack = null;
+            for (var i = 0; i < battleEvents.Count; i++)
+            {
+                var ev = battleEvents[i];
+                if (ev == null) continue;
+                if (ev.EventType == BattleEventType.AttackStarted)
+                {
+                    if (currentStepAttack != null)
+                    {
+                        AppendAttackCombatLogs(currentStepAttack, stepEvents, beforeSnapshot);
+                    }
+                    currentStepAttack = ev;
+                    stepEvents.Clear();
+                    stepEvents.Add(ev);
+                }
+                else if (currentStepAttack != null &&
+                         (ev.EventType == BattleEventType.DamageApplied ||
+                          ev.EventType == BattleEventType.HealingApplied ||
+                          ev.EventType == BattleEventType.InvinciblePrevented ||
+                          ev.EventType == BattleEventType.OccupantRemoved))
+                {
+                    stepEvents.Add(ev);
+                }
+            }
+            if (currentStepAttack != null)
+            {
+                AppendAttackCombatLogs(currentStepAttack, stepEvents, beforeSnapshot);
+            }
+            AppendHeroGrowthCombatLogs(beforeSnapshot, afterSnapshot);
+            AppendWeaponCombatLogs(beforeSnapshot);
+            AppendResourceChangeCombatLogs(beforeSnapshot);
+        }
+        else if (attackEvent != null)
         {
             AppendAttackCombatLogs(attackEvent, battleEvents, beforeSnapshot);
             AppendHeroGrowthCombatLogs(beforeSnapshot, afterSnapshot);

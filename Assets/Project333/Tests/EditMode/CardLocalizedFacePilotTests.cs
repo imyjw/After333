@@ -401,7 +401,7 @@ namespace Project333.Tests.EditMode
 
             Assert.IsEmpty(errors, report);
             Assert.IsEmpty(warnings, report);
-            Assert.AreEqual(126, After333Localization.GetRegisteredCardIds().Count, "All 125 active cards + Master should be registered.");
+            Assert.AreEqual(128, After333Localization.GetRegisteredCardIds().Count, "All 127 active cards + Master should be registered.");
         }
 
         [Test]
@@ -409,7 +409,7 @@ namespace Project333.Tests.EditMode
         {
             var image = CreateTestCardImage(768f, 1024f);
             var ids = After333Localization.GetRegisteredCardIds();
-            Assert.AreEqual(126, ids.Count);
+            Assert.AreEqual(128, ids.Count);
 
             var issues = new List<string>();
             var languages = new[] { GameLanguage.Korean, GameLanguage.English };

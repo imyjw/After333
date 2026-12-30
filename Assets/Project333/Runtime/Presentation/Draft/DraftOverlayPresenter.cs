@@ -178,9 +178,7 @@ namespace Project333.Runtime.Presentation.Draft
         {
             After333Localization.LanguageChanged -= HandleLanguageChanged;
             FirstRealDeckBuildingGuide.NotifyHidden(this);
-            if (_candlelight == null) return;
-            if (UnityEngine.Application.isPlaying) Destroy(_candlelight);
-            else DestroyImmediate(_candlelight);
+            DestroyCandlelightMaterials();
         }
 
         private void HandleLanguageChanged(GameLanguage _)
@@ -1152,6 +1150,8 @@ namespace Project333.Runtime.Presentation.Draft
             }
 
             LayoutRebuilder.ForceRebuildLayoutImmediate(_optionsRoot);
+            var cardBottomFromBottom = (optionCenterY - (cardHeight * scale * 0.5f)) - rootRect.yMin;
+            ApplyBottomCandleLayout(layoutScale, rootRect, deckPanelLeft, cardBottomFromBottom);
         }
 
         private void ApplyResponsiveChromeLayout(float layoutScale, Rect rootRect)

@@ -305,6 +305,7 @@ namespace Project333.Runtime.Presentation.Battle
             {
                 "Hero" => "용사",
                 "Daehwandan" => "대환단",
+                PrimordialQiRules.CardId => PrimordialQiRules.DisplayName,
                 "BioEnhancer" => "생체 강화제",
                 "LifeInjector" => "라이프 인젝터",
                 "PlasmaShield" => "플라즈마 쉴드",

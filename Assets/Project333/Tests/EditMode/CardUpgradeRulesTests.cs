@@ -146,6 +146,8 @@ namespace Project333.Tests.EditMode
             "FormlessPoision",
             "IllusionArray",
             "Disarm",
+            "Mayhem",
+            "PrimordialQi",
         };
 
         // User 2026-12-12 (CC-20261212-07): target Lv.1/2/3 cost copies 3/13/33, gold 10/100/333, Stardust 3/33/333.

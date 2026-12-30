@@ -1034,6 +1034,17 @@ namespace Project333.Runtime.Application.Services
                         actions.Add(new AiAction(prio, new CastScriptedSpellCommand(card.CardId, PlayerId.AI, coord, runtimeId)));
                     }
             }
+            else if (card.EffectId == PrimordialQiRules.EffectId)
+            {
+                foreach (var coord in Coordinates)
+                {
+                    if (!PrimordialQiRules.IsLegalTarget(state, PlayerId.AI, PlayerId.AI, coord)) continue;
+                    var ally = state.AIBoard.GetOccupant(coord);
+                    if (useSmartPruning && ally.CurrentHp < 10) continue;
+                    var prio = useSmartPruning ? 82 + AllyBuffPriorityBonus(ally, card.EffectId) : 74;
+                    actions.Add(new AiAction(prio, new CastScriptedSpellCommand(card.CardId, PlayerId.AI, coord, runtimeId)));
+                }
+            }
             else if (card.EffectId == StalactiteMilkRules.EffectId)
             {
                 foreach (var coord in Coordinates)
@@ -1155,6 +1166,27 @@ namespace Project333.Runtime.Application.Services
                 }
                 var flashPrio = useSmartPruning && (hasHidden || (hasReadyAiAttacker && hasHeavyCounter)) ? 106 : 84;
                 actions.Add(new AiAction(flashPrio, new CastScriptedSpellCommand(card.CardId, runtimeId)));
+            }
+            else if (card.EffectId == MayhemRules.EffectId)
+            {
+                if (!MayhemRules.CanCast(state)) return;
+                if (useSmartPruning)
+                {
+                    var enemyUnits = 0;
+                    var allyUnits = 0;
+                    foreach (var occ in state.PlayerBoard.EnumerateOccupants())
+                        if (occ != null && occ.IsAlive && occ.Kind == OccupantKind.Unit) enemyUnits++;
+                    foreach (var occ in state.AIBoard.EnumerateOccupants())
+                        if (occ != null && occ.IsAlive && occ.Kind == OccupantKind.Unit) allyUnits++;
+                    // Avoid wasting 4 gold on an empty board where only Masters slap each other.
+                    if (enemyUnits == 0 && allyUnits == 0) return;
+                    var prio = enemyUnits > allyUnits ? 90 : 66;
+                    actions.Add(new AiAction(prio, new CastScriptedSpellCommand(card.CardId, runtimeId)));
+                }
+                else
+                {
+                    actions.Add(new AiAction(78, new CastScriptedSpellCommand(card.CardId, runtimeId)));
+                }
             }
             else if (card.EffectId == ClosedDoorTrainingRules.EffectId)
             {
@@ -1280,6 +1312,13 @@ namespace Project333.Runtime.Application.Services
                 if (ally.CurrentHp >= 45) bonus += 4;
                 else if (ally.CurrentHp >= 25) bonus += 2;
                 else if (ally.CurrentHp <= 10) bonus -= 3;
+            }
+            else if (effectId == PrimordialQiRules.EffectId)
+            {
+                if (!ally.HasSummoningSickness && !ally.CannotAttack && ally.RemainingAttacksThisTurn > 0) bonus += 4;
+                if (ally.IsHiding || ally.AttackType == AttackType.Ranged || ally.HasActiveFlying || ally.HasActivePiercing || hits >= 2) bonus += 3;
+                if (ally.CurrentHp >= 40) bonus += 3;
+                else if (ally.CurrentHp >= 20) bonus += 1;
             }
             return Math.Max(-4, Math.Min(8, bonus));
         }

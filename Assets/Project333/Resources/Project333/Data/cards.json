@@ -191,7 +191,6 @@
       "effectId": "nuclear",
       "damage": 100,
       "effectText": "(사용 즉시) 상대방 전장 전체에 고정 데미지 100을 입힌다. 사용 당시 상대 전장에 있는 유닛(마스터 포함)에 영구 낙진 +1중첩. 양쪽 턴 시작마다 중첩당 고정 피해 10.",
-      "specialEffectText": "낙진: 양쪽 턴 시작마다 중첩당 고정 피해 10을 받는다.",
       "damageType": "Fixed"
     },
     {
@@ -461,7 +460,6 @@
       "chargeTileFootprint": "None",
       "cost": { "qi": 3 },
       "effectText": "상대방 유닛 하나에게 환술을 영구적으로 부여합니다. 그 유닛이 일반 공격할 때마다 공격 대상이 무작위로 변경됩니다.",
-      "specialEffectText": "환술: 일반 공격 대상이 무작위로 변경됩니다.",
       "damageType": "None",
       "damage": 0,
       "effectId": "huan_shu"
@@ -535,7 +533,6 @@
       "chargeTileFootprint": "None",
       "cost": { "mana": 4 },
       "effectText": "5*1타일을 선택한다. 즉시 및 다음 2턴 시작 시, 선택한 타일에 마법 데미지를 입힌다.",
-      "specialEffectText": "5*1타일을 선택한다. 즉시 및 다음 2턴 시작 시, 선택한 타일에 마법 데미지를 입힌다.",
       "damageType": "Magic",
       "damage": 15,
       "effectId": "firewall",
@@ -883,7 +880,6 @@
       "chargeTileFootprint": "None",
       "cost": { "power": 3 },
       "effectText": "사용 후 세 번째 턴 시작 시 상대방 타일 전체에 33 물리 데미지",
-      "specialEffectText": "3턴 후 발동",
       "damageType": "Physical",
       "damage": 33,
       "effectId": "timed_bomb",
@@ -900,7 +896,6 @@
       "chargeTileFootprint": "None",
       "cost": { "power": 4, "gold": 1 },
       "effectText": "상대방의 선택한 4X2 타일에 다음 4번의 전역 턴 시작마다 20 고정 데미지를 입힌다.",
-      "specialEffectText": "4턴 지속",
       "damageType": "Fixed",
       "damage": 20,
       "effectId": "biochemical_bomb",
@@ -2541,6 +2536,42 @@
       "races": [ "Human" ],
       "canMove": true,
       "hasRush": true
+    },
+    {
+      "id": "Mayhem",
+      "displayName": "아수라장",
+      "definitionType": "ScriptedSpell",
+      "rarity": "Rare",
+      "includeInDraft": true,
+      "includeInRewards": false,
+      "affiliation": "Neutral",
+      "chargeTileFootprint": "None",
+      "cost": { "gold": 4 },
+      "effectText": "전장의 모든 유닛들이 무작위 소환물을 공격한다.",
+      "specialEffectText": "",
+      "effectId": "mayhem",
+      "damage": 0,
+      "damageType": "None",
+      "triggerCount": 0,
+      "effectAmount": 0
+    },
+    {
+      "id": "PrimordialQi",
+      "displayName": "선천진기",
+      "definitionType": "ScriptedSpell",
+      "rarity": "Uncommon",
+      "includeInDraft": true,
+      "includeInRewards": false,
+      "affiliation": "Murim",
+      "chargeTileFootprint": "None",
+      "cost": { "qi": 4 },
+      "effectText": "선택한 내 인간족 유닛의 HP를 1로 만들고, 줄어든 HP만큼 공격력을 높인다.",
+      "specialEffectText": "",
+      "effectId": "primordial_qi",
+      "damage": 0,
+      "damageType": "None",
+      "triggerCount": 0,
+      "effectAmount": 0
     }
   ]
 }

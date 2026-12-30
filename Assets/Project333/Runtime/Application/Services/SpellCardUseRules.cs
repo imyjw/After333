@@ -41,6 +41,7 @@ namespace Project333.Runtime.Application.Services
                 case StarAbsorbingTomeRules.EffectId:
                 case FormlessPoisionRules.EffectId:
                 case DisarmRules.EffectId:
+                case PrimordialQiRules.EffectId:
                     return true;
                 default:
                     return false;

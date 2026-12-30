@@ -115,14 +115,56 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
+        public void SettingsTabs_BackAndPendingDeletion_KeepTheActiveLayer()
+        {
+            var root = Root("Settings");
+            var settings = root.AddComponent<GlobalSettingsMenuController>();
+            settings.EnsureEditableHierarchy();
+            settings.OpenMenu();
+            var modal = root.transform.Find("SafeAreaRoot/ModalRoot");
+            var audio = modal.Find("AudioPanel");
+            Call(settings, "OpenAudioSettings");
+            Assert.That(audio.Find("MasterVolumeSlider").gameObject.activeSelf, Is.True);
+            Assert.That(audio.Find("CombatLogHiddenButton").gameObject.activeSelf, Is.False);
+            audio.Find("LogTab").GetComponent<Button>().onClick.Invoke();
+            Assert.That(audio.Find("MasterVolumeSlider").gameObject.activeSelf, Is.False);
+            Assert.That(audio.Find("CombatLogHiddenButton").gameObject.activeSelf, Is.True);
+            Call(settings, "NavigateUp");
+            Assert.That(modal.Find("MainPanel").gameObject.activeSelf, Is.True);
+            Assert.That(audio.gameObject.activeSelf, Is.False);
+            Set(settings, "_deleting", true);
+            Call(settings, "ShowNotice", "계정 삭제", "처리 중");
+            Call(settings, "NavigateUp");
+            Call(settings, "AcceptConfirmation");
+            settings.CloseMenu();
+            Assert.That(modal.gameObject.activeSelf, Is.True);
+            Assert.That(modal.Find("ConfirmationPanel").gameObject.activeSelf, Is.True);
+            Assert.That(modal.Find("ConfirmationPanel/AcceptButton").gameObject.activeSelf, Is.False);
+            Set(settings, "_deleting", false);
+            Call(settings, "ShowNotice", "계정 삭제", "완료");
+            Assert.That(modal.Find("ConfirmationPanel/AcceptButton").gameObject.activeSelf, Is.True);
+        }
+
+        [Test]
         public void SettingsConfirmation_RetainsActionWithThemedDialog()
         {
             var root=Root("Settings");var settings=root.AddComponent<GlobalSettingsMenuController>();settings.EnsureEditableHierarchy();
-            var accepted=0;Call(settings,"ShowConfirmation","게임 종료","종료하시겠습니까?","종료",(Action)(()=>accepted++));
+            var accepted=0;Call(settings,"ShowConfirmation","게임 종료","종료하시겠습니까?","종료",(Action)(()=>accepted++),false,false);
             var panel=(RectTransform)typeof(GlobalSettingsMenuController).GetField("_confirmationPanel",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(settings);
             foreach(var text in panel.GetComponentsInChildren<Text>(true)) Assert.That(text.font,Is.SameAs(NoticeTheme.Font));
-            Assert.That(panel.GetComponent<Image>().color,Is.EqualTo(NoticeTheme.PanelColor));
+            Assert.That(panel.GetComponent<Image>().sprite,Is.SameAs(Project333.Runtime.Presentation.Settings.SettingsGrimoireTheme.WoodFrame));
+            Assert.That(panel.GetComponent<Image>().color,Is.EqualTo(Color.white));
+            Assert.That(panel.Find("ParchmentPage")?.GetComponent<Image>()?.sprite,Is.SameAs(Project333.Runtime.Presentation.Settings.SettingsGrimoireTheme.ParchmentPage));
+            Assert.That(panel.Find("HeaderPlaque")?.GetComponent<Image>()?.sprite,Is.SameAs(Project333.Runtime.Presentation.Settings.SettingsGrimoireTheme.HeaderPlaque));
             Call(settings,"AcceptConfirmation");Assert.That(accepted,Is.EqualTo(1));
+            Call(settings,"ShowNotice","안내",new string('가', 1000));
+            Assert.That(((RectTransform)panel.Find("AcceptButton")).anchoredPosition.x,Is.Zero);
+            Assert.That(panel.GetComponentInChildren<ScrollRect>(true).vertical,Is.True);
+            Call(settings,"ShowConfirmation","런 포기","종료하시겠습니까?","런 포기",(Action)(()=>accepted++),true,true);
+            Assert.That(panel.Find("RunRecord/RecordInset")?.GetComponent<Image>()?.sprite,Is.SameAs(Project333.Runtime.Presentation.Settings.SettingsGrimoireTheme.RecordInset));
+            Assert.That(panel.Find("RunRecord/Win").GetComponent<Image>().sprite,Is.Not.Null);
+            Assert.That(panel.Find("RunRecord/Loss").GetComponent<Image>().sprite,Is.Not.Null);
+            Assert.That(((RectTransform)panel.Find("AcceptButton")).anchoredPosition.x,Is.GreaterThan(0));
         }
     }
 }

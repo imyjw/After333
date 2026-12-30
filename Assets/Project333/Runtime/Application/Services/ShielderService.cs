@@ -21,11 +21,15 @@ namespace Project333.Runtime.Application.Services
                 throw new ArgumentNullException(nameof(attacker));
             }
 
-            return ResolveForNormalAttack(
+            var info = ResolveForNormalAttack(
                 board,
                 targetCoord,
                 attacker.AttackType,
                 attacker.HasActiveFlying);
+            // A Shielder attacking the ally directly behind it (e.g. under HuanShu or Mayhem) cannot shield against itself.
+            return info.IsProtected && ReferenceEquals(info.Shielder, attacker)
+                ? new ShielderInfo(info.OriginalTarget, info.OriginalTargetCoord, null, null)
+                : info;
         }
 
         public static ShielderInfo ResolveForNormalAttack(

@@ -1380,3 +1380,21 @@ These unresolved rules do not make the implemented Nuclear/Fallout or Magic Ampl
   - 내 마스터가 이미 무기를 장착 중이면 기존 무기 교체 규칙과 동일하게 내 기존 무기를 파괴(`BattleWeaponEventKind.Broken`, `wasReplaced: true`)하고 빼앗아 온 무기로 교체한다.
   - 상대 마스터가 무기를 장착하지 않은 상태라면 유물 수집가 소환 자체는 정상 진행되고 출정 효과만 발동 없이 넘어간다.
 - **연출 및 구현**: 상대 마스터의 무기는 파괴가 아니라 강탈(`BattleWeaponEventKind.Stolen`)이므로 상대 마스터에는 `WeaponBreakVfx`를 재생하지 않고, 상대 마스터에서 내 마스터로 황금·청록 빛줄기가 호를 그리며 이동하는 전용 **`WeaponStealVfx`**를 재생한다(단, 내 마스터의 기존 무기가 교체로 파괴될 때는 내 마스터 쪽에서 `WeaponBreakVfx`가 정상 재생). 구현: `RelicCollectorRules`, `DeployRules`, `OccupantState.EquipWeapon(EquippedWeaponState)`, `DeployEffectService.ResolveStealOpponentWeapon`, `WeaponStealVfx`, `WeaponBreakVfx`, `BattleScreenPresenter`, `BattleSession`.
+
+### 아수라장 (Mayhem, 2026-12-28)
+
+- **기본 정보**: 중립 레어 마법(`ScriptedSpell`, `effectId: "mayhem"`), 비용 골드 4, 대상 없음(위로 드래그 즉시 사용), 강화 불가, 드래프트 On · 랜덤 보상 Off. 문구: `전장의 모든 유닛들이 무작위 소환물을 공격한다.` (`All units on the battlefield attack a random summon.`).
+- **사용 조건**: 전장에 강제 공격 가능한 유닛·마스터가 1기 이상 있고, 그 공격자가 공격할 수 있는 합법 피격 대상이 1개 이상 있을 때만 사용할 수 있다(`MayhemRules.CanCast`).
+- **공격자 및 순서 규칙**:
+  - 시전 시점에 양쪽 전장에 살아 있는 **모든 일반 유닛과 마스터**를 모아 무작위 순서(Fisher–Yates)로 섞어 한 기씩 강제 일반 공격을 수행한다(건물은 공격자 제외).
+  - **소환 후유증**이나 **이번 턴에 이미 공격 횟수를 소모한 상태**여도 강제 공격에 참여하며, 아수라장 공격으로 원래 턴당 공격 횟수(`RemainingAttacksThisTurn`)를 소모하지 않는다.
+  - **스턴·빙결·방전·봉인·폐관수련(`CannotAttack`)** 및 **공격력 0 이하** 상태는 건너뛴다(앞선 공격의 반격·빙결 등으로 불가 상태가 되거나 사망한 경우에도 본인 차례에서 건너뜀).
+  - **마나 대포**처럼 공격 시 자원을 소모하는 유닛도 강제 공격이므로 자원 소모 없이 공격한다.
+  - 앞선 공격으로 새로 생성된 소환물(좀비 감염 등)은 시전 시점 명단에 없으므로 추가로 공격하지 않는다.
+  - 도중에 한쪽 마스터의 HP가 0 이하가 되면 즉시 전투를 종료하고 남은 공격을 중단한다.
+- **무작위 피격 대상 및 전투 규칙**:
+  - 피격 후보는 **양쪽 전장 전체의 살아 있는 유닛·마스터·건물**(전열 보호 무시)이며, **자기 자신·봉인(`IsSealbound`)·공격자 기준 상대 은신 유닛**은 제외한다(아군 은신 유닛은 포함).
+  - 은신 상태의 유닛이 아수라장으로 공격하면 치명타(×2)를 입히고 은신이 해제되며, 그 즉시 은신이 풀린 상태가 되므로 **이어지는 다음 순서 공격자의 무작위 피격 후보에는 방금 은신이 풀린 유닛도 포함**된다.
+  - 각 공격은 기존 일반 공격과 동일하게 근접 반격·방어력·쉴더(본인이 쉴더일 때 자기 뒤 아군 공격 시 자기 보호 제외)·관통·연타·흡혈·정화·처치 패시브(용사·살수·살문주·좀비)·마스터 공격/반격 시 무기 내구도 소모·스텔스 폭격기 건물 공격 후 재은신을 모두 적용한다.
+  - **공격 반응 트랩**(`트랩-리턴`, `미러 필드`, `반응 장갑`, `아이언 돔`)은 아수라장의 강제 공격에는 발동하지 않는다.
+- **연출 및 구현**: 로컬(플레이어·AI) 및 온라인 PvP 모두 `BattleForcedAttackStep` / 순차 `AttackStarted` 이벤트 묶음을 통해 각 유닛의 실제 공격 애니메이션(근접 돌진·원거리 투사체·피격·반격·피해 팝업·사망)을 순서대로 재생하고 전투 기록에 모든 공격을 기록한다. 구현: `MayhemRules`, `BattleForcedAttackStep`, `AttackService.ExecuteForcedAttack`, `SpellService.CastMayhem`, `ShielderService`, `BattleBootstrapper`, `BattleSession`, `BattlePlayerInputController`, `AiActionGenerator`, `AiMulliganPolicy`.

@@ -108,6 +108,12 @@ namespace Project333.Tests.EditMode
             Assert.That(banner.IsShowing, Is.False, "A dismissed message stays hidden for this run.");
             banner.Show("새 공지");
             Assert.That(banner.IsShowing, Is.True);
+            var message = new string('가', 96) + "\n" + new string('나', 103);
+            banner.Show(message);
+            var label = banner.transform.Find("Panel/Label").GetComponent<Text>();
+            Assert.That(label.text, Is.EqualTo("공지 · " + message));
+            Assert.That(label.resizeTextForBestFit, Is.False);
+            Assert.That(label.rectTransform.rect.height, Is.GreaterThanOrEqualTo(label.preferredHeight));
             banner.Show(string.Empty);
             Assert.That(banner.IsShowing, Is.False);
         }

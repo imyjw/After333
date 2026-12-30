@@ -112,6 +112,7 @@ namespace Project333.Runtime.Presentation.Startup
             if (IsTutorialPracticeMode || _isSavingNickname || !AccountSessionState.IsAuthenticated) return;
             if (!_nicknameRequired && !_nicknameChangeOpen) return;
 
+            string error = null;
             var wasChange = !_nicknameRequired;
             _isSavingNickname = true;
             _nicknameSetupView?.SetBusy(true);
@@ -138,7 +139,7 @@ namespace Project333.Runtime.Presentation.Startup
             {
                 Debug.LogWarning($"After333 nickname save failed: {ex.Message}");
                 if (this == null) return;
-                _nicknameSetupView?.ShowError(AccountErrorMessages.Describe(ex, AccountErrorContext.Nickname));
+                error = AccountErrorMessages.Describe(ex, AccountErrorContext.Nickname);
             }
             finally
             {
@@ -147,6 +148,8 @@ namespace Project333.Runtime.Presentation.Startup
                 {
                     _nicknameSetupView?.SetBusy(false);
                     RefreshUi();
+                    if (error != null && _nicknameSetupView != null && _nicknameSetupView.IsVisible)
+                        _nicknameSetupView.ShowError(error);
                 }
             }
         }

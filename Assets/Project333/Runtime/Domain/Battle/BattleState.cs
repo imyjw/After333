@@ -24,6 +24,7 @@ namespace Project333.Runtime.Domain.Battle
             ArmedTraps = new List<ArmedTrapState>();
             TrapEvents = new List<BattleTrapEvent>();
             WeaponEvents = new List<BattleWeaponEvent>();
+            ForcedAttackSteps = new List<BattleForcedAttackStep>();
             ValuePopupEvents = new List<BattleValuePopupEvent>();
             CardDrawEvents = new List<BattleCardDrawEvent>();
             DiscardedDrawEvents = new List<BattleCardDrawEvent>();
@@ -64,6 +65,8 @@ namespace Project333.Runtime.Domain.Battle
         public List<BattleTrapEvent> TrapEvents { get; }
 
         public List<BattleWeaponEvent> WeaponEvents { get; }
+
+        public List<BattleForcedAttackStep> ForcedAttackSteps { get; }
 
         public List<BattleValuePopupEvent> ValuePopupEvents { get; }
 
@@ -194,6 +197,13 @@ namespace Project333.Runtime.Domain.Battle
         public void RecordWeaponEvent(BattleWeaponEvent weaponEvent)
         {
             if (weaponEvent != null) WeaponEvents.Add(weaponEvent);
+        }
+
+        public void ClearForcedAttackSteps() => ForcedAttackSteps.Clear();
+
+        public void RecordForcedAttackStep(BattleForcedAttackStep step)
+        {
+            if (step != null) ForcedAttackSteps.Add(step);
         }
 
         public void ClearValuePopupEvents()

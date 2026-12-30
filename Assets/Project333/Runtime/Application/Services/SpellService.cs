@@ -492,6 +492,11 @@ namespace Project333.Runtime.Application.Services
                     CastKillingStar(battleState, casterId, cardId, definition, targetOwnerId, targetCoord, handCardRuntimeId);
                     return;
 
+                case PrimordialQiRules.EffectId:
+                    if (!hasTarget) throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+                    CastPrimordialQi(battleState, casterId, cardId, definition, targetOwnerId, targetCoord, handCardRuntimeId);
+                    return;
+
                 case StalactiteMilkRules.EffectId:
                     if (!hasTarget) throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
                     CastStalactiteMilk(battleState, casterId, cardId, definition, targetOwnerId, targetCoord, handCardRuntimeId);
@@ -608,6 +613,11 @@ namespace Project333.Runtime.Application.Services
                 case NuclearRules.EffectId:
                     if (hasTarget) throw new InvalidOperationException("Nuclear does not use a board target.");
                     CastNuclear(battleState, casterId, cardId, definition, handCardRuntimeId);
+                    return;
+
+                case MayhemRules.EffectId:
+                    if (hasTarget) throw new InvalidOperationException("Mayhem does not use a board target.");
+                    CastMayhem(battleState, casterId, cardId, definition, handCardRuntimeId);
                     return;
 
                 case TimedBombRules.EffectId:
@@ -1010,6 +1020,34 @@ namespace Project333.Runtime.Application.Services
             target.ApplyCombatStatBuff(BioEnhancerRules.CardId, attackBonus: bonus);
         }
 
+        private void CastPrimordialQi(BattleState battleState, PlayerId casterId, string cardId,
+            ScriptedSpellCardDefinition definition, PlayerId targetOwnerId, TileCoord targetCoord,
+            string handCardRuntimeId)
+        {
+            if (!PrimordialQiRules.IsLegalTarget(battleState, casterId, targetOwnerId, targetCoord))
+                throw new InvalidOperationException("사용 가능한 대상이 아닙니다.");
+            var target = battleState.GetBoard(targetOwnerId).GetOccupant(targetCoord);
+            ConsumeSpellCard(battleState.GetPlayer(casterId), cardId, definition.Cost, handCardRuntimeId);
+            var hpBefore = target.CurrentHp;
+            var hpReduced = target.ApplyPrimordialQi(PrimordialQiRules.CardId);
+            if (hpReduced > 0)
+            {
+                battleState.ValuePopupEvents.Add(new BattleValuePopupEvent(
+                    target.RuntimeId,
+                    target.OwnerId,
+                    target.Position,
+                    isHealing: false,
+                    amount: hpReduced,
+                    sourceOwnerId: casterId,
+                    sourceRuntimeId: string.Empty,
+                    sourceCardId: cardId,
+                    cause: BattleValueChangeCause.Spell,
+                    damageType: DamageType.None,
+                    hpBefore: hpBefore,
+                    hpAfter: target.CurrentHp));
+            }
+        }
+
         private void CastLifeInjector(BattleState battleState, PlayerId casterId, string cardId,
             ScriptedSpellCardDefinition definition, PlayerId targetOwnerId, TileCoord targetCoord,
             string handCardRuntimeId)
@@ -1167,6 +1205,104 @@ namespace Project333.Runtime.Application.Services
                     BattleValueChangeCause.Spell, DamageType.Physical, casterId, sourceCardId: cardId);
             }
             OccupantDestructionService.ResolveDefeatedOccupants(battleState);
+        }
+
+        private void CastMayhem(
+            BattleState battleState,
+            PlayerId casterId,
+            string cardId,
+            ScriptedSpellCardDefinition definition,
+            string handCardRuntimeId)
+        {
+            ValidateSpellCastPhase(battleState, casterId);
+            if (!MayhemRules.CanCast(battleState))
+            {
+                throw new InvalidOperationException("공격 가능한 대상이 없습니다.");
+            }
+
+            ConsumeSpellCard(battleState.GetPlayer(casterId), cardId, definition.Cost, handCardRuntimeId);
+
+            // Snapshot initial Units + Masters on both boards (newly created summons like Zombie infection do not join).
+            var participants = new List<OccupantState>();
+            foreach (var board in new[] { battleState.PlayerBoard, battleState.AIBoard })
+            {
+                if (board == null) continue;
+                foreach (var occupant in board.EnumerateOccupants())
+                {
+                    if (occupant != null &&
+                        occupant.IsAlive &&
+                        (occupant.Kind == OccupantKind.Unit || occupant.Kind == OccupantKind.Master))
+                    {
+                        participants.Add(occupant);
+                    }
+                }
+            }
+
+            // Uniform Fisher-Yates shuffle of attack order.
+            for (var i = participants.Count - 1; i > 0; i--)
+            {
+                var swapIndex = _randomRange(0, i + 1);
+                if (swapIndex < 0 || swapIndex > i)
+                {
+                    throw new InvalidOperationException("Mayhem random order selector returned an invalid index.");
+                }
+
+                var tmp = participants[i];
+                participants[i] = participants[swapIndex];
+                participants[swapIndex] = tmp;
+            }
+
+            var candidates = new List<OccupantState>();
+            for (var i = 0; i < participants.Count; i++)
+            {
+                if (battleState.IsEnded)
+                {
+                    break;
+                }
+
+                var attacker = participants[i];
+                if (attacker == null || !attacker.IsAlive)
+                {
+                    continue;
+                }
+
+                var attackerBoard = battleState.GetBoard(attacker.OwnerId);
+                if (attackerBoard == null || !ReferenceEquals(attackerBoard.GetOccupant(attacker.Position), attacker))
+                {
+                    continue;
+                }
+
+                if (!MayhemRules.CanParticipateAsAttacker(attacker))
+                {
+                    continue;
+                }
+
+                candidates.Clear();
+                MayhemRules.CollectRandomTargets(battleState, attacker, candidates);
+                if (candidates.Count == 0)
+                {
+                    continue;
+                }
+
+                var targetIndex = _randomRange(0, candidates.Count);
+                if (targetIndex < 0 || targetIndex >= candidates.Count)
+                {
+                    throw new InvalidOperationException("Mayhem random target selector returned an invalid index.");
+                }
+
+                var target = candidates[targetIndex];
+                var step = AttackService.ExecuteForcedAttack(
+                    battleState,
+                    MayhemRules.EffectId,
+                    attacker,
+                    target.OwnerId,
+                    target.Position,
+                    maxExclusive => _randomRange(0, maxExclusive));
+                if (step != null)
+                {
+                    battleState.RecordForcedAttackStep(step);
+                }
+            }
         }
 
         private void CastNuclear(

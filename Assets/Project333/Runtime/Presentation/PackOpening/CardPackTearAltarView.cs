@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Project333.Runtime.Application.Accounts;
 using Project333.Runtime.Infrastructure.Data;
 using Project333.Runtime.Presentation.Cards;
 using Project333.Runtime.Presentation.Localization;
@@ -28,6 +29,8 @@ namespace Project333.Runtime.Presentation.PackOpening
         public Sprite Artwork { get; }
         public bool IsNew { get; }
         public int CopyCountBefore { get; }
+        public int UpgradeLevelBefore { get; }
+        public bool IsUpgradeable { get; }
         public bool ConvertedToGold { get; }
         public long ConversionGold { get; }
 
@@ -39,7 +42,9 @@ namespace Project333.Runtime.Presentation.PackOpening
             bool isNew,
             int copyCountBefore,
             bool convertedToGold,
-            long conversionGold)
+            long conversionGold,
+            int upgradeLevelBefore = 0,
+            bool isUpgradeable = true)
         {
             CardId = string.IsNullOrWhiteSpace(cardId) ? "Unknown" : cardId.Trim();
             CardName = string.IsNullOrWhiteSpace(cardName) ? CardId : cardName.Trim();
@@ -47,6 +52,8 @@ namespace Project333.Runtime.Presentation.PackOpening
             Artwork = artwork;
             IsNew = isNew;
             CopyCountBefore = Math.Max(0, copyCountBefore);
+            UpgradeLevelBefore = Math.Max(0, upgradeLevelBefore);
+            IsUpgradeable = isUpgradeable;
             ConvertedToGold = convertedToGold;
             ConversionGold = Math.Max(0, conversionGold);
         }
@@ -1793,21 +1800,49 @@ namespace Project333.Runtime.Presentation.PackOpening
                 : CardPackVisualCatalog.RarityKorean(item.Rarity);
             slot.RarityText.color = CardPackVisualCatalog.RarityColor(item.Rarity);
 
+            ApplySlotStatusDisplay(slot, item);
+        }
+
+        public static string FormatSlotStatusText(CardPackOpenedDisplayItem item, out Color color)
+        {
+            if (item == null)
+            {
+                color = Color.white;
+                return string.Empty;
+            }
+
             if (item.ConvertedToGold && item.ConversionGold > 0)
             {
-                slot.StatusText.text = After333Localization.Tf("pack.slot_surplus", item.ConversionGold);
-                slot.StatusText.color = new Color(1f, 0.85f, 0.28f, 1f);
+                color = new Color(1f, 0.85f, 0.28f, 1f);
+                return After333Localization.Tf("pack.slot_surplus", item.ConversionGold);
             }
-            else if (item.IsNew)
+
+            if (item.IsNew)
             {
-                slot.StatusText.text = string.Empty;
-                slot.StatusText.color = new Color(1f, 0.90f, 0.36f, 1f);
+                color = new Color(1f, 0.90f, 0.36f, 1f);
+                return string.Empty;
             }
-            else
+
+            var copiesAfter = item.CopyCountBefore + 1;
+            if (item.IsUpgradeable &&
+                EconomyConfigState.TryGetNextUpgradeCost(item.UpgradeLevelBefore, out var upgradeCost) &&
+                upgradeCost.RequiredCopyCount > 0)
             {
-                slot.StatusText.text = After333Localization.Tf("pack.slot_owned", item.CopyCountBefore + 1);
-                slot.StatusText.color = new Color(0.80f, 0.92f, 1f, 1f);
+                color = copiesAfter >= upgradeCost.RequiredCopyCount
+                    ? new Color(0.56f, 0.96f, 0.58f, 1f)
+                    : new Color(0.80f, 0.92f, 1f, 1f);
+                return $"{copiesAfter}/{upgradeCost.RequiredCopyCount}";
             }
+
+            color = new Color(0.80f, 0.92f, 1f, 1f);
+            return After333Localization.Tf("pack.slot_owned", copiesAfter);
+        }
+
+        private static void ApplySlotStatusDisplay(RevealSlot slot, CardPackOpenedDisplayItem item)
+        {
+            if (slot?.StatusText == null) return;
+            slot.StatusText.text = FormatSlotStatusText(item, out var color);
+            slot.StatusText.color = color;
         }
 
         private void RebuildBatchGrid(IReadOnlyList<CardPackOpenedDisplayItem> items)
@@ -1926,12 +1961,7 @@ namespace Project333.Runtime.Presentation.PackOpening
                 }
                 if (slot.StatusText != null)
                 {
-                    if (slot.Item.ConvertedToGold && slot.Item.ConversionGold > 0)
-                        slot.StatusText.text = After333Localization.Tf("pack.slot_surplus", slot.Item.ConversionGold);
-                    else if (slot.Item.IsNew)
-                        slot.StatusText.text = string.Empty;
-                    else
-                        slot.StatusText.text = After333Localization.Tf("pack.slot_owned", slot.Item.CopyCountBefore + 1);
+                    ApplySlotStatusDisplay(slot, slot.Item);
                 }
             }
 

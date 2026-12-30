@@ -546,6 +546,87 @@ namespace Project333.Tests.EditMode
             }
         }
 
+        [Test]
+        public void SettingsGearButton_UsesCustomSettingsSpriteAndStartFrameAcrossAllSupportedScenes()
+        {
+            var scenePaths = new[]
+            {
+                "Assets/GameStart_VSlice.unity",
+                "Assets/Draft_VSlice.unity",
+                "Assets/DeckBuilding_VSlice.unity",
+                "Assets/Battle_VSlice.unity",
+                "Assets/OwnedCards_VSlice.unity",
+                "Assets/Shop_VSlice.unity",
+                "Assets/CardPackOpening_VSlice.unity"
+            };
+
+            foreach (var scenePath in scenePaths)
+            {
+                var scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
+                try
+                {
+                    var settings = scene.GetRootGameObjects()
+                        .SelectMany(root => root.GetComponentsInChildren<GlobalSettingsMenuController>(true))
+                        .Single();
+                    Set(settings, "_sceneName", scene.name);
+                    Set(settings, "_tutorialPracticeLoaded", scenePath.EndsWith("Shop_VSlice.unity", StringComparison.Ordinal));
+                    settings.EnsureEditableHierarchy();
+                    Invoke(settings, "StyleStartGear");
+                    Invoke(settings, "StyleStartGear");
+
+                    var gearButton = (Button)Get(settings, "_gearButton");
+                    var gearIcon = (Image)Get(settings, "_gearIcon");
+                    Assert.IsNotNull(gearButton, scenePath);
+                    Assert.IsNotNull(gearIcon, scenePath);
+
+                    Assert.IsNotNull(gearIcon.sprite, scenePath);
+                    Assert.That(gearIcon.sprite.name, Is.EqualTo("Settings"), scenePath);
+                    Assert.That(gearIcon.sprite.texture.width, Is.GreaterThanOrEqualTo(256), scenePath);
+                    Assert.That(gearIcon.sprite.texture.height, Is.GreaterThanOrEqualTo(256), scenePath);
+                    Assert.That(gearIcon.preserveAspect, Is.True, scenePath);
+                    Assert.That(gearIcon.raycastTarget, Is.False, scenePath);
+                    Assert.That(gearIcon.color, Is.EqualTo(Color.white), scenePath);
+                    Assert.That(gearIcon.rectTransform.offsetMin, Is.EqualTo(new Vector2(14f, 14f)), scenePath);
+                    Assert.That(gearIcon.rectTransform.offsetMax, Is.EqualTo(new Vector2(-14f, -14f)), scenePath);
+
+                    var plate = gearButton.image;
+                    Assert.IsNotNull(plate, scenePath);
+                    Assert.That(plate.sprite, Is.EqualTo(Project333.Runtime.Presentation.PackOpening.CardPackRoundedUiSprites.RoundedRect), scenePath);
+                    Assert.That(plate.type, Is.EqualTo(Image.Type.Sliced), scenePath);
+                    Assert.That((Color32)plate.color, Is.EqualTo(new Color32(23, 32, 51, 223)), scenePath);
+
+                    var rimCount = 0;
+                    Transform rimTransform = null;
+                    for (var i = 0; i < gearButton.transform.childCount; i++)
+                    {
+                        var child = gearButton.transform.GetChild(i);
+                        if (string.Equals(child.name, "StartRim", StringComparison.Ordinal))
+                        {
+                            rimCount++;
+                            rimTransform = child;
+                        }
+                    }
+
+                    Assert.That(rimCount, Is.EqualTo(1), scenePath);
+                    Assert.IsNotNull(rimTransform, scenePath);
+                    var rimImage = rimTransform.GetComponent<Image>();
+                    Assert.IsNotNull(rimImage, scenePath);
+                    Assert.That(rimImage.sprite, Is.EqualTo(Project333.Runtime.Presentation.PackOpening.CardPackRoundedUiSprites.RoundedBorder), scenePath);
+                    Assert.That(rimImage.type, Is.EqualTo(Image.Type.Sliced), scenePath);
+                    Assert.That(rimImage.raycastTarget, Is.False, scenePath);
+                    Assert.That(rimTransform.GetSiblingIndex(), Is.EqualTo(0), scenePath);
+                    Assert.That(gearIcon.transform.GetSiblingIndex(), Is.GreaterThan(rimTransform.GetSiblingIndex()), scenePath);
+
+                    Assert.That(gearButton.transition, Is.EqualTo(Selectable.Transition.ColorTint), scenePath);
+                    Assert.That(gearButton.colors.pressedColor, Is.EqualTo(new Color(.6f, .72f, .9f)), scenePath);
+                }
+                finally
+                {
+                    EditorSceneManager.CloseScene(scene, true);
+                }
+            }
+        }
+
         private static void CaptureMenu(UnityEngine.SceneManagement.Scene scene, StartTitleLogo logo, int width, string state)
         {
             var directory = Environment.GetEnvironmentVariable("AFTER333_MENU_CAPTURE_DIR");

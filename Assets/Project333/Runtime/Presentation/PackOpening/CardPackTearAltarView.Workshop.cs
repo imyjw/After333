@@ -16,7 +16,52 @@ namespace Project333.Runtime.Presentation.PackOpening
         private Text _owned;
         private int _ownedCount;
         private Image _guide;
-        private Image[] _flames, _stars;
+        private readonly struct WorkshopLightDef
+        {
+            public readonly string Name;
+            public readonly float U, V;
+            public readonly float HaloSize;
+            public readonly float CoreW, CoreH;
+            public readonly float MinHaloAlpha, MaxHaloAlpha;
+            public readonly float MinCoreAlpha, MaxCoreAlpha;
+            public readonly Color HaloColor, CoreColor;
+            public readonly float Freq1, Freq2, Phase;
+            public readonly bool IsCandleFlame;
+
+            public WorkshopLightDef(
+                string name, float u, float v, float haloSize, float coreW, float coreH,
+                float minHaloAlpha, float maxHaloAlpha, float minCoreAlpha, float maxCoreAlpha,
+                Color haloColor, Color coreColor,
+                float freq1, float freq2, float phase, bool isCandleFlame)
+            {
+                Name = name;
+                U = u; V = v;
+                HaloSize = haloSize;
+                CoreW = coreW; CoreH = coreH;
+                MinHaloAlpha = minHaloAlpha; MaxHaloAlpha = maxHaloAlpha;
+                MinCoreAlpha = minCoreAlpha; MaxCoreAlpha = maxCoreAlpha;
+                HaloColor = haloColor; CoreColor = coreColor;
+                Freq1 = freq1; Freq2 = freq2; Phase = phase;
+                IsCandleFlame = isCandleFlame;
+            }
+        }
+
+        // Exact normalized light coordinates for the Mage's Candlelit Workshop backdrop (Option A, Workshop.png 1344x756).
+        private static readonly WorkshopLightDef[] WorkshopLights =
+        {
+            new WorkshopLightDef("LeftDeskCandle",   0.4176f, 0.4090f, 176f, 22f, 38f, 0.17f, 0.33f, 0.22f, 0.46f,
+                new Color(1f, 0.72f, 0.30f, 1f), new Color(1f, 0.94f, 0.64f, 1f), 2.30f, 5.35f, 0.35f, true),
+            new WorkshopLightDef("RightDeskCandle",  0.8779f, 0.4405f, 176f, 22f, 38f, 0.17f, 0.33f, 0.22f, 0.46f,
+                new Color(1f, 0.72f, 0.30f, 1f), new Color(1f, 0.94f, 0.64f, 1f), 2.55f, 5.85f, 2.25f, true),
+            new WorkshopLightDef("RightWallLantern", 0.9142f, 0.5861f, 210f, 64f, 78f, 0.19f, 0.36f, 0.16f, 0.34f,
+                new Color(1f, 0.74f, 0.32f, 1f), new Color(1f, 0.92f, 0.58f, 1f), 1.55f, 3.60f, 4.10f, false),
+            new WorkshopLightDef("LeftPurplePotion", 0.4838f, 0.2535f,  92f, 32f, 36f, 0.08f, 0.19f, 0.07f, 0.18f,
+                new Color(0.76f, 0.36f, 1.00f, 1f), new Color(0.92f, 0.68f, 1.00f, 1f), 1.20f, 2.55f, 1.15f, false),
+            new WorkshopLightDef("RightTealPotion",  0.8005f, 0.2674f,  92f, 32f, 36f, 0.08f, 0.19f, 0.07f, 0.18f,
+                new Color(0.24f, 0.88f, 0.90f, 1f), new Color(0.68f, 0.98f, 0.98f, 1f), 1.35f, 2.80f, 3.45f, false),
+        };
+
+        private Image[] _lampHalos, _flames, _stars;
         private Sprite _starSprite, _coinSprite;
         private float _switchTime;
         private CanvasGroup _packOpacity;
@@ -43,19 +88,27 @@ namespace Project333.Runtime.Presentation.PackOpening
 
         internal void BuildAtmosphere(RectTransform backdrop)
         {
-            var locations = new[] { new Vector2(228,157), new Vector2(244,180), new Vector2(603,157),
-                new Vector2(620,190), new Vector2(605,244), new Vector2(222,268) };
-            _flames = new Image[locations.Length];
-            var flame = Resources.Load<Sprite>("Project333/UI/PackWorkshop/Flame");
-            for (var i = 0; i < locations.Length; i++)
+            _lampHalos = new Image[WorkshopLights.Length];
+            _flames = new Image[WorkshopLights.Length];
+            for (var i = 0; i < WorkshopLights.Length; i++)
             {
-                var p = new Vector2(locations[i].x / 640f, 1f - (locations[i].y - 2) / 360f);
-                var image = CreateImage("Candle", backdrop, p, p, Color.white);
-                image.raycastTarget = false;
-                image.rectTransform.pivot = new Vector2(.5f, 0f);
-                image.rectTransform.sizeDelta = new Vector2(23, 44);
-                image.sprite = flame;
-                _flames[i] = image;
+                var light = WorkshopLights[i];
+                var anchor = new Vector2(light.U, light.V);
+
+                var halo = CreateImage(light.Name + "Halo", backdrop, anchor, anchor,
+                    new Color(light.HaloColor.r, light.HaloColor.g, light.HaloColor.b, light.MinHaloAlpha));
+                halo.raycastTarget = false;
+                halo.sprite = _glowSprite;
+                halo.rectTransform.sizeDelta = new Vector2(light.HaloSize, light.HaloSize);
+                _lampHalos[i] = halo;
+
+                var core = CreateImage(light.Name + "Glow", backdrop, anchor, anchor,
+                    new Color(light.CoreColor.r, light.CoreColor.g, light.CoreColor.b, light.MinCoreAlpha));
+                core.raycastTarget = false;
+                core.sprite = _glowSprite;
+                core.rectTransform.pivot = light.IsCandleFlame ? new Vector2(0.5f, 0.25f) : new Vector2(0.5f, 0.5f);
+                core.rectTransform.sizeDelta = new Vector2(light.CoreW, light.CoreH);
+                _flames[i] = core;
             }
             _stars = new Image[20];
             for (var i = 0; i < _stars.Length; i++)
@@ -72,20 +125,49 @@ namespace Project333.Runtime.Presentation.PackOpening
         {
             if (_flames != null)
             {
-                for (int i = 0; i < _flames.Length; i++)
+                for (int i = 0; i < _flames.Length && i < WorkshopLights.Length; i++)
                 {
-                    float f = Mathf.PerlinNoise(i * 2.71f, _ambientTime * 5f) - .5f;
-                    var rt = _flames[i].rectTransform;
-                    rt.localScale = new Vector3(1f - f * .24f, 1f + f * .65f, 1f);
-                    rt.localEulerAngles = new Vector3(0, 0, f * 24f);
+                    var light = WorkshopLights[i];
+                    var wave = 0.55f * Mathf.Sin(_ambientTime * light.Freq1 + light.Phase)
+                             + 0.30f * Mathf.Sin(_ambientTime * light.Freq2 + light.Phase * 1.61f)
+                             + 0.15f * ((Mathf.PerlinNoise(i * 3.17f, _ambientTime * 4.2f) - 0.5f) * 2f);
+                    var unit = Mathf.Clamp01(0.5f + 0.5f * wave);
+
+                    var halo = _lampHalos != null && i < _lampHalos.Length ? _lampHalos[i] : null;
+                    if (halo != null)
+                    {
+                        var haloScale = Mathf.Lerp(0.93f, 1.09f, unit);
+                        halo.rectTransform.localScale = new Vector3(haloScale, haloScale, 1f);
+                        halo.color = new Color(light.HaloColor.r, light.HaloColor.g, light.HaloColor.b,
+                            Mathf.Lerp(light.MinHaloAlpha, light.MaxHaloAlpha, unit));
+                    }
+
+                    var core = _flames[i];
+                    if (core != null)
+                    {
+                        var rt = core.rectTransform;
+                        if (light.IsCandleFlame)
+                        {
+                            var sway = Mathf.PerlinNoise(i * 2.71f + 9f, _ambientTime * 5.2f) - 0.5f;
+                            rt.localScale = new Vector3(1f - sway * 0.16f, Mathf.Lerp(0.90f, 1.18f, unit), 1f);
+                            rt.localEulerAngles = new Vector3(0f, 0f, sway * 11f);
+                        }
+                        else
+                        {
+                            var pulse = Mathf.Lerp(0.94f, 1.07f, unit);
+                            rt.localScale = new Vector3(pulse, pulse, 1f);
+                        }
+                        core.color = new Color(light.CoreColor.r, light.CoreColor.g, light.CoreColor.b,
+                            Mathf.Lerp(light.MinCoreAlpha, light.MaxCoreAlpha, unit));
+                    }
                 }
                 for (int i = 0; i < _stars.Length; i++)
                 {
                     var t = Mathf.Repeat(i * .317f + _ambientTime * (.08f + .013f * (i % 5)), 1f);
-                    var p = new Vector2(.35f + Mathf.Repeat(i * .239f,.60f) + .015f * Mathf.Sin(i + 6f*t), .18f + .61f * t);
+                    var p = new Vector2(.36f + Mathf.Repeat(i * .239f,.58f) + .015f * Mathf.Sin(i + 6f*t), .18f + .60f * t);
                     var star = _stars[i];
                     star.rectTransform.anchorMin = star.rectTransform.anchorMax = p;
-                    star.color = new Color(1f, .91f, .66f, Mathf.Sin(t * Mathf.PI) * .75f);
+                    star.color = new Color(1f, .91f, .66f, Mathf.Sin(t * Mathf.PI) * .72f);
                 }
             }
             if (_switchTime > 0)

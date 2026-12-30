@@ -212,6 +212,127 @@ namespace Project333.Tests.EditMode
             }
         }
 
+        [TestCase(1920, 1080)]
+        [TestCase(1440, 1080)]
+        [TestCase(2340, 1080)]
+        public void BottomCandles_SitBottomLeftAndFlushLeftOfDeckPanelBelowOption2_WithoutOverlappingStars(int width, int height)
+        {
+            var scene = EditorSceneManager.OpenScene("Assets/DeckBuilding_VSlice.unity", OpenSceneMode.Additive);
+            try
+            {
+                var presenter = Presenter(scene);
+                var host = new FakeHost();
+                presenter.BindTutorial(host, null, () => true, 3);
+
+                var canvas = Field<Canvas>(presenter, "_targetCanvas");
+                if (canvas != null && canvas.TryGetComponent<CanvasScaler>(out var scaler)) scaler.enabled = false;
+                var canvasRect = (RectTransform)canvas.transform;
+                canvasRect.sizeDelta = new Vector2(width, height);
+                var rootRect = (RectTransform)Field<CanvasGroup>(presenter, "_rootCanvasGroup").transform;
+                rootRect.anchorMin = Vector2.zero;
+                rootRect.anchorMax = Vector2.one;
+                rootRect.offsetMin = Vector2.zero;
+                rootRect.offsetMax = Vector2.zero;
+                Canvas.ForceUpdateCanvases();
+
+                var unit = host.Add(CreateCard<UnitCardDefinitionAsset>("candle_test_unit", CardRarity.Rare, CardAffiliation.Fantasy, 3));
+                presenter.ShowOffer(new DraftOffer(new CardDefinitionAsset[] { unit, unit, unit }, 2, false), new List<string>());
+                typeof(DraftOverlayPresenter).GetMethod("RefreshResponsiveOptionLayout", Hidden).Invoke(presenter, new object[] { true });
+                Canvas.ForceUpdateCanvases();
+
+                var library = rootRect.Find("Library")?.GetComponent<Image>();
+                var leftCandle = rootRect.Find(DraftOverlayPresenter.BottomCandlesLeftName)?.GetComponent<Image>();
+                var rightCandle = rootRect.Find(DraftOverlayPresenter.BottomCandlesRightName)?.GetComponent<Image>();
+                Assert.IsNotNull(library);
+                Assert.IsNotNull(leftCandle);
+                Assert.IsNotNull(rightCandle);
+                Assert.That(leftCandle.sprite.name, Is.EqualTo("DeckBottomCandles"));
+                Assert.That(rightCandle.sprite.name, Is.EqualTo("DeckBottomCandles"));
+                Assert.That(leftCandle.raycastTarget, Is.False);
+                Assert.That(rightCandle.raycastTarget, Is.False);
+                Assert.That((leftCandle.gameObject.hideFlags & HideFlags.DontSave) != 0, Is.True);
+                Assert.That((rightCandle.gameObject.hideFlags & HideFlags.DontSave) != 0, Is.True);
+                Assert.That(leftCandle.material.shader.name, Is.EqualTo("Project333/UI/DeckCandlelight"));
+                Assert.That(rightCandle.material.shader.name, Is.EqualTo("Project333/UI/DeckCandlelight"));
+                Assert.That(leftCandle.material.IsKeywordEnabled("DECK_BOTTOM_CANDLE"), Is.True);
+                Assert.That(rightCandle.material.IsKeywordEnabled("DECK_BOTTOM_CANDLE"), Is.True);
+                Assert.That(UnityEditor.ShaderUtil.ShaderHasError(leftCandle.material.shader), Is.False);
+                Assert.That(library.transform.GetSiblingIndex(), Is.EqualTo(0));
+                Assert.That(leftCandle.transform.GetSiblingIndex(), Is.EqualTo(1));
+                Assert.That(rightCandle.transform.GetSiblingIndex(), Is.EqualTo(2));
+
+                var deckPanel = Field<RectTransform>(presenter, "_deckPanelRectTransform");
+                var buttons = Buttons(presenter).ToArray();
+                var opt0Rect = (RectTransform)buttons[0].transform;
+                var opt2Rect = (RectTransform)buttons[2].transform;
+                var opt0Stars = (RectTransform)opt0Rect.Find(DraftOverlayPresenter.UpgradeStarsName);
+                var opt2Stars = (RectTransform)opt2Rect.Find(DraftOverlayPresenter.UpgradeStarsName);
+
+                var opt0Bounds = BoundsInRoot(rootRect, opt0Rect);
+                var opt2Bounds = BoundsInRoot(rootRect, opt2Rect);
+                var opt0StarsBounds = BoundsInRoot(rootRect, opt0Stars);
+                var opt2StarsBounds = BoundsInRoot(rootRect, opt2Stars);
+                var deckBounds = BoundsInRoot(rootRect, deckPanel);
+
+                // Solid candle+saucer bounds inside the 176x163 sprite (x=22..150, yBottom=28..139).
+                var leftSolid = SolidCandleBoundsInRoot(rootRect, leftCandle.rectTransform, mirrored: false);
+                var rightSolid = SolidCandleBoundsInRoot(rootRect, rightCandle.rectTransform, mirrored: true);
+
+                // Left candle set sits at bottom-left, below DraftOption_0, with clear gap before Opt0's 3 stars.
+                Assert.That(leftSolid.xMin, Is.GreaterThanOrEqualTo(0f).And.LessThanOrEqualTo(20f), $"{width}x{height} left margin");
+                Assert.That(leftSolid.yMin, Is.GreaterThanOrEqualTo(0f).And.LessThanOrEqualTo(20f), $"{width}x{height} bottom margin");
+                Assert.That(leftSolid.yMax, Is.LessThan(opt0Bounds.yMin), $"{width}x{height} below Opt0");
+                Assert.That(leftSolid.xMax, Is.LessThan(opt0StarsBounds.xMin), $"{width}x{height} clear of Opt0 3-stars");
+
+                // Right candle set sits below DraftOption_2, flush against DeckPanel's left edge, and clear of Opt2's 3 stars.
+                Assert.That(rightSolid.yMax, Is.LessThan(opt2Bounds.yMin), $"{width}x{height} below Opt2");
+                Assert.That(rightSolid.xMin, Is.LessThan(opt2Bounds.xMax), $"{width}x{height} aligned under Opt2");
+                Assert.That(rightSolid.xMax, Is.EqualTo(deckBounds.xMin).Within(1.5f), $"{width}x{height} flush left of DeckPanel");
+                Assert.That(rightSolid.xMin, Is.GreaterThan(opt2StarsBounds.xMax), $"{width}x{height} clear of Opt2 3-stars");
+            }
+            finally
+            {
+                EditorSceneManager.CloseScene(scene, true);
+            }
+        }
+
+        private static Rect BoundsInRoot(RectTransform root, RectTransform target)
+        {
+            var corners = new Vector3[4];
+            target.GetWorldCorners(corners);
+            var minX = float.MaxValue;
+            var minY = float.MaxValue;
+            var maxX = float.MinValue;
+            var maxY = float.MinValue;
+            var rootRect = root.rect;
+            for (var i = 0; i < 4; i++)
+            {
+                var local = root.InverseTransformPoint(corners[i]);
+                var x = local.x - rootRect.xMin;
+                var y = local.y - rootRect.yMin;
+                if (x < minX) minX = x;
+                if (y < minY) minY = y;
+                if (x > maxX) maxX = x;
+                if (y > maxY) maxY = y;
+            }
+
+            return Rect.MinMaxRect(minX, minY, maxX, maxY);
+        }
+
+        private static Rect SolidCandleBoundsInRoot(RectTransform root, RectTransform candleRect, bool mirrored)
+        {
+            var full = BoundsInRoot(root, candleRect);
+            const float leftFrac = 22f / 176f;
+            const float rightFrac = 150f / 176f;
+            const float bottomFrac = 28f / 163f;
+            const float topFrac = 139f / 163f;
+            var x0 = mirrored ? full.xMax - full.width * rightFrac : full.xMin + full.width * leftFrac;
+            var x1 = mirrored ? full.xMax - full.width * leftFrac : full.xMin + full.width * rightFrac;
+            var y0 = full.yMin + full.height * bottomFrac;
+            var y1 = full.yMin + full.height * topFrac;
+            return Rect.MinMaxRect(x0, y0, x1, y1);
+        }
+
 
         private static DraftOverlayPresenter Presenter(UnityEngine.SceneManagement.Scene scene) =>
             scene.GetRootGameObjects().SelectMany(x => x.GetComponentsInChildren<DraftOverlayPresenter>(true)).Single();

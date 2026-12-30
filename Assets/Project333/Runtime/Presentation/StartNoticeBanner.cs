@@ -98,6 +98,7 @@ namespace Project333.Runtime.Presentation.Startup
             if (_label != null && _canvas != null && _canvas.enabled && !string.IsNullOrWhiteSpace(_message))
             {
                 _label.text = After333Localization.Tf("start.notice_banner_prefix", _message);
+                FitNotice();
             }
         }
 
@@ -126,6 +127,20 @@ namespace Project333.Runtime.Presentation.Startup
                           !string.Equals(_message, _dismissedMessage, StringComparison.Ordinal);
             _label.text = visible ? After333Localization.Tf("start.notice_banner_prefix", _message) : string.Empty;
             _canvas.enabled = visible;
+            if (visible) FitNotice();
+        }
+
+        private void OnRectTransformDimensionsChange()
+        {
+            if (IsShowing && _label != null) FitNotice();
+        }
+
+        private void FitNotice()
+        {
+            var panel = (RectTransform)_label.transform.parent;
+            float width = Mathf.Max(340, ((RectTransform)transform).rect.width - 244);
+            panel.sizeDelta = new Vector2(Mathf.Min(width, Mathf.Clamp(_label.preferredWidth + 102, 700, 1320)), 76);
+            panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.Max(76, Mathf.Ceil(_label.preferredHeight) + 24));
         }
 
         public void Hide()
@@ -187,11 +202,9 @@ namespace Project333.Runtime.Presentation.Startup
             _label.color = new Color(1f, 0.9f, 0.62f, 1f);
             _label.alignment = TextAnchor.MiddleLeft;
             _label.supportRichText = false;
-            // Long operator text shrinks to fit two lines instead of spilling out of the strip.
-            _label.resizeTextForBestFit = true;
-            _label.resizeTextMinSize = 16;
-            _label.resizeTextMaxSize = 24;
-            _label.verticalOverflow = VerticalWrapMode.Truncate;
+            _label.resizeTextForBestFit = false;
+            _label.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _label.verticalOverflow = VerticalWrapMode.Overflow;
 
             var closeRect = panelRect.Find("CloseButton") as RectTransform;
             if (closeRect == null)

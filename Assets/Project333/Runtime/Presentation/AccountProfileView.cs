@@ -15,7 +15,7 @@ namespace Project333.Runtime.Presentation.Startup
     public sealed class AccountProfileView : MonoBehaviour
     {
         // Above the gift inbox (29990), below the login gate / nickname window (29995) and settings (30000).
-        public const int SortingOrder = 29992;
+        public const int SortingOrder = NoticeTheme.StartPopupOrder;
         public const string TitleText = "프로필";
         public const string HintMessage = "문의하실 때 플레이어 코드를 알려주세요.";
         public const string CopiedMessage = "플레이어 코드를 복사했습니다.";
@@ -44,6 +44,9 @@ namespace Project333.Runtime.Presentation.Startup
         private bool _showingCopiedFeedback;
         private bool _subscribedLanguageChanged;
 
+        private Text _copyDone;
+        private Button _changeButton;
+        public event Func<string> ChangeNickname;
         public event Action Closed;
 
         public bool IsOpen => gameObject.activeSelf;
@@ -104,7 +107,28 @@ namespace Project333.Runtime.Presentation.Startup
             _closeButton.onClick.AddListener(Close);
 
             _nicknameRowLabel = CreateRowLabel("NicknameLabel", After333Localization.T("profile.label_nickname"), -110f);
-            _nicknameValue = CreateRowValue("NicknameValue", -110f, 410f);
+            NoticeTheme.Frame(_panel, _titleText);
+            _nicknameValue = CreateRowValue("NicknameValue", -110f, 224f);
+            _nicknameValue.resizeTextForBestFit = true;
+            _nicknameValue.resizeTextMinSize = 16;
+            _nicknameValue.resizeTextMaxSize = 26;
+            _nicknameValue.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _changeButton = CreateButton("ChangeNickname", "", new Vector2(178, 52));
+            Place((RectTransform)_changeButton.transform, new Vector2(1, .5f), new Vector2(305, -110), new Vector2(178, 52));
+            _changeButton.image.color = new Color(.055f, .41f, .43f);
+            _changeButton.onClick.AddListener(() =>
+            {
+                if (ChangeNickname == null) return;
+                var reason = ChangeNickname();
+                if (string.IsNullOrEmpty(reason)) Close();
+                else
+                {
+                    _showingCopiedFeedback = false;
+                    SetFeedback(reason, CopiedColor);
+                }
+            });
+            _copyDone = CreateText("CopyDone", "", 18, CopiedColor, TextAnchor.MiddleLeft);
+            Place(_copyDone.rectTransform, new Vector2(0, .5f), new Vector2(232, -178), new Vector2(98, 40));
             _playerCodeRowLabel = CreateRowLabel("PlayerCodeLabel", After333Localization.T("profile.label_player_code"), -178f);
             _codeValue = CreateRowValue("PlayerCodeValue", -178f, 240f);
             _runRowLabel = CreateRowLabel("RunLabel", After333Localization.T("profile.label_run"), -246f);
@@ -149,6 +173,13 @@ namespace Project333.Runtime.Presentation.Startup
         private void RefreshLocalizedLabels()
         {
             if (_titleText != null) _titleText.text = After333Localization.T("profile.title", TitleText);
+            if (_changeButton != null)
+            {
+                _changeButton.gameObject.SetActive(ChangeNickname != null);
+                var label = _changeButton.GetComponentInChildren<Text>(true);
+                label.fontSize = 19;
+                label.text = After333Localization.T("settings.change_nickname");
+            }
             if (_nicknameRowLabel != null) _nicknameRowLabel.text = After333Localization.T("profile.label_nickname");
             if (_playerCodeRowLabel != null) _playerCodeRowLabel.text = After333Localization.T("profile.label_player_code");
             if (_runRowLabel != null) _runRowLabel.text = After333Localization.T("profile.label_run");
@@ -217,6 +248,11 @@ namespace Project333.Runtime.Presentation.Startup
         private void SetFeedback(string message, Color color)
         {
             if (_feedbackText == null) return;
+            _copyDone.text = _showingCopiedFeedback ? After333Localization.T("profile.done") : "";
+            _feedbackText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _feedbackText.resizeTextForBestFit = true;
+            _feedbackText.resizeTextMinSize = 16;
+            _feedbackText.resizeTextMaxSize = 22;
             _feedbackText.text = message ?? string.Empty;
             _feedbackText.color = color;
         }

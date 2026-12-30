@@ -9,6 +9,7 @@ using Project333.Runtime.Application.Tutorial;
 using Project333.Runtime.Infrastructure.Data;
 using Project333.Runtime.Presentation;
 using Project333.Runtime.Presentation.Draft;
+using Project333.Runtime.Presentation.Localization;
 using Project333.Runtime.Presentation.PackOpening;
 using Project333.Runtime.Presentation.Shop;
 using Project333.Runtime.Presentation.Startup;
@@ -814,6 +815,162 @@ namespace Project333.Tests.EditMode
             {
                 EditorSceneManager.CloseScene(shopScene, true);
             }
+        }
+
+        [Test]
+        public void SinglePackReveal_DisplaysCurrentLevelUpgradeProgress_SequentiallyAcrossDuplicateDraws()
+        {
+            EconomyConfigState.ResetForTests();
+            try
+            {
+                // Lv.1 Goblin (needs 10 copies for Lv.2) with 3 copies before -> two draws show "4/10" then "5/10".
+                var firstGoblin = new CardPackOpenedDisplayItem("Goblin", "고블린", CardRarity.Common, null, false, 3, false, 0, upgradeLevelBefore: 1);
+                var secondGoblin = new CardPackOpenedDisplayItem("Goblin", "고블린", CardRarity.Common, null, false, 4, false, 0, upgradeLevelBefore: 1);
+                var readyLv0 = new CardPackOpenedDisplayItem("ManaPond", "마나의 샘", CardRarity.Uncommon, null, false, 2, false, 0, upgradeLevelBefore: 0);
+                var readyLv2 = new CardPackOpenedDisplayItem("OrcChieftain", "오크 족장", CardRarity.Rare, null, false, 29, false, 0, upgradeLevelBefore: 2);
+                var freshLv1 = new CardPackOpenedDisplayItem("Hero", "용사", CardRarity.Legendary, null, false, 0, false, 0, upgradeLevelBefore: 1);
+                var newCard = new CardPackOpenedDisplayItem("BlueDragon", "블루 드래곤", CardRarity.Legendary, null, true, 0, false, 0, upgradeLevelBefore: 0);
+                var surplus = new CardPackOpenedDisplayItem("RedDragon", "레드 드래곤", CardRarity.Legendary, null, false, 43, true, 10, upgradeLevelBefore: 2);
+                var nonUpgradeable = new CardPackOpenedDisplayItem("Mayhem", "아수라장", CardRarity.Rare, null, false, 1, false, 0, upgradeLevelBefore: 0, isUpgradeable: false);
+
+                Assert.That(CardPackTearAltarView.FormatSlotStatusText(firstGoblin, out var firstColor), Is.EqualTo("4/10"));
+                Assert.That(CardPackTearAltarView.FormatSlotStatusText(secondGoblin, out var secondColor), Is.EqualTo("5/10"));
+                Assert.That(firstColor, Is.EqualTo(secondColor));
+
+                Assert.That(CardPackTearAltarView.FormatSlotStatusText(readyLv0, out var readyColor0), Is.EqualTo("3/3"));
+                Assert.That(CardPackTearAltarView.FormatSlotStatusText(readyLv2, out var readyColor2), Is.EqualTo("30/30"));
+                Assert.That(readyColor0.g, Is.GreaterThan(firstColor.g), "Ready-to-upgrade progress should highlight green.");
+                Assert.That(readyColor2, Is.EqualTo(readyColor0));
+
+                Assert.That(CardPackTearAltarView.FormatSlotStatusText(freshLv1, out _), Is.EqualTo("1/10"));
+                Assert.That(CardPackTearAltarView.FormatSlotStatusText(newCard, out _), Is.Empty);
+                Assert.That(CardPackTearAltarView.FormatSlotStatusText(surplus, out _), Is.EqualTo("+10"));
+                Assert.That(CardPackTearAltarView.FormatSlotStatusText(nonUpgradeable, out _),
+                    Is.EqualTo(After333Localization.Tf("pack.slot_owned", 2)));
+
+                // Server /me economy config override (e.g. Lv.1 -> Lv.2 requires 12 copies) must be reflected.
+                EconomyConfigState.Apply(new EconomyConfigDto
+                {
+                    Version = 1,
+                    UpgradeCosts = new[]
+                    {
+                        new EconomyUpgradeCostDto { LevelFrom = 1, LevelTo = 2, Copies = 12, Gold = 100, Stardust = 5 }
+                    }
+                });
+                Assert.That(CardPackTearAltarView.FormatSlotStatusText(firstGoblin, out _), Is.EqualTo("4/12"));
+                Assert.That(CardPackTearAltarView.FormatSlotStatusText(secondGoblin, out _), Is.EqualTo("5/12"));
+            }
+            finally
+            {
+                EconomyConfigState.ResetForTests();
+            }
+        }
+
+        [Test]
+        public void OpeningController_SinglePackReveal_PropagatesUpgradeLevelBeforeAndSurvivesLanguageSwitch()
+        {
+            EconomyConfigState.ResetForTests();
+            After333Localization.ResetForTests(GameLanguage.Korean);
+            try
+            {
+                var host = new GameObject("PackRevealProgressHost");
+                _created.Add(host);
+                var controller = host.AddComponent<CardPackOpeningSceneController>();
+                var general = CardPackVisualCatalog.GeneralPackId;
+                controller.InitializeForTest(
+                    new Dictionary<string, int> { { general, 1 } },
+                    (packId, count, _) => System.Threading.Tasks.Task.FromResult(new OpenCardPackResponse
+                    {
+                        PackId = packId,
+                        OpenedCount = 1,
+                        CardIds = new[] { "Goblin", "ManaPond", "Goblin", "BlueDragon", "RedDragon" },
+                        PackInventory = Array.Empty<PackInventoryItemDto>(),
+                        Packs = new[]
+                        {
+                            new OpenedPackBatchEntryDto
+                            {
+                                PackId = packId,
+                                Cards = new[]
+                                {
+                                    new OpenedCardResultDto { CardId = "Goblin", IsNew = false, CopyCountBefore = 3, UpgradeLevelBefore = 1 },
+                                    new OpenedCardResultDto { CardId = "ManaPond", IsNew = false, CopyCountBefore = 2, UpgradeLevelBefore = 0 },
+                                    new OpenedCardResultDto { CardId = "Goblin", IsNew = false, CopyCountBefore = 4, UpgradeLevelBefore = 1 },
+                                    new OpenedCardResultDto { CardId = "BlueDragon", IsNew = true, CopyCountBefore = 0, UpgradeLevelBefore = 0 },
+                                    new OpenedCardResultDto { CardId = "RedDragon", IsNew = false, CopyCountBefore = 43, UpgradeLevelBefore = 2, ConvertedToGold = true, ConversionGold = 10 },
+                                }
+                            }
+                        }
+                    }));
+
+                controller.AltarView.SimulateTearProgress(0.95f, release: true);
+                controller.AltarView.CompleteRevealImmediatelyForTests();
+
+                var statusLabels = controller.AltarView.GetComponentsInChildren<Text>(true)
+                    .Where(t => t.name == "CardStatus")
+                    .Select(t => t.text)
+                    .ToArray();
+                Assert.That(statusLabels, Is.EqualTo(new[] { "4/10", "3/3", "5/10", string.Empty, "+10" }));
+
+                After333Localization.SetLanguage(GameLanguage.English, persist: false);
+                var englishStatusLabels = controller.AltarView.GetComponentsInChildren<Text>(true)
+                    .Where(t => t.name == "CardStatus")
+                    .Select(t => t.text)
+                    .ToArray();
+                Assert.That(englishStatusLabels, Is.EqualTo(new[] { "4/10", "3/3", "5/10", string.Empty, "+10" }));
+            }
+            finally
+            {
+                After333Localization.ResetForTests(GameLanguage.Korean);
+                EconomyConfigState.ResetForTests();
+            }
+        }
+
+        [Test]
+        public void WorkshopBackdrop_PreservesAspectRatio_AnimatesFiveLights_AndBlocksNoRaycasts()
+        {
+            var host = new GameObject("WorkshopBackdropTestHost");
+            _created.Add(host);
+            var controller = host.AddComponent<CardPackOpeningSceneController>();
+            controller.InitializeForTest(
+                new Dictionary<string, int> { { CardPackVisualCatalog.GeneralPackId, 2 } },
+                (_, _, _) => System.Threading.Tasks.Task.FromResult(new OpenCardPackResponse()));
+
+            var backdropContainer = host.GetComponentsInChildren<RectTransform>(true).FirstOrDefault(r => r.name == "BackdropContainer");
+            var backdrop = host.GetComponentsInChildren<Image>(true).FirstOrDefault(i => i.name == "Backdrop");
+            Assert.That(backdropContainer, Is.Not.Null);
+            Assert.That(backdropContainer.GetComponent<RectMask2D>(), Is.Not.Null);
+            Assert.That(backdrop, Is.Not.Null);
+            Assert.That(backdrop.sprite, Is.Not.Null);
+            Assert.That(backdrop.sprite.texture.width, Is.EqualTo(1344));
+            Assert.That(backdrop.sprite.texture.height, Is.EqualTo(756));
+            Assert.That(backdrop.raycastTarget, Is.False);
+
+            var aspectFitter = backdrop.GetComponent<AspectRatioFitter>();
+            Assert.That(aspectFitter, Is.Not.Null);
+            Assert.That(aspectFitter.aspectMode, Is.EqualTo(AspectRatioFitter.AspectMode.EnvelopeParent));
+            Assert.That(aspectFitter.aspectRatio, Is.EqualTo(16f / 9f).Within(0.001f));
+
+            var halos = (Image[])typeof(CardPackTearAltarView)
+                .GetField("_lampHalos", BindingFlags.Instance | BindingFlags.NonPublic)
+                .GetValue(controller.AltarView);
+            var cores = (Image[])typeof(CardPackTearAltarView)
+                .GetField("_flames", BindingFlags.Instance | BindingFlags.NonPublic)
+                .GetValue(controller.AltarView);
+            Assert.That(halos.Length, Is.EqualTo(5));
+            Assert.That(cores.Length, Is.EqualTo(5));
+            foreach (var graphic in backdrop.GetComponentsInChildren<Graphic>(true))
+                Assert.That(graphic.raycastTarget, Is.False, graphic.name + " must not intercept pointer input.");
+
+            var ambientField = typeof(CardPackTearAltarView).GetField("_ambientTime", BindingFlags.Instance | BindingFlags.NonPublic);
+            var tick = typeof(CardPackTearAltarView).GetMethod("TickWorkshop", BindingFlags.Instance | BindingFlags.NonPublic);
+            ambientField.SetValue(controller.AltarView, 0.25f);
+            tick.Invoke(controller.AltarView, new object[] { 0.05f });
+            var alphasT1 = halos.Select(h => h.color.a).ToArray();
+            ambientField.SetValue(controller.AltarView, 0.85f);
+            tick.Invoke(controller.AltarView, new object[] { 0.05f });
+            var alphasT2 = halos.Select(h => h.color.a).ToArray();
+            Assert.That(alphasT1.Distinct().Count(), Is.GreaterThanOrEqualTo(3), "Lamps must flicker with independent phases.");
+            Assert.That(alphasT2, Is.Not.EqualTo(alphasT1), "Lamp brightness must animate over time.");
         }
     }
 }

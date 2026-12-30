@@ -91,6 +91,13 @@ namespace Project333.Tests.EditMode
             Assert.That(termsRow.Find("TermsLink").GetComponent<Text>().raycastTarget, Is.True, "Link words are tappable.");
             Assert.That(termsRow.Find("TermsSuffix").GetComponent<Text>().raycastTarget, Is.False, "Plain words fall through to the row.");
 
+            int links = 0;
+            gate.Bind(null, null, () => links++, () => links++);
+            termsRow.Find("TermsLink").GetComponent<Button>().onClick.Invoke();
+            termsRow.Find("PrivacyLink").GetComponent<Button>().onClick.Invoke();
+            Assert.That(links, Is.EqualTo(2));
+            Assert.That(Field<Toggle>(gate, "_termsToggle").isOn, Is.False);
+            Assert.That(termsRow.rect.height, Is.GreaterThanOrEqualTo(60));
             termsRow.GetComponent<Button>().onClick.Invoke();
             Assert.That(gate.HasRequiredConsent, Is.False, "Age confirmation is also required.");
             ageRow.GetComponent<Button>().onClick.Invoke();
@@ -220,7 +227,15 @@ namespace Project333.Tests.EditMode
                 Assert.That(delete.gameObject.activeSelf, Is.False, "Hidden while signed out.");
                 SetSession("SessionToken", "menu-session");
                 Invoke(menu, "RefreshContextButtons");
+                Assert.That(delete.gameObject.activeSelf, Is.False, "Hidden on the main page.");
+                Invoke(menu, "BindUi");
+                var account = Field<Button>(menu, "_accountButton");
+                Assert.That(account.gameObject.activeSelf, Is.True);
+                account.onClick.Invoke();
                 Assert.That(delete.gameObject.activeSelf, Is.True);
+                Invoke(menu, "NavigateUp");
+                Assert.That(delete.gameObject.activeSelf, Is.False);
+                Assert.That(account.gameObject.activeSelf, Is.True);
             }
             finally
             {

@@ -58,6 +58,7 @@ namespace Project333.Runtime.Application.Services
             battleState.ClearAttackResolution();
             battleState.ClearTrapEvents();
             battleState.ClearWeaponEvents();
+            battleState.ClearForcedAttackSteps();
             battleState.ClearSummonedOccupant();
 
             var handCardCommand = command as IHandCardCommand;

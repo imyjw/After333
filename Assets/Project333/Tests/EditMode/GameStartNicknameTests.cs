@@ -285,6 +285,8 @@ namespace Project333.Tests.EditMode
                 Assert.That(nickname.gameObject.activeSelf, Is.False, "Hidden while signed out.");
                 SignIn("menu-account");
                 Invoke(menu, "RefreshContextButtons");
+                Invoke(menu, "BindUi");
+                Field<Button>(menu, "_accountButton").onClick.Invoke();
                 Assert.That(nickname.gameObject.activeSelf, Is.False, "Hidden until the profile shows a chosen nickname.");
                 start.ApplyNicknameProfile(JsonUtility.FromJson<AccountProfileResponse>(
                     "{\"Nickname\":\"용사A1\",\"NicknameRequired\":false,\"PlayerCode\":\"ABCD2345\",\"NicknameChangeAvailableAtUtc\":\"\"}"));
@@ -292,12 +294,12 @@ namespace Project333.Tests.EditMode
                 Assert.That(nickname.gameObject.activeSelf, Is.True);
                 var stack = (RectTransform)logout.transform.parent;
                 var visible = Enumerable.Range(0, stack.childCount).Count(i => stack.GetChild(i).gameObject.activeSelf);
-                if (visible > 4)
-                {
-                    Assert.That(stack.GetComponent<VerticalLayoutGroup>().spacing, Is.EqualTo(12f).Within(0.01f),
-                        "Five buttons tighten the spacing so they stay above the build label.");
-                    Assert.That(nickname.GetComponent<LayoutElement>().preferredHeight, Is.EqualTo(62f).Within(0.01f));
-                }
+                Assert.That(visible, Is.EqualTo(4), "Nickname, logout, deletion and back.");
+                var spacing = stack.GetComponent<UnityEngine.UI.VerticalLayoutGroup>().spacing;
+                Assert.That(spacing, Is.EqualTo(16f), "Account menu spacing must match the current settings layout.");
+                Assert.That(stack.rect.height, Is.GreaterThanOrEqualTo(visible * 72 + (visible - 1) * spacing));
+                Invoke(menu, "NavigateUp");
+                Assert.That(nickname.gameObject.activeSelf, Is.False);
             }
             finally
             {

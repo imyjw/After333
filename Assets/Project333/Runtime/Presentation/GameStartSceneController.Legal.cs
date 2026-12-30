@@ -144,12 +144,14 @@ namespace Project333.Runtime.Presentation.Startup
             if (IsTutorialPracticeMode) return string.Empty;
             if (!CanDeleteAccount) return After333Localization.T("settings.logout_wait_body");
 
+            var session = AccountSessionState.SessionToken;
             _isDeletingAccount = true;
             RefreshUi();
             try
             {
                 var client = new GuestAuthClient(AccountServerUrl);
-                var response = await client.DeleteAccountAsync(AccountSessionState.SessionToken, CancellationToken.None);
+                var response = await client.DeleteAccountAsync(session, CancellationToken.None);
+                if (session != AccountSessionState.SessionToken) return string.Empty;
                 if (response == null || !response.ResolvedDeleted)
                 {
                     return AccountErrorMessages.Describe(null, AccountErrorContext.AccountDeletion);
@@ -169,13 +171,13 @@ namespace Project333.Runtime.Presentation.Startup
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"After333 account deletion failed: {ex.Message}");
+                if (session != AccountSessionState.SessionToken) return string.Empty;
                 return AccountErrorMessages.Describe(ex, AccountErrorContext.AccountDeletion);
             }
             finally
             {
                 _isDeletingAccount = false;
-                RefreshUi();
+                if (this != null && isActiveAndEnabled) RefreshUi();
             }
         }
     }

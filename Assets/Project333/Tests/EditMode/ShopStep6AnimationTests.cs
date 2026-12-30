@@ -689,6 +689,12 @@ namespace Project333.Tests.EditMode
                 Assert.That(goldSoundPlays, Is.EqualTo(0));
                 Get<Button>(shop, "_more").onClick.Invoke();
                 Assert.That(Get<int>(shop, "_quantity"), Is.EqualTo(2));
+                var menu = Project333.Runtime.Presentation.Settings.GlobalSettingsMenuController.EnsureForScene(scene);
+                menu.EnsureEditableHierarchy();
+                menu.OpenMenu();
+                menu.CloseMenu();
+                Assert.That(shop.IsPurchaseDialogOpen, Is.True, "Settings must preserve the open order.");
+                Assert.That(Get<int>(shop, "_quantity"), Is.EqualTo(2), "Settings must preserve the selected quantity.");
                 Assert.That(goldSoundPlays, Is.EqualTo(0));
                 Get<Button>(shop, "_confirm").onClick.Invoke();
                 Assert.That(goldSoundPlays, Is.EqualTo(1));

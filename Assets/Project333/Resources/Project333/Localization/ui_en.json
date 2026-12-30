@@ -119,11 +119,11 @@
     },
     {
       "key": "settings.abandon_run",
-      "value": "Abandon Run"
+      "value": "Abandon run"
     },
     {
       "key": "settings.surrender",
-      "value": "Surrender"
+      "value": "Surrender battle"
     },
     {
       "key": "settings.settings",
@@ -144,6 +144,38 @@
     {
       "key": "settings.quit_game",
       "value": "Quit Game"
+    },
+    {
+      "key": "settings.account",
+      "value": "Account"
+    },
+    {
+      "key": "settings.general",
+      "value": "General"
+    },
+    {
+      "key": "settings.log_tab",
+      "value": "Battle log"
+    },
+    {
+      "key": "settings.fps_hint",
+      "value": "30 FPS saves power. 60 FPS offers smoother motion."
+    },
+    {
+      "key": "settings.muted",
+      "value": "Muted"
+    },
+    {
+      "key": "gift.soon",
+      "value": "Expires soon"
+    },
+    {
+      "key": "nickname.compare",
+      "value": "{0} → {1}\nYou cannot change your nickname again for {2} days."
+    },
+    {
+      "key": "profile.done",
+      "value": "Copied"
     },
     {
       "key": "settings.audio_title",
@@ -251,11 +283,11 @@
     },
     {
       "key": "settings.abandon_confirm_body",
-      "value": "Are you sure you want to abandon?\nYour run will end immediately and you will claim your rewards."
+      "value": "Abandon this run?\nThe run will end immediately. You will receive rewards based on your record."
     },
     {
       "key": "settings.abandon_confirm_accept",
-      "value": "Abandon"
+      "value": "Abandon run"
     },
     {
       "key": "settings.surrender_failed_title",
@@ -271,7 +303,7 @@
     },
     {
       "key": "settings.surrender_confirm_title",
-      "value": "Surrender"
+      "value": "Surrender battle"
     },
     {
       "key": "settings.surrender_confirm_body",

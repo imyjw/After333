@@ -440,6 +440,12 @@
       "effect": "<b>Deploy</b>: Deal 30 physical damage to a chosen unit.\nKilling another unit grants {gold}1 and <b>Stealth</b>."
     },
     {
+      "id": "Mayhem",
+      "name": "Mayhem",
+      "race": "",
+      "effect": "All units on the battlefield attack a random summon."
+    },
+    {
       "id": "MerchantCaravan",
       "name": "Merchant Caravan",
       "race": "",
@@ -558,6 +564,12 @@
       "name": "Power Satellite",
       "race": "",
       "effect": "<b>Flying</b>. Adjacent summons have their <b>Power Upkeep</b> waived."
+    },
+    {
+      "id": "PrimordialQi",
+      "name": "Primordial Qi",
+      "race": "",
+      "effect": "Set a chosen friendly Human unit's HP to 1 and increase its ATK by the HP lost."
     },
     {
       "id": "R-320",

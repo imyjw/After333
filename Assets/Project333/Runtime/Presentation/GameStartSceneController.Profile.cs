@@ -28,6 +28,7 @@ namespace Project333.Runtime.Presentation.Startup
             if (_accountProfileView == null)
             {
                 _accountProfileView = AccountProfileView.Create(gameObject.scene);
+                _accountProfileView.ChangeNickname += OpenNicknameChangeFromSettingsMenu;
             }
 
             _accountProfileView.Show(BuildAccountDisplayName(), AccountSessionState.PlayerCode, BuildRunSummaryText());

@@ -1,4 +1,5 @@
 using System;
+using Project333.Runtime.Application.Accounts;
 using Project333.Runtime.Presentation.Battle;
 using Project333.Runtime.Presentation.Draft;
 using Project333.Runtime.Presentation.Localization;
@@ -240,6 +241,7 @@ namespace Project333.Runtime.Presentation.Settings
             RefreshLocalizedLabels();
             if (IsTutorialPracticeMode)
             {
+                if (UnityEngine.Application.isPlaying) StyleStartGear();
                 if (_gearButton != null) _gearButton.interactable = true;
                 SetActive(_modalRoot, false);
                 return;
@@ -247,6 +249,7 @@ namespace Project333.Runtime.Presentation.Settings
             _sceneName = gameObject.scene.name;
             if (UnityEngine.Application.isPlaying)
             {
+                StyleStartGear();
                 BindUi();
                 CloseMenu();
             }
@@ -308,6 +311,30 @@ namespace Project333.Runtime.Presentation.Settings
             }
         }
 
+        private bool _accountPage;
+        private bool _deleting;
+        private string _deleteSession;
+        private Button _accountButton;
+        private Text _accountLabel;
+        private Button _accountBack;
+        private Text _accountBackLabel;
+
+        private void NavigateUp()
+        {
+            if (_deleting) return;
+            if (_confirmationPanel.gameObject.activeSelf || _audioPanel.gameObject.activeSelf)
+                ReturnToMainMenu();
+            else if (_accountPage)
+                SetAccountPage(false);
+            else CloseMenu();
+        }
+
+        private void SetAccountPage(bool account)
+        {
+            _accountPage = account;
+            RefreshContextButtons();
+        }
+
         private void Update()
         {
             if (IsTutorialPracticeMode) return;
@@ -315,7 +342,7 @@ namespace Project333.Runtime.Presentation.Settings
                 _modalRoot.gameObject.activeSelf &&
                 string.Equals(_sceneName, "Battle_VSlice", StringComparison.Ordinal))
             {
-                RefreshContextButtons();
+                RefreshBattleActions();
             }
 
             if (!Input.GetKeyDown(KeyCode.Escape))
@@ -325,7 +352,7 @@ namespace Project333.Runtime.Presentation.Settings
 
             if (_modalRoot != null && _modalRoot.gameObject.activeSelf)
             {
-                CloseMenu();
+                NavigateUp();
                 return;
             }
 
@@ -353,6 +380,17 @@ namespace Project333.Runtime.Presentation.Settings
 
                     // Then the account profile window (2026-12-10).
                     var startController = FindSceneComponent<GameStartSceneController>(gameObject.scene);
+                    if (startController != null && startController.IsTutorialSelectionOpen)
+                    {
+                        startController.CloseTutorialSelection();
+                        return;
+                    }
+                    if (startController != null && startController.IsNicknameChangeOpen)
+                    {
+                        startController.CancelNicknameChangeFromUi();
+                        return;
+                    }
+                    if (startController != null && (startController.IsNicknameRequired || startController.IsConsentRequired)) return;
                     if (startController != null && startController.IsTicketDialogOpen)
                     {
                         startController.CloseTicketDialog();
@@ -451,8 +489,8 @@ namespace Project333.Runtime.Presentation.Settings
         public void OpenMenu()
         {
             if (IsTutorialPracticeMode) return;
-            if (gameObject.scene.name == "Shop_VSlice")
-                FindSceneComponent<Project333.Runtime.Presentation.Shop.ShopSceneController>(gameObject.scene)?.ClosePurchaseDialog();
+            if (_deleting || (_modalRoot != null && _modalRoot.gameObject.activeSelf)) return;
+            _accountPage = false;
             ClearBattleSelection();
             RefreshLocalizedLabels();
             RefreshContextButtons();
@@ -462,6 +500,8 @@ namespace Project333.Runtime.Presentation.Settings
 
         public void CloseMenu()
         {
+            if (_deleting) return;
+            _deleteSession = null;
             _pendingConfirmationAction = null;
             SetActive(_modalRoot, false);
             if (!IsTutorialPracticeMode) After333AudioSettings.Save();
@@ -502,23 +542,49 @@ namespace Project333.Runtime.Presentation.Settings
                 _gearIcon.raycastTarget = false;
             }
 
-            if (_gearIcon.sprite == null)
+            var gearSprite = Resources.Load<Sprite>(GearSpriteResourcePath);
+            if (gearSprite != null)
             {
-                _gearIcon.sprite = Resources.Load<Sprite>(GearSpriteResourcePath);
+                _gearIcon.sprite = gearSprite;
             }
 
+            _gearIcon.preserveAspect = true;
+            _gearIcon.raycastTarget = false;
             _gearIcon.color = Color.white;
-            if (UnityEngine.Application.isPlaying && (_sceneName == "GameStart_VSlice" || _sceneName == "DeckBuilding_VSlice" || _sceneName == "Draft_VSlice") && !IsTutorialPracticeMode)
+            if (UnityEngine.Application.isPlaying)
                 StyleStartGear();
         }
 
         private void StyleStartGear()
         {
-            StartMenuStyle.Frame(_gearButton.image);
+            if (_gearButton == null || _gearIcon == null)
+            {
+                return;
+            }
+
+            var plate = _gearButton.image ?? _gearButton.GetComponent<Image>();
+            if (plate != null)
+            {
+                _gearButton.targetGraphic = plate;
+                StartMenuStyle.Frame(plate);
+            }
+
             StartMenuStyle.PressTint(_gearButton);
-            _gearIcon.sprite = GameStartSceneController.LoadStartMenuIconSprite("StartIcon_Gear");
-            _gearIcon.rectTransform.offsetMin = new Vector2(14f, 14f);
-            _gearIcon.rectTransform.offsetMax = new Vector2(-14f, -14f);
+            var gearSprite = Resources.Load<Sprite>(GearSpriteResourcePath);
+            if (gearSprite != null)
+            {
+                _gearIcon.sprite = gearSprite;
+            }
+
+            _gearIcon.preserveAspect = true;
+            _gearIcon.raycastTarget = false;
+            _gearIcon.color = Color.white;
+            var iconRect = _gearIcon.rectTransform;
+            iconRect.anchorMin = Vector2.zero;
+            iconRect.anchorMax = Vector2.one;
+            iconRect.offsetMin = new Vector2(14f, 14f);
+            iconRect.offsetMax = new Vector2(-14f, -14f);
+            iconRect.SetAsLastSibling();
         }
 
         private void EnsureModalHierarchy()
@@ -540,8 +606,9 @@ namespace Project333.Runtime.Presentation.Settings
                 Vector2.one,
                 Vector2.zero,
                 Vector2.zero,
-                new Color(0.005f, 0.012f, 0.018f, 0.72f),
+                SettingsGrimoireTheme.BackdropColor,
                 out _);
+            SettingsGrimoireTheme.StyleBackdrop(backdropImage);
             _backdropButton = backdropImage.GetComponent<Button>();
             if (_backdropButton == null)
             {
@@ -625,7 +692,11 @@ namespace Project333.Runtime.Presentation.Settings
                 new Color(0.05f, 0.3f, 0.4f, 1f),
                 out _settingsButtonLabel);
             ConfigureLabel(_settingsButtonLabel, After333Localization.T("settings.settings"), 28);
+            // Keep the legacy name separate. Destroy runs at frame end, so repeated
+            // setup must never reuse a button scheduled for removal.
             RemoveObsoleteChild(stack, "AccountButton");
+            _accountButton = ResolveOrCreateStackButton(_accountButton, "AccountManagementButton", stack, Color.white, out _accountLabel);
+            _accountBack = ResolveOrCreateStackButton(_accountBack, "AccountBack", stack, Color.white, out _accountBackLabel);
             _logoutButton = ResolveOrCreateStackButton(
                 _logoutButton,
                 "LogoutButton",
@@ -687,13 +758,19 @@ namespace Project333.Runtime.Presentation.Settings
                 _mainPanel,
                 new Vector2(0.5f, 0f),
                 new Vector2(0.5f, 0f),
-                new Vector2(540f, 80f),
-                new Vector2(0f, 20f),
+                new Vector2(520f, 64f),
+                new Vector2(0f, 44f),
                 18,
                 FontStyle.Normal,
                 Project333ClientBuildInfo.BuildDisplayText);
             _buildInfoText.text = Project333ClientBuildInfo.BuildDisplayText;
-            _buildInfoText.color = new Color(0.7f, 0.78f, 0.82f, 1f);
+            var rect = _buildInfoText.rectTransform;
+            rect.anchorMin = new Vector2(0.5f, 0f);
+            rect.anchorMax = new Vector2(0.5f, 0f);
+            rect.pivot = new Vector2(0.5f, 0f);
+            rect.sizeDelta = new Vector2(520f, 64f);
+            rect.anchoredPosition = new Vector2(0f, 44f);
+            SettingsGrimoireTheme.StyleText(_buildInfoText, 18, SettingsGrimoireTheme.InkMuted);
             _buildInfoText.supportRichText = false;
         }
 
@@ -704,40 +781,268 @@ namespace Project333.Runtime.Presentation.Settings
                 return;
             }
 
-            NoticeTheme.Dialog(_mainPanel);
-            if (_mainTitleText != null)
+            SettingsGrimoireTheme.StyleWoodPanel(_mainPanel);
+            SettingsGrimoireTheme.EnsureParchmentPage(_mainPanel, 34f, 34f, 34f, 54f);
+            SettingsGrimoireTheme.EnsureGothicHeader(_mainPanel, _mainTitleText, 420f, 82f, -22f, 36);
+
+            if (_closeButton != null)
             {
-                _mainTitleText.fontSize = 36;
+                var closeRect = (RectTransform)_closeButton.transform;
+                closeRect.anchorMin = new Vector2(1f, 1f);
+                closeRect.anchorMax = new Vector2(1f, 1f);
+                closeRect.pivot = new Vector2(1f, 1f);
+                closeRect.sizeDelta = new Vector2(64f, 64f);
+                closeRect.anchoredPosition = new Vector2(-12f, -12f);
+                SettingsGrimoireTheme.StyleButton(_closeButton, SettingsGrimoireTheme.ButtonStyle.Close, 26);
+                _closeButton.transform.SetAsLastSibling();
             }
 
             if (_buildInfoText != null)
             {
-                _buildInfoText.fontSize = 18;
-                _buildInfoText.color = new Color(0.7f, 0.78f, 0.82f, 1f);
+                var rect = _buildInfoText.rectTransform;
+                rect.anchorMin = new Vector2(0.5f, 0f);
+                rect.anchorMax = new Vector2(0.5f, 0f);
+                rect.pivot = new Vector2(0.5f, 0f);
+                rect.sizeDelta = new Vector2(520f, 64f);
+                rect.anchoredPosition = new Vector2(0f, 44f);
+                SettingsGrimoireTheme.StyleText(_buildInfoText, 18, SettingsGrimoireTheme.InkMuted);
             }
 
-            ApplyRedActionButtonStyle(_abandonRunButton);
-            ApplyRedActionButtonStyle(_deleteAccountButton);
+            if (_abandonRunButton != null)
+            {
+                _abandonRunButton.transform.SetAsFirstSibling();
+                SettingsGrimoireTheme.StyleButton(_abandonRunButton, SettingsGrimoireTheme.ButtonStyle.Crimson, 28);
+            }
+
+            SettingsGrimoireTheme.StyleButton(_surrenderButton, SettingsGrimoireTheme.ButtonStyle.Crimson, 28);
+            SettingsGrimoireTheme.StyleButton(_settingsButton, SettingsGrimoireTheme.ButtonStyle.Emerald, 28);
+            SettingsGrimoireTheme.StyleButton(_accountButton, SettingsGrimoireTheme.ButtonStyle.Parchment, 28);
+            SettingsGrimoireTheme.StyleButton(_nicknameButton, SettingsGrimoireTheme.ButtonStyle.Emerald, 28);
+            SettingsGrimoireTheme.StyleButton(_logoutButton, SettingsGrimoireTheme.ButtonStyle.Parchment, 28);
+            SettingsGrimoireTheme.StyleButton(_deleteAccountButton, SettingsGrimoireTheme.ButtonStyle.Crimson, 28);
+            SettingsGrimoireTheme.StyleButton(_quitButton, SettingsGrimoireTheme.ButtonStyle.Parchment, 28);
+            SettingsGrimoireTheme.StyleButton(_accountBack, SettingsGrimoireTheme.ButtonStyle.Parchment, 26);
+
+            if (_quitButton != null) _quitButton.transform.SetAsLastSibling();
+            if (_accountBack != null) _accountBack.transform.SetAsLastSibling();
         }
 
-        private static void ApplyRedActionButtonStyle(Button button)
+        private Image _audioParchmentPage;
+        private Button _generalTab, _logTab;
+        private Text _generalText, _logText, _fpsHint;
+        private GameObject[] _generalRows, _logRows;
+        private ScrollRect _dialogScroll;
+        private RectTransform _record;
+        private Text _wins, _losses;
+
+        // Use the same layout for authored scene objects and runtime-created controls.
+        private static void PlaceTop(Component control, float x, float y, float width, float height)
         {
-            if (button == null)
+            var rect = (RectTransform)control.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, 1);
+            rect.anchoredPosition = new Vector2(x, -y);
+            rect.sizeDelta = new Vector2(width, height);
+        }
+
+        private void LayoutSettings()
+        {
+            _audioPanel.sizeDelta = new Vector2(880f, 856f);
+            SettingsGrimoireTheme.StyleWoodPanel(_audioPanel);
+            _audioParchmentPage = SettingsGrimoireTheme.EnsureParchmentPage(_audioPanel, 36f, 108f, 36f, 130f);
+            SettingsGrimoireTheme.EnsureGothicHeader(_audioPanel, _audioTitleText, 420f, 84f, -24f, 36);
+
+            _generalTab = ResolveOrCreateButton(_generalTab, "GeneralTab", _audioPanel, Vector2.zero,
+                Vector2.zero, Vector2.zero, Vector2.zero, Color.white, out _generalText);
+            _logTab = ResolveOrCreateButton(_logTab, "LogTab", _audioPanel, Vector2.zero,
+                Vector2.zero, Vector2.zero, Vector2.zero, Color.white, out _logText);
+            PlaceTop(_generalTab, -188f, 74f, 356f, 64f);
+            PlaceTop(_logTab, 188f, 74f, 356f, 64f);
+            BindButton(_generalTab, () => SelectTab(false));
+            BindButton(_logTab, () => SelectTab(true));
+
+            _fpsHint = ResolveOrCreateText(_fpsHint, "FrameHint", _audioPanel, Vector2.zero,
+                Vector2.zero, Vector2.zero, Vector2.zero, 20, FontStyle.Normal, "");
+            PlaceTop(_fpsHint, 0f, 646f, 740f, 52f);
+            SettingsGrimoireTheme.StyleText(_fpsHint, 20, SettingsGrimoireTheme.InkMuted, TextAnchor.MiddleCenter);
+            _fpsHint.resizeTextForBestFit = true;
+            _fpsHint.resizeTextMinSize = 15;
+            _fpsHint.resizeTextMaxSize = 20;
+
+            var backRect = (RectTransform)_audioBackButton.transform;
+            backRect.anchorMin = new Vector2(0.5f, 0f);
+            backRect.anchorMax = new Vector2(0.5f, 0f);
+            backRect.pivot = new Vector2(0.5f, 0f);
+            backRect.sizeDelta = new Vector2(320f, 68f);
+            backRect.anchoredPosition = new Vector2(0f, 26f);
+            SettingsGrimoireTheme.StyleButton(_audioBackButton, SettingsGrimoireTheme.ButtonStyle.Crimson, 27);
+
+            var divider = SettingsGrimoireTheme.EnsureSectionDivider(_audioPanel, 384f, 720f);
+            var general = new System.Collections.Generic.List<GameObject> { _fpsHint.gameObject, divider.gameObject };
+            var log = new System.Collections.Generic.List<GameObject>();
+
+            void Label(Text label, float y, string iconObjectName, string iconAssetName, System.Collections.Generic.List<GameObject> rows)
             {
-                return;
+                var icon = SettingsGrimoireTheme.EnsureRowIcon(_audioPanel, iconObjectName, iconAssetName, -342f, y + 12f, 34f);
+                rows.Add(icon.gameObject);
+                PlaceTop(label, -214f, y, 206f, 58f);
+                SettingsGrimoireTheme.StyleText(label, 24, SettingsGrimoireTheme.InkDark, TextAnchor.MiddleLeft);
+                label.resizeTextForBestFit = true;
+                label.resizeTextMinSize = 17;
+                label.resizeTextMaxSize = 24;
             }
 
-            if (button.TryGetComponent<Image>(out var image))
+            void Volume(float y, Text label, Slider slider, Text value, string iconObjectName, string iconAssetName)
             {
-                image.color = new Color(0.65f, 0.055f, 0.045f, 1f);
+                Label(label, y, iconObjectName, iconAssetName, general);
+                PlaceTop(slider, 92f, y, 386f, 58f);
+                SettingsGrimoireTheme.StyleSlider(slider);
+                if (!slider.TryGetComponent<Image>(out var hit)) hit = slider.gameObject.AddComponent<Image>();
+                hit.color = Color.clear;
+                hit.raycastTarget = true;
+
+                PlaceTop(value, 338f, y, 92f, 58f);
+                SettingsGrimoireTheme.StyleText(value, 24, SettingsGrimoireTheme.InkDark, TextAnchor.MiddleRight);
+                value.resizeTextForBestFit = true;
+                value.resizeTextMinSize = 18;
+                value.resizeTextMaxSize = 24;
+
+                general.Add(label.gameObject);
+                general.Add(slider.gameObject);
+                general.Add(value.gameObject);
             }
 
-            var colors = button.colors;
-            colors.normalColor = Color.white;
-            colors.highlightedColor = new Color(1f, 0.88f, 0.88f, 1f);
-            colors.pressedColor = new Color(0.82f, 0.68f, 0.68f, 1f);
-            colors.selectedColor = colors.normalColor;
-            button.colors = colors;
+            void Options(float y, Text label, string iconObjectName, string iconAssetName, params Button[] buttons)
+            {
+                var rows = buttons.Length == 2 ? general : log;
+                Label(label, y, iconObjectName, iconAssetName, rows);
+                rows.Add(label.gameObject);
+                float totalWidth = 485f;
+                float step = totalWidth / buttons.Length;
+                float startX = -101f;
+                for (int i = 0; i < buttons.Length; i++)
+                {
+                    PlaceTop(buttons[i], startX + (i + 0.5f) * step, y, step - 12f, 58f);
+                    rows.Add(buttons[i].gameObject);
+                }
+            }
+
+            Volume(166f, _masterVolumeLabel, _masterVolumeSlider, _masterVolumeValueText, "RowIcon_MasterVolume", "IconMasterVolume");
+            Volume(238f, _musicVolumeLabel, _musicVolumeSlider, _musicVolumeValueText, "RowIcon_MusicVolume", "IconBgmVolume");
+            Volume(310f, _effectsVolumeLabel, _effectsVolumeSlider, _effectsVolumeValueText, "RowIcon_EffectsVolume", "IconSfxVolume");
+            Options(422f, _languageLabel, "RowIcon_Language", "IconLanguage", _languageKoreanButton, _languageEnglishButton);
+            Options(496f, _vibrationLabel, "RowIcon_Vibration", "IconVibration", _vibrationOnButton, _vibrationOffButton);
+            Options(570f, _frameRateLabel, "RowIcon_FrameRate", "IconFrameRate", _frameRate30Button, _frameRate60Button);
+            Options(190f, _combatLogSizeLabel, "RowIcon_CombatLogWindow", "IconCombatLogWindow", _combatLogHiddenButton, _combatLogCompactButton, _combatLogExpandedButton);
+            Options(294f, _combatLogFontSizeLabel, "RowIcon_CombatLogFont", "IconCombatLogFont", _combatLogFontSmallButton, _combatLogFontNormalButton, _combatLogFontLargeButton);
+            Options(398f, _combatLogOpacityLabel, "RowIcon_CombatLogOpacity", "IconCombatLogOpacity", _combatLogOpacityLightButton, _combatLogOpacityNormalButton, _combatLogOpacityDarkButton);
+            _generalRows = general.ToArray();
+            _logRows = log.ToArray();
+            RefreshCombatLogSettingButtons();
+            RefreshLanguageSettingButtons();
+            RefreshVibrationSettingButtons();
+            RefreshFrameRateSettingButtons();
+            SelectTab(false);
+        }
+
+        private void SelectTab(bool log)
+        {
+            foreach (var row in _generalRows) row.SetActive(!log);
+            foreach (var row in _logRows) row.SetActive(log);
+
+            SettingsGrimoireTheme.StyleTabButton(_generalTab, !log, !log ? 25 : 24);
+            SettingsGrimoireTheme.StyleTabButton(_logTab, log, log ? 25 : 24);
+
+            // Tuck inactive tab behind the parchment folio and merge the active tab seamlessly over its top edge.
+            var inactiveTab = log ? _generalTab : _logTab;
+            var activeTab = log ? _logTab : _generalTab;
+            if (inactiveTab != null) inactiveTab.transform.SetSiblingIndex(0);
+            if (_audioParchmentPage != null) _audioParchmentPage.transform.SetSiblingIndex(1);
+            if (activeTab != null) activeTab.transform.SetSiblingIndex(2);
+
+            _audioPanel.sizeDelta = new Vector2(880f, log ? 670f : 856f);
+        }
+
+        private void LayoutDialog(bool single, bool danger, bool record)
+        {
+            SettingsGrimoireTheme.StyleWoodPanel(_confirmationPanel);
+            SettingsGrimoireTheme.EnsureParchmentPage(_confirmationPanel, 34f, _deleting ? 34f : 108f, 34f, 56f);
+            SettingsGrimoireTheme.EnsureGothicHeader(_confirmationPanel, _confirmationTitleText, 456f, 82f, -24f, 34);
+
+            var accept = _confirmationAcceptButton;
+            accept.gameObject.SetActive(!_deleting);
+            SettingsGrimoireTheme.StyleButton(
+                accept,
+                danger ? SettingsGrimoireTheme.ButtonStyle.Crimson : SettingsGrimoireTheme.ButtonStyle.Emerald,
+                26);
+            var acceptRect = (RectTransform)accept.transform;
+            acceptRect.sizeDelta = new Vector2(254f, 68f);
+            acceptRect.anchoredPosition = new Vector2(single ? 0f : 142f, 26f);
+
+            SettingsGrimoireTheme.StyleButton(_confirmationCancelButton, SettingsGrimoireTheme.ButtonStyle.Parchment, 26);
+            var cancelRect = (RectTransform)_confirmationCancelButton.transform;
+            cancelRect.sizeDelta = new Vector2(254f, 68f);
+            cancelRect.anchoredPosition = new Vector2(-142f, 26f);
+
+            if (_dialogScroll == null)
+            {
+                var view = ResolveOrCreateRect(null, "BodyViewport", _confirmationPanel, Vector2.zero,
+                    Vector2.zero, Vector2.zero, Vector2.zero, out _);
+                view.gameObject.AddComponent<Image>().color = Color.clear;
+                view.gameObject.AddComponent<RectMask2D>();
+                _dialogScroll = view.gameObject.AddComponent<ScrollRect>();
+                _dialogScroll.viewport = view;
+                _dialogScroll.horizontal = false;
+                _dialogScroll.movementType = ScrollRect.MovementType.Clamped;
+            }
+            var body = _confirmationMessageText.rectTransform;
+            body.SetParent(_dialogScroll.viewport, false);
+            _dialogScroll.content = body;
+            SettingsGrimoireTheme.StyleText(_confirmationMessageText, 25, SettingsGrimoireTheme.InkDark, TextAnchor.MiddleCenter);
+            _confirmationMessageText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _confirmationMessageText.verticalOverflow = VerticalWrapMode.Overflow;
+            _confirmationMessageText.resizeTextForBestFit = false;
+            _confirmationMessageText.supportRichText = false;
+            PlaceTop(body, 0f, 0f, 580f, 128f);
+            float height = Mathf.Max(128f, Mathf.Ceil(_confirmationMessageText.preferredHeight) + 16f);
+            float visible = Mathf.Min(540f, height);
+            PlaceTop(body, 0f, 0f, 580f, height);
+            _dialogScroll.StopMovement();
+            _dialogScroll.vertical = height > visible;
+            float top = record ? 164f : 84f;
+            PlaceTop(_dialogScroll, 0f, top, 596f, visible);
+            _confirmationPanel.sizeDelta = new Vector2(710f, top + visible + (_deleting ? 54f : 144f));
+
+            if (record)
+            {
+                _record = ResolveOrCreateRect(_record, "RunRecord", _confirmationPanel, Vector2.zero,
+                    Vector2.zero, Vector2.zero, Vector2.zero, out _);
+                PlaceTop(_record, 0f, 82f, 384f, 68f);
+                SettingsGrimoireTheme.EnsureRecordInset(_record);
+                Text Score(Text current, LobbyArt.Mark mark, float x, int count)
+                {
+                    var icon = ResolveOrCreateImage(mark.ToString(), _record, Vector2.zero, Vector2.zero,
+                        Vector2.zero, Vector2.zero, Color.white, out _);
+                    icon.sprite = LobbyArt.Icon(mark);
+                    icon.preserveAspect = true;
+                    icon.raycastTarget = false;
+                    PlaceTop(icon, x - 25f, 9f, 92f, 50f);
+                    var score = ResolveOrCreateText(current, mark + "Count", _record, Vector2.zero, Vector2.zero,
+                        Vector2.zero, Vector2.zero, 29, FontStyle.Normal, "");
+                    SettingsGrimoireTheme.StyleText(
+                        score,
+                        29,
+                        SettingsGrimoireTheme.IvoryText,
+                        TextAnchor.MiddleCenter,
+                        FontStyle.Normal,
+                        new Color(0.08f, 0.04f, 0.02f, 0.85f));
+                    PlaceTop(score, x + 56f, 9f, 56f, 50f);
+                    score.text = count.ToString();
+                    return score;
+                }
+                _wins = Score(_wins, LobbyArt.Mark.Win, -94f, DraftRunSessionState.Wins);
+                _losses = Score(_losses, LobbyArt.Mark.Loss, 94f, DraftRunSessionState.Losses);
+            }
+            SetActive(_record, record);
         }
 
         private void EnsureAudioPanel()
@@ -748,8 +1053,6 @@ namespace Project333.Runtime.Presentation.Settings
                 _modalRoot,
                 new Vector2(720f, 720f),
                 new Color(0.025f, 0.065f, 0.085f, 0.99f));
-            // Existing saved panels retain their authored dimensions; make room for audio, combat log, and language settings.
-            _audioPanel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.Max(1040f, _audioPanel.rect.height));
             _audioTitleText = ResolveOrCreateText(
                 _audioTitleText,
                 "TitleText",
@@ -1104,6 +1407,7 @@ namespace Project333.Runtime.Presentation.Settings
                 new Color(0.06f, 0.31f, 0.4f, 1f),
                 out _audioBackButtonLabel);
             ConfigureLabel(_audioBackButtonLabel, After333Localization.T("common.back"), 27);
+            LayoutSettings();
             _audioPanel.gameObject.SetActive(false);
         }
 
@@ -1174,6 +1478,10 @@ namespace Project333.Runtime.Presentation.Settings
             ConfigureLabel(_quitButtonLabel, After333Localization.T("settings.quit_game"), 28);
             if (_buildInfoText != null) _buildInfoText.text = Project333ClientBuildInfo.BuildDisplayText;
 
+            ConfigureLabel(_generalText, After333Localization.T("settings.general"), 25);
+            ConfigureLabel(_logText, After333Localization.T("settings.log_tab"), 25);
+            if (_fpsHint != null) _fpsHint.text = After333Localization.T("settings.fps_hint");
+            if (_masterVolumeLabel != null) RefreshVolumeLabels();
             if (_audioTitleText != null) _audioTitleText.text = After333Localization.T("settings.audio_title");
             if (_masterVolumeLabel != null) _masterVolumeLabel.text = After333Localization.T("settings.master_volume");
             if (_musicVolumeLabel != null) _musicVolumeLabel.text = After333Localization.T("settings.bgm_volume");
@@ -1204,7 +1512,9 @@ namespace Project333.Runtime.Presentation.Settings
         private void BindUi()
         {
             BindButton(_gearButton, OpenMenu);
-            BindButton(_backdropButton, CloseMenu);
+            BindButton(_backdropButton, NavigateUp);
+            BindButton(_accountButton, () => SetAccountPage(true));
+            BindButton(_accountBack, () => SetAccountPage(false));
             BindButton(_closeButton, CloseMenu);
             BindButton(_settingsButton, OpenAudioSettings);
             BindButton(_nicknameButton, RequestChangeNickname);
@@ -1251,6 +1561,18 @@ namespace Project333.Runtime.Presentation.Settings
             }
         }
 
+        private void RefreshBattleActions()
+        {
+            var battle = FindSceneComponent<BattleBootstrapper>(gameObject.scene);
+            bool visible = battle != null && battle.CanPlayerSurrender;
+            if (_surrenderButton.gameObject.activeSelf != visible)
+            {
+                _surrenderButton.gameObject.SetActive(visible);
+                FitMainButtonStackSpacing();
+            }
+            _surrenderButton.interactable = visible && battle.CanSendPlayerSurrender;
+        }
+
         private void RefreshContextButtons()
         {
             // Draft and (since 2026-12-10, CC-20261210-04) DeckBuilding: both run DraftSceneController.
@@ -1266,46 +1588,45 @@ namespace Project333.Runtime.Presentation.Settings
                 _abandonRunButton.interactable = canShowAbandonRun;
             }
 
-            var isBattleScene = string.Equals(_sceneName, "Battle_VSlice", StringComparison.Ordinal);
-            var battleBootstrapper = isBattleScene
-                ? FindSceneComponent<BattleBootstrapper>(gameObject.scene)
-                : null;
-            var canShowSurrender = battleBootstrapper != null && battleBootstrapper.CanPlayerSurrender;
-            SetActive(_surrenderButton == null ? null : _surrenderButton.transform as RectTransform, canShowSurrender);
-            if (_surrenderButton != null)
-            {
-                _surrenderButton.interactable = canShowSurrender && battleBootstrapper.CanSendPlayerSurrender;
-            }
+            if (_sceneName == "Battle_VSlice") RefreshBattleActions();
+            else _surrenderButton.gameObject.SetActive(false);
 
             var isGameStartScene = string.Equals(_sceneName, "GameStart_VSlice", StringComparison.Ordinal);
             var gameStartController = isGameStartScene
                 ? FindSceneComponent<GameStartSceneController>(gameObject.scene)
                 : null;
             var canShowLogout = gameStartController != null && gameStartController.IsAccountLoggedIn;
-            SetActive(_logoutButton == null ? null : _logoutButton.transform as RectTransform, canShowLogout);
             if (_logoutButton != null)
             {
                 _logoutButton.interactable = canShowLogout && gameStartController.CanLogoutAccount;
             }
 
-            SetActive(_deleteAccountButton == null ? null : _deleteAccountButton.transform as RectTransform, canShowLogout);
             if (_deleteAccountButton != null)
             {
                 _deleteAccountButton.interactable = canShowLogout && gameStartController.CanDeleteAccount;
             }
 
             var canShowNickname = canShowLogout && gameStartController.IsNicknameChosen;
-            SetActive(_nicknameButton == null ? null : _nicknameButton.transform as RectTransform, canShowNickname);
             if (_nicknameButton != null)
             {
                 _nicknameButton.interactable = canShowNickname && gameStartController.CanOpenNicknameChange;
             }
 
+            _accountPage &= canShowLogout;
+            _settingsButton.gameObject.SetActive(!_accountPage);
+            _quitButton.gameObject.SetActive(!_accountPage);
+            _accountButton.gameObject.SetActive(canShowLogout && !_accountPage);
+            _accountBack.gameObject.SetActive(_accountPage);
+            _nicknameButton?.gameObject.SetActive(_accountPage && canShowNickname);
+            _logoutButton?.gameObject.SetActive(_accountPage);
+            _deleteAccountButton?.gameObject.SetActive(_accountPage);
+            var accountTitle = After333Localization.T("settings.account");
+            _mainTitleText.text = _accountPage ? accountTitle : After333Localization.T("settings.menu_title");
+            ConfigureLabel(_accountLabel, accountTitle, 28);
+            ConfigureLabel(_accountBackLabel, After333Localization.T("common.back"), 26);
             FitMainButtonStackSpacing();
         }
 
-        // Five start-screen buttons (설정·닉네임 변경·로그아웃·계정 삭제·게임 종료) must stay above the
-        // build label: with more than four visible, buttons get 62px and 12px gaps instead of 72/18.
         private void FitMainButtonStackSpacing()
         {
             var stackButton = _quitButton != null ? _quitButton : _settingsButton;
@@ -1318,9 +1639,12 @@ namespace Project333.Runtime.Presentation.Settings
                 if (stack.GetChild(i).gameObject.activeSelf) visible++;
             }
 
-            var compact = visible > 4;
-            var spacing = compact ? 12f : 18f;
-            var height = compact ? 62f : 72f;
+            const float spacing = 16f;
+            const float height = 72f;
+            var stackHeight = Mathf.Max(0f, visible * (height + spacing) - spacing);
+            stack.sizeDelta = new Vector2(456f, stackHeight);
+            stack.anchoredPosition = new Vector2(0f, -104f);
+            _mainPanel.sizeDelta = new Vector2(620f, stackHeight + (_buildInfoText == null ? 174f : 238f));
             if (!Mathf.Approximately(layout.spacing, spacing)) layout.spacing = spacing;
             for (var i = 0; i < stack.childCount; i++)
             {
@@ -1354,6 +1678,7 @@ namespace Project333.Runtime.Presentation.Settings
             RefreshLanguageSettingButtons();
             RefreshVibrationSettingButtons();
             RefreshFrameRateSettingButtons();
+            SelectTab(false);
             ShowOnly(_audioPanel);
         }
 
@@ -1440,13 +1765,14 @@ namespace Project333.Runtime.Presentation.Settings
         private static void ApplyToggleOptionStyle(Button button, bool selected)
         {
             if (button == null) return;
-            var img = button.GetComponent<Image>();
-            if (img != null)
-            {
-                img.color = selected
-                    ? new Color(0.14f, 0.45f, 0.58f, 1f)
-                    : new Color(0.08f, 0.16f, 0.22f, 0.92f);
-            }
+            var label = button.GetComponentInChildren<Text>(true);
+            var fontSize = label != null && label.resizeTextForBestFit && label.resizeTextMaxSize > 0
+                ? label.resizeTextMaxSize
+                : (label != null && label.fontSize > 0 ? label.fontSize : 22);
+            SettingsGrimoireTheme.StyleButton(
+                button,
+                selected ? SettingsGrimoireTheme.ButtonStyle.Emerald : SettingsGrimoireTheme.ButtonStyle.Parchment,
+                fontSize);
         }
 
         private void ReturnToMainMenu()
@@ -1488,7 +1814,7 @@ namespace Project333.Runtime.Presentation.Settings
         {
             if (_masterVolumeValueText != null)
             {
-                _masterVolumeValueText.text = $"{Mathf.RoundToInt(After333AudioSettings.MasterVolume * 100f)}%";
+                _masterVolumeValueText.text = After333AudioSettings.MasterVolume == 0 ? After333Localization.T("settings.muted") : $"{Mathf.RoundToInt(After333AudioSettings.MasterVolume * 100f)}%";
             }
 
             if (_musicVolumeValueText != null)
@@ -1523,7 +1849,7 @@ namespace Project333.Runtime.Presentation.Settings
                     var controller = FindSceneComponent<DraftSceneController>(gameObject.scene);
                     CloseMenu();
                     controller?.AbandonRunFromSettingsMenu();
-                });
+                }, true, true);
         }
 
         private void RequestSurrender()
@@ -1554,7 +1880,7 @@ namespace Project333.Runtime.Presentation.Settings
                     ShowNotice(
                         After333Localization.T("settings.surrender_failed_title"),
                         After333Localization.T("settings.surrender_cannot_send"));
-                });
+                }, true);
         }
 
         private void RequestLogout()
@@ -1616,6 +1942,8 @@ namespace Project333.Runtime.Presentation.Settings
         // Two confirmations, then immediate deletion on the server (user decision 2026-12-09).
         private void RequestDeleteAccount()
         {
+            if (_deleting) return;
+            _deleteSession = AccountSessionState.SessionToken;
             if (IsTutorialPracticeMode) return;
             var gameStartController = FindSceneComponent<GameStartSceneController>(gameObject.scene);
             if (gameStartController == null || !gameStartController.IsAccountLoggedIn)
@@ -1642,18 +1970,31 @@ namespace Project333.Runtime.Presentation.Settings
                     After333Localization.T("settings.delete_confirm2_title"),
                     After333Localization.T("settings.delete_confirm2_body"),
                     After333Localization.T("settings.delete_account"),
-                    DeleteAccountConfirmed));
+                    DeleteAccountConfirmed, true));
         }
 
         private async void DeleteAccountConfirmed()
         {
             var controller = FindSceneComponent<GameStartSceneController>(gameObject.scene);
-            if (controller == null) return;
-            ShowNotice(
-                After333Localization.T("settings.delete_account"),
-                After333Localization.T("settings.delete_in_progress"));
-            var message = await controller.DeleteAccountFromSettingsMenuAsync();
-            if (this == null || string.IsNullOrWhiteSpace(message)) return;
+            if (_deleting) return;
+            if (controller == null || !controller.CanDeleteAccount ||
+                string.IsNullOrEmpty(_deleteSession) || _deleteSession != AccountSessionState.SessionToken)
+            {
+                CloseMenu();
+                return;
+            }
+            _deleting = true;
+            ShowNotice(After333Localization.T("settings.delete_account"), After333Localization.T("settings.delete_in_progress"));
+            string message;
+            try { message = await controller.DeleteAccountFromSettingsMenuAsync(); }
+            finally { _deleting = false; }
+            if (this == null || !isActiveAndEnabled) return;
+            if (string.IsNullOrWhiteSpace(message) ||
+                (AccountSessionState.IsAuthenticated && _deleteSession != AccountSessionState.SessionToken))
+            {
+                CloseMenu();
+                return;
+            }
             ShowNotice(After333Localization.T("settings.delete_account"), message);
             RefreshContextButtons();
         }
@@ -1671,7 +2012,7 @@ namespace Project333.Runtime.Presentation.Settings
                 QuitApplication);
         }
 
-        private void ShowConfirmation(string title, string message, string acceptLabel, Action action)
+        private void ShowConfirmation(string title, string message, string acceptLabel, Action action, bool danger = false, bool record = false)
         {
             _pendingConfirmationAction = action;
             if (_confirmationTitleText != null)
@@ -1687,7 +2028,7 @@ namespace Project333.Runtime.Presentation.Settings
             ConfigureLabel(_confirmationCancelButtonLabel, After333Localization.T("common.cancel"), 26);
             ConfigureLabel(_confirmationAcceptButtonLabel, acceptLabel, 26);
             SetActive(_confirmationCancelButton == null ? null : _confirmationCancelButton.transform as RectTransform, true);
-            NoticeTheme.Dialog(_confirmationPanel);
+            LayoutDialog(false, danger, record);
             ShowOnly(_confirmationPanel);
         }
 
@@ -1706,12 +2047,13 @@ namespace Project333.Runtime.Presentation.Settings
 
             ConfigureLabel(_confirmationAcceptButtonLabel, After333Localization.T("common.ok"), 26);
             SetActive(_confirmationCancelButton == null ? null : _confirmationCancelButton.transform as RectTransform, false);
-            NoticeTheme.Dialog(_confirmationPanel);
+            LayoutDialog(true, false, false);
             ShowOnly(_confirmationPanel);
         }
 
         private void AcceptConfirmation()
         {
+            if (_deleting) return;
             if (IsTutorialPracticeMode) return;
             var action = _pendingConfirmationAction;
             _pendingConfirmationAction = null;

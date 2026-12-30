@@ -282,6 +282,8 @@ namespace Project333.Runtime.Presentation.Battle
         private int _pendingOnlineMeteorImpacts;
         private int _pendingOnlineMeteorGroups;
         public bool IsMeteorOnlinePresentationPending => _pendingOnlineMeteorImpacts > 0 || _pendingOnlineMeteorGroups > 0;
+        private int _pendingOnlineMayhemGroups;
+        public bool IsMayhemOnlinePresentationPending => _pendingOnlineMayhemGroups > 0;
         private int _activeCombatAnimationCount;
         internal bool HasActiveCombatPresentation => _activeCombatAnimationCount > 0 || IsBusy;
         private const string CheonraJimangEffectId = "cheonra_jimang";
@@ -303,6 +305,7 @@ namespace Project333.Runtime.Presentation.Battle
             _pendingOnlineReactiveArmourGroups = 0;
             _pendingOnlineMeteorImpacts = 0;
             _pendingOnlineMeteorGroups = 0;
+            _pendingOnlineMayhemGroups = 0;
             _pendingOnlineFireSpearImpacts = 0;
             _pendingOnlineFireSpearGroups = 0;
             _pendingOnlinePlasmaShieldImpacts = 0;
@@ -1203,7 +1206,7 @@ namespace Project333.Runtime.Presentation.Battle
         public bool IsOpponentPlayedCardRevealPending =>
             _opponentPlayedCardRevealCoroutine != null || _opponentPlayedCardRevealQueue.Count > 0;
 
-        public bool IsBusy => _tutorialResolving || _introResolving || _isBusy || IsEndTurnInputLocked || IsRedDragonOnlinePresentationPending || IsMeteorOnlinePresentationPending || IsFireSpearOnlinePresentationPending || IsPlasmaShieldOnlinePresentationPending || IsManaShieldOnlinePresentationPending || IsStarAbsorbingOnlinePresentationPending || IsReactiveArmourOnlinePresentationPending || IsIronDomeOnlinePresentationPending || IsSummonTrapOnlinePresentationPending;
+        public bool IsBusy => _tutorialResolving || _introResolving || _isBusy || IsEndTurnInputLocked || IsRedDragonOnlinePresentationPending || IsMeteorOnlinePresentationPending || IsMayhemOnlinePresentationPending || IsFireSpearOnlinePresentationPending || IsPlasmaShieldOnlinePresentationPending || IsManaShieldOnlinePresentationPending || IsStarAbsorbingOnlinePresentationPending || IsReactiveArmourOnlinePresentationPending || IsIronDomeOnlinePresentationPending || IsSummonTrapOnlinePresentationPending;
 
         public bool IsLocalConnectionRecovering => _isLocalConnectionRecoveryStatusVisible;
 
@@ -2430,7 +2433,17 @@ namespace Project333.Runtime.Presentation.Battle
                 return 0f;
             }
 
-            if (animationGroups.Count == 1)
+            var containsMayhem = false;
+            foreach (var group in animationGroups)
+                foreach (var battleEvent in group)
+                    if (battleEvent?.EventType == BattleEventType.AttackStarted &&
+                        battleEvent.EffectId == MayhemRules.EffectId)
+                    {
+                        containsMayhem = true;
+                        break;
+                    }
+
+            if (animationGroups.Count == 1 && !containsMayhem)
             {
                 return PlayOnlineBattleEventAnimationGroup(animationGroups[0]);
             }
@@ -2469,15 +2482,16 @@ namespace Project333.Runtime.Presentation.Battle
                         containsIronDome = true;
                     else if (battleEvent?.EventType == BattleEventType.TrapTriggered && battleEvent.CardId == SummonTrapCardRules.CardId)
                         containsSummonTrap = true;
-            StartCoroutine(containsRedDragon ? TrackOnlineRedDragonSequence(groups, isGroup: true) :
-                containsMeteor ? TrackOnlineMeteorSequence(groups, isGroup: true) :
-                containsFireSpear ? TrackOnlineFireSpearSequence(groups, isGroup: true) :
-                containsPlasmaShield ? TrackOnlinePlasmaShieldSequence(groups, isGroup: true) :
-                containsManaShield ? TrackOnlineManaShieldSequence(groups, isGroup: true) :
-                containsStarAbsorbing ? TrackOnlineStarAbsorbingSequence(groups, isGroup: true) :
-                containsReactiveArmour ? TrackOnlineReactiveArmourSequence(groups, isGroup: true) :
-                containsIronDome ? TrackOnlineIronDomeSequence(groups, isGroup: true) :
-                containsSummonTrap ? TrackOnlineSummonTrapSequence(groups, isGroup: true) : groups);
+            var trackedGroups = containsMayhem ? TrackOnlineMayhemSequence(groups) : groups;
+            StartCoroutine(containsRedDragon ? TrackOnlineRedDragonSequence(trackedGroups, isGroup: true) :
+                containsMeteor ? TrackOnlineMeteorSequence(trackedGroups, isGroup: true) :
+                containsFireSpear ? TrackOnlineFireSpearSequence(trackedGroups, isGroup: true) :
+                containsPlasmaShield ? TrackOnlinePlasmaShieldSequence(trackedGroups, isGroup: true) :
+                containsManaShield ? TrackOnlineManaShieldSequence(trackedGroups, isGroup: true) :
+                containsStarAbsorbing ? TrackOnlineStarAbsorbingSequence(trackedGroups, isGroup: true) :
+                containsReactiveArmour ? TrackOnlineReactiveArmourSequence(trackedGroups, isGroup: true) :
+                containsIronDome ? TrackOnlineIronDomeSequence(trackedGroups, isGroup: true) :
+                containsSummonTrap ? TrackOnlineSummonTrapSequence(trackedGroups, isGroup: true) : trackedGroups);
             return EstimateOnlineBattleEventAnimationGroupsDuration(animationGroups);
         }
 
@@ -2528,6 +2542,28 @@ namespace Project333.Runtime.Presentation.Battle
             foreach (var animationGroup in animationGroups)
             {
                 if (generation != _combatPresentationGeneration) yield break;
+                var attackEvent = FindFirstBattleEvent(animationGroup, BattleEventType.AttackStarted);
+                if (attackEvent != null &&
+                    FindFirstBattleEvent(animationGroup, BattleEventType.TimedBombCountdown) == null &&
+                    FindFirstBattleEvent(animationGroup, BattleEventType.AreaSpellEffectTriggered) == null)
+                {
+                    var attackRequest = BuildOnlineAttackAnimationRequest(attackEvent, animationGroup);
+                    if (attackRequest != null)
+                    {
+                        if (attackEvent.EffectId != MayhemRules.EffectId &&
+                            ShouldTelegraphOpponentActions &&
+                            OpponentTelegraphRules.Classify(attackEvent) == OpponentTelegraphKind.Attack)
+                        {
+                            yield return TelegraphThenPlayAttack(attackRequest);
+                        }
+                        else
+                        {
+                            yield return PlayAttackAnimationSequence(attackRequest);
+                        }
+                    }
+                    continue;
+                }
+
                 var duration = PlayOnlineBattleEventAnimationGroup(animationGroup);
                 if (duration > 0f)
                 {
@@ -4901,15 +4937,20 @@ namespace Project333.Runtime.Presentation.Battle
                                     scriptedSpellDefinition.EffectId == PlasmaShieldRules.EffectId ||
                                     scriptedSpellDefinition.EffectId == ManaShieldRules.EffectId ||
                                     scriptedSpellDefinition.EffectId == StarAbsorbingTomeRules.EffectId ||
-                                    scriptedSpellDefinition.EffectId == KillingStarRules.EffectId) && ShouldAnimateAttackSequences()
+                                    scriptedSpellDefinition.EffectId == KillingStarRules.EffectId ||
+                                    scriptedSpellDefinition.EffectId == PrimordialQiRules.EffectId) && ShouldAnimateAttackSequences()
                                     ? CaptureBattleSnapshot(CurrentBattleState) : null;
+                                var primordialQiTargetBefore = scriptedSpellDefinition.EffectId == PrimordialQiRules.EffectId && beforeTargetedCast != null
+                                    ? CurrentBattleState.GetBoard(targetOwnerId).GetOccupant(targetCoord) : null;
+                                var primordialQiPreAttack = primordialQiTargetBefore != null ? primordialQiTargetBefore.Attack : 0;
+                                var primordialQiPreRuntimeId = primordialQiTargetBefore != null ? primordialQiTargetBefore.RuntimeId : null;
                                 // Resolve the recipient before execution; append only after a successful cast.
                                 scriptedSpellLog = CombatLogFormatter.FormatCommand(PlayerId.Player,
                                     castScriptedTargetCommand, CurrentBattleState, ResolveCombatLogCardDisplayName);
                                 _battleGateway.ExecuteCommand(PlayerId.Player, castScriptedTargetCommand);
                                 if (beforeTargetedCast != null)
                                 {
-                                    IReadOnlyList<BattleValuePopupEvent> popups = (scriptedSpellDefinition.EffectId == FireSpearRules.EffectId || scriptedSpellDefinition.EffectId == FirewallSpellEffectId)
+                                    IReadOnlyList<BattleValuePopupEvent> popups = (scriptedSpellDefinition.EffectId == FireSpearRules.EffectId || scriptedSpellDefinition.EffectId == FirewallSpellEffectId || scriptedSpellDefinition.EffectId == PrimordialQiRules.EffectId)
                                         ? CloneValuePopupEvents(CurrentBattleState) : Array.Empty<BattleValuePopupEvent>();
                                     var impactRequest = BuildImpactAnimationRequest(beforeTargetedCast, CaptureBattleSnapshot(CurrentBattleState),
                                         popups, cardId, PlayerId.Player);
@@ -4931,6 +4972,12 @@ namespace Project333.Runtime.Presentation.Battle
                                     else if (scriptedSpellDefinition.EffectId == KillingStarRules.EffectId)
                                         ConfigureKillingStarCast(impactRequest, targetOwnerId, targetCoord,
                                             CurrentBattleState.GetBoard(targetOwnerId).GetOccupant(targetCoord)?.RuntimeId);
+                                    else if (scriptedSpellDefinition.EffectId == PrimordialQiRules.EffectId)
+                                    {
+                                        impactRequest.SpellEffectId = PrimordialQiRules.EffectId;
+                                        if (!string.IsNullOrWhiteSpace(primordialQiPreRuntimeId))
+                                            FindTileTextView(targetOwnerId, targetCoord)?.SetPresentedAttack(primordialQiPreRuntimeId, primordialQiPreAttack);
+                                    }
                                     else ConfigureFirewallCast(impactRequest, targetOwnerId, targetCoord);
                                     message = scriptedSpellLog;
                                     _lastInteractionStatus = message; AddCombatLogEntry(message);
@@ -5154,11 +5201,28 @@ namespace Project333.Runtime.Presentation.Battle
                                           scriptedSpellDefinition.EffectId == MeteorRules.EffectId || scriptedSpellDefinition.EffectId == FlashbangRules.EffectId ||
                                           scriptedSpellDefinition.EffectId == EmpRules.EffectId || scriptedSpellDefinition.EffectId == RandomBoxRules.EffectId) && ShouldAnimateAttackSequences()
                         ? CaptureBattleSnapshot(CurrentBattleState) : null;
+                    var preMayhemHpHolds = scriptedSpellDefinition.EffectId == MayhemRules.EffectId && ShouldAnimateAttackSequences()
+                        ? CapturePreChainPresentedHpHolds(CurrentBattleState) : null;
                     var resourceEventCountBefore = CurrentBattleState.ResourceChangeEvents.Count;
                     _battleGateway.ExecuteCommand(PlayerId.Player, castScriptedCommand);
+                    if (preMayhemHpHolds != null && CurrentBattleState.ForcedAttackSteps.Count > 0)
+                    {
+                        ApplyPreChainPresentedHpHolds(preMayhemHpHolds);
+                    }
                     _battleScreenPresenter?.TutorialHand?.ConfirmSpellCardUse(cardId, handCardRuntimeId);
                     message = CombatLogFormatter.FormatCommand(PlayerId.Player, castScriptedCommand,
                         CurrentBattleState, ResolveCombatLogCardDisplayName);
+                    if (scriptedSpellDefinition.EffectId == MayhemRules.EffectId &&
+                        ShouldAnimateAttackSequences() &&
+                        CurrentBattleState.ForcedAttackSteps.Count > 0)
+                    {
+                        var chainRequests = BuildForcedAttackAnimationRequests(CurrentBattleState.ForcedAttackSteps);
+                        _lastInteractionStatus = message;
+                        AddCombatLogEntry(message);
+                        StartPresentationSequence(PlayerForcedAttackChainSequence(chainRequests));
+                        return true;
+                    }
+
                     if (beforeAreaCast != null)
                     {
                         var impactRequest = BuildImpactAnimationRequest(beforeAreaCast,
@@ -5921,6 +5985,170 @@ namespace Project333.Runtime.Presentation.Battle
             }
         }
 
+        private IEnumerator PlayerForcedAttackChainSequence(IReadOnlyList<AttackAnimationRequest> requests)
+        {
+            if (requests != null)
+            {
+                for (var i = 0; i < requests.Count; i++)
+                {
+                    if (requests[i] != null)
+                    {
+                        yield return PlayAttackAnimationSequence(requests[i]);
+                    }
+                }
+            }
+
+            RefreshPresenter();
+
+            if (_autoRunAiTurns && CurrentBattleState != null && !CurrentBattleState.IsEnded && CurrentBattleState.ActivePlayerId == PlayerId.AI)
+            {
+                yield return RunAiTurnSequence();
+            }
+        }
+
+        private static List<AttackAnimationRequest> BuildForcedAttackAnimationRequests(
+            IReadOnlyList<BattleForcedAttackStep> steps)
+        {
+            var requests = new List<AttackAnimationRequest>();
+            if (steps == null)
+            {
+                return requests;
+            }
+
+            for (var i = 0; i < steps.Count; i++)
+            {
+                var step = steps[i];
+                if (step == null) continue;
+                var request = new AttackAnimationRequest(
+                    step.AttackerOwnerId,
+                    step.AttackerCoord,
+                    step.DefenderOwnerId,
+                    step.DeclaredTargetCoord,
+                    step.TravelTargetCoord,
+                    step.AttackerAttackType == AttackType.Ranged)
+                {
+                    AttackerCardId = step.AttackerCardId,
+                    AttackerEquippedWeaponCardId = step.AttackerEquippedWeaponCardId,
+                    DefenderCardId = step.TravelTargetCardId,
+                    DefenderEquippedWeaponCardId = step.TravelTargetEquippedWeaponCardId,
+                    DefenderCounterattacked = step.DefenderCounterattacked,
+                    AttackerTookDamage = step.AttackerTookDamage,
+                    AttackerDied = step.AttackerDied,
+                    ProjectDeferredHpOnImpact = true
+                };
+
+                if (step.ValuePopupEvents != null)
+                {
+                    for (var p = 0; p < step.ValuePopupEvents.Count; p++)
+                    {
+                        if (step.ValuePopupEvents[p] != null)
+                        {
+                            request.ValuePopupEvents.Add(step.ValuePopupEvents[p]);
+                        }
+                    }
+                }
+
+                if (step.DefenderOutcomes != null)
+                {
+                    for (var d = 0; d < step.DefenderOutcomes.Count; d++)
+                    {
+                        var outcome = step.DefenderOutcomes[d];
+                        if (outcome == null) continue;
+                        AddOrMergeImpact(request.DefenderImpacts, outcome.OwnerId, outcome.Coord, outcome.TookDamage, outcome.Died);
+                    }
+                }
+
+                requests.Add(request);
+            }
+
+            return requests;
+        }
+
+        private readonly struct PresentedHpHold
+        {
+            public PresentedHpHold(PlayerId ownerId, TileCoord coord, string runtimeId, int hp)
+            {
+                OwnerId = ownerId;
+                Coord = coord;
+                RuntimeId = runtimeId;
+                Hp = hp;
+            }
+
+            public PlayerId OwnerId { get; }
+            public TileCoord Coord { get; }
+            public string RuntimeId { get; }
+            public int Hp { get; }
+        }
+
+        private static List<PresentedHpHold> CapturePreChainPresentedHpHolds(BattleState battleState)
+        {
+            var holds = new List<PresentedHpHold>();
+            if (battleState == null)
+            {
+                return holds;
+            }
+
+            CaptureBoardHpHolds(battleState.PlayerBoard, holds);
+            CaptureBoardHpHolds(battleState.AIBoard, holds);
+            return holds;
+        }
+
+        private static void CaptureBoardHpHolds(BoardState board, List<PresentedHpHold> holds)
+        {
+            if (board == null)
+            {
+                return;
+            }
+
+            foreach (var occupant in board.EnumerateOccupants())
+            {
+                if (occupant != null && !string.IsNullOrWhiteSpace(occupant.RuntimeId))
+                {
+                    holds.Add(new PresentedHpHold(occupant.OwnerId, occupant.Position, occupant.RuntimeId, occupant.CurrentHp));
+                }
+            }
+        }
+
+        private void ApplyPreChainPresentedHpHolds(IReadOnlyList<PresentedHpHold> holds)
+        {
+            if (holds == null)
+            {
+                return;
+            }
+
+            for (var i = 0; i < holds.Count; i++)
+            {
+                var hold = holds[i];
+                FindTileTextView(hold.OwnerId, hold.Coord)?.SetPresentedHp(hold.RuntimeId, hold.Hp);
+            }
+        }
+
+        private void ProjectDeferredAttackHp(AttackAnimationRequest request)
+        {
+            if (request == null || !request.ProjectDeferredHpOnImpact || request.ValuePopupEvents == null || request.ValuePopupEvents.Count == 0)
+            {
+                return;
+            }
+
+            var latestByRuntimeId = new Dictionary<string, BattleValuePopupEvent>(StringComparer.Ordinal);
+            for (var i = 0; i < request.ValuePopupEvents.Count; i++)
+            {
+                var popup = request.ValuePopupEvents[i];
+                if (popup == null || string.IsNullOrWhiteSpace(popup.RuntimeId))
+                {
+                    continue;
+                }
+
+                latestByRuntimeId[popup.RuntimeId] = popup;
+            }
+
+            foreach (var pair in latestByRuntimeId)
+            {
+                var popup = pair.Value;
+                FindTileTextView(popup.OwnerId, popup.Coord)?.SetPresentedHp(popup.RuntimeId, popup.HpAfter);
+            }
+        }
+
         private IEnumerator PlayerSpellImpactSequence(ImpactAnimationRequest impactRequest)
         {
             yield return PlayImpactAnimationSequence(impactRequest);
@@ -6041,15 +6269,42 @@ namespace Project333.Runtime.Presentation.Battle
                     continue;
                 }
 
+                if (command is CastScriptedSpellCommand mayhemCommand &&
+                    mayhemCommand.CardId == MayhemRules.CardId)
+                {
+                    var preMayhemHpHolds = CapturePreChainPresentedHpHolds(CurrentBattleState);
+                    var mayhemLog = CombatLogFormatter.FormatCommand(PlayerId.AI, mayhemCommand,
+                        CurrentBattleState, ResolveCombatLogCardDisplayName);
+                    _battleGateway.ExecuteCommand(PlayerId.AI, mayhemCommand);
+                    if (CurrentBattleState.ForcedAttackSteps.Count > 0)
+                    {
+                        ApplyPreChainPresentedHpHolds(preMayhemHpHolds);
+                    }
+                    AddCombatLogEntry(mayhemLog);
+                    var chainRequests = BuildForcedAttackAnimationRequests(CurrentBattleState.ForcedAttackSteps);
+                    for (var i = 0; i < chainRequests.Count; i++)
+                    {
+                        yield return PlayAttackAnimationSequence(chainRequests[i]);
+                    }
+                    RefreshPresenter();
+                    yield return PauseAfterLocalAiAction(command, actionPresentationStarted);
+                    continue;
+                }
+
                 if (command is CastScriptedSpellCommand scriptedCommand &&
                     (scriptedCommand.CardId == NuclearRules.CardId || scriptedCommand.CardId == EarthquakeRules.CardId ||
                      scriptedCommand.CardId == MeteorRules.CardId || scriptedCommand.CardId == FlashbangRules.CardId ||
                      scriptedCommand.CardId == EmpRules.CardId || scriptedCommand.CardId == RandomBoxRules.CardId ||
                      (scriptedCommand.HasTarget && (IsFirewallCard(scriptedCommand.CardId) || IsFireSpearCard(scriptedCommand.CardId) || scriptedCommand.CardId == PlasmaShieldRules.CardId || scriptedCommand.CardId == ManaShieldRules.CardId ||
                                                    scriptedCommand.CardId == StarAbsorbingTomeRules.CardId ||
-                                                   scriptedCommand.CardId == KillingStarRules.CardId))))
+                                                   scriptedCommand.CardId == KillingStarRules.CardId ||
+                                                   scriptedCommand.CardId == PrimordialQiRules.CardId))))
                 {
                     var beforeSnapshot = CaptureBattleSnapshot(CurrentBattleState);
+                    var aiPrimordialTargetBefore = scriptedCommand.CardId == PrimordialQiRules.CardId
+                        ? CurrentBattleState.GetBoard(scriptedCommand.TargetOwnerId).GetOccupant(scriptedCommand.TargetCoord) : null;
+                    var aiPrimordialPreAttack = aiPrimordialTargetBefore != null ? aiPrimordialTargetBefore.Attack : 0;
+                    var aiPrimordialPreRuntimeId = aiPrimordialTargetBefore != null ? aiPrimordialTargetBefore.RuntimeId : null;
                     var resourceEventCountBefore = CurrentBattleState.ResourceChangeEvents.Count;
                     var scriptedSpellLog = CombatLogFormatter.FormatCommand(PlayerId.AI, scriptedCommand,
                         CurrentBattleState, ResolveCombatLogCardDisplayName);
@@ -6057,6 +6312,8 @@ namespace Project333.Runtime.Presentation.Battle
                     AddCombatLogEntry(scriptedSpellLog);
                     var impactRequest = BuildImpactAnimationRequest(beforeSnapshot, CaptureBattleSnapshot(CurrentBattleState),
                         CloneValuePopupEvents(CurrentBattleState), scriptedCommand.CardId, PlayerId.AI);
+                    if (scriptedCommand.CardId == PrimordialQiRules.CardId && !string.IsNullOrWhiteSpace(aiPrimordialPreRuntimeId))
+                        FindTileTextView(scriptedCommand.TargetOwnerId, scriptedCommand.TargetCoord)?.SetPresentedAttack(aiPrimordialPreRuntimeId, aiPrimordialPreAttack);
                     if (scriptedCommand.CardId == RandomBoxRules.CardId)
                     {
                         impactRequest.RandomBoxOutcome = ResolveLatestRandomBoxOutcome(
@@ -6168,8 +6425,9 @@ namespace Project333.Runtime.Presentation.Battle
                 return 0f;
             }
 
-            // CC-20261219-08: a server-AI attack points its red arrow first.
-            if (ShouldTelegraphOpponentActions &&
+            // CC-20261219-08: a server-AI attack points its red arrow first (skip slow telegraph inside Mayhem chains).
+            if (attackEvent.EffectId != MayhemRules.EffectId &&
+                ShouldTelegraphOpponentActions &&
                 OpponentTelegraphRules.Classify(attackEvent) == OpponentTelegraphKind.Attack)
             {
                 StartCoroutine(TelegraphThenPlayAttack(request));
@@ -6192,7 +6450,7 @@ namespace Project333.Runtime.Presentation.Battle
             var defenderOwnerId = attackEvent.TargetOwnerId;
             var declaredTargetCoord = attackEvent.TargetCoord.ToDomain();
             var attacker = CurrentBattleState?.GetBoard(attackerOwnerId)?.GetOccupant(attackerCoord);
-            if (attacker == null)
+            if (attacker == null && attackEvent.EffectId != MayhemRules.EffectId)
             {
                 return null;
             }
@@ -6202,14 +6460,15 @@ namespace Project333.Runtime.Presentation.Battle
                 attackerCoord,
                 defenderOwnerId,
                 declaredTargetCoord,
-                FindOnlineTravelTargetCoord(defenderOwnerId, declaredTargetCoord, battleEvents),
-                attacker.AttackType == AttackType.Ranged)
+                FindOnlineTravelTargetCoord(attackEvent, attackerOwnerId, attackerCoord, defenderOwnerId, declaredTargetCoord, battleEvents),
+                attacker != null ? attacker.AttackType == AttackType.Ranged : attackEvent.AttackType == AttackType.Ranged)
             {
-                AttackerCardId = attacker.CardId,
-                AttackerEquippedWeaponCardId = attacker.EquippedWeaponCardId
+                AttackerCardId = attacker != null ? attacker.CardId : attackEvent.SourceCardId,
+                AttackerEquippedWeaponCardId = attacker?.EquippedWeaponCardId,
+                ProjectDeferredHpOnImpact = attackEvent.EffectId == MayhemRules.EffectId
             };
             var defender = CurrentBattleState?.GetBoard(defenderOwnerId)?.GetOccupant(request.TravelTargetCoord);
-            request.DefenderCardId = defender?.CardId;
+            request.DefenderCardId = defender != null ? defender.CardId : attackEvent.TargetCardId;
             request.DefenderEquippedWeaponCardId = defender?.EquippedWeaponCardId;
 
             request.ValuePopupEvents.AddRange(BuildOnlineValuePopupEvents(battleEvents));
@@ -6318,6 +6577,20 @@ namespace Project333.Runtime.Presentation.Battle
                 {
                     if (isGroup) _pendingOnlineMeteorGroups = Mathf.Max(0, _pendingOnlineMeteorGroups - 1);
                     else _pendingOnlineMeteorImpacts = Mathf.Max(0, _pendingOnlineMeteorImpacts - 1);
+                }
+            }
+        }
+
+        private IEnumerator TrackOnlineMayhemSequence(IEnumerator sequence)
+        {
+            var generation = _combatPresentationGeneration;
+            _pendingOnlineMayhemGroups++;
+            try { yield return sequence; }
+            finally
+            {
+                if (generation == _combatPresentationGeneration)
+                {
+                    _pendingOnlineMayhemGroups = Mathf.Max(0, _pendingOnlineMayhemGroups - 1);
                 }
             }
         }
@@ -6945,10 +7218,20 @@ namespace Project333.Runtime.Presentation.Battle
         }
 
         private static TileCoord FindOnlineTravelTargetCoord(
+            BattleEventDto attackEvent,
+            PlayerId attackerOwnerId,
+            TileCoord attackerCoord,
             PlayerId defenderOwnerId,
             TileCoord declaredTargetCoord,
             IReadOnlyList<BattleEventDto> battleEvents)
         {
+            if (attackEvent?.TargetCoords != null &&
+                attackEvent.TargetCoords.Count > 0 &&
+                attackEvent.TargetCoords[0] != null)
+            {
+                return attackEvent.TargetCoords[0].ToDomain();
+            }
+
             if (battleEvents == null)
             {
                 return declaredTargetCoord;
@@ -6959,12 +7242,19 @@ namespace Project333.Runtime.Presentation.Battle
                 if (battleEvent == null ||
                     battleEvent.TargetCoord == null ||
                     battleEvent.EventType != BattleEventType.DamageApplied ||
-                    battleEvent.TargetOwnerId != defenderOwnerId)
+                    battleEvent.TargetOwnerId != defenderOwnerId ||
+                    battleEvent.ValueCause == BattleValueChangeCause.Counterattack)
                 {
                     continue;
                 }
 
-                return battleEvent.TargetCoord.ToDomain();
+                var candidateCoord = battleEvent.TargetCoord.ToDomain();
+                if (IsSameTarget(battleEvent.TargetOwnerId, candidateCoord, attackerOwnerId, attackerCoord))
+                {
+                    continue;
+                }
+
+                return candidateCoord;
             }
 
             return declaredTargetCoord;
@@ -7113,7 +7403,7 @@ namespace Project333.Runtime.Presentation.Battle
                 spellDuration += TimedBombPresentationVfx.DurationFor(request.TimedBombCountdown.Before, request.TimedBombCountdown.After);
             foreach (var step in request.TimedBombSteps) spellDuration += EstimateImpactAnimationDuration(step);
             foreach (var step in request.AreaSpellSteps) spellDuration += EstimateImpactAnimationDuration(step);
-            var popupDuration = request.ValuePopupEvents.Count > 0
+            var popupDuration = request.ValuePopupEvents.Count > 0 && request.SpellEffectId != PrimordialQiRules.EffectId
                 ? (request.ValuePopupEvents.Count * Mathf.Max(0f, _valuePopupCascadeDelay)) + Mathf.Max(0f, _valuePopupCascadeDelay)
                 : 0f;
             var deathDuration = HasAnyDeathImpact(request.Impacts)
@@ -7214,16 +7504,37 @@ namespace Project333.Runtime.Presentation.Battle
             _activeCombatAnimationCount++;
             try
             {
+            if (attackerView.IsDeathPresentation)
+            {
+                attackerView.RestorePassiveAnimation();
+            }
+            if (destinationView != null && destinationView.IsDeathPresentation)
+            {
+                destinationView.RestorePassiveAnimation();
+            }
             attackerView.RestoreVisualLayout();
             destinationView?.RestoreVisualLayout();
             var attackerStartPosition = attackerView.GetVisualWorldPosition();
             var attackDestination = destinationView != null
                 ? destinationView.GetVisualWorldPosition()
                 : attackerStartPosition;
+            var isSameBoardAttack = request.AttackerOwnerId == request.DefenderOwnerId;
+            bool? sameBoardAttackerFacesRight = null;
+            if (isSameBoardAttack && destinationView != null)
+            {
+                var deltaX = attackDestination.x - attackerStartPosition.x;
+                sameBoardAttackerFacesRight = Mathf.Abs(deltaX) > 0.01f
+                    ? deltaX > 0f
+                    : request.AttackerOwnerId == PlayerId.Player;
+                attackerView.SetVisualFacingRightOverride(sameBoardAttackerFacesRight);
+            }
             var attackAnimationDuration = attackerView.GetAttackAnimationDurationSeconds();
             var shouldTravelForAttack = !request.IsRangedAttacker;
+            var contactTargetSide = sameBoardAttackerFacesRight.HasValue
+                ? (sameBoardAttackerFacesRight.Value ? PlayerId.AI : PlayerId.Player)
+                : request.DefenderOwnerId;
             var meleeContactTarget = shouldTravelForAttack
-                ? GetMeleeAttackContactTarget(destinationView, request.DefenderOwnerId, attackDestination, _meleeAttackContactOffset, _meleeAttackSideOffset)
+                ? GetMeleeAttackContactTarget(destinationView, contactTargetSide, attackDestination, _meleeAttackContactOffset, _meleeAttackSideOffset)
                 : attackerStartPosition;
             if (isCrossSlash && shouldTravelForAttack)
             {
@@ -7243,12 +7554,18 @@ namespace Project333.Runtime.Presentation.Battle
                 meleeContactTarget = SalamanderFireBreathVfx.GetCounterMeleeContactPosition(destinationView, meleeContactTarget);
             else if (isFireCounter && shouldTravelForAttack && request.DefenderCardId == RedDragonPresentationAssets.CardId)
                 meleeContactTarget = RedDragonFireBreath.GetMeleeContactPosition(attackerView, destinationView, meleeContactTarget);
+            var rangedNudgePixelWorldLength = (attackerView.GetTileAnchorWorldPosition(Vector2.right) -
+                                               attackerView.GetTileAnchorWorldPosition(Vector2.zero)).magnitude;
+            if (rangedNudgePixelWorldLength <= 0.00001f)
+            {
+                rangedNudgePixelWorldLength = attackerView.GetResponsiveTileScale();
+            }
             var rangedNudgeTarget = shouldTravelForAttack
                 ? attackerStartPosition
                 : GetRangedAttackNudgeTarget(
                     attackerStartPosition,
                     attackDestination,
-                    _rangedAttackNudgeDistance * attackerView.GetResponsiveTileScale());
+                    _rangedAttackNudgeDistance * rangedNudgePixelWorldLength);
 
             if (shouldTravelForAttack)
             {
@@ -7369,6 +7686,10 @@ namespace Project333.Runtime.Presentation.Battle
                 var defenderCounterattackDuration = 0f;
                 if (defenderCounterattacked)
                 {
+                    if (isSameBoardAttack && sameBoardAttackerFacesRight.HasValue)
+                    {
+                        destinationView.SetVisualFacingRightOverride(!sameBoardAttackerFacesRight.Value);
+                    }
                     var counterSoundEnd = GetUnitAttackSoundEndOffset(request.DefenderCardId);
                     if (counterSoundEnd > 0f)
                         attackSoundEndsAt = Mathf.Max(attackSoundEndsAt, Time.unscaledTime + counterSoundEnd);
@@ -7414,6 +7735,7 @@ namespace Project333.Runtime.Presentation.Battle
                     if (!IsAttackPresentationCurrent(presentationGeneration, attackerView, attackerRuntimeId, destinationView, targetRuntimeId)) yield break;
                 }
 
+                ProjectDeferredAttackHp(request);
                 var valuePopupCascadeDuration = QueueValuePopupAnimations(request.ValuePopupEvents);
                 QueueBlockedHitPopups(request, attackerView, attackerRuntimeId, destinationView, targetRuntimeId);
                 if (!isWaterCannon && !isFireBreath && !isFireCounter && valuePopupCascadeDuration > 0f)
@@ -7473,6 +7795,8 @@ namespace Project333.Runtime.Presentation.Battle
 
             }
 
+            ProjectDeferredAttackHp(request);
+
             if ((isLaser || isManaCannon || isSkyBattleshipCannon) && !AreLaserImpactIdentitiesCurrent(laserImpactIdentities))
             {
                 if (_a301LaserAttack != null) _a301LaserAttack.Cancel();
@@ -7523,6 +7847,11 @@ namespace Project333.Runtime.Presentation.Battle
                 attackerView.PlayDeathAnimation();
                 hasAnyDeath = true;
                 deathDuration = Mathf.Max(deathDuration, attackerView.GetDeathAnimationDurationSeconds());
+                if (isSameBoardAttack && destinationView != null && destinationView.isActiveAndEnabled &&
+                    destinationView.VisualRuntimeId == targetRuntimeId && !destinationView.IsDeathPresentation)
+                {
+                    destinationView.RestoreVisualLayout();
+                }
                 attackCompleted = true;
 
                 var deathWaitDuration = Mathf.Max(_deathHoldDuration, deathDuration);
@@ -7550,6 +7879,11 @@ namespace Project333.Runtime.Presentation.Battle
 
             attackerView.RestoreVisualLayout();
             attackerView.RestorePassiveAnimation();
+            if (isSameBoardAttack && destinationView != null && destinationView.isActiveAndEnabled &&
+                destinationView.VisualRuntimeId == targetRuntimeId && !destinationView.IsDeathPresentation)
+            {
+                destinationView.RestoreVisualLayout();
+            }
             attackCompleted = true;
 
             var finalDeathWaitDuration = Mathf.Max(_deathHoldDuration, deathDuration);
@@ -8253,7 +8587,7 @@ namespace Project333.Runtime.Presentation.Battle
             }) : request.ValuePopupEvents;
             var valuePopupCascadeDuration = QueueValuePopupAnimations(popups);
             // Meteor popups and Hurt begin together at impact while the explosion continues.
-            if (valuePopupCascadeDuration > 0f && request.SpellEffectId != MeteorRules.EffectId && request.SpellEffectId != FireSpearRules.EffectId && request.SpellEffectId != RpgLauncherVfx.EffectId && request.SpellEffectId != EndTurnService.RedDragonFlamesEffectId && request.SpellEffectId != WhitePhosphorusGrenadeRules.TurnEndBurnEffectId)
+            if (valuePopupCascadeDuration > 0f && request.SpellEffectId != MeteorRules.EffectId && request.SpellEffectId != FireSpearRules.EffectId && request.SpellEffectId != RpgLauncherVfx.EffectId && request.SpellEffectId != EndTurnService.RedDragonFlamesEffectId && request.SpellEffectId != WhitePhosphorusGrenadeRules.TurnEndBurnEffectId && request.SpellEffectId != PrimordialQiRules.EffectId)
             {
                 yield return new WaitForSecondsRealtime(valuePopupCascadeDuration);
                 if (presentationGeneration != _combatPresentationGeneration) yield break;
@@ -8461,7 +8795,7 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void ProjectDeferredSpellHp(ImpactAnimationRequest request, bool afterImpact)
         {
-            if (request.SpellEffectId != MeteorRules.EffectId && request.SpellEffectId != FireSpearRules.EffectId && request.SpellEffectId != RpgLauncherVfx.EffectId && request.SpellEffectId != EndTurnService.RedDragonFlamesEffectId && request.SpellEffectId != WhitePhosphorusGrenadeRules.TurnEndBurnEffectId && request.SpellEffectId != R320Rules.RepairEffectId) return;
+            if (request.SpellEffectId != MeteorRules.EffectId && request.SpellEffectId != FireSpearRules.EffectId && request.SpellEffectId != RpgLauncherVfx.EffectId && request.SpellEffectId != EndTurnService.RedDragonFlamesEffectId && request.SpellEffectId != WhitePhosphorusGrenadeRules.TurnEndBurnEffectId && request.SpellEffectId != R320Rules.RepairEffectId && request.SpellEffectId != PrimordialQiRules.EffectId) return;
             var values = new Dictionary<string, BattleValuePopupEvent>(StringComparer.Ordinal);
             foreach (var popup in request.ValuePopupEvents)
             {
@@ -9430,6 +9764,7 @@ namespace Project333.Runtime.Presentation.Battle
             if (sourceCardId == ManaShieldRules.CardId) return ManaShieldRules.EffectId;
             if (sourceCardId == StarAbsorbingTomeRules.CardId) return StarAbsorbingTomeRules.EffectId;
             if (sourceCardId == KillingStarRules.CardId) return KillingStarRules.EffectId;
+            if (sourceCardId == PrimordialQiRules.CardId) return PrimordialQiRules.EffectId;
             if (string.Equals(sourceCardId, RpgLauncherVfx.CardId, StringComparison.OrdinalIgnoreCase)) return RpgLauncherVfx.EffectId;
 
             return sourceCardId.IndexOf("firebolt", StringComparison.OrdinalIgnoreCase) >= 0
@@ -9885,6 +10220,7 @@ namespace Project333.Runtime.Presentation.Battle
             public bool DefenderCounterattacked { get; set; }
             public bool AttackerTookDamage { get; set; }
             public bool AttackerDied { get; set; }
+            public bool ProjectDeferredHpOnImpact { get; set; }
             public List<AttackAnimationImpact> DefenderImpacts { get; }
             public List<BattleValuePopupEvent> ValuePopupEvents { get; }
         }

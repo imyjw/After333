@@ -45,6 +45,8 @@ namespace Project333.Runtime.Infrastructure.Data
             BioEnhancerRules.EffectId,
             FormlessPoisionRules.EffectId,
             DisarmRules.EffectId,
+            MayhemRules.EffectId,
+            PrimordialQiRules.EffectId,
             LifeInjectorRules.EffectId,
             NanoMachineRules.EffectId,
             ManaPotionRules.EffectId,
@@ -835,6 +837,20 @@ namespace Project333.Runtime.Infrastructure.Data
                     result.AddError("KillingStar must be a released Murim Uncommon spell costing 4 qi, granting cast-time-HP Berserker to one Unit or Master without Berserker, no damage, draft enabled, rewards disabled, and no upgrades.");
             }
 
+            if (string.Equals(card.Id, PrimordialQiRules.CardId, StringComparison.Ordinal))
+            {
+                if (card.DisplayName != PrimordialQiRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
+                    card.Rarity != CardRarity.Uncommon || card.Affiliation != CardAffiliation.Murim ||
+                    card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                    card.EffectId != PrimordialQiRules.EffectId || card.EffectText != PrimordialQiRules.EffectDescription ||
+                    !string.IsNullOrWhiteSpace(card.SpecialEffectText) || card.TriggerCount != 0 ||
+                    card.EffectAmount != 0 || card.Damage != 0 || card.DamageType != DamageType.None ||
+                    card.Cost == null || card.Cost.Qi != PrimordialQiRules.QiCost ||
+                    card.Cost.Gold != 0 || card.Cost.Mana != 0 || card.Cost.Power != 0 ||
+                    !card.IncludeInDraft || card.IncludeInRewards || card.HasReplicate)
+                    result.AddError("PrimordialQi must be a released Murim Uncommon spell costing 4 qi, reducing a friendly Human unit's HP/MaxHP to 1 and adding the lost HP to ATK, draft enabled, rewards disabled, and no upgrades.");
+            }
+
             if (string.Equals(card.Id, StalactiteMilkRules.CardId, StringComparison.Ordinal))
             {
                 if (card.DisplayName != StalactiteMilkRules.DisplayName || card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
@@ -917,6 +933,35 @@ namespace Project333.Runtime.Infrastructure.Data
                     card.HasReplicate)
                 {
                     result.AddError("Disarm must be a released Neutral Common spell costing 2 gold, destroying the opponent Master's equipped weapon, no damage, draft enabled and rewards disabled.");
+                }
+            }
+
+            if (string.Equals(card.Id, MayhemRules.CardId, StringComparison.Ordinal) ||
+                string.Equals(card.EffectId, MayhemRules.EffectId, StringComparison.Ordinal))
+            {
+                if (card.Id != MayhemRules.CardId ||
+                    card.DisplayName != MayhemRules.DisplayName ||
+                    card.DefinitionType != JsonCardDefinitionKind.ScriptedSpell ||
+                    card.Rarity != CardRarity.Rare ||
+                    card.Affiliation != CardAffiliation.Neutral ||
+                    card.ChargeTileFootprint != ChargeTileFootprint.None ||
+                    card.EffectId != MayhemRules.EffectId ||
+                    card.EffectText != MayhemRules.EffectDescription ||
+                    !string.IsNullOrWhiteSpace(card.SpecialEffectText) ||
+                    card.TriggerCount != 0 ||
+                    card.EffectAmount != 0 ||
+                    card.Damage != 0 ||
+                    card.DamageType != DamageType.None ||
+                    card.Cost == null ||
+                    card.Cost.Gold != MayhemRules.GoldCost ||
+                    card.Cost.Mana != 0 ||
+                    card.Cost.Qi != 0 ||
+                    card.Cost.Power != 0 ||
+                    !card.IncludeInDraft ||
+                    card.IncludeInRewards ||
+                    card.HasReplicate)
+                {
+                    result.AddError("Mayhem must be a released Neutral Rare spell costing 4 gold, forcing every unit and Master on the battlefield to attack a random summon, no damage, draft enabled and rewards disabled.");
                 }
             }
 

@@ -237,6 +237,8 @@ namespace Project333.Runtime.Presentation.Battle
         private bool _isOccupied;
         [NonSerialized] private string _presentedHpRuntimeId;
         [NonSerialized] private int _presentedHp;
+        [NonSerialized] private string _presentedAttackRuntimeId;
+        [NonSerialized] private int _presentedAttack;
         private BattleHighlightState _lastHighlightState = BattleHighlightState.None;
         private string _lastRenderedText = string.Empty;
         private Vector3 _baseScale = Vector3.one;
@@ -639,10 +641,22 @@ namespace Project333.Runtime.Presentation.Battle
             RefreshOccupantStats();
         }
 
+        internal void SetPresentedAttack(string runtimeId, int attack)
+        {
+            if (string.IsNullOrWhiteSpace(runtimeId) || _tileView == null ||
+                !string.Equals(runtimeId, VisualRuntimeId, StringComparison.Ordinal) ||
+                !string.Equals(runtimeId, _tileView.CurrentOccupantRuntimeId, StringComparison.Ordinal)) return;
+            _presentedAttackRuntimeId = runtimeId;
+            _presentedAttack = Mathf.Max(0, attack);
+            RefreshOccupantStats();
+        }
+
         private void ClearPresentedHp()
         {
             _presentedHpRuntimeId = null;
             _presentedHp = 0;
+            _presentedAttackRuntimeId = null;
+            _presentedAttack = 0;
         }
 
         public Vector3 GetVisualWorldPosition()
@@ -835,9 +849,9 @@ namespace Project333.Runtime.Presentation.Battle
 
         public void ResetCombatPresentation()
         {
-            var hadPresentedHp = _presentedHpRuntimeId != null;
+            var hadPresentedStatHold = _presentedHpRuntimeId != null || _presentedAttackRuntimeId != null;
             ClearPresentedHp();
-            if (hadPresentedHp) RefreshOccupantStats();
+            if (hadPresentedStatHold) RefreshOccupantStats();
             RestoreVisualLayout();
             ApplyPassiveAnimationState(_tileView == null ? null : _tileView.CurrentOccupant);
             StopCharacterSound();
@@ -2144,11 +2158,17 @@ namespace Project333.Runtime.Presentation.Battle
                 battleState = _battleBootstrapper == null ? null : _battleBootstrapper.CurrentBattleState;
             }
 
-            var attackValue = ResolveOccupantAttackStatValue(
-                occupant,
-                battleState,
-                out var isSpellPowerAmplified,
-                useFrameSpellPowerCache || s_boardPresentSpellPowerScopeDepth > 0);
+            var isSpellPowerAmplified = false;
+            var attackValue = _presentedAttackRuntimeId != null &&
+                string.Equals(_presentedAttackRuntimeId, occupant.RuntimeId, StringComparison.Ordinal) &&
+                string.Equals(_presentedAttackRuntimeId, VisualRuntimeId, StringComparison.Ordinal) &&
+                string.Equals(_presentedAttackRuntimeId, _tileView?.CurrentOccupantRuntimeId, StringComparison.Ordinal)
+                ? _presentedAttack
+                : ResolveOccupantAttackStatValue(
+                    occupant,
+                    battleState,
+                    out isSpellPowerAmplified,
+                    useFrameSpellPowerCache || s_boardPresentSpellPowerScopeDepth > 0);
             var resolvedHpTextColor = _hasTutorialHpOverride && _tutorialHpGoldHighlight
                 ? TutorialAssistGoldColor
                 : ResolveOccupantHpStatColor(

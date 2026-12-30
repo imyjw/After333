@@ -145,7 +145,9 @@ namespace Project333.Runtime.Presentation.PackOpening
                     isNew: before == 0,
                     copyCountBefore: before,
                     convertedToGold: false,
-                    conversionGold: 0);
+                    conversionGold: 0,
+                    upgradeLevelBefore: 0,
+                    isUpgradeable: IsCardUpgradeableRecord(def));
             }
 
             _altarView?.PresentSinglePackResults(items);

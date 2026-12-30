@@ -1134,7 +1134,7 @@ namespace Project333.Runtime.Presentation.Online
 
                 // A delayed impact preserves the complete Meteor tail beyond the initial estimate.
                 while (_battleBootstrapper != null &&
-                    (_battleBootstrapper.IsRedDragonOnlinePresentationPending || _battleBootstrapper.IsMeteorOnlinePresentationPending || _battleBootstrapper.IsFireSpearOnlinePresentationPending || _battleBootstrapper.IsPlasmaShieldOnlinePresentationPending || _battleBootstrapper.IsManaShieldOnlinePresentationPending || _battleBootstrapper.IsStarAbsorbingOnlinePresentationPending || _battleBootstrapper.IsReactiveArmourOnlinePresentationPending || _battleBootstrapper.IsIronDomeOnlinePresentationPending || _battleBootstrapper.IsSummonTrapOnlinePresentationPending))
+                    (_battleBootstrapper.IsRedDragonOnlinePresentationPending || _battleBootstrapper.IsMeteorOnlinePresentationPending || _battleBootstrapper.IsMayhemOnlinePresentationPending || _battleBootstrapper.IsFireSpearOnlinePresentationPending || _battleBootstrapper.IsPlasmaShieldOnlinePresentationPending || _battleBootstrapper.IsManaShieldOnlinePresentationPending || _battleBootstrapper.IsStarAbsorbingOnlinePresentationPending || _battleBootstrapper.IsReactiveArmourOnlinePresentationPending || _battleBootstrapper.IsIronDomeOnlinePresentationPending || _battleBootstrapper.IsSummonTrapOnlinePresentationPending))
                 {
                     yield return null;
                     while (TutorialRuntimeIsolation.IsActive) yield return null;

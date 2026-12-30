@@ -8,8 +8,23 @@ namespace Project333.Runtime.Presentation.Draft
 {
     public sealed partial class DraftOverlayPresenter
     {
+        public const string BottomCandlesLeftName = "BottomCandlesLeft";
+        public const string BottomCandlesRightName = "BottomCandlesRight";
+        private const string BottomCandlesResourcePath = "Project333/UI/DeckBottomCandles";
+        // Extracted 176x163 sprite from 1672x941 DeckLibrary.png (solid candle+saucer bounds: x=22..149, y=24..134 top-down).
+        private const float BottomCandleBaseWidth = 176f * (1920f / 1672f);
+        private const float BottomCandleBaseHeight = 163f * (1080f / 941f);
+        private const float BottomCandleSolidLeftFrac = 22f / 176f;
+        private const float BottomCandleSolidRightFrac = 150f / 176f;
+        private const float BottomCandleSolidBottomFrac = 28f / 163f;
+        private const float BottomCandleSolidTopFrac = 139f / 163f;
+        private const float BottomCandleSolidHeightRef =
+            BottomCandleBaseHeight * (BottomCandleSolidTopFrac - BottomCandleSolidBottomFrac);
+
         private Material _candlelight;
-        private Image _library, _scrollThumb, _topFade, _bottomFade, _preview;
+        private Material _bottomCandlelightLeft;
+        private Material _bottomCandlelightRight;
+        private Image _library, _bottomCandlesLeft, _bottomCandlesRight, _scrollThumb, _topFade, _bottomFade, _preview;
         private RectTransform _notice;
         private Button _retry;
         private Text _noticeText, _retryLabel, _exitLabel;
@@ -37,6 +52,8 @@ namespace Project333.Runtime.Presentation.Draft
                 _candlelight = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
                 _library.material = _candlelight;
             }
+            EnsureBottomCandles(root, shader);
+            RefreshBottomCandleLayout();
             if (_deckPanelRectTransform != null)
             {
                 Style.Frame(_deckPanelRectTransform.GetComponent<Image>());
@@ -54,6 +71,129 @@ namespace Project333.Runtime.Presentation.Draft
             _topFade = Fade(view,true);
             _bottomFade = Fade(view,false);
             RefreshScrollCue();
+        }
+
+        private void EnsureBottomCandles(RectTransform root, Shader shader)
+        {
+            var candleSprite = Resources.Load<Sprite>(BottomCandlesResourcePath);
+            if (candleSprite == null || root == null) return;
+
+            _bottomCandlesLeft = CreateBottomCandleImage(root, BottomCandlesLeftName, candleSprite, shader, 0f, ref _bottomCandlelightLeft);
+            _bottomCandlesRight = CreateBottomCandleImage(root, BottomCandlesRightName, candleSprite, shader, 2.35f, ref _bottomCandlelightRight);
+
+            if (_library != null) _library.transform.SetAsFirstSibling();
+            if (_bottomCandlesLeft != null) _bottomCandlesLeft.transform.SetSiblingIndex(1);
+            if (_bottomCandlesRight != null) _bottomCandlesRight.transform.SetSiblingIndex(2);
+        }
+
+        private static Image CreateBottomCandleImage(
+            RectTransform root,
+            string name,
+            Sprite sprite,
+            Shader shader,
+            float phaseOffset,
+            ref Material material)
+        {
+            var image = Style.Decoration(root, name, Vector2.zero, Vector2.zero,
+                new Vector2(BottomCandleBaseWidth, BottomCandleBaseHeight), sprite, Color.white);
+            image.gameObject.hideFlags = HideFlags.DontSave;
+            image.preserveAspect = false;
+            image.raycastTarget = false;
+            var rect = image.rectTransform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.zero;
+            rect.pivot = Vector2.zero;
+            if (shader != null && shader.isSupported)
+            {
+                if (material == null)
+                {
+                    material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+                    material.EnableKeyword("DECK_BOTTOM_CANDLE");
+                }
+                material.SetFloat("_PhaseOffset", phaseOffset);
+                image.material = material;
+            }
+
+            return image;
+        }
+
+        private void RefreshBottomCandleLayout()
+        {
+            if (_rootRectTransform == null || (_bottomCandlesLeft == null && _bottomCandlesRight == null)) return;
+            var rootRect = _rootRectTransform.rect;
+            if (rootRect.width <= 1f || rootRect.height <= 1f) return;
+
+            var referenceWidth = Mathf.Max(1f, _referenceResolution.x);
+            var referenceHeight = Mathf.Max(1f, _referenceResolution.y);
+            var layoutScale = Mathf.Max(
+                0.1f,
+                Mathf.Min(rootRect.width / referenceWidth, rootRect.height / referenceHeight));
+            var rightPadding = Mathf.Max(0f, _deckPanelRightPadding) * layoutScale;
+            var deckPanelWidth = ResolveDeckPanelWidth(layoutScale, rootRect);
+            var deckPanelLeft = rootRect.xMax - rightPadding - deckPanelWidth;
+            var optionScale = _baseScale > 0.05f ? _baseScale : layoutScale;
+            var cardHeight = Mathf.Max(1f, _cardSize.y) * optionScale;
+            var optionCenterY = _optionVerticalOffset * layoutScale;
+            var cardBottomFromBottom = (optionCenterY - cardHeight * 0.5f) - rootRect.yMin;
+
+            ApplyBottomCandleLayout(layoutScale, rootRect, deckPanelLeft, cardBottomFromBottom);
+        }
+
+        private void ApplyBottomCandleLayout(float layoutScale, Rect rootRect, float deckPanelLeft, float cardBottomFromBottom)
+        {
+            if (_bottomCandlesLeft == null && _bottomCandlesRight == null) return;
+
+            var maxHeightScale = cardBottomFromBottom > 24f
+                ? (cardBottomFromBottom - 12f) / BottomCandleSolidHeightRef
+                : layoutScale;
+            var candleScale = Mathf.Clamp(Mathf.Min(layoutScale, maxHeightScale), 0.25f, layoutScale);
+
+            var spriteW = BottomCandleBaseWidth * candleScale;
+            var spriteH = BottomCandleBaseHeight * candleScale;
+            var solidLeftPad = spriteW * BottomCandleSolidLeftFrac;
+            var solidBottomPad = spriteH * BottomCandleSolidBottomFrac;
+            var solidHeight = spriteH * (BottomCandleSolidTopFrac - BottomCandleSolidBottomFrac);
+            var bottomMargin = Mathf.Min(14f * candleScale, Mathf.Max(4f, cardBottomFromBottom - solidHeight - 6f));
+
+            if (_bottomCandlesLeft != null)
+            {
+                var leftRect = _bottomCandlesLeft.rectTransform;
+                leftRect.anchorMin = Vector2.zero;
+                leftRect.anchorMax = Vector2.zero;
+                leftRect.pivot = Vector2.zero;
+                leftRect.localScale = Vector3.one;
+                leftRect.sizeDelta = new Vector2(spriteW, spriteH);
+                var leftMargin = 12f * candleScale;
+                leftRect.anchoredPosition = new Vector2(leftMargin - solidLeftPad, bottomMargin - solidBottomPad);
+            }
+
+            if (_bottomCandlesRight != null)
+            {
+                var rightRect = _bottomCandlesRight.rectTransform;
+                rightRect.anchorMin = Vector2.zero;
+                rightRect.anchorMax = Vector2.zero;
+                rightRect.pivot = Vector2.zero;
+                // Mirror horizontally so the tallest candle frames DeckPanel's left edge and slopes away from DraftOption_2's stars.
+                rightRect.localScale = new Vector3(-1f, 1f, 1f);
+                rightRect.sizeDelta = new Vector2(spriteW, spriteH);
+                var deckPanelLeftFromLeft = deckPanelLeft - rootRect.xMin;
+                rightRect.anchoredPosition = new Vector2(deckPanelLeftFromLeft + solidLeftPad, bottomMargin - solidBottomPad);
+            }
+        }
+
+        private void DestroyCandlelightMaterials()
+        {
+            DestroyRuntimeMaterial(ref _candlelight);
+            DestroyRuntimeMaterial(ref _bottomCandlelightLeft);
+            DestroyRuntimeMaterial(ref _bottomCandlelightRight);
+        }
+
+        private static void DestroyRuntimeMaterial(ref Material material)
+        {
+            if (material == null) return;
+            if (UnityEngine.Application.isPlaying) Destroy(material);
+            else DestroyImmediate(material);
+            material = null;
         }
 
         private void FitHeader()
@@ -174,7 +314,8 @@ namespace Project333.Runtime.Presentation.Draft
                 if (t>=1) _rerollStart = -10;
             }
             if (_completedAt < 0 && _rerollStart < 0 && !_moving) return;
-            var group = _optionsRoot.GetComponent<CanvasGroup>() ?? _optionsRoot.gameObject.AddComponent<CanvasGroup>();
+            var group = _optionsRoot.GetComponent<CanvasGroup>();
+            if (group == null) group = _optionsRoot.gameObject.AddComponent<CanvasGroup>();
             _moving = _rerollStart >= 0 || _completedAt >= 0;
             float fade = _completedAt >= 0 ? Mathf.SmoothStep(0,1,(Time.unscaledTime-_completedAt)/.48f) :
                 _rerollBusy && _rerollStart>=0 ? Mathf.Clamp01(elapsed/.15f)*.6f : 0;

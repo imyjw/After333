@@ -569,24 +569,51 @@ namespace Project333.Runtime.Presentation.PackOpening
                             entry.ResolvedIsNew,
                             entry.ResolvedCopyCountBefore,
                             entry.ResolvedConvertedToGold,
-                            entry.ResolvedConversionGold));
+                            entry.ResolvedConversionGold,
+                            entry.ResolvedUpgradeLevelBefore,
+                            IsCardUpgradeableRecord(def)));
                     }
                 }
             }
 
             if (items.Count == 0 && response.ResolvedCardIds != null)
             {
+                var seenCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                 for (var i = 0; i < response.ResolvedCardIds.Count; i++)
                 {
                     var id = response.ResolvedCardIds[i];
                     _cards.TryGetValue(id, out var def);
                     CardArtworkLibrary.TryGetArtwork(id, out var art);
+                    seenCounts.TryGetValue(id, out var seen);
+                    seenCounts[id] = seen + 1;
                     items.Add(new CardPackOpenedDisplayItem(
-                        id, After333Localization.ResolveUiCardName(id, def?.DisplayName), def?.Rarity ?? CardRarity.Common, art, false, 0, false, 0));
+                        id,
+                        After333Localization.ResolveUiCardName(id, def?.DisplayName),
+                        def?.Rarity ?? CardRarity.Common,
+                        art,
+                        false,
+                        seen,
+                        false,
+                        0,
+                        AccountSessionState.GetOwnedCardUpgradeLevel(id),
+                        IsCardUpgradeableRecord(def)));
                 }
             }
 
             return items;
+        }
+
+        private static bool IsCardUpgradeableRecord(JsonCardDefinitionRecord record)
+        {
+            if (record == null) return true;
+            try
+            {
+                return CardUpgradeRules.IsCardUpgradeable(record.ToDefinition());
+            }
+            catch
+            {
+                return true;
+            }
         }
 
         private async void RefreshInventoryFromServerAsync(bool keepStatus = false)
@@ -949,12 +976,21 @@ namespace Project333.Runtime.Presentation.PackOpening
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
 
-            // Keep the artwork full bleed. Interactive elements and effects follow the safe area.
-            var bg = CreateRect("Backdrop", canvasGo.transform, Vector2.zero, Vector2.one).gameObject.AddComponent<Image>();
+            // Keep the artwork full bleed with preserved 16:9 pixel proportions across 4:3, 16:9, and 20:9 screens.
+            var bgContainer = CreateRect("BackdropContainer", canvasGo.transform, Vector2.zero, Vector2.one);
+            var bgFallback = bgContainer.gameObject.AddComponent<Image>();
+            bgFallback.color = new Color32(0x16, 0x0E, 0x09, 0xFF);
+            bgFallback.raycastTarget = false;
+            bgContainer.gameObject.AddComponent<RectMask2D>();
+
+            var bg = CreateRect("Backdrop", bgContainer, Vector2.zero, Vector2.one).gameObject.AddComponent<Image>();
             bg.sprite = Resources.Load<Sprite>("Project333/UI/PackWorkshop/Workshop");
             if (bg.sprite == null) bg.sprite = CreateStudioBackdropSprite();
             bg.color = Color.white;
             bg.raycastTarget = false;
+            var bgAspect = bg.gameObject.AddComponent<AspectRatioFitter>();
+            bgAspect.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+            bgAspect.aspectRatio = 16f / 9f;
 
             _safeRoot = CreateRect("SafeAreaRoot", canvasGo.transform, Vector2.zero, Vector2.one);
 

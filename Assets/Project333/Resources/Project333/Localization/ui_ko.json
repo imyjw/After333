@@ -119,11 +119,11 @@
     },
     {
       "key": "settings.abandon_run",
-      "value": "포기"
+      "value": "런 포기"
     },
     {
       "key": "settings.surrender",
-      "value": "게임 항복"
+      "value": "전투 항복"
     },
     {
       "key": "settings.settings",
@@ -146,8 +146,40 @@
       "value": "게임 종료"
     },
     {
+      "key": "settings.account",
+      "value": "계정 관리"
+    },
+    {
+      "key": "settings.general",
+      "value": "일반"
+    },
+    {
+      "key": "settings.log_tab",
+      "value": "전투기록"
+    },
+    {
+      "key": "settings.fps_hint",
+      "value": "30 FPS는 배터리를 절약하고 60 FPS는 움직임이 더 부드럽습니다."
+    },
+    {
+      "key": "settings.muted",
+      "value": "전체 음소거"
+    },
+    {
+      "key": "gift.soon",
+      "value": "만료 임박"
+    },
+    {
+      "key": "nickname.compare",
+      "value": "{0} → {1}\n변경 후 {2}일 동안 다시 바꿀 수 없습니다."
+    },
+    {
+      "key": "profile.done",
+      "value": "복사 완료"
+    },
+    {
       "key": "settings.audio_title",
-      "value": "오디오 설정"
+      "value": "설정"
     },
     {
       "key": "settings.master_volume",
@@ -251,11 +283,11 @@
     },
     {
       "key": "settings.abandon_confirm_body",
-      "value": "정말 포기하시겠습니까?\n포기하시면 즉시 런 패배 처리가 되고, 보상을 수령합니다."
+      "value": "진행 중인 런을 포기할까요?\n현재 런이 즉시 종료되며 전적에 따른 보상을 받습니다."
     },
     {
       "key": "settings.abandon_confirm_accept",
-      "value": "포기"
+      "value": "런 포기"
     },
     {
       "key": "settings.surrender_failed_title",
@@ -271,7 +303,7 @@
     },
     {
       "key": "settings.surrender_confirm_title",
-      "value": "게임 항복"
+      "value": "전투 항복"
     },
     {
       "key": "settings.surrender_confirm_body",
@@ -279,7 +311,7 @@
     },
     {
       "key": "settings.surrender_confirm_accept",
-      "value": "항복"
+      "value": "전투 항복"
     },
     {
       "key": "settings.logout_failed_title",

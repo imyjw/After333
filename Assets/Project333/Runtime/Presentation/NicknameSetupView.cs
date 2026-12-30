@@ -116,6 +116,7 @@ namespace Project333.Runtime.Presentation.Startup
                 new Vector2(170f, -268f), new Vector2(230f, 76f), out _secondaryButtonLabel);
             _statusText = ResolveOrCreateText(_statusText, "StatusText", new Vector2(0f, -354f), new Vector2(780f, 60f), 22, string.Empty);
             ApplyStyle();
+            NoticeTheme.Frame(_panel, _titleText);
             BindInternal();
             SubscribeLanguageChanged();
             RefreshLocalizedLabels();
@@ -148,6 +149,8 @@ namespace Project333.Runtime.Presentation.Startup
                 ApplyStatus(_idleStatus, false);
                 SetVisible(true);
             }
+            _canvas.overrideSorting = true;
+            _canvas.sortingOrder = changeMode ? NoticeTheme.StartPopupOrder : SortingOrder;
 
             UpdateCounter();
             ApplyButtons();
@@ -195,7 +198,7 @@ namespace Project333.Runtime.Presentation.Startup
             if (_awaitingConfirmation)
             {
                 ApplyStatus(
-                    After333Localization.Tf("nickname.confirm_body", _pendingNickname, NicknameRules.ChangeCooldownDays),
+                    ConfirmationText(_pendingNickname),
                     false,
                     ConfirmStatusColor);
             }
@@ -249,9 +252,13 @@ namespace Project333.Runtime.Presentation.Startup
             _input.text = value ?? string.Empty;
         }
 
+        private string ConfirmationText(string name) => _changeMode
+            ? After333Localization.Tf("nickname.compare", _currentNickname, name, NicknameRules.ChangeCooldownDays)
+            : After333Localization.Tf("nickname.confirm_body", name, NicknameRules.ChangeCooldownDays);
+
         public void PressConfirm()
         {
-            if (_busy) return;
+            if (_busy || !string.IsNullOrEmpty(Input.compositionString)) return;
             if (_awaitingConfirmation)
             {
                 var nickname = _pendingNickname;
@@ -291,7 +298,7 @@ namespace Project333.Runtime.Presentation.Startup
             _awaitingConfirmation = true;
             _showingError = false;
             ApplyStatus(
-                After333Localization.Tf("nickname.confirm_body", normalized, NicknameRules.ChangeCooldownDays),
+                ConfirmationText(normalized),
                 false,
                 ConfirmStatusColor);
             ApplyButtons();
