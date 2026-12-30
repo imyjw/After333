@@ -71,25 +71,26 @@ namespace Project333.Runtime.Presentation.Tutorial
             if (_previousButton == null || _nextButton == null || _dialogue == null) return;
             var panel = _dialogue.rectTransform.parent as RectTransform;
             if (panel == null) return;
-            var wide = panel.rect.width >= 900f;
+            var wide = panel.rect.width >= 760f;
+            var nextWidth = _nextLabel != null && !string.IsNullOrEmpty(_nextLabel.text) && _nextLabel.text.Length > 3 ? 210f : 100f;
             // Small combat guidance panels need a bottom row; keep the full line
             // width for dialogue instead of squeezing it between two buttons.
             var text = _dialogue.rectTransform;
             Place(text, new Vector2(0f, wide ? .05f : 0f), new Vector2(1f, .72f));
-            text.offsetMin = new Vector2(22f, wide ? 8f : 60f);
-            text.offsetMax = new Vector2(wide ? -242f : -18f, -3f);
-            PlaceDialogueButton(_nextButton.GetComponent<RectTransform>(), 16f, wide);
-            PlaceDialogueButton(_previousButton.GetComponent<RectTransform>(), 126f, wide);
+            text.offsetMin = new Vector2(22f, wide ? 8f : 56f);
+            text.offsetMax = new Vector2(wide ? -(nextWidth + 142f) : -18f, -3f);
+            PlaceDialogueButton(_nextButton.GetComponent<RectTransform>(), 16f, wide, nextWidth);
+            PlaceDialogueButton(_previousButton.GetComponent<RectTransform>(), 16f + nextWidth + 10f, wide, 100f);
             // During required combat practice Next is hidden. Its slot is reused
             // by the existing action hint, beside Previous rather than over it.
-            if (_combatActionHint != null) PlaceDialogueButton(_combatActionHint.rectTransform, 16f, wide);
+            if (_combatActionHint != null) PlaceDialogueButton(_combatActionHint.rectTransform, 16f, wide, 100f);
         }
 
-        private static void PlaceDialogueButton(RectTransform rect, float right, bool wide)
+        private static void PlaceDialogueButton(RectTransform rect, float right, bool wide, float width)
         {
             rect.anchorMin = rect.anchorMax = new Vector2(1f, wide ? .35f : 0f);
             rect.pivot = new Vector2(1f, wide ? .5f : 0f);
-            rect.sizeDelta = new Vector2(100f, wide ? 56f : 44f);
+            rect.sizeDelta = new Vector2(width, wide ? 56f : 44f);
             rect.anchoredPosition = new Vector2(-right, wide ? 0f : 8f);
         }
     }

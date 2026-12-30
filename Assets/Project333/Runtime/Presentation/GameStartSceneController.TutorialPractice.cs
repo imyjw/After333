@@ -80,6 +80,8 @@ namespace Project333.Runtime.Presentation.Startup
                 AccountWalletView.Attach(_ticketText, false, false)?.Render(true, _tutorialPracticeTickets, 0);
             if (_accountInfoText != null)
                 _accountInfoText.text = After333Localization.T("start.tutorial");
+            if (_accountInfoPanel != null)
+                _accountInfoPanel.gameObject.SetActive(false);
             if (_statusText != null) _statusText.text = string.Empty;
             if (_shopButton != null) _shopButton.interactable = true;
             if (_shopButtonLabel != null) _shopButtonLabel.text = After333Localization.T("start.shop");

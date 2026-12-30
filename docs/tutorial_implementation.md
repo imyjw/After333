@@ -1,20 +1,24 @@
 # 튜토리얼 구현과 대본 편집
 
-2026-12-18 `CC-20261218-07` 사용자 결정으로 6장 → **4단계**로 간소화했다(2026-12-19 `CC-20261219-07`: 82 → **79단계**, 전투 시작 직후 설명 11줄 → 8줄, 용어를 화면과 같게 전설·손패·마법·피해·스켈레톤아처로 통일, 주문력은 마나의 샘 설명에서 처음 소개, 속공은 3단계 첫 대사에서 한 번만). 대사는 [tutorial_script_ko.md](tutorial_script_ko.md)와 `TutorialSession`이 같은 문장이다. 자원·전투를 깊게, 덱 빌딩·덱 화면·상점·강화는 짧게 다룬다.
+[한국어 대본](tutorial_script_ko.md)을 따르는 선택형 상세 튜토리얼이다. 총 77개 대사와 필수 실습 28개로 구성된다.
 
-| 단계 (단계 수/실습) | 현재 구현 |
-|---|---|
-| 도입 (2/0) | `1`을 골랐을 때만. 인사·스킵·계정 무변경 안내 |
-| 1 게임 흐름과 덱 빌딩 (12/6) | 실제 시작 화면 연습 티켓 → ‘게임 시작’ → 실제 DeckBuilding 후보 3장(꾹 눌러 보기, 짧게 골라 전설 선택) → 실제 `리롤 3/3` 버튼 실습 1회(정해진 다음 후보로 교체, `2/3`, 서버 요청 없음; 덱 빌딩 중 대화창은 오른쪽 덱 패널 왼쪽에서 끝나 리롤 버튼을 가리지 않음) → 두 번째 선택 → 나머지 31장 자동 → Draft 덱 화면 설명(전투 버튼·승패 기록 강조, 실습 없음) |
-| 2 자원 시스템 (29/8) | 시작 화면에서 문명별 자원·골드 1:1 대체·카드 종류 그림 → 연결 대사 → 로컬 연습 전투를 멀리건부터: 자원 표시·선공3/후공4·턴마다 +3·고유 자원·이월·전투 골드≠계정 골드, 고블린/마나의 샘 소환(골드 대체), 턴 종료·생산·드로우 |
-| 3 전투 시스템 (30/12) | 전열 차단, 원거리·반격, 피해 종류/방어, 파이어볼(주문력은 2단계 마나의 샘에서 소개), 소환물 꾹 누르기, 이동/교환·건물 이동 불가, 전력 소모 1줄, 덱 소진, 마무리 공격 |
-| 4 상점과 카드 강화 (6/0) | 실제 Shop(티켓·광고·카드팩, 모든 버튼 비활성) → OwnedCards(튜토리얼이 고블린 상세 창을 열어 Level Up 버튼 표시, 강화 불가) → 시작 화면 맺음말 |
+| 장 | 대사 / 실습 | 진행 |
+|---|---|---|
+| 1. 카드·자원 시스템 설명 | 10 / 1 | 세 대륙과 자원 → 골드 대체와 고블린 비용 → 덱 빌딩의 예시 카드 세 장 → 마나의 샘을 길게 눌렀다 놓기 |
+| 2. 덱 빌딩 | 11 / 7 | 연습 티켓으로 게임 시작 → 미리보기·카드 2장 선택·리롤 1회 → 나머지 31장 자동 완성 → 전투 버튼 |
+| 3. 전투 1 | 21 / 8 | 로컬 전투에서 멀리건 → 자원 확인 → 고블린·마나의 샘 소환과 자원 생산 |
+| 4. 전투 2 | 29 / 12 | 전열 차단·반격 → 피해와 방어력 → 파이어볼 → 소환물 확인·이동 → 덱 소진과 마무리 공격 |
+| 5. 상점과 카드 강화 | 6 / 0 | 상점 → 보유 카드의 고블린 상세와 강화 버튼 → 시작 화면. 구매·개봉·강화를 실행하지 않는다. |
 
 ## 진입과 선택 창
 
-- 시작 화면 ‘튜토리얼’ 버튼은 누를 때마다 `TutorialChapterSelectionView` 세로 목록(`1.`~`4.` 제목만, ‘닫기’)을 연다(`GameStartSceneController.Tutorial.cs`). ‘닫기’는 장면을 바꾸지 않는다. 고른 번호만 `TutorialRuntimeIsolation.RequestEntry(chapter)`로 튜토리얼 장면에 넘기고, `TutorialSceneController.Initialize`가 한 번 소비한다.
+- 시작 화면 ‘튜토리얼’ 버튼은 누를 때마다 `TutorialChapterSelectionView` 세로 목록(`1.`~`5.` 제목만, ‘닫기’)을 연다(`GameStartSceneController.Tutorial.cs`). ‘닫기’는 장면을 바꾸지 않는다. 고른 번호만 `TutorialRuntimeIsolation.RequestEntry(chapter)`로 튜토리얼 장면에 넘기고, `TutorialSceneController.Initialize`가 한 번 소비한다.
 - 튜토리얼 안 ‘튜토리얼 선택’도 같은 목록이다. 번호를 고르면 `SelectChapter`가 정해진 연습 상태로 그 단계부터 끝까지 진행한다. 저장·완료 표시·이어 하기는 없다.
 - 보너스 던전 설명은 튜토리얼에서 빼고 본 런 덱 화면 보너스 던전 버튼 오른쪽 끝의 `i` 정보 아이콘(`DraftSceneController.BonusDungeonInfo.cs`, 문구 `draft.bonus_info_*`)으로 옮겼다. 덱 빌딩·요일 던전 모드·튜토리얼에서는 숨긴다.
+
+## 첫 로그인 안내와의 구분
+
+로그인 후에는 [간소화 튜토리얼](intro_tutorial_implementation.md)의 계정 상태에 따라 첫 전투 연습을 자동 실행한다. 상세 5장은 시작 화면의 튜토리얼 버튼이나 입문 완료 화면의 ‘더 자세히 배우기’에서 선택한다. 두 과정은 로컬 전투와 계정 격리를 공유하며, 상세 과정의 장 선택·스킵·완료는 입문 진행 상태를 바꾸지 않는다.
 
 ## 실행 경계와 반복
 
@@ -34,11 +38,11 @@
 
 ## 무엇을 수정할지
 
-- 대사와 단계 정의: `Assets/Project333/Runtime/Application/Tutorial/TutorialSession.cs`. 단계 경계는 `FirstChapterStep`~`FourthChapterStep`, 전투 시작은 `ResourceBattleStep`. 장면 선택은 단계 번호가 아니라 `Chapter`·Cue로 정한다(`TutorialSceneController.PracticeView.cs`의 `DesiredPracticeSceneName`). 전투 상태 준비 Cue(`PracticeGrant`·`Frontline`·`DeckExhaustion`·`DrawFailureFirst`·`VictorySetup`)는 대사를 바꿔도 남긴다.
+- 대사와 단계 정의: `Assets/Project333/Runtime/Application/Tutorial/TutorialSession.cs`. 단계 경계는 `FirstChapterStep`~`FifthChapterStep`, 전투 시작은 `ResourceBattleStep`. 장면 선택은 단계 번호가 아니라 `Chapter`·Cue로 정한다(`TutorialSceneController.PracticeView.cs`의 `DesiredPracticeSceneName`). 전투 상태 준비 Cue(`PracticeGrant`·`Frontline`·`DeckExhaustion`·`DrawFailureFirst`·`VictoryAttack`)는 대사를 바꿔도 남긴다.
 - 행동 완료 판정/배치: `Assets/Project333/Runtime/Presentation/Tutorial/TutorialSceneController*.cs`와 해당 practice 모델. 대사만 바꿔도 실습 종류·완료 조건이 자동 생성되지는 않는다.
-- 4단계 표시용 보유 카드: `TutorialUpgradePractice.cs`(고블린 3장·골드 10·별의 조각 1). 실제 계정의 골드·카드/레벨이나 카드 자산을 변경하지 않으며, 2026-12-18부터 강화 실습은 없다. 상점·카드팩 개봉 씬의 튜토리얼 훅(`*.TutorialPractice.cs`)은 남아 있지만 튜토리얼은 구매·개봉 동작을 허용하지 않는다.
+- 5장 표시용 보유 카드: `TutorialUpgradePractice.cs`(고블린 3장·골드 10·별의 조각 1). 실제 계정의 골드·카드/레벨이나 카드 자산을 변경하지 않으며, 2026-12-18부터 강화 실습은 없다. 상점·카드팩 개봉 씬의 튜토리얼 훅(`*.TutorialPractice.cs`)은 남아 있지만 튜토리얼은 구매·개봉 동작을 허용하지 않는다.
 - 개방 방주 Idle: 사용자가 교체한 `Assets/Unit/GaebangChief/Idle.png`와 현재 네이티브 클립/컨트롤러를 따른다. 금화 눈 대사에서는 정지 이미지로 전환하고 대사가 끝나면 Idle로 돌아간다.
 - 실제 게임 UI/미리보기/전투 기록 형식을 재사용한다. 툴팁은 초록색 포커스 위로 표시하고 빨간 활 등 문양의 실제 이미지 영역을 강조한다. 가이드/대화창이 실습 버튼을 가리지 않도록 한다. 자동 검사(2026-12-19 `CC-20261219-07`): `TutorialSceneControllerTests.EveryStepKeepsDialogueAndGuideOffTheHighlightedTargets`가 1~4단계 79단계를 모두 돌며 대화창·개방 방주 그림이 초록 테두리와 겹치는지 확인한다(전투 실습은 같은 공용 명령으로 진행). 배치 실행 Unity의 화면은 640×480(4:3)으로 고정이라 이 검사는 4:3만 다룬다. 16:9·폰 비율은 전투판·멀리건 배치가 `Screen.width`를 직접 읽어 배치 실행에서 흉내 낼 수 없으므로 Play 화면에서 확인한다.
 - 건물 이동 실패 안내(공용 규칙 `MoveService`): 2026-12-19부터 "이 소환물은 이동할 수 없습니다."(`battle.rule_unit_cannot_move`). 아직 배포 전 서버가 보내는 이전 문구 "이 유닛은 이동 불가능합니다."도 영어로 바뀌도록 `battle.rule_unit_cannot_move_legacy`를 남겼다.
 
-검증 이력은 [인수인계](codex_handoff.md)의2026-10-11~13 튜토리얼/5장 멀리건 기록을 따른다. 로컬·격리 실행 확인을 휴대폰 설치나 운영 서버 판정 시험으로 확대하지 않는다. 사용자 앱 빌드·설치가 있어야 소스 변경이 기기에 반영된다.
+격리 검증 결과는 [작업 기록](../PROGRESS.md)에 남긴다. 로컬·격리 실행 확인은 휴대폰 설치나 운영 서버 판정 시험을 포함하지 않는다.

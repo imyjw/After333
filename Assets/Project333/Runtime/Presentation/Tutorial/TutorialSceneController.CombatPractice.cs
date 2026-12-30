@@ -2,6 +2,7 @@
 using Project333.Runtime.Application.Tutorial;
 using Project333.Runtime.Domain.Battle;
 using Project333.Runtime.Domain.Board;
+using Project333.Runtime.Domain.Cards;
 using Project333.Runtime.Presentation.Battle;
 using UnityEngine;
 using UnityEngine.UI;
@@ -20,14 +21,43 @@ namespace Project333.Runtime.Presentation.Tutorial
             var visible = _session.Chapter == TutorialSession.CombatChapter && CanPractice && _session.CurrentStep.Cue == TutorialCue.DamageTypes;
             if (visible && _combatDamageComparison == null)
             {
-                _combatDamageComparison = Panel(_safeRoot, "DamageTypeComparison", new Vector2(.33f,.735f), new Vector2(.72f,.86f));
-                _combatDamageComparison.GetComponent<Image>().raycastTarget = false;
-                var colors = new[] { new Color(1f,.4f,.3f), new Color(.35f,.7f,1f), Color.white };
-                var rows = new[] { "물리 피해  →  물리 방어력으로 감소", "마법 피해  →  마법 방어력으로 감소", "고정 피해  →  두 방어력 무시" };
+                // Place prominently at screen center, cleanly below the top battle dialogue and above the collapsed hand.
+                _combatDamageComparison = Panel(_safeRoot, "DamageTypeComparison", new Vector2(.15f, .16f), new Vector2(.85f, .64f));
+                _combatDamageComparison.SetSiblingIndex(1);
+                var group = _combatDamageComparison.gameObject.AddComponent<CanvasGroup>();
+                group.interactable = false; group.blocksRaycasts = false;
+                var bg = _combatDamageComparison.GetComponent<Image>();
+                bg.raycastTarget = false;
+                bg.color = new Color(bg.color.r, bg.color.g, bg.color.b, .96f);
+
+                AidLabel(_combatDamageComparison, "Title", "피해 종류와 방어력", 36, Gold, .04f, .83f, .96f, .96f);
+
+                var colors = new[] { new Color(1f, .44f, .34f), new Color(.38f, .74f, 1f), new Color(1f, .96f, .84f) };
+                var types = new[] { DamageType.Physical, DamageType.Magic, DamageType.Fixed };
+                var defenses = new[] { TileTextView.PhysicalDefenseIconResourcePath, TileTextView.MagicDefenseIconResourcePath };
+                var rows = new[]
+                {
+                    "물리 피해  →  물리 방어력으로 감소",
+                    "마법 피해  →  마법 방어력으로 감소",
+                    "고정 피해  →  물리·마법 방어력 모두 무시"
+                };
+                const float bandTop = .79f, bandBottom = .06f, gap = .03f;
+                var rowHeight = (bandTop - bandBottom - gap * (rows.Length - 1)) / rows.Length;
                 for (var i = 0; i < rows.Length; i++)
                 {
-                    var row = Label(_combatDamageComparison, "DamageType" + i, rows[i], 24, colors[i], TextAnchor.MiddleCenter);
-                    Place(row.rectTransform, new Vector2(.04f, 1f-(i+1)/3f), new Vector2(.96f, 1f-i/3f));
+                    var top = bandTop - i * (rowHeight + gap);
+                    var bottom = top - rowHeight;
+                    var rowPanel = Panel(_combatDamageComparison, "DamageRow_" + i, new Vector2(.04f, bottom), new Vector2(.96f, top));
+                    var rowBg = rowPanel.GetComponent<Image>();
+                    rowBg.raycastTarget = false;
+                    rowBg.color = new Color(.06f, .09f, .14f, .86f);
+
+                    var weapon = AidImage(rowPanel, "DamageWeapon" + i, .03f, .12f, .14f, .88f);
+                    weapon.sprite = TileTextView.GetBattleStatAttackIconSprite(AttackType.Melee, types[i]);
+                    weapon.color = colors[i];
+                    AidLabel(rowPanel, "DamageType" + i, rows[i], 34, colors[i], .15f, .08f, .84f, .92f);
+                    if (i < defenses.Length)
+                        TextureAidIcon(rowPanel, "DamageDefense" + i, defenses[i], .86f, .12f, .97f, .88f);
                 }
             }
             if (_combatDamageComparison != null) _combatDamageComparison.gameObject.SetActive(visible);

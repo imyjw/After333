@@ -344,6 +344,13 @@ namespace Project333.Runtime.Presentation.Battle
         private float _cachedStatBarDefenseIconMaxBarGrowth;
         private TMP_FontAsset _cachedStatBarFontOverride;
         private Color _cachedStatBarColor;
+        private bool _hasTutorialHpOverride;
+        private int _tutorialOverrideHp;
+        private bool _tutorialHpGoldHighlight;
+        private bool _cachedStatBarTutorialHpOverride;
+        private int _cachedStatBarTutorialOverrideHp;
+        private bool _cachedStatBarTutorialHpGoldHighlight;
+        private static readonly Color TutorialAssistGoldColor = new Color(1f, 0.87f, 0.28f, 1f);
         internal int StatBarLayoutCount { get; private set; }
         internal int InteractionSurfaceLayoutCount { get; private set; }
         private string _previewOccupantRuntimeId;
@@ -772,6 +779,24 @@ namespace Project333.Runtime.Presentation.Battle
 
         private float? _visualFacingScaleXOverride;
 
+        public void SetTutorialHpDisplayOverride(int? displayedHp, bool goldHighlight)
+        {
+            var hasOverride = displayedHp.HasValue;
+            var value = hasOverride ? Mathf.Max(0, displayedHp.Value) : 0;
+            if (_hasTutorialHpOverride == hasOverride &&
+                _tutorialOverrideHp == value &&
+                _tutorialHpGoldHighlight == goldHighlight)
+            {
+                return;
+            }
+
+            _hasTutorialHpOverride = hasOverride;
+            _tutorialOverrideHp = value;
+            _tutorialHpGoldHighlight = hasOverride && goldHighlight;
+            _statBarCacheValid = false;
+            RefreshOccupantStats();
+        }
+
         public void SetVisualFacingRightOverride(bool? forceRight)
         {
             _visualFacingScaleXOverride = forceRight.HasValue
@@ -856,6 +881,10 @@ namespace Project333.Runtime.Presentation.Battle
 
         private void OnDisable()
         {
+            _hasTutorialHpOverride = false;
+            _tutorialOverrideHp = 0;
+            _tutorialHpGoldHighlight = false;
+            _statBarCacheValid = false;
             ClearPresentedHp();
             StopCharacterSound();
             _drainedStatusVfx?.Cancel();
@@ -2097,11 +2126,13 @@ namespace Project333.Runtime.Presentation.Battle
                 ? _occupantStatErasureIconColor
                 : GetAttackIconColor(occupant.DamageType);
 
-            var hp = _presentedHpRuntimeId != null &&
+            var hp = _hasTutorialHpOverride
+                ? _tutorialOverrideHp
+                : (_presentedHpRuntimeId != null &&
                 string.Equals(_presentedHpRuntimeId, occupant.RuntimeId, StringComparison.Ordinal) &&
                 string.Equals(_presentedHpRuntimeId, VisualRuntimeId, StringComparison.Ordinal) &&
                 string.Equals(_presentedHpRuntimeId, _tileView?.CurrentOccupantRuntimeId, StringComparison.Ordinal)
-                ? _presentedHp : occupant.CurrentHp;
+                ? _presentedHp : occupant.CurrentHp);
             var clampedHp = Mathf.Max(0, hp);
             var effectiveMaxHp = Mathf.Max(1, occupant.MaxHp);
             var baselineAttack = Mathf.Max(0, occupant.OriginalAttack);
@@ -2118,12 +2149,18 @@ namespace Project333.Runtime.Presentation.Battle
                 battleState,
                 out var isSpellPowerAmplified,
                 useFrameSpellPowerCache || s_boardPresentSpellPowerScopeDepth > 0);
-            var resolvedHpTextColor = ResolveOccupantHpStatColor(
-                clampedHp,
-                effectiveMaxHp,
-                shouldUseSuppressedStatColors,
-                _occupantStatTextColor,
-                _occupantStatErasureTextColor);
+            var resolvedHpTextColor = _hasTutorialHpOverride && _tutorialHpGoldHighlight
+                ? TutorialAssistGoldColor
+                : ResolveOccupantHpStatColor(
+                    clampedHp,
+                    effectiveMaxHp,
+                    shouldUseSuppressedStatColors,
+                    _occupantStatTextColor,
+                    _occupantStatErasureTextColor);
+            if (_hasTutorialHpOverride && _tutorialHpGoldHighlight)
+            {
+                iconColor = TutorialAssistGoldColor;
+            }
             var resolvedAttackTextColor = ResolveOccupantAttackStatColor(
                 attackValue,
                 baselineAttack,
@@ -2186,7 +2223,10 @@ namespace Project333.Runtime.Presentation.Battle
                 !Mathf.Approximately(_cachedStatBarDefenseIconOverlap, _defenseIconOverlap) ||
                 !Mathf.Approximately(_cachedStatBarDefenseIconMaxBarGrowth, _defenseIconMaxBarGrowth) ||
                 _cachedStatBarFontOverride != _occupantStatFontOverride ||
-                _cachedStatBarColor != barColor;
+                _cachedStatBarColor != barColor ||
+                _cachedStatBarTutorialHpOverride != _hasTutorialHpOverride ||
+                _cachedStatBarTutorialOverrideHp != _tutorialOverrideHp ||
+                _cachedStatBarTutorialHpGoldHighlight != _tutorialHpGoldHighlight;
 
             if (statBarChanged)
             {
@@ -2263,6 +2303,9 @@ namespace Project333.Runtime.Presentation.Battle
                 _cachedStatBarFreezeTurns = freezeTurns;
                 _cachedStatBarSealTurns = sealTurns;
                 _cachedStatBarClosedDoorTurns = closedDoorTurns;
+                _cachedStatBarTutorialHpOverride = _hasTutorialHpOverride;
+                _cachedStatBarTutorialOverrideHp = _tutorialOverrideHp;
+                _cachedStatBarTutorialHpGoldHighlight = _tutorialHpGoldHighlight;
                 _cachedStatBarAttackReadyForLayout = attackReadyForLayout;
                 _cachedStatBarFacingScaleX = facingScaleX;
                 _cachedStatBarResponsiveTileScale = responsiveTileScale;

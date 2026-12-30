@@ -935,6 +935,34 @@ app.MapPost("/account/consent", async (HttpContext context, GuestAuthService aut
     catch (AuthServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex)); }
 });
 
+app.MapGet("/account/onboarding", (HttpContext context, GuestAuthService authentication) =>
+    HandleOnboardingAsync(context, authentication, "Read"));
+
+app.MapPost("/account/onboarding", async (HttpContext context, GuestAuthService authentication) =>
+{
+    OnboardingRequest? request;
+    try
+    {
+        request = await JsonSerializer.DeserializeAsync<OnboardingRequest>(context.Request.Body, jsonOptions, context.RequestAborted);
+    }
+    catch (JsonException) { return AuthErrorResult("invalid_json", "Invalid JSON.", StatusCodes.Status400BadRequest); }
+    if (request?.Action is not ("Start" or "Completed" or "Skipped" or "GuideSeen"))
+        return AuthErrorResult("invalid_onboarding_action", "Unknown onboarding action.", StatusCodes.Status400BadRequest);
+    return await HandleOnboardingAsync(context, authentication, request.Action);
+});
+
+async Task<IResult> HandleOnboardingAsync(HttpContext context, GuestAuthService authentication, string action)
+{
+    if (!authentication.IsDatabaseConfigured)
+        return AuthErrorResult("db_not_configured", "Account APIs require PostgreSQL.", StatusCodes.Status503ServiceUnavailable);
+    try
+    {
+        var state = await authentication.OnboardingAsync(context.Request.Headers.Authorization.ToString(), action, context.RequestAborted);
+        return Results.Json(state, jsonOptions);
+    }
+    catch (AuthServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex)); }
+}
+
 // 2026-12-10 (CC-20261210-01): nickname (required before playing) and permanent player code.
 app.MapGet("/account/profile", async (HttpContext context, GuestAuthService authentication) =>
 {

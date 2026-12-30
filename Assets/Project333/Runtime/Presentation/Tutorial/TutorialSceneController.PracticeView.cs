@@ -35,6 +35,8 @@ namespace Project333.Runtime.Presentation.Tutorial
             {
                 switch (_session.Chapter)
                 {
+                    case TutorialSession.CardChapter:
+                        return _session.IsCardExample ? "DeckBuilding_VSlice" : ReturnSceneName;
                     case TutorialSession.DeckChapter:
                         return _session.IsDraftReady ? "Draft_VSlice" : _session.TutorialRunStarted ? "DeckBuilding_VSlice" : ReturnSceneName;
                     case TutorialSession.ResourceChapter:
@@ -66,58 +68,64 @@ namespace Project333.Runtime.Presentation.Tutorial
         {
             _loadingPracticeScene = true;
             RefreshPracticeAdvanceButton();
-            while (!_returning && this != null)
+            try
             {
-                var requested = _requestedPracticeSceneName;
-                if (_practiceScene.IsValid() && _practiceScene.isLoaded)
+                while (!_returning && this != null)
                 {
-                    var previous = _practiceScene;
-                    _practiceScene = default;
-                    _practiceDraft = null; _practiceLobby = null; _practiceBattle = null; _practiceCollection = null; _practiceShop = null;
-                    if (_ownsPracticeScene)
+                    var requested = _requestedPracticeSceneName;
+                    if (_practiceScene.IsValid() && _practiceScene.isLoaded)
                     {
-                        _ownsPracticeScene = false;
-                        var unload = SceneManager.UnloadSceneAsync(previous);
-                        if (unload != null) yield return unload;
+                        var previous = _practiceScene;
+                        _practiceScene = default;
+                        _practiceDraft = null; _practiceLobby = null; _practiceBattle = null; _practiceCollection = null; _practiceShop = null;
+                        if (_ownsPracticeScene)
+                        {
+                            _ownsPracticeScene = false;
+                            var unload = SceneManager.UnloadSceneAsync(previous);
+                            if (unload != null) yield return unload;
+                        }
                     }
-                }
-                if (!UnityEngine.Application.CanStreamedLevelBeLoaded(requested))
-                {
-                    Debug.LogError("Tutorial practice scene is unavailable: " + requested);
+                    if (!UnityEngine.Application.CanStreamedLevelBeLoaded(requested))
+                    {
+                        Debug.LogError("Tutorial practice scene is unavailable: " + requested);
+                        break;
+                    }
+                    // Tutorial stays the active scene so all account gates remain closed.
+                    var loadedScene = default(Scene);
+                    UnityEngine.Events.UnityAction<Scene, LoadSceneMode> capture = (scene, mode) =>
+                    {
+                        if (mode == LoadSceneMode.Additive && scene.name == requested) loadedScene = scene;
+                    };
+                    SceneManager.sceneLoaded += capture;
+                    var load = SceneManager.LoadSceneAsync(requested, LoadSceneMode.Additive);
+                    if (load == null) { SceneManager.sceneLoaded -= capture; break; }
+                    load.completed += _ =>
+                    {
+                        SceneManager.sceneLoaded -= capture;
+                        if (this != null) return;
+                        // A later normal Start scene has the same name. Clean up only the
+                        // exact additive scene owned by this load, never a name lookup.
+                        if (loadedScene.IsValid() && loadedScene.isLoaded) SceneManager.UnloadSceneAsync(loadedScene);
+                    };
+                    yield return load;
+                    if (this == null) yield break;
+                    _practiceScene = loadedScene;
+                    if (!_practiceScene.IsValid() || !_practiceScene.isLoaded) break;
+                    _ownsPracticeScene = true;
+                    DisableBorrowedInputAndAudioListeners();
+                    if (_returning || requested != _requestedPracticeSceneName) continue;
+                    _loadingPracticeScene = false;
+                    PresentRealScene();
+                    RefreshPracticeAdvanceButton();
                     break;
                 }
-                // Tutorial stays the active scene so all account gates remain closed.
-                var loadedScene = default(Scene);
-                UnityEngine.Events.UnityAction<Scene, LoadSceneMode> capture = (scene, mode) =>
-                {
-                    if (mode == LoadSceneMode.Additive && scene.name == requested) loadedScene = scene;
-                };
-                SceneManager.sceneLoaded += capture;
-                var load = SceneManager.LoadSceneAsync(requested, LoadSceneMode.Additive);
-                if (load == null) { SceneManager.sceneLoaded -= capture; break; }
-                load.completed += _ =>
-                {
-                    SceneManager.sceneLoaded -= capture;
-                    if (this != null) return;
-                    // A later normal Start scene has the same name. Clean up only the
-                    // exact additive scene owned by this load, never a name lookup.
-                    if (loadedScene.IsValid() && loadedScene.isLoaded) SceneManager.UnloadSceneAsync(loadedScene);
-                };
-                yield return load;
-                if (this == null) yield break;
-                _practiceScene = loadedScene;
-                if (!_practiceScene.IsValid() || !_practiceScene.isLoaded) break;
-                _ownsPracticeScene = true;
-                DisableBorrowedInputAndAudioListeners();
-                if (_returning || requested != _requestedPracticeSceneName) continue;
-                _loadingPracticeScene = false;
-                PresentRealScene();
-                RefreshPracticeAdvanceButton();
-                break;
             }
-            _loadingPracticeScene = false;
-            _practiceSceneRoutine = null;
-            RefreshPracticeAdvanceButton();
+            finally
+            {
+                _loadingPracticeScene = false;
+                _practiceSceneRoutine = null;
+                if (this != null) RefreshPracticeAdvanceButton();
+            }
         }
 
         // Used by native scene validation as well as loading; never alters authored scene assets.
@@ -166,8 +174,8 @@ namespace Project333.Runtime.Presentation.Tutorial
             var draft = FindInScene<DraftSceneController>(_practiceScene);
             if (draft == null) return;
             _practiceLobby = draft;
-            // The deck screen is explained only (CC-20261218-07): no deck-list or Bonus Dungeon practice.
-            draft.ConfigureTutorialPractice(_session.DraftCardIds, this, ReturnToStart, null, null, () => CanPractice, 1);
+            draft.ConfigureTutorialPractice(_session.DraftCardIds, this, ReturnToStart,
+                canInteract: () => CanPractice, onBattle: StartPracticeBattle);
             if (_session.IsDraftReady)
             {
                 _practiceDraft = null;
@@ -189,6 +197,9 @@ namespace Project333.Runtime.Presentation.Tutorial
                 _session.IsLegendaryOpeningOffer), _session.DraftCardIds);
             _practiceDraft.SetTutorialOfferClicksEnabled(_session.WaitingForAction &&
                 _session.CurrentStep.RequiredAction == Project333.Runtime.Application.Tutorial.TutorialAction.PickCard);
+            _practiceDraft.SetTutorialFocusedOfferIndex(
+                CanPractice && _session.WaitingForAction && _session.CurrentStep.RequiredAction == TutorialAction.PreviewPond
+                    ? 1 : (int?)null);
             // The real reroll button, driven locally: only its practice step rerolls, once, to the authored offer.
             _practiceDraft.ConfigureTutorialReroll(_session.PracticeRerollsUsed, TutorialSession.PracticeRerollLimit,
                 _session.WaitingForAction && _session.CurrentStep.RequiredAction == TutorialAction.RerollOffer,
@@ -238,6 +249,12 @@ namespace Project333.Runtime.Presentation.Tutorial
         private void ConfigurePracticeHighlights()
         {
             HidePracticeHighlights();
+            if (_practiceDraft != null)
+            {
+                _practiceDraft.SetTutorialFocusedOfferIndex(
+                    CanPractice && _session.WaitingForAction && _session.CurrentStep.RequiredAction == TutorialAction.PreviewPond
+                        ? 1 : (int?)null);
+            }
             if (!HasPracticeGuidance || !CanPractice) return;
             if (_session.Chapter == TutorialSession.ShopChapter) { ConfigureUpgradePracticeHighlights(); RefreshPracticeHighlightLayouts(); return; }
             if (_practiceBattle != null && _session.IsBattleLesson)
@@ -247,7 +264,7 @@ namespace Project333.Runtime.Presentation.Tutorial
                 // The deck list reaches the bottom edge where the dialogue sits, so guide the Battle button and
                 // the Win/Loss record that the explanation names; the list stays visible above the dialogue.
                 AssignPracticeHighlight(0, _practiceLobby.TutorialBattleButtonRect);
-                AssignPracticeHighlight(1, _practiceLobby.TutorialRunRecordRect);
+                if (!_session.WaitingForAction) AssignPracticeHighlight(1, _practiceLobby.TutorialRunRecordRect);
                 RefreshPracticeHighlightLayouts();
                 return;
             }
@@ -263,6 +280,7 @@ namespace Project333.Runtime.Presentation.Tutorial
             {
                 for (var i = 0; i < _practiceDraft.TutorialOfferRects.Count; i++)
                 {
+                    if (action == TutorialAction.PreviewPond && i != 1) continue;
                     var artwork = _practiceDraft.GetTutorialOfferArtwork(i);
                     AssignPracticeHighlight(i, artwork != null ? artwork.rectTransform : _practiceDraft.TutorialOfferRects[i], artwork);
                 }
@@ -418,7 +436,7 @@ namespace Project333.Runtime.Presentation.Tutorial
             Place(_guidePortrait.rectTransform, new Vector2(.006f,.002f), new Vector2(.15f,.17f));
             var safeBounds = _safeRoot.rect;
             var ceiling = safeBounds.yMin + safeBounds.height * .165f;
-            if (!_session.IsComplete && IsPracticeSceneReady && _session.IsDeckBuildingLesson && _practiceDraft != null)
+            if (!_session.IsComplete && IsPracticeSceneReady && (_session.IsDeckBuildingLesson || _session.IsCardExample) && _practiceDraft != null)
             {
                 // The real game's cards can be taller on wide screens. Fit only the
                 // dialogue to the free space beneath their aspect-fitted artwork.

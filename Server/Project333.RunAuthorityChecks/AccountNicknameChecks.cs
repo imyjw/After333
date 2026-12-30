@@ -90,6 +90,44 @@ static class AccountNicknameChecks
         Require(current.Account.DisplayName == "용사A1", "The account DTO shows the nickname.");
         pass("a valid nickname is stored as display_name, duplicates are allowed, and the cooldown end is reported");
 
+        async Task<OnboardingResponse> Intro(string token, string? action = null)
+        {
+            using var request = new HttpRequestMessage(action == null ? HttpMethod.Get : HttpMethod.Post, "/account/onboarding");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            if (action != null) request.Content = JsonContent.Create(new { action });
+            using var response = await http.SendAsync(request, ct);
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<OnboardingResponse>(Json, ct))!;
+        }
+
+        using (var anonymous = await http.GetAsync("/account/onboarding", ct))
+            Require(anonymous.StatusCode == HttpStatusCode.Unauthorized, "Onboarding requires a valid session.");
+        using (var bad = new HttpRequestMessage(HttpMethod.Post, "/account/onboarding"))
+        {
+            bad.Headers.Authorization = new AuthenticationHeaderValue("Bearer", a.SessionToken);
+            bad.Content = JsonContent.Create(new { action = "Reset" });
+            using var response = await http.SendAsync(bad, ct);
+            Require(response.StatusCode == HttpStatusCode.BadRequest, "Clients cannot reset onboarding.");
+        }
+        Require(await Intro(a.SessionToken) is { Status: "NotStarted", GuideSeen: false, HasUnclaimedGift: true },
+            "A new player should see the existing gift.");
+        Require((await Intro(a.SessionToken, "Completed")).Status == "NotStarted", "Cannot finish before starting.");
+        Require((await Intro(a.SessionToken, "Start")).Status == "InProgress" &&
+                (await Intro(a.SessionToken)).Status == "InProgress", "An interrupted lesson must survive a new request.");
+        Require((await Intro(b.SessionToken)).Status == "NotStarted", "Account B must not inherit account A's lesson.");
+        await Task.WhenAll(Intro(a.SessionToken, "Completed"), Intro(a.SessionToken, "GuideSeen"));
+        Require(await Intro(a.SessionToken, "Start") is { Status: "Completed", GuideSeen: true, HasUnclaimedGift: true },
+            "Racing updates must merge and late starts must not reopen completed lessons.");
+        Require((await Intro(a.SessionToken, "Skipped")).Status == "Completed", "First final state wins.");
+        await Intro(b.SessionToken, "Start");
+        await Intro(b.SessionToken, "Skipped");
+        Require(await Intro(b.SessionToken, "Completed") is { Status: "Skipped", GuideSeen: false, HasUnclaimedGift: true },
+            "Skipping is permanent and does not change the real guide or grant a reward.");
+        await Execute(db, "update gift_inbox set claimed_at = now() where account_id = @id and gift_id = @gift",
+            ct, ("id", b.Account.Id), ("gift", GuestAuthService.NewMasterGiftId));
+        Require(!(await Intro(b.SessionToken)).HasUnclaimedGift, "Claimed gift must disappear from the intro.");
+        pass("onboarding HTTP authorization, isolation, interrupted/repeated writes, independent guide and gift availability");
+
         await Expect("nickname_unchanged", () => service.SetNicknameAsync(Bearer(a.SessionToken), new("용사A1"), ct));
         await Expect("nickname_change_cooldown", () => service.SetNicknameAsync(Bearer(a.SessionToken), new("새이름"), ct));
         await Execute(db, "update accounts set nickname_changed_at = now() - interval '31 days' where id = @id;", ct, ("id", a.Account.Id));

@@ -90,6 +90,9 @@ namespace Project333.Runtime.Presentation.Startup
 
         private void OnApplicationFocus(bool focused)
         {
+            // The battle coordinator rechecks the account on foreground. Give that lookup
+            // its full interval even when the app spent the previous deadline in the background.
+            if (focused && _introWaitUntil > 0) _introWaitUntil = Time.unscaledTime + 10f;
             // Coming back to the app is a natural moment to try again at once.
             if (focused && !IsTutorialPracticeMode && _serverUnreachable)
             {
@@ -201,7 +204,7 @@ namespace Project333.Runtime.Presentation.Startup
         {
             if (_noticeBanner == null) return;
             // The connection overlay already carries the notice while the server is unreachable.
-            if (IsTutorialPracticeMode || ShouldShowConnectionOverlay ||
+            if (IsTutorialPracticeMode || DeferNoticeForIntro || ShouldShowConnectionOverlay ||
                 !StartNoticeCache.TryGetActive(DateTimeOffset.UtcNow, out var message))
             {
                 _noticeBanner.Hide();

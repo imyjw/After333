@@ -19,10 +19,8 @@ namespace Project333.Tests.EditMode
         public void ResourceTopicDirectEntryAndReplayHaveTheSamePracticeGates()
         {
             var session = new TutorialSession(); Assert.That(session.SelectChapter(TutorialSession.ResourceChapter), Is.True);
-            Assert.That(session.Chapter, Is.EqualTo(TutorialSession.ResourceChapter)); Assert.That(session.StepIndex, Is.EqualTo(TutorialSession.SecondChapterStep));
-            // CC-20261218-07: the start-scene resource explanation comes first; the battle starts at the mulligan.
-            Assert.That(session.PracticeBattleStarted, Is.False); Assert.That(session.DraftCardIds, Is.Empty);
-            while (session.StepIndex < TutorialSession.ResourceBattleStep) Assert.That(session.TryAdvance(), Is.True);
+            Assert.That(session.Chapter, Is.EqualTo(TutorialSession.ResourceChapter)); Assert.That(session.StepIndex, Is.EqualTo(TutorialSession.ThirdChapterStep));
+            Assert.That(session.DraftCardIds, Is.Empty);
             Assert.That(session.PracticeBattleStarted, Is.True); Assert.That(session.IsBattleLesson, Is.True);
             Assert.That(session.CurrentStep.Cue, Is.EqualTo(TutorialCue.MulliganIntro));
             Assert.That(session.TryAdvance(), Is.True);
@@ -34,8 +32,8 @@ namespace Project333.Tests.EditMode
             Assert.That(session.CurrentStep.RequiredAction, Is.EqualTo(TutorialAction.SelectMulliganCard));
             var revision = session.Revision;
             Assert.That(session.SelectChapter(TutorialSession.ResourceChapter), Is.True); Assert.That(session.Revision, Is.GreaterThan(revision));
-            Assert.That(session.StepIndex, Is.EqualTo(TutorialSession.SecondChapterStep));
-            Assert.That(session.PracticeBattleStarted, Is.False);
+            Assert.That(session.StepIndex, Is.EqualTo(TutorialSession.ThirdChapterStep));
+            Assert.That(session.PracticeBattleStarted, Is.True);
             Assert.That(session.SelectChapter(TutorialSession.CombatChapter), Is.True);
             Assert.That(session.Chapter, Is.EqualTo(TutorialSession.CombatChapter));
         }

@@ -88,13 +88,14 @@ namespace Project333.Runtime.Presentation.Draft
             var run=(RectTransform)transform.Find("RunStatusPanel");
             var controls=(RectTransform)transform.Find("ControlPanel");
             var header=(RectTransform)transform.Find("HeaderPanel");
+            var dailyLobby = !IsTutorialPracticeMode && IsDailyDungeonMode;
             var bg=Style.Decoration(root,"DraftMap",Vector2.zero,Vector2.zero,Vector2.one,
-                Resources.Load<Sprite>(IsDailyDungeonMode ? "Project333/UI/DailyGate" : "Project333/UI/DraftMap"),
-                IsDailyDungeonMode ? Color.white : new Color(.59f,.63f,.7f));
+                Resources.Load<Sprite>(dailyLobby ? "Project333/UI/DailyGate" : "Project333/UI/DraftMap"),
+                dailyLobby ? Color.white : new Color(.59f,.63f,.7f));
             bg.preserveAspect=false;
             Place(bg.rectTransform,0,0,1,.953f);
             var light=Resources.Load<Shader>("Project333/UI/DeckCandlelight");
-            if (IsDailyDungeonMode) SetupDailyAtmosphere(bg.rectTransform);
+            if (dailyLobby) SetupDailyAtmosphere(bg.rectTransform);
             else if (bg.sprite!=null && light!=null && light.isSupported)
             {
                 _mapLight=new Material(light){ hideFlags=HideFlags.HideAndDontSave };
@@ -193,6 +194,80 @@ namespace Project333.Runtime.Presentation.Draft
             _retryStatus=LobbyArt.Action(root,LobbyFont,.856f,.033f,.958f,.102f);
             _retryStatus.onClick.AddListener(RetryLobby);
             _retryStatus.gameObject.SetActive(false);
+        }
+
+        private void RefreshTutorialLobby(IReadOnlyList<string> cards)
+        {
+            if (_runtimeDeckPanelText == null || _runtimeDeckPanelScrollRect == null || _recordText == null) return;
+            if (_recordRoot == null) SetupLobby();
+            _inDaily = false;
+            _heading.text = After333Localization.T("draft.scene_this_run");
+            _mode.text = After333Localization.T("draft.scene_next_battle");
+            if (_retryStatus != null) _retryStatus.gameObject.SetActive(false);
+            _recordRoot.gameObject.SetActive(true);
+            _recordText.gameObject.SetActive(false);
+            if (_lastResultText != null) _lastResultText.gameObject.SetActive(false);
+            if (_dailyIcon != null) _dailyIcon.gameObject.SetActive(false);
+            if (_resetClock != null) _resetClock.gameObject.SetActive(false);
+            if (_statusText != null) _statusText.text = string.Empty;
+
+            // Keep the tutorial Skip/Chapter controls at top-left completely uncovered by the borrowed scene header.
+            var header = transform.Find("HeaderPanel");
+            if (header != null)
+            {
+                var headerTitle = header.Find("SceneTitle");
+                if (headerTitle != null) headerTitle.gameObject.SetActive(false);
+                var headerSwords = header.Find("CrossedSwords");
+                if (headerSwords != null) headerSwords.gameObject.SetActive(false);
+            }
+
+            var battle = (RectTransform)_startPvpBattleButton.transform;
+            var bonus = (RectTransform)_startPveBattleButton.transform;
+            battle.Find("CrossedSwords")?.gameObject.SetActive(true);
+            bonus.Find("Chest")?.gameObject.SetActive(true);
+            bonus.Find("Velvet")?.gameObject.SetActive(true);
+            Place(battle, .055f, .49f, .945f, .819f);
+            Place(bonus, .095f, .19f, .905f, .455f);
+            _startPveBattleButton.image.color = Color.white;
+            if (_serverWalletPanelRect != null && _serverWalletPanelRect.TryGetComponent<Image>(out var wallet))
+            {
+                wallet.enabled = true;
+                Style.Frame(wallet);
+            }
+
+            // Always show fixed local tutorial run record (0 Wins / 0 Losses), never live account run state.
+            _wins.text = "0";
+            _losses.text = "0";
+            _lastCaption.text = string.Empty;
+            _resultIcon.enabled = false;
+            _outcome.text = string.Empty;
+            RefreshRunHistoryIcons(string.Empty);
+            LayoutRecordPanel(null);
+
+            int n = cards?.Count ?? 0;
+            _deckLanguage = After333Localization.CurrentLanguage;
+            _shownCards.Clear();
+            _shownLevels.Clear();
+            for (int i = 0; i < n; i++)
+            {
+                _shownCards.Add(cards[i]);
+                _shownLevels.Add(0);
+            }
+
+            _deckTitle.text = After333Localization.T("draft.deck_title") + (n > 0 ? " (" + n + "/33)" : "");
+            _hint.text = n > 0 ? After333Localization.T("draft.guide") : "";
+            _summary.gameObject.SetActive(n > 0);
+            if (n > 0) RefreshComposition(cards);
+            Place((RectTransform)_runtimeDeckPanelScrollRect.transform, .035f, .01f, .965f, n > 0 ? .77f : .985f);
+            ConfigureTutorialDeckList(_deckListText);
+            ConfigureTutorialDeckList(_runtimeDeckListDisplayText);
+            ConfigureTutorialDeckList(_runtimeDeckPanelText);
+            _runtimeDeckPanelText.GetComponent<DeckListColumnsView>()?.ShowLobbyStars();
+            string signature = string.Join("|", _shownCards);
+            RefreshRuntimeDeckPanelScrollLayout(_lastDeckListViewportSignature != signature);
+            _lastDeckListViewportSignature = signature;
+            _viewSize = _runtimeDeckPanelScrollRect.viewport.rect.size;
+            UpdateEdges(Vector2.zero);
         }
 
         private void RefreshLobby(IReadOnlyList<string> cards,bool ended)
@@ -430,7 +505,7 @@ namespace Project333.Runtime.Presentation.Draft
             {
                 var recordSize = _recordRoot.rect.size;
                 if (recordSize != _recordSize && recordSize.x > 1f && recordSize.y > 1f)
-                    LayoutRecordPanel(DraftRunSessionState.LobbyOutcome);
+                    LayoutRecordPanel(IsTutorialPracticeMode ? (DraftBattleOutcome?)null : DraftRunSessionState.LobbyOutcome);
             }
             _glint.enabled=_startPvpBattleButton.interactable;
             if (_inDaily) return;

@@ -17,6 +17,7 @@ namespace Project333.Runtime.Presentation.Draft
         private Action _tutorialPracticeReturn;
         private Action<string> _tutorialDeckPreviewReleased;
         private Action _tutorialBonusDungeonAction;
+        private Action _tutorialBattleAction;
         private Func<bool> _tutorialCanInteract;
         private int _tutorialRemainingAttempts = 1;
         private bool IsTutorialPracticeMode => _tutorialPracticeLoaded || TutorialRuntimeIsolation.IsActive;
@@ -26,12 +27,14 @@ namespace Project333.Runtime.Presentation.Draft
 
         public RectTransform TutorialBonusDungeonButtonRect => _startPveBattleButton?.GetComponent<RectTransform>();
         public RectTransform TutorialBattleButtonRect => _startPvpBattleButton?.GetComponent<RectTransform>();
-        public RectTransform TutorialRunRecordRect => _recordText?.rectTransform;
+        public RectTransform TutorialRunRecordRect => _recordRoot != null && _recordRoot.gameObject.activeInHierarchy
+            ? _recordRoot
+            : _recordText?.rectTransform;
         public RectTransform TutorialDeckListViewport => _deckListScrollRect?.viewport;
 
         public void ConfigureTutorialPractice(IReadOnlyList<string> localDeckCardIds,
             IDraftOverlayHost host = null, Action onReturn = null, Action<string> onDeckPreviewReleased = null,
-            Action onBonusDungeon = null, Func<bool> canInteract = null, int remainingAttempts = 1)
+            Action onBonusDungeon = null, Func<bool> canInteract = null, int remainingAttempts = 1, Action onBattle = null)
         {
             if (!TutorialRuntimeIsolation.IsActive)
                 throw new InvalidOperationException("A tutorial host must be active before borrowing the draft scene.");
@@ -44,6 +47,7 @@ namespace Project333.Runtime.Presentation.Draft
             _tutorialPracticeReturn = onReturn;
             _tutorialDeckPreviewReleased = onDeckPreviewReleased;
             _tutorialBonusDungeonAction = onBonusDungeon;
+            _tutorialBattleAction = onBattle;
             _tutorialCanInteract = canInteract;
             _tutorialRemainingAttempts = Mathf.Clamp(remainingAttempts, 0, 1);
             if (_tutorialDraftHost != null) _draftOverlayPresenter?.Bind(_tutorialDraftHost);
@@ -77,18 +81,26 @@ namespace Project333.Runtime.Presentation.Draft
         private void RefreshTutorialPracticeUi()
         {
             var count = _tutorialPracticeDeck.Count;
-            if (_recordText != null) _recordText.text = "Wins: 0   Losses: 0";
-            if (_lastResultText != null) _lastResultText.text = "Last Battle: -";
-            if (_statusText != null) _statusText.text = string.Empty;
-            ConfigureTutorialDeckList(_deckListText);
-            ConfigureTutorialDeckList(_runtimeDeckListDisplayText);
-            ConfigureTutorialDeckList(_runtimeDeckPanelText);
-            if (_runtimeDeckSummaryText != null)
-                _runtimeDeckSummaryText.text = $"{(count >= 33 ? "Battle Ready" : "Drafting")}   {count}/33 Cards";
-            RefreshDeckListViewport(_tutorialPracticeDeck);
+            var isDeckBuilding = IsDeckBuildingScene();
+            if (!isDeckBuilding && string.Equals(gameObject.scene.name, "Draft_VSlice", StringComparison.Ordinal))
+            {
+                RefreshTutorialLobby(_tutorialPracticeDeck);
+            }
+            else
+            {
+                if (_recordText != null) _recordText.text = "Wins: 0   Losses: 0";
+                if (_lastResultText != null) _lastResultText.text = "Last Battle: -";
+                if (_statusText != null) _statusText.text = string.Empty;
+                ConfigureTutorialDeckList(_deckListText);
+                ConfigureTutorialDeckList(_runtimeDeckListDisplayText);
+                ConfigureTutorialDeckList(_runtimeDeckPanelText);
+                if (_runtimeDeckSummaryText != null)
+                    _runtimeDeckSummaryText.text = $"{(count >= 33 ? "Battle Ready" : "Drafting")}   {count}/33 Cards";
+                RefreshDeckListViewport(_tutorialPracticeDeck);
+            }
+
             if (_serverWalletText != null)
                 AccountWalletView.Attach(_serverWalletText, true, false)?.Render(true, 0, 0);
-            var isDeckBuilding = IsDeckBuildingScene();
             RefreshBattleModeButton(_startPveBattleButton, After333Localization.Tf("draft.bonus_dungeon_count", _tutorialRemainingAttempts, 1),
                 After333Localization.Tf("draft.bonus_dungeon_count", count, 33), _startPveBattleButtonLabel, count >= 33);
             // No reconnect example since 2026-12-12 (CC-20261212-05): a lost battle is rejoined automatically.
@@ -100,7 +112,11 @@ namespace Project333.Runtime.Presentation.Draft
 
             if (_startDraftButton != null) _startDraftButton.gameObject.SetActive(false);
             if (_claimRewardsButton != null) _claimRewardsButton.gameObject.SetActive(false);
-            if (_returnToStartButton != null) _returnToStartButton.interactable = _tutorialPracticeReturn != null;
+            if (_returnToStartButton != null)
+            {
+                _returnToStartButton.interactable = _tutorialPracticeReturn != null;
+                if (!isDeckBuilding) _returnToStartButton.gameObject.SetActive(false);
+            }
         }
 
         private void HandleTutorialDeckPreviewReleased(string cardId)

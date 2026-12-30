@@ -52,7 +52,7 @@ namespace Project333.Runtime.Presentation
             image.preserveAspect = false;
             image.sprite = Rounded; image.type = UnityEngine.UI.Image.Type.Sliced;
             image.color = PanelColor; image.raycastTarget = interactive;
-            var outline = image.GetComponent<UnityEngine.UI.Outline>() ?? image.gameObject.AddComponent<UnityEngine.UI.Outline>();
+            if (!image.TryGetComponent<UnityEngine.UI.Outline>(out var outline)) outline = image.gameObject.AddComponent<UnityEngine.UI.Outline>();
             outline.enabled = true;
             outline.effectColor = new Color(.58f,.64f,.72f,.55f);
             outline.effectDistance = new Vector2(1,-1);
@@ -107,6 +107,26 @@ namespace Project333.Runtime.Presentation
             var settings = text.GetGenerationSettings(new Vector2(width, 0));
             var height = text.cachedTextGeneratorForLayout.GetPreferredHeight(text.text, settings) / text.pixelsPerUnit;
             panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.Max(panel.rect.height, height + 16));
+        }
+
+        public static readonly Color FrameColor = new Color(.045f, .085f, .14f, .99f);
+        public const int StartPopupOrder = 30001;
+
+        public static void RaisePopup(RectTransform root)
+        {
+            if (!root.TryGetComponent<Canvas>(out var canvas)) canvas = root.gameObject.AddComponent<Canvas>();
+            canvas.overrideSorting = true;
+            canvas.sortingOrder = StartPopupOrder;
+            if (!root.TryGetComponent<UnityEngine.UI.GraphicRaycaster>(out _)) root.gameObject.AddComponent<UnityEngine.UI.GraphicRaycaster>();
+        }
+
+        public static void Frame(RectTransform panel, UnityEngine.UI.Text title)
+        {
+            var image = panel.GetComponent<UnityEngine.UI.Image>();
+            Panel(image, true);
+            image.color = FrameColor;
+            image.GetComponent<UnityEngine.UI.Outline>().effectColor = new Color(.77f, .56f, .31f, .86f);
+            title.color = new Color(1f, .84f, .5f);
         }
 
         public static void Dialog(RectTransform panel)

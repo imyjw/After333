@@ -16,12 +16,24 @@ namespace Project333.Runtime.Presentation.Battle
         private void InitializeTutorialCombatLog()
         {
             _tutorialCombatLog = new TutorialCombatLogRecorder(CurrentBattleState, _cardDefinitionProvider);
-            AppendCombatLogText(BattleCombatLogEntryFormatter.Format(new Project333.Runtime.Application.Online.BattleCombatLogEntryDto
-            { EntryType = Project333.Runtime.Application.Online.BattleCombatLogEntryType.BattleStarted, SourceOwnerId = PlayerId.Player }, ResolveCombatLogCardDisplayName));
+            var startEntry = new Project333.Runtime.Application.Online.BattleCombatLogEntryDto
+            {
+                Sequence = 1,
+                EntryType = Project333.Runtime.Application.Online.BattleCombatLogEntryType.BattleStarted,
+                SourceOwnerId = PlayerId.Player
+            };
+            AppendCombatLogText(BattleCombatLogEntryFormatter.Format(startEntry, ResolveCombatLogCardDisplayName), startEntry);
             if (CurrentBattleState.Phase == PhaseType.Main)
-                AppendCombatLogText(BattleCombatLogEntryFormatter.Format(new Project333.Runtime.Application.Online.BattleCombatLogEntryDto
-                { EntryType = Project333.Runtime.Application.Online.BattleCombatLogEntryType.TurnStarted,
-                    SourceOwnerId = CurrentBattleState.ActivePlayerId, TurnNumber = CurrentBattleState.TurnNumber }, ResolveCombatLogCardDisplayName));
+            {
+                var turnEntry = new Project333.Runtime.Application.Online.BattleCombatLogEntryDto
+                {
+                    Sequence = 2,
+                    EntryType = Project333.Runtime.Application.Online.BattleCombatLogEntryType.TurnStarted,
+                    SourceOwnerId = CurrentBattleState.ActivePlayerId,
+                    TurnNumber = CurrentBattleState.TurnNumber
+                };
+                AppendCombatLogText(BattleCombatLogEntryFormatter.Format(turnEntry, ResolveCombatLogCardDisplayName), turnEntry);
+            }
         }
         private void RecordTutorialCombatLog()
         {
@@ -54,7 +66,7 @@ namespace Project333.Runtime.Presentation.Battle
                 _tutorialFatiguePrepared = true;
                 StartPresentationSequence(TutorialFatigueDemo());
             }
-            if (!_tutorialVictoryPrepared && cue == TutorialCue.VictorySetup)
+            if (!_tutorialVictoryPrepared && cue == TutorialCue.VictoryAttack)
             {
                 _tutorialVictoryPrepared = true; TutorialCombatBattle.PrepareVictory(CurrentBattleState); _tutorialCombatLog?.Rebase(CurrentBattleState); RefreshPresenter();
             }

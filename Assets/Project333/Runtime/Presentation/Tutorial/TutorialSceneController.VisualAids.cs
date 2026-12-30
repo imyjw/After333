@@ -1,6 +1,7 @@
 using Project333.Runtime.Application.Tutorial;
 using Project333.Runtime.Presentation.Cards;
 using Project333.Runtime.Presentation.Localization;
+using Project333.Runtime.Presentation.OwnedCards;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -9,6 +10,7 @@ namespace Project333.Runtime.Presentation.Tutorial
     public sealed partial class TutorialSceneController
     {
         private RectTransform _civilizationResourceAid, _goldSubstitutionAid, _cardKindsAid;
+        private RectTransform _continentAid, _goldAid, _costAid;
 
         private void BuildChapterOneVisualAids()
         {
@@ -16,8 +18,33 @@ namespace Project333.Runtime.Presentation.Tutorial
             var civilizations = new[] { "판타지", "무림", "과학 문명" };
             var resourceNames = new[] { "마나", "기", "전력" };
             var icons = new[] { "Mana", "Qi", "Power" };
+            _continentAid = ExplanationPanel("Continents", "세 대륙");
+            var mapFrame = Rect(_continentAid, "WorldFrame", new Vector2(.03f, .04f), new Vector2(.97f, .86f));
+            var map = AidImage(mapFrame, "World", 0f, 0f, 1f, 1f);
+            map.sprite = Resources.Load<Sprite>("Project333/UI/TutorialContinents");
+            var mapAspect = map.gameObject.AddComponent<AspectRatioFitter>();
+            mapAspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            mapAspect.aspectRatio = map.sprite != null && map.sprite.rect.height > 0f
+                ? map.sprite.rect.width / map.sprite.rect.height : 1.5f;
+            // Pin labels directly onto the aspect-fitted map rect: Fantasy (top), Murim (bottom-left), Sci-Fi (bottom-right).
+            AddContinentLabel(map.rectTransform, "Land0", civilizations[0], .34f, .45f, .66f, .55f);
+            AddContinentLabel(map.rectTransform, "Land1", civilizations[1], .04f, .015f, .40f, .115f);
+            AddContinentLabel(map.rectTransform, "Land2", civilizations[2], .58f, .015f, .94f, .115f);
+            _goldAid = ExplanationPanel("BattleGold", "골드");
+            ResourceAidIcon(_goldAid, "Gold", .32f, .22f, .68f, .76f);
+            AidLabel(_goldAid, "Caption", "세 문명이 함께 쓰는 전투 자원", 32, Gold, .02f, .05f, .98f, .2f);
+            _costAid = ExplanationPanel("GoblinPayment", "고블린 소환 비용");
+            var example = AidImage(_costAid, "Goblin", .04f, .07f, .42f, .83f);
+            CardArtworkLibrary.TryGetArtwork("Goblin", out var goblin);
+            CardLocalizedFaceOverlay.Apply(example, "Goblin", goblin);
+            ApplyAidCardStats(example, "Goblin");
+            var payments = new[] { "마나 2", "마나 1  +  골드 1", "골드 2" };
             for (var i = 0; i < 3; i++)
             {
+                var y = .6f - i * .24f;
+                var payment = Panel(_costAid, "Payment" + i, new Vector2(.45f,y), new Vector2(.95f,y+.17f));
+                ResourceAidIcon(payment, i == 2 ? "Gold" : "Mana", .03f, .14f, .22f, .86f);
+                AidLabel(payment, "Amount", payments[i], 33, Color.white, .23f, .05f, .97f, .95f);
                 var tile = Panel(_civilizationResourceAid, "ResourceExample_" + icons[i],
                     new Vector2(.04f + i * .32f, .14f), new Vector2(.32f + i * .32f, .79f));
                 AidLabel(tile, "Civilization", civilizations[i], 34, Gold, .05f, .79f, .95f, .95f);
@@ -52,6 +79,7 @@ namespace Project333.Runtime.Presentation.Tutorial
                 var artwork = AidImage(tile, "CardArtwork", .03f, .12f, .97f, .86f);
                 CardArtworkLibrary.TryGetArtwork(ids[i], out var sprite);
                 CardLocalizedFaceOverlay.Apply(artwork, ids[i], sprite);
+                ApplyAidCardStats(artwork, ids[i]);
                 AidLabel(tile, "CardName", names[i], 28, Color.white, .03f, 0f, .97f, .10f);
             }
             HideChapterOneVisualAids();
@@ -68,6 +96,13 @@ namespace Project333.Runtime.Presentation.Tutorial
             return panel;
         }
 
+        private void ApplyAidCardStats(Image artwork, string cardId)
+        {
+            if (artwork == null || string.IsNullOrEmpty(cardId)) return;
+            if (TryGetCardDefinitionAsset(cardId, out var asset) && asset != null)
+                OwnedCardFaceStatOverlay.Apply(artwork, asset.ToDefinition(), 0);
+        }
+
         private static Image AidImage(Transform parent, string name, float left, float bottom, float right, float top)
         {
             var image = Rect(parent, name, new Vector2(left, bottom), new Vector2(right, top)).gameObject.AddComponent<Image>();
@@ -76,16 +111,29 @@ namespace Project333.Runtime.Presentation.Tutorial
         }
         private static void ResourceAidIcon(Transform parent, string icon, float left, float bottom, float right, float top)
         {
-            // Battle HUD resource assets are textures, shared through RawImage.
+            var resourceName = icon == "Gold" ? "ServerGoldIcon256" : icon;
+            TextureAidIcon(parent, icon, "Project333/BattleUI/ResourceIcons/" + resourceName, left, bottom, right, top);
+        }
+        private static void TextureAidIcon(Transform parent, string icon, string path, float left, float bottom, float right, float top)
+        {
             var slot = Rect(parent, icon + "IconSlot", new Vector2(left, bottom), new Vector2(right, top));
             var image = Rect(slot, icon + "Icon", Vector2.zero, Vector2.one).gameObject.AddComponent<RawImage>();
-            var resourceName = icon == "Gold" ? "ServerGoldIcon256" : icon;
-            image.texture = Resources.Load<Texture2D>("Project333/BattleUI/ResourceIcons/" + resourceName);
+            image.texture = Resources.Load<Texture2D>(path);
             image.raycastTarget = false;
             var aspect = image.gameObject.AddComponent<AspectRatioFitter>();
             aspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
             aspect.aspectRatio = image.texture != null ? (float)image.texture.width / image.texture.height : 1f;
         }
+        private static void AddContinentLabel(Transform parent, string name, string content, float left, float bottom, float right, float top)
+        {
+            var label = Label(parent, name, content, 32, Gold, TextAnchor.MiddleCenter);
+            Place(label.rectTransform, new Vector2(left, bottom), new Vector2(right, top));
+            label.resizeTextForBestFit = true; label.resizeTextMinSize = 18; label.resizeTextMaxSize = 32;
+            var outline = label.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0.03f, 0.05f, 0.10f, 0.96f);
+            outline.effectDistance = new Vector2(2f, -2f);
+        }
+
         private static void AidLabel(Transform parent, string name, string content, int size, Color color, float left, float bottom, float right, float top)
         {
             var label = Label(parent, name, content, size, color, TextAnchor.MiddleCenter);
@@ -94,14 +142,22 @@ namespace Project333.Runtime.Presentation.Tutorial
         }
         private void RefreshChapterOneVisualAids()
         {
-            var available = _session != null && DisplayedDialogueChapter == TutorialSession.ResourceChapter && CanNavigateDialogue && (!_session.IsComplete || IsReviewingDialogue);
+            var available = _session != null && DisplayedDialogueChapter == TutorialSession.CardChapter && CanNavigateDialogue && (!_session.IsComplete || IsReviewingDialogue);
             var cue = _session != null ? DisplayedDialogueStep.Cue : TutorialCue.Introduction;
-            SetAidVisible(_civilizationResourceAid, available && cue == TutorialCue.Resources);
-            SetAidVisible(_goldSubstitutionAid, available && (cue == TutorialCue.Gold || cue == TutorialCue.Substitution));
-            SetAidVisible(_cardKindsAid, available && cue == TutorialCue.CardKinds);
+            SetAidVisible(_continentAid, available && cue == TutorialCue.Civilizations);
+            SetAidVisible(_goldAid, available && cue == TutorialCue.Gold);
+            SetAidVisible(_costAid, available && cue == TutorialCue.CardCost);
+            SetAidVisible(_civilizationResourceAid, available && (cue == TutorialCue.Resources || cue == TutorialCue.MixedDeck));
+            SetAidVisible(_goldSubstitutionAid, available && cue == TutorialCue.Substitution);
+            // While reviewing a past scene, show its three cards without enabling draft input.
+            SetAidVisible(_cardKindsAid, available && IsReviewingDialogue && !_session.IsCardExample &&
+                (cue == TutorialCue.CardKinds || cue == TutorialCue.CardStats || cue == TutorialCue.SpecialEffects));
         }
         private void HideChapterOneVisualAids()
         {
+            SetAidVisible(_continentAid, false);
+            SetAidVisible(_goldAid, false);
+            SetAidVisible(_costAid, false);
             SetAidVisible(_civilizationResourceAid, false);
             SetAidVisible(_goldSubstitutionAid, false);
             SetAidVisible(_cardKindsAid, false);

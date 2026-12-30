@@ -207,6 +207,7 @@ namespace Project333.Runtime.Presentation.Startup
         public bool IsAccountLoggedIn => !IsTutorialPracticeMode && AccountSessionState.IsAuthenticated;
 
         public bool CanLogoutAccount =>
+            !_isDeletingAccount &&
             !IsTutorialPracticeMode && _useServerAccount &&
             AccountSessionState.IsAuthenticated &&
             !_isAuthenticating &&
@@ -237,6 +238,10 @@ namespace Project333.Runtime.Presentation.Startup
             // CC-20261219-05: load every card's artwork in the background while the start screen is up.
             Project333.Runtime.Presentation.Cards.CardArtworkWarmup.Begin();
             RefreshUi();
+            if (Project333.Runtime.Presentation.Tutorial.IntroTutorialEntry.ConsumeOpenDetailedSelectionOnStartScene())
+            {
+                OpenTutorialSelectionFromUi();
+            }
         }
 
         // Runs the find/create/style pass once per lifetime (Awake and OnEnable used to repeat it).
@@ -288,6 +293,7 @@ namespace Project333.Runtime.Presentation.Startup
         private void OnDisable()
         {
             UnsubscribeLanguageChanged();
+            CancelIntroCheck();
             UnregisterBattleAutoReturnHost();
             CancelDailyDungeonStatus();
             UnbindTutorialEntryButton();
@@ -304,6 +310,7 @@ namespace Project333.Runtime.Presentation.Startup
         {
             if (IsTutorialPracticeMode) return;
             UpdateServerReconnect();
+            UpdateIntroEntry();
             UpdateDailyDungeonStatus();
         }
 
@@ -2240,7 +2247,8 @@ namespace Project333.Runtime.Presentation.Startup
             AccountSessionState.ApplyMeResponse(response);
             await Task.WhenAll(
                 RefreshConsentRequirementAsync(client, cancellationToken),
-                RefreshNicknameRequirementAsync(client, cancellationToken));
+                RefreshNicknameRequirementAsync(client, cancellationToken),
+                LoadIntroProgressAsync(client, cancellationToken));
             cancellationToken.ThrowIfCancellationRequested();
             RequestBattleAutoReturnCheck();
         }

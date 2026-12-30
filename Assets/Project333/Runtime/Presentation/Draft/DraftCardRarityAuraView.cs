@@ -70,6 +70,10 @@ namespace Project333.Runtime.Presentation.Draft
         private float _dimElapsed;
         private float _dimAlpha = 1f;
 
+        // Tutorial focus highlight multiplier (persists across per-frame Update in PlayMode)
+        private float _tutorialAlphaMultiplier = 1f;
+        private float _tutorialScaleMultiplier = 1f;
+
         public bool HasAura => _hasAura;
         public CardRarity ActiveRarity => _rarity;
         public Color ActiveAuraColor => _auraColor;
@@ -230,6 +234,13 @@ namespace Project333.Runtime.Presentation.Draft
             ApplyTransformAndAlpha();
         }
 
+        public void SetTutorialFocusStyle(float alphaMultiplier, float scaleMultiplier)
+        {
+            _tutorialAlphaMultiplier = Mathf.Clamp01(alphaMultiplier);
+            _tutorialScaleMultiplier = Mathf.Clamp(scaleMultiplier, 0.5f, 1.5f);
+            ApplyTransformAndAlpha();
+        }
+
         public void ResetInteractionState()
         {
             _isHovered = false;
@@ -250,6 +261,8 @@ namespace Project333.Runtime.Presentation.Draft
             _entranceScale = 1f;
             _entranceLiftY = 0f;
             _entranceAlpha = 1f;
+            _tutorialAlphaMultiplier = 1f;
+            _tutorialScaleMultiplier = 1f;
             ResetPickAndDimState();
             ResetInteractionState();
 
@@ -410,6 +423,8 @@ namespace Project333.Runtime.Presentation.Draft
             _entranceScale = 1f;
             _entranceAlpha = 1f;
             _isPlayingEntrance = false;
+            _tutorialAlphaMultiplier = 1f;
+            _tutorialScaleMultiplier = 1f;
             ApplyTransformAndAlpha();
         }
 
@@ -446,11 +461,11 @@ namespace Project333.Runtime.Presentation.Draft
 
         private void ApplyTransformAndAlpha()
         {
-            transform.localScale = Vector3.one * (_entranceScale * _focusScale);
+            transform.localScale = Vector3.one * (_entranceScale * _focusScale * _tutorialScaleMultiplier);
 
             if (_canvasGroup != null)
             {
-                _canvasGroup.alpha = _entranceAlpha * _dimAlpha;
+                _canvasGroup.alpha = _entranceAlpha * _dimAlpha * _tutorialAlphaMultiplier;
             }
 
             var liftOffset = new Vector2(0f, _entranceLiftY);

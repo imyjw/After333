@@ -33,6 +33,8 @@ namespace Project333.Runtime.Presentation.OwnedCards
             _tutorialCollectionLoaded = true;
             AutoAssignSceneReferences(); EnsureCardGridUi(); ApplyStaticVisuals();
             SetBackButtonInteractable(false);
+            if (_backButton != null) _backButton.gameObject.SetActive(false);
+            if (_titleText != null) _titleText.gameObject.SetActive(false);
             RefreshTutorialCollectionWallet();
             SetStatus(After333Localization.T("collection.tutorial_notice"));
             return true;

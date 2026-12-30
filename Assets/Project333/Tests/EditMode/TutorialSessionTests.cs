@@ -9,24 +9,22 @@ using UnityEditor;
 
 namespace Project333.Tests.EditMode
 {
-    // CC-20261218-07: four topics, two manual picks with one practice reroll, no deck-list/Bonus Dungeon/
-    // card-pack/upgrade practice, and the user's exact reroll and power-consumption sentences.
     public sealed class TutorialSessionTests
     {
-        private const string RerollLine = "제시된 카드가 마음에 들지 않으면 '리롤'을 통해 새 카드 세 장을 받을 수 있네. 리롤은 3번까지 무료로 가능해.";
-        private const string PowerLine = "과학 문명의 일부 소환물들은 강력한 대신 '전력 소모' 특성이 있어 내 턴이 시작될 때마다 전력을 내야 하네. 당연히 골드로 대신 내도 되지만, 그래도 못 내면 '방전'되어 무력화되고 받는 피해가 세 배가 되지.";
+        private const string RerollLine = "제시된 카드가 마음에 들지 않으면 '리롤'을 통해 새 카드 세 장을 받을 수 있네. 리롤은 3번까지 무료로 가능해. ‘리롤’ 버튼을 눌러보게.";
+        private const string PowerLine = "과학 문명의 일부 소환물들은 강력한 대신 '전력 소모' 특성이 있어 내 턴이 시작될 때마다 전력을 내야 하네. 당연히 골드로 대신 내도 되지만, 그래도 못 내면 '방전'되어 무력화되고 쉽게 파괴되지.";
         private static readonly string[] LegendaryOffer = { "BlueDragon", "RedDragon", "Nuclear" };
         private static readonly string[] SecondOffer = { "Goblin", "ManaPond", "firebolt" };
         private static readonly string[] RerolledOffer = { "SkeletonArcher", "ManaCannon", "GaebangBranch" };
 
         [Test]
-        public void FourTopicsUseTheSelectionTitlesAndContiguousStepRanges()
+        public void FiveTopicsUseTheSelectionTitlesAndContiguousStepRanges()
         {
-            Assert.That(TutorialSession.ChapterCount, Is.EqualTo(4));
-            Assert.That(TutorialSession.ChapterTitles, Is.EqualTo(new[] { "게임 흐름과 덱 빌딩", "자원 시스템", "전투 시스템", "상점과 카드 강화" }));
+            Assert.That(TutorialSession.ChapterCount, Is.EqualTo(5));
+            Assert.That(TutorialSession.ChapterTitles, Is.EqualTo(new[] { "카드·자원 시스템 설명", "덱 빌딩", "전투 1(전투 화면 설명, 소환, 자원생산)", "전투 2(공격과 이동, 마법 사용)", "상점과 카드 강화" }));
             var lesson = new TutorialSession();
-            Assert.That(lesson.StepCount, Is.EqualTo(79));
-            Assert.That(lesson.Chapter, Is.Zero);
+            Assert.That(lesson.StepCount, Is.EqualTo(77));
+            Assert.That(lesson.Chapter, Is.EqualTo(TutorialSession.CardChapter));
             Assert.That(lesson.CurrentStep.Cue, Is.EqualTo(TutorialCue.Introduction));
             var firstStepOfChapter = new Dictionary<int, int>();
             RunToEnd(lesson, new[] { 0, 0 }, (step, chapter) => { if (!firstStepOfChapter.ContainsKey(chapter)) firstStepOfChapter[chapter] = step; });
@@ -34,6 +32,7 @@ namespace Project333.Tests.EditMode
             Assert.That(firstStepOfChapter[2], Is.EqualTo(TutorialSession.SecondChapterStep));
             Assert.That(firstStepOfChapter[3], Is.EqualTo(TutorialSession.ThirdChapterStep));
             Assert.That(firstStepOfChapter[4], Is.EqualTo(TutorialSession.FourthChapterStep));
+            Assert.That(firstStepOfChapter[5], Is.EqualTo(TutorialSession.FifthChapterStep));
             Assert.That(lesson.IsComplete, Is.True);
             Assert.That(lesson.CurrentStep.Cue, Is.EqualTo(TutorialCue.TutorialConclusion));
         }
@@ -53,7 +52,9 @@ namespace Project333.Tests.EditMode
                          TutorialAction.UpgradePracticeCard, TutorialAction.PurchasePracticeCardPack, TutorialAction.SelectPracticePack,
                          TutorialAction.TearPracticePack, TutorialAction.RevealPracticePackCards })
                 Assert.That(actions, Has.No.Member(retired), retired.ToString());
-            Assert.That(actions.Count, Is.EqualTo(26));
+            Assert.That(actions.Count, Is.EqualTo(28));
+            Assert.That(actions.Count(a => a == TutorialAction.PreviewPond), Is.EqualTo(1));
+            Assert.That(actions.Count(a => a == TutorialAction.StartBattle), Is.EqualTo(1));
             Assert.That(actions.Count(a => a == TutorialAction.PickCard), Is.EqualTo(TutorialSession.ManualDraftPicks));
             Assert.That(actions.Count(a => a == TutorialAction.RerollOffer), Is.EqualTo(1));
             Assert.That(dialogue[TutorialCue.Reroll], Is.EqualTo(RerollLine));
@@ -64,9 +65,8 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void DialogueUsesOneTermPerIdeaAndExplainsSpellPowerAndHasteOnce()
+        public void DetailedScriptIntroducesCostsAndKeywordsBeforeDrafting()
         {
-            // CC-20261219-07: the on-screen words (전설, 손패, 마법, 피해, card name 스켈레톤아처) and ‘’ quotes.
             var lesson = new TutorialSession();
             var lines = new List<KeyValuePair<TutorialCue, string>>();
             RunToEnd(lesson, new[] { 0, 0 }, (step, chapter) =>
@@ -77,20 +77,20 @@ namespace Project333.Tests.EditMode
             Assert.That(lines.Count, Is.EqualTo(lesson.StepCount));
             foreach (var line in lines)
             {
-                foreach (var retired in new[] { "레전더리", "핸드", "스펠", "데미지", "스켈레톤 아처" })
+                foreach (var retired in new[] { "레전더리", "핸드", "스펠", "스켈레톤 아처" })
                     Assert.That(line.Value, Does.Not.Contain(retired), line.Key.ToString());
                 Assert.That(line.Value, Is.EqualTo(line.Value.Trim()), line.Key.ToString());
-                if (line.Value != RerollLine && line.Value != PowerLine) // The user's two sentences stay verbatim.
-                    Assert.That(line.Value, Does.Not.Contain("'"), line.Key.ToString());
             }
             Assert.That(lines.Count(l => l.Value.Contains("속공")), Is.EqualTo(1), "Haste is explained once, at the start of topic 3.");
             Assert.That(lines.Single(l => l.Value.Contains("속공")).Key, Is.EqualTo(TutorialCue.CombatAttackLimit));
             var production = lines.FindIndex(l => l.Key == TutorialCue.ResourceProduction);
             Assert.That(lines[production].Value, Does.Contain("‘주문력’"), "Spell power is introduced with the Mana Pond.");
-            Assert.That(lines.FindIndex(l => l.Value.Contains("주문력")), Is.EqualTo(production));
+            Assert.That(lines.FindIndex(l => l.Value.Contains("주문력")), Is.EqualTo(9));
+            Assert.That(lines[5].Value, Does.Contain("1마나+1골드"));
+            Assert.That(lines[8].Value, Does.Contain("10 마법 데미지"));
             var mulligan = lines.FindIndex(l => l.Key == TutorialCue.MulliganConfirm);
             var hand = lines.FindIndex(l => l.Key == TutorialCue.HandExpand);
-            Assert.That(hand - mulligan - 1, Is.EqualTo(8), "Eight explanation lines between the mulligan and the hand.");
+            Assert.That(hand - mulligan - 1, Is.EqualTo(7), "Seven explanation lines between the mulligan and the hand.");
             Assert.That(lines.Count(l => l.Value.Contains("선공") && l.Value.Contains("골드 3")), Is.EqualTo(1), "Opening gold is said once.");
         }
 
@@ -99,6 +99,12 @@ namespace Project333.Tests.EditMode
         {
             var lesson = new TutorialSession();
             Assert.That(lesson.PerformAction(TutorialAction.StartRun), Is.False);
+            AdvanceToAction(lesson, TutorialAction.PreviewPond);
+            Assert.That(lesson.CurrentOfferCardIds, Is.EqualTo(SecondOffer));
+            Assert.That(lesson.PerformAction(TutorialAction.PreviewPond, 0), Is.False);
+            Assert.That(lesson.PerformAction(TutorialAction.PickCard, 1), Is.False);
+            Assert.That(lesson.PerformAction(TutorialAction.PreviewPond, 1), Is.True);
+            Assert.That(lesson.DraftCardIds, Is.Empty);
             AdvanceToAction(lesson, TutorialAction.StartRun);
             Assert.That(lesson.Chapter, Is.EqualTo(TutorialSession.DeckChapter));
             Assert.That(lesson.PracticeTickets, Is.EqualTo(3));
@@ -146,11 +152,8 @@ namespace Project333.Tests.EditMode
             var lesson = PickFirstCard();
             Assert.That(lesson.CurrentOfferCardIds, Is.EqualTo(SecondOffer));
             while (lesson.CurrentStep.Cue != TutorialCue.Reroll) Assert.That(lesson.TryAdvance(), Is.True);
-            Assert.That(lesson.WaitingForAction, Is.False, "The explanation itself needs no input.");
+            Assert.That(lesson.WaitingForAction, Is.True);
             Assert.That(lesson.PracticeRerollsRemaining, Is.EqualTo(TutorialSession.PracticeRerollLimit));
-            Assert.That(lesson.PerformAction(TutorialAction.RerollOffer), Is.False);
-            Assert.That(lesson.TryAdvance(), Is.True);
-            Assert.That(lesson.CurrentStep.Cue, Is.EqualTo(TutorialCue.RerollPractice));
             Assert.That(lesson.TryAdvance(), Is.False);
             Assert.That(lesson.PerformAction(TutorialAction.PickCard, 0), Is.False);
             Assert.That(lesson.CurrentOfferCardIds, Is.EqualTo(SecondOffer));
@@ -184,10 +187,14 @@ namespace Project333.Tests.EditMode
             Assert.That(lesson.CurrentStep.Cue, Is.EqualTo(TutorialCue.GameModes));
             Assert.That(lesson.CurrentOfferCardIds, Is.Empty);
             Assert.That(lesson.TryAdvance(), Is.True);
+            Assert.That(lesson.CurrentStep.RequiredAction, Is.EqualTo(TutorialAction.StartBattle));
+            Assert.That(lesson.TryAdvance(), Is.False);
+            Assert.That(lesson.PerformAction(TutorialAction.StartBattle), Is.True);
+            Assert.That(lesson.PerformAction(TutorialAction.StartBattle), Is.False);
             Assert.That(lesson.Chapter, Is.EqualTo(TutorialSession.ResourceChapter));
-            Assert.That(lesson.StepIndex, Is.EqualTo(TutorialSession.SecondChapterStep));
-            Assert.That(lesson.CurrentStep.Cue, Is.EqualTo(TutorialCue.Civilizations));
-            Assert.That(lesson.PracticeBattleStarted, Is.False, "The resource topic explains on the start scene first.");
+            Assert.That(lesson.StepIndex, Is.EqualTo(TutorialSession.ThirdChapterStep));
+            Assert.That(lesson.CurrentStep.Cue, Is.EqualTo(TutorialCue.MulliganIntro));
+            Assert.That(lesson.PracticeBattleStarted, Is.True);
             Assert.That(lesson.PerformAction(TutorialAction.CompleteDeck), Is.False);
         }
 
@@ -218,22 +225,14 @@ namespace Project333.Tests.EditMode
         }
 
         [Test]
-        public void DirectResourceTopicExplainsOnTheStartSceneThenStartsTheBattleAtTheMulligan()
+        public void DirectResourceTopicStartsAtMulliganWithoutSpendingTickets()
         {
             var lesson = new TutorialSession();
             Assert.That(lesson.SelectChapter(TutorialSession.ResourceChapter), Is.True);
-            Assert.That(lesson.StepIndex, Is.EqualTo(TutorialSession.SecondChapterStep));
+            Assert.That(lesson.StepIndex, Is.EqualTo(TutorialSession.ThirdChapterStep));
             Assert.That(lesson.Chapter, Is.EqualTo(TutorialSession.ResourceChapter));
-            Assert.That(lesson.PracticeBattleStarted, Is.False);
-            Assert.That(lesson.IsBattleLesson, Is.False);
             Assert.That(lesson.TutorialRunStarted, Is.False);
             Assert.That(lesson.PracticeTickets, Is.EqualTo(3));
-            while (lesson.StepIndex < TutorialSession.ResourceBattleStep)
-            {
-                Assert.That(lesson.WaitingForAction, Is.False);
-                Assert.That(lesson.PracticeBattleStarted, Is.False);
-                Assert.That(lesson.TryAdvance(), Is.True);
-            }
             Assert.That(lesson.CurrentStep.Cue, Is.EqualTo(TutorialCue.MulliganIntro));
             Assert.That(lesson.PracticeBattleStarted, Is.True);
             Assert.That(lesson.IsBattleLesson, Is.True);
@@ -245,13 +244,13 @@ namespace Project333.Tests.EditMode
         {
             var lesson = new TutorialSession();
             Assert.That(lesson.SelectChapter(TutorialSession.CombatChapter), Is.True);
-            Assert.That(lesson.StepIndex, Is.EqualTo(TutorialSession.ThirdChapterStep));
+            Assert.That(lesson.StepIndex, Is.EqualTo(TutorialSession.FourthChapterStep));
             Assert.That(lesson.CurrentStep.Cue, Is.EqualTo(TutorialCue.CombatAttackLimit));
             Assert.That(lesson.PracticeBattleStarted, Is.True);
             Assert.That(lesson.IsBattleLesson, Is.True);
 
             Assert.That(lesson.SelectChapter(TutorialSession.ShopChapter), Is.True);
-            Assert.That(lesson.StepIndex, Is.EqualTo(TutorialSession.FourthChapterStep));
+            Assert.That(lesson.StepIndex, Is.EqualTo(TutorialSession.FifthChapterStep));
             Assert.That(lesson.PracticeBattleStarted, Is.False);
             var cues = new List<TutorialCue>();
             while (true)
@@ -293,18 +292,18 @@ namespace Project333.Tests.EditMode
             var lesson = Finish(new[] { 0, 2 });
             Assert.That(lesson.SelectChapter(1), Is.True);
             Assert.That(lesson.StepIndex, Is.Zero);
-            Assert.That(lesson.Chapter, Is.Zero);
+            Assert.That(lesson.Chapter, Is.EqualTo(TutorialSession.CardChapter));
             Assert.That(lesson.CurrentStep.Cue, Is.EqualTo(TutorialCue.Introduction));
             Assert.That(lesson.PracticeTickets, Is.EqualTo(3)); Assert.That(lesson.IsComplete, Is.False);
             Assert.That(lesson.TutorialRunStarted, Is.False); Assert.That(lesson.DraftCardIds, Is.Empty);
             Assert.That(lesson.PracticeRerollsUsed, Is.Zero);
             Assert.That(lesson.CurrentOfferCardIds, Is.Empty);
             Assert.That(lesson.SelectChapter(2), Is.True);
-            Assert.That(lesson.CurrentStep.Cue, Is.EqualTo(TutorialCue.Civilizations));
+            Assert.That(lesson.CurrentStep.Cue, Is.EqualTo(TutorialCue.StartPractice));
             Assert.That(lesson.DraftCardIds, Is.Empty);
         }
 
-        [TestCase(0)] [TestCase(-1)] [TestCase(5)] [TestCase(6)]
+        [TestCase(0)] [TestCase(-1)] [TestCase(7)] [TestCase(6)]
         public void UnavailableChapterNeverChangesProgressOrLocalDeck(int chapter)
         {
             var lesson = SecondPick();
@@ -314,6 +313,7 @@ namespace Project333.Tests.EditMode
             Assert.That(lesson.DraftCardIds, Is.EqualTo(cards)); Assert.That(lesson.CurrentOfferCardIds, Is.EqualTo(offer));
         }
 
+        [TestCase(TutorialAction.PreviewPond)] [TestCase(TutorialAction.StartBattle)]
         [TestCase(TutorialAction.StartRun)] [TestCase(TutorialAction.PreviewOffer)]
         [TestCase(TutorialAction.RerollOffer)] [TestCase(TutorialAction.CompleteDeck)]
         [TestCase(TutorialAction.EndTurn)] [TestCase(TutorialAction.FinishPracticeBattle)]
@@ -323,7 +323,7 @@ namespace Project333.Tests.EditMode
             while (lesson.CurrentStep.RequiredAction != pending)
             {
                 if (lesson.WaitingForAction)
-                    Assert.That(lesson.PerformAction(lesson.CurrentStep.RequiredAction, 0), Is.True);
+                    Assert.That(lesson.PerformAction(lesson.CurrentStep.RequiredAction, lesson.IsCardExample ? 1 : 0), Is.True);
                 else Assert.That(lesson.TryAdvance(), Is.True);
             }
             var cards = lesson.DraftCardIds.ToArray(); var tickets = lesson.PracticeTickets; var rerolls = lesson.PracticeRerollsUsed;
@@ -380,6 +380,7 @@ namespace Project333.Tests.EditMode
         private static TutorialSession DeckBuilding()
         {
             var lesson = new TutorialSession();
+            Assert.That(lesson.SelectChapter(TutorialSession.DeckChapter), Is.True);
             AdvanceToAction(lesson, TutorialAction.StartRun);
             Assert.That(lesson.PerformAction(TutorialAction.StartRun), Is.True);
             return lesson;
@@ -426,7 +427,7 @@ namespace Project333.Tests.EditMode
                         }
                     Assert.That(lesson.PerformAction(TutorialAction.PickCard, choices[nextChoice++]), Is.True);
                 }
-                else Assert.That(lesson.PerformAction(lesson.CurrentStep.RequiredAction, 0), Is.True,
+                else Assert.That(lesson.PerformAction(lesson.CurrentStep.RequiredAction, lesson.IsCardExample ? 1 : 0), Is.True,
                     lesson.CurrentStep.RequiredAction.ToString());
             }
             Assert.That(lesson.IsComplete, Is.True); Assert.That(nextChoice, Is.EqualTo(TutorialSession.ManualDraftPicks));

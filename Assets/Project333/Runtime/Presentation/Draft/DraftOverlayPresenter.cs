@@ -177,6 +177,7 @@ namespace Project333.Runtime.Presentation.Draft
         private void OnDestroy()
         {
             After333Localization.LanguageChanged -= HandleLanguageChanged;
+            FirstRealDeckBuildingGuide.NotifyHidden(this);
             if (_candlelight == null) return;
             if (UnityEngine.Application.isPlaying) Destroy(_candlelight);
             else DestroyImmediate(_candlelight);
@@ -217,6 +218,7 @@ namespace Project333.Runtime.Presentation.Draft
         public void Bind(IDraftOverlayHost host)
         {
             CancelTutorialPreviews();
+            SetTutorialFocusedOfferIndex(null);
             _host = host;
             _tutorialMode = false;
             _localUpgradeLevelOverride = null;
@@ -249,6 +251,32 @@ namespace Project333.Runtime.Presentation.Draft
         public void SetTutorialOfferClicksEnabled(bool enabled)
         {
             if (_tutorialMode) _tutorialOfferClicksEnabled = enabled;
+        }
+
+        public void SetTutorialFocusedOfferIndex(int? focusedIndex)
+        {
+            if (!_tutorialMode) focusedIndex = null;
+            for (var i = 0; i < _optionViews.Count; i++)
+            {
+                var option = _optionViews[i];
+                var btn = option?.Button;
+                if (btn == null) continue;
+                var isDimmed = focusedIndex.HasValue && i != focusedIndex.Value;
+                var isFocused = focusedIndex.HasValue && i == focusedIndex.Value;
+                var alpha = isDimmed ? 0.36f : 1f;
+                var scale = isFocused ? 1.04f : (isDimmed ? 0.95f : 1f);
+                if (option.RarityAura != null)
+                {
+                    option.RarityAura.SetTutorialFocusStyle(alpha, scale);
+                }
+                else
+                {
+                    var group = btn.GetComponent<CanvasGroup>();
+                    if (group == null && isDimmed) group = btn.gameObject.AddComponent<CanvasGroup>();
+                    if (group != null) group.alpha = alpha;
+                    btn.transform.localScale = Vector3.one * scale;
+                }
+            }
         }
 
         public void CancelTutorialPreviews()
@@ -355,6 +383,33 @@ namespace Project333.Runtime.Presentation.Draft
             }
 
             RefreshRerollButton();
+            SetTutorialFocusedOfferIndex(null);
+            FirstRealDeckBuildingGuide.NotifyOfferShown(this, draftOffer, _tutorialMode);
+        }
+
+        /// <summary>
+        /// Displays an animated incremental deck count (e.g. 2/33 → 33/33) in the tutorial deck panel
+        /// without altering real run state or offering clickable cards.
+        /// </summary>
+        public void ShowTutorialDeckCountProgress(IReadOnlyList<string> fullCardIds, int displayedCount)
+        {
+            EnsureUi();
+            _isShowingLoading = false;
+            SetVisible(true);
+
+            var clamped = fullCardIds == null ? 0 : Mathf.Clamp(displayedCount, 0, fullCardIds.Count);
+            var slice = new List<string>(clamped);
+            for (var i = 0; i < clamped; i++) slice.Add(fullCardIds[i]);
+
+            RefreshDeckList(slice);
+            for (var i = 0; i < _optionViews.Count; i++)
+            {
+                if (_optionViews[i]?.Button != null)
+                {
+                    _optionViews[i].Button.interactable = false;
+                }
+            }
+            RefreshRerollButton();
         }
 
         private static string BuildOfferPresentationKey(DraftOffer draftOffer)
@@ -427,6 +482,8 @@ namespace Project333.Runtime.Presentation.Draft
         public void Hide()
         {
             _isShowingLoading = false;
+            SetTutorialFocusedOfferIndex(null);
+            FirstRealDeckBuildingGuide.NotifyHidden(this);
             CancelTutorialPreviews();
             if (_deckListText != null)
             {

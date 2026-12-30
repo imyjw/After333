@@ -30,7 +30,7 @@ namespace Project333.Tests.EditMode
         {
             // CC-20261218-07: topic 4 explains the shop and owned cards; purchase, pack opening and upgrade practices were removed.
             var session=new TutorialSession();Assert.That(session.SelectChapter(TutorialSession.ShopChapter),Is.True);
-            Assert.That(session.StepIndex,Is.EqualTo(TutorialSession.FourthChapterStep));Assert.That(session.PracticeBattleStarted,Is.False);
+            Assert.That(session.StepIndex,Is.EqualTo(TutorialSession.FifthChapterStep));Assert.That(session.PracticeBattleStarted,Is.False);
             while(!session.IsComplete)
             {
                 Assert.That(session.WaitingForAction,Is.False,session.CurrentStep.Cue.ToString());

@@ -33,15 +33,18 @@ namespace Project333.Runtime.Presentation.Tutorial
             var dialoguePanel = Panel(_safeRoot,"DialoguePanel",new Vector2(.15f,.016f),new Vector2(.985f,.165f));
             Project333.Runtime.Presentation.Hand.PreserveExpandedHand.Attach(dialoguePanel.gameObject);
             var speaker = Label(dialoguePanel,"Speaker","개방 방주",25,Gold,TextAnchor.MiddleLeft);
-            Place(speaker.rectTransform,new Vector2(0,.72f),new Vector2(.45f,1));
+            Place(speaker.rectTransform,new Vector2(0,.72f),new Vector2(.32f,1));
             speaker.rectTransform.offsetMin = new Vector2(22,0);
             _stepCounter = Label(dialoguePanel,"StepCounter",string.Empty,21,new Color(.7f,.79f,.86f),TextAnchor.MiddleRight);
-            Place(_stepCounter.rectTransform,new Vector2(.45f,.72f),Vector2.one);
+            Place(_stepCounter.rectTransform,new Vector2(.32f,.72f),Vector2.one);
             _stepCounter.rectTransform.offsetMax = new Vector2(-22,0);
+            _stepCounter.resizeTextForBestFit = true;
+            _stepCounter.resizeTextMinSize = 13;
+            _stepCounter.resizeTextMaxSize = 21;
             _dialogue = Label(dialoguePanel,"DialogueText",string.Empty,26,Color.white,TextAnchor.UpperLeft);
             Place(_dialogue.rectTransform,new Vector2(0,.05f),new Vector2(.875f,.72f));
             _dialogue.rectTransform.offsetMin = new Vector2(22,8); _dialogue.rectTransform.offsetMax = new Vector2(-18,-3);
-            _dialogue.resizeTextForBestFit = true; _dialogue.resizeTextMinSize = 19; _dialogue.resizeTextMaxSize = 26;
+            _dialogue.resizeTextForBestFit = true; _dialogue.resizeTextMinSize = 14; _dialogue.resizeTextMaxSize = 26;
             _previousButton = MakeButton(dialoguePanel,"PreviousButton","이전",PreviousDialogue);
             _nextButton = MakeButton(dialoguePanel,"NextButton","다음",Advance);
             _nextLabel = _nextButton.GetComponentInChildren<Text>();
@@ -56,11 +59,10 @@ namespace Project333.Runtime.Presentation.Tutorial
         }
         private void RefreshTutorialControlsLayout()
         {
-            // The native battle HUD occupies the far upper-left corner. Keep the
-            // tutorial controls in the free space between it and the opponent hand.
+            // Keep the tutorial controls in the clear gap between top-left Opponent Resources and the Combat Log.
             var battleEntry = _session.IsBattleLesson;
-            TopButton(_skipButton.GetComponent<RectTransform>(), battleEntry ? 440 : 24, battleEntry ? 115 : 140);
-            TopButton(_chapterSelectionButton.GetComponent<RectTransform>(), battleEntry ? 567 : 180, battleEntry ? 200 : 250);
+            TopButton(_skipButton.GetComponent<RectTransform>(), battleEntry ? 180 : 24, battleEntry ? 115 : 140);
+            TopButton(_chapterSelectionButton.GetComponent<RectTransform>(), battleEntry ? 307 : 180, battleEntry ? 200 : 250);
             _chapterSelectionButton.GetComponentInChildren<Text>().fontSize = battleEntry ? 26 : 29;
         }
         private void OpenSelection()

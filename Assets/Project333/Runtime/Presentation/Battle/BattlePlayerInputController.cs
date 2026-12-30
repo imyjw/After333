@@ -677,7 +677,6 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
 
-            if (_battleBootstrapper != null && !_battleBootstrapper.TutorialHandInputAllowed(handCardView?.CardId)) return;
             if (handCardView == null)
             {
                 return;
@@ -702,23 +701,27 @@ namespace Project333.Runtime.Presentation.Battle
 
             if (_handPresenter != null && !_handPresenter.IsExpanded)
             {
+                if (_battleBootstrapper != null && !_battleBootstrapper.TutorialAllowsHandToggle()) return;
                 _handPresenter.SetExpanded(true);
                 ClearCardSelection();
                 _battleBootstrapper?.TutorialHandInputCompleted(_handPresenter.IsExpanded, null);
                 return;
             }
 
+            if (_battleBootstrapper != null && !_battleBootstrapper.TutorialHandInputAllowed(handCardView?.CardId, handCardView?.RuntimeId)) return;
+
             if (_selectedSlotIndex == handCardView.SlotIndex &&
                 _selectedCardId == handCardView.CardId &&
                 _selectedHandCardRuntimeId == handCardView.RuntimeId)
             {
                 ClearCardSelection();
+                _battleBootstrapper?.NotifyIntroSelectionCancelled();
                 _interactionStatus = $"Cancelled hand card selection from slot {handCardView.SlotIndex}.";
                 return;
             }
 
             SetCardSelection(handCardView.CardId, handCardView.RuntimeId, handCardView.SlotIndex);
-            _battleBootstrapper?.TutorialHandInputCompleted(true, _selectedCardId);
+            _battleBootstrapper?.TutorialHandInputCompleted(true, _selectedCardId, _selectedHandCardRuntimeId);
             _interactionStatus = BuildSelectionMessage(_selectedCardId, _selectedSlotIndex);
         }
 
@@ -968,7 +971,6 @@ namespace Project333.Runtime.Presentation.Battle
                 return;
             }
 
-            if (_battleBootstrapper != null && !_battleBootstrapper.TutorialHandInputAllowed(handCardView?.CardId)) return;
             if (handCardView == null || !handCardView.HasCard || string.IsNullOrWhiteSpace(handCardView.CardId))
             {
                 return;
@@ -995,9 +997,15 @@ namespace Project333.Runtime.Presentation.Battle
             }
 
             if (_handPresenter != null && !_handPresenter.IsExpanded)
-            { _handPresenter.SetExpanded(true); _battleBootstrapper?.TutorialHandInputCompleted(_handPresenter.IsExpanded, null); return; }
+            {
+                if (_battleBootstrapper != null && !_battleBootstrapper.TutorialAllowsHandToggle()) return;
+                _handPresenter.SetExpanded(true);
+                _battleBootstrapper?.TutorialHandInputCompleted(_handPresenter.IsExpanded, null);
+                return;
+            }
+            if (_battleBootstrapper != null && !_battleBootstrapper.TutorialHandInputAllowed(handCardView?.CardId, handCardView?.RuntimeId)) return;
             SetCardSelection(handCardView.CardId, handCardView.RuntimeId, handCardView.SlotIndex);
-            _battleBootstrapper?.TutorialHandInputCompleted(true, _selectedCardId);
+            _battleBootstrapper?.TutorialHandInputCompleted(true, _selectedCardId, _selectedHandCardRuntimeId);
             _isDraggingCard = true;
             _draggedCardId = handCardView.CardId;
             _draggedHandCardRuntimeId = handCardView.RuntimeId;
@@ -1121,7 +1129,10 @@ namespace Project333.Runtime.Presentation.Battle
             if (!_isDraggingCard || handCardView == null || handCardView.SlotIndex != _draggedSlotIndex) return;
             if (_selectedSlotIndex == _draggedSlotIndex &&
                 _selectedHandCardRuntimeId == _draggedHandCardRuntimeId)
+            {
                 ClearCardSelection();
+                _battleBootstrapper?.NotifyIntroSelectionCancelled();
+            }
             ClearHandCardDragState();
             RefreshHighlights();
         }
@@ -1160,6 +1171,7 @@ namespace Project333.Runtime.Presentation.Battle
                 if (_dragReturnedToHand)
                 {
                     ClearCardSelection();
+                    _battleBootstrapper?.NotifyIntroSelectionCancelled();
                     _interactionStatus = string.Empty;
                     return;
                 }
@@ -1204,6 +1216,7 @@ namespace Project333.Runtime.Presentation.Battle
                 }
 
                 ClearCardSelection();
+                _battleBootstrapper?.NotifyIntroSelectionCancelled();
                 if (ShouldShowCardUseFailureToast(battleState, cardId))
                 {
                     _interactionStatus = BuildCardDragFailureMessage(battleState, cardId, dragReleasedUpwardEnough);
@@ -1871,6 +1884,7 @@ namespace Project333.Runtime.Presentation.Battle
             if (fromCoord == tileView.Coord)
             {
                 ClearUnitSelection();
+                _battleBootstrapper?.NotifyIntroSelectionCancelled();
                 _interactionStatus = $"Cancelled unit selection at {fromCoord}.";
                 return;
             }
@@ -2245,6 +2259,7 @@ namespace Project333.Runtime.Presentation.Battle
             _hasSelectedUnit = true;
             _selectedUnitColumn = coord.Column;
             _selectedUnitRow = coord.Row;
+            _battleBootstrapper?.NotifyIntroUnitSelected(coord);
         }
 
         private bool _isDraggingUnitAttack;

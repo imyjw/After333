@@ -91,10 +91,31 @@ namespace Project333.Runtime.Presentation.Tutorial
                     break;
             }
         }
+        private bool IsPointerOverPracticeHandCard(Vector2 screenPoint)
+        {
+            var hand = _practiceBattle?.TutorialScreen?.TutorialHand;
+            if (hand == null || hand.HandCardViews == null) return false;
+            foreach (var card in hand.HandCardViews)
+            {
+                if (card == null || !card.HasCard || !card.gameObject.activeInHierarchy) continue;
+                var art = card.GetComponent<HandCardTextView>()?.TutorialArtwork;
+                if (art != null && RectTransformUtility.RectangleContainsScreenPoint(art.rectTransform, screenPoint, EventCameraFor(art.rectTransform)))
+                    return true;
+                var cardRect = card.transform as RectTransform;
+                if (cardRect != null && RectTransformUtility.RectangleContainsScreenPoint(cardRect, screenPoint, EventCameraFor(cardRect)))
+                    return true;
+            }
+            return false;
+        }
         private bool AllowsBattlePracticePointer(Vector2 point, Camera eventCamera)
         {
             if (_session.Chapter == TutorialSession.ShopChapter) return AllowsUpgradePracticePointer(point);
-            if (_practiceBattle == null || !_session.IsBattleLesson || !CanPractice || !RequiresPlayerPractice) return false;
+            if (_practiceBattle == null || !_session.IsBattleLesson) return false;
+            // Allow tapping any hand card during Main phase so the player can freely expand/collapse the hand.
+            // Card selection/use itself remains gated by BattleBootstrapper.TutorialHandInputAllowed.
+            if (CanPractice && _practiceBattle.TutorialAllowsHandToggle() && IsPointerOverPracticeHandCard(point))
+                return true;
+            if (!CanPractice || !RequiresPlayerPractice) return false;
             foreach (var highlight in _practiceHighlights)
                 if (highlight.Assigned && highlight.Frame.gameObject.activeInHierarchy &&
                     RectTransformUtility.RectangleContainsScreenPoint(highlight.Frame, point, EventCameraFor(highlight.Frame))) return true;
@@ -129,38 +150,67 @@ namespace Project333.Runtime.Presentation.Tutorial
             }
             else
             {
-                // Keep both resource rows, both tile columns, the hand and End button uncovered.
-                var bottom = .49f;
-                var hand = _practiceBattle.TutorialScreen?.TutorialHand;
-                if (hand != null)
-                {
-                    foreach (var view in hand.HandCardViews)
-                    {
-                        var artwork = view != null && view.HasCard ? view.GetComponent<HandCardTextView>()?.TutorialArtwork : null;
-                        if (artwork == null || !artwork.gameObject.activeInHierarchy) continue;
-                        var rendered = HandCardStatOverlayLayout.CalculateRenderedSpriteRect(artwork);
-                        var bounds = PracticeOverlayBounds(artwork.rectTransform, rendered, EventCameraFor(artwork.rectTransform));
-                        bottom = Mathf.Max(bottom, (bounds.yMax + 16f - _safeRoot.rect.yMin) / _safeRoot.rect.height);
-                    }
-                }
-                bottom = Mathf.Min(bottom, .70f);
-                var right = .725f;
+                // Place the battle dialogue cleanly ABOVE both 5x2 boards and RIGHT of the compact
+                // combat log so neither board, summon, hand, resource bar, nor End Turn is ever covered.
+                var safe = _safeRoot.rect;
+                var boardMaxY = 0.675f;
                 var board = _practiceBattle.TutorialScreen?.BoardPresenter;
                 if (board != null)
+                {
+                    foreach (var tile in board.PlayerTileViews)
+                    {
+                        var target = tile?.GetComponent<TileTextView>()?.ActiveEffectButtonAnchor;
+                        if (target == null || !target.gameObject.activeInHierarchy) continue;
+                        var bounds = PracticeOverlayBounds(target, target.rect, EventCameraFor(target));
+                        boardMaxY = Mathf.Max(boardMaxY, (bounds.yMax + 14f - safe.yMin) / safe.height);
+                    }
                     foreach (var tile in board.AITileViews)
                     {
                         var target = tile?.GetComponent<TileTextView>()?.ActiveEffectButtonAnchor;
-                        if (target == null) continue;
+                        if (target == null || !target.gameObject.activeInHierarchy) continue;
                         var bounds = PracticeOverlayBounds(target, target.rect, EventCameraFor(target));
-                        right = Mathf.Min(right, (bounds.xMin - _safeRoot.rect.xMin - 18f) / _safeRoot.rect.width);
+                        boardMaxY = Mathf.Max(boardMaxY, (bounds.yMax + 14f - safe.yMin) / safe.height);
                     }
-                Place(panel, new Vector2(.38f,bottom), new Vector2(right,bottom + .20f));
-                Place(_guidePortrait.rectTransform, new Vector2(.30f,bottom), new Vector2(.378f,bottom + .19f));
+                }
+
+                var panelBottom = Mathf.Clamp(boardMaxY, 0.68f, 0.72f);
+                var panelTop = Mathf.Min(0.895f, panelBottom + 0.195f);
+
+                var left = 0.50f;
+                var combatLog = FindInScene<CombatLogTextView>(_practiceScene);
+                if (combatLog != null && combatLog.gameObject.activeInHierarchy && !combatLog.IsLogHidden)
+                {
+                    var logRect = combatLog.GetComponent<RectTransform>();
+                    if (logRect != null)
+                    {
+                        var logBounds = PracticeOverlayBounds(logRect, logRect.rect, EventCameraFor(logRect));
+                        var logRight = (logBounds.xMax + 10f - safe.xMin) / safe.width;
+                        if (logRight > 0.25f && logRight < 0.60f) left = Mathf.Max(left, logRight);
+                    }
+                }
+
+                var right = 0.915f;
+                var opponentDeck = FindInScene<OpponentDeckPresenter>(_practiceScene);
+                if (opponentDeck != null && opponentDeck.gameObject.activeInHierarchy)
+                {
+                    var deckRect = opponentDeck.GetComponent<RectTransform>();
+                    if (deckRect != null)
+                    {
+                        var deckBounds = PracticeOverlayBounds(deckRect, deckRect.rect, EventCameraFor(deckRect));
+                        var deckLeft = (deckBounds.xMin - 12f - safe.xMin) / safe.width;
+                        if (deckLeft > 0.72f && deckLeft < 0.96f) right = Mathf.Min(right, deckLeft);
+                    }
+                }
+
+                var guideWidth = 0.078f;
+                var panelLeft = Mathf.Min(left + guideWidth + 0.004f, right - 0.28f);
+                Place(_guidePortrait.rectTransform, new Vector2(panelLeft - guideWidth - 0.004f, panelBottom), new Vector2(panelLeft - 0.004f, panelTop - 0.005f));
+                Place(panel, new Vector2(panelLeft, panelBottom), new Vector2(right, panelTop));
             }
             if (_practiceResourceNote == null)
             {
                 _practiceResourceNote = Label(_safeRoot, "PracticeResourceNote", string.Empty, 24, Gold, TextAnchor.MiddleCenter);
-                Place(_practiceResourceNote.rectTransform, new Vector2(.30f,.74f),new Vector2(.74f,.81f));
+                Place(_practiceResourceNote.rectTransform, new Vector2(.10f,.70f),new Vector2(.48f,.78f));
             }
             var cue = _session.CurrentStep.Cue;
             _practiceResourceNote.gameObject.SetActive(!IsReviewingDialogue && (cue == TutorialCue.PracticeGrant || cue == TutorialCue.ResourcesReturned));

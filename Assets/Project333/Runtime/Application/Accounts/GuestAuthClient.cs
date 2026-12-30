@@ -8,7 +8,7 @@ using UnityEngine.Networking;
 
 namespace Project333.Runtime.Application.Accounts
 {
-    public sealed class GuestAuthClient
+    public sealed partial class GuestAuthClient
     {
         private readonly string _baseUrl;
 

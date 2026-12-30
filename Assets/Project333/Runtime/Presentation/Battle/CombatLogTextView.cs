@@ -492,7 +492,8 @@ namespace Project333.Runtime.Presentation.Battle
 
             var entries = _battleBootstrapper.CombatLogEntries;
             var entryCount = entries != null ? entries.Count : 0;
-            var lastSeq = entryCount > 0 ? entries[entryCount - 1].Sequence : -1L;
+            var lastEntry = entryCount > 0 ? entries[entryCount - 1] : null;
+            var lastSeq = lastEntry != null ? lastEntry.Sequence : -1L;
             var widthKey = Mathf.RoundToInt(ComputeCompactRowWidth());
             var scaleKey = Mathf.RoundToInt(After333CombatLogSettings.TextScale * 100f);
             var opacityKey = Mathf.RoundToInt(After333CombatLogSettings.BackgroundOpacityScale * 100f);
@@ -511,7 +512,8 @@ namespace Project333.Runtime.Presentation.Battle
         {
             var entries = _battleBootstrapper != null ? _battleBootstrapper.CombatLogEntries : null;
             _cachedCompactEntryCount = entries != null ? entries.Count : 0;
-            _cachedCompactLastEntrySeq = _cachedCompactEntryCount > 0 ? entries[_cachedCompactEntryCount - 1].Sequence : -1L;
+            var lastEntry = _cachedCompactEntryCount > 0 ? entries[_cachedCompactEntryCount - 1] : null;
+            _cachedCompactLastEntrySeq = lastEntry != null ? lastEntry.Sequence : -1L;
             _cachedCompactRawLog = _lastRawLog;
             _cachedCompactCollapsedVersion = _collapsedTurnVersion;
             _cachedCompactWidthKey = widthKey;

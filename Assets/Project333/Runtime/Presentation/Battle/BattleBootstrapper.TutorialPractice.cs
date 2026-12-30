@@ -26,10 +26,10 @@ namespace Project333.Runtime.Presentation.Battle
         public int TutorialGoldGrant { get; private set; }
         public int TutorialManaGrant { get; private set; }
         public BattleScreenPresenter TutorialScreen => _battleScreenPresenter;
-        public bool TutorialAllowsEndTurn => !_tutorialBattleEntry ||
+        public bool TutorialAllowsEndTurn => _introTutorialActive ? IntroAllowsEndTurn : (!_tutorialBattleEntry ||
             (_tutorialChapterFour && (TutorialActionAllowed(TutorialAction.EndTurn) ||
                 (_tutorialChapterFive && (TutorialActionAllowed(TutorialAction.EndTurnForGolem) ||
-                (TutorialActionAllowed(TutorialAction.SummonArcherAndEndTurn) && !CurrentBattleState.PlayerBoard.IsEmpty(TutorialCombatBattle.ArcherTile))))));
+                (TutorialActionAllowed(TutorialAction.SummonArcherAndEndTurn) && !CurrentBattleState.PlayerBoard.IsEmpty(TutorialCombatBattle.ArcherTile)))))));
         private bool TutorialActionAllowed(TutorialAction action) => _tutorialSession != null &&
             !_tutorialResolving && _tutorialCanInteract?.Invoke() == true && _tutorialSession.WaitingForAction &&
             _tutorialSession.CurrentStep.RequiredAction == action;
@@ -56,7 +56,7 @@ namespace Project333.Runtime.Presentation.Battle
                 _battleScreenPresenter?.ResetTutorialPractice();
                 _battleScreenPresenter?.Bind(this); _battleScreenPresenter?.SetBattleUiVisible(true);
                 _battleScreenPresenter?.TutorialHand?.SetExpanded(false);
-                _battleScreenPresenter?.TutorialHand?.ConfigureTutorialExpansion(() => TutorialHandInputAllowed(null));
+                _battleScreenPresenter?.TutorialHand?.ConfigureTutorialExpansion(TutorialAllowsHandToggle);
                 ClearCombatLog(); InitializeTutorialCombatLog();
                 RefreshPresenter();
             }
@@ -71,10 +71,13 @@ namespace Project333.Runtime.Presentation.Battle
                 RefreshPresenter();
             }
         }
-        public bool TutorialAllowsMulliganToggle(string cardId) => !_tutorialBattleEntry ||
-            (cardId == "firebolt" && (TutorialActionAllowed(TutorialAction.SelectMulliganCard) || TutorialActionAllowed(TutorialAction.ConfirmMulligan)));
+        public bool TutorialAllowsMulliganToggle(string cardId) => _introTutorialActive
+            ? IntroAllowsMulliganToggle(cardId)
+            : !_tutorialBattleEntry ||
+              (cardId == "firebolt" && (TutorialActionAllowed(TutorialAction.SelectMulliganCard) || TutorialActionAllowed(TutorialAction.ConfirmMulligan)));
         public void TutorialMulliganSelectionChanged(bool selected)
         {
+            if (_introTutorialActive) { IntroMulliganSelectionChanged(selected); return; }
             if (!_tutorialChapterFour) return;
             if (selected && TutorialActionAllowed(TutorialAction.SelectMulliganCard))
                 _tutorialCompleted?.Invoke(TutorialAction.SelectMulliganCard);
@@ -102,8 +105,16 @@ namespace Project333.Runtime.Presentation.Battle
             _tutorialMulliganRoutine = null;
             _tutorialCompleted?.Invoke(TutorialAction.ConfirmMulligan);
         }
-        public bool TutorialHandInputAllowed(string cardId)
+        public bool TutorialAllowsHandToggle() =>
+            !_tutorialBattleEntry ||
+            (!_tutorialResolving && !_introResolving &&
+             CurrentBattleState != null &&
+             CurrentBattleState.Phase == PhaseType.Main &&
+             !CurrentBattleState.IsEnded);
+
+        public bool TutorialHandInputAllowed(string cardId, string runtimeId = null)
         {
+            if (_introTutorialActive) return IntroHandInputAllowed(cardId, runtimeId);
             if (!_tutorialBattleEntry) return true;
             if (!_tutorialChapterFour || _tutorialResolving || _tutorialCanInteract?.Invoke() != true || !_tutorialSession.WaitingForAction) return false;
             var action = _tutorialSession.CurrentStep.RequiredAction;
@@ -116,8 +127,9 @@ namespace Project333.Runtime.Presentation.Battle
                 return cardId == null || cardId == "ManaPond";
             return false;
         }
-        public void TutorialHandInputCompleted(bool expanded, string selectedCardId)
+        public void TutorialHandInputCompleted(bool expanded, string selectedCardId, string selectedRuntimeId = null)
         {
+            if (_introTutorialActive) { IntroHandInputCompleted(expanded, selectedCardId, selectedRuntimeId); return; }
             if (!_tutorialChapterFour) return;
             if (expanded && TutorialActionAllowed(TutorialAction.ExpandHand)) _tutorialCompleted?.Invoke(TutorialAction.ExpandHand);
             else if (selectedCardId == "Goblin" && TutorialActionAllowed(TutorialAction.SelectGoblin)) _tutorialCompleted?.Invoke(TutorialAction.SelectGoblin);

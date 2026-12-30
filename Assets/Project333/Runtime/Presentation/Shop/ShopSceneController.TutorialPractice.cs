@@ -90,7 +90,12 @@ namespace Project333.Runtime.Presentation.Shop
             RefreshRewardedRemainingUi();
             PositionStatusBarForCurrentMode();
             SyncStatusBarVisibility();
-            if (_backButton != null) _backButton.interactable = false;
+            if (_backButton != null)
+            {
+                _backButton.interactable = false;
+                _backButton.gameObject.SetActive(false);
+            }
+            if (_titleText != null) _titleText.gameObject.SetActive(false);
             _rewardedTicketController?.RefreshUi();
         }
     }

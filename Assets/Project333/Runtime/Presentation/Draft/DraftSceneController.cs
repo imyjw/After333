@@ -367,7 +367,11 @@ namespace Project333.Runtime.Presentation.Draft
 
         private void Update()
         {
-            if (IsTutorialPracticeMode) return;
+            if (IsTutorialPracticeMode)
+            {
+                if (!IsDeckBuildingScene()) AnimateLobby();
+                return;
+            }
             if (IsDailyDungeonMode) { AnimateLobby(); UpdateDailyDungeonMode(); return; }
             if (_runRewardReveal != null && !string.IsNullOrEmpty(_rewardPresentationAccountId) &&
                 (!string.Equals(_rewardPresentationAccountId, AccountSessionState.AccountId, StringComparison.OrdinalIgnoreCase) ||
@@ -690,7 +694,11 @@ namespace Project333.Runtime.Presentation.Draft
 
         public void StartPvpBattleFromUi()
         {
-            if (IsTutorialPracticeMode) return;
+            if (IsTutorialPracticeMode)
+            {
+                if (_tutorialCanInteract == null || _tutorialCanInteract()) _tutorialBattleAction?.Invoke();
+                return;
+            }
             if (IsDailyDungeonMode) { StartDailyDungeonBattleFromUi(); return; }
             StartBattleWithMode(DraftBattleLaunchMode.OnlineMatchmaking);
         }

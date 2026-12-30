@@ -1203,7 +1203,7 @@ namespace Project333.Runtime.Presentation.Battle
         public bool IsOpponentPlayedCardRevealPending =>
             _opponentPlayedCardRevealCoroutine != null || _opponentPlayedCardRevealQueue.Count > 0;
 
-        public bool IsBusy => _tutorialResolving || _isBusy || IsEndTurnInputLocked || IsRedDragonOnlinePresentationPending || IsMeteorOnlinePresentationPending || IsFireSpearOnlinePresentationPending || IsPlasmaShieldOnlinePresentationPending || IsManaShieldOnlinePresentationPending || IsStarAbsorbingOnlinePresentationPending || IsReactiveArmourOnlinePresentationPending || IsIronDomeOnlinePresentationPending || IsSummonTrapOnlinePresentationPending;
+        public bool IsBusy => _tutorialResolving || _introResolving || _isBusy || IsEndTurnInputLocked || IsRedDragonOnlinePresentationPending || IsMeteorOnlinePresentationPending || IsFireSpearOnlinePresentationPending || IsPlasmaShieldOnlinePresentationPending || IsManaShieldOnlinePresentationPending || IsStarAbsorbingOnlinePresentationPending || IsReactiveArmourOnlinePresentationPending || IsIronDomeOnlinePresentationPending || IsSummonTrapOnlinePresentationPending;
 
         public bool IsLocalConnectionRecovering => _isLocalConnectionRecoveryStatusVisible;
 
@@ -4179,6 +4179,7 @@ namespace Project333.Runtime.Presentation.Battle
 
         public bool SubmitPlayerMulligan(IReadOnlyList<string> selectedCardIds)
         {
+            if (_introTutorialActive) return SubmitIntroMulligan(selectedCardIds);
             if (_tutorialBattleEntry) return SubmitTutorialMulligan(selectedCardIds);
             if (!TryBeginImmediateInteraction())
             {
@@ -4332,6 +4333,12 @@ namespace Project333.Runtime.Presentation.Battle
         {
             if (!CanPlayerEndTurn)
             {
+                return;
+            }
+
+            if (_introTutorialActive)
+            {
+                SubmitIntroEndTurn();
                 return;
             }
 
@@ -4544,6 +4551,7 @@ namespace Project333.Runtime.Presentation.Battle
         public bool TryAttackWithPlayerOccupant(TileCoord attackerCoord, TileCoord targetCoord, out string message)
         {
             EnsureBattleStarted();
+            if (_introTutorialActive) return TryIntroAttack(attackerCoord, targetCoord, out message);
             if (!TutorialAllowsAttack(attackerCoord, targetCoord)) { message = After333Localization.T("battle.tutorial_green_target"); return false; }
 
             if (IsBusy)
@@ -4710,6 +4718,7 @@ namespace Project333.Runtime.Presentation.Battle
             out string message)
         {
             EnsureBattleStarted();
+            if (_introTutorialActive) return TryIntroUseCardOnTile(cardId, handCardRuntimeId, targetOwnerId, targetCoord, out message);
             if (!TutorialAllowsCardUse(cardId, targetOwnerId, targetCoord))
                 return FailPlayerCardUseSilently(After333Localization.T("battle.tutorial_green_target"), out message);
 
@@ -5076,6 +5085,7 @@ namespace Project333.Runtime.Presentation.Battle
             string handCardRuntimeId,
             out string message)
         {
+            if (_introTutorialActive) return FailPlayerCardUseSilently(After333Localization.T("battle.tutorial_green_target"), out message);
             EnsureBattleStarted();
 
             if (IsBusy)

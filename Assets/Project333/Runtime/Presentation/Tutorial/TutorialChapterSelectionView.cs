@@ -23,15 +23,20 @@ namespace Project333.Runtime.Presentation.Tutorial
         {
             if (parent == null) throw new ArgumentNullException(nameof(parent));
             var shadeRect = Rect(parent, ModalName, Vector2.zero, Vector2.one);
+            // The tutorial overlay already sorts above the start screen HUD.
+            var owner = parent.GetComponentInParent<Canvas>();
+            if (owner == null || owner.sortingOrder < NoticeTheme.StartPopupOrder)
+                NoticeTheme.RaisePopup(shadeRect);
             var shade = shadeRect.gameObject.AddComponent<Image>();
             shade.color = new Color(0f, 0f, 0f, .76f);
             var count = TutorialSession.ChapterCount;
             // Taller than wide: the list grows downward, one chapter per row.
-            var panel = Rect(shadeRect, PanelName, new Vector2(.30f, .10f), new Vector2(.70f, .90f));
+            var panel = Rect(shadeRect, PanelName, new Vector2(.21f, .10f), new Vector2(.79f, .90f));
             NoticeTheme.Panel(panel.gameObject.AddComponent<Image>(), false);
             var title = Label(panel, "Title", Title, 40, new Color(.95f, .79f, .40f, 1f));
             Place(title.rectTransform, new Vector2(.05f, .86f), new Vector2(.95f, .97f));
-            const float top = .82f, rowHeight = .13f, gap = .035f;
+            const float top = .83f, gap = .022f;
+            var rowHeight = (top - .165f - gap * (count - 1)) / count;
             for (var i = 0; i < count; i++)
             {
                 var chapter = i + 1;

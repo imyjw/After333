@@ -25,6 +25,7 @@ namespace Project333.Runtime.Presentation.Tutorial
         private int _lastIdleFrame = -1;
         private Sprite[] _validGuideIdleFrames;
         private bool _returning;
+        private bool _handedOffToIntro;
         public TutorialSession Session => _session;
 
         public void Configure(Sprite[] guideIdleFrames, Sprite guideGoldFrame)
@@ -39,16 +40,36 @@ namespace Project333.Runtime.Presentation.Tutorial
         private void Awake() { Project333.Runtime.Presentation.Cards.CardCatalogResidency.Retain(_practiceCardCatalog); Initialize(); }
         // Native hand cards animate in LateUpdate. Fit guidance again after layout,
         // immediately before Canvas rendering, so card motion cannot leave an old outline.
-        private void OnEnable() { Canvas.willRenderCanvases += RefreshPracticePresentationLayouts; }
+        private void OnEnable()
+        {
+            if (_handedOffToIntro) return;
+            Canvas.willRenderCanvases += RefreshPracticePresentationLayouts;
+        }
         private void OnDisable()
         {
             Canvas.willRenderCanvases -= RefreshPracticePresentationLayouts;
+            if (_handedOffToIntro) return;
             HidePracticeHighlights();
             HideChapterOneVisualAids();
         }
         public void Initialize()
         {
-            if (_safeRoot != null) return;
+            if (_safeRoot != null || _handedOffToIntro) return;
+            if (IntroTutorialEntry.TryConsumeEntry(out var hasUnclaimedGift, out var onFinished))
+            {
+                _handedOffToIntro = true;
+                enabled = false;
+                var intro = GetComponent<IntroTutorialSceneController>();
+                if (intro == null) intro = gameObject.AddComponent<IntroTutorialSceneController>();
+                intro.InitializeIntro(
+                    _guideIdleFrames,
+                    _guideGoldFrame,
+                    _practiceCardCatalog,
+                    hasUnclaimedGift,
+                    onFinished,
+                    _returnAction);
+                return;
+            }
             TutorialRuntimeIsolation.RequestEntry();
             _session = new TutorialSession();
             // The start scene's selection list may ask for a later topic; 1 (or none) starts with the introduction.
@@ -121,6 +142,7 @@ namespace Project333.Runtime.Presentation.Tutorial
         }
         private void OnDestroy()
         {
+            if (_handedOffToIntro) return;
             DisposePracticeScene();
             DisposePracticeHighlights();
             TutorialRuntimeIsolation.CancelEntry();
@@ -134,6 +156,8 @@ namespace Project333.Runtime.Presentation.Tutorial
             { AutoCompleteTutorialDeck(); return; }
             if (_session.TryAdvance()) PresentStep();
         }
+        private void StartPracticeBattle()
+        { if (CanPractice && _session.PerformAction(TutorialAction.StartBattle)) PresentStep(); }
         private void StartPractice()
         { if (CanPractice && _session.PerformAction(TutorialAction.StartRun)) PresentStep(); }
         private bool CanPractice => !IsReviewingDialogue && CanNavigateDialogue;
@@ -144,7 +168,8 @@ namespace Project333.Runtime.Presentation.Tutorial
         private void OnTutorialPreviewReleased(bool isDeckList, int cardIndex)
         {
             if (isDeckList) return;
-            if (CanPractice && _session.PerformAction(TutorialAction.PreviewOffer, cardIndex)) PresentStep();
+            var action = _session.IsCardExample ? TutorialAction.PreviewPond : TutorialAction.PreviewOffer;
+            if (CanPractice && _session.PerformAction(action, cardIndex)) PresentStep();
         }
         // The deck-building reroll button calls this in the tutorial instead of the server reroll.
         private void OnTutorialRerollRequested()

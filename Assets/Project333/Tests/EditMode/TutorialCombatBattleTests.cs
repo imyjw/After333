@@ -89,7 +89,7 @@ namespace Project333.Tests.EditMode
         public void CombatTopicPracticeActionsCannotBeSkippedAndReplayHasTheSameSequence()
         {
             var s=new TutorialSession();Assert.That(s.SelectChapter(TutorialSession.CombatChapter),Is.True);
-            Assert.That(s.StepIndex,Is.EqualTo(TutorialSession.ThirdChapterStep));Assert.That(s.Chapter,Is.EqualTo(TutorialSession.CombatChapter));
+            Assert.That(s.StepIndex,Is.EqualTo(TutorialSession.FourthChapterStep));Assert.That(s.Chapter,Is.EqualTo(TutorialSession.CombatChapter));
             var actions=new System.Collections.Generic.List<TutorialAction>();
             while (s.Chapter == TutorialSession.CombatChapter)
             {
@@ -201,7 +201,7 @@ namespace Project333.Tests.EditMode
                 }
 
                 Assert.That(session.CurrentStep.Dialogue,
-                    Is.EqualTo("잘했네! 소환물을 꾹 누르면 카드와 현재 상태를 자세히 볼 수 있네. 마법 카드도 꾹 누르면 적용 중인 주문력을 볼 수 있지. 소환된 우리 스켈레톤아처를 꾹 눌러보게."));
+                    Is.EqualTo("잘했네! 소환물을 꾹 누르면 카드와 현재 상태를 자세히 볼 수 있네. 소환된 우리 스켈레톤아처를 꾹 눌러보게."));
 
                 TutorialAction? completedAction = null;
                 bootstrapper.ConfigureTutorialChapterFour(

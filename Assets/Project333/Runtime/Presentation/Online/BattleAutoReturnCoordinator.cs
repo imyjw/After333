@@ -36,6 +36,13 @@ namespace Project333.Runtime.Presentation.Online
         private CancellationTokenSource _pollCancellation;
         private bool _polling;
         private bool _lastPollFailed;
+        private bool _clearedForIntro;
+
+        // A completed full lookup (including reserved dungeons) takes priority over onboarding.
+        public static bool CanEnterIntro => s_instance != null && s_instance._clearedForIntro &&
+            !s_instance._polling && !s_instance._checkRequested && !s_instance._launching &&
+            s_instance._focused && !s_instance._paused &&
+            s_instance._observedAccountId == AccountSessionState.AccountId;
         private bool _checkRequested = true;
         private bool _includeChallengeInNextCheck = true;
         private float _nextPollTime;
@@ -100,6 +107,7 @@ namespace Project333.Runtime.Presentation.Online
         public static void RequestCheck()
         {
             if (s_instance == null) return;
+            s_instance._clearedForIntro = false;
             s_instance._checkRequested = true;
             s_instance._includeChallengeInNextCheck = true;
         }
@@ -251,6 +259,7 @@ namespace Project333.Runtime.Presentation.Online
             var accountId = AccountSessionState.AccountId ?? string.Empty;
             if (string.Equals(accountId, _observedAccountId, StringComparison.OrdinalIgnoreCase)) return;
             _observedAccountId = accountId;
+            _clearedForIntro = false;
             // Another account (or none): nothing counted or announced for the previous one applies.
             BattleAutoReturnAttempts.Reset();
             _lastExhaustedNoticeKey = string.Empty;
@@ -320,12 +329,18 @@ namespace Project333.Runtime.Presentation.Online
                 if (BattleAutoReturnRules.TryResolve(accountId, runId, status, challenge, out var target))
                 {
                     BattleAutoReturnRules.ApplyDailyDungeonBinding(target, liveAttempt);
+                    _clearedForIntro = false;
                     TryLaunch(target);
                 }
                 else if (BattleAutoReturnRules.TryResolveDailyReserved(accountId, daily, out var dailyTarget))
                 {
                     BattleAutoReturnRules.ApplyDailyDungeonBinding(dailyTarget, daily.PendingAttempt);
+                    _clearedForIntro = false;
                     TryLaunch(dailyTarget);
+                }
+                else if (includeChallenge && !_checkRequested && status != null)
+                {
+                    _clearedForIntro = true;
                 }
             }
             catch (OperationCanceledException)

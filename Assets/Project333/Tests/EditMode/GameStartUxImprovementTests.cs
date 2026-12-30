@@ -123,6 +123,7 @@ namespace Project333.Tests.EditMode
             server.Route("GET /me", () => (200, "{\"Account\":{\"Id\":\"restore-fixture\"}}"));
             server.Route("GET /account/consent", () => (200, "{\"IsCurrent\":false}"));
             server.Route("GET /account/profile", () => (200, "{\"NicknameRequired\":true}"));
+            server.Route("GET /account/onboarding", () => (200, "{\"Status\":\"NotStarted\"}"));
             CreateStart();
             Configure(server.Url);
             SetSession("SessionToken", "local-fixture");
@@ -132,7 +133,7 @@ namespace Project333.Tests.EditMode
 
             Assert.That(Get(_start, "_isAuthenticating"), Is.False);
             CollectionAssert.AreEquivalent(new[] { "GET /server/status", "GET /me", "GET /account/consent",
-                "GET /account/profile" }, server.Requests);
+                "GET /account/profile", "GET /account/onboarding" }, server.Requests);
             Assert.That(_gate.IsConsentOnlyMode, Is.True);
             Assert.That(Get(_start, "_nicknameRequired"), Is.True);
         }
