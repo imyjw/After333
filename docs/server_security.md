@@ -161,7 +161,7 @@ Release 빌드 오류 0, 경고 129. 기존 가상 전투 검사에서 매치가
 
 ## 감사 후속 4단계 재검토 및 5단계 (CDX-20270102-01, 2027-01-02 KST)
 
-**변경 범위** — 1~5단계는 이전 운영 배포 이후의 로컬 소스다. DB 마이그레이션 없음. 기존 공개 이름과 패키지, 도메인, Play Integrity 관찰 정책을 유지한다.
+**변경 범위** — 1~5단계는 [2027-01-02 운영 반영](security_operations.md) 완료. DB 마이그레이션 없음. 기존 공개 이름과 패키지, 도메인, Play Integrity 관찰 정책을 유지한다.
 
 ### Release 빌드
 
@@ -176,7 +176,7 @@ Release 빌드 오류 0, 경고 129. 기존 가상 전투 검사에서 매치가
 - [LevelPlay 이벤트 필드](https://docs.unity.com/en-us/grow/levelplay/platform/settings/event-handlers)의 12자리 yyyyMMddHHmm은 UTC로 해석한다. 기존 테스트의 Unix 초 및 밀리초도 처리한다. 최초 지급은 서명 시각이 시도 생성~만료 범위(양쪽 2분 오차)이며 수신 시각보다 2분 넘게 미래이거나 9일 넘게 오래되지 않아야 한다. 공식 재시도 기간인 첫 24시간과 이후 7일에 여유를 뒀다. 지급 완료 재전송은 재지급 없이 OK, 새로 시작한 시도는 유지한다.
 - **운영 전 확인** — 공식 표에 시간대와 재시도 시 timestamp 재생성 여부가 명시되어 있지 않다. 제공자 테스트에서 시간대·지연 시각 유지·정상 appKey/placement 설정과 응답 시간(공식 제한 400ms)을 확인한다. 재서명 시각이 원래 시도 범위를 벗어나면 자동 지급하지 않는다. `callback_outside_attempt` 증가 시 원본 로그에 비밀값을 남기지 않고 사업자 지급 기록과 서버 영수증을 대조한다.
 
-### Caddy 예시와 복원 절차 (운영 미적용)
+### Caddy 예시와 복원 절차 (운영 적용 이력은 security_operations.md 참조)
 
 기존 사이트의 TLS·기타 경로·로그 설정을 보존하면서 필요한 부분만 병합한다. 한 대의 로컬 Caddy를 전제로 ASP.NET Core는 127.0.0.1 및 ::1 한 홉만 신뢰한다. Kestrel은 루프백에만 둔다. CDN 또는 다른 프록시를 추가할 때는 [전달 헤더 신뢰 범위](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/proxy-load-balancer?view=aspnetcore-10.0)를 재설계한다.
 
@@ -206,7 +206,7 @@ api.after333.com {
     @ad path /ads/levelplay/rewarded-callback*
     log_skip @ad
     header {
-        X-Content-Type-Options nosniff
+        ?X-Content-Type-Options nosniff
         X-Frame-Options DENY
         Referrer-Policy no-referrer
         Strict-Transport-Security "max-age=300"
