@@ -19,6 +19,30 @@ static class BattleConnectionLimitChecks
             catch (InvalidOperationException) { }
         }
         var clock = new TestClock();
+        var pending = new IngressGate(2, 1);
+        var local = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        local.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+        var mapped = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        mapped.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback.MapToIPv6();
+        var other = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        other.Connection.RemoteIpAddress = System.Net.IPAddress.IPv6Loopback;
+        var firstSlot = pending.TryEnter(local)!;
+        Require(firstSlot != null && pending.TryEnter(mapped) == null, "Mapped addresses must share the same limit.");
+        using var secondSlot = pending.TryEnter(other);
+        Require(secondSlot != null && pending.TryEnter(new Microsoft.AspNetCore.Http.DefaultHttpContext()) == null,
+            "Pending connection global limit.");
+        firstSlot!.Dispose();
+        firstSlot.Dispose();
+        using var reused = pending.TryEnter(local);
+        Require(reused != null && pending.TryEnter(local) == null, "Pending slot release must be exactly once.");
+        using var callbacks = new CallbackIngress(3, 2, 1, 1, clock);
+        using (var open = callbacks.TryEnter(local))
+            Require(open != null && callbacks.TryEnter(other) == null, "Callback concurrency bound.");
+        using (var next = callbacks.TryEnter(mapped)) Require(next != null, "Callback permit released.");
+        Require(callbacks.TryEnter(local) == null && callbacks.TryEnter(other) == null, "Callback minute budget.");
+        clock.Advance(TimeSpan.FromMinutes(1));
+        using (var next = callbacks.TryEnter(local)) Require(next != null, "Callback minute recovery.");
+        pass("pending socket capacity and callback concurrency, minute limits, slot reuse and mapped IP normalization");
         var accounts = new BattleAccountConnections(2);
         using (var guard = new BattleConnectionGuard(settings, accounts, clock))
         {
@@ -169,6 +193,22 @@ static class BattleConnectionLimitChecks
         }
         Require(await DatabaseCounts(db, ct) == before, "Rejected/unseated admission must not create matches or mutate runs/rewards.");
         pass("real authenticated unseated sockets enforce two-account-connection capacity, reuse released capacity and preserve match/run/reward counts");
+
+        var held = new List<ClientWebSocket>();
+        try
+        {
+            for (var i = 0; i < 8; i++) held.Add(await Open(ct));
+            using var extra = new ClientWebSocket();
+            extra.Options.CollectHttpResponseDetails = true;
+            try { await extra.ConnectAsync(new Uri("ws://127.0.0.1:17339/battle"), ct); }
+            catch (WebSocketException) when (extra.HttpStatusCode == System.Net.HttpStatusCode.TooManyRequests) { }
+            Require(extra.HttpStatusCode == System.Net.HttpStatusCode.TooManyRequests, "Reject before upgrade at the pending cap.");
+            await held[0].CloseAsync(WebSocketCloseStatus.NormalClosure, "done", ct);
+            using var replacement = await Open(ct);
+            await replacement.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", ct);
+        }
+        finally { foreach (var socket in held) socket.Dispose(); }
+        pass("real pending socket cap rejects before upgrade and capacity is reusable");
 
         // Runner uses 5 seconds for this wire test; deterministic tests cover the 30-second production default.
         using var heartbeat = await Open(ct);

@@ -264,6 +264,10 @@ public sealed class RewardedAdService
         var timestamp = RequireValue(request.Timestamp, "missing_timestamp", "LevelPlay timestamp is required.");
         var signature = RequireValue(request.Signature, "missing_signature", "LevelPlay signature is required.");
 
+        if (eventId.Length > 256 || !IsValidProviderUserId(providerUserId) ||
+            dynamicUserId.Length > 128 || request.Placement?.Length > 128 || request.AppKey?.Length > 128)
+            throw new RewardedAdServiceException("invalid_callback_fields", "Invalid reward callback fields.");
+
         if (!int.TryParse(rewardsText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var rewardAmount) ||
             rewardAmount != RewardTicketCount)
         {
@@ -279,12 +283,28 @@ public sealed class RewardedAdService
 
         await using var connection = await _connectionFactory.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        // Match create/status ordering: wallet before attempt. Never take a wallet
+        // lock for a callback with an unknown provider/user/token binding.
+        Guid owner;
+        await using (var lookup = new NpgsqlCommand("""
+            select account_id from rewarded_ad_attempts
+             where opaque_user_token=@token and provider=@provider and provider_user_id=@user;
+            """, connection, transaction))
+        {
+            lookup.Parameters.AddWithValue("token", dynamicUserId);
+            lookup.Parameters.AddWithValue("provider", ProviderName);
+            lookup.Parameters.AddWithValue("user", providerUserId);
+            if (await lookup.ExecuteScalarAsync(cancellationToken) is not Guid id)
+                return new RewardedAdCallbackResult(eventId, false, null, 0, "attempt_not_found");
+            owner = id;
+        }
+        var wallet = await LoadWalletForUpdateAsync(connection, transaction, owner, cancellationToken);
         var attempt = await LoadAttemptByTokenForUpdateAsync(
             connection,
             transaction,
             dynamicUserId,
             cancellationToken);
-        if (attempt == null ||
+        if (attempt == null || attempt.AccountId != owner || attempt.Provider != ProviderName ||
             !string.Equals(attempt.ProviderUserId, providerUserId, StringComparison.Ordinal))
         {
             await transaction.CommitAsync(cancellationToken);
@@ -294,43 +314,6 @@ public sealed class RewardedAdService
                 AccountId: null,
                 TicketCount: 0,
                 ResultCode: "attempt_not_found");
-        }
-
-        if (!string.IsNullOrWhiteSpace(request.Placement) &&
-            !string.Equals(request.Placement.Trim(), attempt.Placement, StringComparison.Ordinal))
-        {
-            await MarkAttemptRejectedAsync(
-                connection,
-                transaction,
-                attempt.Id,
-                "placement_mismatch",
-                cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return new RewardedAdCallbackResult(
-                eventId,
-                RewardGranted: false,
-                attempt.AccountId,
-                TicketCount: 0,
-                ResultCode: "placement_mismatch");
-        }
-
-        if (!string.IsNullOrWhiteSpace(ExpectedAppKey) &&
-            (string.IsNullOrWhiteSpace(request.AppKey) ||
-             !string.Equals(ExpectedAppKey, request.AppKey.Trim(), StringComparison.Ordinal)))
-        {
-            await MarkAttemptRejectedAsync(
-                connection,
-                transaction,
-                attempt.Id,
-                "app_key_mismatch",
-                cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return new RewardedAdCallbackResult(
-                eventId,
-                RewardGranted: false,
-                attempt.AccountId,
-                TicketCount: 0,
-                ResultCode: "app_key_mismatch");
         }
 
         if (string.Equals(attempt.Status, "granted", StringComparison.OrdinalIgnoreCase))
@@ -355,6 +338,19 @@ public sealed class RewardedAdService
                 ResultCode: attempt.FailureCode ?? "attempt_rejected");
         }
 
+        // Placement and appKey are additional routing checks, not signed fields.
+        // A mismatched request must not permanently consume a pending attempt.
+        if (attempt.Status is not ("pending" or "expired") || attempt.RewardTicketCount != rewardAmount)
+            throw new RewardedAdServiceException("invalid_callback_fields", "Invalid reward attempt.");
+        if (!string.IsNullOrWhiteSpace(request.Placement) &&
+            !string.Equals(request.Placement.Trim(), attempt.Placement, StringComparison.Ordinal))
+            throw new RewardedAdServiceException("placement_mismatch", "Reward placement does not match.");
+        if (!string.IsNullOrWhiteSpace(ExpectedAppKey) &&
+            !string.Equals(ExpectedAppKey, request.AppKey?.Trim(), StringComparison.Ordinal))
+            throw new RewardedAdServiceException("app_key_mismatch", "Reward application does not match.");
+
+        ValidateEventTime(timestamp, attempt.CreatedAt, attempt.ExpiresAt, DateTimeOffset.UtcNow);
+
         var insertedEventId = await TryInsertEventAsync(
             connection,
             transaction,
@@ -376,11 +372,6 @@ public sealed class RewardedAdService
                 ResultCode: "duplicate_event");
         }
 
-        var wallet = await LoadWalletForUpdateAsync(
-            connection,
-            transaction,
-            attempt.AccountId,
-            cancellationToken);
         var dailyRewardCount = await CountTodayRewardsAsync(
             connection,
             transaction,
@@ -420,12 +411,9 @@ public sealed class RewardedAdService
             transaction,
             attempt.Id,
             cancellationToken);
+        // A delayed callback must not invalidate a newer ad now being watched.
         await RejectOtherPendingAttemptsAsync(
-            connection,
-            transaction,
-            attempt.AccountId,
-            attempt.Id,
-            cancellationToken);
+            connection, transaction, attempt.AccountId, attempt.Id, attempt.CreatedAt, cancellationToken);
         await InsertRewardTransactionAsync(
             connection,
             transaction,
@@ -515,7 +503,7 @@ public sealed class RewardedAdService
                 now() + (@attemptTtlMinutes * interval '1 minute'))
             returning id, account_id, provider, placement, provider_user_id,
                       opaque_user_token, reward_ticket_count, attempt_status,
-                      failure_code, expires_at, rewarded_at;
+                      failure_code, expires_at, rewarded_at, created_at;
             """;
 
         await using var command = new NpgsqlCommand(sql, connection, transaction);
@@ -545,7 +533,7 @@ public sealed class RewardedAdService
         const string sql = """
             select id, account_id, provider, placement, provider_user_id,
                    opaque_user_token, reward_ticket_count, attempt_status,
-                   failure_code, expires_at, rewarded_at
+                   failure_code, expires_at, rewarded_at, created_at
             from rewarded_ad_attempts
             where account_id = @accountId
               and provider_user_id = @providerUserId
@@ -572,7 +560,7 @@ public sealed class RewardedAdService
         const string sql = """
             select id, account_id, provider, placement, provider_user_id,
                    opaque_user_token, reward_ticket_count, attempt_status,
-                   failure_code, expires_at, rewarded_at
+                   failure_code, expires_at, rewarded_at, created_at
             from rewarded_ad_attempts
             where id = @attemptId
               and account_id = @accountId;
@@ -594,7 +582,7 @@ public sealed class RewardedAdService
         const string sql = """
             select id, account_id, provider, placement, provider_user_id,
                    opaque_user_token, reward_ticket_count, attempt_status,
-                   failure_code, expires_at, rewarded_at
+                   failure_code, expires_at, rewarded_at, created_at
             from rewarded_ad_attempts
             where opaque_user_token = @opaqueUserToken
             for update;
@@ -619,7 +607,8 @@ public sealed class RewardedAdService
             reader.GetString(7),
             reader.IsDBNull(8) ? null : reader.GetString(8),
             reader.GetFieldValue<DateTimeOffset>(9),
-            reader.IsDBNull(10) ? null : reader.GetFieldValue<DateTimeOffset>(10));
+            reader.IsDBNull(10) ? null : reader.GetFieldValue<DateTimeOffset>(10),
+            reader.GetFieldValue<DateTimeOffset>(11));
     }
 
     private static async Task<WalletDto> LoadWalletForUpdateAsync(
@@ -798,6 +787,7 @@ public sealed class RewardedAdService
         NpgsqlTransaction transaction,
         Guid accountId,
         Guid grantedAttemptId,
+        DateTimeOffset grantedCreatedAt,
         CancellationToken cancellationToken)
     {
         const string sql = """
@@ -806,12 +796,13 @@ public sealed class RewardedAdService
                 failure_code = 'superseded_after_reward',
                 updated_at = now()
             where account_id = @accountId
-              and id <> @grantedAttemptId
+              and id <> @grantedAttemptId and created_at <= @grantedCreatedAt
               and attempt_status = 'pending';
             """;
         await using var command = new NpgsqlCommand(sql, connection, transaction);
         command.Parameters.AddWithValue("accountId", accountId);
         command.Parameters.AddWithValue("grantedAttemptId", grantedAttemptId);
+        command.Parameters.AddWithValue("grantedCreatedAt", grantedCreatedAt);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -940,6 +931,27 @@ public sealed class RewardedAdService
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    // The provider can redeliver for eight days. Bound the signed event to
+    // the original attempt, not to the time at which a retry reaches us.
+    private static void ValidateEventTime(string timestamp, DateTimeOffset created, DateTimeOffset expires, DateTimeOffset now)
+    {
+        DateTimeOffset occurred;
+        // LevelPlay calendar timestamps have minute resolution and no explicit zone.
+        // Keep compatibility with the existing Unix-seconds test sender.
+        if (timestamp.Length == 12 && DateTimeOffset.TryParseExact(timestamp, "yyyyMMddHHmm",
+            CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var calendar))
+            occurred = calendar;
+        else if (timestamp.Length is 10 or 13 &&
+            long.TryParse(timestamp, NumberStyles.None, CultureInfo.InvariantCulture, out var raw))
+            occurred = timestamp.Length == 10 ? DateTimeOffset.FromUnixTimeSeconds(raw) : DateTimeOffset.FromUnixTimeMilliseconds(raw);
+        else
+            throw new RewardedAdServiceException("invalid_callback_timestamp", "Invalid reward timestamp.");
+        var skew = TimeSpan.FromMinutes(2);
+        if (occurred > now + skew || occurred < created - skew ||
+            occurred > expires + skew || now - occurred > TimeSpan.FromDays(9))
+            throw new RewardedAdServiceException("callback_outside_attempt", "Reward timestamp outside the attempt window.");
+    }
+
     private bool VerifySignature(
         string timestamp,
         string eventId,
@@ -1033,5 +1045,6 @@ public sealed class RewardedAdService
         string Status,
         string? FailureCode,
         DateTimeOffset ExpiresAt,
-        DateTimeOffset? RewardedAt);
+        DateTimeOffset? RewardedAt,
+        DateTimeOffset CreatedAt);
 }

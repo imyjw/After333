@@ -754,6 +754,29 @@ public sealed class RunStartService
             return new AbandonRunResponse(account.Account, wallet, currentRun);
         }
 
+        // The run is locked. Keep guarding finished battles until the result transaction
+        // closes the match, even if the socket and the reconnect deadline are gone.
+        await using (var busy = new NpgsqlCommand("""
+            select exists(select 1 from pvp_match_reservations
+                         where account_id=@account and expires_at>clock_timestamp())
+                or exists(select 1 from pvp_match_queue where account_id=@account and queue_status='queued'
+                         and (expires_at is null or expires_at>clock_timestamp()))
+                or exists(select 1 from pvp_match_players p join pvp_matches m on m.id=p.match_id
+                         where p.account_id=@account
+                           and (m.opponent_kind='human' or m.ai_fallback_account_id=@account)
+                           and (m.match_status in ('active','reconnect_grace')
+                                or (m.match_status='waiting' and exists(
+                                    select 1 from pvp_match_connections c where c.match_id=m.id
+                                      and c.account_id=p.account_id and c.connection_status='active'))))
+                or exists(select 1 from ai_challenge_attempts
+                         where account_id=@account and status in ('reserved','active'));
+            """, connection, transaction))
+        {
+            busy.Parameters.AddWithValue("account", account.Account.Id);
+            if (await busy.ExecuteScalarAsync(cancellationToken) is true)
+                throw new RunServiceException("battle_in_progress", "Finish the battle before abandoning a run.");
+        }
+
         const string abandonSql = """
             update draft_runs
             set losses = 3,

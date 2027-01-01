@@ -44,7 +44,7 @@ namespace UnityEngine.Networking
         public enum Result { Success,ConnectionError,ProtocolError,DataProcessingError }
         public static Action<UnityWebRequest> OnSend; public static int Sends;
         public UploadHandlerRaw uploadHandler; public DownloadHandlerBuffer downloadHandler;
-        public int timeout; public long responseCode; public Result result; public string error;
+        public int timeout; public int redirectLimit = 32; public long responseCode; public Result result; public string error;
         public string Url, Verb; public Operation operation = new();
         public UnityWebRequest(string url,string verb){Url=url;Verb=verb;}
         public static string EscapeURL(string value)=>Uri.EscapeDataString(value);

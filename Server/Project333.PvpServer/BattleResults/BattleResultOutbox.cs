@@ -41,6 +41,9 @@ public sealed class BattleResultOutbox : BackgroundService
         if (_store.IsConfigured) Directory.CreateDirectory(DirectoryPath);
     }
 
+    public bool HasPendingResult(Guid accountId) =>
+        _pending.Values.Any(result => result.Runs.Any(run => Guid.Parse(run.AccountId) == accountId));
+
     public void Capture(BattleResult result)
     {
         if (!_store.IsConfigured) return;
@@ -99,7 +102,24 @@ public sealed class BattleResultOutbox : BackgroundService
                 WriteJournal(result);
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeout.CancelAfter(TimeSpan.FromSeconds(10));
-                var applied = await _store.ApplyAsync(result, timeout.Token);
+                bool applied;
+                try { applied = await _store.ApplyAsync(result, timeout.Token); }
+                catch (Exception conflict) when (conflict is BattleResultConflictException or
+                    Project333.PvpServer.Runs.RunServiceException { Code: "run_result_not_recorded" })
+                {
+                    // Move before dropping memory state. If this fails, the normal backoff
+                    // and startup guard must keep protecting the only durable copy.
+                    lock (_journalGate)
+                    {
+                        var directory = Path.Combine(DirectoryPath, "quarantine");
+                        Directory.CreateDirectory(directory);
+                        File.Move(JournalPath(resultId), Path.Combine(directory, $"{resultId:N}-{Guid.NewGuid():N}.json"));
+                        _pending.TryRemove(resultId, out _);
+                        _failures.Remove(resultId);
+                    }
+                    _logger.LogCritical(conflict, "Battle result {ResultId} quarantined for manual review; no reward applied.", resultId);
+                    return false;
+                }
                 lock (_journalGate) { File.Delete(JournalPath(resultId)); }
                 _pending.TryRemove(resultId, out _);
                 _failures.Remove(resultId);
@@ -125,12 +145,15 @@ public sealed class BattleResultOutbox : BackgroundService
         {
             try
             {
-                var result = JsonSerializer.Deserialize<BattleResult>(File.ReadAllText(path))?.ValidatedCopy()
-                    ?? throw new InvalidOperationException("Empty result journal.");
-                if (Path.GetFileName(path) != result.ResultId.ToString("N") + ".json")
-                    throw new InvalidOperationException("Result journal filename does not match its ID.");
-                var held = _pending.GetOrAdd(result.ResultId, result);
-                if (held.ToJson() != result.ToJson()) throw new InvalidOperationException("Conflicting pending result.");
+                lock (_journalGate)
+                {
+                    var result = JsonSerializer.Deserialize<BattleResult>(File.ReadAllText(path))?.ValidatedCopy()
+                        ?? throw new InvalidOperationException("Empty result journal.");
+                    if (Path.GetFileName(path) != result.ResultId.ToString("N") + ".json")
+                        throw new InvalidOperationException("Result journal filename does not match its ID.");
+                    var held = _pending.GetOrAdd(result.ResultId, result);
+                    if (held.ToJson() != result.ToJson()) throw new InvalidOperationException("Conflicting pending result.");
+                }
             }
             catch (FileNotFoundException) { } // Another delivery may have just committed it.
             catch (Exception ex) { _logger.LogError(ex, "Result journal {File} could not be loaded; preserved for repair.", Path.GetFileName(path)); }

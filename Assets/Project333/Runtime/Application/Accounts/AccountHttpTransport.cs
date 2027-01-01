@@ -19,6 +19,69 @@ namespace Project333.Runtime.Application.Accounts
     internal static class AccountHttpTransport
     {
         internal const int TimeoutSeconds = 20;
+        internal const string OfficialReleaseHost = "api.after333.com";
+
+        internal static bool EnforceReleaseEndpointPin
+        {
+            get
+            {
+#if UNITY_5_3_OR_NEWER && !UNITY_EDITOR && !DEVELOPMENT_BUILD
+                return true;
+#else
+                return false;
+#endif
+            }
+        }
+
+        internal static bool IsAllowedRequestUrl(string url, bool enforceReleasePin)
+        {
+            if (string.IsNullOrWhiteSpace(url) ||
+                !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri))
+            {
+                return false;
+            }
+
+            if (!string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Fragment))
+            {
+                return false;
+            }
+
+            var isHttps = string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase);
+            var isHttp = string.Equals(uri.Scheme, "http", StringComparison.OrdinalIgnoreCase);
+            if (!isHttps && !isHttp)
+            {
+                return false;
+            }
+
+            if (!enforceReleasePin)
+            {
+                return true;
+            }
+
+            return isHttps &&
+                   string.Equals(uri.Host, OfficialReleaseHost, StringComparison.OrdinalIgnoreCase) &&
+                   uri.IsDefaultPort;
+        }
+
+        internal static void ValidateRequestBeforeSend(UnityWebRequest request, bool enforceReleasePin)
+        {
+            if (request == null)
+            {
+                throw new ArgumentNullException(nameof(request));
+            }
+
+            if (!IsAllowedRequestUrl(request.url, enforceReleasePin))
+            {
+                throw new InvalidOperationException(
+                    enforceReleasePin
+                        ? "Release builds only allow HTTPS requests to the official 33OR3 server."
+                        : "Request target URL is not a valid HTTP/HTTPS endpoint.");
+            }
+
+            // Never follow HTTP redirects automatically: a 3xx response must not forward
+            // Authorization or refresh credentials to another host or downgraded scheme.
+            request.redirectLimit = 0;
+        }
 
         internal static bool IsSessionReplacedResponse(string body)
         {
@@ -40,6 +103,7 @@ namespace Project333.Runtime.Application.Accounts
         {
             cancellationToken.ThrowIfCancellationRequested();
             TutorialRuntimeIsolation.ThrowIfActive();
+            ValidateRequestBeforeSend(request, EnforceReleaseEndpointPin);
             var authorization = request.GetRequestHeader("Authorization");
             var sessionToken = authorization != null && authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
                 ? authorization.Substring(7) : string.Empty;

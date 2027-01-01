@@ -12,8 +12,64 @@ namespace Project333.Runtime.Application.Online
     {
         private const int ReceiveBufferSize = 8192;
         private const string ClientVersionHeaderName = "X-Project333-Client-Version";
+        private const string OfficialReleaseHost = "api.after333.com";
+        private const string OfficialBattlePath = "/battle";
         private static readonly TimeSpan KeepAliveInterval = TimeSpan.FromSeconds(5);
         private static readonly TimeSpan DisconnectCloseTimeout = TimeSpan.FromMilliseconds(1500);
+
+        public static bool EnforceReleaseEndpointPin
+        {
+            get
+            {
+#if UNITY_5_3_OR_NEWER && !UNITY_EDITOR && !DEVELOPMENT_BUILD
+                return true;
+#else
+                return false;
+#endif
+            }
+        }
+
+        public static bool IsAllowedEndpoint(Uri serverUri, bool enforceReleasePin)
+        {
+            if (serverUri == null || !serverUri.IsAbsoluteUri)
+            {
+                return false;
+            }
+
+            if (!string.IsNullOrEmpty(serverUri.UserInfo) || !string.IsNullOrEmpty(serverUri.Fragment))
+            {
+                return false;
+            }
+
+            var isWss = string.Equals(serverUri.Scheme, "wss", StringComparison.OrdinalIgnoreCase);
+            var isWs = string.Equals(serverUri.Scheme, "ws", StringComparison.OrdinalIgnoreCase);
+            if (!isWss && !isWs)
+            {
+                return false;
+            }
+
+            if (!enforceReleasePin)
+            {
+                return true;
+            }
+
+            return isWss &&
+                   string.Equals(serverUri.Host, OfficialReleaseHost, StringComparison.OrdinalIgnoreCase) &&
+                   serverUri.IsDefaultPort &&
+                   string.Equals(serverUri.AbsolutePath.TrimEnd('/'), OfficialBattlePath, StringComparison.OrdinalIgnoreCase) &&
+                   string.IsNullOrEmpty(serverUri.Query);
+        }
+
+        public static void ValidateEndpoint(Uri serverUri, bool enforceReleasePin)
+        {
+            if (!IsAllowedEndpoint(serverUri, enforceReleasePin))
+            {
+                throw new InvalidOperationException(
+                    enforceReleasePin
+                        ? "Release builds only allow WSS battle connections to the official 33OR3 server."
+                        : "Battle WebSocket URL must be an absolute ws:// or wss:// endpoint.");
+            }
+        }
 
         private readonly Uri _serverUri;
         private readonly string _clientVersion;
@@ -32,7 +88,13 @@ namespace Project333.Runtime.Application.Online
                 throw new ArgumentException("Server URL must not be empty.", nameof(serverUrl));
             }
 
-            _serverUri = new Uri(serverUrl, UriKind.Absolute);
+            if (!Uri.TryCreate(serverUrl.Trim(), UriKind.Absolute, out var parsedUri))
+            {
+                throw new ArgumentException("Server URL must be an absolute URI.", nameof(serverUrl));
+            }
+
+            ValidateEndpoint(parsedUri, EnforceReleaseEndpointPin);
+            _serverUri = parsedUri;
             _clientVersion = string.IsNullOrWhiteSpace(clientVersion) ? string.Empty : clientVersion.Trim();
         }
 
@@ -46,6 +108,7 @@ namespace Project333.Runtime.Application.Online
 
         public async Task ConnectAsync(CancellationToken cancellationToken = default)
         {
+            ValidateEndpoint(_serverUri, EnforceReleaseEndpointPin);
             if (IsConnected)
             {
                 return;

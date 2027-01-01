@@ -21,9 +21,9 @@ static class ResultDeliveryChecks
             a.AccountId.ToString(), a.RunId.ToString(), a.DeckId.ToString(), true) });
 
     public static async Task Run(NpgsqlConnection db, IConfiguration configuration, TestAccount a, TestAccount b,
-        Action<string> pass, CancellationToken ct)
+        Action<string> pass, Func<TestAccount, Task> rejectAbandon, CancellationToken ct)
     {
-        var store = new BattleResultStore(new DbConnectionFactory(configuration));
+        var store = new BattleResultStore(new DbConnectionFactory(configuration), security: new(LocalTools: true));
         var matchmaking = new PvpMatchmakingService(new DbConnectionFactory(configuration));
         var result = SoloWin(a) with
         {
@@ -36,6 +36,32 @@ static class ResultDeliveryChecks
         };
         await SetupMatch(result);
         var before = await Scores();
+        var strict = new BattleResultStore(new DbConnectionFactory(configuration));
+        await rejectAbandon(a); // DB-only active match, no in-memory session.
+        var noMatch = SoloWin(a);
+        var mismatch = result with { ResultId = Guid.NewGuid(), Runs = result.Runs.Take(1).ToArray() };
+        var wrongDeck = result with { ResultId = Guid.NewGuid(), Runs = new[] {
+            result.Runs[0] with { DeckId = b.DeckId.ToString() }, result.Runs[1] } };
+        var quarantine = NewDirectory("permanent-conflicts");
+        using (var pending = Outbox(strict, configuration, quarantine))
+        {
+            foreach (var invalid in new[] { noMatch, mismatch, wrongDeck }) pending.Capture(invalid);
+            Require(pending.HasPendingResult(a.AccountId), "Captured outcomes must block abandon.");
+        }
+        using (var restarted = Outbox(strict, configuration, quarantine))
+        {
+            await restarted.ReplayBeforeStartupCancellationAsync(ct);
+            await restarted.ReplayBeforeStartupCancellationAsync(ct);
+            Require(!restarted.HasPendingResult(a.AccountId), "Quarantined conflicts must not loop.");
+        }
+        var preserved = Directory.GetFiles(Path.Combine(quarantine, "quarantine"), "*.json");
+        Require(preserved.Length == 3 && await Scores() == before && await MatchState(result.MatchId) == "active",
+            "Conflicts must not change either participant or complete the real match.");
+        foreach (var invalid in new[] { noMatch, mismatch, wrongDeck })
+            Require(await Receipts(invalid.ResultId) == 0 && preserved.Any(p => File.ReadAllText(p) == invalid.ToJson()),
+                "Rejected result must retain its original journal without creating a receipt.");
+        pass("strict admission rejects missing matches, partial seats and mismatched decks; journals quarantined across restarts");
+
         // Force the second UPDATE to fail, after the first run UPDATE and receipt INSERT.
         var secondRun = result.Runs.OrderBy(r => r.RunId, StringComparer.Ordinal).Last().RunId;
         await Sql($"""
@@ -55,7 +81,7 @@ static class ResultDeliveryChecks
             Require(await MatchState(result.MatchId) == "active", "Failed run persistence must not complete the PVP match.");
         }
         finally { await Sql("drop trigger authority_fail_second_run on draft_runs; drop function authority_fail_second_run();"); }
-        Require(await store.ApplyAsync(result, ct), "Retry after transaction failure must succeed.");
+        Require(await strict.ApplyAsync(result, ct), "Retry after transaction failure must succeed.");
         Require(await MatchState(result.MatchId) == "completed", "Match and runs must commit together.");
         pass("second-player SQL failure rolls back both run updates and receipt; retry atomically completes runs and PVP match");
 
@@ -211,6 +237,32 @@ static class ResultDeliveryChecks
         }
         pass("hosted retry worker delivers without client activity; corrupt journal is retained and does not block valid results");
 
+        var closedRunResult = result with { MatchId = "closedRunResult-" + Guid.NewGuid().ToString("N"), ResultId = Guid.NewGuid() };
+        await SetupMatch(closedRunResult);
+        await Sql($"update draft_runs set status='completed', losses=3, ended_reason='losses_3', completed_at=now() where id='{b.RunId:D}';");
+        Require(await strict.ApplyAsync(closedRunResult, ct) && !await strict.ApplyAsync(closedRunResult, ct), "Legacy settlement replays safely.");
+        await using (var check = new NpgsqlCommand("""
+            select count(*) from battle_run_results where result_id=@id and run_id=@run and won;
+            """, db))
+        {
+            check.Parameters.AddWithValue("id", closedRunResult.ResultId);
+            check.Parameters.AddWithValue("run", a.RunId);
+            Require((long)(await check.ExecuteScalarAsync(ct))! == 1 && await MatchState(closedRunResult.MatchId) == "completed",
+                "Legacy closed run must not discard the peer win.");
+        }
+        pass("authoritative opponent still receives the win exactly once after a legacy abandon");
+
+        var terminal = SoloWin(b);
+        var terminalDirectory = NewDirectory("terminal-run");
+        using (var abandoned = Outbox(store, configuration, terminalDirectory))
+        {
+            abandoned.Capture(terminal);
+            await abandoned.ReplayBeforeStartupCancellationAsync(ct);
+            Require(await Receipts(terminal.ResultId) == 0 &&
+                File.ReadAllText(Directory.GetFiles(Path.Combine(terminalDirectory, "quarantine")).Single()) == terminal.ToJson(),
+                "A completed run conflict must be isolated with its payload intact.");
+        }
+
         async Task SetupMatch(BattleResult battle)
         {
             foreach (var r in battle.Runs)
@@ -263,7 +315,7 @@ static class ResultDeliveryChecks
             StringComparison.OrdinalIgnoreCase), "Replay must stay inside this synthetic DB's artifact directory.");
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         { [DbConnectionFactory.ConnectionStringKey] = connectionString, ["PROJECT333_BATTLE_RESULT_OUTBOX_DIR"] = path }).Build();
-        using var outbox = new BattleResultOutbox(new BattleResultStore(new DbConnectionFactory(configuration)),
+        using var outbox = new BattleResultOutbox(new BattleResultStore(new DbConnectionFactory(configuration), security: new(LocalTools: true)),
             configuration, NullLogger<BattleResultOutbox>.Instance);
         await outbox.RetryPendingAsync(ct);
         Require(!Directory.EnumerateFiles(path, "*.json").Any(), "Child replay must acknowledge every expected valid result.");

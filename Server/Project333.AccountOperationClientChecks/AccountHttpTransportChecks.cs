@@ -30,8 +30,8 @@ internal static class AccountHttpTransportChecks
             using var request = new UnityWebRequest("http://synthetic.invalid", "GET");
             UnityWebRequest.OnSend = r => { r.result = result; r.responseCode = result == UnityWebRequest.Result.Success ? 200 : 409; };
             await AccountHttpTransport.SendAsync(request, default);
-            Require(request.timeout == 20 && request.result == result && request.AbortCount == 0 && request.SendCount == 1,
-                "Completed HTTP responses must retain their result and caller-specific handling.");
+            Require(request.timeout == 20 && request.redirectLimit == 0 && request.result == result && request.AbortCount == 0 && request.SendCount == 1,
+                "Completed HTTP responses must disable redirects and retain their result and caller-specific handling.");
         }
         Console.WriteLine("PASS: success/business-error responses retain their original handling");
 

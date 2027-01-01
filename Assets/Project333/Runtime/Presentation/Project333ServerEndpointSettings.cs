@@ -13,53 +13,189 @@ namespace Project333.Runtime.Presentation
         // Keep the original constants for compatibility with existing scene builders and tools.
         public const string DefaultHttpUrl = LocalHttpUrl;
         public const string DefaultBattleWebSocketUrl = LocalBattleWebSocketUrl;
+        public const string OfficialServerHost = "api.after333.com";
+        public const string OfficialBattleWebSocketPath = "/battle";
         public const string HttpUrlPlayerPrefsKey = "Project333.Server.HttpUrl";
         public const string BattleWebSocketUrlPlayerPrefsKey = "Project333.Server.BattleWebSocketUrl";
 
+        public static bool AllowsDevelopmentEndpointOverrides
+        {
+            get
+            {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                return true;
+#else
+                return false;
+#endif
+            }
+        }
+
+        public static bool IsReleaseBuildEndpointLocked => !AllowsDevelopmentEndpointOverrides;
+
         public static string ResolveHttpUrl(string inspectorUrl)
         {
-            var commandLineUrl = Project333ClientProfile.GetServerUrlOverride();
-            if (!string.IsNullOrWhiteSpace(commandLineUrl))
+            if (!AllowsDevelopmentEndpointOverrides)
             {
-                return NormalizeHttpUrl(commandLineUrl);
+                return PublicHttpUrl;
             }
 
-            var overrideUrl = PlayerPrefs.GetString(ScopedKey(HttpUrlPlayerPrefsKey), string.Empty);
-            if (!string.IsNullOrWhiteSpace(overrideUrl))
+            return ResolveHttpUrl(
+                inspectorUrl,
+                allowOverrides: true,
+                isEditor: UsesEditorDefaults,
+                commandLineOverride: Project333ClientProfile.GetServerUrlOverride(allowOverrides: true),
+                savedPlayerPrefsOverride: PlayerPrefs.GetString(ScopedKey(HttpUrlPlayerPrefsKey), string.Empty));
+        }
+
+        public static string ResolveHttpUrl(
+            string inspectorUrl,
+            bool allowOverrides,
+            bool isEditor,
+            string commandLineOverride,
+            string savedPlayerPrefsOverride)
+        {
+            if (!allowOverrides)
             {
-                return NormalizeHttpUrl(overrideUrl);
+                return PublicHttpUrl;
             }
 
-            return ResolveEnvironmentHttpUrl(inspectorUrl, UsesEditorDefaults);
+            if (!string.IsNullOrWhiteSpace(commandLineOverride))
+            {
+                return NormalizeHttpUrl(commandLineOverride);
+            }
+
+            if (!string.IsNullOrWhiteSpace(savedPlayerPrefsOverride))
+            {
+                return NormalizeHttpUrl(savedPlayerPrefsOverride);
+            }
+
+            return ResolveEnvironmentHttpUrl(inspectorUrl, isEditor);
         }
 
         public static string ResolveBattleWebSocketUrl(string inspectorUrl)
         {
-            var commandLineUrl = Project333ClientProfile.GetBattleWebSocketUrlOverride();
-            if (!string.IsNullOrWhiteSpace(commandLineUrl))
+            if (!AllowsDevelopmentEndpointOverrides)
             {
-                return NormalizeBattleWebSocketUrl(commandLineUrl);
+                return PublicBattleWebSocketUrl;
             }
 
-            var commandLineHttpUrl = Project333ClientProfile.GetServerUrlOverride();
-            if (!string.IsNullOrWhiteSpace(commandLineHttpUrl))
+            return ResolveBattleWebSocketUrl(
+                inspectorUrl,
+                allowOverrides: true,
+                isEditor: UsesEditorDefaults,
+                commandLineWebSocketOverride: Project333ClientProfile.GetBattleWebSocketUrlOverride(allowOverrides: true),
+                commandLineHttpOverride: Project333ClientProfile.GetServerUrlOverride(allowOverrides: true),
+                savedWebSocketOverride: PlayerPrefs.GetString(ScopedKey(BattleWebSocketUrlPlayerPrefsKey), string.Empty),
+                savedHttpOverride: PlayerPrefs.GetString(ScopedKey(HttpUrlPlayerPrefsKey), string.Empty));
+        }
+
+        public static string ResolveBattleWebSocketUrl(
+            string inspectorUrl,
+            bool allowOverrides,
+            bool isEditor,
+            string commandLineWebSocketOverride,
+            string commandLineHttpOverride,
+            string savedWebSocketOverride,
+            string savedHttpOverride)
+        {
+            if (!allowOverrides)
             {
-                return DeriveBattleWebSocketUrl(commandLineHttpUrl);
+                return PublicBattleWebSocketUrl;
             }
 
-            var overrideUrl = PlayerPrefs.GetString(ScopedKey(BattleWebSocketUrlPlayerPrefsKey), string.Empty);
-            if (!string.IsNullOrWhiteSpace(overrideUrl))
+            if (!string.IsNullOrWhiteSpace(commandLineWebSocketOverride))
             {
-                return NormalizeBattleWebSocketUrl(overrideUrl);
+                return NormalizeBattleWebSocketUrl(commandLineWebSocketOverride);
             }
 
-            var httpOverrideUrl = PlayerPrefs.GetString(ScopedKey(HttpUrlPlayerPrefsKey), string.Empty);
-            if (!string.IsNullOrWhiteSpace(httpOverrideUrl))
+            if (!string.IsNullOrWhiteSpace(commandLineHttpOverride))
             {
-                return DeriveBattleWebSocketUrl(httpOverrideUrl);
+                return DeriveBattleWebSocketUrl(commandLineHttpOverride);
             }
 
-            return ResolveEnvironmentBattleWebSocketUrl(inspectorUrl, UsesEditorDefaults);
+            if (!string.IsNullOrWhiteSpace(savedWebSocketOverride))
+            {
+                return NormalizeBattleWebSocketUrl(savedWebSocketOverride);
+            }
+
+            if (!string.IsNullOrWhiteSpace(savedHttpOverride))
+            {
+                return DeriveBattleWebSocketUrl(savedHttpOverride);
+            }
+
+            return ResolveEnvironmentBattleWebSocketUrl(inspectorUrl, isEditor);
+        }
+
+        public static bool IsAllowedHttpEndpoint(string requestUrl)
+        {
+            return IsAllowedHttpEndpoint(requestUrl, IsReleaseBuildEndpointLocked);
+        }
+
+        public static bool IsAllowedHttpEndpoint(string requestUrl, bool enforceReleasePin)
+        {
+            if (string.IsNullOrWhiteSpace(requestUrl) ||
+                !System.Uri.TryCreate(requestUrl.Trim(), System.UriKind.Absolute, out var uri))
+            {
+                return false;
+            }
+
+            if (!string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Fragment))
+            {
+                return false;
+            }
+
+            var isHttps = string.Equals(uri.Scheme, "https", System.StringComparison.OrdinalIgnoreCase);
+            var isHttp = string.Equals(uri.Scheme, "http", System.StringComparison.OrdinalIgnoreCase);
+            if (!isHttps && !isHttp)
+            {
+                return false;
+            }
+
+            if (!enforceReleasePin)
+            {
+                return true;
+            }
+
+            return isHttps &&
+                   string.Equals(uri.Host, OfficialServerHost, System.StringComparison.OrdinalIgnoreCase) &&
+                   uri.IsDefaultPort;
+        }
+
+        public static bool IsAllowedBattleWebSocketEndpoint(string requestUrl)
+        {
+            return IsAllowedBattleWebSocketEndpoint(requestUrl, IsReleaseBuildEndpointLocked);
+        }
+
+        public static bool IsAllowedBattleWebSocketEndpoint(string requestUrl, bool enforceReleasePin)
+        {
+            if (string.IsNullOrWhiteSpace(requestUrl) ||
+                !System.Uri.TryCreate(requestUrl.Trim(), System.UriKind.Absolute, out var uri))
+            {
+                return false;
+            }
+
+            if (!string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Fragment))
+            {
+                return false;
+            }
+
+            var isWss = string.Equals(uri.Scheme, "wss", System.StringComparison.OrdinalIgnoreCase);
+            var isWs = string.Equals(uri.Scheme, "ws", System.StringComparison.OrdinalIgnoreCase);
+            if (!isWss && !isWs)
+            {
+                return false;
+            }
+
+            if (!enforceReleasePin)
+            {
+                return true;
+            }
+
+            return isWss &&
+                   string.Equals(uri.Host, OfficialServerHost, System.StringComparison.OrdinalIgnoreCase) &&
+                   uri.IsDefaultPort &&
+                   string.Equals(uri.AbsolutePath.TrimEnd('/'), OfficialBattleWebSocketPath, System.StringComparison.OrdinalIgnoreCase) &&
+                   string.IsNullOrEmpty(uri.Query);
         }
 
         public static string ResolveEnvironmentHttpUrl(string inspectorUrl, bool isEditor)
@@ -92,6 +228,11 @@ namespace Project333.Runtime.Presentation
 
         public static void SaveHttpUrlOverride(string httpUrl)
         {
+            if (!AllowsDevelopmentEndpointOverrides)
+            {
+                return;
+            }
+
             if (string.IsNullOrWhiteSpace(httpUrl))
             {
                 PlayerPrefs.DeleteKey(ScopedKey(HttpUrlPlayerPrefsKey));
@@ -106,6 +247,11 @@ namespace Project333.Runtime.Presentation
 
         public static void SaveBattleWebSocketUrlOverride(string webSocketUrl)
         {
+            if (!AllowsDevelopmentEndpointOverrides)
+            {
+                return;
+            }
+
             if (string.IsNullOrWhiteSpace(webSocketUrl))
             {
                 PlayerPrefs.DeleteKey(ScopedKey(BattleWebSocketUrlPlayerPrefsKey));
@@ -120,6 +266,11 @@ namespace Project333.Runtime.Presentation
 
         public static void ClearOverrides()
         {
+            if (!AllowsDevelopmentEndpointOverrides)
+            {
+                return;
+            }
+
             PlayerPrefs.DeleteKey(ScopedKey(HttpUrlPlayerPrefsKey));
             PlayerPrefs.DeleteKey(ScopedKey(BattleWebSocketUrlPlayerPrefsKey));
             PlayerPrefs.Save();

@@ -85,7 +85,7 @@ if ([string]::IsNullOrWhiteSpace($attempt.attemptId) -or
 }
 
 $eventId = [Guid]::NewGuid().ToString("N")
-$timestamp = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds().ToString(
+$timestamp = [DateTimeOffset]::UtcNow.ToString("yyyyMMddHHmm",
     [System.Globalization.CultureInfo]::InvariantCulture)
 $rewardCount = [int]$attempt.rewardTicketCount
 $signaturePayload = "$timestamp$eventId$providerUserId$rewardCount$PrivateKey"

@@ -298,7 +298,8 @@ internal static class AnomalyObservationChecks
                 summary.Counts["duplicate_or_retry"] == 2 && summary.Counts["daily_limit_or_cooldown"] == 1);
 
         sink.Clear();
-        svc.RecordRewardedAdCallback(null, "invalid_callback_signature", rewardGranted: false);
+        for (int i = 0; i < 50; i++)
+            svc.RecordRewardedAdCallback(null, "invalid_callback_signature", rewardGranted: false);
         svc.RecordRewardedAdCallback(acc, "placement_mismatch", rewardGranted: false);
         await svc.FlushAsync(ct);
         Require(sink.Events.Count(e => e.EventName == "rewarded_ad_rejection_observed") == 2);
@@ -476,7 +477,7 @@ internal static class AnomalyObservationChecks
             await seedRun.ExecuteNonQueryAsync(ct);
         }
 
-        var store = new BattleResultStore(dbFactory, observer);
+        var store = new BattleResultStore(dbFactory, observer, security: new(LocalTools: true));
         var battleResult = new BattleResult(
             Guid.NewGuid(),
             "inv_match_" + runId.ToString("N")[..8],

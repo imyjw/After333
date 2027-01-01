@@ -363,13 +363,9 @@ public sealed partial class BattleSession
             ResetTurnTimerLocked();
 
             var opponentLabel = UseServerAiOpponent ? "server AI" : "human player";
-            var metadataSummary = FormatSeatMetadataSummary();
             if (selectedAiDeck != null)
-            {
                 _serverAiDeckId = selectedAiDeck.Id;
-                metadataSummary += $"AI deck: {selectedAiDeck.Id}. ";
-            }
-            message = $"Battle started in match {MatchId}. Opponent is {opponentLabel}. PlayerA deck cards: {playerDeckCardIds.Count}. Opponent deck cards: {opponentDeckCardIds.Count}. {metadataSummary}Random first player: {FormatRuntimeSeat(firstPlayerId)}.";
+            message = $"Battle started in match {MatchId}. Opponent is {opponentLabel}. PlayerA deck cards: {playerDeckCardIds.Count}. Opponent deck cards: {opponentDeckCardIds.Count}. Random first player: {FormatRuntimeSeat(firstPlayerId)}.";
             return true;
         }
     }
@@ -6230,21 +6226,9 @@ public sealed partial class BattleSession
 
     private static string FormatConnection(BattleClientConnection connection)
     {
-        var identity = string.IsNullOrWhiteSpace(connection.DisplayName)
-            ? connection.PlayerToken
-            : connection.DisplayName;
-        if (string.IsNullOrWhiteSpace(identity))
-        {
-            identity = string.IsNullOrWhiteSpace(connection.AccountId)
-                ? "unknown-token"
-                : connection.AccountId;
-        }
-
-        var seatLabel = connection.AssignedOnlineSeatId == OnlineBattleSeatId.None
+        return connection.AssignedOnlineSeatId == OnlineBattleSeatId.None
             ? connection.AssignedSeatId.ToString()
             : connection.AssignedOnlineSeatId.ToString();
-
-        return $"{identity}/{seatLabel} ({connection.ConnectionId})";
     }
 
     private static string GetReconnectIdentityKey(BattleClientConnection connection)
@@ -6300,28 +6284,6 @@ public sealed partial class BattleSession
             connection.HasAssignedSeat, connection.IsOpen);
     }
 
-    private string FormatSeatMetadataSummary()
-    {
-        if (_seatMetadata.Count == 0)
-        {
-            return string.Empty;
-        }
-
-        var parts = SeatOrder
-            .Where(seatId => _seatMetadata.TryGetValue(seatId, out var metadata) &&
-                             (!string.IsNullOrWhiteSpace(metadata.RunId) ||
-                              !string.IsNullOrWhiteSpace(metadata.DeckId)))
-            .Select(seatId =>
-            {
-                var metadata = _seatMetadata[seatId];
-                var runId = string.IsNullOrWhiteSpace(metadata.RunId) ? "-" : metadata.RunId;
-                var deckId = string.IsNullOrWhiteSpace(metadata.DeckId) ? "-" : metadata.DeckId;
-                return $"{seatId} run={runId} deck={deckId}";
-            })
-            .ToList();
-
-        return parts.Count == 0 ? string.Empty : $"Metadata: {string.Join("; ", parts)}. ";
-    }
 }
 
 public sealed record BattleDisconnect(bool Reserved, OnlineBattleEnvelope? Envelope,

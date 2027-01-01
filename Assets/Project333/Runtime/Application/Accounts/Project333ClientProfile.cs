@@ -41,8 +41,30 @@ namespace Project333.Runtime.Application.Accounts
                 : baseKey;
         }
 
+        public static bool AllowsEndpointOverrides
+        {
+            get
+            {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                return true;
+#else
+                return false;
+#endif
+            }
+        }
+
         public static string GetServerUrlOverride()
         {
+            return GetServerUrlOverride(AllowsEndpointOverrides);
+        }
+
+        public static string GetServerUrlOverride(bool allowOverrides)
+        {
+            if (!allowOverrides)
+            {
+                return string.Empty;
+            }
+
             return GetOptionValue(
                 ServerUrlEnvironmentVariable,
                 "-project333ServerUrl",
@@ -51,6 +73,16 @@ namespace Project333.Runtime.Application.Accounts
 
         public static string GetBattleWebSocketUrlOverride()
         {
+            return GetBattleWebSocketUrlOverride(AllowsEndpointOverrides);
+        }
+
+        public static string GetBattleWebSocketUrlOverride(bool allowOverrides)
+        {
+            if (!allowOverrides)
+            {
+                return string.Empty;
+            }
+
             return GetOptionValue(
                 BattleWebSocketUrlEnvironmentVariable,
                 "-project333BattleWebSocketUrl",

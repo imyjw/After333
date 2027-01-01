@@ -10,6 +10,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Compile Include="RunAuthorityChecks.cs" />
     <Compile Include="SecurityPolicyChecks.cs" />
+    <Compile Include="RewardCallbackChecks.cs" />
     <Compile Include="AnomalyObservationChecks.cs" />
     <Compile Include="PlayIntegrityObservationChecks.cs" />
     <Compile Include="ServerRestartCancellationChecks.cs" />

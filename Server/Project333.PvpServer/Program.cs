@@ -75,6 +75,9 @@ builder.WebHost.ConfigureKestrel(options =>
     options.Limits.MaxRequestBodySize = 256 * 1024;
 });
 var battleAccounts = new BattleAccountConnections(battleLimits.MaxConnectionsPerAccount);
+var pendingSockets = new IngressGate(battleLimits.PendingGlobal, battleLimits.PendingPerAddress);
+var callbacks = CallbackIngress.FromConfiguration(builder.Configuration);
+builder.Services.AddHostedService(_ => callbacks);
 builder.Services.AddSingleton<DbConnectionFactory>();
 builder.Services.AddSingleton<AuthTokenService>();
 builder.Services.AddSingleton<GoogleIdentityTokenValidator>();
@@ -111,11 +114,7 @@ builder.Services.AddHostedService(provider => provider.GetRequiredService<PlayIn
 builder.Services.AddSingleton<IBattleResultStore, BattleResultStore>();
 builder.Services.AddSingleton<BattleResultOutbox>();
 builder.Services.AddHostedService(provider => provider.GetRequiredService<BattleResultOutbox>());
-builder.Services.Configure<ForwardedHeadersOptions>(options =>
-{
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    options.ForwardLimit = 1;
-});
+builder.Services.Configure<ForwardedHeadersOptions>(IngressGate.ConfigureProxy);
 builder.Services.AddRateLimiter(options =>
     Project333RateLimiting.Configure(options, rateLimitSettings));
 builder.WebHost.UseUrls(listenUrl);
@@ -126,6 +125,8 @@ builder.Logging.AddSimpleConsole(options =>
     options.TimestampFormat = "HH:mm:ss ";
 });
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
+// Hosting request-start traces include the callback URI (including its query).
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 builder.Logging.AddFilter("Microsoft.Hosting.Lifetime", LogLevel.Information);
 
 try
@@ -219,36 +220,18 @@ app.MapGet("/server/status", async (
                (!databaseStatus.Configured ||
                 string.Equals(databaseStatus.Status, "Ok", StringComparison.OrdinalIgnoreCase));
 
-    return Results.Json(new
-    {
-        Name = "33OR3 PvP Server",
-        Status = isOk ? "Ok" : "Degraded",
-        ServerTimeUtc = DateTimeOffset.UtcNow.ToString("O"),
-        Version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "unknown",
-        Environment = app.Environment.EnvironmentName,
-        ListenUrl = security.LocalTools ? listenUrl : null,
-        PublicUrl = publicServerUrl,
-        Endpoints = new
-        {
-            Health = "/health",
-            ServerStatus = "/server/status",
-            BattleWebSocket = "/battle",
-            Sessions = security.LocalTools ? "/sessions" : null,
-            DatabaseHealth = security.LocalTools ? "/health/db" : null,
-            GameIdRegister = security.LocalTools ? "/auth/register" : null,
-            GameIdLogin = security.LocalTools ? "/auth/login" : null,
-            RefreshLogin = "/auth/refresh",
-            Logout = "/auth/logout",
-            GoogleDesktopTokenExchange = "/auth/google/desktop-token",
-            GoogleLogin = "/auth/google",
-            RewardedAdAttempt = "/ads/rewarded-ticket/attempt",
-            LevelPlayRewardCallback = "/ads/levelplay/rewarded-callback"
-        },
-        Database = databaseStatus,
-        Cards = cardDatabaseStatus,
-        Notice = serverNoticeProvider.GetActiveNotice(DateTimeOffset.UtcNow)?.ToStatusDto(),
-        Legal = guestAuthService.LegalDocuments.ToStatusDto(),
-        Deployment = GetDeploymentStatus(
+    var statusInput = new ServerStatusInput(
+        IsOk: isOk,
+        ServerTimeUtc: DateTimeOffset.UtcNow,
+        AssemblyVersion: System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "unknown",
+        EnvironmentName: app.Environment.EnvironmentName,
+        ListenUrl: listenUrl,
+        PublicUrl: publicServerUrl,
+        Database: databaseStatus,
+        Cards: cardDatabaseStatus,
+        Notice: serverNoticeProvider.GetActiveNotice(DateTimeOffset.UtcNow)?.ToStatusDto(),
+        Legal: guestAuthService.LegalDocuments.ToStatusDto(),
+        Deployment: GetDeploymentStatus(
             builder.Configuration,
             app.Environment,
             listenUrl,
@@ -256,78 +239,38 @@ app.MapGet("/server/status", async (
             databaseStatus,
             cardDatabaseStatus,
             rateLimitSettings),
-        Audit = new
-        {
-            auditLogService.Enabled,
-            LogDirectory = security.LocalTools ? auditLogService.LogDirectory : null,
-            auditLogService.RetentionDays
-        },
-        AnomalyObservation = new
-        {
-            anomalyObserver.Enabled,
-            anomalyObserver.Settings.RetentionDays,
-            Mode = "observe_only"
-        },
-        AppIntegrity = new
-        {
-            Enabled = playIntegrityObserver.IsEnabled,
-            Mode = playIntegrityObserver.Settings.Mode,
-            Provider = "google_play_integrity_standard",
-            CloudProjectNumber = playIntegrityObserver.IsEnabled && playIntegrityObserver.Settings.CloudProjectNumber.HasValue
-                ? playIntegrityObserver.Settings.CloudProjectNumber.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                : null
-        },
-        PvP = new
-        {
-            ReconnectGraceSeconds = (int)Math.Ceiling(disconnectReconnectGracePeriod.TotalSeconds),
-            StartupRecoveryEnabled = false, // Legacy diagnostic field: interrupted battles are canceled.
-            InterruptedBattlePolicy = "cancel_without_result",
-            VerboseTransportLogsEnabled = ShouldLogVerboseTransport()
-        },
-        BattleModes = new
-        {
-            MatchmakingAiWaitSeconds = (int)matchmakingAiWait.TotalSeconds,
-            AiChallengeRunLimit = AiChallengeService.RunLimit,
-            AiChallengeWinResourceGold = AiChallengeService.WinResourceGold,
-            AiChallengeAttemptScope = "run",
-            AiChallengeRefundOnServerCancellation = true
-        },
-        ClientCompatibility = new
-        {
-            RequiredClientVersion = builder.Configuration["PROJECT333_REQUIRED_CLIENT_VERSION"] ?? string.Empty,
-            RecommendedClientVersion = builder.Configuration["PROJECT333_RECOMMENDED_CLIENT_VERSION"] ?? string.Empty,
-            CardDefinitionVersion = builder.Configuration["PROJECT333_CARD_DEFINITION_VERSION"] ?? string.Empty,
-            VersionEnforcementEnabled = IsClientVersionEnforced(builder.Configuration)
-        },
-        Authentication = new
-        {
-            Google = new
-            {
-                Configured = guestAuthService.IsGoogleAuthConfigured,
-                AcceptedClientIdCount = guestAuthService.GoogleAcceptedClientIdCount,
-                DesktopCodeExchangeConfigured = googleDesktopCodeExchanger.IsConfigured
-            }
-        },
-        RewardedAds = new
-        {
-            Provider = RewardedAdService.ProviderName,
-            CallbackConfigured = rewardedAdService.IsCallbackConfigured,
-            AppKeyConfigured = rewardedAdService.IsAppKeyConfigured,
-            rewardedAdService.PlacementName,
-            rewardedAdService.RewardTicketCount,
-            rewardedAdService.DailyLimit,
-            rewardedAdService.CooldownSeconds
-        },
-        RateLimits = new
-        {
-            rateLimitSettings.Enabled,
-            rateLimitSettings.WindowSeconds,
-            rateLimitSettings.AuthPermitLimit,
-            rateLimitSettings.AccountApiPermitLimit,
-            rateLimitSettings.BattleConnectPermitLimit,
-            PartitionKey = "client_ip_and_verified_account"
-        }
-    }, jsonOptions);
+        AuditEnabled: auditLogService.Enabled,
+        AuditLogDirectory: auditLogService.LogDirectory,
+        AuditRetentionDays: auditLogService.RetentionDays,
+        AnomalyObservationEnabled: anomalyObserver.Enabled,
+        AnomalyObservationRetentionDays: anomalyObserver.Settings.RetentionDays,
+        AppIntegrityEnabled: playIntegrityObserver.IsEnabled,
+        AppIntegrityMode: playIntegrityObserver.Settings.Mode,
+        AppIntegrityCloudProjectNumber: playIntegrityObserver.Settings.CloudProjectNumber,
+        PvpReconnectGraceSeconds: (int)Math.Ceiling(disconnectReconnectGracePeriod.TotalSeconds),
+        VerboseTransportLogsEnabled: ShouldLogVerboseTransport(),
+        MatchmakingAiWaitSeconds: (int)matchmakingAiWait.TotalSeconds,
+        AiChallengeRunLimit: AiChallengeService.RunLimit,
+        AiChallengeWinResourceGold: AiChallengeService.WinResourceGold,
+        RequiredClientVersion: builder.Configuration["PROJECT333_REQUIRED_CLIENT_VERSION"] ?? string.Empty,
+        RecommendedClientVersion: builder.Configuration["PROJECT333_RECOMMENDED_CLIENT_VERSION"] ?? string.Empty,
+        CardDefinitionVersion: builder.Configuration["PROJECT333_CARD_DEFINITION_VERSION"] ?? string.Empty,
+        VersionEnforcementEnabled: IsClientVersionEnforced(builder.Configuration),
+        GoogleAuthConfigured: guestAuthService.IsGoogleAuthConfigured,
+        GoogleAcceptedClientIdCount: guestAuthService.GoogleAcceptedClientIdCount,
+        GoogleDesktopCodeExchangeConfigured: googleDesktopCodeExchanger.IsConfigured,
+        RewardedAdProvider: RewardedAdService.ProviderName,
+        RewardedAdCallbackConfigured: rewardedAdService.IsCallbackConfigured,
+        RewardedAdAppKeyConfigured: rewardedAdService.IsAppKeyConfigured,
+        RewardedAdPlacementName: rewardedAdService.PlacementName,
+        RewardedAdTicketCount: rewardedAdService.RewardTicketCount,
+        RewardedAdDailyLimit: rewardedAdService.DailyLimit,
+        RewardedAdCooldownSeconds: rewardedAdService.CooldownSeconds,
+        RateLimits: rateLimitSettings);
+
+    return Results.Json(
+        ServerStatusPayloadBuilder.Build(statusInput, includeLocalDiagnostics: security.LocalTools),
+        jsonOptions);
 });
 
 if (security.LocalTools)
@@ -1576,7 +1519,19 @@ app.MapGet("/ads/levelplay/rewarded-callback", async (
     HttpContext context,
     RewardedAdService rewardedAdService) =>
 {
+    using var permit = callbacks.TryEnter(context);
+    if (permit == null)
+    {
+        callbacks.Count("limited");
+        context.Response.Headers.RetryAfter = "5";
+        return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+    }
     var query = context.Request.Query;
+    if (query.Any(kv => kv.Value.Count != 1) || (query.ContainsKey("placementName") && query.ContainsKey("placement")))
+    {
+        callbacks.Count("ambiguous_parameters");
+        return Results.StatusCode(StatusCodes.Status400BadRequest);
+    }
     var request = new LevelPlayRewardCallbackRequest(
         query["eventId"].FirstOrDefault(),
         query["userId"].FirstOrDefault(),
@@ -1587,7 +1542,6 @@ app.MapGet("/ads/levelplay/rewarded-callback", async (
         query["placementName"].FirstOrDefault() ?? query["placement"].FirstOrDefault(),
         query["appKey"].FirstOrDefault());
 
-    var callbackStartedAt = System.Diagnostics.Stopwatch.GetTimestamp();
     // Finish durable webhook processing even if LevelPlay closes its short-lived HTTP request first.
     using var callbackProcessingTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
@@ -1596,19 +1550,13 @@ app.MapGet("/ads/levelplay/rewarded-callback", async (
         var result = await rewardedAdService.ProcessLevelPlayCallbackAsync(
             request,
             callbackProcessingTimeout.Token);
-        var elapsedMilliseconds = System.Diagnostics.Stopwatch
-            .GetElapsedTime(callbackStartedAt)
-            .TotalMilliseconds;
-        Console.WriteLine(
-            $"[rewarded-ad] result={result.ResultCode} " +
-            $"granted={result.RewardGranted} elapsedMs={elapsedMilliseconds:F0}");
-        anomalyObserver.RecordRewardedAdCallback(result.AccountId, result.ResultCode, result.RewardGranted);
+        callbacks.Count(result.ResultCode);
+        anomalyObserver.RecordRewardedAdCallback(null, result.ResultCode, result.RewardGranted);
         return Results.Text($"{result.EventId}:OK", "text/plain", Encoding.UTF8);
     }
     catch (OperationCanceledException) when (callbackProcessingTimeout.IsCancellationRequested)
     {
-        Console.WriteLine(
-            $"[rewarded-ad] callback timed out processingLimitSeconds=10");
+        callbacks.Count("callback_processing_timeout");
         anomalyObserver.RecordRewardedAdCallback(null, "callback_processing_timeout", rewardGranted: false);
         return AuthErrorResult(
             "callback_processing_timeout",
@@ -1617,8 +1565,7 @@ app.MapGet("/ads/levelplay/rewarded-callback", async (
     }
     catch (RewardedAdServiceException ex)
     {
-        Console.WriteLine(
-            $"[rewarded-ad] callback rejected code={ex.Code}");
+        callbacks.Count(ex.Code);
         anomalyObserver.RecordRewardedAdCallback(null, ex.Code, rewardGranted: false);
         var statusCode = ex.Code switch
         {
@@ -2121,6 +2068,15 @@ app.MapPost("/runs/abandon", async (
         var account = await guestAuthService.GetCurrentAccountAsync(
             context.Request.Headers.Authorization.ToString(),
             context.RequestAborted);
+        var accountId = account.Account.Id.ToString("D");
+        using var admission = await sessionManager.AcquireAccountJoinAsync(accountId, context.RequestAborted);
+        if (sessionManager.FindConnectedPvpSession(accountId) != null ||
+            sessionManager.FindReconnectStatus(accountId) != null ||
+            sessionManager.FindConnectedSession(accountId, useServerAiOpponent: true) != null ||
+            sessionManager.FindReconnectStatus(accountId, useServerAiOpponent: true) != null ||
+            app.Services.GetRequiredService<BattleResultOutbox>().HasPendingResult(account.Account.Id))
+            throw new RunServiceException("battle_in_progress", "Finish the battle before abandoning a run.");
+
         var response = await runStartService.AbandonRunAsync(
             account,
             request,
@@ -2156,7 +2112,7 @@ app.MapPost("/runs/abandon", async (
     }
     catch (RunServiceException ex)
     {
-        var statusCode = ex.Code is "run_abandon_failed"
+        var statusCode = ex.Code is "run_abandon_failed" or "battle_in_progress"
             ? StatusCodes.Status409Conflict
             : StatusCodes.Status400BadRequest;
         await auditLogService.LogAsync(
@@ -2185,6 +2141,13 @@ app.Map("/battle", async (
         return;
     }
 
+    using var pending = pendingSockets.TryEnter(context);
+    if (pending == null)
+    {
+        context.Response.Headers.RetryAfter = "3";
+        context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        return;
+    }
     using var socket = await context.WebSockets.AcceptWebSocketAsync();
     var connection = new BattleClientConnection(Guid.NewGuid().ToString("N"), socket);
     using var connectionLifetime = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
@@ -2265,6 +2228,11 @@ app.Map("/battle", async (
                 connection.ReservedOnlineSeatId = OnlineBattleSeatId.None;
                 try
                 {
+                if (!security.AllowsBattleJoin(envelope.UseMatchmakingQueue, envelope.UseServerAiOpponent))
+                {
+                    await SendErrorAsync(connection, "custom_match_disabled", "Use normal matchmaking for PvP.", jsonOptions, connectionLifetime.Token);
+                    continue;
+                }
                 if (!envelope.UseMatchmakingQueue && string.IsNullOrWhiteSpace(envelope.MatchId))
                 {
                     await SendErrorAsync(connection, "missing_match_id", "JoinMatch requires a MatchId.", jsonOptions, connectionLifetime.Token);
@@ -2327,6 +2295,7 @@ app.Map("/battle", async (
                 if (admission != BattleAuthenticationAdmission.Accepted)
                     throw new BattleMessageException(WebSocketCloseStatus.PolicyViolation,
                         admission == BattleAuthenticationAdmission.ConnectionLimit ? "account_connection_limit" : "authentication_timeout");
+                pending.Dispose(); // Transfer to the authenticated account budget exactly once.
                 var accountId = authenticatedLogin.Account.Id.ToString("D");
                 if (connection.HasAssignedSeat &&
                     !string.Equals(connection.AccountId, accountId, StringComparison.Ordinal))
@@ -2517,7 +2486,7 @@ app.Map("/battle", async (
                     }
                 }
 
-                if (envelope.UseMatchmakingQueue &&
+                if ((!security.LocalTools || envelope.UseMatchmakingQueue) &&
                     !isResumingExistingBattle &&
                     (string.IsNullOrWhiteSpace(envelope.RunId) || string.IsNullOrWhiteSpace(envelope.DeckId)))
                 {
@@ -2525,7 +2494,7 @@ app.Map("/battle", async (
                     continue;
                 }
 
-                IReadOnlyList<string>? joinDeckCardIds = envelope.PlayerDeckCardIds;
+                IReadOnlyList<string>? joinDeckCardIds = security.LocalTools ? envelope.PlayerDeckCardIds : null;
                 if (authenticatedAccount != null &&
                     !isResumingExistingBattle &&
                     !string.IsNullOrWhiteSpace(envelope.RunId) &&
@@ -3038,6 +3007,7 @@ app.Map("/battle", async (
         if (connection.IsLoginReplaced)
             await battleLoginSessions.DisconnectAsync(connection);
         battleLoginSessions.Untrack(connection);
+        pending.Dispose();
         guard.Dispose(); // Release capacity before potentially slow DB disconnect cleanup.
         heartbeatCancellation.Cancel();
         try
@@ -4029,7 +3999,7 @@ static async Task BroadcastTurnTransitionAsync(
         }
         try
         {
-            await SendEnvelopeAsync(connection, envelope, jsonOptions, CancellationToken.None);
+            await SendEnvelopeAsync(connection, envelope.ForBroadcastTo(connection.ConnectionId), jsonOptions, CancellationToken.None);
             // Existing SendStateViewAsync builds the private view inside this socket's send gate.
             await SendStateViewAsync(session, connection, jsonOptions, CancellationToken.None);
         }
@@ -4064,7 +4034,7 @@ static async Task BroadcastEnvelopeAsync(
 
         try
         {
-            await SendEnvelopeAsync(connection, envelope, jsonOptions, CancellationToken.None);
+            await SendEnvelopeAsync(connection, envelope.ForBroadcastTo(connection.ConnectionId), jsonOptions, CancellationToken.None);
             if (ShouldLogVerboseTransport())
             {
                 Console.WriteLine($"[{connection.ConnectionId}] sent {envelope.MessageType}");

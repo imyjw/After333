@@ -64,6 +64,10 @@ $environment = @{
     PROJECT333_ACCOUNT_RATE_LIMIT_PER_WINDOW = '2000'
     PROJECT333_BATTLE_CONNECT_RATE_LIMIT_PER_WINDOW = '100'
     PROJECT333_BATTLE_AUTH_TIMEOUT_SECONDS = '5'
+    PROJECT333_BATTLE_PENDING_PER_IP = '8'
+    PROJECT333_LEVELPLAY_PRIVATE_KEY = 'loopback-callback-fixture'
+    PROJECT333_LEVELPLAY_APP_KEY = 'fixture333'
+    PROJECT333_LEVELPLAY_CALLBACK_PER_IP_PER_MINUTE = '24'
     AFTER333_AUTHORITY_TEST_DATA = $pgData
     PROJECT333_BATTLE_RESULT_OUTBOX_DIR = (Join-Path $runRoot 'ServerResultOutbox')
     ASPNETCORE_ENVIRONMENT = 'IsolatedChecks'
@@ -264,6 +268,11 @@ FROM pg_roles WHERE rolname=current_user;
     }
     $harness.Refresh()
     if ($harness.ExitCode -ne 0) { throw 'Run authority checks failed. See checks.log and checks.err.log.' }
+    foreach ($log in @('server.out.log','server.err.log')) {
+        if (Select-String -LiteralPath (Join-Path $runRoot $log) -Pattern 'synthetic-reward-private-marker|SyntheticAdUser333|loopback-callback-fixture' -Quiet) {
+            throw 'Synthetic reward callback private marker in server log.'
+        }
+    }
     Get-Content -LiteralPath (Join-Path $runRoot 'checks.log')
     if ($GoldDungeonOnly -or $SingleLoginOnly -or $AccountLegalOnly -or $AccountNicknameOnly -or $DraftRerollOnly) {
         Write-Output 'Focused checks passed; the runner will stop only its own isolated server and PostgreSQL cluster.'

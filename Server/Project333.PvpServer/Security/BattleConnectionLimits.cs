@@ -8,7 +8,9 @@ public sealed record BattleConnectionLimitSettings(
     int MessageBurst = 30,
     int MessagesPerSecond = 10,
     int JoinBurst = 4,
-    int JoinRefillSeconds = 5)
+    int JoinRefillSeconds = 5,
+    int PendingGlobal = 128,
+    int PendingPerAddress = 16)
 {
     public static BattleConnectionLimitSettings FromConfiguration(IConfiguration configuration) => new(
         ReadValue(configuration, "PROJECT333_BATTLE_AUTH_TIMEOUT_SECONDS", 30, 1, 300),
@@ -16,7 +18,9 @@ public sealed record BattleConnectionLimitSettings(
         ReadValue(configuration, "PROJECT333_BATTLE_MESSAGE_BURST", 30, 1, 1000),
         ReadValue(configuration, "PROJECT333_BATTLE_MESSAGES_PER_SECOND", 10, 1, 100),
         ReadValue(configuration, "PROJECT333_BATTLE_JOIN_BURST", 4, 1, 50),
-        ReadValue(configuration, "PROJECT333_BATTLE_JOIN_REFILL_SECONDS", 5, 1, 60));
+        ReadValue(configuration, "PROJECT333_BATTLE_JOIN_REFILL_SECONDS", 5, 1, 60),
+        ReadValue(configuration, "PROJECT333_BATTLE_PENDING_GLOBAL", 128, 1, 4096),
+        ReadValue(configuration, "PROJECT333_BATTLE_PENDING_PER_IP", 16, 1, 1024));
 
     // Invalid explicit configuration fails startup instead of silently disabling protection.
     private static int ReadValue(IConfiguration configuration, string key, int fallback, int min, int max)

@@ -1,0 +1,50 @@
+# 33OR3 Android R8 / ProGuard keep rules (used when Player Settings > Android > Minify > Release is enabled)
+# Wired via ProjectSettings.asset (useCustomProguardFile: 1) -> Assets/Plugins/Android/mainTemplate.gradle (**USER_PROGUARD**).
+# Note: Actual Release APK build & real-device smoke verification are required whenever AndroidMinifyRelease is turned on.
+
+# 1. Unity Java -> C# bridge (UnitySendMessage and currentActivity lookup)
+-keep class com.unity3d.player.UnityPlayer {
+    public static android.app.Activity currentActivity;
+    public static void UnitySendMessage(java.lang.String, java.lang.String, java.lang.String);
+}
+
+# 2. 33OR3 JNI bridges called from C# via AndroidJavaClass
+-keep class com.after333.security.After333SecureCredentialStore {
+    public static *;
+}
+-keep class com.after333.security.After333PlayIntegrity {
+    public static *;
+}
+-keep class com.after333.auth.After333GoogleSignIn {
+    public static *;
+}
+
+# 3. Google Play Integrity Standard API reflection targets used by After333PlayIntegrity.java
+-keep class com.google.android.play.core.integrity.IntegrityManagerFactory {
+    public static *;
+}
+-keep class com.google.android.play.core.integrity.StandardIntegrityManager { *; }
+-keep class com.google.android.play.core.integrity.StandardIntegrityManager$* { *; }
+-keep class com.google.android.play.core.integrity.StandardIntegrityException {
+    public int getErrorCode();
+}
+-keep class com.google.android.gms.tasks.Task {
+    public com.google.android.gms.tasks.Task addOnSuccessListener(com.google.android.gms.tasks.OnSuccessListener);
+    public com.google.android.gms.tasks.Task addOnFailureListener(com.google.android.gms.tasks.OnFailureListener);
+}
+-keep interface com.google.android.gms.tasks.OnSuccessListener { *; }
+-keep interface com.google.android.gms.tasks.OnFailureListener { *; }
+# Compatibility builds (-Pafter333PlayIntegrity=false) omit the Play Integrity AAR cleanly.
+-dontwarn com.google.android.play.core.integrity.**
+
+# 4. Android Credential Manager & Google Identity Services (After333GoogleSignIn.java)
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+
+# 5. Unity LevelPlay 9.5.0 / Unity Ads mediation Java bridge & reflection callbacks
+# AAR consumer rules are merged automatically by Gradle; keep bridge packages explicitly for R8 full mode safety.
+-keep class com.unity3d.mediation.** { *; }
+-keep class com.ironsource.** { *; }
+-keep class com.unity3d.services.** { *; }
+-keep class com.unity3d.ads.** { *; }
+-keep class com.google.android.gms.ads.identifier.** { *; }

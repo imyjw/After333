@@ -86,9 +86,10 @@ static class PveReconnectChecks
     }
 
     public static async Task CheckNetwork(HttpClient http, NpgsqlConnection db, IConfiguration configuration,
-        TestAccount owner, TestAccount outsider, Action<string> pass, CancellationToken ct)
+        TestAccount owner, TestAccount outsider, Action<string> pass, Func<TestAccount, Task> rejectAbandon, CancellationToken ct)
     {
         var admission = await StartChallenge(http, owner, ct);
+        await rejectAbandon(owner);
         var match = admission.MatchId;
         var challengeAttemptId = admission.AttemptId;
         var sockets = new List<ClientWebSocket>();
@@ -111,6 +112,8 @@ static class PveReconnectChecks
             Require(assigned.MatchId == match, "The surviving socket must retain its requested match identity.");
             contenders[1 - acceptedIndex].Abort();
             await ReadUntil(active, m => m.StateView != null, ct);
+            await rejectAbandon(owner);
+            pass("abandon is blocked for both reserved and active dungeon attempts");
             pass("two concurrent AI challenge WebSocket joins for one admission create one playable battle");
             await SendCommand(active, owner, assigned, OnlineBattleCommandType.PassMulligan, 1, ct);
             var main = await ReadUntil(active, m => m.StateView?.Phase.ToString() == "Main" && m.StateView.ActivePlayerId.ToString() == "Player", ct);

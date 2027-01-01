@@ -1,5 +1,8 @@
 using System;
+using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using UnityEngine;
 
 namespace Project333.Runtime.Application.Accounts
@@ -18,6 +21,7 @@ namespace Project333.Runtime.Application.Accounts
     {
         AndroidKeystore,
         IosKeychain,
+        WindowsDpapi,
         PlayerPrefsDevelopment
     }
 
@@ -33,6 +37,19 @@ namespace Project333.Runtime.Application.Accounts
             bool isIosPlayer,
             bool isEditor)
         {
+            return ResolveStorageKindForPlatform(
+                isAndroidPlayer,
+                isIosPlayer,
+                isWindowsStandalonePlayer: false,
+                isEditor);
+        }
+
+        public static AccountCredentialStorageKind ResolveStorageKindForPlatform(
+            bool isAndroidPlayer,
+            bool isIosPlayer,
+            bool isWindowsStandalonePlayer,
+            bool isEditor)
+        {
             if (!isEditor && isAndroidPlayer)
             {
                 return AccountCredentialStorageKind.AndroidKeystore;
@@ -43,6 +60,11 @@ namespace Project333.Runtime.Application.Accounts
                 return AccountCredentialStorageKind.IosKeychain;
             }
 
+            if (!isEditor && isWindowsStandalonePlayer)
+            {
+                return AccountCredentialStorageKind.WindowsDpapi;
+            }
+
             return AccountCredentialStorageKind.PlayerPrefsDevelopment;
         }
 
@@ -50,7 +72,7 @@ namespace Project333.Runtime.Application.Accounts
         {
             get
             {
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+#if (UNITY_ANDROID || UNITY_IOS || UNITY_STANDALONE_WIN) && !UNITY_EDITOR
                 return false;
 #else
                 return true;
@@ -82,9 +104,17 @@ namespace Project333.Runtime.Application.Accounts
             if (_store.TrySetString(key, legacyValue))
             {
                 _store.Flush();
-                PlayerPrefs.DeleteKey(key);
-                PlayerPrefs.Save();
-                ClientSecurityLog.LogDev($"After333 migrated a saved account credential to {_store.StorageName}.");
+                if (_store.TryGetString(key, out var verifiedValue) &&
+                    string.Equals(verifiedValue, legacyValue, StringComparison.Ordinal))
+                {
+                    PlayerPrefs.DeleteKey(key);
+                    PlayerPrefs.Save();
+                    ClientSecurityLog.LogDev($"After333 migrated a saved account credential to {_store.StorageName}.");
+                }
+                else
+                {
+                    Debug.LogError($"After333 could not verify a migrated account credential in {_store.StorageName}.");
+                }
             }
             else
             {
@@ -112,8 +142,16 @@ namespace Project333.Runtime.Application.Accounts
             _store.Flush();
             if (_store.IsSecure && PlayerPrefs.HasKey(key))
             {
-                PlayerPrefs.DeleteKey(key);
-                PlayerPrefs.Save();
+                if (_store.TryGetString(key, out var verifiedValue) &&
+                    string.Equals(verifiedValue, value, StringComparison.Ordinal))
+                {
+                    PlayerPrefs.DeleteKey(key);
+                    PlayerPrefs.Save();
+                }
+                else
+                {
+                    Debug.LogError($"After333 could not verify a saved account credential in {_store.StorageName}.");
+                }
             }
         }
 
@@ -156,6 +194,8 @@ namespace Project333.Runtime.Application.Accounts
             return new AndroidKeystoreCredentialStore();
 #elif UNITY_IOS && !UNITY_EDITOR
             return new IosKeychainCredentialStore();
+#elif UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            return new WindowsDpapiCredentialStore();
 #else
             return new PlayerPrefsAccountCredentialStore();
 #endif
@@ -170,7 +210,7 @@ namespace Project333.Runtime.Application.Accounts
         }
     }
 
-#if (!UNITY_ANDROID && !UNITY_IOS) || UNITY_EDITOR
+#if (!UNITY_ANDROID && !UNITY_IOS && !UNITY_STANDALONE_WIN) || UNITY_EDITOR
     internal sealed class PlayerPrefsAccountCredentialStore : IAccountCredentialStore
     {
         public string StorageName => "PlayerPrefs development storage";
@@ -204,6 +244,384 @@ namespace Project333.Runtime.Application.Accounts
         {
             PlayerPrefs.Save();
         }
+    }
+#endif
+
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+    public sealed class WindowsDpapiCredentialStore : IAccountCredentialStore
+    {
+        private const byte FormatVersion = 1;
+        private const string EntropyPrefix = "After333.WindowsDpapi.CurrentUser.v1:";
+        // CurrentUser scope (no CRYPTPROTECT_LOCAL_MACHINE flag) with UI suppressed.
+        private const int CryptProtectUiForbidden = 0x1;
+
+        private readonly string _storageDirectory;
+
+        public WindowsDpapiCredentialStore()
+            : this(ResolveDefaultStorageDirectory())
+        {
+        }
+
+        public WindowsDpapiCredentialStore(string storageDirectory)
+        {
+            if (string.IsNullOrWhiteSpace(storageDirectory))
+            {
+                throw new ArgumentException("Storage directory cannot be empty.", nameof(storageDirectory));
+            }
+
+            _storageDirectory = storageDirectory;
+        }
+
+        public string StorageName => "Windows DPAPI (CurrentUser)";
+        public bool IsSecure => true;
+        public string StorageDirectory => _storageDirectory;
+
+        public string GetCredentialFilePath(string key)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                throw new ArgumentException("Credential key cannot be empty.", nameof(key));
+            }
+
+            return Path.Combine(_storageDirectory, ComputeKeyFileName(key));
+        }
+
+        public bool TryGetString(string key, out string value)
+        {
+            value = string.Empty;
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                return false;
+            }
+
+            var path = GetCredentialFilePath(key);
+            if (!File.Exists(path))
+            {
+                return false;
+            }
+
+            byte[] payload = null;
+            byte[] plainBytes = null;
+            try
+            {
+                payload = File.ReadAllBytes(path);
+                if (payload.Length <= 1 || payload[0] != FormatVersion)
+                {
+                    Debug.LogError("After333 Windows DPAPI credential format is invalid.");
+                    return false;
+                }
+
+                var encrypted = new byte[payload.Length - 1];
+                Buffer.BlockCopy(payload, 1, encrypted, 0, encrypted.Length);
+                var entropy = BuildEntropy(key);
+                if (!TryUnprotectBytes(encrypted, entropy, out plainBytes))
+                {
+                    Debug.LogError("After333 Windows DPAPI credential decryption failed.");
+                    return false;
+                }
+
+                value = Encoding.UTF8.GetString(plainBytes);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"After333 Windows DPAPI credential read failed ({ex.GetType().Name}).");
+                value = string.Empty;
+                return false;
+            }
+            finally
+            {
+                if (plainBytes != null)
+                {
+                    Array.Clear(plainBytes, 0, plainBytes.Length);
+                }
+            }
+        }
+
+        public bool TrySetString(string key, string value)
+        {
+            if (string.IsNullOrWhiteSpace(key) || value == null)
+            {
+                return false;
+            }
+
+            byte[] plainBytes = null;
+            string tempPath = null;
+            try
+            {
+                Directory.CreateDirectory(_storageDirectory);
+                plainBytes = Encoding.UTF8.GetBytes(value);
+                var entropy = BuildEntropy(key);
+                if (!TryProtectBytes(plainBytes, entropy, out var encrypted))
+                {
+                    Debug.LogError("After333 Windows DPAPI credential encryption failed.");
+                    return false;
+                }
+
+                var payload = new byte[1 + encrypted.Length];
+                payload[0] = FormatVersion;
+                Buffer.BlockCopy(encrypted, 0, payload, 1, encrypted.Length);
+
+                var targetPath = GetCredentialFilePath(key);
+                tempPath = targetPath + ".tmp." + Guid.NewGuid().ToString("N");
+                using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    stream.Write(payload, 0, payload.Length);
+                    stream.Flush(flushToDisk: true);
+                }
+
+                if (File.Exists(targetPath))
+                {
+                    File.Replace(tempPath, targetPath, destinationBackupFileName: null, ignoreMetadataErrors: true);
+                }
+                else
+                {
+                    File.Move(tempPath, targetPath);
+                }
+
+                tempPath = null;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"After333 Windows DPAPI credential write failed ({ex.GetType().Name}).");
+                return false;
+            }
+            finally
+            {
+                if (plainBytes != null)
+                {
+                    Array.Clear(plainBytes, 0, plainBytes.Length);
+                }
+
+                if (!string.IsNullOrEmpty(tempPath))
+                {
+                    try
+                    {
+                        if (File.Exists(tempPath))
+                        {
+                            File.Delete(tempPath);
+                        }
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+        }
+
+        public bool TryDeleteKey(string key)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                return false;
+            }
+
+            try
+            {
+                var path = GetCredentialFilePath(key);
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"After333 Windows DPAPI credential delete failed ({ex.GetType().Name}).");
+                return false;
+            }
+        }
+
+        public void Flush()
+        {
+        }
+
+        private static string ResolveDefaultStorageDirectory()
+        {
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrWhiteSpace(localAppData))
+            {
+                localAppData = UnityEngine.Application.persistentDataPath;
+            }
+
+            return Path.Combine(localAppData, "After333", "SecureCredentials");
+        }
+
+        private static string ComputeKeyFileName(string key)
+        {
+            using (var sha = SHA256.Create())
+            {
+                var digest = sha.ComputeHash(Encoding.UTF8.GetBytes(key));
+                return BitConverter.ToString(digest).Replace("-", string.Empty).ToLowerInvariant() + ".dpapi";
+            }
+        }
+
+        private static byte[] BuildEntropy(string key)
+        {
+            return Encoding.UTF8.GetBytes(EntropyPrefix + key);
+        }
+
+        private static bool TryProtectBytes(byte[] plainBytes, byte[] entropy, out byte[] encryptedBytes)
+        {
+            encryptedBytes = null;
+            var inputBlob = default(DataBlob);
+            var entropyBlob = default(DataBlob);
+            var outputBlob = default(DataBlob);
+            try
+            {
+                inputBlob = AllocateBlob(plainBytes);
+                entropyBlob = AllocateBlob(entropy);
+                if (!CryptProtectData(
+                        ref inputBlob,
+                        "After333AccountCredential",
+                        ref entropyBlob,
+                        IntPtr.Zero,
+                        IntPtr.Zero,
+                        CryptProtectUiForbidden,
+                        out outputBlob))
+                {
+                    return false;
+                }
+
+                if (outputBlob.cbData <= 0 || outputBlob.pbData == IntPtr.Zero)
+                {
+                    return false;
+                }
+
+                encryptedBytes = new byte[outputBlob.cbData];
+                Marshal.Copy(outputBlob.pbData, encryptedBytes, 0, outputBlob.cbData);
+                return true;
+            }
+            finally
+            {
+                FreeAllocatedBlob(ref inputBlob, zeroMemory: true);
+                FreeAllocatedBlob(ref entropyBlob, zeroMemory: false);
+                FreeLocalBlob(ref outputBlob, zeroMemory: false);
+            }
+        }
+
+        private static bool TryUnprotectBytes(byte[] encryptedBytes, byte[] entropy, out byte[] plainBytes)
+        {
+            plainBytes = null;
+            var inputBlob = default(DataBlob);
+            var entropyBlob = default(DataBlob);
+            var outputBlob = default(DataBlob);
+            try
+            {
+                inputBlob = AllocateBlob(encryptedBytes);
+                entropyBlob = AllocateBlob(entropy);
+                if (!CryptUnprotectData(
+                        ref inputBlob,
+                        IntPtr.Zero,
+                        ref entropyBlob,
+                        IntPtr.Zero,
+                        IntPtr.Zero,
+                        CryptProtectUiForbidden,
+                        out outputBlob))
+                {
+                    return false;
+                }
+
+                if (outputBlob.cbData < 0 || (outputBlob.cbData > 0 && outputBlob.pbData == IntPtr.Zero))
+                {
+                    return false;
+                }
+
+                plainBytes = new byte[outputBlob.cbData];
+                if (outputBlob.cbData > 0)
+                {
+                    Marshal.Copy(outputBlob.pbData, plainBytes, 0, outputBlob.cbData);
+                }
+
+                return true;
+            }
+            finally
+            {
+                FreeAllocatedBlob(ref inputBlob, zeroMemory: false);
+                FreeAllocatedBlob(ref entropyBlob, zeroMemory: false);
+                FreeLocalBlob(ref outputBlob, zeroMemory: true);
+            }
+        }
+
+        private static DataBlob AllocateBlob(byte[] bytes)
+        {
+            if (bytes == null || bytes.Length == 0)
+            {
+                return default(DataBlob);
+            }
+
+            var ptr = Marshal.AllocHGlobal(bytes.Length);
+            Marshal.Copy(bytes, 0, ptr, bytes.Length);
+            return new DataBlob { cbData = bytes.Length, pbData = ptr };
+        }
+
+        private static void FreeAllocatedBlob(ref DataBlob blob, bool zeroMemory)
+        {
+            if (blob.pbData == IntPtr.Zero)
+            {
+                return;
+            }
+
+            if (zeroMemory && blob.cbData > 0)
+            {
+                var zeros = new byte[blob.cbData];
+                Marshal.Copy(zeros, 0, blob.pbData, zeros.Length);
+            }
+
+            Marshal.FreeHGlobal(blob.pbData);
+            blob.pbData = IntPtr.Zero;
+            blob.cbData = 0;
+        }
+
+        private static void FreeLocalBlob(ref DataBlob blob, bool zeroMemory)
+        {
+            if (blob.pbData == IntPtr.Zero)
+            {
+                return;
+            }
+
+            if (zeroMemory && blob.cbData > 0)
+            {
+                var zeros = new byte[blob.cbData];
+                Marshal.Copy(zeros, 0, blob.pbData, zeros.Length);
+            }
+
+            LocalFree(blob.pbData);
+            blob.pbData = IntPtr.Zero;
+            blob.cbData = 0;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct DataBlob
+        {
+            public int cbData;
+            public IntPtr pbData;
+        }
+
+        [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool CryptProtectData(
+            ref DataBlob pDataIn,
+            string szDataDescr,
+            ref DataBlob pOptionalEntropy,
+            IntPtr pvReserved,
+            IntPtr pPromptStruct,
+            int dwFlags,
+            out DataBlob pDataOut);
+
+        [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool CryptUnprotectData(
+            ref DataBlob pDataIn,
+            IntPtr ppszDataDescr,
+            ref DataBlob pOptionalEntropy,
+            IntPtr pvReserved,
+            IntPtr pPromptStruct,
+            int dwFlags,
+            out DataBlob pDataOut);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr LocalFree(IntPtr hMem);
     }
 #endif
 

@@ -54,4 +54,23 @@ public sealed class OnlineBattleEnvelope
     public bool SupportsOpponentIntent { get; set; }
 
     public OpponentIntentDto? Intent { get; set; }
+
+    // State snapshots are unicast. Only the originating socket needs reconnect/ack identity.
+    public OnlineBattleEnvelope ForBroadcastTo(string connectionId)
+    {
+        if (!string.IsNullOrEmpty(ConnectionId) && ConnectionId == connectionId) return this;
+        return new OnlineBattleEnvelope
+        {
+            MessageType = MessageType,
+            MatchId = MatchId,
+            UseServerAiOpponent = UseServerAiOpponent,
+            GameMode = GameMode,
+            ConnectionCount = ConnectionCount,
+            HasAssignedSeat = HasAssignedSeat,
+            AssignedSeatId = AssignedSeatId,
+            AssignedOnlineSeatId = AssignedOnlineSeatId,
+            BattleEvents = BattleEvents,
+            Error = Error
+        };
+    }
 }

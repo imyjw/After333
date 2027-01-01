@@ -125,6 +125,10 @@ static class AiFallbackChecks
             session.IsBattleStarted && session.GameMode == "run" && session.MatchId == first.MatchId &&
             human.AssignedOnlineSeatId == OnlineBattleSeatId.PlayerA,
             "Concurrent timer ticks must start one AI battle in the same normal run session.");
+        var announcement = promotions.Single(x => x.Started).Message;
+        Require(!announcement.Contains("AI deck:") && !announcement.Contains("Metadata:") &&
+            !announcement.Contains(a.DeckId.ToString()) && !announcement.Contains(a.RunId.ToString()),
+            "AI match start must not announce either deck identity.");
         Require(await Status(first.MatchId) == ("ai", "active"),
             "Promotion must persist AI opponent and active status before reporting success.");
         var cr = Request(c);

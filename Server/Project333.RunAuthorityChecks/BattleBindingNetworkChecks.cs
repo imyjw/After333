@@ -20,7 +20,7 @@ static class BattleBindingNetworkChecks
         {
             var result = ResultDeliveryChecks.SoloWin(a);
             result = result with { Runs = new[] { result.Runs[0] with { AccountId = b.AccountId.ToString() } } };
-            await new BattleResultStore(new DbConnectionFactory(configuration)).ApplyAsync(result, ct);
+            await new BattleResultStore(new DbConnectionFactory(configuration), security: new(LocalTools: true)).ApplyAsync(result, ct);
             throw new InvalidOperationException("Another account was allowed to record a result on this run.");
         }
         catch (RunServiceException ex) when (ex.Code == "run_result_not_recorded") { }
@@ -62,7 +62,7 @@ static class BattleBindingNetworkChecks
         }
     }
 
-    public static async Task Run(TestAccount a, TestAccount b, CancellationToken ct)
+    public static async Task Run(TestAccount a, TestAccount b, Func<TestAccount, Task> rejectAbandon, CancellationToken ct)
     {
         for (var scenario = 0; scenario < 3; scenario++)
         {
@@ -75,10 +75,19 @@ static class BattleBindingNetworkChecks
             var joinA = Join(a, match); var joinB = Join(b, match);
             await Send(first, joinA, ct);
             var assigned = await ReadUntil(first, m => m.HasAssignedSeat && m.AccountId == a.AccountId.ToString(), ct);
+            Require(!string.IsNullOrEmpty(assigned.ConnectionId) && assigned.PlayerToken == joinA.PlayerToken,
+                "Sender must retain reconnect identity.");
+            if (scenario == 0) await rejectAbandon(a);
             match = assigned.MatchId;
             joinA.MatchId = match;
             await Send(second, joinB, ct);
+            var peer = await ReadUntil(second, m => m.HasAssignedSeat && m.AccountId == b.AccountId.ToString(), ct);
             await ReadUntil(second, m => m.StateView != null, ct);
+            var observedJoin = await ReadUntil(first, m => m.HasAssignedSeat && m.AssignedSeatId == peer.AssignedSeatId, ct);
+            RequirePrivate(observedJoin, b, peer.ConnectionId);
+            var start = await ReadUntil(first, m => m.BattleEvents.Any(e => e.Message.StartsWith("Battle started")), ct);
+            RequirePrivate(start, b, peer.ConnectionId);
+            if (scenario == 0) await rejectAbandon(a);
             var initial = await ReadUntil(first, m => m.StateView != null, ct);
             var active = first;
             if (scenario == 0)
@@ -98,6 +107,7 @@ static class BattleBindingNetworkChecks
                     first.Abort();
                     await ReadUntil(second, m => m.BattleEvents.Any(e => e.EventType == BattleEventType.ReconnectGraceStarted), ct);
                 }
+                if (scenario == 2) await rejectAbandon(a);
                 joinA.IsReconnectAttempt = true; joinA.PreviousConnectionId = assigned.ConnectionId;
                 joinA.RunId = b.RunId.ToString(); joinA.DeckId = b.DeckId.ToString();
                 joinA.PlayerDeckCardIds = new() { "not-a-real-card" };
@@ -152,10 +162,22 @@ static class BattleBindingNetworkChecks
                     PlayerToken = joinA.PlayerToken, CommandType = OnlineBattleCommandType.Surrender, Sequence = 1,
                 },
             }, ct);
+            var ack = await ReadUntil(active, m => m.BattleEvents.Any(e => e.Message.StartsWith("ACK ")), ct);
+            Require(ack.ConnectionId == resumed.ConnectionId && ack.AccountId == joinA.AccountId, "ACK must reach owner.");
+            var publicAck = await ReadUntil(second, m => m.BattleEvents.Any(e => e.Message.StartsWith("ACK ")), ct);
+            RequirePrivate(publicAck, a, resumed.ConnectionId);
             // Program persists run results before broadcasting the final state.
             await ReadUntil(active, m => m.StateView?.IsEnded == true, ct);
             first.Abort(); second.Abort(); replacement.Abort(); afterRejectedInput.Abort(); afterRateLimit.Abort();
         }
+    }
+
+    static void RequirePrivate(OnlineBattleEnvelope message, TestAccount other, string connectionId)
+    {
+        var wire = JsonSerializer.Serialize(message, Json);
+        Require(new[] { other.AccountId.ToString(), other.Token, connectionId, other.RunId.ToString(),
+            other.DeckId.ToString(), "AI deck:", "Metadata:" }.All(value => !wire.Contains(value)),
+            "Peer broadcast must not disclose private identity or deck metadata.");
     }
 
     static OnlineBattleEnvelope Join(TestAccount account, string match) => new()

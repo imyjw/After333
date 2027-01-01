@@ -48,6 +48,7 @@ namespace UnityEngine.Networking
         public UploadHandlerRaw uploadHandler;
         public DownloadHandlerBuffer downloadHandler;
         public int timeout;
+        public int redirectLimit = 32;
         public long responseCode;
         public Result result;
         public string Url, Method;

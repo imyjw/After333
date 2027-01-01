@@ -195,6 +195,7 @@ public sealed class AnomalyObservationService : BackgroundService
             "callback_not_configured" or "missing_event_id" or "missing_user_id" or
             "missing_dynamic_user_id" or "missing_rewards" or "missing_timestamp" or
             "missing_signature" or "invalid_reward_amount" or "invalid_callback_signature" or
+            "invalid_callback_timestamp" or "callback_outside_attempt" or "invalid_callback_fields" or
             "callback_processing_timeout" =>
                 RewardedAdObservationCategory.ValidationRejected,
             _ => RewardedAdObservationCategory.BindingRejected
@@ -645,7 +646,8 @@ public sealed class AnomalyObservationService : BackgroundService
                 Increment(_rewardedAdWindowCounts, categoryKey);
                 Increment(_rewardedAdWindowCounts, $"code:{safeCode}");
 
-                if (category is RewardedAdObservationCategory.ValidationRejected or RewardedAdObservationCategory.BindingRejected)
+                if (_rewardedAdWindowCounts[$"code:{safeCode}"] == 1 &&
+                    category is RewardedAdObservationCategory.ValidationRejected or RewardedAdObservationCategory.BindingRejected)
                 {
                     immediateEvent = BuildEvent(
                         now,

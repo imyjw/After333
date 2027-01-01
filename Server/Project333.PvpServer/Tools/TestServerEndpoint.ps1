@@ -138,7 +138,7 @@ if ($null -eq $serverStatus.RateLimits) {
     throw "RateLimits block is missing from /server/status. Restart with the current server build."
 }
 
-Write-Host "[endpoint] rateLimits enabled=$($serverStatus.RateLimits.Enabled) window=$($serverStatus.RateLimits.WindowSeconds)s auth=$($serverStatus.RateLimits.AuthPermitLimit) account=$($serverStatus.RateLimits.AccountApiPermitLimit) battleConnect=$($serverStatus.RateLimits.BattleConnectPermitLimit) partition=$($serverStatus.RateLimits.PartitionKey)"
+Write-Host "[endpoint] rateLimits enabled=$($serverStatus.RateLimits.Enabled) window=$(Format-OptionalValue $serverStatus.RateLimits.WindowSeconds) auth=$(Format-OptionalValue $serverStatus.RateLimits.AuthPermitLimit) account=$(Format-OptionalValue $serverStatus.RateLimits.AccountApiPermitLimit) battleConnect=$(Format-OptionalValue $serverStatus.RateLimits.BattleConnectPermitLimit) partition=$(Format-OptionalValue $serverStatus.RateLimits.PartitionKey)"
 if ($serverStatus.RateLimits.Enabled -ne $true) {
     throw "RateLimits.Enabled is not true."
 }

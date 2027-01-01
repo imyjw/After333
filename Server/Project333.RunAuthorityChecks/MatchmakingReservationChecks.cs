@@ -13,7 +13,7 @@ static class MatchmakingReservationChecks
 {
     static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true, Converters = { new JsonStringEnumConverter() } };
     public static async Task Run(NpgsqlConnection db, IConfiguration config, TestAccount a, TestAccount b,
-        TestAccount c, TestAccount d, Action<string> pass, CancellationToken ct)
+        TestAccount c, TestAccount d, Action<string> pass, Func<TestAccount, Task> rejectAbandon, CancellationToken ct)
     {
         var service = new PvpMatchmakingService(new DbConnectionFactory(config));
         var manager = new BattleSessionManager();
@@ -43,6 +43,7 @@ static class MatchmakingReservationChecks
         }
         var ar = Request(a); var br = Request(b); var cr = Request(c);
         var first = await Reserve(ar);
+        await rejectAbandon(a);
         await service.RecordConnectionJoinedAsync(Record(ar, first), ct);
         var second = await Reserve(br); var third = await Reserve(cr);
         Require(first.MatchId == second.MatchId && third.MatchId != first.MatchId && second.Seat != first.Seat,

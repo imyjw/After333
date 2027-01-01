@@ -230,7 +230,7 @@ if ($null -ne $serverStatus) {
             Add-ReadinessFailure $failures "PvP.ReconnectGraceSeconds=$($serverStatus.PvP.ReconnectGraceSeconds), expected 70."
         }
 
-        if ($serverStatus.PvP.StartupRecoveryEnabled -ne $false) {
+        if ($null -ne $serverStatus.PvP.StartupRecoveryEnabled -and $serverStatus.PvP.StartupRecoveryEnabled -ne $false) {
             Add-ReadinessFailure $failures "PvP.StartupRecoveryEnabled=$($serverStatus.PvP.StartupRecoveryEnabled), expected false."
         }
 
@@ -242,7 +242,7 @@ if ($null -ne $serverStatus) {
     }
 
     if ($null -eq $serverStatus.Audit) {
-        Add-ReadinessFailure $failures "Audit block is missing from /server/status."
+        Write-Host "[readiness] audit=redacted(public)"
     }
     else {
         if ($serverStatus.Audit.Enabled -ne $true) {
@@ -283,14 +283,15 @@ if ($null -ne $serverStatus) {
             Add-ReadinessFailure $failures "RateLimits.Enabled is not true."
         }
 
-        if ($serverStatus.RateLimits.WindowSeconds -lt 1 -or
-            $serverStatus.RateLimits.AuthPermitLimit -lt 1 -or
-            $serverStatus.RateLimits.AccountApiPermitLimit -lt 1 -or
-            $serverStatus.RateLimits.BattleConnectPermitLimit -lt 1) {
+        if ($null -ne $serverStatus.RateLimits.WindowSeconds -and
+            ($serverStatus.RateLimits.WindowSeconds -lt 1 -or
+             $serverStatus.RateLimits.AuthPermitLimit -lt 1 -or
+             $serverStatus.RateLimits.AccountApiPermitLimit -lt 1 -or
+             $serverStatus.RateLimits.BattleConnectPermitLimit -lt 1)) {
             Add-ReadinessFailure $failures "One or more rate-limit values are invalid."
         }
 
-        Write-Host "[readiness] rateLimits enabled=$($serverStatus.RateLimits.Enabled) window=$($serverStatus.RateLimits.WindowSeconds)s auth=$($serverStatus.RateLimits.AuthPermitLimit) account=$($serverStatus.RateLimits.AccountApiPermitLimit) battleConnect=$($serverStatus.RateLimits.BattleConnectPermitLimit) partition=$($serverStatus.RateLimits.PartitionKey)"
+        Write-Host "[readiness] rateLimits enabled=$($serverStatus.RateLimits.Enabled) window=$($serverStatus.RateLimits.WindowSeconds) auth=$($serverStatus.RateLimits.AuthPermitLimit) account=$($serverStatus.RateLimits.AccountApiPermitLimit) battleConnect=$($serverStatus.RateLimits.BattleConnectPermitLimit) partition=$($serverStatus.RateLimits.PartitionKey)"
     }
 }
 

@@ -490,23 +490,31 @@ namespace Project333.Runtime.Presentation.Startup
             await StartServerDraftRunFromUiAsync();
         }
 
+        private bool AllowsServerSettingsPanel =>
+            Project333.Runtime.Presentation.Project333ServerEndpointSettings.AllowsDevelopmentEndpointOverrides &&
+            _showServerSettingsPanel &&
+            _useServerAccount;
+
         public void UseLocalServerEndpointFromUi()
         {
-            if (IsTutorialPracticeMode) return;
+            if (IsTutorialPracticeMode ||
+                !Project333.Runtime.Presentation.Project333ServerEndpointSettings.AllowsDevelopmentEndpointOverrides) return;
             SetServerHttpUrlInputText(_localServerHttpUrl);
             ApplyServerEndpointFromUi();
         }
 
         public void UseTestServerEndpointFromUi()
         {
-            if (IsTutorialPracticeMode) return;
+            if (IsTutorialPracticeMode ||
+                !Project333.Runtime.Presentation.Project333ServerEndpointSettings.AllowsDevelopmentEndpointOverrides) return;
             SetServerHttpUrlInputText(_testServerHttpUrl);
             ApplyServerEndpointFromUi();
         }
 
         public void ApplyServerEndpointFromUi()
         {
-            if (IsTutorialPracticeMode) return;
+            if (IsTutorialPracticeMode ||
+                !Project333.Runtime.Presentation.Project333ServerEndpointSettings.AllowsDevelopmentEndpointOverrides) return;
             var requestedUrl = GetInputText(_serverHttpUrlInput);
             if (string.IsNullOrWhiteSpace(requestedUrl))
             {
@@ -525,7 +533,8 @@ namespace Project333.Runtime.Presentation.Startup
 
         public void ResetServerEndpointFromUi()
         {
-            if (IsTutorialPracticeMode) return;
+            if (IsTutorialPracticeMode ||
+                !Project333.Runtime.Presentation.Project333ServerEndpointSettings.AllowsDevelopmentEndpointOverrides) return;
             var previousUrl = AccountServerUrl;
             Project333.Runtime.Presentation.Project333ServerEndpointSettings.ClearOverrides();
             var newUrl = AccountServerUrl;
@@ -2001,7 +2010,12 @@ namespace Project333.Runtime.Presentation.Startup
         {
             if (_serverSettingsPanel != null)
             {
-                _serverSettingsPanel.gameObject.SetActive(_showServerSettingsPanel && _useServerAccount);
+                _serverSettingsPanel.gameObject.SetActive(AllowsServerSettingsPanel);
+            }
+
+            if (!Project333.Runtime.Presentation.Project333ServerEndpointSettings.AllowsDevelopmentEndpointOverrides)
+            {
+                return;
             }
 
             if (_serverHttpUrlInput != null && !_serverHttpUrlInput.isFocused)
@@ -2769,6 +2783,16 @@ namespace Project333.Runtime.Presentation.Startup
 
         private void EnsureServerSettingsPanel()
         {
+            if (!Project333.Runtime.Presentation.Project333ServerEndpointSettings.AllowsDevelopmentEndpointOverrides)
+            {
+                if (_serverSettingsPanel != null)
+                {
+                    _serverSettingsPanel.gameObject.SetActive(false);
+                }
+
+                return;
+            }
+
             var parent = transform as RectTransform;
             if (parent == null)
             {
@@ -3002,7 +3026,11 @@ namespace Project333.Runtime.Presentation.Startup
                 return;
             }
 
-            _serverSettingsPanel.gameObject.SetActive(_showServerSettingsPanel && _useServerAccount);
+            _serverSettingsPanel.gameObject.SetActive(AllowsServerSettingsPanel);
+            if (!Project333.Runtime.Presentation.Project333ServerEndpointSettings.AllowsDevelopmentEndpointOverrides)
+            {
+                return;
+            }
 
             if (_serverSettingsPanelNeedsDefaultLayout)
             {

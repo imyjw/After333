@@ -14,6 +14,15 @@ internal static class SecurityPolicyChecks
         config["PROJECT333_DB_CONNECTION"] = "Host=localhost;Database=test;Password=" + Marker;
         config["PROJECT333_GOOGLE_CLIENT_IDS"] = "test.apps.googleusercontent.com";
         Require(!ServerSecurityPolicy.Validate(config, "Production", Local, Public).LocalTools);
+        var forwarding = new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions();
+        IngressGate.ConfigureProxy(forwarding);
+        Require(forwarding.ForwardLimit == 1 && forwarding.KnownIPNetworks.Count == 0 &&
+            forwarding.KnownProxies.Count == 2 && forwarding.KnownProxies.Contains(System.Net.IPAddress.Loopback) &&
+            forwarding.KnownProxies.Contains(System.Net.IPAddress.IPv6Loopback));
+        var production = ServerSecurityPolicy.Validate(config, "Production", Local, Public);
+        Require(!production.AllowsBattleJoin(false, false));
+        Require(production.AllowsBattleJoin(true, false) && production.AllowsBattleJoin(false, true));
+        Require(ServerSecurityPolicy.Validate(config, "IsolatedChecks", Local, Local).AllowsBattleJoin(false, false));
         Require(!ServerSecurityPolicy.Validate(config, "Staging", Local, Public).LocalTools);
         Require(ServerSecurityPolicy.Validate(config, "IsolatedChecks", Local, Local).LocalTools);
         Require(ServerSecurityPolicy.Validate(config, "Development", Local, Local).LocalTools);
@@ -82,6 +91,9 @@ internal static class SecurityPolicyChecks
         }
         Console.WriteLine("PASS: HTTP status and redacted error responses");
 
+        VerifyServerStatusContracts();
+        Console.WriteLine("PASS: /server/status public redaction preserves client/ops contracts and exposes full diagnostics only in LocalTools");
+
         DefaultHttpContext NewContext()
         {
             var context = new DefaultHttpContext();
@@ -106,6 +118,121 @@ internal static class SecurityPolicyChecks
                 return;
             }
             throw new Exception("Expected a configuration error.");
+        }
+    }
+
+    private static void VerifyServerStatusContracts()
+    {
+        var input = new ServerStatusInput(
+            IsOk: true,
+            ServerTimeUtc: DateTimeOffset.Parse("2027-01-01T12:00:00Z"),
+            AssemblyVersion: "1.2.3.4",
+            EnvironmentName: "Production",
+            ListenUrl: "http://127.0.0.1:7333",
+            PublicUrl: "https://api.after333.com",
+            Database: new ServerDatabaseStatus("Ok", true, true, 39, "0039_intro_tutorial", "PostgreSQL connection is reachable."),
+            Cards: new ServerCardDatabaseStatus("Ok", 2, 129, "cards.json loaded and validated."),
+            Notice: new { Message = "Maintenance notice", EndsAtUtc = "2027-01-02T00:00:00Z" },
+            Legal: new { TermsVersion = "2026-12-09", PrivacyVersion = "2026-12-09", TermsUrl = "https://after333.com/terms" },
+            Deployment: new ServerDeploymentStatus("Ok", "ReverseProxy", true, new[] { "PROJECT333_INTERNAL_WARNING" }, "Deployment message"),
+            AuditEnabled: true,
+            AuditLogDirectory: "/var/log/after333/audit",
+            AuditRetentionDays: 30,
+            AnomalyObservationEnabled: true,
+            AnomalyObservationRetentionDays: 14,
+            AppIntegrityEnabled: true,
+            AppIntegrityMode: "observe_only",
+            AppIntegrityCloudProjectNumber: 987654321012L,
+            PvpReconnectGraceSeconds: 70,
+            VerboseTransportLogsEnabled: false,
+            MatchmakingAiWaitSeconds: 20,
+            AiChallengeRunLimit: 1,
+            AiChallengeWinResourceGold: 10,
+            RequiredClientVersion: "0.1.0-dev",
+            RecommendedClientVersion: "0.1.0-dev",
+            CardDefinitionVersion: "2027-01-01",
+            VersionEnforcementEnabled: true,
+            GoogleAuthConfigured: true,
+            GoogleAcceptedClientIdCount: 2,
+            GoogleDesktopCodeExchangeConfigured: true,
+            RewardedAdProvider: "levelplay",
+            RewardedAdCallbackConfigured: true,
+            RewardedAdAppKeyConfigured: true,
+            RewardedAdPlacementName: "start_ticket_reward",
+            RewardedAdTicketCount: 1,
+            RewardedAdDailyLimit: 10,
+            RewardedAdCooldownSeconds: 0,
+            RateLimits: new Project333RateLimitSettings(true, 60, 12, 120, 20));
+
+        // 1) Public (non-LocalTools) status must keep client + ops contracts while omitting internal diagnostics.
+        var publicJson = ServerStatusPayloadBuilder.SerializeToJson(input, includeLocalDiagnostics: false);
+        using (var doc = System.Text.Json.JsonDocument.Parse(publicJson))
+        {
+            var root = doc.RootElement;
+            Require(root.GetProperty("Status").GetString() == "Ok");
+            Require(root.GetProperty("PublicUrl").GetString() == "https://api.after333.com");
+            Require(!root.TryGetProperty("Version", out _));
+            Require(!root.TryGetProperty("Environment", out _));
+            Require(!root.TryGetProperty("ListenUrl", out _));
+            Require(!root.TryGetProperty("Endpoints", out _));
+            Require(!root.TryGetProperty("Audit", out _));
+            Require(!root.TryGetProperty("AnomalyObservation", out _));
+
+            var db = root.GetProperty("Database");
+            Require(db.GetProperty("Status").GetString() == "Ok" && db.GetProperty("Configured").GetBoolean() && db.GetProperty("Reachable").GetBoolean());
+            Require(!db.TryGetProperty("AppliedMigrationCount", out _) && !db.TryGetProperty("LatestMigration", out _) && !db.TryGetProperty("Message", out _));
+
+            var cards = root.GetProperty("Cards");
+            Require(cards.GetProperty("Status").GetString() == "Ok" && cards.GetProperty("CardCount").GetInt32() == 129);
+            Require(!cards.TryGetProperty("SchemaVersion", out _) && !cards.TryGetProperty("Message", out _));
+
+            var deployment = root.GetProperty("Deployment");
+            Require(deployment.GetProperty("Status").GetString() == "Ok" && deployment.GetProperty("Ready").GetBoolean());
+            Require(!deployment.TryGetProperty("Warnings", out _) && !deployment.TryGetProperty("Mode", out _) && !deployment.TryGetProperty("Message", out _));
+
+            var integrity = root.GetProperty("AppIntegrity");
+            Require(integrity.GetProperty("Enabled").GetBoolean() && integrity.GetProperty("Mode").GetString() == "observe_only" && integrity.GetProperty("CloudProjectNumber").GetString() == "987654321012");
+
+            var compat = root.GetProperty("ClientCompatibility");
+            Require(compat.GetProperty("RequiredClientVersion").GetString() == "0.1.0-dev" && compat.GetProperty("VersionEnforcementEnabled").GetBoolean());
+
+            var pvp = root.GetProperty("PvP");
+            Require(pvp.GetProperty("ReconnectGraceSeconds").GetInt32() == 70 && pvp.GetProperty("InterruptedBattlePolicy").GetString() == "cancel_without_result");
+            Require(!pvp.TryGetProperty("VerboseTransportLogsEnabled", out _) && !pvp.TryGetProperty("StartupRecoveryEnabled", out _));
+
+            var google = root.GetProperty("Authentication").GetProperty("Google");
+            Require(google.GetProperty("Configured").GetBoolean() && google.GetProperty("DesktopCodeExchangeConfigured").GetBoolean());
+            Require(!google.TryGetProperty("AcceptedClientIdCount", out _));
+
+            var limits = root.GetProperty("RateLimits");
+            Require(limits.GetProperty("Enabled").GetBoolean());
+            Require(!limits.TryGetProperty("WindowSeconds", out _) && !limits.TryGetProperty("AuthPermitLimit", out _) &&
+                    !limits.TryGetProperty("AccountApiPermitLimit", out _) && !limits.TryGetProperty("BattleConnectPermitLimit", out _) &&
+                    !limits.TryGetProperty("PartitionKey", out _));
+
+            Require(root.GetProperty("Notice").GetProperty("Message").GetString() == "Maintenance notice");
+            Require(root.GetProperty("Legal").GetProperty("TermsVersion").GetString() == "2026-12-09");
+            Require(root.GetProperty("RewardedAds").GetProperty("CallbackConfigured").GetBoolean());
+        }
+        Require(!publicJson.Contains("/var/log/after333/audit", StringComparison.Ordinal));
+        Require(!publicJson.Contains("0039_intro_tutorial", StringComparison.Ordinal));
+        Require(!publicJson.Contains("PROJECT333_INTERNAL_WARNING", StringComparison.Ordinal));
+
+        // 2) LocalTools status must retain full local diagnostics for dev/isolated troubleshooting.
+        var localJson = ServerStatusPayloadBuilder.SerializeToJson(input, includeLocalDiagnostics: true);
+        using (var doc = System.Text.Json.JsonDocument.Parse(localJson))
+        {
+            var root = doc.RootElement;
+            Require(root.GetProperty("Version").GetString() == "1.2.3.4");
+            Require(root.GetProperty("Environment").GetString() == "Production");
+            Require(root.GetProperty("ListenUrl").GetString() == "http://127.0.0.1:7333");
+            Require(root.GetProperty("Endpoints").GetProperty("Sessions").GetString() == "/sessions");
+            Require(root.GetProperty("Database").GetProperty("AppliedMigrationCount").GetInt32() == 39);
+            Require(root.GetProperty("Database").GetProperty("LatestMigration").GetString() == "0039_intro_tutorial");
+            Require(root.GetProperty("Audit").GetProperty("LogDirectory").GetString() == "/var/log/after333/audit");
+            Require(root.GetProperty("AnomalyObservation").GetProperty("RetentionDays").GetInt32() == 14);
+            Require(root.GetProperty("RateLimits").GetProperty("WindowSeconds").GetInt32() == 60);
+            Require(root.GetProperty("Authentication").GetProperty("Google").GetProperty("AcceptedClientIdCount").GetInt32() == 2);
         }
     }
 

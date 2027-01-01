@@ -6,6 +6,8 @@ namespace Project333.PvpServer.Security;
 
 public sealed record ServerSecurityPolicy(bool LocalTools)
 {
+    public bool AllowsBattleJoin(bool matchmaking, bool serverAi) => LocalTools || matchmaking || serverAi;
+
     // Validate before any migration, result replay, or account mutation. Never include values in errors.
     public static ServerSecurityPolicy Validate(IConfiguration config, string environment, string listen, string publicUrl)
     {

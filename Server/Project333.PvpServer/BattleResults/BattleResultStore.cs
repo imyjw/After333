@@ -4,6 +4,7 @@ using Project333.PvpServer.Observability;
 using Project333.PvpServer.Persistence.Db;
 using Project333.PvpServer.Challenges;
 using Project333.PvpServer.Runs;
+using Project333.PvpServer.Security;
 
 namespace Project333.PvpServer.BattleResults;
 
@@ -13,9 +14,14 @@ public interface IBattleResultStore
     Task<bool> ApplyAsync(BattleResult result, CancellationToken cancellationToken);
 }
 
+// Only deterministic conflicts qualify for quarantine. Storage and unexpected failures retry.
+public sealed class BattleResultConflictException(string message) : InvalidOperationException(message);
+
 public sealed class BattleResultStore(
     DbConnectionFactory connectionFactory,
-    AnomalyObservationService? anomalyObserver = null) : IBattleResultStore
+    AnomalyObservationService? anomalyObserver = null,
+    ServerSecurityPolicy? security = null,
+    ILogger<BattleResultStore>? logger = null) : IBattleResultStore
 {
     public bool IsConfigured => connectionFactory.IsConfigured;
 
@@ -50,7 +56,7 @@ public sealed class BattleResultStore(
                 existing.Parameters.AddWithValue("id", result.ResultId);
                 existing.Parameters.AddWithValue("payload", NpgsqlDbType.Jsonb, payload);
                 if (await existing.ExecuteScalarAsync(cancellationToken) is not true)
-                    throw new InvalidOperationException("A result ID cannot be reused with a different outcome or participant.");
+                    throw new BattleResultConflictException("A result ID cannot be reused with a different outcome or participant.");
                 await transaction.CommitAsync(cancellationToken);
                 return false;
             }
@@ -82,18 +88,11 @@ public sealed class BattleResultStore(
         {
             challenge.Parameters.AddWithValue("match", result.MatchId);
             if (await challenge.ExecuteScalarAsync(cancellationToken) is true)
-                throw new InvalidOperationException("A challenge result must include its authoritative attempt binding.");
+                throw new BattleResultConflictException("A challenge result must include its authoritative attempt binding.");
         }
 
-        // A canceled match cannot later be resurrected by a stale result delivery.
-        // The receipt insert above is rolled back when this transaction is disposed.
-        {
-            await using var status = new NpgsqlCommand(
-                "select match_status from pvp_matches where match_id=@match for update;", connection, transaction);
-            status.Parameters.AddWithValue("match", result.MatchId);
-            if (await status.ExecuteScalarAsync(cancellationToken) is string matchStatus && matchStatus == "canceled")
-                return false;
-        }
+        var (matchId, canceled) = await LockPvpMatchAsync(connection, transaction, result, cancellationToken);
+        if (canceled) return false; // Dispose rolls the new receipt back.
         // Stable ordering prevents opposing results on the same pair of runs from deadlocking.
         if (!result.IsDraw)
         foreach (var run in result.Runs.OrderBy(r => r.RunId, StringComparer.Ordinal))
@@ -115,8 +114,28 @@ public sealed class BattleResultStore(
             update.Parameters.AddWithValue("win", run.Won ? 1 : 0);
             update.Parameters.AddWithValue("loss", run.Won ? 0 : 1);
             if (await update.ExecuteNonQueryAsync(cancellationToken) != 1)
+            {
+                // Legacy abandon race: never reopen or reward the closed run. Only preserve
+                // the peer's outcome after BOTH human seats have been verified against the DB.
+                if (matchId.HasValue && !result.UseServerAiOpponent)
+                {
+                    await using var closed = new NpgsqlCommand("""
+                        select 1 from draft_runs where id=@run and account_id=@account and completed_deck_id=@deck
+                          and status='completed' and ended_reason='losses_3' and losses=3 for update;
+                        """, connection, transaction);
+                    closed.Parameters.AddWithValue("run", Guid.Parse(run.RunId));
+                    closed.Parameters.AddWithValue("account", Guid.Parse(run.AccountId));
+                    closed.Parameters.AddWithValue("deck", Guid.Parse(run.DeckId));
+                    if (await closed.ExecuteScalarAsync(cancellationToken) is 1)
+                    {
+                        logger?.LogWarning("Result {ResultId}: previously closed seat {Seat} left unchanged.", result.ResultId, run.OnlineSeatId);
+                        continue;
+                    }
+                }
                 throw new RunServiceException("run_result_not_recorded",
                     "The result's bound account/run/deck is missing, mismatched or already completed.");
+            }
+
             await using var seatReceipt = new NpgsqlCommand("""
                 insert into battle_run_results(result_id, seat, account_id, run_id, deck_id, won)
                 values (@id, @seat, @account, @run, @deck, @won);
@@ -130,7 +149,8 @@ public sealed class BattleResultStore(
             await seatReceipt.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        await CompletePvpMatchAsync(connection, transaction, result, cancellationToken);
+        if (matchId.HasValue)
+            await CompletePvpMatchAsync(connection, transaction, matchId.Value, result, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
     }
@@ -174,7 +194,7 @@ public sealed class BattleResultStore(
             attempt.Parameters.AddWithValue("deck", Guid.Parse(run.DeckId));
             await using var reader = await attempt.ExecuteReaderAsync(cancellationToken);
             if (!await reader.ReadAsync(cancellationToken))
-                throw new InvalidOperationException("The challenge attempt/account/match/run/deck binding is invalid.");
+                throw new BattleResultConflictException("The challenge attempt/account/match/run/deck binding is invalid.");
             status = reader.GetString(0);
             kind = reader.GetString(1);
             dailyRewardKind = reader.IsDBNull(2) ? null : reader.GetString(2);
@@ -183,7 +203,7 @@ public sealed class BattleResultStore(
         if (status == "canceled")
             return new ChallengeRewardObservation(false, EconomyOperationKind.BonusDungeonReward, accountId, 0, 0, 0, 0);
         if (status != "active")
-            throw new InvalidOperationException("Only a joined, unfinished dungeon battle can record a result.");
+            throw new BattleResultConflictException("Only a joined, unfinished dungeon battle can record a result.");
         if (kind == AiChallengeService.DailyKind)
             return await CompleteDailyDungeonAsync(connection, transaction, result, run.Won, accountId, attemptId,
                 dailyRewardKind ?? throw new InvalidOperationException("A Daily Dungeon attempt has no reward kind."),
@@ -313,19 +333,40 @@ public sealed class BattleResultStore(
             gold, tickets, stardust, awardedPackId != null ? 1 : 0);
     }
 
-    private static async Task CompletePvpMatchAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
-        BattleResult result, CancellationToken cancellationToken)
+    private async Task<(Guid? Id, bool Canceled)> LockPvpMatchAsync(NpgsqlConnection connection,
+        NpgsqlTransaction transaction, BattleResult result, CancellationToken cancellationToken)
     {
-        // Custom/offline test rooms need not have matchmaking rows. If rows exist, their
-        // participant bindings must agree before finalizing the match in this transaction.
-        await using var find = new NpgsqlCommand("select id from pvp_matches where match_id=@match for update;", connection, transaction);
-        find.Parameters.AddWithValue("match", result.MatchId);
-        if (await find.ExecuteScalarAsync(cancellationToken) is not Guid matchId) return;
+        Guid matchId;
+        await using (var find = new NpgsqlCommand("""
+            select id, match_status, opponent_kind, ai_fallback_account_id
+            from pvp_matches where match_id=@match for update;
+            """, connection, transaction))
+        {
+            find.Parameters.AddWithValue("match", result.MatchId);
+            await using var reader = await find.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                if (security?.LocalTools == true) return (null, false);
+                throw new BattleResultConflictException("Missing authoritative match.");
+            }
+            matchId = reader.GetGuid(0);
+            if (reader.GetString(1) == "canceled") return (matchId, true);
+            var ai = result.UseServerAiOpponent;
+            if (reader.GetString(1) is not ("active" or "reconnect_grace") ||
+                reader.GetString(2) != (ai ? "ai" : "human") ||
+                result.Runs.Count != (ai ? 1 : 2) ||
+                (ai && (reader.IsDBNull(3) || reader.GetGuid(3) != Guid.Parse(result.Runs[0].AccountId))))
+                throw new BattleResultConflictException("Match status, mode or participants differ from the result.");
+        }
         foreach (var run in result.Runs)
         {
             await using var check = new NpgsqlCommand("""
-                select count(*) from pvp_match_players where match_id=@match and seat=@seat
-                and account_id=@account and run_id=@run and deck_id=@deck and runtime_player_id=@runtime;
+                select 1 from pvp_match_players p
+                join draft_runs r on r.id=p.run_id and r.account_id=p.account_id and r.completed_deck_id=p.deck_id
+                join decks d on d.id=p.deck_id and d.account_id=p.account_id and d.source_run_id=p.run_id
+                where p.match_id=@match and p.seat=@seat and p.account_id=@account
+                  and p.run_id=@run and p.deck_id=@deck and p.runtime_player_id=@runtime
+                for update of p;
                 """, connection, transaction);
             check.Parameters.AddWithValue("match", matchId);
             check.Parameters.AddWithValue("seat", run.OnlineSeatId.ToString());
@@ -333,9 +374,15 @@ public sealed class BattleResultStore(
             check.Parameters.AddWithValue("account", Guid.Parse(run.AccountId));
             check.Parameters.AddWithValue("run", Guid.Parse(run.RunId));
             check.Parameters.AddWithValue("deck", Guid.Parse(run.DeckId));
-            if ((long)(await check.ExecuteScalarAsync(cancellationToken))! != 1)
-                throw new InvalidOperationException("Persisted match participant differs from the server result.");
+            if (await check.ExecuteScalarAsync(cancellationToken) is not 1)
+                throw new BattleResultConflictException("Persisted match participant differs from the server result.");
         }
+        return (matchId, false);
+    }
+
+    private static async Task CompletePvpMatchAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        Guid matchId, BattleResult result, CancellationToken cancellationToken)
+    {
         await using var command = new NpgsqlCommand("""
             update pvp_match_players
             set player_status = case when @draw then 'draw' when seat=@winner then 'winner' else 'loser' end,

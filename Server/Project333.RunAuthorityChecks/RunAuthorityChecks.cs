@@ -90,7 +90,7 @@ var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Diction
     [DbConnectionFactory.ConnectionStringKey] = connectionString,
 }).Build();
 var runService = new RunStartService(new DbConnectionFactory(configuration), configuration);
-var resultStore = new BattleResultStore(new DbConnectionFactory(configuration));
+var resultStore = new BattleResultStore(new DbConnectionFactory(configuration), security: new(LocalTools: true));
 var passCount = 0;
 var battleCount = 0;
 var resultCount = 0;
@@ -157,7 +157,7 @@ var b = await DraftAccount("loss-cap");
 var c = await DraftAccount("binding-original");
 var d = await DraftAccount("binding-target");
 await BattleConnectionLimitChecks.CheckNetwork(a, db, Pass, ct);
-await MatchmakingReservationChecks.Run(db, configuration, a, b, c, d, Pass, ct);
+await MatchmakingReservationChecks.Run(db, configuration, a, b, c, d, Pass, RejectAbandon, ct);
 var parallelAccounts = new[] { await DraftAccount("parallel-1"), await DraftAccount("parallel-2"),
     await DraftAccount("parallel-3"), await DraftAccount("parallel-4") };
 await MatchmakingReservationChecks.CheckNetwork(parallelAccounts, Pass, ct);
@@ -168,7 +168,7 @@ Require(parallelStats.All(s => s.Wins + s.Losses == 1) && parallelStats.Sum(s =>
 Pass("both concurrently matched battles persist exactly two wins and two losses to their original runs");
 await MatchmakingReservationChecks.CheckRepeatedCancelAndRequeueNetwork(
     await DraftAccount("requeue-a"), await DraftAccount("requeue-b"), Pass, ct);
-await PveReconnectChecks.CheckNetwork(http, db, configuration, parallelAccounts[2], parallelAccounts[3], Pass, ct);
+await PveReconnectChecks.CheckNetwork(http, db, configuration, parallelAccounts[2], parallelAccounts[3], Pass, RejectAbandon, ct);
 var initialA = await Snapshot(a.AccountId);
 var initialB = await Snapshot(b.AccountId);
 await BattleBindingNetworkChecks.CheckDatabase(db, runService, configuration, a, b, ct);
@@ -176,7 +176,10 @@ await ConnectionStabilityChecks.CheckDatabase(db, configuration, a, Pass, ct);
 Require(await Snapshot(a.AccountId) == initialA && await Snapshot(b.AccountId) == initialB,
     "Rejected cross-account result and participant DB rewrites must preserve both runs and economies.");
 Pass("DB result ownership and started-match participant guards reject account/run/deck/seat rewrites without changing run or economy data");
-await BattleBindingNetworkChecks.Run(c, d, ct);
+Task RejectAbandon(TestAccount player) => ExpectError("/runs/abandon", new { runId = player.RunId },
+    player.Token, HttpStatusCode.Conflict, "battle_in_progress");
+await BattleBindingNetworkChecks.Run(c, d, RejectAbandon, ct);
+Pass("abandon is blocked while waiting, playing and reconnecting; socket identity is only sent to its owner");
 var boundC = await ReadStats(c);
 var boundD = await ReadStats(d);
 Require(boundC.Wins == 0 && boundC.Losses == 3 && boundD.Wins == 3 && boundD.Losses == 0,
@@ -184,7 +187,9 @@ Require(boundC.Wins == 0 && boundC.Losses == 3 && boundD.Wins == 3 && boundD.Los
 Pass("real WebSocket rejoin, live takeover, abrupt disconnect and oversized-input rejection/reconnect preserve seat, battle state and original result ownership through DB persistence");
 var e = await DraftAccount("result-retries");
 var f = await DraftAccount("atomic-opponent");
-await ResultDeliveryChecks.Run(db, configuration, e, f, Pass, ct);
+await ResultDeliveryChecks.Run(db, configuration, e, f, Pass, RejectAbandon, ct);
+await Post("/runs/abandon", new { runId = e.RunId }, e.Token);
+Require((await ReadStats(e)).Status == "completed", "Abandon is available after successful settlement.");
 
 foreach (var forged in new[]
 {
@@ -284,6 +289,7 @@ var integrityProbeAuth = await Post("/auth/register", new
     gameId = "integrity." + Guid.NewGuid().ToString("N")[..12],
     password = "Synthetic_Only_333!", displayName = "integrity-probe", clientVersion = "0.1.0-dev"
 }, null);
+await RewardCallbackChecks.Run(http, db, integrityProbeAuth, Post, Pass, ct);
 await PlayIntegrityObservationChecks.CheckHttpStatusAndRunStartCompatibilityAsync(
     http,
     integrityProbeAuth.Field("sessionToken").GetString()!,
