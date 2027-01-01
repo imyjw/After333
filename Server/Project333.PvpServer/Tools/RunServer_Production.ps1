@@ -1,6 +1,6 @@
 param(
     [string]$ProjectPath = "C:\Project_333\Server\Project333.PvpServer\Project333.PvpServer.csproj",
-    [string]$ListenUrl = "http://0.0.0.0:7333",
+    [string]$ListenUrl = "http://127.0.0.1:7333",
     [string]$PublicServerUrl = "",
     [Parameter(Mandatory = $true)]
     [string]$DatabaseConnection,
@@ -52,7 +52,7 @@ function Format-MaskedConnectionString {
         return "<not configured>"
     }
 
-    return ($ConnectionString -replace '(?i)(Password|Pwd)=([^;]*)', '$1=****')
+    return "<configured>"
 }
 
 if (-not (Test-Path -LiteralPath $ProjectPath)) {
@@ -89,6 +89,7 @@ if (-not [string]::IsNullOrWhiteSpace($LevelPlayPrivateKey)) {
     }
 }
 
+Set-Project333Env "DOTNET_ENVIRONMENT" "Production"
 Set-Project333Env "ASPNETCORE_ENVIRONMENT" "Production"
 Set-Project333Env "PROJECT333_PVP_SERVER_URL" $ListenUrl
 Set-Project333Env "PROJECT333_PUBLIC_SERVER_URL" $PublicServerUrl

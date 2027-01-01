@@ -27,6 +27,8 @@ public sealed partial class GuestAuthService
 
     private readonly DbConnectionFactory _connectionFactory;
     private readonly AuthTokenService _tokenService;
+    private readonly bool _requireGoogleIdentity;
+    private readonly Project333.PvpServer.Security.AccountRequestGate? _requestGate;
     private readonly GoogleIdentityTokenValidator _googleTokenValidator;
     private readonly IConfiguration _configuration;
 
@@ -34,8 +36,12 @@ public sealed partial class GuestAuthService
         DbConnectionFactory connectionFactory,
         AuthTokenService tokenService,
         GoogleIdentityTokenValidator googleTokenValidator,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        Project333.PvpServer.Security.AccountRequestGate? requestGate = null,
+        Project333.PvpServer.Security.ServerSecurityPolicy? security = null)
     {
+        _requestGate = requestGate;
+        _requireGoogleIdentity = security is { LocalTools: false };
         _connectionFactory = connectionFactory ?? throw new ArgumentNullException(nameof(connectionFactory));
         _tokenService = tokenService ?? throw new ArgumentNullException(nameof(tokenService));
         _googleTokenValidator = googleTokenValidator ?? throw new ArgumentNullException(nameof(googleTokenValidator));
@@ -524,6 +530,7 @@ public sealed partial class GuestAuthService
                 "Refresh token expired. Please sign in again.");
         }
 
+        _requestGate?.Check(storedToken.Account.Id, refresh: true);
         var account = storedToken.Account;
         if (account.IsBanned ||
             !string.Equals(account.AccountStatus, "active", StringComparison.OrdinalIgnoreCase))
@@ -723,7 +730,7 @@ public sealed partial class GuestAuthService
         return response;
     }
 
-    private static async Task<RefreshTokenRow?> FindRefreshTokenForUpdateAsync(
+    private async Task<RefreshTokenRow?> FindRefreshTokenForUpdateAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         string refreshTokenHash,
@@ -744,12 +751,17 @@ public sealed partial class GuestAuthService
             from auth_refresh_tokens rt
             join accounts a on a.id = rt.account_id
             where rt.refresh_token_hash = @refreshTokenHash
+              and (not @requireGoogle or exists (
+                  select 1 from auth_identities identity_row
+                  where identity_row.account_id = a.id and identity_row.provider = 'google'
+                    and identity_row.identity_status = 'active'))
             limit 1
             for update of rt;
             """;
 
         await using var command = new NpgsqlCommand(sql, connection, transaction);
         command.Parameters.AddWithValue("refreshTokenHash", refreshTokenHash);
+        command.Parameters.AddWithValue("requireGoogle", _requireGoogleIdentity);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
         {
@@ -924,15 +936,22 @@ public sealed partial class GuestAuthService
             from auth_sessions s
             join accounts a on a.id = s.account_id
             where s.session_token_hash = @sessionTokenHash
+              and (not @requireGoogle or exists (
+                  select 1 from auth_identities identity_row
+                  where identity_row.account_id = a.id and identity_row.provider = 'google'
+                    and identity_row.identity_status = 'active'))
             limit 1;
             """;
 
         await using var command = new NpgsqlCommand(sql, connection, transaction);
         command.Parameters.AddWithValue("sessionTokenHash", sessionTokenHash);
+        command.Parameters.AddWithValue("requireGoogle", _requireGoogleIdentity);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        return await reader.ReadAsync(cancellationToken)
-            ? new SessionAccountRow(ReadAccount(reader), reader.IsDBNull(5) ? null : reader.GetGuid(5), reader.GetBoolean(6), reader.GetBoolean(7))
-            : null;
+        if (!await reader.ReadAsync(cancellationToken)) return null;
+        var session = new SessionAccountRow(ReadAccount(reader), reader.IsDBNull(5) ? null : reader.GetGuid(5),
+            reader.GetBoolean(6), reader.GetBoolean(7));
+        if (session.IsValid && !session.IsReplaced) _requestGate?.Check(session.Account.Id);
+        return session;
     }
 
     private async Task<GameIdIdentityRow?> FindGameIdIdentityAsync(

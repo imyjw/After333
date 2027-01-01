@@ -171,7 +171,6 @@ New-Item -ItemType Directory -Force -Path $reportDirectory | Out-Null
 
 $health = $null
 $serverStatus = $null
-$sessions = $null
 
 try {
     Write-Host "[evidence] GET /health"
@@ -195,16 +194,7 @@ catch {
     Set-Content -LiteralPath (Join-Path $reportDirectory "server_status_error.txt") -Value $message -Encoding UTF8
 }
 
-try {
-    Write-Host "[evidence] GET /sessions"
-    $sessions = Invoke-JsonGet "$BaseUrl/sessions" $TimeoutSeconds
-    Save-JsonFile $sessions (Join-Path $reportDirectory "sessions.json")
-}
-catch {
-    $message = "/sessions request failed: $($_.Exception.Message)"
-    Write-Host "[evidence] warning: $message"
-    Set-Content -LiteralPath (Join-Path $reportDirectory "sessions_error.txt") -Value $message -Encoding UTF8
-}
+# Public profiles intentionally omit the local session diagnostics.
 
 $resolvedAuditLogDirectory = Resolve-AuditLogDirectory $AuditLogDirectory $serverStatus
 $readinessResults = @()

@@ -27,7 +27,9 @@ using Project333.PvpServer.Runs;
 using Project333.PvpServer.Shop;
 using Project333.PvpServer.Security;
 
-var builder = WebApplication.CreateBuilder(args);
+var preflight = args.Contains("--check-security", StringComparer.Ordinal);
+var migrateOnly = args.Contains("--migrate-only", StringComparer.Ordinal);
+var builder = WebApplication.CreateBuilder(args.Where(a => a is not ("--check-security" or "--migrate-only")).ToArray());
 var listenUrl = builder.Configuration["PROJECT333_PVP_SERVER_URL"] ?? "http://127.0.0.1:7333";
 var publicServerUrl = ResolvePublicServerUrl(
     builder.Configuration["PROJECT333_PUBLIC_SERVER_URL"],
@@ -40,6 +42,38 @@ var matchmakingAiWait = TimeSpan.FromSeconds(int.TryParse(
 var clientHeartbeatPollInterval = TimeSpan.FromSeconds(2);
 var rateLimitSettings = Project333RateLimitSettings.FromConfiguration(builder.Configuration);
 var battleLimits = BattleConnectionLimitSettings.FromConfiguration(builder.Configuration);
+ServerSecurityPolicy security;
+try
+{
+    security = ServerSecurityPolicy.Validate(builder.Configuration, builder.Environment.EnvironmentName, listenUrl, publicServerUrl);
+}
+catch (InvalidOperationException ex)
+{
+    Console.Error.WriteLine(ex.Message);
+    Environment.ExitCode = 2;
+    return;
+}
+if (migrateOnly && (preflight || builder.Configuration[DbMigrationRunner.ModeKey]?.Trim() != "auto" ||
+                    string.IsNullOrWhiteSpace(builder.Configuration["PROJECT333_DB_CONNECTION"])))
+{
+    Console.Error.WriteLine("--migrate-only requires explicit schema mode auto and a configured DB, without --check-security.");
+    Environment.ExitCode = 2;
+    return;
+}
+if (preflight)
+{
+    Console.WriteLine($"Security settings OK ({builder.Environment.EnvironmentName}). No database access or listener started.");
+    return;
+}
+builder.Services.AddSingleton(security);
+builder.Services.AddSingleton(rateLimitSettings);
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<AccountRequestGate>();
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.AddServerHeader = false;
+    options.Limits.MaxRequestBodySize = 256 * 1024;
+});
 var battleAccounts = new BattleAccountConnections(battleLimits.MaxConnectionsPerAccount);
 builder.Services.AddSingleton<DbConnectionFactory>();
 builder.Services.AddSingleton<AuthTokenService>();
@@ -63,6 +97,17 @@ builder.Services.AddSingleton<BattleCardUpgradeLevelService>();
 builder.Services.AddSingleton<PvpMatchmakingService>();
 builder.Services.AddSingleton<PvpBattlePersistenceService>();
 builder.Services.AddSingleton<AuditLogService>();
+builder.Services.AddSingleton(provider =>
+    AnomalyObservationSettings.FromConfiguration(
+        builder.Configuration,
+        provider.GetRequiredService<AuditLogService>().LogDirectory));
+builder.Services.AddSingleton<AnomalyObservationService>();
+builder.Services.AddHostedService(provider => provider.GetRequiredService<AnomalyObservationService>());
+builder.Services.AddSingleton(_ => PlayIntegritySettings.FromConfiguration(builder.Configuration));
+builder.Services.AddSingleton<IPlayIntegrityTokenVerifier>(provider =>
+    new GooglePlayIntegrityTokenVerifier(provider.GetRequiredService<PlayIntegritySettings>()));
+builder.Services.AddSingleton<PlayIntegrityObservationService>();
+builder.Services.AddHostedService(provider => provider.GetRequiredService<PlayIntegrityObservationService>());
 builder.Services.AddSingleton<IBattleResultStore, BattleResultStore>();
 builder.Services.AddSingleton<BattleResultOutbox>();
 builder.Services.AddHostedService(provider => provider.GetRequiredService<BattleResultOutbox>());
@@ -83,7 +128,17 @@ builder.Logging.AddSimpleConsole(options =>
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
 builder.Logging.AddFilter("Microsoft.Hosting.Lifetime", LogLevel.Information);
 
-await DbMigrationRunner.RunFromConfigurationAsync(builder.Configuration, builder.Environment, CancellationToken.None);
+try
+{
+    await DbMigrationRunner.RunFromConfigurationAsync(builder.Configuration, builder.Environment, CancellationToken.None);
+}
+catch (Exception ex)
+{
+    Console.Error.WriteLine($"[db] Schema startup failed ({ex.GetType().Name}). Check packaged versions, mode and role grants.");
+    Environment.ExitCode = 2;
+    return;
+}
+if (migrateOnly) return;
 _ = PrototypeCardDefinitions.LoadCardDefinitionProvider();
 Console.WriteLine("[cards] cards.json validation passed.");
 Console.WriteLine($"[pve-ai] {PveAiDeckCatalog.Default.Decks.Count} fixed decks validated (33 cards; Legendary <= 1, copies <= 3).");
@@ -103,6 +158,7 @@ var dailyDungeonService = app.Services.GetRequiredService<DailyDungeonService>()
 var battleCardUpgradeLevelService = app.Services.GetRequiredService<BattleCardUpgradeLevelService>();
 var pvpMatchmakingService = app.Services.GetRequiredService<PvpMatchmakingService>();
 var pvpBattlePersistenceService = app.Services.GetRequiredService<PvpBattlePersistenceService>();
+var anomalyObserver = app.Services.GetRequiredService<AnomalyObservationService>();
 var sessionManager = new BattleSessionManager(app.Services.GetRequiredService<BattleResultOutbox>());
 var jsonOptions = new JsonSerializerOptions
 {
@@ -124,6 +180,7 @@ var startupCancellation = await pvpMatchmakingService.CancelInterruptedMatchesOn
 Console.WriteLine($"[battle-startup] Canceled {startupCancellation.MatchCount} unfinished match(es), closed {startupCancellation.ClosedConnectionCount} connection(s), cleared {startupCancellation.CanceledPlayerCount} participant seat(s). No win/loss awarded.");
 app.Lifetime.ApplicationStopping.Register(sessionManager.CancelForServerShutdown);
 app.UseForwardedHeaders();
+app.Use(HttpProtection.InvokeAsync);
 app.UseRateLimiter();
 app.UseWebSockets(new WebSocketOptions
 {
@@ -136,8 +193,7 @@ app.MapGet("/", () => Results.Json(new
     Status = "Running",
     Health = "/health",
     ServerStatus = "/server/status",
-    BattleWebSocket = "/battle",
-    Sessions = "/sessions"
+    BattleWebSocket = "/battle"
 }));
 
 app.MapGet("/health", () => Results.Json(new
@@ -152,6 +208,7 @@ app.MapGet("/server/status", async (
     AuditLogService auditLogService,
     GoogleDesktopAuthorizationCodeExchanger googleDesktopCodeExchanger,
     RewardedAdService rewardedAdService,
+    PlayIntegrityObservationService playIntegrityObserver,
     HttpContext context) =>
 {
     var databaseStatus = await GetDatabaseStatusAsync(
@@ -169,17 +226,17 @@ app.MapGet("/server/status", async (
         ServerTimeUtc = DateTimeOffset.UtcNow.ToString("O"),
         Version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "unknown",
         Environment = app.Environment.EnvironmentName,
-        ListenUrl = listenUrl,
+        ListenUrl = security.LocalTools ? listenUrl : null,
         PublicUrl = publicServerUrl,
         Endpoints = new
         {
             Health = "/health",
             ServerStatus = "/server/status",
             BattleWebSocket = "/battle",
-            Sessions = "/sessions",
-            DatabaseHealth = "/health/db",
-            GameIdRegister = "/auth/register",
-            GameIdLogin = "/auth/login",
+            Sessions = security.LocalTools ? "/sessions" : null,
+            DatabaseHealth = security.LocalTools ? "/health/db" : null,
+            GameIdRegister = security.LocalTools ? "/auth/register" : null,
+            GameIdLogin = security.LocalTools ? "/auth/login" : null,
             RefreshLogin = "/auth/refresh",
             Logout = "/auth/logout",
             GoogleDesktopTokenExchange = "/auth/google/desktop-token",
@@ -202,8 +259,23 @@ app.MapGet("/server/status", async (
         Audit = new
         {
             auditLogService.Enabled,
-            auditLogService.LogDirectory,
+            LogDirectory = security.LocalTools ? auditLogService.LogDirectory : null,
             auditLogService.RetentionDays
+        },
+        AnomalyObservation = new
+        {
+            anomalyObserver.Enabled,
+            anomalyObserver.Settings.RetentionDays,
+            Mode = "observe_only"
+        },
+        AppIntegrity = new
+        {
+            Enabled = playIntegrityObserver.IsEnabled,
+            Mode = playIntegrityObserver.Settings.Mode,
+            Provider = "google_play_integrity_standard",
+            CloudProjectNumber = playIntegrityObserver.IsEnabled && playIntegrityObserver.Settings.CloudProjectNumber.HasValue
+                ? playIntegrityObserver.Settings.CloudProjectNumber.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                : null
         },
         PvP = new
         {
@@ -253,12 +325,13 @@ app.MapGet("/server/status", async (
             rateLimitSettings.AuthPermitLimit,
             rateLimitSettings.AccountApiPermitLimit,
             rateLimitSettings.BattleConnectPermitLimit,
-            PartitionKey = "client_ip"
+            PartitionKey = "client_ip_and_verified_account"
         }
     }, jsonOptions);
 });
 
-app.MapGet("/sessions", () => Results.Json(sessionManager.SnapshotSessions()));
+if (security.LocalTools)
+    app.MapGet("/sessions", () => Results.Json(sessionManager.SnapshotSessions()));
 
 // A small authenticated probe for idle clients; no collection or wallet is loaded.
 app.MapGet("/auth/session-status", async (HttpContext context, GuestAuthService authentication) =>
@@ -511,168 +584,165 @@ app.MapPost("/daily-dungeon/start", async (HttpContext context) =>
     catch (RunServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, StatusCodes.Status409Conflict); }
 });
 
-app.MapGet("/health/db", async (
-    DbConnectionFactory dbConnectionFactory,
-    HttpContext context) =>
+if (security.LocalTools)
 {
-    if (!dbConnectionFactory.IsConfigured)
+    app.MapGet("/health/db", async (
+        DbConnectionFactory dbConnectionFactory,
+        HttpContext context) =>
     {
-        return Results.Json(new
+        if (!dbConnectionFactory.IsConfigured)
         {
-            Status = "NotConfigured",
-            Message = "PROJECT333_DB_CONNECTION is not set."
-        }, statusCode: StatusCodes.Status503ServiceUnavailable);
-    }
-
-    try
-    {
-        await using var connection = await dbConnectionFactory.OpenConnectionAsync(context.RequestAborted);
-        await using var command = connection.CreateCommand();
-        command.CommandText = "select version from schema_migrations order by version;";
-        var migrations = new List<string>();
-        await using var reader = await command.ExecuteReaderAsync(context.RequestAborted);
-        while (await reader.ReadAsync(context.RequestAborted))
-        {
-            migrations.Add(reader.GetString(0));
+            return Results.Json(new
+            {
+                Status = "NotConfigured",
+                Message = "PROJECT333_DB_CONNECTION is not set."
+            }, statusCode: StatusCodes.Status503ServiceUnavailable);
         }
 
-        return Results.Json(new
+        try
         {
-            Status = "Ok",
-            AppliedMigrations = migrations
-        }, jsonOptions);
-    }
-    catch (Exception ex)
-    {
-        return Results.Json(new
+            await using var connection = await dbConnectionFactory.OpenConnectionAsync(context.RequestAborted);
+            await using var command = connection.CreateCommand();
+            command.CommandText = "select version from schema_migrations order by version;";
+            var migrations = new List<string>();
+            await using var reader = await command.ExecuteReaderAsync(context.RequestAborted);
+            while (await reader.ReadAsync(context.RequestAborted))
+            {
+                migrations.Add(reader.GetString(0));
+            }
+
+            return Results.Json(new
+            {
+                Status = "Ok",
+                AppliedMigrations = migrations
+            }, jsonOptions);
+        }
+        catch (Exception)
         {
-            Status = "Error",
-            Message = ex.Message
-        }, statusCode: StatusCodes.Status503ServiceUnavailable);
-    }
-});
-
-app.MapPost("/auth/register", async (
-    HttpContext context,
-    GuestAuthService guestAuthService,
-    AuditLogService auditLogService) =>
-{
-    if (!guestAuthService.IsDatabaseConfigured)
-    {
-        return AuthErrorResult(
-            "db_not_configured",
-            "PROJECT333_DB_CONNECTION is not set. Account APIs require PostgreSQL.",
-            StatusCodes.Status503ServiceUnavailable);
-    }
-
-    GameIdAuthRequest? request;
-    try
-    {
-        request = await JsonSerializer.DeserializeAsync<GameIdAuthRequest>(
-            context.Request.Body,
-            jsonOptions,
-            context.RequestAborted);
-    }
-    catch (JsonException ex)
-    {
-        return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest);
-    }
-
-    try
-    {
-        var response = await guestAuthService.RegisterGameIdAsync(request, context, context.RequestAborted);
-        await auditLogService.LogAsync(
-            "auth.game_id.register.success",
-            new
+            return Results.Json(new
             {
-                accountId = response.Account.Id,
-                response.Account.DisplayName,
-                response.Account.AccountKind,
-                gameId = request?.GameId,
-                clientVersion = request?.ClientVersion,
-                remoteEndpoint = ResolveRemoteEndpoint(context),
-                userAgent = ResolveUserAgent(context)
-            },
-            CancellationToken.None);
-        return Results.Json(response, jsonOptions);
-    }
-    catch (AuthServiceException ex)
-    {
-        await auditLogService.LogAsync(
-            "auth.game_id.register.failed",
-            new
-            {
-                ex.Code,
-                gameId = request?.GameId,
-                clientVersion = request?.ClientVersion,
-                remoteEndpoint = ResolveRemoteEndpoint(context),
-                userAgent = ResolveUserAgent(context)
-            },
-            CancellationToken.None);
-        return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex));
-    }
-});
+                Status = "Error",
+                Message = "Database unavailable."
+            }, statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+    });
 
-app.MapPost("/auth/login", async (
-    HttpContext context,
-    GuestAuthService guestAuthService,
-    AuditLogService auditLogService) =>
-{
-    if (!guestAuthService.IsDatabaseConfigured)
+    app.MapPost("/auth/register", async (
+        HttpContext context,
+        GuestAuthService guestAuthService,
+        AuditLogService auditLogService) =>
     {
-        return AuthErrorResult(
-            "db_not_configured",
-            "PROJECT333_DB_CONNECTION is not set. Account APIs require PostgreSQL.",
-            StatusCodes.Status503ServiceUnavailable);
-    }
+        if (!guestAuthService.IsDatabaseConfigured)
+        {
+            return AuthErrorResult(
+                "db_not_configured",
+                "PROJECT333_DB_CONNECTION is not set. Account APIs require PostgreSQL.",
+                StatusCodes.Status503ServiceUnavailable);
+        }
 
-    GameIdAuthRequest? request;
-    try
-    {
-        request = await JsonSerializer.DeserializeAsync<GameIdAuthRequest>(
-            context.Request.Body,
-            jsonOptions,
-            context.RequestAborted);
-    }
-    catch (JsonException ex)
-    {
-        return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest);
-    }
+        GameIdAuthRequest? request;
+        try
+        {
+            request = await JsonSerializer.DeserializeAsync<GameIdAuthRequest>(
+                context.Request.Body,
+                jsonOptions,
+                context.RequestAborted);
+        }
+        catch (JsonException)
+        {
+            return AuthErrorResult("invalid_json", "Invalid JSON request.", StatusCodes.Status400BadRequest);
+        }
 
-    try
+        try
+        {
+            var response = await guestAuthService.RegisterGameIdAsync(request, context, context.RequestAborted);
+            await auditLogService.LogAsync(
+                "auth.game_id.register.success",
+                new
+                {
+                    accountId = response.Account.Id,
+                    response.Account.AccountKind,
+                    clientVersion = request?.ClientVersion,
+                    remoteEndpoint = ResolveRemoteEndpoint(context),
+                    userAgent = ResolveUserAgent(context)
+                },
+                CancellationToken.None);
+            return Results.Json(response, jsonOptions);
+        }
+        catch (AuthServiceException ex)
+        {
+            await auditLogService.LogAsync(
+                "auth.game_id.register.failed",
+                new
+                {
+                    ex.Code,
+                    clientVersion = request?.ClientVersion,
+                    remoteEndpoint = ResolveRemoteEndpoint(context),
+                    userAgent = ResolveUserAgent(context)
+                },
+                CancellationToken.None);
+            return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex));
+        }
+    });
+
+    app.MapPost("/auth/login", async (
+        HttpContext context,
+        GuestAuthService guestAuthService,
+        AuditLogService auditLogService) =>
     {
-        var response = await guestAuthService.LoginGameIdAsync(request, context, context.RequestAborted);
-        await auditLogService.LogAsync(
-            "auth.game_id.login.success",
-            new
-            {
-                accountId = response.Account.Id,
-                response.Account.DisplayName,
-                response.Account.AccountKind,
-                gameId = request?.GameId,
-                clientVersion = request?.ClientVersion,
-                remoteEndpoint = ResolveRemoteEndpoint(context),
-                userAgent = ResolveUserAgent(context)
-            },
-            CancellationToken.None);
-        return Results.Json(response, jsonOptions);
-    }
-    catch (AuthServiceException ex)
-    {
-        await auditLogService.LogAsync(
-            "auth.game_id.login.failed",
-            new
-            {
-                ex.Code,
-                gameId = request?.GameId,
-                clientVersion = request?.ClientVersion,
-                remoteEndpoint = ResolveRemoteEndpoint(context),
-                userAgent = ResolveUserAgent(context)
-            },
-            CancellationToken.None);
-        return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex));
-    }
-});
+        if (!guestAuthService.IsDatabaseConfigured)
+        {
+            return AuthErrorResult(
+                "db_not_configured",
+                "PROJECT333_DB_CONNECTION is not set. Account APIs require PostgreSQL.",
+                StatusCodes.Status503ServiceUnavailable);
+        }
+
+        GameIdAuthRequest? request;
+        try
+        {
+            request = await JsonSerializer.DeserializeAsync<GameIdAuthRequest>(
+                context.Request.Body,
+                jsonOptions,
+                context.RequestAborted);
+        }
+        catch (JsonException)
+        {
+            return AuthErrorResult("invalid_json", "Invalid JSON request.", StatusCodes.Status400BadRequest);
+        }
+
+        try
+        {
+            var response = await guestAuthService.LoginGameIdAsync(request, context, context.RequestAborted);
+            await auditLogService.LogAsync(
+                "auth.game_id.login.success",
+                new
+                {
+                    accountId = response.Account.Id,
+                    response.Account.AccountKind,
+                    clientVersion = request?.ClientVersion,
+                    remoteEndpoint = ResolveRemoteEndpoint(context),
+                    userAgent = ResolveUserAgent(context)
+                },
+                CancellationToken.None);
+            return Results.Json(response, jsonOptions);
+        }
+        catch (AuthServiceException ex)
+        {
+            await auditLogService.LogAsync(
+                "auth.game_id.login.failed",
+                new
+                {
+                    ex.Code,
+                    clientVersion = request?.ClientVersion,
+                    remoteEndpoint = ResolveRemoteEndpoint(context),
+                    userAgent = ResolveUserAgent(context)
+                },
+                CancellationToken.None);
+            return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex));
+        }
+    });
+}
 
 app.MapPost("/auth/google/desktop-token", async (
     HttpContext context,
@@ -687,9 +757,9 @@ app.MapPost("/auth/google/desktop-token", async (
             jsonOptions,
             context.RequestAborted);
     }
-    catch (JsonException ex)
+    catch (JsonException)
     {
-        return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest);
+        return AuthErrorResult("invalid_json", "Invalid JSON request.", StatusCodes.Status400BadRequest);
     }
 
     try
@@ -743,9 +813,9 @@ app.MapPost("/auth/google", async (
             jsonOptions,
             context.RequestAborted);
     }
-    catch (JsonException ex)
+    catch (JsonException)
     {
-        return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest);
+        return AuthErrorResult("invalid_json", "Invalid JSON request.", StatusCodes.Status400BadRequest);
     }
 
     try
@@ -759,7 +829,6 @@ app.MapPost("/auth/google", async (
             new
             {
                 accountId = response.Account.Id,
-                response.Account.DisplayName,
                 response.Account.AccountKind,
                 clientVersion = request?.ClientVersion,
                 remoteEndpoint = ResolveRemoteEndpoint(context),
@@ -805,9 +874,9 @@ app.MapPost("/auth/refresh", async (
             jsonOptions,
             context.RequestAborted);
     }
-    catch (JsonException ex)
+    catch (JsonException)
     {
-        return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest);
+        return AuthErrorResult("invalid_json", "Invalid JSON request.", StatusCodes.Status400BadRequest);
     }
 
     try
@@ -821,7 +890,6 @@ app.MapPost("/auth/refresh", async (
             new
             {
                 accountId = response.Account.Id,
-                response.Account.DisplayName,
                 response.Account.AccountKind,
                 clientVersion = request?.ClientVersion,
                 remoteEndpoint = ResolveRemoteEndpoint(context),
@@ -867,9 +935,9 @@ app.MapPost("/auth/logout", async (
             jsonOptions,
             context.RequestAborted);
     }
-    catch (JsonException ex)
+    catch (JsonException)
     {
-        return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest);
+        return AuthErrorResult("invalid_json", "Invalid JSON request.", StatusCodes.Status400BadRequest);
     }
 
     try
@@ -918,7 +986,7 @@ app.MapPost("/account/consent", async (HttpContext context, GuestAuthService aut
     {
         request = await JsonSerializer.DeserializeAsync<ConsentRequest>(context.Request.Body, jsonOptions, context.RequestAborted);
     }
-    catch (JsonException ex) { return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest); }
+    catch (JsonException) { return AuthErrorResult("invalid_json", "Invalid JSON request.", StatusCodes.Status400BadRequest); }
 
     try
     {
@@ -987,7 +1055,7 @@ app.MapPost("/account/nickname", async (HttpContext context, GuestAuthService au
     {
         request = await JsonSerializer.DeserializeAsync<NicknameRequest>(context.Request.Body, jsonOptions, context.RequestAborted);
     }
-    catch (JsonException ex) { return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest); }
+    catch (JsonException) { return AuthErrorResult("invalid_json", "Invalid JSON request.", StatusCodes.Status400BadRequest); }
 
     try
     {
@@ -1020,7 +1088,7 @@ app.MapPost("/account/delete", async (HttpContext context, GuestAuthService auth
     {
         request = await JsonSerializer.DeserializeAsync<AccountDeletionRequest>(context.Request.Body, jsonOptions, context.RequestAborted);
     }
-    catch (JsonException ex) { return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest); }
+    catch (JsonException) { return AuthErrorResult("invalid_json", "Invalid JSON request.", StatusCodes.Status400BadRequest); }
 
     try
     {
@@ -1117,17 +1185,32 @@ app.MapPost("/shop/purchase-card-pack", async (HttpContext context, GuestAuthSer
 {
     if (!packs.IsDatabaseConfigured)
         return AuthErrorResult("db_not_configured", "Account APIs require PostgreSQL.", StatusCodes.Status503ServiceUnavailable);
+    AuthenticatedAccount? account = null;
     try
     {
-        var account = await auth.GetCurrentAccountAsync(context.Request.Headers.Authorization.ToString(), context.RequestAborted);
+        account = await auth.GetCurrentAccountAsync(context.Request.Headers.Authorization.ToString(), context.RequestAborted);
         var request = await JsonSerializer.DeserializeAsync<PurchaseCardPackRequest>(context.Request.Body, jsonOptions, context.RequestAborted);
-        return Results.Json(await packs.PurchaseAsync(account, request, context.RequestAborted), jsonOptions);
+        var response = await packs.PurchaseAsync(account, request, context.RequestAborted);
+        anomalyObserver.RecordEconomyOutcome(
+            account.Account.Id,
+            EconomyOperationKind.CardPackPurchase,
+            response.Replayed ? EconomyObservationOutcome.IdempotentReplay : EconomyObservationOutcome.NormalApplied,
+            response.Replayed ? "replayed_receipt" : "purchased",
+            goldDelta: response.Replayed ? 0 : -response.ResourceGoldCost,
+            packDelta: response.Replayed ? 0 : Math.Max(1, response.PackCount));
+        if (!response.Replayed) anomalyObserver.RecordRepeatedAction(account.Account.Id.ToString("D"), "shop_or_pack_action");
+        return Results.Json(response, jsonOptions);
     }
     catch (JsonException) { return AuthErrorResult("invalid_json", "Invalid JSON.", StatusCodes.Status400BadRequest); }
     catch (AuthServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex)); }
-    catch (CardPackServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, ex.StatusCode); }
+    catch (CardPackServiceException ex)
+    {
+        if (account != null) anomalyObserver.RecordEconomyOutcome(account.Account.Id, EconomyOperationKind.CardPackPurchase, AnomalyObservationService.ClassifyEconomyError(ex.Code), ex.Code);
+        return AuthErrorResult(ex.Code, ex.Message, ex.StatusCode);
+    }
     catch (AccountOperationException ex)
     {
+        if (account != null) anomalyObserver.RecordEconomyOutcome(account.Account.Id, EconomyOperationKind.CardPackPurchase, AnomalyObservationService.ClassifyEconomyError(ex.Code), ex.Code);
         return AuthErrorResult(ex.Code, ex.Message, ex.Code == "request_id_conflict" ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest);
     }
     catch (Npgsql.NpgsqlException) { return AuthErrorResult("card_pack_service_unavailable", "카드팩을 잠시 구매할 수 없습니다.", StatusCodes.Status503ServiceUnavailable); }
@@ -1169,17 +1252,33 @@ app.MapPost("/packs/open", async (HttpContext context, GuestAuthService auth, Pa
 {
     if (!packInventory.IsDatabaseConfigured)
         return AuthErrorResult("db_not_configured", "Account APIs require PostgreSQL.", StatusCodes.Status503ServiceUnavailable);
+    AuthenticatedAccount? account = null;
     try
     {
-        var account = await auth.GetCurrentAccountAsync(context.Request.Headers.Authorization.ToString(), context.RequestAborted);
+        account = await auth.GetCurrentAccountAsync(context.Request.Headers.Authorization.ToString(), context.RequestAborted);
         var request = await JsonSerializer.DeserializeAsync<OpenCardPackRequest>(context.Request.Body, jsonOptions, context.RequestAborted);
-        return Results.Json(await packInventory.OpenAsync(account, request, context.RequestAborted), jsonOptions);
+        var response = await packInventory.OpenAsync(account, request, context.RequestAborted);
+        anomalyObserver.RecordEconomyOutcome(
+            account.Account.Id,
+            EconomyOperationKind.CardPackOpen,
+            response.Replayed ? EconomyObservationOutcome.IdempotentReplay : EconomyObservationOutcome.NormalApplied,
+            response.Replayed ? "replayed_receipt" : "opened",
+            goldDelta: response.Replayed ? 0 : response.SurplusGold,
+            packDelta: response.Replayed ? 0 : -response.OpenedCount,
+            cardCopyDelta: response.Replayed ? 0 : response.CardIds.Count);
+        if (!response.Replayed) anomalyObserver.RecordRepeatedAction(account.Account.Id.ToString("D"), "shop_or_pack_action");
+        return Results.Json(response, jsonOptions);
     }
     catch (JsonException) { return AuthErrorResult("invalid_json", "Invalid JSON.", StatusCodes.Status400BadRequest); }
     catch (AuthServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex)); }
-    catch (CardPackServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, ex.StatusCode); }
+    catch (CardPackServiceException ex)
+    {
+        if (account != null) anomalyObserver.RecordEconomyOutcome(account.Account.Id, EconomyOperationKind.CardPackOpen, AnomalyObservationService.ClassifyEconomyError(ex.Code), ex.Code);
+        return AuthErrorResult(ex.Code, ex.Message, ex.StatusCode);
+    }
     catch (AccountOperationException ex)
     {
+        if (account != null) anomalyObserver.RecordEconomyOutcome(account.Account.Id, EconomyOperationKind.CardPackOpen, AnomalyObservationService.ClassifyEconomyError(ex.Code), ex.Code);
         return AuthErrorResult(ex.Code, ex.Message, ex.Code == "request_id_conflict" ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest);
     }
     catch (Npgsql.NpgsqlException) { return AuthErrorResult("card_pack_service_unavailable", "카드팩을 잠시 개봉할 수 없습니다.", StatusCodes.Status503ServiceUnavailable); }
@@ -1226,16 +1325,26 @@ app.MapPost("/gifts/{giftId}/claim", async (HttpContext context, string giftId, 
 {
     if (!db.IsConfigured)
         return AuthErrorResult("db_not_configured", "Account APIs require PostgreSQL.", StatusCodes.Status503ServiceUnavailable);
+    AuthenticatedAccount? account = null;
     try
     {
-        var account = await auth.GetCurrentAccountAsync(context.Request.Headers.Authorization.ToString(), context.RequestAborted);
+        account = await auth.GetCurrentAccountAsync(context.Request.Headers.Authorization.ToString(), context.RequestAborted);
         if (!Guid.TryParse(giftId, out var parsedGiftId) || parsedGiftId == Guid.Empty)
             return AuthErrorResult("invalid_gift_id", "A valid gift ID is required.", StatusCodes.Status400BadRequest);
         var result = await gifts.ClaimAsync(account.Account.Id, parsedGiftId, context.RequestAborted);
+        anomalyObserver.RecordEconomyOutcome(
+            account.Account.Id,
+            EconomyOperationKind.GiftClaim,
+            result.AlreadyClaimed ? EconomyObservationOutcome.IdempotentReplay : EconomyObservationOutcome.NormalApplied,
+            result.AlreadyClaimed ? "already_claimed" : "claimed");
         return Results.Json(result, jsonOptions);
     }
     catch (AuthServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex)); }
-    catch (GiftInboxException ex) { return AuthErrorResult(ex.Code, ex.Message, ex.StatusCode); }
+    catch (GiftInboxException ex)
+    {
+        if (account != null) anomalyObserver.RecordEconomyOutcome(account.Account.Id, EconomyOperationKind.GiftClaim, AnomalyObservationService.ClassifyEconomyError(ex.Code), ex.Code);
+        return AuthErrorResult(ex.Code, ex.Message, ex.StatusCode);
+    }
     catch (Npgsql.NpgsqlException)
     {
         return AuthErrorResult("gift_service_unavailable", "Gift claim is temporarily unavailable.", StatusCodes.Status503ServiceUnavailable);
@@ -1263,30 +1372,41 @@ app.MapPost("/wallet/purchase-ticket", async (
                 jsonOptions,
                 context.RequestAborted);
         }
-        catch (JsonException ex)
+        catch (JsonException)
         {
-            return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest);
+            return AuthErrorResult("invalid_json", "Invalid JSON request.", StatusCodes.Status400BadRequest);
         }
     }
 
+    AuthenticatedAccount? account = null;
     try
     {
-        var account = await guestAuthService.GetCurrentAccountAsync(
+        account = await guestAuthService.GetCurrentAccountAsync(
             context.Request.Headers.Authorization.ToString(),
             context.RequestAborted);
         var response = await guestAuthService.PurchaseTicketAsync(
             account,
             request,
             context.RequestAborted);
+        anomalyObserver.RecordEconomyOutcome(
+            account.Account.Id,
+            EconomyOperationKind.TicketPurchase,
+            response.Replayed ? EconomyObservationOutcome.IdempotentReplay : EconomyObservationOutcome.NormalApplied,
+            response.Replayed ? "replayed_receipt" : "purchased",
+            goldDelta: response.Replayed ? 0 : -response.ResourceGoldCost,
+            ticketDelta: response.Replayed ? 0 : response.TicketCount);
+        if (!response.Replayed) anomalyObserver.RecordRepeatedAction(account.Account.Id.ToString("D"), "shop_or_pack_action");
         return Results.Json(response, jsonOptions);
     }
     catch (AccountOperationException ex)
     {
+        if (account != null) anomalyObserver.RecordEconomyOutcome(account.Account.Id, EconomyOperationKind.TicketPurchase, AnomalyObservationService.ClassifyEconomyError(ex.Code), ex.Code);
         return AuthErrorResult(ex.Code, ex.Message, ex.Code == "request_id_conflict"
             ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest);
     }
     catch (AuthServiceException ex)
     {
+        if (account != null) anomalyObserver.RecordEconomyOutcome(account.Account.Id, EconomyOperationKind.TicketPurchase, AnomalyObservationService.ClassifyEconomyError(ex.Code), ex.Code);
         var statusCode = ex.Code switch
         {
             "insufficient_resource_gold" => StatusCodes.Status409Conflict,
@@ -1322,27 +1442,38 @@ app.MapPost("/wallet/purchase-stardust", async (
                 jsonOptions,
                 context.RequestAborted);
         }
-        catch (JsonException ex)
+        catch (JsonException)
         {
-            return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest);
+            return AuthErrorResult("invalid_json", "Invalid JSON request.", StatusCodes.Status400BadRequest);
         }
     }
 
+    AuthenticatedAccount? account = null;
     try
     {
-        var account = await guestAuthService.GetCurrentAccountAsync(
+        account = await guestAuthService.GetCurrentAccountAsync(
             context.Request.Headers.Authorization.ToString(),
             context.RequestAborted);
         var response = await guestAuthService.PurchaseStardustAsync(account, request, context.RequestAborted);
+        anomalyObserver.RecordEconomyOutcome(
+            account.Account.Id,
+            EconomyOperationKind.StardustPurchase,
+            response.Replayed ? EconomyObservationOutcome.IdempotentReplay : EconomyObservationOutcome.NormalApplied,
+            response.Replayed ? "replayed_receipt" : "purchased",
+            goldDelta: response.Replayed ? 0 : -response.ResourceGoldCost,
+            stardustDelta: response.Replayed ? 0 : response.StardustCount);
+        if (!response.Replayed) anomalyObserver.RecordRepeatedAction(account.Account.Id.ToString("D"), "shop_or_pack_action");
         return Results.Json(response, jsonOptions);
     }
     catch (AccountOperationException ex)
     {
+        if (account != null) anomalyObserver.RecordEconomyOutcome(account.Account.Id, EconomyOperationKind.StardustPurchase, AnomalyObservationService.ClassifyEconomyError(ex.Code), ex.Code);
         return AuthErrorResult(ex.Code, ex.Message, ex.Code == "request_id_conflict"
             ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest);
     }
     catch (AuthServiceException ex)
     {
+        if (account != null) anomalyObserver.RecordEconomyOutcome(account.Account.Id, EconomyOperationKind.StardustPurchase, AnomalyObservationService.ClassifyEconomyError(ex.Code), ex.Code);
         var statusCode = ex.Code switch
         {
             "insufficient_resource_gold" => StatusCodes.Status409Conflict,
@@ -1376,9 +1507,9 @@ app.MapPost("/ads/rewarded-ticket/attempt", async (
             jsonOptions,
             context.RequestAborted);
     }
-    catch (JsonException ex)
+    catch (JsonException)
     {
-        return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest);
+        return AuthErrorResult("invalid_json", "Invalid JSON request.", StatusCodes.Status400BadRequest);
     }
 
     try
@@ -1390,6 +1521,7 @@ app.MapPost("/ads/rewarded-ticket/attempt", async (
             account,
             request,
             context.RequestAborted);
+        anomalyObserver.RecordRewardedAdAttempt(account.Account.Id, response.Status, response.ReasonCode);
         return Results.Json(response, jsonOptions);
     }
     catch (AuthServiceException ex)
@@ -1455,19 +1587,6 @@ app.MapGet("/ads/levelplay/rewarded-callback", async (
         query["placementName"].FirstOrDefault() ?? query["placement"].FirstOrDefault(),
         query["appKey"].FirstOrDefault());
 
-    var callbackEventId = string.IsNullOrWhiteSpace(request.EventId)
-        ? "-"
-        : request.EventId.Trim();
-    Console.WriteLine(
-        $"[rewarded-ad] callback received event={callbackEventId} " +
-        $"userIdPresent={!string.IsNullOrWhiteSpace(request.UserId)} " +
-        $"dynamicUserIdPresent={!string.IsNullOrWhiteSpace(request.DynamicUserId)} " +
-        $"rewardsPresent={!string.IsNullOrWhiteSpace(request.Rewards)} " +
-        $"timestampPresent={!string.IsNullOrWhiteSpace(request.Timestamp)} " +
-        $"signaturePresent={!string.IsNullOrWhiteSpace(request.Signature)} " +
-        $"placement={request.Placement?.Trim() ?? "-"} " +
-        $"appKeyPresent={!string.IsNullOrWhiteSpace(request.AppKey)}");
-
     var callbackStartedAt = System.Diagnostics.Stopwatch.GetTimestamp();
     // Finish durable webhook processing even if LevelPlay closes its short-lived HTTP request first.
     using var callbackProcessingTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -1481,14 +1600,16 @@ app.MapGet("/ads/levelplay/rewarded-callback", async (
             .GetElapsedTime(callbackStartedAt)
             .TotalMilliseconds;
         Console.WriteLine(
-            $"[rewarded-ad] event={result.EventId} result={result.ResultCode} account={result.AccountId?.ToString() ?? "-"} " +
+            $"[rewarded-ad] result={result.ResultCode} " +
             $"granted={result.RewardGranted} elapsedMs={elapsedMilliseconds:F0}");
+        anomalyObserver.RecordRewardedAdCallback(result.AccountId, result.ResultCode, result.RewardGranted);
         return Results.Text($"{result.EventId}:OK", "text/plain", Encoding.UTF8);
     }
     catch (OperationCanceledException) when (callbackProcessingTimeout.IsCancellationRequested)
     {
         Console.WriteLine(
-            $"[rewarded-ad] callback timed out event={callbackEventId} processingLimitSeconds=10");
+            $"[rewarded-ad] callback timed out processingLimitSeconds=10");
+        anomalyObserver.RecordRewardedAdCallback(null, "callback_processing_timeout", rewardGranted: false);
         return AuthErrorResult(
             "callback_processing_timeout",
             "Reward callback processing timed out. LevelPlay may retry this event.",
@@ -1497,7 +1618,8 @@ app.MapGet("/ads/levelplay/rewarded-callback", async (
     catch (RewardedAdServiceException ex)
     {
         Console.WriteLine(
-            $"[rewarded-ad] callback rejected event={callbackEventId} code={ex.Code} message={ex.Message}");
+            $"[rewarded-ad] callback rejected code={ex.Code}");
+        anomalyObserver.RecordRewardedAdCallback(null, ex.Code, rewardGranted: false);
         var statusCode = ex.Code switch
         {
             "callback_not_configured" => StatusCodes.Status503ServiceUnavailable,
@@ -1531,25 +1653,36 @@ app.MapPost("/cards/upgrade", async (
                 jsonOptions,
                 context.RequestAborted);
         }
-        catch (JsonException ex)
+        catch (JsonException)
         {
-            return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest);
+            return AuthErrorResult("invalid_json", "Invalid JSON request.", StatusCodes.Status400BadRequest);
         }
     }
 
+    AuthenticatedAccount? account = null;
     try
     {
-        var account = await guestAuthService.GetCurrentAccountAsync(
+        account = await guestAuthService.GetCurrentAccountAsync(
             context.Request.Headers.Authorization.ToString(),
             context.RequestAborted);
         var response = await cardUpgradeService.UpgradeCardAsync(
             account,
             request,
             context.RequestAborted);
+        anomalyObserver.RecordEconomyOutcome(
+            account.Account.Id,
+            EconomyOperationKind.CardUpgrade,
+            response.Replayed ? EconomyObservationOutcome.IdempotentReplay : EconomyObservationOutcome.NormalApplied,
+            response.Replayed ? "replayed_receipt" : "upgraded",
+            goldDelta: response.Replayed ? 0 : -response.UpgradeCost.RequiredResourceGold,
+            stardustDelta: response.Replayed ? 0 : -response.UpgradeCost.RequiredStardust,
+            cardCopyDelta: response.Replayed ? 0 : -response.UpgradeCost.RequiredCopyCount);
+        if (!response.Replayed) anomalyObserver.RecordRepeatedAction(account.Account.Id.ToString("D"), "shop_or_pack_action");
         return Results.Json(response, jsonOptions);
     }
     catch (AccountOperationException ex)
     {
+        if (account != null) anomalyObserver.RecordEconomyOutcome(account.Account.Id, EconomyOperationKind.CardUpgrade, AnomalyObservationService.ClassifyEconomyError(ex.Code), ex.Code);
         return AuthErrorResult(ex.Code, ex.Message, ex.Code == "request_id_conflict"
             ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest);
     }
@@ -1559,6 +1692,7 @@ app.MapPost("/cards/upgrade", async (
     }
     catch (CardUpgradeServiceException ex)
     {
+        if (account != null) anomalyObserver.RecordEconomyOutcome(account.Account.Id, EconomyOperationKind.CardUpgrade, AnomalyObservationService.ClassifyEconomyError(ex.Code), ex.Code);
         var statusCode = ex.Code switch
         {
             "card_definition_not_found" => StatusCodes.Status404NotFound,
@@ -1580,17 +1714,32 @@ app.MapPost("/cards/purchase-copies", async (HttpContext context, GuestAuthServi
 {
     if (!auth.IsDatabaseConfigured || !copies.IsDatabaseConfigured)
         return AuthErrorResult("db_not_configured", "Account APIs require PostgreSQL.", StatusCodes.Status503ServiceUnavailable);
+    AuthenticatedAccount? account = null;
     try
     {
         var request = await JsonSerializer.DeserializeAsync<PurchaseCardCopiesRequest>(context.Request.Body, jsonOptions, context.RequestAborted);
-        var account = await auth.GetCurrentAccountAsync(context.Request.Headers.Authorization.ToString(), context.RequestAborted);
-        return Results.Json(await copies.PurchaseAsync(account, request, context.RequestAborted), jsonOptions);
+        account = await auth.GetCurrentAccountAsync(context.Request.Headers.Authorization.ToString(), context.RequestAborted);
+        var response = await copies.PurchaseAsync(account, request, context.RequestAborted);
+        anomalyObserver.RecordEconomyOutcome(
+            account.Account.Id,
+            EconomyOperationKind.CardCopyPurchase,
+            response.Replayed ? EconomyObservationOutcome.IdempotentReplay : EconomyObservationOutcome.NormalApplied,
+            response.Replayed ? "replayed_receipt" : "purchased",
+            goldDelta: response.Replayed ? 0 : -response.ResourceGoldCost,
+            cardCopyDelta: response.Replayed ? 0 : response.Quantity);
+        if (!response.Replayed) anomalyObserver.RecordRepeatedAction(account.Account.Id.ToString("D"), "shop_or_pack_action");
+        return Results.Json(response, jsonOptions);
     }
     catch (JsonException) { return AuthErrorResult("invalid_json", "Invalid JSON.", StatusCodes.Status400BadRequest); }
     catch (AuthServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, AuthStatusCode(ex)); }
-    catch (CardCopyPurchaseServiceException ex) { return AuthErrorResult(ex.Code, ex.Message, ex.StatusCode); }
+    catch (CardCopyPurchaseServiceException ex)
+    {
+        if (account != null) anomalyObserver.RecordEconomyOutcome(account.Account.Id, EconomyOperationKind.CardCopyPurchase, AnomalyObservationService.ClassifyEconomyError(ex.Code), ex.Code);
+        return AuthErrorResult(ex.Code, ex.Message, ex.StatusCode);
+    }
     catch (AccountOperationException ex)
     {
+        if (account != null) anomalyObserver.RecordEconomyOutcome(account.Account.Id, EconomyOperationKind.CardCopyPurchase, AnomalyObservationService.ClassifyEconomyError(ex.Code), ex.Code);
         return AuthErrorResult(ex.Code, ex.Message, ex.Code == "request_id_conflict" ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest);
     }
 });
@@ -1598,7 +1747,8 @@ app.MapPost("/cards/purchase-copies", async (HttpContext context, GuestAuthServi
 app.MapPost("/runs/start", async (
     HttpContext context,
     GuestAuthService guestAuthService,
-    RunStartService runStartService) =>
+    RunStartService runStartService,
+    PlayIntegrityObservationService playIntegrityObserver) =>
 {
     if (!guestAuthService.IsDatabaseConfigured || !runStartService.IsDatabaseConfigured)
     {
@@ -1618,9 +1768,9 @@ app.MapPost("/runs/start", async (
                 jsonOptions,
                 context.RequestAborted);
         }
-        catch (JsonException ex)
+        catch (JsonException)
         {
-            return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest);
+            return AuthErrorResult("invalid_json", "Invalid JSON request.", StatusCodes.Status400BadRequest);
         }
     }
 
@@ -1634,6 +1784,7 @@ app.MapPost("/runs/start", async (
             account,
             request,
             context.RequestAborted);
+        playIntegrityObserver.ScheduleRunStartObservation(account.Account.Id, request?.Integrity);
         return Results.Json(response, jsonOptions);
     }
     catch (AuthServiceException ex) when (ex.Code == "nickname_required")
@@ -1676,9 +1827,9 @@ app.MapPost("/runs/draft-state", async (
                 jsonOptions,
                 context.RequestAborted);
         }
-        catch (JsonException ex)
+        catch (JsonException)
         {
-            return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest);
+            return AuthErrorResult("invalid_json", "Invalid JSON request.", StatusCodes.Status400BadRequest);
         }
     }
 
@@ -1726,9 +1877,9 @@ app.MapPost("/runs/select-draft-card", async (
                 jsonOptions,
                 context.RequestAborted);
         }
-        catch (JsonException ex)
+        catch (JsonException)
         {
-            return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest);
+            return AuthErrorResult("invalid_json", "Invalid JSON request.", StatusCodes.Status400BadRequest);
         }
     }
 
@@ -1741,6 +1892,7 @@ app.MapPost("/runs/select-draft-card", async (
             account,
             request,
             context.RequestAborted);
+        anomalyObserver.RecordRepeatedAction(account.Account.Id.ToString("D"), "draft_pick");
         return Results.Json(response, jsonOptions);
     }
     catch (AuthServiceException ex)
@@ -1780,9 +1932,9 @@ app.MapPost("/runs/reroll-draft-offer", async (
                 jsonOptions,
                 context.RequestAborted);
         }
-        catch (JsonException ex)
+        catch (JsonException)
         {
-            return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest);
+            return AuthErrorResult("invalid_json", "Invalid JSON request.", StatusCodes.Status400BadRequest);
         }
     }
 
@@ -1853,21 +2005,32 @@ app.MapPost("/runs/claim-rewards", async (
                 jsonOptions,
                 context.RequestAborted);
         }
-        catch (JsonException ex)
+        catch (JsonException)
         {
-            return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest);
+            return AuthErrorResult("invalid_json", "Invalid JSON request.", StatusCodes.Status400BadRequest);
         }
     }
 
+    AuthenticatedAccount? claimAccount = null;
     try
     {
-        var account = await guestAuthService.GetCurrentAccountAsync(
+        claimAccount = await guestAuthService.GetCurrentAccountAsync(
             context.Request.Headers.Authorization.ToString(),
             context.RequestAborted);
         var response = await runStartService.ClaimRunRewardsAsync(
-            account,
+            claimAccount,
             request,
             context.RequestAborted);
+        anomalyObserver.RecordEconomyOutcome(
+            claimAccount.Account.Id,
+            EconomyOperationKind.RunRewardClaim,
+            response.Replayed ? EconomyObservationOutcome.IdempotentReplay : EconomyObservationOutcome.NormalApplied,
+            response.Replayed ? "replayed_receipt" : "claimed",
+            goldDelta: response.Replayed ? 0 : response.Reward.ResourceGoldDelta + response.Reward.SurplusGoldDelta,
+            ticketDelta: response.Replayed ? 0 : response.Reward.TicketDelta,
+            stardustDelta: response.Replayed ? 0 : response.Reward.StardustDelta,
+            packDelta: response.Replayed ? 0 : response.Reward.PackRewards.Values.Sum(),
+            cardCopyDelta: response.Replayed ? 0 : response.Reward.CardRewards.Values.Sum());
         await auditLogService.LogAsync(
             "runs.claim_rewards.success",
             new
@@ -1903,6 +2066,8 @@ app.MapPost("/runs/claim-rewards", async (
     }
     catch (RunServiceException ex)
     {
+        if (claimAccount != null)
+            anomalyObserver.RecordEconomyOutcome(claimAccount.Account.Id, EconomyOperationKind.RunRewardClaim, AnomalyObservationService.ClassifyEconomyError(ex.Code), ex.Code);
         var statusCode = ex.Code is "reward_already_claimed" or "reward_receipt_unavailable"
             ? StatusCodes.Status409Conflict
             : StatusCodes.Status400BadRequest;
@@ -1945,9 +2110,9 @@ app.MapPost("/runs/abandon", async (
                 jsonOptions,
                 context.RequestAborted);
         }
-        catch (JsonException ex)
+        catch (JsonException)
         {
-            return AuthErrorResult("invalid_json", ex.Message, StatusCodes.Status400BadRequest);
+            return AuthErrorResult("invalid_json", "Invalid JSON request.", StatusCodes.Status400BadRequest);
         }
     }
 
@@ -2066,7 +2231,7 @@ app.Map("/battle", async (
 
             if (ShouldLogVerboseTransport())
             {
-                Console.WriteLine($"[{connectionId}] received: {json}");
+                Console.WriteLine($"[{connectionId}] received message length={json.Length}");
             }
 
             OnlineBattleEnvelope? envelope;
@@ -2074,9 +2239,10 @@ app.Map("/battle", async (
             {
                 envelope = JsonSerializer.Deserialize<OnlineBattleEnvelope>(json, jsonOptions);
             }
-            catch (JsonException ex)
+            catch (JsonException)
             {
-                await SendErrorAsync(connection, "invalid_json", ex.Message, jsonOptions, connectionLifetime.Token);
+                anomalyObserver.RecordBattleCommandRejection(connection.AccountId, BattleCommandRejectionCategory.ProtocolOrIdentity, "invalid_json");
+                await SendErrorAsync(connection, "invalid_json", "Invalid JSON message.", jsonOptions, connectionLifetime.Token);
                 continue;
             }
 
@@ -2443,7 +2609,7 @@ app.Map("/battle", async (
                         }
                         catch (Exception ex)
                         {
-                            Console.WriteLine($"[matchmaking] failed to assign match for account={accountId}: {ex.Message}");
+                            Console.WriteLine($"[matchmaking] failed to assign match for account={accountId}: {ex.GetType().Name}");
                             await SendErrorAsync(connection,
                                 "matchmaking_failed",
                                 "PVP matchmaking failed. Please try again.",
@@ -2543,7 +2709,7 @@ app.Map("/battle", async (
                     }
 
                     var joinAccountId = string.IsNullOrWhiteSpace(connection.AccountId) ? "-" : connection.AccountId;
-                    Console.WriteLine($"[match:{session.MatchId}] joined connection={connectionId} seat={connection.AssignedOnlineSeatId} runtimeSeat={connection.AssignedSeatId} account={joinAccountId} token={connection.PlayerToken} connections={session.ConnectionCount}");
+                    Console.WriteLine($"[match:{session.MatchId}] joined connection={connectionId} seat={connection.AssignedOnlineSeatId} runtimeSeat={connection.AssignedSeatId} account={joinAccountId} connections={session.ConnectionCount}");
                     Console.WriteLine($"[match:{session.MatchId}] join metadata {FormatJoinMetadata(connection)}");
                 }
                 else
@@ -2581,7 +2747,7 @@ app.Map("/battle", async (
                     }
                     catch (Exception ex)
                     {
-                        Console.WriteLine($"[match:{session.MatchId}] PvP matchmaking persistence failed on join: {ex.Message}");
+                        Console.WriteLine($"[match:{session.MatchId}] PvP matchmaking persistence failed on join: {ex.GetType().Name}");
                         await DisconnectBattleConnectionAsync(session, connection, sessionManager,
                             runStartService, pvpMatchmakingService, pvpBattlePersistenceService, auditLogService,
                             disconnectReconnectGracePeriod, jsonOptions);
@@ -2598,9 +2764,14 @@ app.Map("/battle", async (
 
                 if (replacedConnection != null)
                 {
+                    connection.ReconnectedAtUtc = DateTimeOffset.UtcNow;
                     Console.WriteLine(
                         $"[match:{session.MatchId}] replaced stale connection={replacedConnection.ConnectionId} with connection={connection.ConnectionId} for seat={connection.AssignedOnlineSeatId}");
                     replacedConnection.TerminateTransport();
+                }
+                else if (connection.ReconnectedToPendingSeat)
+                {
+                    connection.ReconnectedAtUtc = DateTimeOffset.UtcNow;
                 }
 
                 // Initialize the reconnectable state before marking an attempt active.
@@ -2692,6 +2863,7 @@ app.Map("/battle", async (
 
             if (envelope?.MessageType != OnlineBattleMessageType.ClientCommand || envelope.ClientCommand == null)
             {
+                anomalyObserver.RecordBattleCommandRejection(connection.AccountId, BattleCommandRejectionCategory.ProtocolOrIdentity, "unsupported_message");
                 await SendErrorAsync(connection, "unsupported_message", "Only JoinMatch and ClientCommand messages are supported by the test server.", jsonOptions, connectionLifetime.Token);
                 continue;
             }
@@ -2699,12 +2871,14 @@ app.Map("/battle", async (
             var command = envelope.ClientCommand;
             if (session == null || !string.Equals(session.MatchId, command.MatchId, StringComparison.Ordinal))
             {
+                anomalyObserver.RecordBattleCommandRejection(connection.AccountId, BattleCommandRejectionCategory.ProtocolOrIdentity, "join_required", command.CommandType.ToString());
                 await SendErrorAsync(connection, "join_required", "Join this match with a valid login session before sending battle commands.", jsonOptions, connectionLifetime.Token);
                 continue;
             }
 
             if (!connection.HasAssignedSeat || command.ActorId != connection.AssignedSeatId)
             {
+                anomalyObserver.RecordBattleCommandRejection(connection.AccountId, BattleCommandRejectionCategory.ProtocolOrIdentity, "actor_mismatch", command.CommandType.ToString());
                 await SendErrorAsync(connection,
                     "actor_mismatch",
                     $"Command actor {session.FormatSeatForLog(command.ActorId)} does not match assigned seat {connection.AssignedOnlineSeatId}.",
@@ -2717,6 +2891,7 @@ app.Map("/battle", async (
             {
                 if (session.UseServerAiOpponent)
                 {
+                    anomalyObserver.RecordBattleCommandRejection(connection.AccountId, BattleCommandRejectionCategory.ProtocolOrIdentity, "ai_seat_server_controlled", command.CommandType.ToString());
                     await SendErrorAsync(connection,
                         "ai_seat_server_controlled",
                         "The ServerAI seat is controlled by the server in this prototype.",
@@ -2728,6 +2903,7 @@ app.Map("/battle", async (
 
             if (!string.Equals(command.PlayerToken, connection.PlayerToken, StringComparison.Ordinal))
             {
+                anomalyObserver.RecordBattleCommandRejection(connection.AccountId, BattleCommandRejectionCategory.ProtocolOrIdentity, "player_token_mismatch", command.CommandType.ToString());
                 await SendErrorAsync(connection,
                     "player_token_mismatch",
                     "Command player token does not match this connection.",
@@ -2740,6 +2916,7 @@ app.Map("/battle", async (
                 !string.IsNullOrWhiteSpace(command.AccountId) &&
                 !string.Equals(command.AccountId, connection.AccountId, StringComparison.OrdinalIgnoreCase))
             {
+                anomalyObserver.RecordBattleCommandRejection(connection.AccountId, BattleCommandRejectionCategory.ProtocolOrIdentity, "account_mismatch", command.CommandType.ToString());
                 await SendErrorAsync(connection,
                     "account_mismatch",
                     "Command account id does not match this authenticated connection.",
@@ -2750,9 +2927,14 @@ app.Map("/battle", async (
 
             if (!session.IsBattleStarted)
             {
+                anomalyObserver.RecordBattleCommandRejection(connection.AccountId, BattleCommandRejectionCategory.ProtocolOrIdentity, "battle_not_started", command.CommandType.ToString());
                 await SendErrorAsync(connection, "battle_not_started", "Battle commands cannot resolve until all required players have joined and the battle has started.", jsonOptions, connectionLifetime.Token);
                 continue;
             }
+
+            var isDuplicateSequence = command.Sequence > 0 && command.Sequence <= connection.LastProcessedCommandSequence;
+            var isWithinReconnectWindow = connection.ReconnectedAtUtc.HasValue &&
+                (DateTimeOffset.UtcNow - connection.ReconnectedAtUtc.Value).TotalSeconds <= anomalyObserver.Settings.ReconnectGraceWindowSeconds;
 
             Console.WriteLine($"[match:{session.MatchId}] command #{command.Sequence} {command.CommandType} actor={session.FormatSeatForLog(command.ActorId)} runtimeActor={command.ActorId} connection={connectionId}");
             IReadOnlyList<BattleEventDto> commandEvents;
@@ -2769,11 +2951,23 @@ app.Map("/battle", async (
             }
             catch (AuthServiceException ex) when (ex.Code == "session_replaced")
             {
+                anomalyObserver.RecordBattleCommandRejection(connection.AccountId, BattleCommandRejectionCategory.SessionReplaced, "session_replaced", command.CommandType.ToString());
                 await battleLoginSessions.DisconnectAsync(connection);
                 break;
             }
             catch (Exception ex) when (ex is InvalidOperationException || ex is ArgumentException)
             {
+                var rejectionCategory = AnomalyObservationService.ClassifyBattleCommandRejection(
+                    "command_rejected",
+                    ex.Message,
+                    connection.IsLoginReplaced,
+                    isDuplicateSequence,
+                    isWithinReconnectWindow);
+                anomalyObserver.RecordBattleCommandRejection(
+                    connection.AccountId,
+                    rejectionCategory,
+                    "command_rejected",
+                    command.CommandType.ToString());
                 await RecordPvpBattleCommandAsync(
                     session,
                     connection,
@@ -2788,6 +2982,12 @@ app.Map("/battle", async (
                 await SendErrorAsync(connection, "command_rejected", ex.Message, jsonOptions, connectionLifetime.Token, command.Sequence);
                 continue;
             }
+
+            if (command.Sequence > connection.LastProcessedCommandSequence)
+            {
+                connection.LastProcessedCommandSequence = command.Sequence;
+            }
+            anomalyObserver.RecordRepeatedAction(connection.AccountId, "battle_command");
 
             await RecordPvpBattleCommandAsync(
                 session,
@@ -2818,6 +3018,7 @@ app.Map("/battle", async (
     }
     catch (BattleMessageException ex)
     {
+        anomalyObserver.RecordBattleCommandRejection(connection.AccountId, BattleCommandRejectionCategory.ProtocolOrIdentity, ex.Message);
         Console.WriteLine($"[{connectionId}] rejected WebSocket input: {(int)ex.CloseStatus}");
         try { await connection.CloseTransportAsync(ex.CloseStatus, ex.Message, CancellationToken.None, waitForPeerClose: true); }
         catch (Exception closeError) when (closeError is WebSocketException or OperationCanceledException)
@@ -2827,7 +3028,7 @@ app.Map("/battle", async (
     }
     catch (WebSocketException ex)
     {
-        Console.WriteLine($"[{connectionId}] websocket error: {ex.Message}");
+        Console.WriteLine($"[{connectionId}] websocket error: {ex.GetType().Name}");
     }
     finally
     {
@@ -2881,7 +3082,7 @@ static async Task DisconnectBattleConnectionAsync(
     }
     catch (Exception ex)
     {
-        Console.WriteLine($"[{connection.ConnectionId}] disconnect persistence/notification failed: {ex.Message}");
+        Console.WriteLine($"[{connection.ConnectionId}] disconnect persistence/notification failed: {ex.GetType().Name}");
     }
     finally { sessionManager.RemoveIfEmpty(session); }
 }
@@ -2983,7 +3184,7 @@ static async Task BroadcastServerAiTurnIfNeededAsync(
             }
             catch (Exception ex) when (ex is InvalidOperationException || ex is ArgumentException)
             {
-                Console.WriteLine($"[match:{session.MatchId}] server AI failed: {ex.Message}");
+                Console.WriteLine($"[match:{session.MatchId}] server AI failed: {ex.GetType().Name}");
                 return;
             }
 
@@ -3253,7 +3454,7 @@ static async Task ResolveTurnTimeoutAsync(
     }
     catch (Exception ex)
     {
-        Console.WriteLine($"[match:{session.MatchId}] turn timer handling failed: {ex.Message}");
+        Console.WriteLine($"[match:{session.MatchId}] turn timer handling failed: {ex.GetType().Name}");
     }
     finally
     {
@@ -3298,7 +3499,7 @@ static async Task SendStateViewAsync(
     }
     catch (Exception ex)
     {
-        Console.WriteLine($"[{connection.ConnectionId}] state view send failed: {ex.Message}");
+        Console.WriteLine($"[{connection.ConnectionId}] state view send failed: {ex.GetType().Name}");
         connection.TerminateTransport();
     }
 }
@@ -3340,7 +3541,7 @@ static async Task ResolveDisconnectForfeitAfterGraceAsync(
     }
     catch (Exception ex)
     {
-        Console.WriteLine($"[match:{session.MatchId}] disconnect grace handling failed: {ex.Message}");
+        Console.WriteLine($"[match:{session.MatchId}] disconnect grace handling failed: {ex.GetType().Name}");
     }
     finally
     {
@@ -3413,7 +3614,7 @@ static async Task<ServerDatabaseStatus> GetDatabaseStatusAsync(
             LatestMigration: string.Empty,
             Message: "PostgreSQL connection is reachable, but no migration rows were returned.");
     }
-    catch (Exception ex)
+    catch (Exception)
     {
         return new ServerDatabaseStatus(
             "Error",
@@ -3421,7 +3622,7 @@ static async Task<ServerDatabaseStatus> GetDatabaseStatusAsync(
             Reachable: false,
             AppliedMigrationCount: 0,
             LatestMigration: string.Empty,
-            Message: ex.Message);
+            Message: "Service unavailable.");
     }
 }
 
@@ -3436,13 +3637,13 @@ static ServerCardDatabaseStatus GetCardDatabaseStatus()
             database.Cards?.Count ?? 0,
             "cards.json loaded and validated.");
     }
-    catch (Exception ex)
+    catch (Exception)
     {
         return new ServerCardDatabaseStatus(
             "Error",
             SchemaVersion: 0,
             CardCount: 0,
-            Message: ex.Message);
+            Message: "Service unavailable.");
     }
 }
 
@@ -3507,6 +3708,9 @@ static ServerDeploymentStatus GetDeploymentStatus(
 
 static IResult AuthErrorResult(string code, string message, int statusCode)
 {
+    if (statusCode >= 500) message = "Service temporarily unavailable.";
+    else if (code == "invalid_json") message = "Invalid JSON request.";
+    else if (code == "google_token_exchange_failed") message = "Google sign-in could not be completed.";
     return Results.Json(new
     {
         Error = new
@@ -3578,7 +3782,7 @@ static async Task RecordPvpBattleSnapshotAsync(
     }
     catch (Exception ex)
     {
-        Console.WriteLine($"[match:{session.MatchId}] PvP battle snapshot persistence failed: {ex.Message}");
+        Console.WriteLine($"[match:{session.MatchId}] PvP battle snapshot persistence failed: {ex.GetType().Name}");
     }
 }
 
@@ -3624,7 +3828,7 @@ static async Task RecordPvpBattleCommandAsync(
     }
     catch (Exception ex)
     {
-        Console.WriteLine($"[match:{session.MatchId}] PvP battle command persistence failed: {ex.Message}");
+        Console.WriteLine($"[match:{session.MatchId}] PvP battle command persistence failed: {ex.GetType().Name}");
     }
 }
 
@@ -3705,7 +3909,7 @@ static async Task RecordPvpBattleStartedIfNeededAsync(
     }
     catch (Exception ex)
     {
-        Console.WriteLine($"[match:{session.MatchId}] PvP match start persistence failed: {ex.Message}");
+        Console.WriteLine($"[match:{session.MatchId}] PvP match start persistence failed: {ex.GetType().Name}");
     }
 }
 
@@ -3740,7 +3944,7 @@ static async Task RecordPvpConnectionDisconnectedIfNeededAsync(
     }
     catch (Exception ex)
     {
-        Console.WriteLine($"[match:{session.MatchId}] PvP disconnect persistence failed: {ex.Message}");
+        Console.WriteLine($"[match:{session.MatchId}] PvP disconnect persistence failed: {ex.GetType().Name}");
     }
 }
 
@@ -3831,7 +4035,7 @@ static async Task BroadcastTurnTransitionAsync(
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[{connection.ConnectionId}] turn transition send failed: {ex.Message}");
+            Console.WriteLine($"[{connection.ConnectionId}] turn transition send failed: {ex.GetType().Name}");
             connection.TerminateTransport();
         }
     }).ToArray();
@@ -3868,7 +4072,7 @@ static async Task BroadcastEnvelopeAsync(
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[{connection.ConnectionId}] send failed: {ex.Message}");
+            Console.WriteLine($"[{connection.ConnectionId}] send failed: {ex.GetType().Name}");
             connection.TerminateTransport();
         }
     }
@@ -3995,7 +4199,7 @@ static async Task RefreshConnectionCardUpgradeLevelsAsync(
     }
     catch (Exception ex)
     {
-        Console.WriteLine($"[battle-levels] failed to load card upgrade levels for deck={connection.DeckId}: {ex.Message}");
+        Console.WriteLine($"[battle-levels] failed to load card upgrade levels for deck={connection.DeckId}: {ex.GetType().Name}");
     }
 }
 
@@ -4004,10 +4208,8 @@ static string FormatJoinMetadata(BattleClientConnection connection)
     var runId = string.IsNullOrWhiteSpace(connection.RunId) ? "-" : connection.RunId;
     var deckId = string.IsNullOrWhiteSpace(connection.DeckId) ? "-" : connection.DeckId;
     var matchId = string.IsNullOrWhiteSpace(connection.MatchId) ? "-" : connection.MatchId;
-    var token = string.IsNullOrWhiteSpace(connection.PlayerToken) ? "-" : connection.PlayerToken;
     var accountId = string.IsNullOrWhiteSpace(connection.AccountId) ? "-" : connection.AccountId;
-    var displayName = string.IsNullOrWhiteSpace(connection.DisplayName) ? "-" : connection.DisplayName;
-    return $"match={matchId} account={accountId} displayName={displayName} token={token} seat={connection.AssignedOnlineSeatId} runtimeSeat={connection.AssignedSeatId} run={runId} deck={deckId} deckCards={connection.PlayerDeckCardIds.Count} upgradedCards={connection.CardUpgradeLevels.Count}";
+    return $"match={matchId} account={accountId} seat={connection.AssignedOnlineSeatId} runtimeSeat={connection.AssignedSeatId} run={runId} deck={deckId} deckCards={connection.PlayerDeckCardIds.Count} upgradedCards={connection.CardUpgradeLevels.Count}";
 }
 
 static string ToBearerAuthorizationHeader(string? sessionToken)

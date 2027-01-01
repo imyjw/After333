@@ -257,7 +257,7 @@ $readmeLines = @(
     '',
     '## Host prerequisites',
     '',
-    '- .NET 8 runtime',
+    '- ASP.NET Core 10 runtime',
     '- Caddy',
     '- Reachable PostgreSQL database',
     '- DNS A/AAAA record for the domain pointing to this host',

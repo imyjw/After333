@@ -41,7 +41,7 @@ function Format-MaskedConnectionString {
         return "<not configured>"
     }
 
-    return ($ConnectionString -replace '(?i)(Password|Pwd)=([^;]*)', '$1=****')
+    return "<configured>"
 }
 
 function Get-Project333LanAddresses {
@@ -119,6 +119,8 @@ if ($RateLimitWindowSeconds -lt 1 -or
     throw "Rate-limit window and permit values must all be at least 1."
 }
 
+Set-Project333Env "DOTNET_ENVIRONMENT" "LanTest"
+Set-Project333Env "ASPNETCORE_ENVIRONMENT" "LanTest"
 Set-Project333Env "PROJECT333_PVP_SERVER_URL" $ListenUrl
 Set-Project333Env "PROJECT333_PUBLIC_SERVER_URL" ""
 Set-Project333Env "PROJECT333_DB_CONNECTION" $DatabaseConnection

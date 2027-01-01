@@ -1,0 +1,21 @@
+[Unit]
+Description=Check local 33OR3 game server responsiveness
+After=after333.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/after333-health
+TimeoutStartSec=105s
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=localhost

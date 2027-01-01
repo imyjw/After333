@@ -627,7 +627,10 @@ public sealed class RunStartService
             var currentWallet = await LoadRewardWalletAsync(
                 connection, transaction, account.Account.Id, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return new ClaimRunRewardsResponse(account.Account, currentWallet, lockedRun, storedReward);
+            return new ClaimRunRewardsResponse(account.Account, currentWallet, lockedRun, storedReward)
+            {
+                Replayed = true
+            };
         }
 
         var rewardSpec = ResolveRunEndReward(lockedRun);

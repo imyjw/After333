@@ -1,5 +1,9 @@
 # 33OR3 Deployment Readiness Checklist
 
+> 2027-01-01 · See the [production rollout and backup restore record](security_operations.md). The runtime role now verifies the schema. Plan migrations under a separate role before a release with new SQL.
+
+**2026-12-31 소스 기준** 신규 서버 배포 전 [서버 보안 사전 검사](server_security.md)를 먼저 적용한다. 이하 과거 환경의 .NET 버전과 공개 시험용 로그인 지침은 현재 릴리스에 적용하지 않는다.
+
 **2026-10-20 운영 기록 갱신:** 서울 Lightsail + Caddy + PostgreSQL18로 이전했고 공개 주소는 `https://api.after333.com`, 운영DB는 `project333_live`다. 사용자 전환 결과에서 migration24개/latest`0024_elf_elder_card_id`를 확인했다. 아래 과거 날짜의 노트북/Tunnel·DB버전·미배포 문구는 당시 기록이다. 현재 실행·백업 절차는 [Lightsail 운영](lightsail_operations.md), 확인 범위와 남은 시험은 [현재 상태](current_project_status.md)를 우선한다. 오늘 원격 재확인을 수행하지 않았다.
 
 This checklist separates the current development/LAN setup from a production-like server setup.

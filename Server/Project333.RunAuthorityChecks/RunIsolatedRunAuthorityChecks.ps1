@@ -2,6 +2,7 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$ServerOutput,
     [string]$PostgresBin = 'C:\Program Files\PostgreSQL\18\bin',
+    [switch]$CheckBackupRestore,
     [switch]$GoldDungeonOnly,
     [switch]$SingleLoginOnly,
     [switch]$AccountLegalOnly,
@@ -10,6 +11,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($CheckBackupRestore -and ($GoldDungeonOnly -or $SingleLoginOnly -or $AccountLegalOnly -or $AccountNicknameOnly -or $DraftRerollOnly)) {
+    throw 'Backup checks require the full isolated run.'
+}
 $serverOutputPath = (Resolve-Path -LiteralPath $ServerOutput).Path
 $serverDll = Join-Path $serverOutputPath 'Project333.PvpServer.dll'
 if (-not (Test-Path -LiteralPath $serverDll -PathType Leaf)) { throw 'A freshly built server output is required.' }
@@ -62,8 +66,8 @@ $environment = @{
     PROJECT333_BATTLE_AUTH_TIMEOUT_SECONDS = '5'
     AFTER333_AUTHORITY_TEST_DATA = $pgData
     PROJECT333_BATTLE_RESULT_OUTBOX_DIR = (Join-Path $runRoot 'ServerResultOutbox')
-    ASPNETCORE_ENVIRONMENT = 'Production'
-    DOTNET_ENVIRONMENT = 'Production'
+    ASPNETCORE_ENVIRONMENT = 'IsolatedChecks'
+    DOTNET_ENVIRONMENT = 'IsolatedChecks'
     TEMP = $tempPrefix.TrimEnd('\')
     TMP = $tempPrefix.TrimEnd('\')
 }
@@ -93,6 +97,76 @@ function Wait-TestServer([Diagnostics.Process]$Process) {
         Start-Sleep -Milliseconds 200
     }
     throw 'Isolated HTTP server did not become ready.'
+}
+
+# The only source and restore target are siblings in this run's loopback cluster.
+function Invoke-SyntheticSql([string]$Sql, [string]$Database = 'after333_run_authority', [string]$Role = 'after333_authority_test') {
+    $result = $Sql | & (Join-Path $PostgresBin 'psql.exe') -X -w -qAt -v ON_ERROR_STOP=1 -h 127.0.0.1 -p $dbPort -U $Role -d $Database
+    if ($LASTEXITCODE -ne 0) { throw 'Isolated PostgreSQL check failed.' }
+    return $result
+}
+
+function Assert-OwnedTestCluster {
+    $path = Invoke-SyntheticSql 'show data_directory;'
+    if (!$pgStarted -or !$path -or [IO.Path]::GetFullPath($path) -ne $pgData) { throw 'Unexpected test cluster.' }
+}
+
+function Start-TestInstance([string]$Label, [string]$Mode, [string]$User, [string]$Database, [string[]]$Extra = @()) {
+    $previous = $env:PROJECT333_DB_CONNECTION
+    $previousMode = $env:PROJECT333_DB_SCHEMA_MODE
+    try {
+        $env:PROJECT333_DB_CONNECTION = "Host=127.0.0.1;Port=$dbPort;Database=$Database;Username=$User;Timeout=5"
+        $env:PROJECT333_DB_SCHEMA_MODE = $Mode
+        $arguments = @('"' + $serverDll + '"') + $Extra
+        return Start-Process dotnet -ArgumentList $arguments -WorkingDirectory $serverOutputPath -WindowStyle Hidden -PassThru `
+            -RedirectStandardOutput (Join-Path $runRoot "$Label.out.log") -RedirectStandardError (Join-Path $runRoot "$Label.err.log")
+    } finally {
+        $env:PROJECT333_DB_CONNECTION = $previous
+        $env:PROJECT333_DB_SCHEMA_MODE = $previousMode
+    }
+}
+
+function Assert-ShortProcess($Child, [int]$Expected) {
+    $null = $Child.Handle
+    if (!$Child.WaitForExit(30000)) {
+        Stop-Process -Id $Child.Id
+        throw 'Isolated schema command timed out.'
+    }
+    $Child.Refresh()
+    if ($Child.ExitCode -ne $Expected) { throw "Unexpected schema command exit $($Child.ExitCode), expected $Expected." }
+}
+
+function Get-SyntheticSnapshot([string]$Database) {
+    # Compare every synthetic public row without printing it. The test server is stopped.
+    $sql = @'
+SELECT format('SELECT %L, count(*), encode(sha256(convert_to(coalesce(string_agg(row_text, chr(10) ORDER BY row_text COLLATE "C"), ''''), ''UTF8'')), ''hex'') FROM (SELECT to_jsonb(t)::text AS row_text FROM public.%I t) rows;', tablename, tablename)
+FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename
+\gexec
+SELECT sequencename,last_value FROM pg_sequences WHERE schemaname='public' ORDER BY sequencename;
+SELECT indexname,indexdef FROM pg_indexes WHERE schemaname='public' ORDER BY indexname;
+SELECT count(*),max(version) FROM public.schema_migrations;
+'@
+    Invoke-SyntheticSql $sql $Database
+}
+
+function Test-SyntheticBackup {
+    Assert-OwnedTestCluster
+    $dump = Join-Path $runRoot 'synthetic.dump'
+    $pgArgs = @('-h','127.0.0.1','-p',"$dbPort",'-U','after333_authority_test','-w')
+    & (Join-Path $PostgresBin 'pg_dump.exe') @pgArgs -Fc --no-acl --no-owner -f $dump after333_run_authority
+    if ($LASTEXITCODE) { throw 'Synthetic dump failed.' }
+    & (Join-Path $PostgresBin 'createdb.exe') @pgArgs after333_restore_test
+    if ($LASTEXITCODE) { throw 'Cannot create isolated restore database.' }
+    & (Join-Path $PostgresBin 'pg_restore.exe') @pgArgs -O -x --single-transaction --exit-on-error -d after333_restore_test $dump
+    if ($LASTEXITCODE) { throw 'Synthetic restore failed.' }
+    $before = @(Get-SyntheticSnapshot 'after333_run_authority')
+    $after = @(Get-SyntheticSnapshot 'after333_restore_test')
+    if (!$before.Count -or ($before -join "`n") -cne ($after -join "`n")) { throw 'Restored data or schema differs.' }
+    Write-Output "PASS: synthetic backup and restore, matching $($before.Count) table/sequence/index/version records ($($before[-1]))."
+    # A release older than the restored DB must not serve traffic.
+    Invoke-SyntheticSql "insert into public.schema_migrations(version) values ('synthetic_future');" 'after333_restore_test'
+    Assert-ShortProcess (Start-TestInstance 'version-mismatch' 'verify' 'after333_authority_test' 'after333_restore_test') 2
+    Write-Output 'PASS: verify mode refuses a newer database.'
 }
 
 function Assert-TombstoneWithoutDatabase([string]$Body) {
@@ -142,9 +216,34 @@ try {
         *> (Join-Path $runRoot 'createdb.log')
     if ($LASTEXITCODE -ne 0) { throw 'Synthetic database creation failed.' }
 
-    $server = Start-Process dotnet -ArgumentList @('"' + $serverDll + '"') -WorkingDirectory $serverOutputPath `
-        -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $runRoot 'server.out.log') `
-        -RedirectStandardError (Join-Path $runRoot 'server.err.log')
+    if ($CheckBackupRestore) {
+        Assert-OwnedTestCluster
+        Assert-ShortProcess (Start-TestInstance 'migrate' 'auto' 'after333_authority_test' 'after333_run_authority' '--migrate-only') 0
+        Invoke-SyntheticSql @'
+CREATE ROLE after333_test_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO after333_test_runtime;
+GRANT SELECT ON public.schema_migrations, public.card_upgrade_costs TO after333_test_runtime;
+SELECT format('GRANT SELECT,INSERT,UPDATE ON TABLE public.%I TO after333_test_runtime;', tablename)
+FROM pg_tables WHERE schemaname='public' AND tablename NOT IN ('schema_migrations','card_upgrade_costs')
+\gexec
+GRANT DELETE ON public.auth_identities, public.auth_sessions, public.draft_run_picks, public.pvp_match_reservations, public.user_card_collection, public.user_pack_inventory TO after333_test_runtime;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO after333_test_runtime;
+'@
+        $privileges = Invoke-SyntheticSql -Role after333_test_runtime -Sql @'
+SELECT NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls
+    OR has_schema_privilege('public','CREATE') OR has_database_privilege(current_database(),'CREATE')
+    OR has_table_privilege('public.schema_migrations','INSERT,UPDATE,DELETE,TRUNCATE')
+    OR has_table_privilege('public.card_upgrade_costs','INSERT,UPDATE,DELETE,TRUNCATE')
+    OR has_table_privilege('public.account_transactions','DELETE,TRUNCATE'))
+FROM pg_roles WHERE rolname=current_user;
+'@
+        if ($privileges -ne 't') { throw 'Runtime fixture has elevated rights.' }
+        Write-Output 'PASS: separate migration login and restricted gameplay login.'
+        $server = Start-TestInstance 'server' 'verify' 'after333_test_runtime' 'after333_run_authority'
+    } else {
+        $server = Start-TestInstance 'server' 'auto' 'after333_authority_test' 'after333_run_authority'
+    }
     Wait-TestServer $server
     $harnessDll = Join-Path $harnessArtifacts 'bin\RunAuthorityChecks\release\RunAuthorityChecks.dll'
     $harnessArguments = @('"' + $harnessDll + '"')
@@ -184,7 +283,11 @@ try {
     # synthetic credentials saved by the harness. No live server or wallet is used.
     Stop-Process -Id $server.Id
     $server.WaitForExit()
-    $server = Start-Process dotnet -ArgumentList @('"' + $serverDll + '"') -WorkingDirectory $serverOutputPath -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $runRoot 'restart-server.out.log') -RedirectStandardError (Join-Path $runRoot 'restart-server.err.log')
+    $server = if ($CheckBackupRestore) {
+        Start-TestInstance 'restart-server' 'verify' 'after333_test_runtime' 'after333_run_authority'
+    } else {
+        Start-TestInstance 'restart-server' 'auto' 'after333_authority_test' 'after333_run_authority'
+    }
     Wait-TestServer $server
     Set-Content -LiteralPath (Join-Path $runRoot 'restart-battles.resume') -Value 'ready'
     if (-not $restartClient.WaitForExit(45000)) { throw 'Restart battle verification timed out.' }
@@ -199,6 +302,7 @@ try {
     Stop-Process -Id $server.Id
     $server.WaitForExit()
     $server = $null
+    if ($CheckBackupRestore) { Test-SyntheticBackup }
     [Environment]::SetEnvironmentVariable('PROJECT333_DB_CONNECTION', $null, 'Process')
     $server = Start-Process dotnet -ArgumentList @('"' + $serverDll + '"', '--PROJECT333_DB_CONNECTION=') `
         -WorkingDirectory $serverOutputPath -WindowStyle Hidden -PassThru `

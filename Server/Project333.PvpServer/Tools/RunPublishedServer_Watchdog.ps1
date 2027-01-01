@@ -1,6 +1,6 @@
 param(
     [string]$PublishedServerPath = "C:\Project_333\Builds\Server\Project333.PvpServer",
-    [string]$ListenUrl = "http://0.0.0.0:7333",
+    [string]$ListenUrl = "http://127.0.0.1:7333",
     [string]$PublicServerUrl = "",
     [Parameter(Mandatory = $true)]
     [string]$DatabaseConnection,
@@ -49,7 +49,7 @@ function Format-MaskedConnectionString {
         return "<not configured>"
     }
 
-    return ($ConnectionString -replace '(?i)(Password|Pwd)=([^;]*)', '$1=****')
+    return "<configured>"
 }
 
 function Get-Project333Timestamp {
@@ -145,6 +145,7 @@ if ($LogRetentionDays -lt 0) {
     throw "LogRetentionDays must be 0 or greater. Use 0 to keep watchdog logs forever."
 }
 
+Set-Project333Env "DOTNET_ENVIRONMENT" "Production"
 Set-Project333Env "ASPNETCORE_ENVIRONMENT" "Production"
 Set-Project333Env "PROJECT333_PVP_SERVER_URL" $ListenUrl
 Set-Project333Env "PROJECT333_PUBLIC_SERVER_URL" $PublicServerUrl
@@ -212,6 +213,9 @@ while ($true) {
     }
 
     $exitCode = $process.ExitCode
+    if ($exitCode -eq 2) {
+        throw "Server configuration rejected. Check security settings before retrying."
+    }
     Write-Host "[After333] Server process exited with code $exitCode."
 
     if ($exitCode -eq 0 -and -not $RestartOnCleanExit) {

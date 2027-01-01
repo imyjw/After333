@@ -1,9 +1,11 @@
 using Project333.PvpServer.Auth;
+using Project333.PvpServer.Security;
 
 namespace Project333.PvpServer.Runs;
 
 public sealed record StartRunRequest(
-    string? Mode);
+    string? Mode,
+    AppIntegrityAttestationDto? Integrity = null);
 
 public sealed record CompleteDraftRequest(
     string? RunId,
@@ -157,4 +159,8 @@ public sealed record ClaimRunRewardsResponse(
     AuthAccountDto Account,
     WalletDto Wallet,
     RunSummaryDto Run,
-    RewardGrantDto Reward);
+    RewardGrantDto Reward)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Replayed { get; init; }
+}

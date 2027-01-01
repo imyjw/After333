@@ -4,11 +4,11 @@
 
 ## App sign-in is Google only (2026-12-09, `CC-20261209-01`)
 
-By user decision the client no longer offers Game ID registration or login: the login gate shows only the title, a status line and `Google로 로그인`. The Game ID inputs, login/register buttons, the client `RegisterGameIdAsync`/`LoginGameIdAsync` calls and their DTOs were removed. Existing Game ID-only accounts can no longer be opened from the app (accepted by the user; no link/migration was added). The server keeps `/auth/register` and `/auth/login` for RunAuthorityChecks, LoadChecks and the PowerShell test scripts; `GameIdRegistrationRules.cs` stays linked into the server. Adding other SNS providers is still a pending decision (new login provider).
+By user decision the client no longer offers Game ID registration or login: the login gate shows only the title, a status line and `Google로 로그인`. The Game ID inputs, login/register buttons, the client `RegisterGameIdAsync`/`LoginGameIdAsync` calls and their DTOs were removed. Existing Game ID-only accounts can no longer be opened from the app (accepted by the user; no link/migration was added). Only loopback Development and IsolatedChecks hosts register the Game ID test routes. Public deployments check active Google identity on session reads and refresh. See [server security](server_security.md). Adding other SNS providers is still a pending decision (new login provider).
 
 ## Current public authentication boundary (2026-10-01)
 
-Current routes support Game ID registration/login, Google login, saved-session refresh and device logout. Guest creation/resume and public account-link endpoints are not exposed. Legacy link helper methods and serialized button fields are implementation history, not a supported setup path. The start-scene settings menu provides confirmed logout and the mandatory login gate.
+Public routes support Google login, saved-session refresh and device logout. Guest creation/resume and public account-link endpoints are not exposed. Legacy link helper methods and serialized button fields are implementation history, not a supported setup path. The start-scene settings menu provides confirmed logout and the mandatory login gate.
 
 This review compares source only. It does not verify the running server's OAuth client IDs/secrets, Google Console registration, token exchange or a device login. The platform configuration and remaining live checks below stay release prerequisites.
 

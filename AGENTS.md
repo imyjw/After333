@@ -43,9 +43,9 @@
 | 클라이언트 | Unity **6000.3.12f1**, C# **9.0** 호환 코드(기존 compiler rsp 확인), Built-in Render Pipeline, Legacy Input Manager. `ProjectSettings/ProjectVersion.txt`, GraphicsSettings, ProjectSettings |
 | UI·직렬화 | uGUI **2.0.0**, TextMesh Pro, Newtonsoft JSON package **3.2.2**. `Packages/manifest.json` / `packages-lock.json` |
 | 기타 패키지 | 2D Animation13.0.4, Pixel Perfect5.1.1, Unity Test Framework1.6.0, LevelPlay9.5.0. MCP provider는 현재 manifest/도구에서 확인되지 않음; 설치를 전제하지 않는다 |
-| 서버 | C# / ASP.NET Core **.NET8 (`net8.0`)**, nullable·implicit usings 활성. 별도 `global.json`/`LangVersion` 고정 없음; 공용 소스에 Unity가 지원하지 않는 문법/API를 넣지 않는다 |
+| 서버 | C# / ASP.NET Core **.NET 10 (`net10.0`)**, nullable·implicit usings 활성. 별도 `global.json`/`LangVersion` 고정 없음; 공용 소스에 Unity가 지원하지 않는 문법/API를 넣지 않는다 |
 | 통신 | 계정·덱·경제는 HTTP(S) JSON, 전투는 **WebSocket/WSS `/battle`**. 자체 서버 매치메이킹/AI; Multiplayer Center 패키지를 NGO/Relay 사용으로 오인하지 않는다 |
-| DB·인증 | PostgreSQL **18**, Npgsql8.0.5, SQL 순번 마이그레이션. 앱 로그인은 Google 전용(2026-12-09; 서버 Game ID API는 검사 도구용으로만 유지), access/refresh session family, 최신 로그인 우선. Google.Apis.Auth1.75.0 |
+| DB·인증 | PostgreSQL **18**, Npgsql10.0.4, SQL 순번 마이그레이션. 운영 Google 전용(Game ID API는 로컬 검사 한정), access/refresh session family, 최신 로그인 우선. Google.Apis.Auth1.80.0 |
 | 운영 | 서울 AWS Lightsail Ubuntu24.04 x86_64 → Caddy → ASP.NET `127.0.0.1:7333` → PostgreSQL `localhost:5432`. HTTPS `https://api.after333.com`, WSS `wss://api.after333.com/battle` |
 
 운영 DB는 `project333_live`. `api-staging.after333.com`은 이전 시험 주소이고 현재 운영 접속 주소가 아니다. Cloudflare는 DNS 관리에 사용하며 이전 Windows Tunnel 실행을 현 운영 방식으로 혼동하지 않는다. 소스·운영 버전은 별도로 확인한다.
@@ -123,7 +123,7 @@ New-Item -ItemType Directory -Path $testOutput -Force | Out-Null
 
 검증 사본의 회사/제품명·PlayerPrefs·자격 증명을 사용자 환경과 분리한다. SDK 없는 사본에서 LevelPlay assembly를 제외했다면 광고 검증 제외를 명시하고 실제 프로젝트 SDK를 삭제하지 않는다. 수정과 관련된 검증만 수행하며 전체 회귀/실기기/배포 확인을 했다고 확대 보고하지 않는다.
 
-운영 명령은 Lightsail SSH에서 `sudo systemctl start|stop|restart after333.service`(하나를 선택). 진행 중 전투에 영향이 있으므로 로컬 실행과 혼동하지 않는다. 전체 절차는 `docs/lightsail_operations.md`; 부팅 자동 시작/자동 재시작은 계속 보류다.
+운영 명령은 Lightsail SSH에서 `sudo systemctl start|stop|restart after333.service`(하나를 선택). 진행 중 전투에 영향이 있으므로 로컬 실행과 혼동하지 않는다. 부팅 자동 시작·장애 복구 적용. 수동 중지와 운영 절차는 `docs/lightsail_operations.md` 참조.
 
 ## 6. 아키텍처·코딩과 보존 제약
 
@@ -140,7 +140,7 @@ New-Item -ItemType Directory -Path $testOutput -Force | Out-Null
 - 소환물 프레임은 **512×512**, 접지 기준 아래 투명 여백 약 **16px**. 무기/효과 포함 셀 안에 완전히 넣고 프레임별로 독립 재중앙정렬하지 않는다. PNG → AnimationClip → Animator Controller → 카드 Board Animator Controller 연결 유지(2026-12-11부터 실제 저장은 `Resources/Project333/BoardVisuals/<CardId>.asset`; 카드 Inspector의 Board Visual 칸으로 편집하고 카드 `.asset`에 그림을 직접 참조하지 않는다). 사용자가 수정한 BlueDragon/Gwangma와 GaebangChief Idle 등 현재 자산을 과거 생성물로 덮어쓰지 않는다.
 - 모든 피격 공통음은 `TileTextView`의 UnitHit. 별도 캐릭터 피격음을 중복 추가하지 않는다. 새 효과음은 `After333SoundEffects`로 등록해 마스터/효과음 볼륨을 각각 한 번만 적용한다. 등록 후 원래 source.volume을 다시 덮어쓰지 않는다.
 - 비밀번호·token·SSH/암호화/서명 개인키·DB 덤프·실사용자 로그를 코드/문서/커밋에 넣지 않는다. 진단에는 값 대신 이름·구성 여부·마스킹된 요약을 사용한다.
-- 랭크/MMR/시즌, 유료 결제, 새 로그인 제공자, 다중 타일 규칙 등 미확정 기능을 추가하지 않는다. **GitHub Actions, 서버 자동 시작/재시작, 전투 기록 자동 정리**는 사용자 보류다.
+- 랭크/MMR/시즌, 유료 결제, 새 로그인 제공자, 다중 타일 규칙 등 미확정 기능을 추가하지 않는다. **GitHub Actions, 전투 기록 자동 정리**는 사용자 보류다.
 
 ## 7. 다중 에이전트 협업 절차 (Codex · Antigravity · Claude Code)
 

@@ -252,6 +252,7 @@ namespace Project333.Runtime.Application.Accounts
             PlayerPrefs.SetString(ScopedKey(AccountKindKey), AccountKind);
             SetAutomaticGoogleSignInSuppressed(false);
             PlayerPrefs.Save();
+            AppIntegrityObservationCoordinator.NotifySessionChanged();
         }
 
         public static void ApplyRefreshAuthResponse(RefreshAuthResponse response)
@@ -953,6 +954,7 @@ namespace Project333.Runtime.Application.Accounts
             AccountCredentialStore.DeleteKey(ScopedKey(RefreshTokenKey));
             PlayerPrefs.DeleteKey(ScopedKey(AccountKindKey));
             PlayerPrefs.Save();
+            AppIntegrityObservationCoordinator.NotifySessionChanged();
         }
 
         public static void ClearAccessToken()

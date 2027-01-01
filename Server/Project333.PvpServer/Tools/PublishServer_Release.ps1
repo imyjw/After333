@@ -144,7 +144,7 @@ try {
     $sdk = & dotnet --version
     if ($LASTEXITCODE -ne 0) { throw "dotnet --version failed: $LASTEXITCODE" }
     Write-Host "[After333] Building $buildId into $stagePath"
-    & dotnet publish $ProjectPath -c $Configuration -o $stagePath
+    & dotnet publish $ProjectPath -c $Configuration -o $stagePath -p:RestoreLockedMode=true -p:WarningsAsErrors=NU1900%3BNU1903%3BNU1904%3BNU1905
     $publishExitCode = $LASTEXITCODE
     if ($publishExitCode -ne 0) { throw "dotnet publish failed with exit code $publishExitCode. Existing output is unchanged." }
     $null = Assert-PublishPath $stagePath

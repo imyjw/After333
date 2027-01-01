@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
@@ -9,6 +9,9 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Compile Include="RunAuthorityChecks.cs" />
+    <Compile Include="SecurityPolicyChecks.cs" />
+    <Compile Include="AnomalyObservationChecks.cs" />
+    <Compile Include="PlayIntegrityObservationChecks.cs" />
     <Compile Include="ServerRestartCancellationChecks.cs" />
     <Compile Include="PveReconnectChecks.cs" />
     <Compile Include="AiChallengeChecks.cs" />

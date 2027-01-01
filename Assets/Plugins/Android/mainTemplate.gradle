@@ -4,6 +4,11 @@ apply from: '../shared/common.gradle'
 **APPLY_PLUGINS**
 
 dependencies {
+    // Include the client API in normal Unity builds. Calls still require the server's observe-only flag.
+    // -Pafter333PlayIntegrity=false builds a compatibility APK without this dependency.
+    if (providers.gradleProperty('after333PlayIntegrity').getOrElse('true') == 'true') {
+        implementation 'com.google.android.play:integrity:1.7.0'
+    }
     implementation fileTree(dir: 'libs', include: ['*.jar'])
     implementation 'androidx.credentials:credentials:1.6.0'
     implementation 'androidx.credentials:credentials-play-services-auth:1.6.0'

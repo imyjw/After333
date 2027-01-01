@@ -673,7 +673,7 @@ namespace Project333.Runtime.Presentation.Startup
                     : After333Localization.Tf("start.google_login_done", AccountSessionState.DisplayName));
 
                 _authFailed = false;
-                Debug.Log($"After333 Google login succeeded: account={AccountSessionState.AccountId}, displayName={AccountSessionState.DisplayName}, kind={AccountSessionState.AccountKind}");
+                ClientSecurityLog.LogDev($"After333 Google login succeeded: account={AccountSessionState.AccountId}, displayName={AccountSessionState.DisplayName}, kind={AccountSessionState.AccountKind}");
             }
             catch (OperationCanceledException)
             {
@@ -893,10 +893,10 @@ namespace Project333.Runtime.Presentation.Startup
                 {
                     try
                     {
-                        Debug.Log($"After333 saved session restore starting: server={resolvedAccountServerUrl}, accountKind={AccountSessionState.AccountKind}");
+                        ClientSecurityLog.LogDev($"After333 saved session restore starting: server={resolvedAccountServerUrl}, accountKind={AccountSessionState.AccountKind}");
                         await RefreshServerAccountStateAsync(cancellationToken, client);
                         _authFailed = false;
-                        Debug.Log($"After333 saved session restored: account={AccountSessionState.AccountId}, displayName={AccountSessionState.DisplayName}, accountKind={AccountSessionState.AccountKind}, tickets={AccountSessionState.Tickets}, gold={AccountSessionState.ResourceGold}");
+                        ClientSecurityLog.LogDev($"After333 saved session restored: account={AccountSessionState.AccountId}, displayName={AccountSessionState.DisplayName}, accountKind={AccountSessionState.AccountKind}, tickets={AccountSessionState.Tickets}, gold={AccountSessionState.ResourceGold}");
                         ClearServerUnreachable();
                         SetStatus(After333Localization.T("start.auto_login_done"));
                         return;
@@ -928,7 +928,7 @@ namespace Project333.Runtime.Presentation.Startup
                         AccountSessionState.ApplyRefreshAuthResponse(refreshResponse);
                         await RefreshServerAccountStateAsync(cancellationToken, client);
                         _authFailed = false;
-                        Debug.Log($"After333 refresh-token login restored: account={AccountSessionState.AccountId}, displayName={AccountSessionState.DisplayName}, accountKind={AccountSessionState.AccountKind}");
+                        ClientSecurityLog.LogDev($"After333 refresh-token login restored: account={AccountSessionState.AccountId}, displayName={AccountSessionState.DisplayName}, accountKind={AccountSessionState.AccountKind}");
                         ClearServerUnreachable();
                         SetStatus(After333Localization.T("start.auto_login_done"));
                         return;
@@ -1032,6 +1032,7 @@ namespace Project333.Runtime.Presentation.Startup
                     !string.Equals(endpoint, AccountServerUrl, StringComparison.OrdinalIgnoreCase)) return;
                 _serverStatus = status;
                 _serverStatusError = string.Empty;
+                AppIntegrityObservationCoordinator.ApplyServerStatus(_serverStatus?.ResolvedAppIntegrity);
                 ApplyServerNotice(status);
                 RefreshUi();
             }
@@ -1067,7 +1068,7 @@ namespace Project333.Runtime.Presentation.Startup
             AccountSessionState.BindServerEndpoint(AccountServerUrl);
             AccountSessionState.LoadSavedLoginCredentials();
             _hasLoadedSavedAccountCredentials = true;
-            Debug.Log(
+            ClientSecurityLog.LogDev(
                 $"After333 saved credential preload: storage={AccountCredentialStore.ActiveStorageName}, " +
                 $"secure={AccountCredentialStore.IsUsingSecureStorage}, " +
                 $"hasSession={!string.IsNullOrWhiteSpace(AccountSessionState.SessionToken)}, " +
@@ -1132,7 +1133,7 @@ namespace Project333.Runtime.Presentation.Startup
 
                 _authFailed = false;
                 SetStatus(After333Localization.T("start.google_auto_login_done"));
-                Debug.Log(
+                ClientSecurityLog.LogDev(
                     $"After333 automatic Google login succeeded: account={AccountSessionState.AccountId}, " +
                     $"displayName={AccountSessionState.DisplayName}");
                 return true;
@@ -1143,7 +1144,7 @@ namespace Project333.Runtime.Presentation.Startup
             }
             catch (Exception ex)
             {
-                Debug.Log(
+                ClientSecurityLog.LogDev(
                     "After333 automatic Google login was unavailable; showing the login choices instead: " +
                     ex.Message);
                 return false;
@@ -1241,22 +1242,31 @@ namespace Project333.Runtime.Presentation.Startup
             }
 
             CancelRunStart();
-            _runStartCancellation = new CancellationTokenSource();
+            var request = _runStartCancellation = new CancellationTokenSource();
+            var cancellation = request.Token;
+            var accountId = AccountSessionState.AccountId;
+            var session = AccountSessionState.SessionToken;
+            var endpoint = AccountServerUrl;
+            bool StillCurrent() => !cancellation.IsCancellationRequested && _runStartCancellation == request &&
+                accountId == AccountSessionState.AccountId && session == AccountSessionState.SessionToken &&
+                endpoint == AccountServerUrl;
             _isStartingRun = true;
             SetStatus(After333Localization.T("start.starting_run"));
             RefreshUi();
 
             try
             {
-                var client = new ServerRunClient(AccountServerUrl);
-                var response = await client.StartDraftRunAsync(
-                    AccountSessionState.SessionToken,
-                    "pve",
-                    _runStartCancellation.Token);
+                var integrityAttestation = await AppIntegrityObservationCoordinator.PrepareForFirstRunStartAsync(
+                    accountId, session, cancellation);
+                // Native preparation may outlive logout or a replacement login. Never spend the new session's tickets.
+                if (!StillCurrent()) return;
+                var client = new ServerRunClient(endpoint);
+                var response = await client.StartDraftRunAsync(session, "pve", cancellation, integrityAttestation);
+                if (!StillCurrent()) return;
                 AccountSessionState.ApplyStartRunResponse(response);
                 DraftRunSessionState.EnsureAccountScope(AccountSessionState.AccountId);
                 DraftRunSessionState.ResetForNewDraft();
-                Debug.Log($"After333 server draft run started: run={AccountSessionState.ActiveRunId}, mode={AccountSessionState.ActiveRunMode}, tickets={AccountSessionState.Tickets}");
+                ClientSecurityLog.LogDev($"After333 server draft run started: run={AccountSessionState.ActiveRunId}, mode={AccountSessionState.ActiveRunMode}, tickets={AccountSessionState.Tickets}");
                 SetStatus(After333Localization.T("start.run_created"));
                 RefreshUi();
                 LoadDeckBuildingSceneOrDraftFallback();
@@ -1266,14 +1276,17 @@ namespace Project333.Runtime.Presentation.Startup
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"After333 server draft run start failed: {ex.Message}");
+                if (!StillCurrent()) return;
+                Debug.LogWarning($"After333 server draft run start failed: {ex.GetType().Name}");
                 SetStatus(AccountErrorMessages.Describe(ex, AccountErrorContext.RunStart));
             }
             finally
             {
-                _isStartingRun = false;
-                CancelRunStart();
-                RefreshUi();
+                if (_runStartCancellation == request)
+                {
+                    CancelRunStart();
+                    RefreshUi();
+                }
             }
         }
 
@@ -1284,9 +1297,11 @@ namespace Project333.Runtime.Presentation.Startup
                 return;
             }
 
-            _runStartCancellation.Cancel();
-            _runStartCancellation.Dispose();
+            var pending = _runStartCancellation;
             _runStartCancellation = null;
+            _isStartingRun = false;
+            pending.Cancel();
+            pending.Dispose();
         }
 
         private string BuildStartButtonLabel()
@@ -2097,7 +2112,12 @@ namespace Project333.Runtime.Presentation.Startup
 
         private void EnsureDevelopmentSmokePanel()
         {
-            if (!_showDevelopmentSmokePanel)
+#if !UNITY_EDITOR && !DEVELOPMENT_BUILD
+            var allowSmokePanel = false;
+#else
+            var allowSmokePanel = _showDevelopmentSmokePanel;
+#endif
+            if (!allowSmokePanel)
             {
                 if (_developmentSmokePanel != null)
                 {
@@ -2212,6 +2232,7 @@ namespace Project333.Runtime.Presentation.Startup
                 _serverStatus = await client.GetServerStatusAsync(cancellationToken);
                 _serverStatusError = string.Empty;
                 _serverStatusFailure = null;
+                AppIntegrityObservationCoordinator.ApplyServerStatus(_serverStatus?.ResolvedAppIntegrity);
                 ApplyServerNotice(_serverStatus);
             }
             catch (OperationCanceledException)
@@ -2223,6 +2244,7 @@ namespace Project333.Runtime.Presentation.Startup
                 _serverStatus = null;
                 _serverStatusError = ex.Message;
                 _serverStatusFailure = ex;
+                AppIntegrityObservationCoordinator.ApplyServerStatus(null);
                 Debug.LogWarning($"After333 server status check failed: {ex.Message}");
             }
         }

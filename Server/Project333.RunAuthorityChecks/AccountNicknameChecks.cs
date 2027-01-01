@@ -168,6 +168,25 @@ static class AccountNicknameChecks
         Require(found.Count == 1 && found[0].AccountId == b.Account.Id && found[0].PlayerCode == profileB.PlayerCode,
             "The gift tool finds an account by its player code.");
         pass("the operator gift tool finds accounts by player code (with or without #) and shows it");
+
+        // A local Game ID session must not carry into the Google-only deployment profile.
+        var local = await Register(service, ct);
+        var publicService = new GuestAuthService(new DbConnectionFactory(configuration), new AuthTokenService(),
+            new GoogleIdentityTokenValidator(configuration), configuration,
+            security: new Project333.PvpServer.Security.ServerSecurityPolicy(LocalTools: false));
+        var refresh = new RefreshAuthRequest(local.RefreshToken, "0.1.0-dev");
+        await Expect("invalid_session_token", () => publicService.ValidateSessionAsync(Bearer(local.SessionToken), ct));
+        await Expect("invalid_refresh_token", () => publicService.RefreshSessionAsync(refresh, Context(), ct));
+        await Execute(db, """
+            insert into auth_identities (account_id, provider, provider_user_id, normalized_provider_user_id)
+            values (@id, 'google', @subject, @subject);
+            """, ct, ("id", local.Account.Id), ("subject", "fixture-" + Guid.NewGuid().ToString("N")));
+        await publicService.ValidateSessionAsync(Bearer(local.SessionToken), ct);
+        var renewed = await publicService.RefreshSessionAsync(refresh, Context(), ct);
+        await publicService.LogoutAsync(Bearer(renewed.SessionToken), new LogoutAuthRequest(renewed.RefreshToken), ct);
+        await Expect("invalid_session_token", () => publicService.ValidateSessionAsync(Bearer(renewed.SessionToken), ct));
+        pass("Google-only deployment checks active identity on access and refresh, and accepts logout");
+
     }
 
     static Task<GameIdAuthResponse> Register(GuestAuthService service, CancellationToken ct) =>

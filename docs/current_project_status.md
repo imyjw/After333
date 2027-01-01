@@ -1,5 +1,7 @@
 # 33OR3 현재 프로젝트 상태
 
+> 2027-01-01 KST · [운영 적용 결과](security_operations.md)를 우선한다. 운영 DB 백업 예약 복구와 실제 격리 복원, 호스트 내부 포트 차단, DB 역할 분리, ASP.NET Core 10.0.16 배포를 완료했다. 클라우드 방화벽·Play Integrity 실기기 검증과 게임 서버 자동 시작·장애 복구 적용도 완료했다.
+
 2026-12-08 공통 진입점: [AGENTS.md](../AGENTS.md) · [PROGRESS.md](../PROGRESS.md) · [두 에이전트 협업](agent_collaboration.md). 현재 구현과 운영 확인을 구분해 읽고, 아래 날짜별 기록은 당시 증거로 보존한다.
 
 현재 소스와 10-24 이후 개발은 [PROGRESS](../PROGRESS.md)와 [Antigravity 최근 인계](antigravity_handoff.md)를 먼저 읽는다. 현재 기준 커밋은 `a98e524d`(2026-12-11, 소환물 그림 지연 로딩·상대 소환 공개 순서·PvP 턴 타이머 보정)이며 그 위에 미커밋 변경(2026-12-11 강화 증가량 개편, 덱 빌딩 리롤 등)이 있다(PROGRESS 참조). 운영 서버는 2026-12-12 `Lightsail_20261212_004534`(migration 0030, 사용자 보고)다. 2026-12-08까지 신규 카드(`cards.json` 118종 / 네이티브 카탈로그 115종 / 드래프트 On 115종 / 강화 가능 90종 / 실제 보상 88종), R-320 비용 전력 4·HP 10·액티브 무비용, 기가 팩토리 액티브 무비용, 생화학폭탄 기본 피해 20, 욕망의 단지 3장 드로우(2026-12-06~07), PvE AI 고정 덱 42개와 신경망 평가 AI(Gen 4·1단계 전술 보강, 2026-12-07~08), 정령(`Elemental`) 종족 신설, 카드 강화 최대 **Lv.3** 개편(`3/33/333`, 마이그레이션 `0027`), 보유 카드 가로형 상세 창 개편, 드래프트 런 포기 버튼, 상태이상 툴팁 문구, 공격·마법 VFX 후속 수정이 반영되어 있다. 소스 최신 SQL `0027`과 설치 앱/운영 release·migration을 구분하며, 이번 갱신에서 운영 조회나 게임 검사는 하지 않았다.
@@ -30,7 +32,7 @@
 - 운영 주소: `https://api.after333.com`, 전투 `wss://api.after333.com/battle`. 서울 Lightsail → Caddy → `127.0.0.1:7333` ASP.NET8 → 로컬 PostgreSQL18. 현재 주 경로에 Cloudflare Tunnel은 없고 DNS는DNS only로 전환했다. `api-staging.after333.com`은 과거 시험 주소이며 운영 클라이언트 접속 주소로 사용하지 않는다.
 - 운영 DB `project333_live`, 서버 계정 `after333`, DB 리슨 `localhost:5432`. 사용자가 제공한 전환 결과에서 migration24개/latest`0024_elf_elder_card_id`, 카드60종, 운영 Google client IDs2개와Desktop 교환/광고 콜백 구성을 확인했다. 이는 당시 검사이며 오늘 원격 재조회한 값은 아니다.
 - 운영 전환 뒤 Android Google 로그인, AI 전투 결과 저장, 광고 완료 티켓+1은 사용자 확인. Android+Windows(GameID)의 사람 간PvP·결과 저장·재접속은 시험 서버에서 확인했다. 2026-10-19 Windows Unity Editor Play의 Google 로그인도 운영URL로 수정한 뒤 성공했다. 이를 standalone Windows 앱 시험이나 운영 전환 뒤 사람PvP 재시험으로 확대하지 않는다.
-- 서버 시작은 수동 `systemctl`; `Restart=no`, 부팅 자동 시작 보류. 원래 노트북 서버는 중복 운영하지 않는다. 원복은 DNS만 되돌리는 방식이 아니며, 전환 후 생성된 DB와 미처리 결과 파일을 먼저 보존해야 한다.
+- 서버는 부팅 시 자동으로 시작하고 장애 시 자동 복구된다. [수동 중지 및 복구 절차](lightsail_operations.md)를 따른다. 원래 노트북 서버는 중복 운영하지 않는다. 원복은 DNS만 되돌리는 방식이 아니며, 전환 후 생성된 DB와 미처리 결과 파일을 먼저 보존해야 한다.
 
 ## 백업·복원 확인 범위
 

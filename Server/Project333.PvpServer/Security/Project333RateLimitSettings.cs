@@ -103,31 +103,22 @@ public static class Project333RateLimiting
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
         options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
             CreatePartition(context, settings));
-        options.OnRejected = async (rejectedContext, cancellationToken) =>
+        options.OnRejected = (rejected, ct) =>
+            WriteRejectionAsync(rejected.HttpContext, RetryAfter(rejected.Lease, settings), ct);
+    }
+
+    internal static int RetryAfter(RateLimitLease lease, Project333RateLimitSettings settings) =>
+        lease.TryGetMetadata(MetadataName.RetryAfter, out var after)
+            ? Math.Max(1, (int)Math.Ceiling(after.TotalSeconds)) : settings.WindowSeconds;
+
+    internal static async ValueTask WriteRejectionAsync(HttpContext context, int seconds, CancellationToken ct)
+    {
+        context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        context.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
+        await context.Response.WriteAsJsonAsync(new
         {
-            var retryAfter = TimeSpan.FromSeconds(settings.WindowSeconds);
-            if (rejectedContext.Lease.TryGetMetadata(MetadataName.RetryAfter, out var leaseRetryAfter))
-            {
-                retryAfter = leaseRetryAfter;
-            }
-
-            var retryAfterSeconds = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
-            rejectedContext.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-            rejectedContext.HttpContext.Response.Headers.RetryAfter =
-                retryAfterSeconds.ToString(CultureInfo.InvariantCulture);
-
-            await rejectedContext.HttpContext.Response.WriteAsJsonAsync(
-                new
-                {
-                    Error = new
-                    {
-                        Code = "rate_limited",
-                        Message = "Too many requests. Please try again shortly.",
-                        RetryAfterSeconds = retryAfterSeconds
-                    }
-                },
-                cancellationToken);
-        };
+            Error = new { Code = "rate_limited", Message = "Too many requests. Please try again shortly.", RetryAfterSeconds = seconds }
+        }, ct);
     }
 
     private static RateLimitPartition<string> CreatePartition(
@@ -168,6 +159,7 @@ public static class Project333RateLimiting
 
     private static RateLimitCategory ResolveCategory(PathString path)
     {
+        if (path.Value?.EndsWith('/') == true) path = new PathString(path.Value.TrimEnd('/'));
         // Foreground session probes must not exhaust the smaller login-attempt budget.
         if (path.Equals("/auth/session-status", StringComparison.OrdinalIgnoreCase))
             return RateLimitCategory.AccountApi;
@@ -186,7 +178,11 @@ public static class Project333RateLimiting
             path.StartsWithSegments("/pvp/reconnect-status") ||
             path.StartsWithSegments("/battle/reconnect-status") ||
             path.StartsWithSegments("/ai-challenge") ||
-            path.StartsWithSegments("/account/operations") ||
+            path.StartsWithSegments("/account") ||
+            path.StartsWithSegments("/daily-dungeon") ||
+            path.StartsWithSegments("/server/status") ||
+            path.StartsWithSegments("/health/db") ||
+            path.StartsWithSegments("/economy") ||
             path.StartsWithSegments("/wallet") ||
             path.StartsWithSegments("/shop") || path.StartsWithSegments("/packs") ||
             path.StartsWithSegments("/gifts") ||

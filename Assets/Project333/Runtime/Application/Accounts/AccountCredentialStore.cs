@@ -14,12 +14,49 @@ namespace Project333.Runtime.Application.Accounts
         void Flush();
     }
 
+    public enum AccountCredentialStorageKind
+    {
+        AndroidKeystore,
+        IosKeychain,
+        PlayerPrefsDevelopment
+    }
+
     public static class AccountCredentialStore
     {
         private static IAccountCredentialStore _store = CreatePlatformStore();
 
         public static string ActiveStorageName => _store.StorageName;
         public static bool IsUsingSecureStorage => _store.IsSecure;
+
+        public static AccountCredentialStorageKind ResolveStorageKindForPlatform(
+            bool isAndroidPlayer,
+            bool isIosPlayer,
+            bool isEditor)
+        {
+            if (!isEditor && isAndroidPlayer)
+            {
+                return AccountCredentialStorageKind.AndroidKeystore;
+            }
+
+            if (!isEditor && isIosPlayer)
+            {
+                return AccountCredentialStorageKind.IosKeychain;
+            }
+
+            return AccountCredentialStorageKind.PlayerPrefsDevelopment;
+        }
+
+        public static bool IsDevelopmentStorageAllowedInCurrentBuild
+        {
+            get
+            {
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+                return false;
+#else
+                return true;
+#endif
+            }
+        }
 
         public static string GetString(string key)
         {
@@ -47,7 +84,7 @@ namespace Project333.Runtime.Application.Accounts
                 _store.Flush();
                 PlayerPrefs.DeleteKey(key);
                 PlayerPrefs.Save();
-                Debug.Log($"After333 migrated a saved account credential to {_store.StorageName}.");
+                ClientSecurityLog.LogDev($"After333 migrated a saved account credential to {_store.StorageName}.");
             }
             else
             {
@@ -133,6 +170,7 @@ namespace Project333.Runtime.Application.Accounts
         }
     }
 
+#if (!UNITY_ANDROID && !UNITY_IOS) || UNITY_EDITOR
     internal sealed class PlayerPrefsAccountCredentialStore : IAccountCredentialStore
     {
         public string StorageName => "PlayerPrefs development storage";
@@ -167,6 +205,7 @@ namespace Project333.Runtime.Application.Accounts
             PlayerPrefs.Save();
         }
     }
+#endif
 
 #if UNITY_ANDROID && !UNITY_EDITOR
     internal sealed class AndroidKeystoreCredentialStore : IAccountCredentialStore

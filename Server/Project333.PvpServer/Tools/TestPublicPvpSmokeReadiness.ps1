@@ -320,19 +320,7 @@ if ($null -ne $serverStatus) {
     }
 }
 
-try {
-    Write-Host "[public-smoke] GET /sessions"
-    $sessions = Invoke-JsonGet "$BaseUrl/sessions" $TimeoutSeconds
-    $sessionJson = $sessions | ConvertTo-Json -Compress -Depth 6
-    if ($sessionJson.Length -gt 300) {
-        $sessionJson = $sessionJson.Substring(0, 300) + "..."
-    }
-
-    Write-Host "[public-smoke] sessions reachable. sample=$sessionJson"
-}
-catch {
-    Add-SmokeWarning $warnings "/sessions request failed: $($_.Exception.Message)"
-}
+# Public profiles intentionally omit the local session diagnostics.
 
 if (-not $SkipLocalLogCheck) {
     Write-Host "[public-smoke] Checking local log paths. Skip with -SkipLocalLogCheck when running from a remote client PC."

@@ -50,7 +50,7 @@ function Format-MaskedConnectionString {
         return "<not configured>"
     }
 
-    return ($ConnectionString -replace '(?i)(Password|Pwd)=([^;]*)', '$1=****')
+    return "<configured>"
 }
 
 if (-not (Test-Path -LiteralPath $ProjectPath)) {
@@ -79,6 +79,8 @@ if (-not [string]::IsNullOrWhiteSpace($LevelPlayPrivateKey)) {
     }
 }
 
+Set-Project333Env "DOTNET_ENVIRONMENT" "Development"
+Set-Project333Env "ASPNETCORE_ENVIRONMENT" "Development"
 Set-Project333Env "PROJECT333_PVP_SERVER_URL" $ListenUrl
 Set-Project333Env "PROJECT333_PUBLIC_SERVER_URL" ""
 

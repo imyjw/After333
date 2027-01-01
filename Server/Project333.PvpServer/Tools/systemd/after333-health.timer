@@ -1,0 +1,10 @@
+[Unit]
+Description=Schedule local 33OR3 game server liveness checks
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=45s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

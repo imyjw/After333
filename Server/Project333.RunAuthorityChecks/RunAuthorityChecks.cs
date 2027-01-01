@@ -19,6 +19,29 @@ var replayOnly = args.SequenceEqual(new[] { "--replay-results" });
 var restartBattles = args.SequenceEqual(new[] { "--server-restart-battles" });
 var operationReplayOnly = args.SequenceEqual(new[] { "--replay-account-operations" });
 var ct = deadline.Token;
+if (args.SequenceEqual(new[] { "--security-policy-only" }))
+{
+    await SecurityPolicyChecks.Run();
+    await AnomalyObservationChecks.Run(ct);
+    await PlayIntegrityObservationChecks.Run(ct);
+    return;
+}
+if (args.SequenceEqual(new[] { "--anomaly-only" }))
+{
+    await AnomalyObservationChecks.Run(ct);
+    return;
+}
+if (args.SequenceEqual(new[] { "--play-integrity-only" }))
+{
+    await PlayIntegrityObservationChecks.Run(ct);
+    return;
+}
+if (args.Length == 0)
+{
+    await SecurityPolicyChecks.Run();
+    await AnomalyObservationChecks.Run(ct);
+    await PlayIntegrityObservationChecks.Run(ct);
+}
 if (args.SequenceEqual(new[] { "--reconnect-only" }))
 {
     await PveReconnectChecks.Run(Console.WriteLine, ct);
@@ -88,6 +111,11 @@ if (args.SequenceEqual(new[] { "--account-nickname-only" }))
 {
     await AccountNicknameChecks.Run(http, db, configuration, Pass, ct);
     Console.WriteLine($"PASS: {passCount} account nickname regression groups completed in the fresh isolated database.");
+    return;
+}
+if (args.SequenceEqual(new[] { "--anomaly-db-invariance-only" }))
+{
+    await AnomalyObservationChecks.RunDbInvarianceAsync(db, configuration, ct);
     return;
 }
 if (args.SequenceEqual(new[] { "--draft-reroll-only" }))
@@ -249,6 +277,18 @@ Require(await Snapshot(a.AccountId) == finalA, "Completed run must reject furthe
 Pass("completed run rejects additional server results without changing its record or rewards");
 
 await GiftInboxChecks.Run(http, db, configuration, Pass, ct);
+await AnomalyObservationChecks.RunDbInvarianceAsync(db, configuration, ct);
+Pass("anomaly observation ON/OFF/failing-sink leaves DB balances, packs, upgrades, and win/loss counters identical");
+var integrityProbeAuth = await Post("/auth/register", new
+{
+    gameId = "integrity." + Guid.NewGuid().ToString("N")[..12],
+    password = "Synthetic_Only_333!", displayName = "integrity-probe", clientVersion = "0.1.0-dev"
+}, null);
+await PlayIntegrityObservationChecks.CheckHttpStatusAndRunStartCompatibilityAsync(
+    http,
+    integrityProbeAuth.Field("sessionToken").GetString()!,
+    Pass,
+    ct);
 ServerRestartCancellationChecks.SaveAccounts(parallelAccounts);
 Console.WriteLine($"PASS: {passCount} checks; {battleCount} progression battles and 6 WebSocket battles plus participant/delivery/connection/matchmaking regressions; {resultCount} progression results; synthetic test accounts; zero live DB/server access.");
 

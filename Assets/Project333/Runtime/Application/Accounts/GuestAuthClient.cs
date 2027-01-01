@@ -573,6 +573,7 @@ namespace Project333.Runtime.Application.Accounts
         public ServerPvpStatusDto PvP;
         public ServerClientCompatibilityDto ClientCompatibility;
         public ServerAuthenticationStatusDto Authentication;
+        public ServerAppIntegrityStatusDto AppIntegrity;
         public ServerNoticeDto Notice;
         public ServerLegalDto Legal;
 
@@ -589,6 +590,7 @@ namespace Project333.Runtime.Application.Accounts
         public ServerPvpStatusDto pvp;
         public ServerClientCompatibilityDto clientCompatibility;
         public ServerAuthenticationStatusDto authentication;
+        public ServerAppIntegrityStatusDto appIntegrity;
         public ServerNoticeDto notice;
         public ServerLegalDto legal;
 
@@ -600,6 +602,12 @@ namespace Project333.Runtime.Application.Accounts
         public ServerPvpStatusDto ResolvedPvP => PvP ?? pvp;
         public ServerClientCompatibilityDto ResolvedClientCompatibility => ClientCompatibility ?? clientCompatibility;
         public ServerAuthenticationStatusDto ResolvedAuthentication => Authentication ?? authentication;
+        public ServerAppIntegrityStatusDto ResolvedAppIntegrity =>
+            (AppIntegrity != null && (AppIntegrity.ResolvedEnabled || !string.IsNullOrWhiteSpace(AppIntegrity.ResolvedProvider)))
+                ? AppIntegrity
+                : (appIntegrity != null && (appIntegrity.ResolvedEnabled || !string.IsNullOrWhiteSpace(appIntegrity.ResolvedProvider))
+                    ? appIntegrity
+                    : null);
         // JsonUtility materializes an empty object for an absent field: check the message.
         public ServerLegalDto ResolvedLegal =>
             !string.IsNullOrWhiteSpace(Legal?.ResolvedTermsVersion) ? Legal :
@@ -730,6 +738,27 @@ namespace Project333.Runtime.Application.Accounts
 
         public string ResolvedMessage => string.IsNullOrWhiteSpace(Message) ? message : Message;
         public string ResolvedEndsAtUtc => string.IsNullOrWhiteSpace(EndsAtUtc) ? endsAtUtc : EndsAtUtc;
+    }
+
+    [Serializable]
+    public sealed class ServerAppIntegrityStatusDto
+    {
+        public bool Enabled;
+        public string Mode;
+        public string Provider;
+        public string CloudProjectNumber;
+
+        public bool enabled;
+        public string mode;
+        public string provider;
+        public string cloudProjectNumber;
+
+        public bool ResolvedEnabled => Enabled || enabled;
+        public string ResolvedMode => string.IsNullOrWhiteSpace(Mode) ? mode : Mode;
+        public string ResolvedProvider => string.IsNullOrWhiteSpace(Provider) ? provider : Provider;
+        public string ResolvedCloudProjectNumber => string.IsNullOrWhiteSpace(CloudProjectNumber)
+            ? cloudProjectNumber
+            : CloudProjectNumber;
     }
 
     [Serializable]

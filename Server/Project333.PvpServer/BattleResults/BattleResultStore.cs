@@ -1,5 +1,6 @@
 using Npgsql;
 using NpgsqlTypes;
+using Project333.PvpServer.Observability;
 using Project333.PvpServer.Persistence.Db;
 using Project333.PvpServer.Challenges;
 using Project333.PvpServer.Runs;
@@ -12,9 +13,20 @@ public interface IBattleResultStore
     Task<bool> ApplyAsync(BattleResult result, CancellationToken cancellationToken);
 }
 
-public sealed class BattleResultStore(DbConnectionFactory connectionFactory) : IBattleResultStore
+public sealed class BattleResultStore(
+    DbConnectionFactory connectionFactory,
+    AnomalyObservationService? anomalyObserver = null) : IBattleResultStore
 {
     public bool IsConfigured => connectionFactory.IsConfigured;
+
+    private readonly record struct ChallengeRewardObservation(
+        bool Applied,
+        EconomyOperationKind Kind,
+        Guid AccountId,
+        long GoldDelta,
+        int TicketDelta,
+        long StardustDelta,
+        int PackDelta);
 
     public async Task<bool> ApplyAsync(BattleResult result, CancellationToken cancellationToken)
     {
@@ -46,9 +58,23 @@ public sealed class BattleResultStore(DbConnectionFactory connectionFactory) : I
 
         if (result.AiChallengeAttemptId.HasValue)
         {
-            if (!await CompleteAiChallengeAsync(connection, transaction, result, cancellationToken))
+            var challengeResult = await CompleteAiChallengeAsync(connection, transaction, result, cancellationToken);
+            if (!challengeResult.Applied)
                 return false;
             await transaction.CommitAsync(cancellationToken);
+            if (challengeResult.GoldDelta > 0 || challengeResult.TicketDelta > 0 ||
+                challengeResult.StardustDelta > 0 || challengeResult.PackDelta > 0)
+            {
+                anomalyObserver?.RecordEconomyOutcome(
+                    challengeResult.AccountId,
+                    challengeResult.Kind,
+                    EconomyObservationOutcome.NormalApplied,
+                    "dungeon_win_reward",
+                    goldDelta: challengeResult.GoldDelta,
+                    ticketDelta: challengeResult.TicketDelta,
+                    stardustDelta: challengeResult.StardustDelta,
+                    packDelta: challengeResult.PackDelta);
+            }
             return true;
         }
         await using (var challenge = new NpgsqlCommand(
@@ -109,7 +135,7 @@ public sealed class BattleResultStore(DbConnectionFactory connectionFactory) : I
         return true;
     }
 
-    private static async Task<bool> CompleteAiChallengeAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+    private static async Task<ChallengeRewardObservation> CompleteAiChallengeAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
         BattleResult result, CancellationToken cancellationToken)
     {
         var run = result.Runs.Single();
@@ -154,7 +180,8 @@ public sealed class BattleResultStore(DbConnectionFactory connectionFactory) : I
             dailyRewardKind = reader.IsDBNull(2) ? null : reader.GetString(2);
         }
         // A refunded, canceled attempt can never be revived by delayed result delivery.
-        if (status == "canceled") return false;
+        if (status == "canceled")
+            return new ChallengeRewardObservation(false, EconomyOperationKind.BonusDungeonReward, accountId, 0, 0, 0, 0);
         if (status != "active")
             throw new InvalidOperationException("Only a joined, unfinished dungeon battle can record a result.");
         if (kind == AiChallengeService.DailyKind)
@@ -212,12 +239,12 @@ public sealed class BattleResultStore(DbConnectionFactory connectionFactory) : I
             await credit.ExecuteNonQueryAsync(cancellationToken);
         }
         // Deliberately no run losses, battle_run_results, reward_grants, collection, or ticket updates.
-        return true;
+        return new ChallengeRewardObservation(true, EconomyOperationKind.BonusDungeonReward, accountId, reward, 0, 0, 0);
     }
 
     // Daily Dungeon win rewards: gold 33, one unopened general_5 card pack in user_pack_inventory (AG-20261213-02),
     // Stardust 1 or tickets 1, by the reward kind fixed at admission. Loss/draw: nothing. Never touches draft_runs.
-    private static async Task<bool> CompleteDailyDungeonAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+    private static async Task<ChallengeRewardObservation> CompleteDailyDungeonAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
         BattleResult result, bool won, Guid accountId, Guid attemptId, string rewardKind, CancellationToken cancellationToken)
     {
         long gold = 0, stardust = 0;
@@ -258,7 +285,7 @@ public sealed class BattleResultStore(DbConnectionFactory connectionFactory) : I
             settle.Parameters.AddWithValue("reason", result.EndedReason);
             await settle.ExecuteNonQueryAsync(cancellationToken);
         }
-        if (!won) return true;
+        if (!won) return new ChallengeRewardObservation(true, EconomyOperationKind.DailyDungeonReward, accountId, 0, 0, 0, 0);
         await using (var credit = new NpgsqlCommand("""
             update user_wallets set resource_gold=resource_gold+@gold, tickets=tickets+@tickets,
                 stardust=stardust+@stardust, updated_at=clock_timestamp()
@@ -282,7 +309,8 @@ public sealed class BattleResultStore(DbConnectionFactory connectionFactory) : I
             await Project333.PvpServer.Shop.PackInventoryService.GrantPacksAsync(
                 connection, transaction, accountId, awardedPackId, 1, cancellationToken);
         }
-        return true;
+        return new ChallengeRewardObservation(true, EconomyOperationKind.DailyDungeonReward, accountId,
+            gold, tickets, stardust, awardedPackId != null ? 1 : 0);
     }
 
     private static async Task CompletePvpMatchAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,

@@ -23,22 +23,42 @@ namespace Project333.Runtime.Application.Accounts
         public async Task<StartRunResponse> StartDraftRunAsync(
             string sessionToken,
             string mode,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            AppIntegrityAttestationDto integrityAttestation = null)
         {
             if (string.IsNullOrWhiteSpace(sessionToken))
             {
                 throw new InvalidOperationException("Server session token is missing.");
             }
 
-            var request = new StartRunRequest
+            var resolvedMode = string.IsNullOrWhiteSpace(mode) ? "pve" : mode;
+            StartRunResponse response;
+            if (integrityAttestation != null)
             {
-                Mode = string.IsNullOrWhiteSpace(mode) ? "pve" : mode
-            };
-            var response = await PostJsonAsync<StartRunRequest, StartRunResponse>(
-                "/runs/start",
-                request,
-                sessionToken,
-                cancellationToken);
+                var requestWithIntegrity = new StartRunRequestWithIntegrity
+                {
+                    Mode = resolvedMode,
+                    Integrity = integrityAttestation
+                };
+                response = await PostJsonAsync<StartRunRequestWithIntegrity, StartRunResponse>(
+                    "/runs/start",
+                    requestWithIntegrity,
+                    sessionToken,
+                    cancellationToken);
+            }
+            else
+            {
+                var request = new StartRunRequest
+                {
+                    Mode = resolvedMode
+                };
+                response = await PostJsonAsync<StartRunRequest, StartRunResponse>(
+                    "/runs/start",
+                    request,
+                    sessionToken,
+                    cancellationToken);
+            }
+
             if (response == null || response.ResolvedActiveRun == null)
             {
                 throw new InvalidOperationException("Server did not return a started run.");
@@ -488,6 +508,13 @@ namespace Project333.Runtime.Application.Accounts
     public sealed class StartRunRequest
     {
         public string Mode;
+    }
+
+    [Serializable]
+    internal sealed class StartRunRequestWithIntegrity
+    {
+        public string Mode;
+        public AppIntegrityAttestationDto Integrity;
     }
 
     [Serializable]

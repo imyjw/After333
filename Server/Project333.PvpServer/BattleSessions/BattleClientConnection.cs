@@ -68,6 +68,10 @@ public sealed class BattleClientConnection
 
     public bool ReconnectedToPendingSeat { get; set; }
 
+    public DateTimeOffset? ReconnectedAtUtc { get; set; }
+
+    public long LastProcessedCommandSequence { get; set; }
+
     public long LastCombatLogSequenceSent { get; set; }
 
     public bool IsOpen => Volatile.Read(ref _transportTerminated) == 0 && !IsSuperseded && Socket.State == WebSocketState.Open;

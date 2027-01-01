@@ -4,6 +4,7 @@ namespace Project333.PvpServer.Persistence;
 
 public static class DbMigrationRunner
 {
+    public const string ModeKey = "PROJECT333_DB_SCHEMA_MODE";
     private const string ConnectionStringKey = "PROJECT333_DB_CONNECTION";
 
     private const string EnsureMigrationTableSql = """
@@ -19,6 +20,14 @@ public static class DbMigrationRunner
         CancellationToken cancellationToken)
     {
         var connectionString = configuration[ConnectionStringKey];
+        var verifyOnly = configuration[ModeKey]?.Trim() switch
+        {
+            "verify" => true,
+            null or "" or "auto" => false,
+            _ => throw new InvalidOperationException($"Invalid {ModeKey}.")
+        };
+        if (verifyOnly && string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("Schema verification requires a configured database.");
         if (string.IsNullOrWhiteSpace(connectionString))
         {
             Console.WriteLine($"[db] {ConnectionStringKey} is not set. Skipping PostgreSQL migrations.");
@@ -26,13 +35,14 @@ public static class DbMigrationRunner
         }
 
         var migrationsPath = ResolveMigrationsPath(environment.ContentRootPath);
-        await RunAsync(connectionString, migrationsPath, cancellationToken);
+        await RunAsync(connectionString, migrationsPath, cancellationToken, verifyOnly);
     }
 
     public static async Task RunAsync(
         string connectionString,
         string migrationsPath,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool verifyOnly = false)
     {
         if (!Directory.Exists(migrationsPath))
         {
@@ -46,12 +56,26 @@ public static class DbMigrationRunner
 
         if (migrationFiles.Length == 0)
         {
-            Console.WriteLine($"[db] No PostgreSQL migration files found in {migrationsPath}.");
-            return;
+            throw new InvalidOperationException("No packaged PostgreSQL migrations found.");
         }
 
         await using var dataSource = NpgsqlDataSource.Create(connectionString);
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+
+        if (verifyOnly)
+        {
+            // No CREATE TABLE IF NOT EXISTS: a restricted login does not have schema CREATE.
+            await using var command = new NpgsqlCommand("select version from public.schema_migrations", connection);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            var pending = migrationFiles.Select(path => Path.GetFileNameWithoutExtension(path)).ToHashSet(StringComparer.Ordinal);
+            while (await reader.ReadAsync(cancellationToken))
+                if (!pending.Remove(reader.GetString(0)))
+                    throw new InvalidOperationException("Database has migrations outside the packaged release.");
+            if (pending.Count != 0)
+                throw new InvalidOperationException("Database migrations pending. Apply with the migration role first.");
+            Console.WriteLine($"[db] Verified {migrationFiles.Length} migration versions without DDL.");
+            return;
+        }
 
         await using (var ensureCommand = new NpgsqlCommand(EnsureMigrationTableSql, connection))
         {

@@ -67,7 +67,7 @@ public sealed class AuditLogService
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[audit] write failed: {ex.Message}");
+            Console.WriteLine($"[audit] write failed: {ex.GetType().Name}");
         }
     }
 
@@ -132,7 +132,7 @@ public sealed class AuditLogService
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[audit] retention cleanup skipped {Path.GetFileName(filePath)}: {ex.Message}");
+                Console.WriteLine($"[audit] retention cleanup skipped {Path.GetFileName(filePath)}: {ex.GetType().Name}");
             }
         }
     }

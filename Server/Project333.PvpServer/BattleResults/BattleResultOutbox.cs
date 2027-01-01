@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Npgsql;
+using Project333.PvpServer.Observability;
 using Project333.PvpServer.Persistence.Db;
 
 namespace Project333.PvpServer.BattleResults;
@@ -13,16 +14,22 @@ public sealed class BattleResultOutbox : BackgroundService
 {
     private readonly IBattleResultStore _store;
     private readonly ILogger<BattleResultOutbox> _logger;
+    private readonly AnomalyObservationService? _anomalyObserver;
     private readonly ConcurrentDictionary<Guid, BattleResult> _pending = new();
     private readonly SemaphoreSlim _deliveryGate = new(1, 1);
     private readonly object _journalGate = new();
     private readonly Dictionary<Guid, (int Attempts, DateTimeOffset Next)> _failures = new();
     public string DirectoryPath { get; }
 
-    public BattleResultOutbox(IBattleResultStore store, IConfiguration configuration, ILogger<BattleResultOutbox> logger)
+    public BattleResultOutbox(
+        IBattleResultStore store,
+        IConfiguration configuration,
+        ILogger<BattleResultOutbox> logger,
+        AnomalyObservationService? anomalyObserver = null)
     {
         _store = store;
         _logger = logger;
+        _anomalyObserver = anomalyObserver;
         var configuredPath = configuration["PROJECT333_BATTLE_RESULT_OUTBOX_DIR"];
         var connection = new NpgsqlConnectionStringBuilder(configuration[DbConnectionFactory.ConnectionStringKey] ?? "");
         var databaseKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
@@ -97,6 +104,7 @@ public sealed class BattleResultOutbox : BackgroundService
                 _pending.TryRemove(resultId, out _);
                 _failures.Remove(resultId);
                 _logger.LogInformation("Battle result {ResultId} persisted (new application: {Applied}).", resultId, applied);
+                _anomalyObserver?.RecordBattleOutcome(result, applied);
                 return true;
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)

@@ -53,8 +53,8 @@ $settings=@{
  PGPASSWORD=$password
  PGCONNECT_TIMEOUT='5'
  PGOPTIONS=('-c timezone='+$sourceLocale.timezone)
- ASPNETCORE_ENVIRONMENT='Production'
- DOTNET_ENVIRONMENT='Production'
+ ASPNETCORE_ENVIRONMENT='IsolatedChecks'
+ DOTNET_ENVIRONMENT='IsolatedChecks'
 }
 foreach($key in $settings.Keys){if(-not $savedEnv.ContainsKey($key)){$savedEnv[$key]=[Environment]::GetEnvironmentVariable($key,'Process')}}
 function Pass([string]$label){$checks.Add($label);Write-Output "PASS: $label"}
